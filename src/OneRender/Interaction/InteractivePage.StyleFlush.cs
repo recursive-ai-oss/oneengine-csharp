@@ -570,12 +570,10 @@ public sealed partial class InteractivePage
 
     private static readonly CascadeProperty ContainerType = new("container-type");
 
-    // Reads the stored value: a computed value is written out as text each time it is asked for.
     private bool IsContainer(StyleStep step, Node element)
     {
         ContainerLooks++;
-        return step.Styles.GetStyle(element) is { } style && ContainerType.ValueIn(style) is { IsInitial: false } type
-            && !type.Text.Equals("normal", StringComparison.OrdinalIgnoreCase);
+        return step.Styles.GetStyle(element) is { } style && !ContainerType.ComputedIn(style).Equals("normal", StringComparison.OrdinalIgnoreCase);
     }
 
     // CSS Transitions 1 section 3 and CSS Animations 1 section 3: whether the change from the styles of the earlier style change event to these
