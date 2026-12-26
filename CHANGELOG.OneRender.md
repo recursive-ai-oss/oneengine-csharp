@@ -6,10 +6,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A positioned box in a scrolling box is placed beside the classic scrollbars the box ends up with, on a fresh page and after an edit. It could stand as if there were none, a scrollbar's width too far right or down.
+- A style sheet that redefines the `@keyframes` of a running animation now always changes what the animation shows.
+- A new `src`, `srcset`, `sizes`, `loading` or the like on a picture source, `iframe`, `embed`, `object`, `video`, `audio`, image button or script no longer builds the page again: only the element that shows the resource is built.
+- A hit test (`ElementsFromPoint`) after a change that laid nothing out, such as equal text put back by `textContent`, no longer reads the whole page again.
+- A change to a page with no video, audio or scroll snapping costs nothing for them any more, and a video or audio element inside a `template` is no longer loaded when the page changes.
+- A click that a listener answers by changing the button (`popovertarget`, `command`, `disabled`) runs what the button says after the change.
+- A grid no longer scrolls to what one of its items clips or scrolls (a carousel placed straight in a grid made the page wide), nor a table to what its caption or a cell clips.
+- A picture that arrives on a page with frames no longer paints the whole page again: only what shows it is painted.
+- A new `src`, `srcset` or `sizes` on an `img` whose size comes from CSS `width` and `height` only paints it again: its box stays and nothing is laid out.
+- A change of `transition` properties, `pointer-events`, `user-select`, `touch-action`, `scroll-behavior` or `overflow-anchor` no longer lays the page out.
+- Inserting, moving or removing an element that makes no box (a script, a style sheet, anything with `display: none`) no longer lays the page out.
 - Container query units follow when an element stops being a query container (`display: table`, say); they kept its old size.
 - A change inside a box below a margin that collapses through boxes with a percentage height no longer leaves what follows one margin too low.
 - A new `label` or `selected` attribute on an option of a drop-down updates the text and width of the `select`.
 - A change to a page is laid out from the box that changed upward, as far as it reaches, and the rest of the page keeps its layout. Before, many such changes laid out the whole page. A page that changes keeps a little more memory for it.
+- Computing the style of an element costs about a third less.
 - Asking for the rectangles of a text node (`Range.getClientRects`, a caret) costs as much as the text itself, not as much as the page, and `offsetParent`, `offsetLeft` and `offsetTop` walk the ancestors once, not once for each of them.
 - A text node put in the place of another (`textContent`) keeps the box of the old one. Equal text costs no layout and no repaint, and other text is laid out and painted like a change of the characters.
 - A sticky positioned box anywhere on a page no longer makes every change paint the whole page again. A change inside a sticky box is painted in place, and one to what holds it moves the box where it now sticks.
@@ -82,6 +94,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Content added after a block whose margin reached through the end of the box around it keeps that margin inside, as a fresh page does: the page could stay taller or shorter by that margin.
+- A page no longer stops getting touch events after its fifteenth touch when the host gives every contact a new pointer id.
+- `flow-tolerance` takes effect; only its other name, `fit-tolerance`, did before.
+- A positioned, transformed or translucent box in a scroll container no longer paints over the container's scroll bars.
+- A press outside an open media controls menu closes the menu and is otherwise an ordinary press, as in Chrome: the page gets its events, a click on the picture plays or pauses, and a link around the video is followed. Before, the press was swallowed.
+- A held Enter key follows a focused link once, not on every repeat. Buttons and implicit form submission still repeat.
+- A click listener that sets `novalidate` or `formnovalidate` turns validation off for the submission that follows.
 - In an editable element inside a shadow tree, the caret and the selection now work by mouse, keyboard and script, and copy and paint follow them. `ExtendSelection` to a node of another tree puts the caret there.
 - A frame (`iframe`, `object`, `embed`) removed from the page is let go by the next flush or layout: the painter and the pointer and keyboard focus no longer hold its document, a `LivePage` no longer keeps removed frames, and the media players of a removed frame the engine made itself are disposed, as are those of every such frame when the page is disposed.
 - Text under an element with a running or finished animation no longer takes the look of another element after a restyle, and a new style sheet no longer lays such text out again for nothing.
@@ -171,6 +190,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `LayoutChangeLog.Read` can give each changed node with its border box before and after whether it is visible or only hidden by opacity (`InteractivePage.LayoutChange`), so that a host measuring layout shifts need not ask for them.
+- `InteractivePage.ReleaseNestedPages()` lets go of the pages shown in a page's frames, at every depth, so that a page a host keeps after its frame was removed no longer holds them in memory. `Dispose` lets go of them too.
 - `InteractivePage.RestartCaretBlink()` shows the caret of the focused text field or editing host and starts its blink again, with no event, layout or change of selection.
 - `ImageMemory.Trim()` lets go of everything the image package keeps for the whole process (effect working arrays, glyph outlines, shared font providers and parsed fonts, hyphenation patterns), from any thread, also while others draw; `ImageMemory.EffectArrayLimit` and `GlyphOutlineLimit` keep less. See `docs/memory.md`.
 - `InteractivePage.ReleaseDefaultPrevented` says whether a listener canceled the `pointerup` or `mouseup` of the last pointer input.
