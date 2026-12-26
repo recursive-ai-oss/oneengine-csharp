@@ -26,39 +26,7 @@ internal static class KeyframeCustomProperties
     /// <param name="animationName">The animation name, as <c>animation-name</c> gives it.</param>
     internal static List<Block> Find(DocumentStyles styles, string animationName)
     {
-        CssNode? found = null;
-        var stack = new Stack<IEnumerator<CssNode>>();
-        foreach (StyleSheetInfo info in styles.Sheets)
-        {
-            stack.Push(((IEnumerable<CssNode>)info.Sheet.Rules).GetEnumerator());
-            while (stack.Count > 0)
-            {
-                IEnumerator<CssNode> rules = stack.Peek();
-                if (!rules.MoveNext())
-                {
-                    rules.Dispose();
-                    stack.Pop();
-                    continue;
-                }
-
-                CssNode node = rules.Current;
-                if (node.Kind != CssNodeKind.AtRule)
-                {
-                    continue;
-                }
-
-                if (node.AtRuleKind is AtRuleKind.Layer or AtRuleKind.Supports or AtRuleKind.Media && node.HasBlock && stack.Count < MaxRuleDepth)
-                {
-                    stack.Push(node.Rules.GetEnumerator());
-                    continue;
-                }
-
-                if (node.AtRuleKind == AtRuleKind.Keyframes && Unquote(node.PreludeText.Trim().ToString()).Equals(animationName, StringComparison.Ordinal))
-                {
-                    found = node;
-                }
-            }
-        }
+        CssNode? found = RuleOf(styles, animationName);
 
         var blocks = new List<Block>();
         if (found is not { } rule)
@@ -115,6 +83,69 @@ internal static class KeyframeCustomProperties
 
         blocks.Sort(static (a, b) => a.Offset.CompareTo(b.Offset));
         return blocks;
+    }
+
+    /// <summary>Whether the rule called <paramref name="animationName"/> sets a custom property or has a value that uses <c>var()</c>.</summary>
+    /// <param name="styles">The cascade whose sheets are read.</param>
+    /// <param name="animationName">The animation name.</param>
+    internal static bool ReadsCustom(DocumentStyles styles, string animationName)
+    {
+        if (RuleOf(styles, animationName) is not { } rule)
+        {
+            return false;
+        }
+
+        foreach (CssNode child in rule.Rules)
+        {
+            foreach (CssNode d in child.Declarations)
+            {
+                if (d.IsCustomProperty || d.ValueText.Contains("var(", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static CssNode? RuleOf(DocumentStyles styles, string animationName)
+    {
+        CssNode? found = null;
+        var stack = new Stack<IEnumerator<CssNode>>();
+        foreach (StyleSheetInfo info in styles.Sheets)
+        {
+            stack.Push(((IEnumerable<CssNode>)info.Sheet.Rules).GetEnumerator());
+            while (stack.Count > 0)
+            {
+                IEnumerator<CssNode> rules = stack.Peek();
+                if (!rules.MoveNext())
+                {
+                    rules.Dispose();
+                    stack.Pop();
+                    continue;
+                }
+
+                CssNode node = rules.Current;
+                if (node.Kind != CssNodeKind.AtRule)
+                {
+                    continue;
+                }
+
+                if (node.AtRuleKind is AtRuleKind.Layer or AtRuleKind.Supports or AtRuleKind.Media && node.HasBlock && stack.Count < MaxRuleDepth)
+                {
+                    stack.Push(node.Rules.GetEnumerator());
+                    continue;
+                }
+
+                if (node.AtRuleKind == AtRuleKind.Keyframes && Unquote(node.PreludeText.Trim().ToString()).Equals(animationName, StringComparison.Ordinal))
+                {
+                    found = node;
+                }
+            }
+        }
+
+        return found;
     }
 
     private static bool TryOffset(string s, out double offset)

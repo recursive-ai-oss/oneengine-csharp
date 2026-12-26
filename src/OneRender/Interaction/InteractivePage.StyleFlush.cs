@@ -1,3 +1,4 @@
+using OneRender.Tree;
 using OneRender.Style;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
@@ -245,7 +246,34 @@ public sealed partial class InteractivePage
 
         InputOutcome outcome = FlushStates(cancellationToken);
         before = CurrentView();
-        return outcome | Restyled(before.WithContext(before.Context.WithRegisteredProperties(properties), cancellationToken), "registered properties", cancellationToken);
+        return outcome | Registered(before, before.WithContext(before.Context.WithRegisteredProperties(properties), cancellationToken), cancellationToken);
+    }
+
+    // Shows the styles under new registrations. A registration reaches what is shown only where a value made from the property changes or
+    // something reads the property itself (CSS Properties and Values API 1 section 2), so the page takes the change like any restyle.
+    private InputOutcome Registered(DocumentStyles before, DocumentStyles after, CancellationToken cancellationToken)
+    {
+        // The cascade lists no element in two cases, told apart by any style object: it kept them all because the registrations in force
+        // are the same, or it computed everything anew.
+        Node root = after.Document.DocumentElement;
+        bool kept = !root.IsNull && ReferenceEquals(before.GetStyle(root), after.GetStyle(root));
+        IReadOnlyList<int> changed = after.ChangedElements;
+        if (!kept && changed.Count == 0)
+        {
+            return Restyled(after, "registered properties", cancellationToken);
+        }
+
+        _view = after;
+        _live = null;
+        _viewStale = false;
+        if (kept)
+        {
+            return InputOutcome.None;
+        }
+
+        InputOutcome outcome = ShowStyles(new StyleSource(after), [.. changed], false, false, -1, null, cancellationToken, customOnly: new HashSet<int>(after.CustomPropertiesOnly));
+        RefreshHover();
+        return outcome;
     }
 
     // Names are unique in a list, so two lists of the same size that agree name by name register the same.

@@ -662,10 +662,10 @@ public sealed partial class InteractivePage : IDisposable
     private InputOutcome ShowStyles(DocumentStyles styles, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false) =>
         ShowStyles(new StyleSource(styles), all ? [] : [.. styles.ChangedElements], all, edit, textElement, text, ct, rebuild);
 
-    private InputOutcome ShowStyles(StyleSource styles, ReadOnlySpan<int> changed, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false, ReadOnlySpan<int> stateRoots = default)
+    private InputOutcome ShowStyles(StyleSource styles, ReadOnlySpan<int> changed, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false, ReadOnlySpan<int> stateRoots = default, IReadOnlySet<int>? customOnly = null)
     {
         _motionNow = Math.Max(_motionNow, _lastTime);
-        if (!rebuild && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyle(styles, changed, all, ct, _motionNow, edit, textElement, text, stateRoots: stateRoots))
+        if (!rebuild && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyle(styles, changed, all, ct, _motionNow, edit, textElement, text, stateRoots: stateRoots, customOnly: customOnly))
         {
             // The page object stays; its trees were updated in place, so the hit tester reads the new fragments. A restyle that changed only what
             // paint reads (a background on :hover) left every fragment where it was, and the index with it, unless the stacking order moved.
@@ -680,7 +680,7 @@ public sealed partial class InteractivePage : IDisposable
         }
         else
         {
-            _page = Rebuilt(_page, _live is not null ? CurrentView() : styles.ToSnapshot(), edit ? "edit" : "state change", ct);
+            _page = Rebuilt(_page, _live is not null ? CurrentView() : styles.ToSnapshot(), edit ? "edit" : customOnly is not null ? "registered properties" : "state change", ct);
             _hits = NewHitTester(_page);
             _queries = new LayoutQueries(_page, _hits, this);
             CarryPartFocusRing();
