@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A small page or frame allocates about half as much as it did: the working stacks of layout and hit testing start small and grow with the page.
+- `FontProviders.CreateDefault` reads and parses each packaged font once while any provider holds it, so a further provider costs a fraction of the memory.
 - Loading a page allocates fewer large arrays, so it sets off fewer full collections: computed styles, layout records, inline boxes, display list items and the shaped-run cache are kept in blocks sized to what the page uses, and the painter's working arrays are no longer three times as long on a page with frames or collapsed table borders.
 - Needs OneHtml 1.16.0-preview.0.17, and reads from it which properties a computed style sets: converting a style into the engine's own values takes about a third fewer instructions.
 - Registering a property from script (`InteractivePage.SetRegisteredProperties`) takes the change in place instead of building the page again.
