@@ -125,7 +125,6 @@ public class FrameReleaseTests
 
     private static void Collect()
     {
-        LastCascade.Replace();
         for (int i = 0; i < 3; i++)
         {
             GC.Collect(2, GCCollectionMode.Aggressive, true, true);
