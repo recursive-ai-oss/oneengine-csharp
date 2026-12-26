@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Drawing a page makes far fewer short-lived objects: a rectangular clip no longer builds a path it does not use, and more of the clip paths are kept between drawings.
 - A small page or frame allocates about half as much as it did: the working stacks of layout and hit testing start small and grow with the page.
 - `FontProviders.CreateDefault` reads and parses each packaged font once while any provider holds it, so a further provider costs a fraction of the memory.
 - Loading a page allocates fewer large arrays, so it sets off fewer full collections: computed styles, layout records, inline boxes, display list items and the shaped-run cache are kept in blocks sized to what the page uses, and the painter's working arrays are no longer three times as long on a page with frames or collapsed table borders.
@@ -120,6 +121,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A border side without a width no longer draws a hairline when the box is rotated or skewed (chevrons drawn from two borders showed as diamonds).
 - A cancelled press (`pointerdown` or `mousedown`) no longer moves the focus between a page and the documents in its frames. The window of a frame now gets `focus` and `blur` as the focus enters and leaves it, and a frame passed through on the way to a nested one gets neither.
 - A scrollbar left from an earlier layout goes when its box gets more room and the content fits without the bar, as on a fresh page.
 - Grid and flex sizes that differed from Chrome: a box with a preferred aspect ratio stretched to a definite height takes its width from it; a scroll container in a grid or flex layout is no wider than its area or its own width when that is narrower than its scrollbar (two `flex: 1` items, one of which scrolls, are now equally wide); an item spanning flexible grid tracks, one of them with a `min-content` or length minimum, sizes them as Chrome does; and `calc-size(auto, ...)` as a minimum width no longer adds to the automatic minimum of a grid item or of an item in a flex column.
