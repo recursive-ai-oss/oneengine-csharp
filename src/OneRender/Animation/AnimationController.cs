@@ -276,6 +276,49 @@ internal sealed partial class AnimationController : IStyleHolder
         return _customDriven && _effects.Count > 0;
     }
 
+    // Whether something that runs reads custom properties in a way that restyling its element does not renew: keyframes and transitions of
+    // custom properties, and keyframes that use var(). A registration changes how those are sampled.
+    internal bool ReadsCustomPast(DocumentStyles styles)
+    {
+        Dictionary<string, bool>? byName = null;
+        foreach (ElementEffects e in _effects.Values)
+        {
+            if (e.CustomDriven || e.CustomNames.Length > 0 || e.CustomNow is { Count: > 0 })
+            {
+                return true;
+            }
+
+            foreach (TransitionInstance t in e.Transitions)
+            {
+                if (t.CustomName is not null)
+                {
+                    return true;
+                }
+            }
+
+            foreach (AnimationInstance a in e.Animations)
+            {
+                if (a.IsScript || a.CustomTracks.Length > 0)
+                {
+                    return true;
+                }
+
+                byName ??= new Dictionary<string, bool>(StringComparer.Ordinal);
+                if (!byName.TryGetValue(a.Name, out bool reads))
+                {
+                    byName[a.Name] = reads = KeyframeCustomProperties.ReadsCustom(styles, a.Name);
+                }
+
+                if (reads)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Set once any effect has followers through a custom property.
     private bool _customDriven;
 

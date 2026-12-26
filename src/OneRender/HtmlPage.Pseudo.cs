@@ -16,13 +16,13 @@ public sealed partial class HtmlPage
     // Rules the comparison below does not follow: those naming pseudo-elements built with their boxes, and those that matter only when the
     // page has something for them to apply to (a first line or letter, a file control).
     private static readonly string[] s_builtWithBoxes = ["::scroll-", "::column"];
-    private bool _rulesBuiltWithBoxes, _selectPartRules, _lineRules, _fileButtonRules;
+    private bool _rulesBuiltWithBoxes, _selectPartRules, _lineRules, _fileButtonRules, _builtPartRules;
 
     private void ReadPseudoRules(StyleSource styles)
     {
         _sliderOnlyDynamic = DynamicPseudoRulesAreSliderOnly(styles);
         _sheetsReachBack = false;
-        _rulesBuiltWithBoxes = _selectPartRules = _lineRules = _fileButtonRules = false;
+        _rulesBuiltWithBoxes = _selectPartRules = _lineRules = _fileButtonRules = _builtPartRules = false;
         foreach (StyleSheetInfo info in styles.ToSnapshot().Sheets)
         {
             if (info.Origin != StyleOrigin.Author)
@@ -36,6 +36,9 @@ public sealed partial class HtmlPage
             {
                 _rulesBuiltWithBoxes |= sheet.Mentions(name);
             }
+
+            // The parts of a colour or date field are styled when the control's box is made, and not again.
+            _builtPartRules |= sheet.Mentions("swatch") || sheet.Mentions("::-webkit-datetime");
 
             _selectPartRules |= sheet.Mentions("::picker") || sheet.Mentions("::checkmark");
 
