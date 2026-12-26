@@ -13,7 +13,7 @@ public sealed partial class HtmlPage
     private bool CanTakeRegistrations(StyleSource styles)
     {
         StyledTree st = Styled;
-        if (_front is null || !CanTakeFullRestyle() || _builtPartRules || _fileButtonRules || (_selectPartRules && HasSelect(styles.Document))
+        if (_front is null || !CanTakeFullRestyle() || (_builtPartRules && HasFieldWithParts(styles.Document)) || _fileButtonRules || (_selectPartRules && HasSelect(styles.Document))
             || st.HasLineSplit || UncomparedPseudoRulesApply(styles) || st.PositionTryRules is not null
             || Motion?.ReadsCustomPast(styles.ToSnapshot()) == true)
         {

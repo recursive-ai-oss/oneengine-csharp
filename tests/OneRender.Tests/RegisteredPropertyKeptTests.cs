@@ -85,6 +85,7 @@ public class RegisteredPropertyKeptTests
     [InlineData("input[type=checkbox]{width:var(--w,12px)} select{width:var(--w,80px)}")]
     [InlineData("input[type=color]::-webkit-color-swatch{border-width:var(--w,1px)}")]
     [InlineData("a:visited{margin-left:var(--w,4px)}")]
+    [InlineData(".swatch{color:red} input::-webkit-datetime-edit{color:var(--w,red)}")]
     [InlineData("rect.r{width:var(--w,10px);fill:blue} svg{width:var(--w,40px)}")]
     [InlineData("rect.r{--w:5px;width:var(--w)}")]
     [InlineData("dialog::backdrop{background:var(--w,red)}")]

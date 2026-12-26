@@ -38,7 +38,7 @@ public sealed partial class HtmlPage
             }
 
             // The parts of a colour or date field are styled when the control's box is made, and not again.
-            _builtPartRules |= sheet.Mentions("swatch") || sheet.Mentions("::-webkit-datetime");
+            _builtPartRules |= sheet.Mentions("color-swatch") || sheet.Mentions("::-webkit-datetime");
 
             _selectPartRules |= sheet.Mentions("::picker") || sheet.Mentions("::checkmark");
 
@@ -119,6 +119,28 @@ public sealed partial class HtmlPage
 
         return false;
     }
+
+    private static bool HasFieldWithParts(Document document)
+    {
+        for (int i = 0; i < document.NodeCount; i++)
+        {
+            Node node = document.GetNode(i);
+            if (node.IsElement && node.LocalName == "input" && node.GetAttribute("type") is { } type)
+            {
+                foreach (string name in s_fieldsWithParts)
+                {
+                    if (string.Equals(type, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static readonly string[] s_fieldsWithParts = ["color", "date", "time", "month", "week", "datetime-local"];
 
     // Whether a pseudo-element rule the comparison does not follow has something on this page to apply to under these styles. When none
     // does, the page can be kept although its sheets name one.
