@@ -196,6 +196,22 @@ public sealed class IncrementalParser
     public bool PendingParsingBlockingScript { get; set; }
 
     /// <summary>
+    /// The input the parser has taken in and not read yet, for a host that looks ahead of a blocking script (HTML 13.2.7, speculative HTML
+    /// parsing). It runs from the next character to be read to the end of what has arrived, the input behind the insertion point included.
+    /// </summary>
+    /// <param name="writtenLength">How many of the first characters a script wrote with <c>document.write</c>; 0 when none. Written text
+    /// always comes first and the page source after it. In a document a script created (<c>document.open</c>) all of it is written.</param>
+    /// <param name="sourceOffset">The position in the page source of the character at index <paramref name="writtenLength"/>, counted in
+    /// UTF-16 code units after decoding and newline normalization, without a byte order mark the decoder removed. It stays right as the
+    /// parser drops text it has read, so a caller can go on where an earlier look ended. When no page source is unread it is the length of
+    /// the page source so far. 0 for a document a script created, which has no page source.</param>
+    /// <returns>A view of the parser's own buffer, without a copy. It is valid until the next call that changes the parser
+    /// (<c>Feed</c>, <c>Write</c>, <c>Writeln</c>, <c>Resume</c>, <c>End</c>, <c>Abort</c>). Empty once the end of the document was
+    /// reached and after <see cref="Abort"/>. Bytes the decoder still holds (before the encoding is chosen, or part of a character) are
+    /// not in it.</returns>
+    public ReadOnlySpan<char> GetUnreadInput(out int writtenLength, out long sourceOffset) => _tz.Unread(out writtenLength, out sourceOffset);
+
+    /// <summary>
     /// Gives the parser bytes. The encoding is chosen at once when it is certain, else after
     /// <see cref="IncrementalParserOptions.PrescanLimit"/> bytes or at <see cref="End"/>. Every token whose last byte is here is in the
     /// tree when the call returns, except text in a table, which waits for the token after it (HTML 13.2.6.4.10).

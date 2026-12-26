@@ -16,6 +16,9 @@ public sealed partial class HtmlTokenizer
     // page source, so the buffer from _pos is written text up to here and page source after it.
     private int _writtenEnd;
 
+    // How many characters of input have arrived from the page source (for a script-created document: everything), in all.
+    private long _appended;
+
     // Line and column (both from 0) in the page source of the source character at _countedTo, the first one not yet
     // counted. Counting happens when a position is asked for and before read text leaves the buffer, so the source
     // is not kept. _countedTo is never before _writtenEnd, so written text is never counted.
@@ -93,6 +96,15 @@ public sealed partial class HtmlTokenizer
         }
     }
 
+    /// <summary>Everything buffered and not read, behind the insertion point too: see <see cref="IncrementalParser.GetUnreadInput"/>.</summary>
+    internal ReadOnlySpan<char> Unread(out int writtenLength, out long sourceOffset)
+    {
+        int length = _sphys - _pos;
+        writtenLength = HasPageSource ? Math.Max(0, _writtenEnd - _pos) : length;
+        sourceOffset = HasPageSource ? _appended - (length - writtenLength) : 0;
+        return new ReadOnlySpan<char>(_sbuf, _pos, length);
+    }
+
     /// <summary>True while a script's insertion point is in force.</summary>
     internal bool HasInsertionPoint => _insertionCount > 0;
 
@@ -129,6 +141,7 @@ public sealed partial class HtmlTokenizer
         EnsureRoom(text.Length);
         text.CopyTo(_sbuf.AsSpan(_sphys));
         _sphys += text.Length;
+        _appended += text.Length;
         if (_insertionCount == 0)
         {
             _slen = _sphys;
@@ -206,6 +219,12 @@ public sealed partial class HtmlTokenizer
     internal void PopInsertionPoint()
     {
         _slen = _insertion[--_insertionCount];
+        // Input that arrived while the point was in force lies behind the outermost one, and is now readable.
+        if (_insertionCount == 0)
+        {
+            _slen = _sphys;
+        }
+
         ResetBackoff();
     }
 
