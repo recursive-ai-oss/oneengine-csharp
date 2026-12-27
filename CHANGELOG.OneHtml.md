@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- A select with `appearance: base-select` inherits the page's font and colour.
 - `::picker(select)`, `::picker-icon` and `::checkmark` (`PseudoElementKind.Picker`, `PickerIcon`, `Checkmark`), with the user agent rules of a select picker.
 - Specified values can be written in canonical form (`SpecifiedValueText.Serialize(property, value)`); products list constants first and `clamp()` with `none` writes as `min()`/`max()`.
 - `MutableDocument.UpdateSelectedContent(select)` and `HasHadSelectedContent`: a host that changed which option is selected can update the `selectedcontent` element; the form state decides which option is selected.
