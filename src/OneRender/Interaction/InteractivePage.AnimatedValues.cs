@@ -31,6 +31,11 @@ public sealed partial class InteractivePage
         }
 
         FlushPending();
+        if (pseudo == PseudoElementTarget.None && SvgAnimatedProperty(motion, element, property) is { } timed)
+        {
+            return timed;
+        }
+
         StyledNode s = _page.Styled.FindBySource(element.Index);
         // An element inside an inline svg has a node only when it can move; its SVG properties are the drawing's.
         if (pseudo == PseudoElementTarget.None && (s.IsNull ? _page.Styled.SvgMotionNodeOf(element.Index) : s.Index) is var moving and >= 0 && _page.Styled.SvgStateOf(moving) is { } drawn)

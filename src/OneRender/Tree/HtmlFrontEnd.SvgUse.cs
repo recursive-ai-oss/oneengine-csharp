@@ -101,7 +101,7 @@ public sealed partial class HtmlFrontEnd
             color = SvgSerializer.ToColorValue(in parsed, dark);
         }
 
-        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default));
+        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default), smil: SvgTimed);
     }
 
     /// <summary>Marks every svg that copies something from outside itself, so that its markup is made again.</summary>

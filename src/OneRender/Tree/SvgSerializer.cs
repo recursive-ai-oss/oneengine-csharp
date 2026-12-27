@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -46,11 +46,12 @@ internal static class SvgSerializer
             if (n.Kind == NodeKind.Element)
             {
                 StyledTree.SvgMotionState? moving = animated?.Invoke(n);
-                Dictionary<string, string>? overrides = moving?.Animated;
+                Animation.Smil.SmilOverride? timed = smil?.Invoke(n);
+                ComputedStyle? cascaded = !styles.IsNull && n.Namespace == ElementNamespace.Svg ? styles.GetStyle(n) : null;
+                Dictionary<string, string>? overrides = WithTimed(moving?.Animated, timed?.Properties, cascaded);
 
                 // A CSS shape in clip-path on an SVG element becomes a <clipPath> written ahead of it.
                 string? shapeClip = null;
-                ComputedStyle? cascaded = !styles.IsNull && n.Namespace == ElementNamespace.Svg ? styles.GetStyle(n) : null;
                 if (n.Namespace == ElementNamespace.Svg && n.Index != rootIndex)
                 {
                     string? written = null;
@@ -125,6 +126,12 @@ internal static class SvgSerializer
                     {
                         offsetTransform = motion(n, cs);
                     }
+                }
+
+                // SVG Animations 2, animateMotion: the supplemental transform applies outside the element's own.
+                if (timed?.Motion is { } along)
+                {
+                    offsetTransform = offsetTransform is null ? along : along + " " + offsetTransform;
                 }
 
                 // SVG 2 §10.4: x, y, width, height, rx, ry, cx, cy and r are CSS properties on the shapes that have them, and CSS Transforms 1
@@ -227,7 +234,8 @@ internal static class SvgSerializer
 
                     // The attribute is the box's transform too (CSS Transforms 1 section 7), so the painter has it already.
                     // SVG 2 section 8.5: a transform attribute that does not follow the grammar is ignored; the renderer of the markup reads it loosely.
-                    if (a.QualifiedName == "transform" && !SvgTransformSyntax.IsValid(a.Value.ToString()))
+                    string? animatedText = timed?.Attributes?.GetValueOrDefault(a.QualifiedName == "xlink:href" ? "href" : a.QualifiedName);
+                    if (a.QualifiedName == "transform" && !SvgTransformSyntax.IsValid(animatedText ?? a.Value.ToString()))
                     {
                         continue;
                     }
@@ -264,7 +272,7 @@ internal static class SvgSerializer
 
                     if (offsetTransform is not null && a.QualifiedName == "transform")
                     {
-                        offsetTransform += " " + a.Value.ToString();
+                        offsetTransform += " " + (animatedText ?? a.Value.ToString());
                         continue;
                     }
 
@@ -291,11 +299,35 @@ internal static class SvgSerializer
                     }
 
                     sb.Append(' ').Append(a.QualifiedName).Append("=\"");
+                    string shown = animatedText ?? a.Value.ToString();
                     string? lowered = lengths is not null && cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex)
-                        ? lengths.Lower(a.Value.ToString(), a.QualifiedName == "font-size" ? cascaded.Parent?.FontSizePx ?? lengths.FontSize : cascaded.FontSizePx)
+                        ? lengths.Lower(shown, a.QualifiedName == "font-size" ? cascaded.Parent?.FontSizePx ?? lengths.FontSize : cascaded.FontSizePx)
                         : null;
-                    Escape(sb, lowered ?? a.Value.ToString(), true);
+                    Escape(sb, lowered ?? shown, true);
                     sb.Append('"');
+                }
+
+                // Attributes an animation gives an element that did not have them.
+                if (timed?.Attributes is { } added)
+                {
+                    foreach ((string name, string value) in added)
+                    {
+                        if (n.HasAttribute(name) || (name == "href" && n.HasAttribute("xlink:href")) || (geometry is not null && IsOverridden(geometry, name))
+                            || !IsAttributeName(name) || (name == "transform" && (cssTransformDeclared || !SvgTransformSyntax.IsValid(value))))
+                        {
+                            continue;
+                        }
+
+                        if (name == "transform" && offsetTransform is not null)
+                        {
+                            offsetTransform += " " + value;
+                            continue;
+                        }
+
+                        sb.Append(' ').Append(name).Append("=\"");
+                        Escape(sb, value, true);
+                        sb.Append('"');
+                    }
                 }
 
                 if (geometry is not null)
@@ -409,6 +441,45 @@ internal static class SvgSerializer
 
     // CSS Display 4 §2.5 (unbox-svg): an SVG container, text content child or use element with display: contents is stripped from the
     // formatting tree and its contents stand in its place; any other SVG element with it computes to none and is left as written.
+    // The name came from a document's attributeName: only a plain XML name is written into the markup.
+    private static bool IsAttributeName(string name)
+    {
+        foreach (char c in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return name.Length > 0 && char.IsAsciiLetter(name[0]);
+    }
+
+    // The animation elements' properties join those of CSS animations, which win; neither beats an important declaration.
+    private static Dictionary<string, string>? WithTimed(Dictionary<string, string>? animated, Dictionary<string, string>? timed, ComputedStyle? cascaded)
+    {
+        if (timed is null || cascaded is null)
+        {
+            return animated;
+        }
+
+        var merged = new Dictionary<string, string>(timed, StringComparer.Ordinal);
+        foreach (string name in timed.Keys)
+        {
+            if (cascaded.GetValue(name) is { Source.IsImportant: true })
+            {
+                merged.Remove(name);
+            }
+        }
+
+        foreach ((string name, string value) in animated ?? [])
+        {
+            merged[name] = value;
+        }
+
+        return merged;
+    }
+
     private static bool MayHaveCssMask(ComputedStyle style) => style.IsDeclared("mask-image") || style.IsDeclared("mask");
 
     private static bool IsContents(Node n, StyleSource styles)
@@ -775,7 +846,7 @@ internal static class SvgSerializer
 
     // The properties the SVG renderer reads from a style attribute (SVG 2 section 6.4, presentation attributes). Names OneHtml's
     // property table does not know simply read as null and are skipped.
-    private static readonly string[] CascadedProperties =
+    internal static readonly string[] CascadedProperties =
     [
         "clip-path", "clip-rule", "color", "cursor", "mask-type", "color-interpolation", "color-rendering", "direction", "display", "dominant-baseline", "fill", "fill-opacity",
         "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size", "font-stretch", "font-style", "font-variant", "font-weight",

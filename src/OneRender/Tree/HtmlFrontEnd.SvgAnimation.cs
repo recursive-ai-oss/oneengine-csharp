@@ -10,6 +10,40 @@ namespace OneRender.Tree;
 public sealed partial class HtmlFrontEnd
 {
     private readonly List<Node> _svgMoving = [];
+    private Func<Node, Animation.Smil.SmilOverride?>? _svgTimed;
+
+    /// <summary>The page's SVG animations; drawings are written with what they show.</summary>
+    internal Animation.Smil.SmilController? Smil { get; set; }
+
+    private Func<Node, Animation.Smil.SmilOverride?>? SvgTimed => Smil is { HasAnimations: true } smil ? _svgTimed ??= smil.Of : null;
+
+    /// <summary>
+    /// Has the drawings that show a changed element written again: the svg it is in, and those that copy what it defines.
+    /// </summary>
+    internal void MarkTimed(StyledTree tree, Node element)
+    {
+        Node container = Animation.Smil.SmilController.Container(element);
+        if (container.IsNull)
+        {
+            return;
+        }
+
+        StyledNode drawn = tree.FindBySource(container.Index);
+        if (!drawn.IsNull)
+        {
+            tree.MarkSvgDirty(drawn.Index);
+        }
+
+        for (Node n = element; !n.IsNull && n.Index != container.Index; n = n.Parent)
+        {
+            if (drawn.IsNull || n.HasAttribute("id") || n.LocalName is "defs" or "symbol")
+            {
+                // Other drawings hold copies of it: they are read and written again.
+                _svgDefsStale = true;
+                break;
+            }
+        }
+    }
 
     // The markup of an inline svg; with `sync`, the nodes of the elements that can move are brought up to date from what it was made of.
     private string? SvgMarkup(StyledTree tree, int node, Node element, StyleSource styles, StyleId style, Func<Node, ComputedStyle, string?>? motion, bool sync)
@@ -32,7 +66,7 @@ public sealed partial class HtmlFrontEnd
             ? n => n.Index == element.Index ? tree.SvgStateOf(node) : tree.SvgStateOf(tree.SvgMotionNodeOf(n.Index))
             : null;
         bool dark = tree.Styles[style].DarkScheme;
-        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, lengths: SvgLengthsOf(tree, style), visitedStyle: VisitedSvgStyles(element, styles), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style));
+        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, lengths: SvgLengthsOf(tree, style), visitedStyle: VisitedSvgStyles(element, styles), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed);
         markup = WithSvgReferences(element, node, markup, styles, dark);
         tree.NoteSvgInk(node, markup, tree.Styles[style].Color);
         if (sync && (_svgMoving.Count > 0 || tree.HasSvgMotion))

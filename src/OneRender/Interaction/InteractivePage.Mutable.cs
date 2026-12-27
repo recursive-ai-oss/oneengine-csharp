@@ -125,6 +125,7 @@ public sealed partial class InteractivePage
         outcome |= DrainDomFormState(cancellationToken);
         RunAutofocus();
         StartWaitingAnimations();
+        ShowEditedSvgAnimations();
         outcome |= SyncAnchorScroll(cancellationToken);
         outcome |= SyncScrollControlsAtFlush(cancellationToken);
         return outcome;
@@ -161,6 +162,7 @@ public sealed partial class InteractivePage
         }
 
         StartWaitingAnimations();
+        ShowEditedSvgAnimations();
         _carriedOutcome |= SyncAnchorScroll();
     }
 
