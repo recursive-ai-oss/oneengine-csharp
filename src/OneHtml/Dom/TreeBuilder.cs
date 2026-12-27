@@ -946,7 +946,12 @@ internal sealed partial class TreeBuilder
             }
         }
 
-        if (_a.Kind[target] == (byte)NodeKind.Element && _a.Ns[target] == Html && _a.Name[target] == N.Template && _a.Aux[target] >= 0)
+        if (TryRedirectToPatch(target, out int patchTarget, out int patchBefore))
+        {
+            target = patchTarget;
+            before = patchBefore;
+        }
+        else if (_a.Kind[target] == (byte)NodeKind.Element && _a.Ns[target] == Html && _a.Name[target] == N.Template && _a.Aux[target] >= 0)
         {
             target = _a.Aux[target];
             before = -1;
