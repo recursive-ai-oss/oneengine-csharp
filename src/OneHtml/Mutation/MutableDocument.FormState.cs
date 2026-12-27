@@ -627,13 +627,8 @@ public sealed partial class MutableDocument
         }
 
         // HTML 4.10.7 selectedness setting algorithm: in a select without multiple, selecting an option deselects the others.
-        int select = _parent[node.Slot];
-        if (select >= 0 && ElementIs(select, N.Optgroup))
-        {
-            select = _parent[select];
-        }
-
-        if (select < 0 || !ElementIs(select, N.Select) || FindAttr(select, AttributeNamespace.None, N.Multiple) >= 0)
+        int select = ScNearestSelectFrom(_parent[node.Slot]);
+        if (select < 0 || FindAttr(select, AttributeNamespace.None, N.Multiple) >= 0)
         {
             return;
         }
@@ -641,7 +636,7 @@ public sealed partial class MutableDocument
         MutableNode root = Make(select);
         for (MutableNode n = BuiltInActivation.NextPreorder(root, root); !n.IsNull; n = BuiltInActivation.NextPreorder(n, root))
         {
-            if (n != node && ElementIs(n.Slot, N.Option) && n.Checked)
+            if (n != node && ElementIs(n.Slot, N.Option) && ScNearestSelectFrom(_parent[n.Slot]) == select && n.Checked)
             {
                 SetFormFlag(n.Key, FormStateKind.Checked, false);
             }
