@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RecursiveAI.OneHtml.Dom;
+using RecursiveAI.OneHtml.Selectors;
 
 namespace RecursiveAI.OneHtml.Mutation;
 
@@ -38,6 +39,31 @@ public sealed partial class MutableDocument
     // The node the parser is inserting, and a selectedcontent it appended that waits for its copy until the insertion is recorded.
     private int _scParserNode = -1;
     private (int Select, int Content)? _scAppended;
+
+    /// <summary>Whether the document has ever held a <c>selectedcontent</c> element. While false, no select has a copy to keep.</summary>
+    public bool HasHadSelectedContent => _scEver;
+
+    /// <summary>
+    /// HTML "update a select's descendant selectedcontent elements", for a host that changed a select's selectedness through the form state
+    /// (an option's <see cref="MutableNode.Checked"/>): the elements get copies of the option that is now selected. Does nothing for a select
+    /// without <c>selectedcontent</c> or with <c>multiple</c>.
+    /// </summary>
+    /// <param name="select">A <c>select</c> element of this document.</param>
+    /// <exception cref="DomException">The node was released.</exception>
+    /// <exception cref="ArgumentException">The node is not a <c>select</c> element.</exception>
+    public void UpdateSelectedContent(MutableNode select)
+    {
+        int s = Check(select);
+        if (!ScIs(s, N.Select))
+        {
+            throw new ArgumentException("Only a select has selectedcontent elements.", nameof(select));
+        }
+
+        if (_scEver)
+        {
+            ScNote(s);
+        }
+    }
 
     private bool ScIs(int s, int name) => _kind[s] == (byte)NodeKind.Element && _ns[s] == (byte)ElementNamespace.Html && _name[s] == name;
 
@@ -166,7 +192,8 @@ public sealed partial class MutableDocument
             int n = stack.Pop();
             if (n != select && ScIs(n, N.Option) && ScNearestSelectFrom(_parent[n]) == select)
             {
-                if (ScHasAttr(n, N.Selected))
+                // Selectedness: what a script or the user made it, else the selected attribute.
+                if (FormFlag(Make(n), FormStateKind.Checked) ?? ScHasAttr(n, N.Selected))
                 {
                     lastSelected = n;
                 }
