@@ -6,12 +6,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Responsively sized iframes (CSS Sizing 4 §5.3): all `frame-sizing` values, `InteractivePage.SetFrameContentSize` and `LockInitialContainingBlock` for hosts that run frames; documents the engine shows must now opt in with an `allow-origins=` list.
 - `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).
 - A `url()` with request modifiers (`cross-origin()`, `integrity()`, `referrer-policy()`): `IImageSource`, `IResourceResolver` and `IFontResourceResolver` are asked for the host's own key for it (`AddressWithModifiers`, `UrlRequestModifiers`), and computed values keep the modifiers.
 - `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
 
 ### Changed
 
+- Paged output: a safe printable inset is applied as at most a quarter of the sheet's shorter side, so a very large one no longer shrinks the page area to 1px.
+- The rendered legend of a multi-column fieldset stays in the border, above the columns.
+- Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.
+- Inline SVG: 3D transforms and `perspective()` on SVG elements scale them by their distance, and the `perspective` of an `svg` without a view box reaches its child elements.
+- A scroller with `perspective` is painted again after it scrolls, so its perspective origin stays with the box.
+- Animations: `unset` in an `element.animate()` keyframe stands for the property's unset value, nothing is added to `perspective: none`, an interpolated `rotate` axis is a unit vector, and the `rotate` axis takes math functions.
+- Animations: `element.animate()` keyframes in `em` or with `var()` follow the element when its font size or custom properties change; `skewX()` and `skewY()` no longer pair with each other or with `skew()`, and an extrapolated `perspective()` under 1px counts as 1px.
 - Hit testing follows `clip-path` `path()`, `shape()`, rounded insets and `url()` references; a basic shape on an SVG element uses CSS geometry, stroke and transformed group boxes.
 - `overlay` is supported: it reads `auto` while an element is in the top layer, and a transition of it delays entering or leaving the top layer.
 - Animations: `clip-path` `shape()` interpolates command by command, also with `path()`, and basic shapes add under `animation-composition`.
@@ -209,6 +217,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Animations and transitions of `clip-path` shapes show on SVG elements.
+- Absolutely positioned boxes in a block that splits a positioned inline box are contained by that inline box.
+- `getComputedStyle` reports the used value of an auto margin on an absolutely positioned box with both insets set.
+- A translucent `accent-color` is composited over white; the control defaults no longer reach elements outside the HTML namespace; `background-position-inline` and `-block` keep a control's native look.
+- `caret-shape` (`block`, `underscore`) and `caret-animation: manual` are drawn; a color input computes Chrome's background and border; a selection a script puts into an editing host shows its caret.
 - Content of a fixed box in the top layer (a popover or modal dialog) is no longer reported and hit as if the viewport scroll moved it.
 - Anchored boxes with `position-try-fallbacks` no longer lose the content of flex boxes inside them.
 - An inherited `color` written with `currentcolor` inside a function (such as `color-mix`) is no longer applied again by each descendant.

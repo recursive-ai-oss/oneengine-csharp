@@ -189,6 +189,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         // Positioning: the fragment of the nearest positioned ancestor (-1: the initial containing block) and the
         // relative-positioning shift applied when the box closes (CSS2 §9.4.3).
         public int CbFrag;
+        public int CbInlinePlus1; // a positioned inline box a block split moves this frame out of, when it is the nearest positioned ancestor (box + 1)
         // The nearest ancestor with a transform or perspective, which is also the containing block of fixed boxes (Transforms 1 §2); -1 for none.
         public int TfFrag;
         public double RelDx;
@@ -283,7 +284,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
 
                 _passRepeated = false;
                 ScrollbarsBeginPass(boxes, pass);
-                LayoutInput run = pass == 0 ? input : new LayoutInput(input.AvailableWidth, input.AvailableHeight, input.Fonts) { Reuse = input.Reuse, Scrollbars = input.Scrollbars };
+                LayoutInput run = pass == 0 ? input : new LayoutInput(input.AvailableWidth, input.AvailableHeight, input.Fonts) { Reuse = input.Reuse, Scrollbars = input.Scrollbars, LockedIcb = input.LockedIcb };
                 LayoutPass(boxes, in run, output, cancellationToken);
                 if (guessed)
                 {
@@ -350,7 +351,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
 
                 _passRepeated = true;
                 _keepMeasures = false;
-                var repeat = new LayoutInput(input.AvailableWidth, input.AvailableHeight, input.Fonts) { Scrollbars = input.Scrollbars };
+                var repeat = new LayoutInput(input.AvailableWidth, input.AvailableHeight, input.Fonts) { Scrollbars = input.Scrollbars, LockedIcb = input.LockedIcb };
                 _anFinalPass = _anWantN > 0;
                 try
                 {
@@ -428,6 +429,12 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         _tcActive = false;
         // A scrollbar of the viewport narrows the initial containing block (and fixed boxes with it), as the gutter of any scroll container does.
         LayoutInput icb = ViewportAdjusted(boxes, in input);
+        if (input.LockedIcb is { } locked)
+        {
+            // The viewport may have grown to the content; scrollbars still follow the viewport, sizes the block as it was.
+            icb = new LayoutInput(locked.Width, locked.Height, input.Fonts) { Reuse = input.Reuse, Scrollbars = input.Scrollbars };
+        }
+
         BeginPositioning(boxes, in icb);
         if (boxes.Root.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
         {
