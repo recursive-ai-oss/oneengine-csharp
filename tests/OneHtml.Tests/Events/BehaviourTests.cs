@@ -118,6 +118,15 @@ public class ActivationTests
         Assert.False(EV.In(d, "dt").HasAttribute("open"));
     }
 
+    [Fact] // WPT the-summary-element/anchor-without-link: an a without href keeps no click to itself
+    public void An_anchor_without_href_leaves_the_click_to_its_summary()
+    {
+        MutableDocument d = EV.Doc("<details id=dt><summary><a><i id=i>s</i></a></summary>body</details>");
+        EV.In(d, "i").Parent.SetActivationBehavior(new Probe([]));
+        Click(d, "i");
+        Assert.True(EV.In(d, "dt").HasAttribute("open"));
+    }
+
     private static bool Trusted(MutableDocument d, string id, string type, Action<MutableNode> activate, string[] types, out List<string> seen)
     {
         var log = new List<string>();
