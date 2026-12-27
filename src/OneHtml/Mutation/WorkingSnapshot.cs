@@ -34,6 +34,10 @@ public sealed class WorkingSnapshot
         _indexOfSlot = indexOfSlot;
         _keys = keys;
         EndedStates = source.EndedStateCount;
+        if (source.KeepsPopoverInvokers)
+        {
+            document.Working = this;
+        }
     }
 
     // How many top layer states removal had ended when this snapshot was made.
