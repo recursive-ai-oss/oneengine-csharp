@@ -166,6 +166,12 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>Tokens visited over the whole substitution, nested attribute values included.</summary>
     public long Steps;
 
+    /// <summary>True for a custom property that leads back to the one being substituted; null outside custom property resolution.</summary>
+    public Func<string, bool>? LeadsBack { get; set; }
+
+    /// <summary>Set when a condition of an <c>if()</c> read an <c>attr()</c>-tainted value, which taints what the value becomes.</summary>
+    public bool ConditionTainted { get; set; }
+
     /// <summary>The custom properties whose values were substituted, nested attribute values included.</summary>
     public List<string> Used { get; } = [];
 }
@@ -514,6 +520,7 @@ public static class VarSubstitution
         var edges = new List<int>?[n];
         var hard = new List<int>?[n];
         bool anyHard = false;
+        bool anyIf = false;
         for (int i = 0; i < n; i++)
         {
             TokenRange r = TokenRange.Of(specified[names[i]]);
@@ -530,6 +537,7 @@ public static class VarSubstitution
                     soft[k - r.From + 1]++;
                     soft[Math.Min(r.Close(k), r.To) - r.From]--;
                     ifEnd = Math.Max(ifEnd, r.Close(k));
+                    anyIf = true;
                 }
                 else if (k < ifEnd && r.Kind(k) == CssTokenKind.Ident && r.IdentString(k) is var read && read.StartsWith("--", StringComparison.Ordinal)
                     && names.BinarySearch(read, StringComparer.Ordinal) is int q and >= 0 && q != i)
@@ -568,6 +576,14 @@ public static class VarSubstitution
         }
 
         bool[]? inCycle = anyHard ? FindCycles(hard) : null;
+
+        // A condition of an if() that asks for a property leading back to the one being resolved makes a cycle, whichever branch is then taken.
+        int[]? components = null;
+        if (anyIf)
+        {
+            components = new int[n];
+            FindCycles(edges, components);
+        }
 
         // Resolve in dependency order (post-order of an iterative DFS), skipping cyclic properties.
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -608,7 +624,14 @@ public static class VarSubstitution
 
                 // A property that is declared again no longer holds what it inherited: it is tainted only if its own value is.
                 tainted?.Remove(names[node]);
-                SubstitutionResult res = Substitute(specified[names[node]], lookup, limits, attrsOf?.Invoke(names[node]), tainted, textOnly: true);
+                AttrScope? attrs = attrsOf?.Invoke(names[node]);
+                if (attrs is not null && components is not null)
+                {
+                    int current = node;
+                    attrs.LeadsBack = read => names.BinarySearch(read, StringComparer.Ordinal) is int at and >= 0 && (at == current || components[at] == components[current]);
+                }
+
+                SubstitutionResult res = Substitute(specified[names[node]], lookup, limits, attrs, tainted, textOnly: true);
                 if (res.IsValid)
                 {
                     string? text = typer is null ? res.Text : typer(names[node], res.Text);
@@ -718,10 +741,19 @@ public static class VarSubstitution
                 string? text;
                 if (isIf)
                 {
+                    bool taintedBefore = attrs!.ConditionTainted;
+                    attrs.ConditionTainted = false;
                     if (!TryChooseBranch(r.Inner(i), customProperties, limits, attrs!, tainted, out IfBranch? chosen, out SubstitutionStatus failed))
                     {
                         return Fail(failed);
                     }
+
+                    if (attrs.ConditionTainted)
+                    {
+                        sb.TaintAll();
+                    }
+
+                    attrs.ConditionTainted |= taintedBefore;
 
                     // An if() with no true condition is nothing; the chosen value is expanded as a fallback is.
                     int next = close < f.End ? close + 1 : f.End;
@@ -893,6 +925,24 @@ public static class VarSubstitution
         foreach (IfBranch branch in branches)
         {
             TokenRange condition = args.Sub(branch.ConditionFrom, branch.ConditionTo);
+            for (int i = condition.From; i < condition.To; i++)
+            {
+                if (condition.IsFunction(i, "attr"))
+                {
+                    attrs.ConditionTainted = true;
+                }
+                else if (condition.Kind(i) == CssTokenKind.Ident && condition.IdentString(i) is var read && read.StartsWith("--", StringComparison.Ordinal))
+                {
+                    if (attrs.LeadsBack is { } leadsBack && leadsBack(read))
+                    {
+                        failed = SubstitutionStatus.InvalidAtComputedValueTime;
+                        return false;
+                    }
+
+                    attrs.ConditionTainted |= tainted is not null && tainted.Contains(read);
+                }
+            }
+
             bool waits = false;
             for (int i = condition.From; i < condition.To && !waits; i++)
             {
@@ -916,6 +966,7 @@ public static class VarSubstitution
                     return false;
                 }
 
+                attrs.ConditionTainted |= text.Tainted is not null;
                 if (!text.IsValid)
                 {
                     continue;
@@ -1096,6 +1147,7 @@ public static class VarSubstitution
             limits = now;
             _sb.Clear();
             _tainted = null;
+            _allTainted = false;
             _afterSubstitution = false;
             _deepest = 0;
             Frames.Clear();
@@ -1104,12 +1156,22 @@ public static class VarSubstitution
         public void Deepen() => _deepest = Math.Max(_deepest, Frames.Count);
         private List<(int Start, int End)>? _tainted;
 
-        public bool HasTaint => _tainted is not null;
+        public bool HasTaint => _tainted is not null || _allTainted;
         private bool _afterSubstitution;
+
+        // What a tainted condition chose taints the whole value: more than the branch itself, which only matters where the value holds a URL.
+        private bool _allTainted;
+
+        public void TaintAll() => _allTainted = true;
 
         // The ranges of the output that an attr() produced, relative to the output with its leading white space cut off and clamped to its length.
         public (int Start, int End)[]? TaintedRanges(int leading, int length)
         {
+            if (_allTainted && length > 0)
+            {
+                return [(0, length)];
+            }
+
             if (_tainted is null)
             {
                 return null;
@@ -1260,7 +1322,7 @@ public static class VarSubstitution
     }
 
     // Iterative Tarjan strongly connected components; a node is cyclic when its component has more than one node or it refers to itself.
-    private static bool[] FindCycles(List<int>?[] edges)
+    private static bool[] FindCycles(List<int>?[] edges, int[]? components = null)
     {
         int n = edges.Length;
         bool[] cyclic = new bool[n];
@@ -1314,6 +1376,7 @@ public static class VarSubstitution
                     // A component of one is no cycle (a property that names itself is marked above).
                     int w = tarjan.Pop();
                     onStack[w] = false;
+                    Note(components, w, v);
                     if (w != v)
                     {
                         cyclic[v] = true;
@@ -1322,6 +1385,7 @@ public static class VarSubstitution
                             cyclic[w] = true;
                             w = tarjan.Pop();
                             onStack[w] = false;
+                            Note(components, w, v);
                         }
                         while (w != v);
                     }
@@ -1336,6 +1400,14 @@ public static class VarSubstitution
         }
 
         return cyclic;
+
+        static void Note(int[]? components, int node, int root)
+        {
+            if (components is not null)
+            {
+                components[node] = root;
+            }
+        }
     }
 }
 
