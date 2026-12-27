@@ -564,7 +564,8 @@ public sealed partial class ComputedStyle
             return SerializeGridLanes();
         }
 
-        return SerializeCornerShorthand(property) ?? SerializePageBreak(property) ?? SerializePlacementShorthand(property);
+        return Shorthands.SerializeGaps(property.AsciiLower(), name => GetPropertyValue(name)) ?? SerializeCornerShorthand(property) ?? SerializePageBreak(property)
+            ?? SerializePlacementShorthand(property);
     }
 
     // CSS Fragmentation 3 section 3.4: a legacy page-break-* name reads the break-* longhand in its own keywords, and is empty for a value it has

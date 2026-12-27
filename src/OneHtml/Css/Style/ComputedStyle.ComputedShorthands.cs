@@ -37,12 +37,6 @@ public sealed partial class ComputedStyle
             case "outline":
                 // Chrome writes the color first and leaves nothing out, even a `none` style.
                 return GetComputedValue(PropertyIds.OutlineColor) + " " + GetComputedValue(PropertyIds.OutlineStyle) + " " + GetComputedValue(PropertyIds.OutlineWidth);
-            case "column-rule":
-            {
-                string style = GetComputedValue(PropertyIds.ColumnRuleStyle);
-                return GetComputedValue(PropertyIds.ColumnRuleWidth) + (style == "none" ? string.Empty : " " + style) + " " + GetComputedValue(PropertyIds.ColumnRuleColor);
-            }
-
             case "list-style":
                 return GetComputedValue(PropertyIds.ListStylePosition) + " " + GetComputedValue(PropertyIds.ListStyleImage) + " " + GetComputedValue(PropertyIds.ListStyleType);
             case "text-decoration":
@@ -70,7 +64,7 @@ public sealed partial class ComputedStyle
             }
 
             default:
-                return null;
+                return Shorthands.SerializeGaps(name, Read);
         }
 
         string Read(string longhand) => GetComputedValue(longhand);
