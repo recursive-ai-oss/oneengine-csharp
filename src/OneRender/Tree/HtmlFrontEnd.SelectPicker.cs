@@ -27,10 +27,10 @@ public sealed partial class HtmlFrontEnd
     }
 
     private bool HasBaseAppearance(Node select) =>
-        !_current.IsNull && _current.GetStyle(select).GetPropertyValue("appearance") == "base-select";
+        !_current.IsNull && _current.GetStyle(select).GetPropertyValue("appearance") is "base-select" or "base";
 
     private bool HasBasePicker(Node select) =>
-        !_current.IsNull && _current.GetPseudoStyle(select, PseudoElementKind.Picker)?.GetPropertyValue("appearance") == "base-select";
+        !_current.IsNull && _current.GetPseudoStyle(select, PseudoElementKind.Picker)?.GetPropertyValue("appearance") is "base-select" or "base";
 
     // Whether what is inside the select is rendered with base appearance (HTML: "a select's contents are being rendered with base appearance").
     private bool BaseSelectContents(Node select) =>

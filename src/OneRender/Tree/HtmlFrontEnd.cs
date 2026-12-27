@@ -972,7 +972,7 @@ public sealed partial class HtmlFrontEnd
 
         AddBackdrop(styles, element, idx, parentIdx);
 
-        bool baseSelect = control is ControlKind.SelectMenu or ControlKind.SelectList && _tree.Styles[_tree.StyleOf(idx)].Appearance == AppearanceKind.BaseSelect;
+        bool baseSelect = control is ControlKind.SelectMenu or ControlKind.SelectList && _tree.Styles[_tree.StyleOf(idx)].Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base;
         if (baseSelect)
         {
             _noDescend = false;

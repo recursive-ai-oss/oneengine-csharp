@@ -14,7 +14,7 @@ public sealed partial class InteractivePage
     private bool _pickerOpenedByKey;
 
     private bool IsBaseDropDown(Node select) =>
-        !IsMultipleOrList(select) && _page.Styled.FindBySource(select.Index) is { IsNull: false } s && s.Values.Appearance == AppearanceKind.BaseSelect;
+        !IsMultipleOrList(select) && _page.Styled.FindBySource(select.Index) is { IsNull: false } s && s.Values.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base;
 
     // After the page was rebuilt for a picker that opened or closed.
     private InputOutcome MovePickerFocus(CancellationToken ct)
