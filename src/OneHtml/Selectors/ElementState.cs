@@ -1842,12 +1842,23 @@ internal static class ElementState
         {
             Rune.DecodeFromUtf16(text[i..], out Rune r, out int used);
             i += used;
+            int v = r.Value;
+            // The directional marks are formatting characters with a strong class of their own (UAX #9: LRM is L, RLM is R, ALM is AL).
+            if (v is 0x200F or 0x061C)
+            {
+                return 2;
+            }
+
+            if (v == 0x200E)
+            {
+                return 1;
+            }
+
             if (!Rune.IsLetter(r))
             {
                 continue;
             }
 
-            int v = r.Value;
             bool rtl = v is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFF) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF);
             return rtl ? 2 : 1;
         }
