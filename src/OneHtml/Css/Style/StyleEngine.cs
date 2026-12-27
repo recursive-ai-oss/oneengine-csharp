@@ -1560,10 +1560,10 @@ internal sealed partial class StyleEngine
     // that is completely gathered, and nothing writes PseudoIndex or ScopedPseudoRules afterwards, so the table is built once.
     private sealed class KindRules
     {
-        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.WebkitSearchCancelButton + 1];
+        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.Checkmark + 1];
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
-        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.WebkitSearchCancelButton + 1];
+        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.Checkmark + 1];
     }
 
     private KindRules? _kindRules;

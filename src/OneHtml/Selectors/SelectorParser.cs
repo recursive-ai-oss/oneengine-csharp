@@ -2115,6 +2115,16 @@ internal static class SelectorParser
                 return s;
             }
 
+            case "picker":
+                // CSS Forms 1 section 3.1: select is the only control with a picker to style so far.
+                if (b - a != 1 || !IsIdent(args[a]) || AsciiLower(args[a].Token.Value) != "select")
+                {
+                    return null;
+                }
+
+                s.ArgText = "select";
+                return s;
+
             case "highlight":
                 if (b - a != 1 || !IsIdent(args[a]))
                 {
