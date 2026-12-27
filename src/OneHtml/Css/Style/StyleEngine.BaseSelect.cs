@@ -12,10 +12,10 @@ internal sealed partial class StyleEngine
     private const string BaseSelectCommon =
         "font: inherit; color: inherit; background-color: transparent; border: 1px solid currentcolor; border-radius: 0; box-sizing: border-box; user-select: none; "
         + "letter-spacing: inherit; word-spacing: inherit; line-height: inherit; text-transform: inherit; text-indent: inherit; text-shadow: inherit; "
-        + "text-align: inherit; cursor: default";
+        + "text-align: inherit; white-space: normal; cursor: default";
 
     private const string BaseSelectDropDown = BaseSelectCommon
-        + "; border-radius: 0.5em; padding: 0.25em 0.5em; display: inline-flex; gap: 0.5em; align-content: center; "
+        + "; border-radius: 0.5em; padding: 0.25em 0.5em; display: inline-flex; gap: 0.5em; align-content: center; align-items: normal; "
         + "min-inline-size: calc-size(auto, max(size, 24px)); min-block-size: calc-size(auto, max(size, 24px, 1lh))";
 
     private const string BaseSelectListBox = BaseSelectCommon + "; padding: 0; display: inline-block; overflow: auto";
