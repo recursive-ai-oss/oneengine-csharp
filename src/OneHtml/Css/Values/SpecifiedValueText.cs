@@ -26,6 +26,11 @@ public static class SpecifiedValueText
     public static string Serialize(string property, ComponentValueList value)
     {
         ArgumentNullException.ThrowIfNull(property);
+        if (UrlModifiers.Reorder(TokenRange.Of(value).Trim()) is { } ordered)
+        {
+            value = CssTree.ParseComponentValueList(ordered).Values;
+        }
+
         // A percentage of a length may resolve against a negative value, so which of two is smaller is not known until it does (CSS Values 4
         // §10.10); where a percentage is a number, as for the opacities, it folds.
         string text = Serialize(value, computed: null, keepPercentLists: !property.EndsWith("opacity", StringComparison.Ordinal) && property != "shape-image-threshold");

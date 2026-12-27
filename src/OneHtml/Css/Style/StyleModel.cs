@@ -945,6 +945,20 @@ internal sealed class ParsedDeclaration
             return null;
         }
 
+        if (!hasVar)
+        {
+            TokenRange written = TokenRange.Of(value);
+            if (!UrlModifiers.AreValid(written))
+            {
+                return null;
+            }
+
+            if (UrlModifiers.Reorder(written) is { } ordered)
+            {
+                value = CssTree.ParseComponentValueList(ordered).Values;
+            }
+        }
+
         // The caller's grammar sees only what the author or user wrote; the UA sheet and presentational hints are ours.
         DeclarationValidator? validator = rule.Kind != DeclarationKind.PresentationalHint && rule.Origin != StyleOrigin.UserAgent ? rule.Validator : null;
 
