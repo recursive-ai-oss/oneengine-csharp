@@ -81,6 +81,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `:dir()` and `dir=auto` count U+200E, U+200F and U+061C, and read the value an input or textarea has now.
+- `align-self` and `justify-self` take `safe|unsafe anchor-center`; `ruby-overhang: none` is kept as `spaces`; `position-area` takes `self-x-start` and its relatives.
+- `contain-intrinsic-size` takes `auto` in each part.
+- The adoption agency takes a node it cannot insert from where it was.
 - Input fed while a script blocks the parser is now read; it was lost at the end of the document.
 - `AdoptNode` of a template's content, or of a copy of it, gives its elements the global custom element registry, so that they are upgraded
   when they are connected.
