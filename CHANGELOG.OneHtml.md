@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `scroll-state()` container queries (`ContainerScroll`, `ContainerSize.Scroll`), canonical container condition text (`ContainerConditionText.ParseList`), and the `@supports` rule grammar with `SupportsOptions.AllowBareDeclaration`.
+- A literal percentage opacity reads back as its number (CSS Color 4).
 - A select with `appearance: base-select` inherits the page's font and colour.
 - `::picker(select)`, `::picker-icon` and `::checkmark` (`PseudoElementKind.Picker`, `PickerIcon`, `Checkmark`), with the user agent rules of a select picker.
 - Specified values can be written in canonical form (`SpecifiedValueText.Serialize(property, value)`); products list constants first and `clamp()` with `none` writes as `min()`/`max()`.
