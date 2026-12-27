@@ -25,6 +25,13 @@ show this. The pictures are ordinary display list items.
 
 A captured element is painted as a stacking context of its own. The picture of the document element includes the canvas.
 
+## Hit testing
+
+For pointer input, the cursor and `ElementFromPoint` alike: while the update callback works, every point of the viewport is on
+the document element (of a scoped transition: every point of its element is on that element). While the pseudo-elements animate,
+a hit on one that takes pointer events is a hit on the element the transition belongs to, and captured elements, which the
+pseudo-elements show in their place, are not hit.
+
 ## Transitions of one element
 
 `StartViewTransition(scope, types)` starts a scoped transition. Only the element and what is in it take part, its pseudo-elements
@@ -33,7 +40,7 @@ inside its transforms, and transitions of other elements and of the document run
 `AnimateViewTransition(scope, ...)` and `GetViewTransitionValue(scope, ...)` address it. The element is skipped with
 `InvalidState` when it is not rendered, is a non-atomic inline or is a part of a table other than a cell or caption.
 
-Not done for scoped transitions: the layout and size containment of the element, hit testing through the pseudo-elements and
+Not done for scoped transitions: the layout and size containment of the element and
 `:active-view-transition` on the element.
 
 ## Cross-document transitions
@@ -63,7 +70,6 @@ descendants.
 
 - Reading the `@view-transition` rule: whether a navigation has a transition is the host's to decide.
 - `waitUntil`, `object-view-box`, generated boxes with a name.
-- Pointer input and `ElementsFromPoint` ignore the overlay; `ElementFromPoint` reports the document element.
 - An inline element split over lines is captured by its first fragment.
 - The pictures and the overlay are rebuilt at every frame, so frames of a transition allocate.
 - The overlay paints over viewport scrollbars.
