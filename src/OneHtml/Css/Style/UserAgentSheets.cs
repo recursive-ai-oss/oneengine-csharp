@@ -171,6 +171,7 @@ internal static class UserAgentSheets
         select option::checkmark { content: "\2713" / ""; }
         select option:not(:checked)::checkmark { visibility: hidden; }
         select > button:first-child { all: unset; display: contents; }
+        select optgroup > legend { padding-inline: 0.5em; min-block-size: 1lh; }
         select selectedcontent > option:not(:checked) { display: none; }
 
         meter::slider-track, meter::slider-fill { display: block; box-sizing: border-box; }
