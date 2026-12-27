@@ -22,6 +22,7 @@ internal sealed class CalcParser
     private readonly List<int> _args = [];
     private readonly Dictionary<string, double>? _symbols;
     private readonly LengthContext? _lengths;
+    private bool _keepPercentLists;
     private bool _failed;
 
     private CalcParser(Dictionary<string, double>? symbols, LengthContext? lengths)
@@ -38,7 +39,8 @@ internal sealed class CalcParser
     /// that of a computed value: each relative length is made absolute before the simplification (CSS Values 4 §10.10), so a constant length is in px.
     /// Without it, terms that share a relative unit fold in that unit.
     /// </summary>
-    public static bool TryParse(TokenRange range, int functionIndex, Dictionary<string, double>? symbols, out Result result, LengthContext? lengths = null)
+    public static bool TryParse(TokenRange range, int functionIndex, Dictionary<string, double>? symbols, out Result result, LengthContext? lengths = null,
+        bool keepPercentLists = false)
     {
         result = default;
         string name = range.IdentString(functionIndex);
@@ -47,7 +49,7 @@ internal sealed class CalcParser
             return false;
         }
 
-        var p = new CalcParser(symbols, lengths);
+        var p = new CalcParser(symbols, lengths) { _keepPercentLists = keepPercentLists };
         int root = p.Run(range, functionIndex);
         if (root < 0 || p._failed)
         {
@@ -954,7 +956,10 @@ internal sealed class CalcParser
             }
         }
 
-        if (allConst && (!rel || (sameUnit && (firstUnit != CssUnit.Percent || op is CalcOp.Min or CalcOp.Max or CalcOp.Clamp) && op is not (CalcOp.Sin or CalcOp.Cos or CalcOp.Tan or CalcOp.Asin or CalcOp.Acos or CalcOp.Atan or CalcOp.Atan2 or CalcOp.Hypot or CalcOp.Pow or CalcOp.Sqrt or CalcOp.Log or CalcOp.Exp or CalcOp.Sign))))
+        // A percentage may resolve against a negative value, so which of two is smaller is not known until it does: a specified value keeps
+        // the list (CSS Values 4 §10.10).
+        bool openList = _keepPercentLists && sameUnit && firstUnit == CssUnit.Percent && a.Count > 1 && op is CalcOp.Min or CalcOp.Max;
+        if (allConst && !openList && (!rel || (sameUnit && (firstUnit != CssUnit.Percent || op is CalcOp.Min or CalcOp.Max or CalcOp.Clamp) && op is not (CalcOp.Sin or CalcOp.Cos or CalcOp.Tan or CalcOp.Asin or CalcOp.Acos or CalcOp.Atan or CalcOp.Atan2 or CalcOp.Hypot or CalcOp.Pow or CalcOp.Sqrt or CalcOp.Log or CalcOp.Exp or CalcOp.Sign))))
         {
             double[] vals = new double[a.Count];
             int[] idx = new int[a.Count];
@@ -988,7 +993,7 @@ internal sealed class CalcParser
             }
         }
 
-        if (op is CalcOp.Min or CalcOp.Max)
+        if (op is CalcOp.Min or CalcOp.Max && !openList)
         {
             // Combine same-unit constants (§10.10 partial simplification of Min/Max).
             var kept = new List<int>();
@@ -1127,9 +1132,10 @@ internal static class CalcSerializer
                 case CalcOp.Product:
                 {
                     var sb = new StringBuilder("(");
-                    for (int k = 0; k < n.ArgCount; k++)
+                    int[] order = ProductOrder(n, nodes, args);
+                    for (int k = 0; k < order.Length; k++)
                     {
-                        int c = args[n.ArgStart + k];
+                        int c = order[k];
                         CalcNode cn = nodes[c];
                         if (k == 0)
                         {
@@ -1170,6 +1176,26 @@ internal static class CalcSerializer
         return body;
     }
 
+    // §10.13 sorts a product as it does a sum: the constants come before everything else.
+    private static int[] ProductOrder(CalcNode n, CalcNode[] nodes, int[] args)
+    {
+        var order = new int[n.ArgCount];
+        int at = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int k = 0; k < n.ArgCount; k++)
+            {
+                int c = args[n.ArgStart + k];
+                if ((nodes[c].Op == CalcOp.Const) == (pass == 0))
+                {
+                    order[at++] = c;
+                }
+            }
+        }
+
+        return order;
+    }
+
     internal static string InfinityText(CalcNode n)
     {
         string k = double.IsNaN(n.Value) ? "NaN" : n.Value > 0 ? "infinity" : "-infinity";
@@ -1197,6 +1223,17 @@ internal static class CalcSerializer
 
     private static string Function(CalcNode n, CalcNode[] nodes, int[] args, string[] text)
     {
+        // CSS Values 4 §10.6: a clamp() with a bound of none is the min() or max() of the other two.
+        if (n.Op == CalcOp.Clamp && n.ArgCount == 3)
+        {
+            bool noMin = nodes[args[n.ArgStart]].Strategy == 255, noMax = nodes[args[n.ArgStart + 2]].Strategy == 255;
+            if (noMin != noMax)
+            {
+                int first = args[n.ArgStart + (noMin ? 1 : 0)], second = args[n.ArgStart + (noMin ? 2 : 1)];
+                return (noMin ? "min(" : "max(") + Strip(text[first]) + ", " + Strip(text[second]) + ")";
+            }
+        }
+
         var sb = new StringBuilder(FunctionName(n.Op)).Append('(');
         int start = 0;
         if (n.Op == CalcOp.Round && n.Strategy != 0)
