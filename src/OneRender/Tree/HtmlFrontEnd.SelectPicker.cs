@@ -77,7 +77,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The options, option groups and legends inside such a select.
-    private StyleId AdjustBaseSelectPart(Node element, StyleId style)
+    private StyleId AdjustBaseSelectPart(Node element, StyleId style, StyleId parentStyle)
     {
         if (_current.IsNull)
         {
@@ -149,7 +149,9 @@ public sealed partial class HtmlFrontEnd
 
         if (element.Matches(DisabledSelector) && !AppearanceDisabling.IsAuthorDeclared(source, "color"))
         {
-            v.Color = new ColorValue(v.Color.R, v.Color.G, v.Color.B, v.Color.A * 0.5f);
+            // HTML: half of the color around it, in place of the native control's gray.
+            ColorValue around = table[parentStyle].Color;
+            v.Color = new ColorValue(around.R, around.G, around.B, around.A * 0.5f);
         }
 
         return table.Derive(style, in v);

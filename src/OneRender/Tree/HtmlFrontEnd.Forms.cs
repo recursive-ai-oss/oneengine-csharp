@@ -959,7 +959,7 @@ public sealed partial class HtmlFrontEnd
 
             if ((IsHtmlTag(element, "option") || IsHtmlTag(element, "optgroup")) && BaseSelectContents(SelectAbove(element)))
             {
-                return AdjustBaseSelectPart(element, style);
+                return AdjustBaseSelectPart(element, style, parentStyle);
             }
 
             if (IsHtmlTag(element, "option"))
