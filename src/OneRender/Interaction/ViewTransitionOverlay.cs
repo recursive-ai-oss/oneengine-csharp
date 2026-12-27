@@ -48,7 +48,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
 
         // ::view-transition is an absolutely positioned box over the viewport, not the root of a document: its tree has a plain root.
         _tree.AddRoot("div");
-        Add(-1, new ViewTransitionPseudoElement(ViewTransitionPart.Root, OnlyChild: true), null, null, "div");
+        Add(-1, new ViewTransitionPseudoElement(ViewTransitionPart.Root), null, null, "div");
         AddGroups(groups);
 
         SetKeyframes(groups);
@@ -323,7 +323,8 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
             default:
                 string fade = box.Pseudo.Part == ViewTransitionPart.Old ? "-ua-view-transition-fade-out" : "-ua-view-transition-fade-in";
                 return "display: block; position: absolute; inset-block-start: 0; inline-size: 100%; block-size: auto; " + Inherited
-                    + "animation-name: " + fade + (both ? ", -ua-mix-blend-mode-plus-lighter" : string.Empty);
+                    // A pseudo-element that does not exist has no animation of the transition's.
+                    + (g is null ? string.Empty : "animation-name: " + fade + (both ? ", -ua-mix-blend-mode-plus-lighter" : string.Empty));
         }
     }
 
