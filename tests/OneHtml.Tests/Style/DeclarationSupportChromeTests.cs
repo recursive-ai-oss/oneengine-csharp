@@ -104,7 +104,6 @@ public class DeclarationSupportChromeTests
     [InlineData("object-view-box", "banana")]
     [InlineData("overscroll-behavior", "banana")]
     [InlineData("overscroll-behavior", "0")]
-    [InlineData("overscroll-behavior", "chain")]
     [InlineData("overscroll-behavior", "contain none auto")]
     [InlineData("column-span", "0")]
     [InlineData("column-span", "-1")]

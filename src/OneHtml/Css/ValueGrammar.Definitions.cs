@@ -348,9 +348,9 @@ internal static partial class ValueGrammar
         // CSS Shapes 1 and CSS Images 4.
         ["object-view-box"] = "none | <basic-shape-rect>",
         // CSS Overscroll Behavior 1 section 2: the shorthand takes one or two keywords.
-        ["overscroll-behavior"] = "[ contain | none | auto ]{1,2}",
-        ["overscroll-behavior-x"] = "contain | none | auto",
-        ["overscroll-behavior-y"] = "contain | none | auto",
+        ["overscroll-behavior"] = "[ contain | none | auto | chain ]{1,2}",
+        ["overscroll-behavior-x"] = "contain | none | auto | chain",
+        ["overscroll-behavior-y"] = "contain | none | auto | chain",
         // `base` is CSS Forms 1's opt-in to the base appearance; the engine lays form controls out for it.
         ["appearance"] = "none | auto | base | base-select | <compat-auto> | <compat-special>",
         // CSS Multi-column 2 section 5.1: the integer form spans that many columns and `auto` is the current draft's. A zero or negative integer is invalid.

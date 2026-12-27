@@ -22,4 +22,11 @@ public class SmallValueTests
         StyleContext context = StyleContext.Default with { Media = StyleContext.Default.Media with { Height = 937 } };
         Assert.Equal("857px", Style("height:" + height, context).GetComputedValue("height"));
     }
+
+    [Theory]
+    [InlineData("overscroll-behavior", "chain")]
+    [InlineData("overscroll-behavior-x", "chain")]
+    [InlineData("overscroll-behavior-y", "chain")]
+    [InlineData("overscroll-behavior-block", "chain")]
+    public void Overscroll_behavior_takes_chain(string property, string value) => Assert.Equal(value, Style(property + ":" + value).GetComputedValue(property));
 }
