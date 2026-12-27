@@ -1153,7 +1153,8 @@ CSS Anchor Positioning 1 sections 3.2 and 4.1. The library has no layout, so it 
   rules with any other pseudo-element are parsed and never match.
 - `@scope` (CSS Cascade 6 section 3.5) is evaluated: scope-start and scope-end selectors, the implicit root (the parent of the
   style sheet's owner node, else the shadow host or the root element), relative selectors, `:scope` and `&`, nesting of up to
-  128 scopes and scope proximity, which decides between equal specificity before order of appearance. `@import ... scope()` is not supported.
+  128 scopes and scope proximity, which decides between equal specificity before order of appearance (distances of 255 or more
+  count as equal). `@import ... scope()` is not supported.
 - `@property` registrations, `@starting-style`,
   animations and transitions are ignored (no clock; `@keyframes` rules are collected, see below). `ident()` and `if()` are not implemented.
 - `var(--x, revert-layer)`: a substituted rollback keyword behaves as `unset` instead of rolling back.

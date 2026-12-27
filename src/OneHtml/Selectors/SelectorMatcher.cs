@@ -417,7 +417,7 @@ internal static class SelectorMatcher
             {
                 if (MatchScoped(ref c, block, sel, el, false, out int hops))
                 {
-                    matched.Add(rs with { Hops = hops });
+                    matched.Add(rs.WithHops(hops));
                 }
             }
             else if (MatchComplex(ref c, sel, el))
@@ -663,7 +663,7 @@ internal static class SelectorMatcher
             {
                 if (MatchScoped(ref c, block, sel, slot, true, out int hops))
                 {
-                    matched.Add(rs with { Hops = hops });
+                    matched.Add(rs.WithHops(hops));
                 }
             }
             else if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, slot) == Outcome.Matched)
@@ -708,7 +708,7 @@ internal static class SelectorMatcher
             {
                 if (MatchScoped(ref c, block, sel, host, true, out int hops))
                 {
-                    matched.Add(rs with { Hops = hops });
+                    matched.Add(rs.WithHops(hops));
                 }
             }
             else if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, host) == Outcome.Matched)
@@ -855,7 +855,7 @@ internal static class SelectorMatcher
             {
                 if (!sel.Invalid && MatchScoped(ref c, block, sel, el, true, out int hops))
                 {
-                    matched.Add(rs with { Hops = hops });
+                    matched.Add(rs.WithHops(hops));
                 }
             }
             else if (!sel.Invalid && MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched)

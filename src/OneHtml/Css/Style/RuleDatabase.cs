@@ -11,8 +11,19 @@ using System.Threading;
 namespace RecursiveAI.OneHtml.Css;
 
 /// <summary>A complex selector of a rule, as stored in the rule index.</summary>
-// Hops is the distance from the subject up to its scoping root, for a rule inside @scope.
-internal readonly record struct RuleSel(StyleRule Rule, int Sel, Specificity Spec, int Hops = 0);
+// A sheet holds tens of thousands of these, so what a rule inside @scope adds shares the word of the selector's index.
+internal readonly record struct RuleSel(StyleRule Rule, int Packed, Specificity Spec)
+{
+    private const int SelBits = 24;
+
+    /// <summary>The index of the selector in the rule's list.</summary>
+    public int Sel => Packed & ((1 << SelBits) - 1);
+
+    /// <summary>The distance from the subject up to its scoping root, at most 255; further roots count as equally near.</summary>
+    public int Hops => Packed >>> SelBits;
+
+    public RuleSel WithHops(int hops) => this with { Packed = Sel | Math.Min(hops, byte.MaxValue) << SelBits };
+}
 
 /// <summary>
 /// A compound of a selector that reads keyboard focus, and whether what follows it in the selector reaches below or beside the element it matches.
