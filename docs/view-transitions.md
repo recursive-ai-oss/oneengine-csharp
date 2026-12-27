@@ -25,9 +25,17 @@ show this. The pictures are ordinary display list items.
 
 A captured element is painted as a stacking context of its own. The picture of the document element includes the canvas.
 
+## Nested groups
+
+`view-transition-group` nests a group in the group of an ancestor that has a name. The holder gets a
+`::view-transition-group-children` box after its image pair, so nested groups paint over its picture, as Chrome paints them (the
+pseudo-element tree drawing in CSS View Transitions 2 section 5.2 lists the two the other way round). The box has the holder's
+border widths, radii and corner shapes, transparent, so `overflow: clip` on it clips the nested groups as the element clipped its
+descendants.
+
 ## Not done
 
-- Cross-document transitions (`@view-transition`), element-scoped transitions and nested `view-transition-group`.
+- Cross-document transitions (`@view-transition`) and element-scoped transitions.
 - `waitUntil`, `object-view-box`, generated boxes with a name.
 - Pointer input and `ElementsFromPoint` ignore the overlay; `ElementFromPoint` reports the document element.
 - An inline element split over lines is captured by its first fragment.

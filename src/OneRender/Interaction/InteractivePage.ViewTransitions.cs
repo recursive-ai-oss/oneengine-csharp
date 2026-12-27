@@ -29,6 +29,7 @@ public sealed partial class InteractivePage
         public bool Root;
         public int Styled;
         public int Fragment;
+        public string? Container;
     }
 
     private sealed class ActiveTransition(ViewTransition transition)
@@ -209,6 +210,7 @@ public sealed partial class InteractivePage
             g.Old = new Picture();
             Take(active, c, g.Old, others, in options, cancellationToken);
             g.OldGeometry = GeometryOf(c, g.Old);
+            g.OldContainer = c.Container;
             active.Groups.Add(g);
         }
 
@@ -238,6 +240,7 @@ public sealed partial class InteractivePage
 
             group.Classes = c.Group.Classes;
             group.New = new Picture();
+            group.NewContainer = c.Container;
             c.Group = group;
             active.New.Add(c);
         }
@@ -360,7 +363,7 @@ public sealed partial class InteractivePage
         float width = picture.Box.Width, height = picture.Box.Height;
         if (c.Root)
         {
-            return new(width, height, Matrix3x2.Identity, properties.ToString());
+            return new(width, height, Matrix3x2.Identity, properties.ToString(), NoBorder, default);
         }
 
         Matrix3x2 linear = Matrix3x2.Identity;
@@ -383,7 +386,29 @@ public sealed partial class InteractivePage
 
         Layout.Rect shown = _queries.GetBoundingClientRect(_page.Styled.Make(c.Styled));
         linear.Translation = new Vector2((float)(shown.X + (shown.Width / 2)) - (width / 2), (float)(shown.Y + (shown.Height / 2)) - (height / 2));
-        return new(width, height, linear, properties.ToString());
+        (string edges, Vector2 edgeStart) = BorderOf(c);
+        return new(width, height, linear, properties.ToString(), edges, edgeStart);
+    }
+
+    private const string NoBorder = "border-width: 0; ";
+
+    private (string Declarations, Vector2 Start) BorderOf(Captured c)
+    {
+        StyledNode node = _page.Styled.Make(c.Styled);
+        Layout.Fragment fragment = _page.Fragments.Make(c.Fragment);
+        var text = new System.Text.StringBuilder();
+        foreach (string name in (ReadOnlySpan<string>)["border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+            "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+            "corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape"])
+        {
+            if (ComputedStyleSerializer.Get(node, name, fragment) is { Length: > 0 } value)
+            {
+                text.Append(name).Append(": ").Append(value).Append("; ");
+            }
+        }
+
+        Box box = _page.Boxes.Make(_page.Fragments.BoxOf(c.Fragment));
+        return (text.ToString(), new Vector2((float)box.Values.BorderLeftWidth, (float)box.Values.BorderTopWidth));
     }
 
     // The elements with a view transition name, in the order they paint; null when two share a name.
@@ -479,7 +504,62 @@ public sealed partial class InteractivePage
             result.Add(c);
         }
 
+        SetContainers(result, styles);
         return result;
+    }
+
+    // CSS View Transitions 2 section 12.5.4: which group each element's group is nested in, by view-transition-group.
+    private static void SetContainers(List<Captured> captured, StyleSource styles)
+    {
+        var participants = new Dictionary<int, (Captured Element, string Group)>(captured.Count);
+        foreach (Captured c in captured)
+        {
+            participants[c.Element.Index] = (c, styles.GetStyle(c.Element).GetPropertyValue("view-transition-group"));
+        }
+
+        foreach (Captured c in captured)
+        {
+            string group = participants[c.Element.Index].Group;
+            string? containing = null, nearest = null, named = null;
+            string wanted = group is "" or "normal" or "contain" or "nearest" ? string.Empty : CssNames.Unescape(group);
+            for (Node up = FlatParent(c.Element); !up.IsNull; up = FlatParent(up))
+            {
+                if (!up.IsElement || !participants.TryGetValue(up.Index, out (Captured Element, string Group) ancestor))
+                {
+                    continue;
+                }
+
+                string name = ancestor.Element.Group.Name;
+                nearest ??= name;
+                if (ancestor.Group is not ("" or "normal"))
+                {
+                    containing ??= name;
+                }
+
+                if (wanted.Length > 0 && name == wanted)
+                {
+                    named = name;
+                }
+            }
+
+            c.Container = group switch
+            {
+                "" or "normal" or "contain" => containing,
+                "nearest" => nearest,
+                _ => named ?? containing,
+            };
+        }
+    }
+
+    private static Node FlatParent(Node node)
+    {
+        if (node.IsElement && node.AssignedSlot is { IsNull: false } slot)
+        {
+            return slot;
+        }
+
+        Node parent = node.Parent;
+        return !parent.IsNull && parent.IsShadowRoot ? parent.Host : parent;
     }
 
     private string IdentityOf(MutableNode mutable, Node element)

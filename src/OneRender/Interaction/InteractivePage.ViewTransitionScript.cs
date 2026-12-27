@@ -13,7 +13,7 @@ public sealed partial class InteractivePage
     /// <c>element.animate(keyframes, { pseudoElement })</c> on the document element for a view transition pseudo-element. While the
     /// pseudo-element does not exist the animation is made and has nothing to show.
     /// </summary>
-    /// <param name="pseudoElement"><c>::view-transition</c>, or <c>::view-transition-group(name)</c> and its image-pair, old and new likewise.</param>
+    /// <param name="pseudoElement"><c>::view-transition</c>, or <c>::view-transition-group(name)</c> and its group-children, image-pair, old and new likewise.</param>
     /// <param name="keyframes">The keyframes.</param>
     /// <param name="timing">The timing; null is the default timing.</param>
     /// <param name="composite">The composite operation.</param>
@@ -104,7 +104,11 @@ public sealed partial class InteractivePage
         }
 
         ReadOnlySpan<char> kind = rest[..open];
-        if (kind.Equals("-group", StringComparison.OrdinalIgnoreCase))
+        if (kind.Equals("-group-children", StringComparison.OrdinalIgnoreCase))
+        {
+            part = ViewTransitionPart.GroupChildren;
+        }
+        else if (kind.Equals("-group", StringComparison.OrdinalIgnoreCase))
         {
             part = ViewTransitionPart.Group;
         }

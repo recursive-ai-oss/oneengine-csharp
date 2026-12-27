@@ -90,6 +90,26 @@ public class ViewTransitionTests
 
     private static (ViewTransitionEventKind, ViewTransitionError) Event(ViewTransitionEventKind kind, ViewTransitionError error = ViewTransitionError.None) => (kind, error);
 
+    [Theory]
+    [InlineData("", 40, false)]
+    [InlineData("::view-transition-group-children(outer){overflow:clip}", 40, true)]
+    public void ANestedGroupIsPlacedAndClippedInsideItsContainer(string clip, int beyond, bool clipped)
+    {
+        // The box is 40px wide from x 10, in a body whose padding box ends at x 30.
+        var page = new Page("body{view-transition-name:outer;view-transition-group:contain;width:20px;height:40px;border-left:10px solid rgb(0,0,255)}"
+            + Paused + clip);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal((0, 0, 255), page.Pixel(5, 20));
+        Assert.Equal(Red, page.Pixel(20, 20));
+        Assert.Equal(clipped ? White : Red, page.Pixel(beyond, 20));
+        Assert.Equal("10px", page.Live.GetViewTransitionValue("::view-transition-group-children(outer)", "border-left-width"));
+        Assert.Equal("matrix(1, 0, 0, 1, 0, 0)", page.Live.GetViewTransitionValue("::view-transition-group(box)", "transform"));
+    }
+
     [Fact]
     public void ATransitionRunsThroughItsPhasesAndEnds()
     {
