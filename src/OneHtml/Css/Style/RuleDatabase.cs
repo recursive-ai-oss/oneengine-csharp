@@ -898,6 +898,59 @@ internal sealed class RuleDatabase
     /// <summary>True when an <c>@container</c> condition reads custom properties of the container: a <c>style()</c> query, or a size compared with a function.</summary>
     public bool HasContainerCustomReaders;
 
+    private ContainerAttributes? _containerAttributes;
+
+    /// <summary>
+    /// The attributes the <c>attr()</c> functions of <c>@container</c> conditions read from the query container, which no selector names:
+    /// empty when none does, null when the text does not tell, so that any attribute may be read. Made on first use.
+    /// </summary>
+    public IReadOnlySet<string>? GetContainerAttributes() =>
+        (Volatile.Read(ref _containerAttributes) ?? Interlocked.CompareExchange(ref _containerAttributes, ReadContainerAttributes(), null) ?? _containerAttributes).Names;
+
+    private sealed record ContainerAttributes(IReadOnlySet<string>? Names);
+
+    private ContainerAttributes ReadContainerAttributes()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!HasContainerCustomReaders)
+        {
+            return new ContainerAttributes(names);
+        }
+
+        var seen = new HashSet<ContainerCondition>();
+        foreach (StyleRule rule in Rules)
+        {
+            for (ContainerCondition? c = rule.Container; c is not null && seen.Add(c); c = c.Outer)
+            {
+                string text = c.Text;
+                for (int i = text.IndexOf("attr(", StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf("attr(", i + 1, StringComparison.OrdinalIgnoreCase))
+                {
+                    int start = i + 5;
+                    while (start < text.Length && text[start] is ' ' or '\t' or '\r' or '\n' or '\f')
+                    {
+                        start++;
+                    }
+
+                    int end = start;
+                    while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '-' or '_' || text[end] >= 0x80))
+                    {
+                        end++;
+                    }
+
+                    // An escape, a namespace or a substitution can spell any name.
+                    if (end == start || (end < text.Length && text[end] is '\\' or '(' or '|'))
+                    {
+                        return new ContainerAttributes(null);
+                    }
+
+                    names.Add(text[start..end]);
+                }
+            }
+        }
+
+        return new ContainerAttributes(names);
+    }
+
     private ContainerReaders? _containerReaders;
 
     /// <summary>The selectors of the rules inside <c>@container</c>: what a container's size can change. Made on first use.</summary>

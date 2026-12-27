@@ -2134,6 +2134,8 @@ public sealed partial class DocumentStyles
             }
         }
 
+        AddContainerAttributeReach(engine.Db, newDocument, change, affected, pseudoAffected);
+
         if (beside.Count > 0)
         {
             AddPositionReach(view, positional, beside, newToOld!, affected, pseudo: false, names, cancellationToken);
@@ -3843,6 +3845,37 @@ public sealed partial class DocumentStyles
                         affected.Add(e.Index);
                         break;
                     }
+                }
+            }
+        }
+    }
+
+    // A style() query whose value holds attr() reads an attribute of the query container (CSS Values 5 section 8.7). The container's own
+    // style need not change with it, so what is below it, and its pseudo-elements, are cascaded again.
+    private static void AddContainerAttributeReach(RuleDatabase db, Document document, StyleChange change, HashSet<int> affected, HashSet<int>? pseudoAffected)
+    {
+        if (db.GetContainerAttributes() is { Count: 0 })
+        {
+            return;
+        }
+
+        IReadOnlySet<string>? read = db.GetContainerAttributes();
+        foreach (ElementChange ch in change.Elements)
+        {
+            // An empty list of names is a change of the children or the text, which no attr() reads.
+            if (ch.NodeIndex < 0 || ch.NodeIndex >= document.NodeCount || document.Arena.Kind[ch.NodeIndex] != (byte)NodeKind.Element
+                || ch.AttributeNames is { Count: 0 } || (read is not null && ch.AttributeNames is { } changed && !changed.Any(read.Contains)))
+            {
+                continue;
+            }
+
+            pseudoAffected?.Add(ch.NodeIndex);
+            foreach (Node below in document.GetNode(ch.NodeIndex).FlatDescendants)
+            {
+                if (below.IsElement)
+                {
+                    affected.Add(below.Index);
+                    pseudoAffected?.Add(below.Index);
                 }
             }
         }
