@@ -600,7 +600,7 @@ public sealed partial class HtmlPage
         IFontResourceResolver? saved = catalog.Resolver;
         if (Options.StylesheetBytes is { } bytes)
         {
-            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking));
+            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking, Options.Replaced));
         }
 
         try
@@ -621,7 +621,7 @@ public sealed partial class HtmlPage
         catalog.ClearFontFaces();
         if (bytes is not null)
         {
-            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking));
+            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking, Options.Replaced));
         }
 
         try

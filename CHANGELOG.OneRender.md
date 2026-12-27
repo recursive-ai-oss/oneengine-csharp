@@ -6,10 +6,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- A `url()` with request modifiers (`cross-origin()`, `integrity()`, `referrer-policy()`): `IImageSource`, `IResourceResolver` and `IFontResourceResolver` are asked for the host's own key for it (`AddressWithModifiers`, `UrlRequestModifiers`), and computed values keep the modifiers.
 - `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
 
 ### Changed
 
+- 3D transforms: `preserve-3d` contexts accumulate matrices and paint planes by depth, `backface-visibility` follows the accumulated matrix, `perspective` reaches child elements only, transforms no longer apply to inline boxes, and transformed table rows and row groups contain their positioned content.
+- A filtered inline box contains fixed boxes, which scroll with it, and a filter referred to by `filter: url()` inherits `color-interpolation-filters`.
 - `::selection` covers the text's own box as well as the line, a transparent selection color hides the selected text, the text's decorations take the selection color, and `display: inline` on `::marker` keeps a bullet a shape.
 - `overscroll-behavior` is supported: `contain` and `none` keep a wheel or key scroll from going on to the boxes around, or out of a framed document.
 - A sticky row or cell inside a sticky table header stays inside its table, and focusing a stuck sticky box scrolls back to where layout put it.
