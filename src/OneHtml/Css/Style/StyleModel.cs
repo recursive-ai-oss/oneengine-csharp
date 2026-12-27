@@ -890,7 +890,7 @@ internal sealed class ParsedDeclaration
         {
             string name = node.Name;
             CssWideKeyword kw = CssWideKeywords.Detect(value);
-            d.Values = [new StyleValue(-1, name, value, kw, d, false, null) { NeedsAttrs = kw == CssWideKeyword.None && AttrFunction.ContainsAttr(value) }];
+            d.Values = [new StyleValue(-1, name, value, kw, d, false, null) { NeedsAttrs = kw == CssWideKeyword.None && (AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value)) }];
             return d;
         }
 
@@ -939,7 +939,7 @@ internal sealed class ParsedDeclaration
         }
 
         bool hasVar = VarSubstitution.ContainsSubstitution(value);
-        bool hasAttr = hasVar && AttrFunction.ContainsAttr(value);
+        bool hasAttr = hasVar && (AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value));
         if (hasVar && !VarSubstitution.IsValidSyntax(value))
         {
             return null;
