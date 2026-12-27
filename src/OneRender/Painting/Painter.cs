@@ -100,6 +100,9 @@ public readonly struct PaintOptions
     // The fragment whose stacking context alone is painted, without its ancestors' effects and its own transform, plus one; zero for the page.
     internal int CapturePlusOne { get; init; }
 
+    // The canvas is painted in the canvas colour under the page background: a picture of the page has no host surface below it.
+    internal bool OpaqueCanvas { get; init; }
+
     // How unstyled form controls look (see HtmlPageOptions.FormTheme).
     internal Forms.FormTheme FormTheme { get; init; }
 }
@@ -555,6 +558,7 @@ public sealed partial class Painter
         _hidden = options.Hidden;
         _pictures = options.Pictures;
         _captureRoot = options.CapturePlusOne - 1;
+        _opaqueCanvas = options.OpaqueCanvas;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         Diagnostics.Clear();
         _scopeLimitReported = false;
@@ -1049,6 +1053,8 @@ public sealed partial class Painter
         bool stacking = (positioned && (v.Position is PositionKind.Fixed or PositionKind.Sticky || !v.ZIndexAuto)) || (item && !v.ZIndexAuto) || ((positioned || item) && v.WillChangeZIndex) || v.CreatesEffectContext
             || v.HasLayoutOrPaintContainment // Containment 2 §3.2, §3.3: layout and paint containment make a stacking context
             || v.TopLayerOrder > 0
+            // CSS View Transitions 1 section 3.1: a captured element is a stacking context, so its picture holds its positioned descendants.
+            || i == _captureRoot
             // The resize handle of a scroll container lies above its content, positioned and composited descendants included, as browsers
             // draw it: such a box paints them inside its own context.
             || (v.Ext.Resize != 0 && v.Control != Forms.ControlKind.TextArea && (_flags[i] & FlagScroller) != 0 && !_noResizeHandle);
@@ -1464,6 +1470,12 @@ public sealed partial class Painter
         _canvasRect = CanvasRect(_vw, _vh);
 
         ref readonly ComputedValues rv = ref rootBox.Values;
+        if (_opaqueCanvas)
+        {
+            // The picture of the whole page holds the canvas the host would otherwise draw under it.
+            _list.FillRect(ItemId.Of(0, 5, 1), _canvasRect, ToColor(Style.SystemColors.Canvas(rv.DarkScheme, HostColors), rv.Color));
+        }
+
         ColorValue bg = rv.BackgroundColor;
         ComputedValues bgValues = rv;
         // Masking 1 §5.1 applies clip-path to the element and everything it paints; browsers include the root's background, which then

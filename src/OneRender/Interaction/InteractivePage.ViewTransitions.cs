@@ -392,6 +392,18 @@ public sealed partial class InteractivePage
                 }
             }
 
+            // A shadow tree's elements can be named too (::part, :host).
+            if (element.ShadowRoot is { IsNull: false } shadow)
+            {
+                for (Node child = shadow.LastChild; !child.IsNull; child = child.PreviousSibling)
+                {
+                    if (child.IsElement)
+                    {
+                        stack.Push(child);
+                    }
+                }
+            }
+
             ComputedStyle style = styles.GetStyle(element);
             string value = style.GetPropertyValue("view-transition-name");
             if (value is "none" or "")

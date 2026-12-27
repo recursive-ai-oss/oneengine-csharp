@@ -47,6 +47,7 @@ public sealed partial class Painter
     private HashSet<int>? _hidden;
     private Dictionary<int, Picture>? _pictures;
     private int _captureRoot = -1;
+    private bool _opaqueCanvas;
 
     // The page as the transition shows it: what is left of the document, then the pseudo-element tree above everything (CSS View
     // Transitions 1 section 4.2).
@@ -111,7 +112,7 @@ public sealed partial class Painter
     // name="hidden"/> have pictures of their own and are left out.
     internal void Capture(FragmentTree fragments, int fragment, Picture picture, HashSet<int>? hidden, in PaintOptions page, CancellationToken cancellationToken)
     {
-        PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, Tags = false, Editing = null, HostEditing = null };
+        PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, OpaqueCanvas = fragment < 0, Tags = false, Editing = null, HostEditing = null };
         _journalValid = false;
         PaintCore(fragments, picture.List, in options, cancellationToken);
         if (fragment < 0)
