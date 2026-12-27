@@ -1218,7 +1218,7 @@ internal static class SelectorParser
         ["target-after"] = PseudoKind.Never,
         ["host"] = PseudoKind.Never,
         ["has-slotted"] = PseudoKind.HasSlotted,
-        ["active-view-transition"] = PseudoKind.Never,
+        ["active-view-transition"] = PseudoKind.ActiveViewTransition,
         ["xr-overlay"] = PseudoKind.Never,
         // Chrome accepts the scrollbar pseudo-classes anywhere; away from a scrollbar pseudo-element they match nothing.
         ["horizontal"] = PseudoKind.Never,
@@ -1403,7 +1403,9 @@ internal static class SelectorParser
                 bool ok = lastPe != "highlight" && (lastPe == "part" ? s_afterPart.Contains(lower) : lastPe == "slotted" ? lower is "is" or "where" : s_afterPseudoElement.Contains(lower) || (lastPe == "scroll-marker" && lower is "target-current" or "target-before" or "target-after" or "is" or "where" or "not")
                     // CSS Overflow 5 section 3.4: a scroll button is a button-like box that matches :enabled or :disabled by whether its container can scroll that way.
                     || (lastPe == "scroll-button" && lower is "enabled" or "disabled")
-                    || (lastPe == "selection" && lower == "window-inactive"));
+                    || (lastPe == "selection" && lower == "window-inactive")
+                    // CSS View Transitions 1 section 3.1: :only-child asks whether the pseudo-element has siblings in its tree.
+                    || (lower == "only-child" && lastPe is not null && (lastPe == "view-transition" || Css.PseudoNames.IsNamedViewTransition(lastPe))));
 
                 // Chrome takes no :target after the parts of a form control.
                 ok &= !(lower is "target" or "target-within" && lastPe is "-webkit-color-swatch-wrapper" or "-webkit-color-swatch"
@@ -1472,6 +1474,7 @@ internal static class SelectorParser
             PseudoKind.Target or PseudoKind.TargetWithin or PseudoKind.TargetCurrent => SelectorDependencies.Target,
             PseudoKind.Defined or PseudoKind.State => SelectorDependencies.CustomState,
             PseudoKind.Never => SelectorDependencies.NeverMatches,
+            PseudoKind.ActiveViewTransition => SelectorDependencies.HostState,
             PseudoKind.Playing or PseudoKind.Paused or PseudoKind.Seeking or PseudoKind.Buffering or PseudoKind.Stalled or PseudoKind.Muted or PseudoKind.VolumeLocked => SelectorDependencies.HostState,
             PseudoKind.Open => SelectorDependencies.FormState | SelectorDependencies.HostState,
             PseudoKind.Checked or PseudoKind.Disabled or PseudoKind.Enabled or PseudoKind.Indeterminate or PseudoKind.ReadOnly or PseudoKind.ReadWrite
@@ -1657,6 +1660,7 @@ internal static class SelectorParser
             case "active-view-transition-type":
             {
                 var types = new List<string>();
+                var names = new List<string>();
                 int segStart = 0;
                 for (int i = 0; i <= args.Length; i++)
                 {
@@ -1675,16 +1679,18 @@ internal static class SelectorParser
                     }
 
                     types.Add(CssText.Ident(args[a].Token.Value));
+                    names.Add(args[a].Token.Value);
                 }
 
                 return new Simple
                 {
                     Kind = SimpleKind.PseudoClass,
-                    Pseudo = PseudoKind.Never,
+                    Pseudo = PseudoKind.ActiveViewTransitionType,
                     Name = lower,
                     ArgText = string.Join(", ", types),
+                    Strings = [.. names],
                     Specificity = new Specificity(0, 1, 0),
-                    Deps = SelectorDependencies.NeverMatches,
+                    Deps = SelectorDependencies.HostState,
                 };
             }
 
@@ -2027,10 +2033,10 @@ internal static class SelectorParser
             return isFn ? null : s;
         }
 
-        bool functionalOnly = lower is "slotted" or "part" or "highlight" or "picker" or "scroll-button";
+        bool functionalOnly = lower is "slotted" or "part" or "highlight" or "picker" or "scroll-button" || Css.PseudoNames.IsNamedViewTransition(lower);
         bool plainOnly = lower is "before" or "after" or "first-line" or "first-letter" or "marker" or "placeholder" or "selection" or "backdrop"
             or "file-selector-button" or "spelling-error" or "grammar-error" or "target-text" or "details-content"
-            or "scroll-marker" or "scroll-marker-group" or "column" or "slider-thumb" or "slider-track" or "slider-fill" or "-webkit-slider-thumb" or "-webkit-slider-runnable-track"
+            or "scroll-marker" or "scroll-marker-group" or "column" or "view-transition" or "slider-thumb" or "slider-track" or "slider-fill" or "-webkit-slider-thumb" or "-webkit-slider-runnable-track"
             or "-moz-range-thumb" or "-moz-range-track" or "-moz-range-progress"
             or "-webkit-color-swatch-wrapper" or "-webkit-color-swatch" or "-webkit-inner-spin-button" or "-webkit-search-cancel-button" or "-webkit-file-upload-button";
         if (!isFn)
@@ -2135,6 +2141,9 @@ internal static class SelectorParser
                 return s;
             }
 
+            case "view-transition-group" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new":
+                return ParseViewTransitionName(s, args, a, b) ? s : null;
+
             default:
                 if (a >= b && !vendor)
                 {
@@ -2144,6 +2153,48 @@ internal static class SelectorParser
                 s.ArgText = CssSerializer.Serialize(c.Children.Trimmed());
                 return s;
         }
+    }
+
+    // CSS View Transitions 1 section 3.2.1 and 2 section 3: <pt-name-selector> <pt-class-selector>? | <pt-class-selector>, with no space
+    // between the parts. Strings holds the name (empty for any: an escaped asterisk is a name of its own) and then the classes.
+    private static bool ParseViewTransitionName(Simple s, ComponentValue[] v, int a, int b)
+    {
+        var names = new List<string> { string.Empty };
+        var text = new System.Text.StringBuilder();
+        int i = a;
+        if (i < b && IsDelim(v[i], '*'))
+        {
+            text.Append('*');
+            i++;
+        }
+        else if (i < b && IsIdent(v[i]))
+        {
+            names[0] = v[i].Token.Value;
+            text.Append(CssText.Ident(names[0]));
+            i++;
+        }
+
+        while (i + 1 < b && IsDelim(v[i], '.') && IsIdent(v[i + 1]))
+        {
+            names.Add(v[i + 1].Token.Value);
+            text.Append('.').Append(CssText.Ident(names[^1]));
+            i += 2;
+        }
+
+        if (i != b || a == b)
+        {
+            return false;
+        }
+
+        s.Strings = [.. names];
+        s.ArgText = text.ToString();
+        // The universal selector alone adds nothing; a name or a class counts as a type selector does.
+        if (names.Count == 1 && names[0].Length == 0)
+        {
+            s.Specificity = default;
+        }
+
+        return true;
     }
 
     // ---- helpers ----

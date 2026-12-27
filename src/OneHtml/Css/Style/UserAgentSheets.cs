@@ -8,7 +8,7 @@ namespace RecursiveAI.OneHtml.Css;
 /// <summary>The user-agent sheets, parsed once: the CSS of the HTML Standard's Rendering section (see <c>docs/cascade.md</c>).</summary>
 internal static class UserAgentSheets
 {
-    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules + ViewTransitionRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<Stylesheet> QuirksSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Quirks, "about:user-agent-quirks", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // What Chrome's computed style of a form control shows beyond the HTML Standard's rendering section (black-box, Chrome for Testing 156 on Linux with light colours):
@@ -22,6 +22,12 @@ internal static class UserAgentSheets
     private const string ChromeDifferences = """
 
         li { text-align: inherit; }
+        """;
+
+    // CSS View Transitions 1 section 5: the document element takes part in a view transition under the name "root".
+    private const string ViewTransitionRules = """
+
+        :root { view-transition-name: root; }
         """;
 
     // Fullscreen Standard, rendering section (Chrome for Testing 156 has the same declarations). In this sheet, and only here, :fullscreen means an

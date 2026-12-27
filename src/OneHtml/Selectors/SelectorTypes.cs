@@ -335,6 +335,12 @@ public sealed class InteractionState
     /// <summary>More elements that are the current scroll target of their group; each matches <c>:target-current</c> like <see cref="TargetCurrent"/>. Null for none.</summary>
     public IReadOnlyCollection<Node>? TargetCurrentNodes { get => _targetCurrentNodes; init => _targetCurrentNodes = value is null ? null : NodeSet.From(value); }
 
+    /// <summary>
+    /// The types of the document's active view transition; the document element matches <c>:active-view-transition</c> while this is not null, and
+    /// <c>:active-view-transition-type()</c> when one of the types is named (CSS View Transitions 2 section 9). Null, the default, means no transition.
+    /// </summary>
+    public IReadOnlyCollection<string>? ActiveViewTransitionTypes { get; init; }
+
     /// <summary>Points the state at the live style state's own set of current-target indices, which it edits in place. Not touched by <see cref="Set"/> or <see cref="CopyFrom"/>.</summary>
     internal void SetCurrentIndices(HashSet<int>? live) => _targetCurrentLive = live;
 

@@ -252,6 +252,11 @@ internal static class SelectorSerializer
                     Write(sb, s.Sub);
                     sb.Append(')');
                 }
+                else if (s.Strings is not null && Css.PseudoNames.IsNamedViewTransition(s.Name))
+                {
+                    // The name and classes as written, dots between them.
+                    sb.Append('(').Append(s.ArgText).Append(')');
+                }
                 else if (s.Strings is not null)
                 {
                     sb.Append('(');

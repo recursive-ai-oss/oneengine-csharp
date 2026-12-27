@@ -1129,7 +1129,9 @@ internal sealed partial class StyleEngine
 
     private StyleRule? InlineRule(string text, DeclarationKind kind, bool strict = false)
     {
-        string key = (kind == DeclarationKind.InlineStyle ? "s" : strict ? "v" : "h") + text;
+        // DeclarationKind.Sheet is a block of user-agent declarations the caller supplies.
+        bool userAgent = kind == DeclarationKind.Sheet;
+        string key = (userAgent ? "u" : kind == DeclarationKind.InlineStyle ? "s" : strict ? "v" : "h") + text;
         if (_inlineRules.TryGet(key, out StyleRule cached))
         {
             return cached;
@@ -1160,10 +1162,10 @@ internal sealed partial class StyleEngine
                 {
                     Id = -1,
                     Kind = kind,
-                    Origin = StyleOrigin.Author,
+                    Origin = userAgent ? StyleOrigin.UserAgent : StyleOrigin.Author,
                     DeclNodes = decls,
                     DeclTree = tree,
-                    Layer = LayerTree.RootOf(StyleOrigin.Author),
+                    Layer = LayerTree.RootOf(userAgent ? StyleOrigin.UserAgent : StyleOrigin.Author),
                     Layers = null,
                     Order = kind == DeclarationKind.InlineStyle ? int.MaxValue >> 8 : 0,
                     Validator = _validator,
@@ -1589,6 +1591,29 @@ internal sealed partial class StyleEngine
     public ComputedStyle? ComputePseudo(Node el, string pseudo, ComputedStyle elementStyle, SelectorMatchOptions? options, bool highlight = false, ComputedStyle? highlightParent = null, bool force = false) =>
         ComputePseudo(el, pseudo, elementStyle, options, highlight, highlightParent, force, out _);
 
+    // Apart, so that the closure is made for view transitions only.
+    private static void KeepSelecting(List<RuleSel> matched, ViewTransitionPseudoElement pseudo) => matched.RemoveAll(m => !pseudo.Selects(m.Rule.Selectors!.Items[m.Sel]));
+
+    /// <summary>The style of a view transition's pseudo-element: the author rules that select it over <paramref name="userAgentDeclarations"/>.</summary>
+    public ComputedStyle ComputeViewTransition(Node root, ViewTransitionPseudoElement pseudo, ComputedStyle parent, SelectorMatchOptions? options, string userAgentDeclarations)
+    {
+        StyleRule? userAgent = userAgentDeclarations.Length > 0 ? InlineRule(userAgentDeclarations, DeclarationKind.Sheet) : null;
+        return CascadePseudo(root, pseudo.IndexName, parent, options, false, null, true, false, -1, out _, out _, (pseudo, userAgent))!;
+    }
+
+    public static Node DocumentElementOf(Document document)
+    {
+        for (Node n = document.Root.FirstChild; !n.IsNull; n = n.NextSibling)
+        {
+            if (n.IsElement)
+            {
+                return n;
+            }
+        }
+
+        throw new ArgumentException("The document has no document element.");
+    }
+
     // What makes a pseudo-element's style depend on more than the rules, the document and the element's own style.
     private const SelectorDependencies ContextDeps = SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Focus | SelectorDependencies.FocusWithin
         | SelectorDependencies.Target | SelectorDependencies.ScriptFormState | SelectorDependencies.HostState | SelectorDependencies.CustomState | SelectorDependencies.LangOrDir;
@@ -1632,7 +1657,8 @@ internal sealed partial class StyleEngine
         return made.Style;
     }
 
-    private ComputedStyle? CascadePseudo(Node el, string pseudo, ComputedStyle elementStyle, SelectorMatchOptions? options, bool highlight, ComputedStyle? highlightParent, bool force, bool boxOnly, int knownMode, out bool contextual, out bool boxless)
+    private ComputedStyle? CascadePseudo(Node el, string pseudo, ComputedStyle elementStyle, SelectorMatchOptions? options, bool highlight, ComputedStyle? highlightParent, bool force, bool boxOnly, int knownMode, out bool contextual, out bool boxless,
+        (ViewTransitionPseudoElement Pseudo, StyleRule? UserAgent)? transition = null)
     {
         contextual = false;
         boxless = false;
@@ -1655,7 +1681,7 @@ internal sealed partial class StyleEngine
         (userAgentOnly ? index?.Shared ?? index : index)?.Collect(el, s.Buckets);
         bool scopedPseudo = !userAgentOnly && Db.HasScopedRules && el.Document!.Shadow.HasRoots;
         contextual = PseudoNames.InShadowScope(el.Document!, el.Index) || ReadsContext(el, s.Buckets, options, PseudoNames.ScrollButtonKindOf(pseudo) >= 0);
-        if (s.Buckets.Count == 0 && !inherits && !scopedPseudo)
+        if (s.Buckets.Count == 0 && !inherits && !scopedPseudo && transition is null)
         {
             return null;
         }
@@ -1668,6 +1694,11 @@ internal sealed partial class StyleEngine
         using (var lease = new MatchLease(options))
         {
             SelectorMatcher.FilterMatchingPseudo(el, s.Buckets, lease.Options, s.Matched, PseudoNames.ScrollButtonKindOf(pseudo), s.Meter);
+        }
+
+        if (transition is not null)
+        {
+            KeepSelecting(s.Matched, transition.Value.Pseudo);
         }
 
         if (scopedPseudo)
@@ -1683,7 +1714,7 @@ internal sealed partial class StyleEngine
             }
         }
 
-        if (s.Matched.Count == 0 && !inherits)
+        if (s.Matched.Count == 0 && !inherits && transition is null)
         {
             return null;
         }
@@ -1742,12 +1773,17 @@ internal sealed partial class StyleEngine
             }
         }
 
+        if (transition is { UserAgent: { } userAgent })
+        {
+            s.Sources.Add((userAgent, 0));
+        }
+
         s.Options = options;
         s.ContainerInclusive = true;
         if (Db.HasContainerRules)
         {
             FilterContainers(el, options, s, true);
-            if (s.Sources.Count == 0 && !inherits)
+            if (s.Sources.Count == 0 && !inherits && transition is null)
             {
                 s.Options = null;
                 return null;
@@ -1804,7 +1840,7 @@ internal sealed partial class StyleEngine
         s.Touched.Sort();
         if (knownMode < 0 && SubstitutedMode(el, s, elementStyle, mode) is var substituted && substituted != mode)
         {
-            return CascadePseudo(el, pseudo, elementStyle, options, highlight, highlightParent, force, boxOnly, substituted, out contextual, out boxless);
+            return CascadePseudo(el, pseudo, elementStyle, options, highlight, highlightParent, force, boxOnly, substituted, out contextual, out boxless, transition);
         }
 
         ComputedStyle built = Finish(el, s, elementStyle, mode);

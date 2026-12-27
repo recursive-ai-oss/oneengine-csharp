@@ -1008,6 +1008,15 @@ public sealed class LiveDocumentStyles
         return built;
     }
 
+    /// <summary>The style of a pseudo-element of the document element's view transition under the current state, as <see cref="DocumentStyles.GetViewTransitionStyle"/> says.</summary>
+    public ComputedStyle GetViewTransitionStyle(ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgentDeclarations)
+    {
+        ArgumentNullException.ThrowIfNull(pseudo);
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(userAgentDeclarations);
+        return _engine.ComputeViewTransition(StyleEngine.DocumentElementOf(Document), pseudo, parent, _cur, userAgentDeclarations);
+    }
+
     // "No box" answers found without computing a style (see HasGeneratedContent). They follow from which rules match alone, so the ones no
     // state can change are kept for good, and the others for the state they were found under.
     private readonly PseudoStyleCache _boxless = new();
