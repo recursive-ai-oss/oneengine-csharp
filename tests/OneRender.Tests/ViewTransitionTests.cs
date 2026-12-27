@@ -203,15 +203,15 @@ public class ViewTransitionTests
         Assert.Null(page.Live.ActiveViewTransition);
     }
 
-    [Fact(Skip = "The cascade follows the types, but the painted page is not brought up to date yet.")]
+    [Fact]
     public void TheDocumentElementMatchesTheActiveTransition()
     {
         var page = new Page("html:active-view-transition-type(slide) body{background:rgb(0,0,255)}");
         ViewTransition transition = page.Live.StartViewTransition(["fade"]);
-        Assert.Equal(White, page.Pixel(180, 80));
+        Assert.Equal(White, page.Pixel(180, 20));
         transition.Types.Add("slide");
-        Assert.Equal((0, 0, 255), page.Pixel(180, 80));
+        Assert.Equal((0, 0, 255), page.Pixel(180, 20));
         transition.Skip();
-        Assert.Equal(White, page.Pixel(180, 80));
+        Assert.Equal(White, page.Pixel(180, 20));
     }
 }
