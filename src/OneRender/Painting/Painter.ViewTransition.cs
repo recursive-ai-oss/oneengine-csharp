@@ -14,6 +14,9 @@ internal sealed class Picture
 
     // The page's own picture ends at the edges of its box (the snapshot containing block): what lies beyond was not on show.
     public bool Bounded;
+
+    // Nothing transforms the element, so its place is the layout's and lands on whole pixels as the page's boxes do.
+    public bool Snaps;
 }
 
 // An element whose picture follows the page: it is painted again at every paint.
@@ -61,6 +64,9 @@ public sealed partial class Painter
     private int _captureRoot = -1;
     private bool _barsAbove;
     private bool _opaqueCanvas;
+
+    // Where the tree this painter draws over another one starts in it.
+    private Vector2 _nestedOrigin;
 
     int IBoxMatrixSource.CapturedRoot => _captureRoot;
 
@@ -250,6 +256,7 @@ public sealed partial class Painter
             Pictures = scope.Pictures,
         };
         _list.PushTransform(Id2(f, PartPicture, 1), Matrix3x2.CreateTranslation((float)(_absX[f] + box.X), (float)(_absY[f] + box.Y)));
+        scope.OverlayPainter._nestedOrigin = new Vector2((float)(_absX[f] + box.X), (float)(_absY[f] + box.Y));
         scope.OverlayPainter.PaintNested(overlay, _list, in above, OverlaySalt ^ (ulong)(f + 1), default);
         _list.PopTransform();
     }
@@ -291,7 +298,7 @@ public sealed partial class Painter
     // How far the transforms of a fragment and its ancestors move it, or null when they do more than move it.
     private Vector2? TranslationOf(int f)
     {
-        Vector2 moved = default;
+        Vector2 moved = _nestedOrigin;
         for (int a = f; a >= 0; a = _tree.ParentOf(a))
         {
             if (_tree.BoxOf(a) >= 0 && ((IBoxMatrixSource)this).OwnMatrix(a, out Matrix4x4 m))
@@ -320,7 +327,7 @@ public sealed partial class Painter
         float sx = destination.Width / picture.Box.Width, sy = destination.Height / picture.Box.Height;
         var map = new Matrix3x2(sx, 0, 0, sy, destination.X - (picture.Box.X * sx), destination.Y - (picture.Box.Y * sy));
         // A picture shown at its own size and only moved lands on whole device pixels, as the boxes it was taken from do.
-        if (Math.Abs(destination.Width - picture.Box.Width) < 0.5f && Math.Abs(destination.Height - picture.Box.Height) < 0.5f && TranslationOf(f) is { } moved)
+        if (Math.Abs(destination.Width - picture.Box.Width) < 0.5f && Math.Abs(destination.Height - picture.Box.Height) < 0.5f && picture.Snaps && TranslationOf(f) is { } moved)
         {
             map = Matrix3x2.CreateTranslation(
                 (float)(Snap(destination.X + moved.X) - moved.X - Snap(picture.Box.X)),

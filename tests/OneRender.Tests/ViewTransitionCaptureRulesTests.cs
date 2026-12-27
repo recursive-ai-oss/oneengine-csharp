@@ -104,6 +104,28 @@ public class ViewTransitionCaptureRulesTests
         Assert.Equal(Green, page.Pixel(20, 20));
     }
 
+    [Theory]
+    [InlineData("<div part=p style=\"view-transition-class: c\"></div>", "")]
+    [InlineData("<div part=p></div>", "div{view-transition-class:c}")]
+    public void ClassesDeclaredInAShadowTreeAreNotTheDocumentsClasses(string part, string inner)
+    {
+        var page = new Page(Still + ":root{view-transition-name:none}::part(p){view-transition-name:p}::view-transition-group(*){background:green}"
+            + "::view-transition-group(p.c){background:red}::view-transition-new(*){opacity:0}",
+            "<div id=host><template shadowrootmode=open><style>div{width:40px;height:40px}" + inner + "</style>" + part + "</template></div>");
+        page.Run(page.Live.StartViewTransition());
+        Assert.Equal(Green, page.Pixel(20, 20));
+    }
+
+    [Fact]
+    public void AScopesDeclaredGroupBeatsTheUserAgentsContainment()
+    {
+        var page = new Page("#s{width:20px;height:20px;overflow:clip;view-transition-group:normal}#i{view-transition-name:i;width:40px;height:20px;background:green}"
+            + "#s::view-transition-group(*){animation-play-state:paused}#s::view-transition-old(*){animation:none;opacity:0}#s::view-transition-new(*){animation:none}",
+            "<div id=s><div id=i></div></div>");
+        page.Run(page.Live.StartViewTransition(page.Node("s")));
+        Assert.Equal(Green, page.Pixel(30, 10));
+    }
+
     [Fact]
     public void TheUserAgentKeyframesAreThereForThePage()
     {

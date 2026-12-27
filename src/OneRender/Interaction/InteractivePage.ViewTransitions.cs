@@ -684,11 +684,42 @@ public sealed partial class InteractivePage
             return new(width, height, Matrix3x2.Identity, properties.ToString(), NoBorder, default);
         }
 
-        Matrix3x2 linear = Matrix3x2.Identity;
         FragmentTree fragments = _page.Fragments;
         // In a scoped transition the groups are placed from the box the pseudo-elements are laid out in, inside the scope's transforms.
         int scope = active.Scope.IsNull ? -1 : ScopeFragment(active);
-        for (int f = c.Fragment; f >= 0 && f != scope; f = fragments.ParentOf(f))
+        Matrix3x2 linear = LinearTransforms(c.Fragment, scope, out bool transformed);
+        picture.Snaps = !transformed;
+
+        Layout.Rect shown = _queries.GetBoundingClientRect(_page.Styled.Make(c.Styled));
+        var centre = new Vector2((float)(shown.X + (shown.Width / 2)), (float)(shown.Y + (shown.Height / 2)));
+        if (scope >= 0)
+        {
+            // The scope's own transforms and those above it are applied to the pseudo-elements as a whole, so they are taken out: an
+            // affine map takes the middle of a box to the middle of its bounds.
+            Layout.Rect outer = _queries.GetBoundingClientRect(_page.Styled.Make(active.ScopeStyled));
+            Vector2 offset = centre - new Vector2((float)(outer.X + (outer.Width / 2)), (float)(outer.Y + (outer.Height / 2)));
+            if (Matrix3x2.Invert(LinearTransforms(scope, -1, out _), out Matrix3x2 back))
+            {
+                offset = Vector2.Transform(offset, back);
+            }
+
+            Layout.Rect border = fragments.BorderBoxOf(scope), inner = Painter.ScopeBox(fragments, scope);
+            centre = offset + new Vector2((float)((border.Width / 2) - inner.X), (float)((border.Height / 2) - inner.Y));
+        }
+
+        linear.Translation = centre - new Vector2(width / 2, height / 2);
+        (string edges, Vector2 edgeStart) = BorderOf(c);
+        return new(width, height, linear, properties.ToString(), edges, edgeStart);
+    }
+
+    // The rotation, scale and skew a fragment and its ancestors up to <paramref name="stop"/> give it, and whether any of them is
+    // transformed at all.
+    private Matrix3x2 LinearTransforms(int fragment, int stop, out bool transformed)
+    {
+        FragmentTree fragments = _page.Fragments;
+        Matrix3x2 linear = Matrix3x2.Identity;
+        transformed = false;
+        for (int f = fragment; f >= 0 && f != stop; f = fragments.ParentOf(f))
         {
             if ((FragmentKind)fragments.KindOf(f) != FragmentKind.Box || fragments.BoxOf(f) < 0)
             {
@@ -700,21 +731,12 @@ public sealed partial class InteractivePage
             var rect = new RectF(0, 0, (float)border.Width, (float)border.Height);
             if (TransformGeometry.Compute(in box.Values, in rect, in rect, out Matrix4x4 m))
             {
+                transformed = true;
                 linear *= new Matrix3x2(m.M11, m.M12, m.M21, m.M22, 0, 0);
             }
         }
 
-        Layout.Rect shown = _queries.GetBoundingClientRect(_page.Styled.Make(c.Styled));
-        Layout.Rect origin = scope < 0 ? default : _queries.GetBoundingClientRect(_page.Styled.Make(active.ScopeStyled));
-        if (scope >= 0)
-        {
-            Layout.Rect inner = Painter.ScopeBox(fragments, scope);
-            origin = new Layout.Rect(origin.X + inner.X, origin.Y + inner.Y, inner.Width, inner.Height);
-        }
-
-        linear.Translation = new Vector2((float)(shown.X - origin.X + (shown.Width / 2)) - (width / 2), (float)(shown.Y - origin.Y + (shown.Height / 2)) - (height / 2));
-        (string edges, Vector2 edgeStart) = BorderOf(c);
-        return new(width, height, linear, properties.ToString(), edges, edgeStart);
+        return linear;
     }
 
     private const string NoBorder = "border-width: 0; ";
@@ -797,7 +819,7 @@ public sealed partial class InteractivePage
             {
                 value = "root";
             }
-            else if (!DeclaredInTree(style, "view-transition-name", root))
+            else if (!DeclaredInTree(style, "view-transition-name", element, root))
             {
                 continue;
             }
@@ -820,7 +842,7 @@ public sealed partial class InteractivePage
                 "auto" or "match-element" => "-ua-auto-" + IdentityOf(mutable, element),
                 _ => CssNames.Unescape(value),
             };
-            string classes = DeclaredInTree(style, "view-transition-class", root) ? style.GetPropertyValue("view-transition-class") : "none";
+            string classes = DeclaredInTree(style, "view-transition-class", element, root) ? style.GetPropertyValue("view-transition-class") : "none";
             var group = new ViewTransitionGroup(name);
             if (classes is not ("none" or ""))
             {
@@ -880,9 +902,16 @@ public sealed partial class InteractivePage
     // A view transition name or class is a tree-scoped name (CSS View Transitions 1 section 2.1): a transition reads those declared in
     // the node tree of its root element, so a shadow tree's own sheets do not name anything for a transition outside it. A value with
     // no style sheet element of its own (the user agent sheet, a constructed sheet) counts.
-    private static bool DeclaredInTree(ComputedStyle style, string property, Node root)
+    private static bool DeclaredInTree(ComputedStyle style, string property, Node element, Node root)
     {
-        if (style.GetSource(property)?.Owner is not { IsNull: false } owner || root.IsNull)
+        if (style.GetSource(property) is not { } source || root.IsNull)
+        {
+            return true;
+        }
+
+        // A style attribute belongs to the tree of its element.
+        Node owner = source.Kind == DeclarationKind.InlineStyle ? element : source.Owner;
+        if (owner.IsNull)
         {
             return true;
         }
@@ -897,9 +926,10 @@ public sealed partial class InteractivePage
         var participants = new Dictionary<int, (Captured Element, string Group)>(captured.Count);
         foreach (Captured c in captured)
         {
-            string value = styles.GetStyle(c.Element).GetPropertyValue("view-transition-group");
+            ComputedStyle style = styles.GetStyle(c.Element);
+            string value = style.GetPropertyValue("view-transition-group");
             // The user agent style sheet: a scope holds the groups of what is in it.
-            participants[c.Element.Index] = (c, !scope.IsNull && c.Element.Index == scope.Index && value == "normal" ? "contain" : value);
+            participants[c.Element.Index] = (c, !scope.IsNull && c.Element.Index == scope.Index && !style.IsDeclared("view-transition-group") ? "contain" : value);
         }
 
         foreach (Captured c in captured)
