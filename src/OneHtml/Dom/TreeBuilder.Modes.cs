@@ -431,7 +431,7 @@ internal sealed partial class TreeBuilder
                         _framesetOk = false;
                         _mode = Mode.InTemplate;
                         PushTemplateMode(Mode.InTemplate);
-                        if (!TryAttachDeclarativeShadowRoot(ref t))
+                        if (!TryAttachDeclarativeShadowRoot(ref t) && !TryPreparePatch(ref t))
                         {
                             InsertHtmlElement(ref t);
                         }
@@ -460,6 +460,7 @@ internal sealed partial class TreeBuilder
                         }
 
                         GenerateAllImpliedEndTagsThoroughly();
+                        EndPatch();
                         PopUntil(N.Template, mark: true);
                         ClearAfeToLastMarker();
                         _templateModeCount--;
