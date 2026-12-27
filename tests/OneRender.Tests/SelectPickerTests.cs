@@ -24,6 +24,35 @@ public class SelectPickerTests
     }
 
     [Fact]
+    public void TheKeyboardMovesFocusAmongTheOptionsAndOnlyEnterChangesTheValue()
+    {
+        InteractivePage p = Page("<select id=s><option id=a>One</option><option id=b>Two</option><option id=c>Three</option></select>");
+        p.Focus(Ix.Id(p, "s"));
+        void Press(string key) => p.HandleKey(Ix.Key(key));
+        string Focused() => p.FocusedElement.GetAttribute("id") ?? string.Empty;
+        Press("ArrowDown");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.Equal("a", Focused());
+        Press("End");
+        Assert.Equal("c", Focused());
+        Press("ArrowUp");
+        Assert.Equal("b", Focused());
+        Assert.Equal(0, p.GetSelectedIndex(Ix.Id(p, "s")));
+        Press("Enter");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.Equal(1, p.GetSelectedIndex(Ix.Id(p, "s")));
+        Assert.Equal("s", Focused());
+    }
+
+    [Fact]
+    public void TheButtonOfASelectIsInert()
+    {
+        InteractivePage p = Page("<select id=s disabled><button id=b>x</button><option>One</option></select><input id=i>");
+        p.HandleKey(Ix.Key("Tab"));
+        Assert.Equal("i", p.FocusedElement.GetAttribute("id"));
+    }
+
+    [Fact]
     public void TheIconIsGeneratedAndSourceWhitespaceMakesNoLines()
     {
         InteractivePage p = Page("<select id=s>\n  <option id=a>One</option>\n  <option id=b>Two</option>\n</select>");
