@@ -226,6 +226,15 @@ public sealed partial class MutableDocument
         // it (HTML 13.2.6.1), and linking it would make it its own ancestor. Only a node that holds something can hold the location.
         if (node == parent || ((_first[node] >= 0 || _aux[node] >= 0) && ContainsHostIncluding(node, parent)))
         {
+            // The adoption agency takes the node from where it is before it looks for a place, so it does not stay there either.
+            ParserRemove(node);
+            return;
+        }
+
+        // Nor can a document take a second element (a foster parent's place may be a document a script gave the table to).
+        if (_kind[parent] == (byte)NodeKind.Document && _kind[node] == (byte)NodeKind.Element && HasOtherElementChild(parent, node))
+        {
+            ParserRemove(node);
             return;
         }
 
@@ -286,6 +295,19 @@ public sealed partial class MutableDocument
         }
 
         _dirty = true;
+    }
+
+    private bool HasOtherElementChild(int parent, int node)
+    {
+        for (int c = _first[parent]; c >= 0; c = _next[c])
+        {
+            if (c != node && _kind[c] == (byte)NodeKind.Element)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal void ParserRemove(int node)

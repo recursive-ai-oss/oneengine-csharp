@@ -61,11 +61,21 @@ internal static class LegacyValues
             : IsRadius(name) ? Radius(value)
             : IsBackgroundSize(name) ? BackgroundSize(value)
             : IsMaskClip(name) ? MaskClip(value)
+            : IsRubyOverhang(name) ? RubyOverhang(value)
             : null;
         if (rewritten is not null)
         {
             value = CssTree.ParseComponentValueList(rewritten).Values;
         }
+    }
+
+    // CSS Ruby 1 section 4.4: `none` is the legacy spelling of `spaces` and computes and serializes as it.
+    private static bool IsRubyOverhang(string name) => name.Equals("ruby-overhang", StringComparison.OrdinalIgnoreCase);
+
+    private static string? RubyOverhang(ComponentValueList value)
+    {
+        TokenRange r = TokenRange.Of(value).Trim();
+        return !r.IsEmpty && r.Next(r.From) >= r.To && r.IsIdent(r.From, "none") ? "spaces" : null;
     }
 
     /// <summary>Whether a <c>-webkit-mask-clip</c> value is a list of clips that name takes: <c>text</c>, a box or <c>no-clip</c>.</summary>

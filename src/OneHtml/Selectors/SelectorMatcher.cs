@@ -1493,7 +1493,7 @@ internal static class SelectorMatcher
             }
 
             case SimpleKind.Dir:
-                return ElementState.IsRtl(new Node(c.Doc, el), ref c.Steps) == (s.Value == "rtl");
+                return ElementState.IsRtl(new Node(c.Doc, el), ref c.Steps, c.State?.FormState) == (s.Value == "rtl");
 
             case SimpleKind.Heading:
             {

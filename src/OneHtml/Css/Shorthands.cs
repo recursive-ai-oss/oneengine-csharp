@@ -444,6 +444,19 @@ public static partial class Shorthands
     {
         List<(int From, int To)> c = Components(r);
         int n = info.Longhands.Length;
+        if (info.Name == "contain-intrinsic-size")
+        {
+            // CSS Sizing 4 section 6.1: a part is `auto? [ none | <length> ]`, so `auto` belongs to what follows it.
+            for (int k = 0; k < c.Count - 1; k++)
+            {
+                if (r.IsIdent(c[k].From, "auto"))
+                {
+                    c[k] = (c[k].From, c[k + 1].To);
+                    c.RemoveAt(k + 1);
+                }
+            }
+        }
+
         if (c.Count is < 1 || c.Count > n)
         {
             return false;
@@ -535,6 +548,12 @@ public static partial class Shorthands
         if (shorthand == "overflow")
         {
             return ValueKinds.Keyword(r, i, ValueKinds.OverflowKeywords);
+        }
+
+        if (shorthand == "contain-intrinsic-size")
+        {
+            int size = r.IsIdent(i, "auto") ? r.SkipWs(end) : i;
+            return size >= r.To ? -1 : r.IsIdent(size, "none") ? r.Next(size) : ValueKinds.Length(r, size, nonNegative: true);
         }
 
         if (shorthand is "gap" or "grid-gap")

@@ -1732,7 +1732,7 @@ internal static class ElementState
     }
 
     // As above, adding the elements walked and the text read to the steps.
-    internal static bool IsRtl(Node el, ref long steps)
+    internal static bool IsRtl(Node el, ref long steps, FormStateOverrides? ov = null)
     {
         for (Node n = el; !n.IsNull; n = ParentAcrossRoot(n))
         {
@@ -1756,7 +1756,7 @@ internal static class ElementState
             bool auto = LowerEquals(d, "auto") || (IsHtml(n, "bdi") && !(LowerEquals(d, "ltr") || LowerEquals(d, "rtl")));
             if (auto)
             {
-                return AutoIsRtl(n, ref steps);
+                return AutoIsRtl(n, ref steps, ov);
             }
 
             if (GetInputType(n) == InputType.Tel)
@@ -1768,12 +1768,12 @@ internal static class ElementState
         return false;
     }
 
-    private static bool AutoIsRtl(Node n, ref long steps)
+    private static bool AutoIsRtl(Node n, ref long steps, FormStateOverrides? ov)
     {
         InputType t = GetInputType(n);
         if (IsHtml(n, "textarea") || t is InputType.Text or InputType.Search or InputType.Tel or InputType.Url or InputType.Email)
         {
-            string text = IsHtml(n, "textarea") ? n.TextContent ?? string.Empty : AttrString(n, "value");
+            string text = IsHtml(n, "textarea") ? TextareaValue(n, ov) : InputValue(n, t, ov);
             steps += text.Length / 64;
             return FirstStrong(text.AsSpan()) == 2;
         }
@@ -1842,12 +1842,23 @@ internal static class ElementState
         {
             Rune.DecodeFromUtf16(text[i..], out Rune r, out int used);
             i += used;
+            int v = r.Value;
+            // The directional marks are formatting characters with a strong class of their own (UAX #9: LRM is L, RLM is R, ALM is AL).
+            if (v is 0x200F or 0x061C)
+            {
+                return 2;
+            }
+
+            if (v == 0x200E)
+            {
+                return 1;
+            }
+
             if (!Rune.IsLetter(r))
             {
                 continue;
             }
 
-            int v = r.Value;
             bool rtl = v is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFF) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF);
             return rtl ? 2 : 1;
         }
