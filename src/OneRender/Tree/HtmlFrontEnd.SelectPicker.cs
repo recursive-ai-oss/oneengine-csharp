@@ -73,6 +73,68 @@ public sealed partial class HtmlFrontEnd
         v.NativeFrame = false;
         v.ControlState = (element.Matches(DisabledSelector) ? ControlStates.Disabled : ControlStates.None)
             | (Form is not null && Form.IsOpen(element) ? ControlStates.Open : ControlStates.None);
+        if (IsListbox(element) && !_current.IsNull)
+        {
+            SizeBaseListbox(element, _current.GetStyle(element), ref v);
+        }
+
+        return _tree.Styles.Derive(style, in v);
+    }
+
+    // HTML rendering, list box with base appearance: as many rows of 24 px or a line as its size attribute says, four without one. The rows are
+    // the content box, which is what web content expects of the declared border-box sizing.
+    private void SizeBaseListbox(Node element, ComputedStyle source, ref ComputedValues v)
+    {
+        bool vertical = v.WritingMode != WritingModeKind.HorizontalTb;
+        if (AppearanceDisabling.IsAuthorDeclared(source, vertical ? "width" : "height") || AppearanceDisabling.IsAuthorDeclared(source, "block-size"))
+        {
+            return;
+        }
+
+        // The classic list box centers what does not fill it; this one is an ordinary scroll container.
+        if (!AppearanceDisabling.IsAuthorDeclared(source, "align-content"))
+        {
+            v.AlignContent = AlignKind.Normal;
+        }
+
+        if (!AppearanceDisabling.IsAuthorDeclared(source, "align-items"))
+        {
+            v.AlignItems = AlignKind.Normal;
+        }
+
+        if (!AppearanceDisabling.IsAuthorDeclared(source, "vertical-align"))
+        {
+            v.VerticalAlign = VerticalAlignKind.Baseline;
+            v.VerticalAlignOffset = Length.Zero;
+        }
+
+        int size = ListSize(element);
+        var rows = Length.FromPx((size > 0 ? size : 4) * Math.Max(24 * v.Zoom, FormMetrics.UsedLineHeight(_tree.Styles.Fonts, in v)));
+        if (vertical)
+        {
+            v.Width = rows;
+        }
+        else
+        {
+            v.Height = rows;
+        }
+
+        if (!AppearanceDisabling.IsAuthorDeclared(source, "box-sizing"))
+        {
+            v.BoxSizing = BoxSizingKind.ContentBox;
+        }
+    }
+
+    // The legend of a disabled option group takes half the color around it, like the options under it.
+    private StyleId DisabledLegendStyle(Node element, StyleId style, StyleId parentStyle) =>
+        !_current.IsNull && element.Parent.HasAttribute("disabled") && !SelectAbove(element).HasAttribute("disabled")
+            && !AppearanceDisabling.IsAuthorDeclared(_current.GetStyle(element), "color") ? HalfColor(style, parentStyle) : style;
+
+    private StyleId HalfColor(StyleId style, StyleId parentStyle)
+    {
+        ComputedValues v = _tree.Styles[style];
+        ColorValue around = _tree.Styles[parentStyle].Color;
+        v.Color = new ColorValue(around.R, around.G, around.B, around.A * 0.5f);
         return _tree.Styles.Derive(style, in v);
     }
 
@@ -149,9 +211,10 @@ public sealed partial class HtmlFrontEnd
 
         if (element.Matches(DisabledSelector) && !AppearanceDisabling.IsAuthorDeclared(source, "color"))
         {
-            // HTML: half of the color around it, in place of the native control's gray.
+            // Half of the color around it, in place of the native control's gray. A disabled select has done that already for all of it.
             ColorValue around = table[parentStyle].Color;
-            v.Color = new ColorValue(around.R, around.G, around.B, around.A * 0.5f);
+            float alpha = SelectAbove(element).HasAttribute("disabled") ? around.A : around.A * 0.5f;
+            v.Color = new ColorValue(around.R, around.G, around.B, alpha);
         }
 
         return table.Derive(style, in v);

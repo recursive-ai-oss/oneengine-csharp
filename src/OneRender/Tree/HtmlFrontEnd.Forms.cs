@@ -962,6 +962,11 @@ public sealed partial class HtmlFrontEnd
                 return AdjustBaseSelectPart(element, style, parentStyle);
             }
 
+            if (IsHtmlTag(element, "legend") && IsHtmlTag(element.Parent, "optgroup") && BaseSelectContents(SelectAbove(element)))
+            {
+                return DisabledLegendStyle(element, style, parentStyle);
+            }
+
             if (IsHtmlTag(element, "option"))
             {
                 return AdjustOption(element, style);

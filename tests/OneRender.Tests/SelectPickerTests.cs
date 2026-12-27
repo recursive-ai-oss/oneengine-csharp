@@ -145,4 +145,21 @@ public class SelectPickerTests
         Click(p, "s");
         Assert.True(Box(p, "a").Height > 0);
     }
+
+    [Fact]
+    public void TheButtonTakesNothingFromTheRulesForButtons()
+    {
+        InteractivePage p = Page("<div style='color:green'><select id=s><button id=b>Open</button><option>One</option></select></div>");
+        Assert.Equal(p.GetResolvedValue(Ix.Id(p, "s"), "color"), p.GetResolvedValue(Ix.Id(p, "b"), "color"));
+        Assert.Equal("0px", p.GetResolvedValue(Ix.Id(p, "b"), "padding-left"));
+    }
+
+    [Theory]
+    [InlineData("multiple", 96)]
+    [InlineData("size=2", 48)]
+    public void AListBoxIsAsManyRowsHighAsItsSizeSays(string attribute, double content)
+    {
+        InteractivePage p = Page("<select id=s " + attribute + "><option>One</option></select>");
+        Assert.Equal(content + 2, Box(p, "s").Height);
+    }
 }
