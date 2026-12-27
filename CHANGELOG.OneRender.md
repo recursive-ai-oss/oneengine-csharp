@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- `@font-face`, `@page`, `@property`, `@position-try` and `@keyframes` rules inside an `@supports` block whose condition is false are ignored.
 - An SVG image draws its text with the fonts its own style sheet carries as `data:` addresses.
 - A changed `lang` attribute cases, hyphenates and picks fonts for the text again.
 - SVG images up to 16384 px on an edge are drawn (before, 8192), so a `cover` background of a tall drawing shows; one drawn at its own ratio is no longer letterboxed by a pixel when its box is snapped to whole pixels.
@@ -358,6 +359,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `paint()` images (CSS Painting API 1): the engine asks the host for a bitmap through `IImageSource.TryGetPaintImage`, with the size, zoom, arguments and computed properties of the box, and paints again when a property it read changes.
 - Pages fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`) when the boxes a scroll container is snapped to change.
 - Custom highlights (CSS Custom Highlight API): `InteractivePage.SetCustomHighlights` paints `::highlight(name)` styles over the given ranges, below the selection.
 - `::selection` rules draw their decorations and shadows and inherit as highlight styles do; a rule that sets neither color keeps the browser's highlight colors; a selection that ends with its block no longer shows a line break; a letter that upper-cases to two is selected whole. An inner box's text decorations are now painted over an outer box's, not under them.
