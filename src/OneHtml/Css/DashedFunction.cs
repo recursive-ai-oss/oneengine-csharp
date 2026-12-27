@@ -415,7 +415,8 @@ internal static class DashedFunction
     public static bool ReadsElement(FunctionRule rule)
     {
         string text = rule.Text;
-        return text.Contains("attr(", StringComparison.OrdinalIgnoreCase) || text.Contains("sibling-", StringComparison.OrdinalIgnoreCase);
+        return text.Contains("attr(", StringComparison.OrdinalIgnoreCase) || text.Contains("sibling-", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("random", StringComparison.OrdinalIgnoreCase);
     }
 
     // What the hypothetical element inherits: the values already computed for it (the arguments), then the calling element's, without the

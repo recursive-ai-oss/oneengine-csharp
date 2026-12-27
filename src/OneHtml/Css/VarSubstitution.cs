@@ -160,6 +160,18 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>The attributes being substituted into one another right now.</summary>
     public HashSet<string> Active { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The element's node index, which an element-scoped random value is keyed by.</summary>
+    public int Element { get; set; }
+
+    /// <summary>The property whose value is substituted, a shorthand by its own name; null leaves the random functions as written.</summary>
+    public string? Property { get; set; }
+
+    /// <summary>How many random functions of the value have been read.</summary>
+    public int RandomIndex { get; set; }
+
+    /// <summary>The number of the custom function call under way, so that each draws its own element-scoped values; 0 outside one.</summary>
+    public int RandomCall { get; set; }
+
     /// <summary>How many attribute values deep the substitution is.</summary>
     public int Depth { get; set; }
 
@@ -180,7 +192,7 @@ internal sealed class AttrScope(Func<string, string?> get)
 
     /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
     public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
-        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld };
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, RandomCall = Functions?.Calls ?? 0 };
 
     /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
     public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
@@ -318,13 +330,18 @@ public static class VarSubstitution
             {
                 return false;
             }
+
+            if (RandomFunction.Is(r, i) && !RandomFunction.IsValidSyntax(r, i))
+            {
+                return false;
+            }
         }
 
         return true;
     }
 
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
-    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value);
+    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value);
 
     // The indices of the bad strings and URLs of a range, in order.
     private static int[] BadTokens(TokenRange r)
@@ -724,7 +741,7 @@ public static class VarSubstitution
     {
         limits ??= VarLimits.Default;
         TokenRange top = TokenRange.Of(value);
-        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)) || IfFunction.Contains(value) || DashedFunction.Contains(value))))
+        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)) || IfFunction.Contains(value) || DashedFunction.Contains(value) || (attrs.Property is not null && RandomFunction.Contains(value)))))
         {
             string raw = top.RawText();
 
@@ -770,7 +787,8 @@ public static class VarSubstitution
                 bool isCount = attrs is { SiblingIndex: > 0 } && AttrFunction.IsTreeCounting(r, i);
                 bool isIf = attrs is not null && r.IsFunction(i, "if");
                 bool isCall = attrs is not null && DashedFunction.Is(r, i);
-                if (!isEnv && !isAttr && !isCount && !isIf && !isCall && !r.IsFunction(i, "var"))
+                bool isRandom = attrs?.Property is not null && RandomFunction.Is(r, i);
+                if (!isEnv && !isAttr && !isCount && !isIf && !isCall && !isRandom && !r.IsFunction(i, "var"))
                 {
                     i++;
                     continue;
@@ -821,6 +839,36 @@ public static class VarSubstitution
 
                     frames.Push(new Frame(r, next, f.End, nextText));
                     frames.Push(new Frame(r, Math.Min(from, to), to, from < to ? r.Tree.Tokens[from].Start : nextText));
+                    sb.Deepen();
+                    pushed = true;
+                    break;
+                }
+
+                if (isRandom)
+                {
+                    int ends = close < f.End ? close + 1 : f.End;
+                    int endsText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
+                    if (!TryDraw(r, i, customProperties, limits, attrs!, tainted, out double drawn, out int rest, out SubstitutionStatus refused))
+                    {
+                        return Fail(refused);
+                    }
+
+                    if (r.IsFunction(i, "random"))
+                    {
+                        // The key is rewritten and the calculations are read on, so what they hold is substituted too.
+                        if (!sb.Substituted("random(fixed " + CssUnits.FormatNumber(drawn) + (rest < close ? ", " : ""), false))
+                        {
+                            return Fail(SubstitutionStatus.LimitExceeded);
+                        }
+
+                        i = r.SkipWs(rest);
+                        copyFrom = i < r.Tree.TokenCount ? r.Tree.Tokens[i].Start : endsText;
+                        continue;
+                    }
+
+                    (int from, int to) = Item(r, rest, close, drawn);
+                    frames.Push(new Frame(r, ends, f.End, endsText));
+                    frames.Push(new Frame(r, from, to, from < to ? r.Tree.Tokens[from].Start : endsText));
                     sb.Deepen();
                     pushed = true;
                     break;
@@ -877,6 +925,24 @@ public static class VarSubstitution
 
                 int after = close < f.End ? close + 1 : f.End;
                 int afterText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
+                // random() kept in an unregistered custom property is drawn where the property is used.
+                if (text is not null && attrs?.Property is not null && !isEnv && !isAttr && !fromCall && tainted?.Contains(name!) != true
+                    && text.Contains("random", StringComparison.OrdinalIgnoreCase) && text.Length <= limits.MaxOutputLength
+                    && CssTree.ParseComponentValueList(text) is { } kept && RandomFunction.Contains(kept.Values))
+                {
+                    if ((steps += text.Length) > limits.MaxSteps)
+                    {
+                        return Fail(SubstitutionStatus.LimitExceeded);
+                    }
+
+                    TokenRange again = TokenRange.Of(kept.Values);
+                    frames.Push(new Frame(r, after, f.End, afterText));
+                    frames.Push(new Frame(again, again.From, again.To, again.IsEmpty ? 0 : again.Tree.Tokens[again.From].Start));
+                    sb.Deepen();
+                    pushed = true;
+                    break;
+                }
+
                 if (text is not null)
                 {
                     // The text of a custom property that holds attr()-tainted text is tainted too, however many properties it passed through.
@@ -946,6 +1012,80 @@ public static class VarSubstitution
         return new SubstitutionResult(SubstitutionStatus.Ok, trimmedResult, tree, null, ranges, used is { Count: > 0 } ? used : null);
 
         static SubstitutionResult Fail(SubstitutionStatus s) => new(s, string.Empty, null);
+    }
+
+    // The base value of the random() or random-item() at fn, and where what follows its key starts. The key may itself be substituted.
+    private static bool TryDraw(TokenRange r, int fn, IReadOnlyDictionary<string, string> customProperties, VarLimits limits, AttrScope attrs, HashSet<string>? tainted,
+        out double drawn, out int rest, out SubstitutionStatus refused)
+    {
+        drawn = 0;
+        refused = SubstitutionStatus.InvalidAtComputedValueTime;
+        TokenRange args = r.Inner(fn);
+        int comma = RandomFunction.Comma(args, args.From);
+        TokenRange first = args.Sub(args.From, comma).Trim();
+        int index = ++attrs.RandomIndex;
+        bool item = r.IsFunction(fn, "random-item");
+        rest = args.From;
+        TokenRange written = first;
+        if (ContainsVar(first.ToList()))
+        {
+            if (attrs.Depth >= IfFunction.MaxConditionDepth || (attrs.Steps += first.To - first.From) > limits.MaxSteps)
+            {
+                refused = SubstitutionStatus.LimitExceeded;
+                return false;
+            }
+
+            attrs.Depth++;
+            SubstitutionResult made = Substitute(first.ToList(), customProperties, limits, attrs, tainted);
+            attrs.Depth--;
+            if (made.Status != SubstitutionStatus.Ok)
+            {
+                refused = made.Status == SubstitutionStatus.Ok ? refused : made.Status;
+                return false;
+            }
+
+            written = TokenRange.Of(made.Value);
+        }
+
+        RandomKey key = RandomKey.Auto;
+        if (item || RandomFunction.StartsKey(written))
+        {
+            if (comma >= args.To || !RandomFunction.TryParseKey(written, out key))
+            {
+                return false;
+            }
+
+            rest = comma + 1;
+        }
+
+        drawn = RandomFunction.Base(in key, attrs.Element, attrs.Property!, index, attrs.RandomCall);
+        return true;
+    }
+
+    // The item of random-item()'s list the base value chooses, without the braces that group one holding commas.
+    private static (int From, int To) Item(TokenRange r, int from, int to, double drawn)
+    {
+        TokenRange list = r.Sub(from, to);
+        int count = 1;
+        for (int c = RandomFunction.Comma(list, from); c < to; c = RandomFunction.Comma(list, c + 1))
+        {
+            count++;
+        }
+
+        int chosen = Math.Min((int)(drawn * count), count - 1);
+        for (int k = 0; k < chosen; k++)
+        {
+            from = RandomFunction.Comma(list, from) + 1;
+        }
+
+        TokenRange part = r.Sub(from, RandomFunction.Comma(list, from)).Trim();
+        return !part.IsEmpty && part.Kind(part.From) == CssTokenKind.LeftBrace ? Trimmed(part.Inner(part.From)) : (part.From, part.To);
+
+        static (int, int) Trimmed(TokenRange inner)
+        {
+            TokenRange t = inner.Trim();
+            return (t.From, t.To);
+        }
     }
 
     // Records the attr(<name> url) that is the first argument of the target function at fn. Only the first argument counts: the function's others are not URLs.
@@ -1052,7 +1192,7 @@ public static class VarSubstitution
             for (int i = condition.From; i < condition.To && !waits; i++)
             {
                 waits = condition.IsFunction(i, "var") || condition.IsFunction(i, "env") || condition.IsFunction(i, "attr") || condition.IsFunction(i, "if")
-                    || (attrs.SiblingIndex > 0 && AttrFunction.IsTreeCounting(condition, i));
+                    || (attrs.SiblingIndex > 0 && AttrFunction.IsTreeCounting(condition, i)) || (attrs.Property is not null && RandomFunction.Is(condition, i));
             }
 
             if (waits)

@@ -93,7 +93,7 @@ public sealed class CustomPropertyOverrides
         }
 
         // An attr() in the text reads the element the override is for (CSS Values 5 section 8.7), as in a declaration of its own.
-        bool attributes = AttrFunction.ContainsAttr(tokens) || IfFunction.Contains(tokens) || DashedFunction.Contains(tokens);
+        bool attributes = AttrFunction.ContainsAttr(tokens) || IfFunction.Contains(tokens) || DashedFunction.Contains(tokens) || RandomFunction.Contains(tokens);
         var v = new StyleValue(-1, name, tokens, CssWideKeywords.Detect(tokens), null, false, null) { NeedsAttrs = attributes, AttrElement = attributes ? element : default };
         bool transition = origin == CustomPropertyOverrideOrigin.Transition;
         Slot slot = SlotFor(element, name, transition, out bool added);

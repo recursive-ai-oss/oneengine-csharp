@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `random()` and `random-item()` (CSS Values 5), with random keys; values are a hash of the key, so a document draws the same ones every time.
 - `@function` and `<dashed-function>` (CSS Mixins 1): parameters with types and defaults, return types, locals, conditional rules in the body, tree-scoped names and cycles..
 - `<template for>` patches the range its `<?marker?>` or `<?start?>`/`<?end?>` instructions mark; with `sanitize` (not "unsafe") it is left unapplied.
 - Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.

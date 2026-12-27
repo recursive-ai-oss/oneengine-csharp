@@ -96,6 +96,7 @@ internal sealed class CalcParser
             case "exp": op = CalcOp.Exp; return true;
             case "abs": op = CalcOp.Abs; return true;
             case "sign": op = CalcOp.Sign; return true;
+            case "random": op = CalcOp.Random; return true;
             default: return false;
         }
     }
@@ -114,6 +115,8 @@ internal sealed class CalcParser
         public byte Strategy;
         public bool StrategyDone;
         public bool SawComma;
+        public double Base;
+        public bool NoBase;
     }
 
     private int Run(TokenRange r, int fn)
@@ -124,6 +127,11 @@ internal sealed class CalcParser
         while (stack.Count > 0 && !_failed)
         {
             Frame f = stack.Peek();
+            if (f.NoBase)
+            {
+                return Fail();
+            }
+
             if (f.Pos >= f.End)
             {
                 int res = Finish(f);
@@ -297,9 +305,29 @@ internal sealed class CalcParser
         {
             FunctionOp(r.Name(opener, out _), out CalcOp op);
             f.Op = op;
+            if (op == CalcOp.Random)
+            {
+                ReadBase(r, f);
+            }
         }
 
         return f;
+    }
+
+    // random() is a calculation only once its key is "fixed": substitution writes the others that way for the element the value is for.
+    private static void ReadBase(TokenRange r, Frame f)
+    {
+        TokenRange args = r.Sub(f.Pos, f.End);
+        int comma = RandomFunction.Comma(args, args.From);
+        TokenRange first = args.Sub(args.From, comma);
+        if (comma >= args.To || !RandomFunction.StartsKey(first) || !RandomFunction.TryParseKey(first, out RandomKey key) || key.Fixed is not { } value)
+        {
+            f.NoBase = true;
+            return;
+        }
+
+        f.Base = value;
+        f.Pos = comma + 1;
     }
 
     private static bool TryStrategy(string s, out byte strategy)
@@ -796,12 +824,13 @@ internal sealed class CalcParser
         {
             CalcOp.Clamp => 3,
             CalcOp.Round => 1,
+            CalcOp.Random => 2,
             CalcOp.Mod or CalcOp.Rem or CalcOp.Atan2 or CalcOp.Pow => 2,
             _ => 1,
         };
         int maxArgs = op switch
         {
-            CalcOp.Clamp => 3,
+            CalcOp.Clamp or CalcOp.Random => 3,
             CalcOp.Round => 2,
             CalcOp.Mod or CalcOp.Rem or CalcOp.Atan2 or CalcOp.Pow => 2,
             CalcOp.Min or CalcOp.Max or CalcOp.Hypot => int.MaxValue,
@@ -825,6 +854,7 @@ internal sealed class CalcParser
             case CalcOp.Rem:
             case CalcOp.Atan2:
             case CalcOp.Round:
+            case CalcOp.Random:
             {
                 CalcType? t = null;
                 foreach (int x in a)
@@ -931,6 +961,21 @@ internal sealed class CalcParser
         {
             rel |= _nodes[x].Relative;
             allConst &= _nodes[x].Op == CalcOp.Const;
+        }
+
+        if (op == CalcOp.Random)
+        {
+            if (allConst && !rel)
+            {
+                double drawn = RandomFunction.Value(f.Base, _nodes[a[0]].Value, _nodes[a[1]].Value, a.Count > 2 ? _nodes[a[2]].Value : 0);
+                return AddConstNode(drawn, result.Dimension is { } unitOf ? CssUnits.GetCanonicalUnit(unitOf) : CssUnit.None, false, result);
+            }
+
+            int made = AddNary(op, a, result, rel);
+            CalcNode drawnLater = _nodes[made];
+            drawnLater.Value = f.Base;
+            _nodes[made] = drawnLater;
+            return made;
         }
 
         // Fold when every argument is a constant that can be computed without context.
@@ -1236,6 +1281,11 @@ internal static class CalcSerializer
 
         var sb = new StringBuilder(FunctionName(n.Op)).Append('(');
         int start = 0;
+        if (n.Op == CalcOp.Random)
+        {
+            sb.Append("fixed ").Append(CssUnits.FormatNumber(n.Value)).Append(", ");
+        }
+
         if (n.Op == CalcOp.Round && n.Strategy != 0)
         {
             sb.Append(n.Strategy switch { 1 => "up", 2 => "down", _ => "to-zero" }).Append(", ");
