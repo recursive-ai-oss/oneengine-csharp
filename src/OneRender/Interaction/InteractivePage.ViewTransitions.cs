@@ -49,6 +49,9 @@ public sealed partial class InteractivePage
         public readonly List<ViewTransitionGroup> Groups = [];
         public readonly List<Captured> New = [];
         public ViewTransitionOverlay? Overlay;
+
+        // The scope while it is held at its captured size: its element's style before and with the containment.
+        public (MutableNode Scope, StyleId Written, StyleId Held)? Held;
     }
 
     /// <summary>The page's active view transition, or null (<c>document.activeViewTransition</c>).</summary>
@@ -373,6 +376,7 @@ public sealed partial class InteractivePage
             return;
         }
 
+        ReleaseScopeSize(active);
         _generation++;
         _visualEvents++;
         if (active == _transition)
@@ -423,12 +427,71 @@ public sealed partial class InteractivePage
 
         active.Paint.Frozen = frozen;
         active.Transition.Phase = ViewTransitionPhase.UpdateCallbackCalled;
+        HoldScopeSize(active, cancellationToken);
         _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.CallUpdateCallback));
+    }
+
+    // CSS View Transitions 2 section 6.3: while the update callback works, a scope has size containment with its captured inner size as
+    // its intrinsic size, so that emptying it moves nothing around it.
+    private void HoldScopeSize(ActiveTransition active, CancellationToken cancellationToken)
+    {
+        int fragment = active.Scope.IsNull ? -1 : ScopeFragment(active);
+        if (fragment < 0)
+        {
+            return;
+        }
+
+        Layout.Rect box = _page.Fragments.BorderBoxOf(fragment);
+        Layout.Insets border = _page.Fragments.BorderOf(fragment), padding = _page.Fragments.PaddingOf(fragment);
+        StyleId written = _page.Styled.StyleOf(active.ScopeStyled);
+        ComputedValues values = _page.Styled.Styles[written];
+        values.Contain |= ContainParts.Size;
+        values.ContainIntrinsicWidth = Math.Max(0, box.Width - border.Horizontal - padding.Horizontal);
+        values.ContainIntrinsicHeight = Math.Max(0, box.Height - border.Vertical - padding.Vertical);
+        StyleId held = _page.Styled.Styles.Derive(written, in values);
+        active.Held = (active.Scope, written, held);
+        RestyleNode(active.ScopeStyled, held, cancellationToken);
+    }
+
+    private void ReleaseScopeSize(ActiveTransition active)
+    {
+        if (active.Held is not var (scope, written, held))
+        {
+            return;
+        }
+
+        active.Held = null;
+        FlushPending();
+        Node element = _bridge.ToNode(scope);
+        StyledNode node = element.IsNull ? default : _page.Styled.FindBySource(element.Index);
+        // A restyle since has written the element's own style over the held one.
+        if (!node.IsNull && _page.Styled.StyleOf(node.Index).Equals(held))
+        {
+            RestyleNode(node.Index, written, default);
+        }
+    }
+
+    private void RestyleNode(int node, StyleId style, CancellationToken cancellationToken)
+    {
+        _page.Styled.ReplaceStyleRecorded(node, style);
+        if (_page.Updater is { } updater)
+        {
+            updater.UpdateBoxesAndLayout(cancellationToken);
+        }
+        else
+        {
+            _page.Boxes.Build(cancellationToken);
+            (_options.Layout ?? new BlockLayoutEngine()).Layout(_page.Boxes, new LayoutInput(_options.ViewportWidth, _options.ViewportHeight, _options.Fonts) { Scrollbars = _options.EffectiveScrollbars }, _page.Fragments, cancellationToken);
+        }
+
+        _hits.Invalidate();
+        _generation++;
     }
 
     // Section 7.3, "activate view transition".
     private void Activate(ActiveTransition active)
     {
+        ReleaseScopeSize(active);
         Flush(default);
         if (active.Viewport != (_options.ViewportWidth, _options.ViewportHeight) || (!active.Scope.IsNull && ScopeFragment(active) < 0) || CollectNamedElements(active, default) is not { } named)
         {

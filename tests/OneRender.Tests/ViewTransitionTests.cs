@@ -254,6 +254,55 @@ public class ViewTransitionTests
         Assert.Equal((0, 0, 255), page.Pixel(20, 20));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("transform:translateZ(0)")]
+    public void AnElementWithANameIsABackdropRoot(string transform)
+    {
+        // The child reaches past the box; what it inverts ends at the box, which is a backdrop root.
+        var page = new Page("body{background:rgb(0,255,255)}#box{" + transform + "}#f{width:80px;height:10px;backdrop-filter:invert(1)}");
+        MutableNode filter = page.Document.CreateElement("div");
+        filter.SetAttribute("id", "f");
+        page.Box.AppendChild(filter);
+
+        Assert.Equal((0, 255, 255), page.Pixel(20, 5));
+        Assert.Equal((0, 255, 255), page.Pixel(60, 5));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("contain:paint", true)]
+    public void APictureShowsWhatLiesAroundItsViewBoxUnlessCut(string cut, bool gone)
+    {
+        // The view box is the lower half of the 40px box, put at the top: the upper half lies above the group.
+        var page = new Page("#box{margin-top:30px}" + Paused + "::view-transition-old(box){opacity:0;animation:none}"
+            + "::view-transition-new(box){animation:none;object-view-box:inset(20px 0 0 0);object-fit:none;object-position:0 0;" + cut + "}");
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(Red, page.Pixel(20, 40));
+        Assert.Equal(gone ? White : Red, page.Pixel(20, 20));
+    }
+
+    [Fact]
+    public void AScopeKeepsItsSizeWhileTheUpdateCallbackWorks()
+    {
+        var page = new Page("#box{width:100px;height:auto;padding:2px}#kid{height:30px}");
+        MutableNode kid = page.Document.CreateElement("div");
+        kid.SetAttribute("id", "kid");
+        page.Box.AppendChild(kid);
+        ViewTransition transition = page.Live.StartViewTransition(page.Box);
+        page.Frame(0);
+
+        kid.Remove();
+        page.Live.Advance(1);
+        Assert.Contains("104 x 34]", page.Live.Page.Fragments.Dump(), StringComparison.Ordinal);
+        transition.UpdateCallbackSettled(true);
+        Assert.Contains("104 x 4]", page.Live.Page.Fragments.Dump(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
     {
