@@ -358,6 +358,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Anchored boxes with `position-try-fallbacks` no longer lose the content of flex boxes inside them.
 - `appearance: base-select` (customizable select): the select is an ordinary box holding its button or the selected option and `::picker-icon`, `::picker(select)` is a popover anchored to it that shows the options with `::checkmark`, and whether it is open is the document's form state, which `:open` reads and a script runtime may set.
 - Pages fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`) when the boxes a scroll container is snapped to change.
 - Custom highlights (CSS Custom Highlight API): `InteractivePage.SetCustomHighlights` paints `::highlight(name)` styles over the given ranges, below the selection.

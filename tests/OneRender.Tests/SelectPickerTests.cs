@@ -24,6 +24,28 @@ public class SelectPickerTests
     }
 
     [Fact]
+    public void TheIconIsGeneratedAndSourceWhitespaceMakesNoLines()
+    {
+        InteractivePage p = Page("<select id=s>\n  <option id=a>One</option>\n  <option id=b>Two</option>\n</select>");
+        InteractivePage bare = Page("<select id=s><option>One</option></select>", "select::picker-icon{content:none}");
+        Assert.True(Box(p, "s").Width > Box(bare, "s").Width + 8, Box(p, "s").ToString());
+        Click(p, "s");
+        Assert.Equal(Box(p, "a").Bottom, Box(p, "b").Y, 0.01);
+    }
+
+    // CSS Anchor Positioning 1 section 6.5: the option that is kept is a full layout, not the measuring pass that tried it.
+    [Theory]
+    [InlineData("flex")]
+    [InlineData("grid")]
+    public void ABoxPlacedWithPositionTryFallbacksKeepsItsContent(string display)
+    {
+        InteractivePage p = Ix.Page(
+            "<div style='anchor-name:--a;width:40px;height:20px'></div><div id=p><div style='display:" + display + "'><span id=c>one</span></div></div>", 600, 400,
+            "#p{position:absolute;position-anchor:--a;position-area:block-end span-inline-end;position-try-fallbacks:flip-block}");
+        Assert.True(Box(p, "c").Width > 0, Box(p, "c").ToString());
+    }
+
+    [Fact]
     public void TheSelectIsABoxAroundItsButtonAndThePickerOpensBelowIt()
     {
         InteractivePage p = Page("<select id=s><option id=a>One</option><option id=b>Two longer option</option></select><div id=d>x</div>");

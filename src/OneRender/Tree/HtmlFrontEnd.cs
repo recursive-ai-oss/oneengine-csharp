@@ -1590,6 +1590,12 @@ public sealed partial class HtmlFrontEnd
                 }
             }
 
+            // A part of a select is an element box, which shows text only as a child.
+            if (kind == StyledNodeKind.Element && textTarget == idx && v.Content is ContentKind.Text or ContentKind.Other && v.ContentImage.Kind == ImageSourceKind.None)
+            {
+                textTarget = _tree.NewNode(StyledNodeKind.Text, idx, _tree.Styles.GetAnonymous(sid, DisplayType.Inline), -1);
+            }
+
             if (textTarget < 0)
             {
                 // out of nodes: nothing more to add
