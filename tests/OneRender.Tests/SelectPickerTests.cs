@@ -204,4 +204,22 @@ public class SelectPickerTests
         Assert.Equal("a", p.FocusedElement.IsNull ? "none" : p.FocusedElement.GetAttribute("id"));
         Assert.Equal(ring, Box(p, "a").Width >= 300);
     }
+
+    [Fact]
+    public void OnlyAnOptionClosesThePickerWhenClickedInIt()
+    {
+        InteractivePage p = Page("<select id=s><div id=d>Heading</div><button id=b type=button>Help</button><option id=a>One</option></select>",
+            "::picker(select){padding:20px}");
+        Click(p, "s");
+        Click(p, "d");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Click(p, "b");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Layout.Rect heading = Box(p, "d");
+        p.HandlePointer(Ix.Down(heading.X + 4, heading.Y - 10, 3));
+        p.HandlePointer(Ix.Up(heading.X + 4, heading.Y - 10, 4));
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Click(p, "a");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
 }

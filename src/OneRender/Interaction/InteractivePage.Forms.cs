@@ -654,7 +654,7 @@ public sealed partial class InteractivePage
             if (ok && activation.IsNull && !target.IsNull)
             {
                 outcome |= PickerActivation(target, click, ct);
-                outcome |= SelectActivation(target, ct);
+                outcome |= SelectActivation(target, click, ct);
                 outcome |= MediaActivation(target);
             }
 
@@ -1610,7 +1610,7 @@ public sealed partial class InteractivePage
     }
 
     // After a click that no listener canceled: open or close a drop-down, or choose an option.
-    private InputOutcome SelectActivation(Node target, CancellationToken ct)
+    private InputOutcome SelectActivation(Node target, DomEvent click, CancellationToken ct)
     {
         Node select = SelectOfTarget(target, out Node option);
         if (select.IsNull || IsDisabledControl(select) || (!option.IsNull && IsDisabledControl(option)))
@@ -1629,6 +1629,11 @@ public sealed partial class InteractivePage
             if (!option.IsNull)
             {
                 o |= ChooseOption(select, IndexOfOption(select, option), ct);
+            }
+            else if (IsBaseDropDown(select) && ClickedInPicker(select, target, click))
+            {
+                // A picker with base appearance holds any content: only its options pick and close it.
+                return InputOutcome.None;
             }
 
             return o | CloseDropdown(ct);

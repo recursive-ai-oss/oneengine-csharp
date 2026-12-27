@@ -1,6 +1,8 @@
 using OneRender.Forms;
 using OneRender.Style;
+using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Interaction;
 
@@ -15,6 +17,30 @@ public sealed partial class InteractivePage
 
     private bool IsBaseDropDown(Node select) =>
         !IsMultipleOrList(select) && _page.Styled.FindBySource(select.Index) is { IsNull: false } s && s.Values.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base;
+
+    // Whether a click on a select landed on its picker: on content in it, or on the picker's own box, which has no element of its own.
+    private bool ClickedInPicker(Node select, Node target, DomEvent click)
+    {
+        if (!target.Equals(select))
+        {
+            return FocusRules.IsInPicker(target, _page.Styled);
+        }
+
+        if (click is not MouseEvent me || !_hits.HitTest(me.ClientX, me.ClientY, out HitResult hit))
+        {
+            return false;
+        }
+
+        for (StyledNode s = hit.Element; !s.IsNull; s = s.Parent)
+        {
+            if (_page.Styled.PseudoOf(s.Index) == PseudoElementKind.Picker)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // After the page was rebuilt for a picker that opened or closed.
     private InputOutcome MovePickerFocus(CancellationToken ct)
