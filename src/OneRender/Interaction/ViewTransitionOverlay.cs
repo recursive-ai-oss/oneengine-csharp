@@ -1,0 +1,227 @@
+using OneRender.Animation;
+using OneRender.Layout;
+using OneRender.Style;
+using OneRender.Tree;
+using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
+
+namespace OneRender.Interaction;
+
+// The pseudo-element tree of a view transition (CSS View Transitions 1 section 3): a small tree of its own, laid out in the
+// viewport and animated on the page's clock. Its styles are the cascade's answers for the pseudo-elements, over the user agent
+// declarations of section 5 and those each transition adds.
+internal sealed class ViewTransitionOverlay : IPseudoCascade
+{
+    private const string Inherited = "animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit; "
+        + "animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit; animation-play-state: inherit; ";
+
+    private readonly record struct Box(int Node, int Parent, ViewTransitionPseudoElement Pseudo, ViewTransitionGroup? Group);
+
+    private readonly HtmlPageOptions _options;
+    private readonly StyleTable _table;
+    private readonly StyledTree _tree;
+    private readonly AnimationController _motion;
+    private readonly OneHtmlSource _source = new();
+    private readonly List<Box> _boxes = [];
+    private readonly Dictionary<int, ComputedStyle> _styles = [];
+    private StyleSource _cascade;
+    private DocumentStyles? _keyframes;
+    private FragmentTree? _fragments;
+
+    public ViewTransitionOverlay(HtmlPageOptions options, StyleSource cascade, IReadOnlyList<ViewTransitionGroup> groups, double now)
+    {
+        _options = options;
+        _cascade = cascade;
+        _table = new StyleTable(groups.Count * 4);
+        _table.SetViewport(options.ViewportWidth, options.ViewportHeight);
+        _table.PrefersDarkScheme = options.DarkScheme;
+        _table.SystemColors = options.EffectiveSystemColors;
+        _table.ForcedColors = options.ForcedColors;
+        _table.DevicePixelRatio = options.DevicePixelRatio;
+        _table.Fonts = options.Fonts;
+        _tree = new StyledTree(_table);
+        _motion = new AnimationController { PseudoCascade = this };
+
+        Add(-1, new ViewTransitionPseudoElement(ViewTransitionPart.Root, OnlyChild: true), null, "div");
+        foreach (ViewTransitionGroup g in groups)
+        {
+            bool alone = groups.Count == 1;
+            int group = Add(0, new(ViewTransitionPart.Group, g.Name, g.Classes, alone), g, "div");
+            int pair = Add(group, new(ViewTransitionPart.ImagePair, g.Name, g.Classes, true), g, "div");
+            bool both = g.Old is not null && g.New is not null;
+            if (g.Old is not null)
+            {
+                Add(pair, new(ViewTransitionPart.Old, g.Name, g.Classes, !both), g, "canvas");
+            }
+
+            if (g.New is not null)
+            {
+                Add(pair, new(ViewTransitionPart.New, g.Name, g.Classes, !both), g, "canvas");
+            }
+        }
+
+        SetKeyframes(groups);
+        Restyle(cascade, now);
+        _motion.Tick(now);
+        Layout();
+    }
+
+    public FragmentTree Fragments => _fragments!;
+
+    /// <summary>The pictures the replaced boxes show, by node of the overlay's tree.</summary>
+    public void CollectPictures(Dictionary<int, Painting.Picture> pictures)
+    {
+        pictures.Clear();
+        foreach (Box box in _boxes)
+        {
+            if (box.Pseudo.Part == ViewTransitionPart.Old)
+            {
+                pictures[box.Node] = box.Group!.Old!;
+            }
+            else if (box.Pseudo.Part == ViewTransitionPart.New)
+            {
+                pictures[box.Node] = box.Group!.New!;
+            }
+        }
+    }
+
+    public bool HasUnfinished => _motion.HasUnfinished;
+
+    // Cascades every box again: at the start, and when what a group shows moved or changed size.
+    public void Restyle(StyleSource cascade, double now)
+    {
+        _cascade = cascade;
+        _styles.Clear();
+        ComputedStyle rootStyle = _cascade.GetStyle(DocumentElement(_cascade.Document));
+        StyleId root = Resolve(rootStyle, default, false, true);
+        var computed = new ComputedStyle[_boxes.Count];
+        var ids = new StyleId[_boxes.Count];
+        for (int i = 0; i < _boxes.Count; i++)
+        {
+            Box box = _boxes[i];
+            int parent = box.Parent;
+            computed[i] = _cascade.GetViewTransitionStyle(box.Pseudo, parent < 0 ? rootStyle : computed[parent], UserAgent(box));
+            ids[i] = Resolve(computed[i], parent < 0 ? root : ids[parent], true, parent < 0);
+            _styles[box.Node] = computed[i];
+            _tree.ReplaceStyle(box.Node, ids[i]);
+            if (box.Pseudo.Part is ViewTransitionPart.Old or ViewTransitionPart.New)
+            {
+                Painting.RectF picture = (box.Pseudo.Part == ViewTransitionPart.Old ? box.Group!.Old! : box.Group!.New!).Box;
+                _tree.SetNatural(box.Node, picture.Width, picture.Height);
+            }
+        }
+
+        _motion.Recalc(_tree, null, now);
+    }
+
+    public bool Tick(double now)
+    {
+        if (_motion.Tick(now) == MotionLevel.None)
+        {
+            return false;
+        }
+
+        Layout();
+        return true;
+    }
+
+    public void LayOutAgain() => Layout();
+
+    ComputedStyle? IPseudoCascade.CascadeOf(int node) => _styles.GetValueOrDefault(node);
+
+    IReadOnlyList<ResolvedKeyframes?> IPseudoCascade.KeyframesOf(ComputedStyle style)
+    {
+        string[] names = style.GetPropertyValue("animation-name").Split(',', StringSplitOptions.TrimEntries);
+        var list = new ResolvedKeyframes?[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            string name = CssNames.Unescape(names[i].Trim('"'));
+            if (name != "none")
+            {
+                list[i] = _cascade.ResolveKeyframes(style, name, i) ?? _keyframes?.ResolveKeyframes(style, name, i);
+            }
+        }
+
+        return list;
+    }
+
+    // The keyframes of section 5, and each group's from section 7.3.3.
+    private void SetKeyframes(IReadOnlyList<ViewTransitionGroup> groups)
+    {
+        var css = new System.Text.StringBuilder("<style>@keyframes -ua-view-transition-fade-out { to { opacity: 0 } }"
+            + "@keyframes -ua-view-transition-fade-in { from { opacity: 0 } }"
+            + "@keyframes -ua-mix-blend-mode-plus-lighter { from { mix-blend-mode: plus-lighter } to { mix-blend-mode: plus-lighter } }");
+        foreach (ViewTransitionGroup g in groups)
+        {
+            if (g.Old is not null && g.New is not null)
+            {
+                css.Append("@keyframes ").Append(CssNames.Escape(GroupKeyframes(g))).Append(" { from { ").Append(g.OldGeometry.Declarations()).Append(" } }");
+            }
+        }
+
+        _keyframes = DocumentStyles.Create(Document.Parse(css.Append("</style>").ToString()));
+    }
+
+    private static string GroupKeyframes(ViewTransitionGroup g) => "-ua-view-transition-group-anim-" + g.Name;
+
+    private static string UserAgent(in Box box)
+    {
+        ViewTransitionGroup? g = box.Group;
+        bool both = g is { Old: not null, New: not null };
+        switch (box.Pseudo.Part)
+        {
+            case ViewTransitionPart.Root:
+                return "display: block; position: absolute; inset: 0";
+            case ViewTransitionPart.Group:
+                string group = "display: block; position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; "
+                    + (g!.New is not null ? g.NewGeometry : g.OldGeometry).Declarations();
+                return both ? group + " animation-name: " + CssNames.Escape(GroupKeyframes(g)) : group;
+            case ViewTransitionPart.ImagePair:
+                return "display: block; position: absolute; inset: 0; " + Inherited + (both ? "isolation: isolate" : string.Empty);
+            default:
+                string fade = box.Pseudo.Part == ViewTransitionPart.Old ? "-ua-view-transition-fade-out" : "-ua-view-transition-fade-in";
+                return "display: block; position: absolute; inset-block-start: 0; inline-size: 100%; block-size: auto; " + Inherited
+                    + "animation-name: " + fade + (both ? ", -ua-mix-blend-mode-plus-lighter" : string.Empty);
+        }
+    }
+
+    private int Add(int parent, ViewTransitionPseudoElement pseudo, ViewTransitionGroup? group, string tag)
+    {
+        StyledNode node = parent < 0 ? _tree.AddRoot(tag) : _tree.AddElement(_tree.Make(_boxes[parent].Node), tag);
+        if (node.IsNull)
+        {
+            return parent;
+        }
+
+        _boxes.Add(new Box(node.Index, parent, pseudo, group));
+        return _boxes.Count - 1;
+    }
+
+    private StyleId Resolve(ComputedStyle style, StyleId parent, bool hasParent, bool isRoot)
+    {
+        _source.Reset(style);
+        return _table.Compute(style, 0, _source, parent, hasParent, isRoot);
+    }
+
+    private void Layout()
+    {
+        var boxes = new BoxTree(_tree);
+        _fragments = new FragmentTree(boxes);
+        var updater = new PipelineUpdater(_tree, boxes, _fragments, new BlockLayoutEngine(), _options.Fonts, _options.ViewportWidth, _options.ViewportHeight);
+        boxes.Build(default);
+        updater.LayoutAll(default);
+    }
+
+    internal static Node DocumentElement(Document document)
+    {
+        for (Node n = document.Root.FirstChild; !n.IsNull; n = n.NextSibling)
+        {
+            if (n.IsElement)
+            {
+                return n;
+            }
+        }
+
+        return default;
+    }
+}

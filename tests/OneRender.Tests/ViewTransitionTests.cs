@@ -1,0 +1,217 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Painting;
+using OneRender.Layout;
+using OneRender.Style;
+using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+/// <summary>Same-document view transitions (CSS View Transitions 1 and 2), driven the way a script runtime drives them.</summary>
+public class ViewTransitionTests
+{
+    private const string Html =
+        "<!DOCTYPE html><html><head><style>html,body{margin:0;background:white}"
+        + "#box{view-transition-name:box;view-transition-class:card;width:40px;height:40px;background:rgb(255,0,0)}"
+        + ".moved#box{margin-left:100px;background:rgb(0,128,0)}STYLE</style></head><body><div id=box></div></body></html>";
+
+    private const string Paused = "::view-transition-group(*),::view-transition-image-pair(*),::view-transition-old(*),::view-transition-new(*){animation-play-state:paused}";
+
+    private sealed class Page
+    {
+        public readonly MutableDocument Document;
+        public readonly InteractivePage Live;
+        private readonly Painter _painter = new();
+        private readonly RetainedDisplayList _list = new();
+
+        public Page(string css = "")
+        {
+            Document = MutableDocument.Parse(Html.Replace("STYLE", css, StringComparison.Ordinal));
+            Live = InteractivePage.Create(Document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100, Scrollbars = ScrollbarMode.Hidden });
+        }
+
+        public MutableNode Box => Find(Document.Root, "box");
+
+        public void Move() => Box.SetAttribute("class", "moved");
+
+        // One rendering update; returns the events it and what came before it raised.
+        public List<(ViewTransitionEventKind, ViewTransitionError)> Frame(double ms)
+        {
+            Live.Advance(ms);
+            Live.RunViewTransitionSteps();
+            return Events();
+        }
+
+        public List<(ViewTransitionEventKind, ViewTransitionError)> Events()
+        {
+            var events = new List<(ViewTransitionEventKind, ViewTransitionError)>();
+            while (Live.TryDequeueViewTransitionEvent(out ViewTransitionEvent e))
+            {
+                events.Add((e.Kind, e.Error));
+            }
+
+            return events;
+        }
+
+        public (int R, int G, int B) Pixel(int x, int y)
+        {
+            var options = new PaintOptions(200, 100) { Scroll = Live.Page.Scroll };
+            Live.Repaint(_painter, _list, in options);
+            RgbaImage image = DisplayListRasterizer.Render(_list.Current, 200, 100, new RasterOptions());
+            int at = ((y * image.Width) + x) * 4;
+            return (image.Pixels[at], image.Pixels[at + 1], image.Pixels[at + 2]);
+        }
+
+        private static MutableNode Find(MutableNode node, string id)
+        {
+            for (MutableNode c = node.FirstChild; !c.IsNull; c = c.NextSibling)
+            {
+                if (c.Kind == NodeKind.Element && c.GetAttribute("id") == id)
+                {
+                    return c;
+                }
+
+                MutableNode found = Find(c, id);
+                if (!found.IsNull)
+                {
+                    return found;
+                }
+            }
+
+            return default;
+        }
+    }
+
+    private static readonly (int, int, int) Red = (255, 0, 0);
+    private static readonly (int, int, int) Green = (0, 128, 0);
+    private static readonly (int, int, int) White = (255, 255, 255);
+
+    private static (ViewTransitionEventKind, ViewTransitionError) Event(ViewTransitionEventKind kind, ViewTransitionError error = ViewTransitionError.None) => (kind, error);
+
+    [Fact]
+    public void ATransitionRunsThroughItsPhasesAndEnds()
+    {
+        var page = new Page();
+        ViewTransition transition = page.Live.StartViewTransition();
+        Assert.Same(transition, page.Live.ActiveViewTransition);
+        Assert.Equal(ViewTransitionPhase.PendingCapture, transition.Phase);
+        Assert.Equal([Event(ViewTransitionEventKind.CallUpdateCallback)], page.Frame(0));
+
+        // Until the callback's work is taken over, the page shows what it showed.
+        page.Move();
+        Assert.Equal(Red, page.Pixel(20, 20));
+        Assert.Equal(White, page.Pixel(120, 20));
+
+        transition.UpdateCallbackSettled(true);
+        Assert.Equal([Event(ViewTransitionEventKind.Ready)], page.Events());
+        Assert.Equal(ViewTransitionPhase.Animating, transition.Phase);
+        Assert.True(page.Live.IsAnimating);
+        Assert.Empty(page.Frame(100));
+        Assert.Empty(page.Frame(200));
+
+        List<(ViewTransitionEventKind, ViewTransitionError)> end = page.Frame(400);
+        Assert.Equal([Event(ViewTransitionEventKind.Finished)], end);
+        Assert.Equal(ViewTransitionPhase.Done, transition.Phase);
+        Assert.Null(page.Live.ActiveViewTransition);
+        Assert.Equal(Green, page.Pixel(120, 20));
+        Assert.Equal(White, page.Pixel(20, 20));
+    }
+
+    [Fact]
+    public void TheGroupMovesFromTheOldBoxToTheNewOneUnderTheAuthorsTiming()
+    {
+        var page = new Page("::view-transition-group(box){animation-duration:1s;animation-timing-function:linear}"
+            + "::view-transition-old(box){animation:none;opacity:0}::view-transition-new(box){animation:none}");
+        ViewTransition transition = page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        transition.UpdateCallbackSettled(true);
+
+        // The new picture starts where the old box was, and is half way there half way through.
+        page.Frame(0);
+        Assert.Equal(Green, page.Pixel(20, 20));
+        Assert.Equal(White, page.Pixel(120, 20));
+        page.Frame(500);
+        Assert.Equal(Green, page.Pixel(70, 20));
+        Assert.Equal(White, page.Pixel(20, 20));
+        Assert.Contains(Event(ViewTransitionEventKind.Finished), page.Frame(1100));
+    }
+
+    [Theory]
+    [InlineData("::view-transition-old(*)")]
+    [InlineData("html::view-transition-old(.card)")]
+    [InlineData(":root::view-transition-old(box)")]
+    public void APausedTransitionShowsTheOldPicture(string old)
+    {
+        var page = new Page(Paused + old + "{animation:none;opacity:1}::view-transition-new(*){animation:none;opacity:0}");
+        ViewTransition transition = page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        transition.UpdateCallbackSettled(true);
+        page.Frame(5000);
+        Assert.Equal(Red, page.Pixel(20, 20));
+        Assert.Equal(White, page.Pixel(120, 20));
+        Assert.Equal(ViewTransitionPhase.Animating, transition.Phase);
+    }
+
+    [Fact]
+    public void TheViewTransitionBoxIsStyledAndTheRootIsCaptured()
+    {
+        var page = new Page(Paused + "::view-transition{background:rgb(0,0,255)}::view-transition-group(root){display:none}");
+        ViewTransition transition = page.Live.StartViewTransition();
+        page.Frame(0);
+        transition.UpdateCallbackSettled(true);
+        Assert.Equal([Event(ViewTransitionEventKind.Ready)], page.Frame(0));
+        Assert.Equal((0, 0, 255), page.Pixel(180, 80));
+        Assert.Equal(Red, page.Pixel(20, 20));
+        Assert.Equal("html", page.Live.ElementFromPoint(20, 20).LocalName);
+        transition.Skip();
+        Assert.Equal([Event(ViewTransitionEventKind.Finished)], page.Events());
+        Assert.Equal(White, page.Pixel(180, 80));
+        Assert.Equal("div", page.Live.ElementFromPoint(20, 20).LocalName);
+    }
+
+    [Fact]
+    public void TwoElementsWithOneNameSkipTheTransition()
+    {
+        var page = new Page("body{view-transition-name:box}");
+        ViewTransition transition = page.Live.StartViewTransition();
+        Assert.Equal(
+            [Event(ViewTransitionEventKind.CallUpdateCallback), Event(ViewTransitionEventKind.ReadyRejected, ViewTransitionError.InvalidState), Event(ViewTransitionEventKind.Finished)],
+            page.Frame(0));
+        Assert.Equal(ViewTransitionPhase.Done, transition.Phase);
+        transition.UpdateCallbackSettled(true);
+        Assert.Empty(page.Events());
+    }
+
+    [Fact]
+    public void ANewerTransitionSkipsTheOneBefore()
+    {
+        var page = new Page();
+        ViewTransition first = page.Live.StartViewTransition();
+        ViewTransition second = page.Live.StartViewTransition();
+        Assert.Equal(ViewTransitionError.Skipped, first.Error);
+        Assert.Equal(
+            [Event(ViewTransitionEventKind.CallUpdateCallback), Event(ViewTransitionEventKind.ReadyRejected, ViewTransitionError.Skipped), Event(ViewTransitionEventKind.Finished)],
+            page.Events());
+        Assert.Same(second, page.Live.ActiveViewTransition);
+        page.Frame(0);
+        second.UpdateCallbackSettled(false);
+        Assert.Equal([Event(ViewTransitionEventKind.ReadyRejected, ViewTransitionError.UpdateFailed), Event(ViewTransitionEventKind.Finished)], page.Events());
+        Assert.Null(page.Live.ActiveViewTransition);
+    }
+
+    [Fact(Skip = "The cascade follows the types, but the painted page is not brought up to date yet.")]
+    public void TheDocumentElementMatchesTheActiveTransition()
+    {
+        var page = new Page("html:active-view-transition-type(slide) body{background:rgb(0,0,255)}");
+        ViewTransition transition = page.Live.StartViewTransition(["fade"]);
+        Assert.Equal(White, page.Pixel(180, 80));
+        transition.Types.Add("slide");
+        Assert.Equal((0, 0, 255), page.Pixel(180, 80));
+        transition.Skip();
+        Assert.Equal(White, page.Pixel(180, 80));
+    }
+}

@@ -1880,7 +1880,17 @@ public sealed partial class Painter
 
         ImageInfo info;
         bool hostFrame = false;
-        if (box.Node.Replaced == ReplacedKind.Canvas)
+        Picture? picture = null;
+        if (_pictures is not null && _pictures.TryGetValue(box.Node.Index, out picture))
+        {
+            if (cr.IsEmpty || picture.Box.IsEmpty)
+            {
+                return;
+            }
+
+            info = new ImageInfo(default, picture.Box.Width, picture.Box.Height);
+        }
+        else if (box.Node.Replaced == ReplacedKind.Canvas)
         {
             // HTML §4.12.5: the bitmap is as large as the width and height attributes say, which is the canvas's natural size.
             if (cr.IsEmpty || box.Node.Tree is not { } styled || !styled.TryGetCanvasHandle(box.Node.Index, out ImageHandle bitmap))
@@ -1894,10 +1904,10 @@ public sealed partial class Painter
         {
             info = new ImageInfo(frameHandle, frameWidth, frameHeight);
         }
-        else if (box.Node.Replaced == ReplacedKind.Video && !cr.IsEmpty && box.Node.Tree is { } tree && tree.TryGetCanvasHandle(box.Node.Index, out ImageHandle picture))
+        else if (box.Node.Replaced == ReplacedKind.Video && !cr.IsEmpty && box.Node.Tree is { } tree && tree.TryGetCanvasHandle(box.Node.Index, out ImageHandle videoFrame))
         {
             // The image source's frame takes the poster's place (HTML §4.8.9); it is as large as the video's natural size.
-            info = new ImageInfo(picture, box.Node.ScaledNaturalWidth, box.Node.ScaledNaturalHeight);
+            info = new ImageInfo(videoFrame, box.Node.ScaledNaturalWidth, box.Node.ScaledNaturalHeight);
             hostFrame = true;
         }
         else if (string.IsNullOrEmpty(src) || cr.IsEmpty || !(v.BrokenImage is 1 or 2
@@ -1955,6 +1965,12 @@ public sealed partial class Painter
         double dy = cr.Y + (imageDocument ? (cr.Height - dh) / 2 : v.ObjectPosition.Y.Resolve(cr.Height - dh));
         var dest = new RectF(C(dx), C(dy), C(dw), C(dh));
         bool inside = dest.X >= cr.X - 0.001f && dest.Y >= cr.Y - 0.001f && dest.Right <= cr.Right + 0.001f && dest.Bottom <= cr.Bottom + 0.001f;
+        if (picture is not null)
+        {
+            PaintPicture(f, picture, in dest);
+            return;
+        }
+
         // CSS Overflow 4 section 3: overflow applies to replaced elements, which clip their content unless overflow: visible is declared.
         bool clip = (!inside || !g.ContentRadii.IsZero || g.Shape != 0) && !v.OverflowVisibleDeclared && _scopes < MaxScopes;
         if (clip)

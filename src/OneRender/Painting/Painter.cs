@@ -88,6 +88,18 @@ public readonly struct PaintOptions
     // Whether no resize handle is drawn at all (a host whose platform has none, see HtmlPageOptions.ResizeHandles).
     internal bool NoResizeHandle { get; init; }
 
+    // The view transition painted over this page, or null when none is active.
+    internal ViewTransitionPaint? Transition { get; init; }
+
+    // The captured pictures that replaced boxes of this tree show, by styled node.
+    internal Dictionary<int, Picture>? Pictures { get; init; }
+
+    // Elements (styled nodes) left out of the paint with everything they hold.
+    internal HashSet<int>? Hidden { get; init; }
+
+    // The fragment whose stacking context alone is painted, without its ancestors' effects and its own transform, plus one; zero for the page.
+    internal int CapturePlusOne { get; init; }
+
     // How unstyled form controls look (see HtmlPageOptions.FormTheme).
     internal Forms.FormTheme FormTheme { get; init; }
 }
@@ -357,6 +369,24 @@ public sealed partial class Painter
         ShareSystemFonts(list, options.Fonts, options.Images);
         bool remapped = list.RemapClashes;
         list.RemapClashes = true;
+        if (options.Transition is { } transition)
+        {
+            try
+            {
+                PaintTransition(transition, fragments, list, options with { Transition = null }, cancellationToken);
+            }
+            finally
+            {
+                list.RemapClashes = remapped;
+                _tree = null!;
+                _list = null!;
+                _boxes = null!;
+                _journalPending = false;
+            }
+
+            return;
+        }
+
         try
         {
             // The whole pixels of the x origin shift the list; what is left of it, and all of the y origin, move the boxes before their
@@ -522,6 +552,9 @@ public sealed partial class Painter
         _smallResizeHandle = options.SmallResizeHandle;
         _noResizeHandle = options.NoResizeHandle;
         _formTheme = options.FormTheme;
+        _hidden = options.Hidden;
+        _pictures = options.Pictures;
+        _captureRoot = options.CapturePlusOne - 1;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         Diagnostics.Clear();
         _scopeLimitReported = false;
@@ -538,7 +571,7 @@ public sealed partial class Painter
         ResolveHostEditing(in options);
         ResolveSpelling(in options);
         PrepareTags(in options);
-        _cullOn = !DisableCulling && !options.Tags && Observer is null && _hostEdit is null && !_tree.HasTableBorders && !_tree.HasGapRules;
+        _cullOn = !DisableCulling && _captureRoot < 0 && !options.Tags && Observer is null && _hostEdit is null && !_tree.HasTableBorders && !_tree.HasGapRules;
         _cullUsed = false;
         _cullEditFirst = -2;
         if (!reuse)
@@ -548,7 +581,11 @@ public sealed partial class Painter
 
         _canvasStart = _list.Count;
         _canvasInRoot = RootGroupsCanvas();
-        if (_canvasInRoot)
+        if (_captureRoot >= 0)
+        {
+            _canvasInRoot = false;
+        }
+        else if (_canvasInRoot)
         {
             // Compositing 1 §3 and Filter Effects 1 §5: opacity, a blend mode or a filter on the root element applies to the canvas background too.
             _canvasRect = CanvasRect(options.ViewportWidth, options.ViewportHeight);
@@ -577,7 +614,7 @@ public sealed partial class Painter
         _running = true;
         try
         {
-            Execute(ct);
+            Execute(ct, Math.Max(_captureRoot, 0));
         }
         finally
         {
@@ -591,7 +628,11 @@ public sealed partial class Painter
 
         _vbStart = _list.Count;
         _vbEntry = _patchCount;
-        PaintViewportScrollbars();
+        if (_captureRoot < 0)
+        {
+            PaintViewportScrollbars();
+        }
+
         _vbCount = _list.Count - _vbStart;
         _vbEntries = _patchCount - _vbEntry;
 
@@ -881,6 +922,16 @@ public sealed partial class Painter
 
         // CSS Anchor Positioning 1 §6.6: a box hidden by position-visibility, and everything in it, takes no part in painting.
         _hid[i] = (byte)((parent >= 0 && _hid[parent] != 0) || (_tree.AnyHidden && (_tree.TraitsOf(i) & (byte)FragmentTraits.Hidden) != 0) ? 1 : 0);
+        if (_hidden is not null && _tree.BoxOf(i) is int shown && shown >= 0 && _hidden.Contains(_boxes.NodeIndexOf(shown)))
+        {
+            _hid[i] = 1;
+        }
+
+        if (i == _captureRoot)
+        {
+            _hid[i] = 0;
+        }
+
         if (_hid[i] != 0)
         {
             return;
@@ -1671,12 +1722,12 @@ public sealed partial class Painter
             _stack[top].ClampClip = true;
         }
 
-        if (_scroll is not null && PushOuterTransform(f, in v))
+        if (_scroll is not null && f != _captureRoot && PushOuterTransform(f, in v))
         {
             _stack[top].Outer = true;
         }
 
-        if (v.CreatesEffectContext && (_flags[f] & FlagStackingContext) != 0)
+        if (v.CreatesEffectContext && f != _captureRoot && (_flags[f] & FlagStackingContext) != 0)
         {
             _stack[top].FxOuter = EnterTransform(f, in v);
         }

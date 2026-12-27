@@ -36,6 +36,29 @@ internal enum MotionLevel : byte
 /// </remarks>
 internal sealed partial class AnimationController : IStyleHolder
 {
+    // Set for a tree whose nodes are not elements of the document (the pseudo-element tree of a view transition).
+    internal IPseudoCascade? PseudoCascade { get; init; }
+
+    // Whether any animation or transition is running or paused.
+    internal bool HasUnfinished
+    {
+        get
+        {
+            foreach (ElementEffects e in _effects.Values)
+            {
+                foreach (AnimationInstance a in e.Animations)
+                {
+                    if (a.PlayState is PlayStateKind.Running or PlayStateKind.Paused)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Most elements animated at once; more are left unanimated.</summary>
     public const int MaxAnimatedElements = 100_000;
 
@@ -1181,4 +1204,12 @@ internal sealed partial class AnimationController : IStyleHolder
         c = ((int)a.Kind).CompareTo((int)b.Kind);
         return c != 0 ? c : a.Key.CompareTo(b.Key);
     }
+}
+
+// The cascade of a tree of pseudo-elements: the style of a node, and the keyframes its animation names give.
+internal interface IPseudoCascade
+{
+    ComputedStyle? CascadeOf(int node);
+
+    IReadOnlyList<ResolvedKeyframes?> KeyframesOf(ComputedStyle style);
 }
