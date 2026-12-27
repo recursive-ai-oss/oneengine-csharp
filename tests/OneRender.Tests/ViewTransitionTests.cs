@@ -90,6 +90,26 @@ public class ViewTransitionTests
 
     private static (ViewTransitionEventKind, ViewTransitionError) Event(ViewTransitionEventKind kind, ViewTransitionError error = ViewTransitionError.None) => (kind, error);
 
+    [Fact]
+    public void APointIsOnAPseudoElementOrOnWhatThePageStillShows()
+    {
+        var page = new Page(Paused + "::view-transition{pointer-events:none}::view-transition-group(*){pointer-events:auto}");
+        page.Live.StartViewTransition();
+        page.Frame(0);
+
+        // While the update works everything is the document element.
+        Assert.Equal("html", page.Live.ElementFromPoint(150, 80).LocalName);
+        page.Move();
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        // The group starts where the box was; the box itself, moved, is captured and so not there to hit.
+        Assert.Equal("html", page.Live.ElementFromPoint(20, 20).LocalName);
+        Assert.NotEqual("div", page.Live.ElementFromPoint(120, 20).LocalName);
+        page.Live.ActiveViewTransition!.Skip();
+        Assert.Equal("div", page.Live.ElementFromPoint(120, 20).LocalName);
+    }
+
     [Theory]
     [InlineData("", 40, false)]
     [InlineData("::view-transition-group-children(outer){overflow:clip}", 40, true)]

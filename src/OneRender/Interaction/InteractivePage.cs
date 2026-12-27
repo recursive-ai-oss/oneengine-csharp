@@ -84,6 +84,7 @@ public sealed partial class InteractivePage : IDisposable
         styles = page.ContainerStyles ?? styles;
         var created = new InteractivePage(page, styles, options, interaction);
         created._motionNow = interaction.AnimationStartTime;
+        created.ApplyInitialScrollTargets();
         // Events of the first frame (animationstart, transitionrun) stay queued until the first Advance, so listeners added after Create see them.
         return created;
     }
@@ -239,10 +240,7 @@ public sealed partial class InteractivePage : IDisposable
             return default;
         }
 
-        // CSS View Transitions 1 section 4.2: the pseudo-elements lie over the page, and a hit on them is one on the document element.
-        return _transition is { Transition.Phase: ViewTransitionPhase.UpdateCallbackCalled or ViewTransitionPhase.Animating }
-            ? ViewTransitionOverlay.DocumentElement(CurrentView().Document)
-            : Retarget(r.Node, root);
+        return Retarget(r.Node, root);
     }
 
     // DOM 4.2.2 "retarget": while A's root is a shadow root that is not a shadow-including inclusive ancestor of B, A becomes that root's host.
@@ -396,7 +394,7 @@ public sealed partial class InteractivePage : IDisposable
 
     private HitTester NewHitTester(HtmlPage page)
     {
-        var h = new HitTester(page.Fragments, page.Scroll, _options.ViewportWidth, _options.ViewportHeight) { Fonts = page.Options.Fonts, SvgGeometry = page.Options.SvgGeometry };
+        var h = new HitTester(page.Fragments, page.Scroll, _options.ViewportWidth, _options.ViewportHeight) { Fonts = page.Options.Fonts, SvgGeometry = page.Options.SvgGeometry, Transitions = this };
         h.Rebuild();
         return h;
     }

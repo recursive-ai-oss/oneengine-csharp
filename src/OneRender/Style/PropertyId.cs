@@ -328,6 +328,8 @@ internal enum PropertyId : ushort
     TextFit,
     ObjectViewBox,
 
+    /// <summary><c>scroll-initial-target</c> (CSS Scroll Snap 2 §3.1).</summary>
+    ScrollInitialTarget,
     /// <summary><c>view-transition-name</c> (CSS View Transitions 1 section 2.1): read for whether there is a name, which alone changes painting.</summary>
     ViewTransitionName,
 }
@@ -392,7 +394,7 @@ internal static class Properties
         "user-select", "forced-color-adjust", "app-region", "resize",
         "flex-line-count",
         "-webkit-box-align",
-        "text-spacing-trim", "text-fit", "object-view-box", "view-transition-name",
+        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

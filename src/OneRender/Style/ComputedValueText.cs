@@ -241,9 +241,7 @@ internal static partial class ComputedValueText
             case PropertyId.ColumnWrap: return v.ColumnWrap == ColumnWrapKind.Auto ? "auto" : v.ColumnWrap == ColumnWrapKind.Nowrap ? "nowrap" : "wrap";
             case PropertyId.ColumnFill: return v.ColumnFill == ColumnFillKind.Auto ? "auto" : "balance";
             case PropertyId.ColumnSpan: return v.ColumnSpan == ColumnSpanKind.All ? "all" : "none";
-            case PropertyId.ColumnRuleWidth: return CssText.Px(v.ColumnRuleWidth);
-            case PropertyId.ColumnRuleStyle: return BorderStyles[(int)v.ColumnRuleStyle];
-            case PropertyId.ColumnRuleColor: return v.ColumnRuleColor.ToCss();
+            case PropertyId.ColumnRuleWidth or PropertyId.ColumnRuleStyle or PropertyId.ColumnRuleColor: return GapText(id, in v)!;
             case PropertyId.GridTemplateColumns: return v.GridTemplateColumns.Written ?? v.GridTemplateColumns.ToString();
             case PropertyId.GridTemplateRows: return v.GridTemplateRows.Written ?? v.GridTemplateRows.ToString();
             case PropertyId.GridTemplateAreas: return v.GridTemplateAreas.Text;
@@ -279,6 +277,7 @@ internal static partial class ComputedValueText
             case PropertyId.ScrollBehavior: return v.ScrollBehavior == ScrollBehaviorKind.Smooth ? "smooth" : "auto";
             case PropertyId.ScrollSnapType: return ScrollSnapTypeText(in v);
             case PropertyId.ScrollSnapAlign: return v.ScrollSnapAlignBlock == v.ScrollSnapAlignInline ? ScrollAlignWord(v.ScrollSnapAlignBlock) : ScrollAlignWord(v.ScrollSnapAlignBlock) + " " + ScrollAlignWord(v.ScrollSnapAlignInline);
+            case PropertyId.ScrollInitialTarget: return v.ScrollInitialTarget ? "nearest" : "none";
             case PropertyId.ScrollSnapStop: return v.ScrollSnapStop == ScrollSnapStopKind.Always ? "always" : "normal";
             case PropertyId.ScrollMarginTop: return CssText.Px(v.ScrollMarginTop);
             case PropertyId.ScrollMarginRight: return CssText.Px(v.ScrollMarginRight);
@@ -298,7 +297,7 @@ internal static partial class ComputedValueText
             case PropertyId.FontVariantAlternates: return v.Ext.Features?.Get(FontFeatureSet.Alternates) ?? "normal";
             case PropertyId.FontFeatureSettings: return v.Ext.Features?.Get(FontFeatureSet.Settings) is { } settings ? ComputedStyleSerializer.FeatureSettings(settings) : "normal";
             case PropertyId.TextOverflow: return v.TextOverflow switch { TextOverflowKind.Ellipsis => "ellipsis", TextOverflowKind.Custom => QuoteCssString(v.TextOverflowString ?? string.Empty), _ => "clip" };
-            default: return (id >= PropertyId.TransitionProperty && id <= PropertyId.AnimationPlayState ? MotionText(id, in v) : PaintText(id, in v)) ?? string.Empty;
+            default: return GapText(id, in v) ?? (id >= PropertyId.TransitionProperty && id <= PropertyId.AnimationPlayState ? MotionText(id, in v) : PaintText(id, in v)) ?? string.Empty;
         }
     }
 

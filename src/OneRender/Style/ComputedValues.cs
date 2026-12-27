@@ -453,6 +453,8 @@ public partial struct ComputedValues
 
     /// <summary><c>touch-action</c>; not inherited. The gestures the element itself allows; the effective set of a touch is the intersection up the ancestors to the scroller.</summary>
     public TouchActionKinds TouchAction { get; internal set; }
+    internal bool ScrollInitialTarget { get; set; }
+
     /// <summary><c>overflow-anchor</c> (CSS Scroll Anchoring 1 §3); not inherited.</summary>
     public OverflowAnchorKind OverflowAnchor { get; internal set; }
 
@@ -545,11 +547,17 @@ public partial struct ComputedValues
     /// <summary>CSS Images 4 <c>object-view-box</c>: the part of replaced content that stands for the whole of it.</summary>
     internal ViewBoxSpec ObjectViewBox { get; set; }
 
-    /// <summary>CSS Sizing 4 §6 <c>contain-intrinsic-width</c> in px: the width size containment gives the box, NaN for <c>none</c>. <c>auto</c> falls back to the length, as no last-remembered size exists.</summary>
+    /// <summary>CSS Sizing 4 §6 <c>contain-intrinsic-width</c> in px: the width size containment gives the box, NaN for <c>none</c>. After <c>auto</c>, this is the length used while no last remembered size applies.</summary>
     public double ContainIntrinsicWidth { get; internal set; }
 
     /// <summary>CSS Sizing 4 §6 <c>contain-intrinsic-height</c> in px, NaN for <c>none</c>.</summary>
     public double ContainIntrinsicHeight { get; internal set; }
+
+    /// <summary>Which of the two were written with <c>auto</c>: bit 1 the width, bit 2 the height.</summary>
+    internal byte ContainIntrinsicAuto { get; set; }
+
+    // CSS Sizing 4 §6.1: content-visibility: auto makes both behave as written with auto.
+    internal readonly int RemembersSize => ContentVisibility == ContentVisibilityKind.Auto ? 3 : ContainIntrinsicAuto;
 
     /// <summary>True when the extra height of a control was already moved into its top padding to center its text, so layout need not center it again.</summary>
     internal bool ContentCenteredByPadding { get; set; }
@@ -1143,13 +1151,13 @@ public partial struct ComputedValues
     public TableLayoutKind TableLayout { get; internal set; }
 
     /// <summary><c>column-rule-width</c> in px; 0 when the rule style is <c>none</c> or <c>hidden</c>.</summary>
-    public double ColumnRuleWidth { get; internal set; }
+    public readonly double ColumnRuleWidth => ColumnRules.WidthOf(0, 1);
 
     /// <summary><c>column-rule-style</c>.</summary>
-    public BorderStyleKind ColumnRuleStyle { get; internal set; }
+    public readonly BorderStyleKind ColumnRuleStyle => ColumnRules.Styles.First;
 
     /// <summary><c>column-rule-color</c>; <c>currentcolor</c> by default.</summary>
-    public ColorValue ColumnRuleColor { get; internal set; }
+    public readonly ColorValue ColumnRuleColor => ColumnRules.Colors.First;
 
     /// <summary><c>transition-property</c>, one entry per transition (CSS Transitions 1 §2.1). Initially <c>all</c>.</summary>
     internal TransitionTarget[] TransitionProperty { get; set; }

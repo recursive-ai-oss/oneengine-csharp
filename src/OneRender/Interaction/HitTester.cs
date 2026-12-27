@@ -1580,7 +1580,14 @@ public sealed class HitTester
     // A page with a foreignObject may need results below the topmost one to order them (see OrderForeignHits), so a short buffer is widened.
     private readonly HitResult[] _wide = new HitResult[64];
 
-    private int Collect(double x, double y, Span<HitResult> results)
+    // The page whose view transitions decide what can be hit; null for a tester of its own.
+    internal InteractivePage? Transitions { get; set; }
+
+    private int Collect(double x, double y, Span<HitResult> results) =>
+        Transitions is { HasViewTransitions: true } page ? page.CollectInTransition(this, x, y, results) : CollectPage(x, y, results);
+
+    // What the page itself has at a point, whatever lies over it.
+    internal int CollectPage(double x, double y, Span<HitResult> results)
     {
         if (results.Length >= _wide.Length || results.IsEmpty || !_boxes.Styled.HasForeign)
         {
@@ -2682,8 +2689,8 @@ public sealed class HitTester
     private void StickyShift(int a, double bx, double by, out double dx, out double dy)
     {
         dx = dy = 0;
-        int p = _tree.ParentOf(a);
-        if (p < 0 || (FragmentKind)_tree.KindOf(p) != FragmentKind.Box)
+        int p = StickyPositioning.ContainingBlockOf(_tree, a);
+        if (p < 0)
         {
             return;
         }

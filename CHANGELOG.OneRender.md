@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A column break that would fall among a box's bottom padding and border falls before them, at the end of its content.
+- `getComputedStyle` resolves a grid item's percentage margins against its grid area, as layout does.
+- A grid without a baseline-aligned item takes its first baseline from the first item in row-major grid order, and its last from the last, not by document order; a grid item with an auto block margin takes no part in baseline alignment.
+- A table takes its first baseline from its first row and, as a flex or grid item, its last from its last row: the baseline of baseline-aligned cells, else the lowest content edge of the cells; a row with no cell has it at its top.
+- The baseline of a multi-column container whose line ends where its column does is read from that column.
+- A snap area counts as visible in the snapport with its `scroll-margin` around it.
+- Scroll snap chooses among aligned snap areas as CSS Scroll Snap 1 section 6.2.1 says (focused, then targeted, inner before outer, both axes before one, tree order), keeps that choice while only layout changes, and ends a re-snap with `scrollend`.
+- With deferred scroll events, a scroll made while the waiting events are dispatched (from a listener or a promise it resolves) waits for the next dispatch instead of firing at once.
+- A scroll container that follows its snap area after a layout rests on whole device pixels.
+- Gap decorations: the rule width, style, color, inset, break, visibility and overlap properties have computed values (`getComputedStyle` keeps their `repeat()` notations); rule widths, colors and insets animate and transition, lists item by item (CSS Gaps 1 section 4.7); insets take `calc()` with percentages.
+- Anchor positioning: `anchor-name`, `anchor-scope`, `position-anchor` and `anchor()` names are scoped to the tree whose style sheet declares them, so `::part()`, `::slotted()` and `:host` rules name anchors of the right shadow tree.
+- A live page over a mutable document applies `:target` and `:target-within` from `MutableDocument.TargetElement`, when it is made and whenever the target changes.
+- The end margin of an in-flow child that reaches past a scroll container can be scrolled to, with the end padding after it.
+- The CSS `scroll-initial-target` property: a scroll container starts scrolled to its first `nearest` target and follows it until something else scrolls it.
+- An inline-block takes the baseline of a flex or grid container inside it that scrolls, held within that container's border box.
+- Container queries and container units no longer lose the room of a scrollbar that `overflow: auto` adds to the query container; `overflow: scroll` bars and stable gutters still count.
+- `position: sticky` works on inline-block and other boxes on a line, and on table cells and rows, which stick through their table.
 - Anchor positioning: what `anchor()`, `anchor-size()` and a position option resolve to is a computed value: transitions run when it changes and `getComputedStyle` reads it; a percentage side of `anchor()` runs from the start of the anchor in either inset; auto insets and margins read `0px` under `position-area` or `anchor-center`; `@position-try` rules can use `var()`.
 - Anchor positioning: a box follows the scrolling of anchors that move with its default anchor and can anchor to a box positioned deeper in the tree; `anchor-scope` also works on `display: contents` elements; boxes added by an edit are compared in tree order; scrolling in vertical writing modes is measured along the right axis.
 - A positioned box with `position-try-fallbacks` keeps its last successful position option when nothing fits, and tries it first (CSS Anchor Positioning 1 section 6.5.1).
@@ -140,6 +157,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Editing hosts: a deletion that leaves only the spaces that opened a line removes them; a run of no-break spaces joined to text reads as before.
+- Editing hosts: `delete` and `forwardDelete` report that they ran where nothing lies that way; deleting a selection of a whole editable document keeps its body; an inline host gets no placeholder break; focus puts the caret inside an opening line block.
+- Editing hosts: an image inserted into a run of spaces leaves the spaces after it as they were.
+- `contain-intrinsic-size: auto` uses the last remembered size while a box skips its contents (CSS Sizing 4 section 5.2.1), recorded when the host runs a frame with `InteractivePage.Advance`; computed values keep the `auto`.
 - Editing hosts: two spaces a deletion brings together from different text nodes both stay visible.
 - Ctrl+C copies a selection of text that is not editable.
 - `execCommand` run by a listener of another command does nothing; `insertText` edits a focused text control; what a listener writes to the clipboard during a paste is not pasted.
@@ -303,6 +324,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Cross-document view transitions (CSS View Transitions 2): `InteractivePage.CaptureOutboundViewTransition` takes the old state of a page about to be left and `StartInboundViewTransition` shows it in the next document.
+- Hit testing during a view transition follows the pseudo-elements: a hit on one is on the element the transition belongs to, and captured elements are not hit.
 - Editing hosts: `ExecCommand` also runs `styleWithCSS`, the colour, font and link commands, `removeFormat`, `justify*`, `indent`, `outdent`, `insertOrderedList`, `insertUnorderedList`, `formatBlock` and `insertHorizontalRule` (execCommand draft), with `QueryCommandState`, `QueryCommandValue` and the new `QueryCommandIndeterm` answering for them. A format asked for at a caret goes to the text typed next. The format commands and `ApplyFormat` now restructure markup as the draft says, for example `<strike>` for struck text and merged wrappers.
 - View transitions (CSS View Transitions, same document): `InteractivePage.StartViewTransition`, the `::view-transition` pseudo-elements over the page, their animations and computed values for script, and `:active-view-transition`.
 - View transitions of single elements (`StartViewTransition(scope)`), nested groups through `view-transition-group` and `::view-transition-group-children`; a transition is skipped when the viewport changes size.
