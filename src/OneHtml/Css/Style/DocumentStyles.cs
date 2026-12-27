@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -289,6 +290,7 @@ public sealed partial class DocumentStyles
     // Pseudo-element styles that a derived view can start with (see CarryPseudoStyles), and those only this view can use.
     private PseudoStyleCache _pseudo = new();
     private PseudoStyleCache? _pseudoLocal;
+    private ConcurrentDictionary<long, ComputedStyle>? _unstyled;
 
     // Scrollbar boxes asked for with a state; the stateless ones are in _pseudo.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, ScrollbarState), ComputedStyle?> _scrollbars = new();
@@ -709,6 +711,31 @@ public sealed partial class DocumentStyles
         }
 
         return (!contextual && PseudoNames.CarriesOver(kind) ? _pseudo : LocalPseudo()).GetOrAdd(key, built);
+    }
+
+    /// <summary>
+    /// What <c>getComputedStyle()</c> reads for a pseudo-element (CSSOM section 7.2): <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>'s style, and for
+    /// <c>::before</c>, <c>::after</c>, <c>::marker</c> and <c>::backdrop</c>, which every element answers for, the style the pseudo-element would have
+    /// when that gives none: initial and user agent values over what it inherits from the element. Such a style stands for no box.
+    /// </summary>
+    /// <param name="element">An element of <see cref="Document"/>.</param>
+    /// <param name="kind">Which pseudo-element.</param>
+    /// <returns>The style, or null for another pseudo-element that has none.</returns>
+    /// <exception cref="ArgumentException">The node is not an element of this document.</exception>
+    public ComputedStyle? GetPseudoStyleToRead(Node element, PseudoElementKind kind)
+    {
+        if (GetPseudoStyle(element, kind) is { } styled)
+        {
+            return styled;
+        }
+
+        if (kind is not (PseudoElementKind.Before or PseudoElementKind.After or PseudoElementKind.Marker or PseudoElementKind.Backdrop))
+        {
+            return null;
+        }
+
+        return LazyInitializer.EnsureInitialized(ref _unstyled).GetOrAdd(PseudoNames.Key(element.Index, kind),
+            _ => _engine.ComputePseudo(element, PseudoNames.Of(kind), StyleOf(element.Index)!, _match, false, null, true, out bool _)!);
     }
 
     private PseudoStyleCache LocalPseudo() => LazyInitializer.EnsureInitialized(ref _pseudoLocal)!;
