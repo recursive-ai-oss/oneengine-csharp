@@ -69,4 +69,19 @@ public class PopoverInvokerTests
         Assert.Equal("src after in in2 b c", Live(d));
         Assert.False(Focus.NextSequential(d.Root, In(d, "in2"), forward: false).IsNull);
     }
+
+    [Fact]
+    public void AnInvokerIsTakenBetweenACommitAndTheNextSnapshot()
+    {
+        var d = MutableDocument.Parse(Page);
+        MutableNode p = In(d, "p");
+        d.SetFormState(p, FormStateKind.PopoverOpen, true);
+        In(d, "after").SetAttribute("title", "x");
+        d.Commit();
+
+        d.SetPopoverInvoker(p, In(d, "src"));
+
+        Assert.StartsWith("src in after", Live(d));
+        Assert.StartsWith("src in after", Snapshot(d));
+    }
 }

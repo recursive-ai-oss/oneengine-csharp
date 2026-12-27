@@ -24,7 +24,11 @@ public sealed partial class MutableDocument
         if (_popoverInvokers is null)
         {
             _popoverInvokers = [];
-            _latest!.Document.Working = _latest;
+            // A document that has made no snapshot yet marks its first one when it makes it.
+            if (_latest is not null)
+            {
+                _latest.Document.Working = _latest;
+            }
         }
 
         if (invoker.IsNull)
