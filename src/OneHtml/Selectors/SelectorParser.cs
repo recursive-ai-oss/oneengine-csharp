@@ -1394,6 +1394,12 @@ internal static class SelectorParser
                 return null;
             }
 
+            // CSS Multicol 2: a column box takes no pseudo-class.
+            if (lastPe == "column")
+            {
+                return null;
+            }
+
             if (lastPe is not null && !afterScrollbar)
             {
                 // After a pseudo-element only the pseudo-classes that do not depend on tree position may follow: user-action

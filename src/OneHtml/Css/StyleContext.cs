@@ -333,6 +333,24 @@ public sealed record StyleContext
     /// <exception cref="ArgumentException">A kind is not one of <c>PseudoElementKind.ScrollButtonUp</c> to <c>ScrollButtonNext</c>.</exception>
     public StyleContext WithDisabledScrollButtons(IEnumerable<(Node Element, PseudoElementKind Kind)>? buttons) => this with { DisabledScrollButtons = ScrollButtonSet.From(buttons) };
 
+    private ScrollPartStateSet _scrollPartStates = ScrollPartStateSet.Empty;
+
+    /// <summary>
+    /// The interaction states of scroll buttons, scroll markers and scroll marker groups, by (scroll container or marker's element, part kind) (CSS Overflow 5
+    /// section 3). Only the host knows which part the pointer is over or has focus. <c>:hover</c>, <c>:active</c>, <c>:focus</c>, <c>:focus-visible</c> and
+    /// <c>:focus-within</c> written after <c>::scroll-marker</c>, <c>::scroll-marker-group</c> or <c>::scroll-button()</c> match the states given here and
+    /// nothing else: they do not read the originating element. Empty by default, so no part has a state. Reading gives the parts that have a state, sorted
+    /// by element index then kind. The nodes must belong to the document the context is used with. Like <see cref="DisabledScrollButtons"/>, it does not
+    /// change <see cref="HasInteractionState"/> or <see cref="WithoutInteraction"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">(Setting) a kind is not a scroll part kind.</exception>
+    public IReadOnlyCollection<(Node Element, PseudoElementKind Kind, ScrollPartStates States)> ScrollPartStates { get => _scrollPartStates; init => _scrollPartStates = ScrollPartStateSet.From(value); }
+
+    /// <summary>The same context with exactly these scroll part states (<see cref="ScrollPartStates"/>); null or empty clears them.</summary>
+    /// <param name="parts">The parts and their states; null nodes and empty states are ignored.</param>
+    /// <exception cref="ArgumentException">A kind is not a scroll part kind.</exception>
+    public StyleContext WithScrollPartStates(IEnumerable<(Node Element, PseudoElementKind Kind, ScrollPartStates States)>? parts) => this with { ScrollPartStates = ScrollPartStateSet.From(parts) };
+
     private FormStateOverrides _formState = FormStateOverrides.Empty;
 
     /// <summary>
@@ -419,7 +437,7 @@ public sealed record StyleContext
     /// </summary>
     internal InteractionState? ToInteractionState()
     {
-        if (!HasInteractionState && !HasFormState && _disabledScrollButtons.Count == 0 && !VisitedPass)
+        if (!HasInteractionState && !HasFormState && _disabledScrollButtons.Count == 0 && _scrollPartStates.Count == 0 && !VisitedPass)
         {
             return null;
         }
@@ -443,6 +461,11 @@ public sealed record StyleContext
         if (_disabledScrollButtons.Count > 0)
         {
             state.SetDisabledScrollButtons(_disabledScrollButtons.Keys);
+        }
+
+        if (_scrollPartStates.Count > 0)
+        {
+            state.SetScrollPartStates(_scrollPartStates.Keys);
         }
 
         return state;

@@ -356,6 +356,15 @@ public sealed class InteractionState
     /// <summary>Whether the host said this scroll button (the key of its element and kind) is disabled.</summary>
     internal bool IsScrollButtonDisabled(long key) => _disabledButtons is not null && _disabledButtons.Contains(key);
 
+    private Dictionary<long, Css.ScrollPartStates>? _scrollParts;
+
+    /// <summary>Points the state at the states of scroll parts, by key of <c>PseudoNames.Key</c> (a live state edits its own map in place).</summary>
+    internal void SetScrollPartStates(Dictionary<long, Css.ScrollPartStates>? parts) => _scrollParts = parts;
+
+    /// <summary>Whether the host gave this scroll part (the key of its element and kind) the state.</summary>
+    internal bool ScrollPartHas(long key, Css.ScrollPartStates state) =>
+        _scrollParts is not null && _scrollParts.TryGetValue(key, out Css.ScrollPartStates held) && (held & state) != 0;
+
     /// <summary>Points at the live form state this instance reads. Only the live style state calls this.</summary>
     internal void SetForm(FormStateOverrides? form) => _form = form;
 
