@@ -1059,6 +1059,52 @@ internal sealed class RuleDatabase
     /// <summary>The registrations of valid <c>@property</c> rules by name; of several rules for one name, the last.</summary>
     public readonly Dictionary<string, RegisteredProperty> PropertyRules = new(StringComparer.Ordinal);
 
+    /// <summary>The valid <c>@function</c> rules in the order met.</summary>
+    public readonly List<FunctionRule> FunctionEntries = [];
+
+    // The winning function by tree (-1: the document, user and user-agent sheets) and name.
+    private readonly Dictionary<(int Tree, string Name), FunctionRule> _functions = [];
+
+    /// <summary>The <c>@container</c> rules inside function bodies.</summary>
+    public readonly List<ContainerCondition> FunctionContainers = [];
+
+    /// <summary>Whether some function's body reads its element with <c>attr()</c> or a tree-counting function.</summary>
+    public bool FunctionsReadElement;
+
+    // Of several rules for one name in a tree: the later origin, then the later layer, then the later rule (CSS Mixins 1 "The @function Rule").
+    public void BuildFunctionWinners()
+    {
+        foreach (FunctionRule f in FunctionEntries)
+        {
+            (int, string) key = (f.ScopeRoot, f.Name);
+            if (!_functions.TryGetValue(key, out FunctionRule? best)
+                || (f.Origin != best.Origin ? f.Origin > best.Origin : Layers.RankOf(f.Layer) >= Layers.RankOf(best.Layer)))
+            {
+                _functions[key] = f;
+                FunctionsReadElement |= DashedFunction.ReadsElement(f);
+            }
+        }
+    }
+
+    /// <summary>The function a name written in tree <paramref name="scope"/> refers to (names are tree-scoped), or null.</summary>
+    public FunctionRule? FindFunction(int scope, string name)
+    {
+        if (FunctionEntries.Count == 0)
+        {
+            return null;
+        }
+
+        for (int s = scope, guard = 0; s >= 0 && guard < 4096; s = OuterScope(s), guard++)
+        {
+            if (_functions.TryGetValue((ScopeOf(s), name), out FunctionRule? rule))
+            {
+                return rule;
+            }
+        }
+
+        return _functions.GetValueOrDefault((-1, name));
+    }
+
     /// <summary>The winning rule for each name (see <see cref="KeyframesRule"/>).</summary>
     public readonly Dictionary<string, KeyframesRule> KeyframeWinners = new(StringComparer.Ordinal);
 
@@ -1660,6 +1706,7 @@ internal sealed partial class RuleGatherer
         _db.Layers.Rank();
         _db.Frame = _db.TreeRoots.Count > 0 ? TreeFrame.Of(_db.TreeRoots) : null;
         _db.BuildKeyframeWinners();
+        _db.BuildFunctionWinners();
         _db.BuildCounterStyleWinners();
         BuildOrder();
         BuildIndexes();
@@ -1713,6 +1760,7 @@ internal sealed partial class RuleGatherer
         RunUserAgent(new Stack<Frame>());
         _db.Layers.Rank();
         _db.BuildKeyframeWinners();
+        _db.BuildFunctionWinners();
         BuildIndexes();
         _db.OrderCount = (int)_order;
         _db.Summary = StyleEngine.Summarize(_db.Rules, 0, new StyleEngine.RuleSummary());
@@ -3260,6 +3308,10 @@ internal sealed partial class RuleGatherer
                 {
                     AddPropertyRule(f, n);
                 }
+                else if (string.Equals(n.Name, "function", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddFunctionRule(f, n);
+                }
                 else if (string.Equals(n.Name, "counter-style", StringComparison.OrdinalIgnoreCase))
                 {
                     AddCounterStyle(f, n);
@@ -3331,6 +3383,69 @@ internal sealed partial class RuleGatherer
             _db.PropertyRules[name] = rp;
             _segment?.Properties.Add((name, rp));
         }
+    }
+
+    // CSS Mixins 1 "The @function Rule": like @keyframes, a rule inside a style rule is not one.
+    private void AddFunctionRule(Frame f, CssNode n)
+    {
+        if (f.InStyleRule || !n.HasBlock)
+        {
+            return;
+        }
+
+        // Too rare to keep with a sheet's segment: a sheet that has one is walked at every gather.
+        NotReusable();
+        if (_db.FunctionEntries.Count < _opts.MaxRules
+            && DashedFunction.TryParsePrelude(TokenRange.Of(n.Prelude), out string name, out FunctionParameter[] parameters, out RegisteredProperty? returns))
+        {
+            _db.FunctionEntries.Add(new FunctionRule
+            {
+                Name = name,
+                Parameters = parameters,
+                Returns = returns,
+                Node = n,
+                Sheet = f.Sheet.Sheet,
+                Origin = f.Sheet.Origin,
+                Layer = f.Layer,
+                ScopeRoot = f.Sheet.Origin == StyleOrigin.Author ? _scopeTree : -1,
+                Containers = FunctionContainerRules(n),
+            });
+        }
+    }
+
+    private Dictionary<int, ContainerCondition>? FunctionContainerRules(CssNode function)
+    {
+        Dictionary<int, ContainerCondition>? found = null;
+        var nodes = new Stack<CssNode>();
+        nodes.Push(function);
+        while (nodes.Count > 0)
+        {
+            foreach (CssNode child in nodes.Pop().Children)
+            {
+                if (child.Kind != CssNodeKind.AtRule || !child.HasBlock)
+                {
+                    continue;
+                }
+
+                nodes.Push(child);
+                if (child.AtRuleKind != AtRuleKind.Container || _db.FunctionContainers.Count >= FunctionCalls.MaxCalls
+                    || ContainerQueryParser.Parse(TokenRange.Of(child.Prelude)) is not { } queries)
+                {
+                    continue;
+                }
+
+                var condition = new ContainerCondition { Id = _db.NextConditionId(), Queries = queries, Text = child.Prelude.Trimmed().Raw.ToString() };
+                (found ??= [])[child.PreludeRange.Start] = condition;
+                _db.FunctionContainers.Add(condition);
+                _db.HasContainerRules = true;
+                foreach (ContainerQuery q in queries)
+                {
+                    _db.HasContainerCustomReaders |= (q.Need & (ContainerNeed.Style | ContainerNeed.Function)) != 0;
+                }
+            }
+        }
+
+        return found;
     }
 
     // CSS Counter Styles 3 section 3: `@counter-style <counter-style-name> { <declaration-list> }`. A rule inside another rule is not a top-level
@@ -3477,7 +3592,7 @@ internal sealed partial class RuleGatherer
     }
 
     internal static bool KnownBlockAtRule(string name) =>
-        name.Equals("property", StringComparison.OrdinalIgnoreCase) || name.Equals("counter-style", StringComparison.OrdinalIgnoreCase)
+        name.Equals("property", StringComparison.OrdinalIgnoreCase) || name.Equals("counter-style", StringComparison.OrdinalIgnoreCase) || name.Equals("function", StringComparison.OrdinalIgnoreCase)
         || name.Equals("starting-style", StringComparison.OrdinalIgnoreCase) || name.Equals("font-feature-values", StringComparison.OrdinalIgnoreCase)
         || name.Equals("font-palette-values", StringComparison.OrdinalIgnoreCase) || name.Equals("position-try", StringComparison.OrdinalIgnoreCase)
         || name.Equals("view-transition", StringComparison.OrdinalIgnoreCase);

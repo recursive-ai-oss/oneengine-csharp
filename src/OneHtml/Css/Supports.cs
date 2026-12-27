@@ -350,7 +350,7 @@ public static class DeclarationSupport
             return LegacyValues.TryRewrite(property, ref value) && VarSubstitution.IsValidSyntax(value);
         }
 
-        bool hasVar = VarSubstitution.ContainsVar(value);
+        bool hasVar = VarSubstitution.ContainsVar(value) || DashedFunction.Contains(value);
         if (!SyntacticallyAcceptable(r, allowBlocks: hasVar))
         {
             return false;
