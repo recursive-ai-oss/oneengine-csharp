@@ -1052,6 +1052,29 @@ internal sealed class RuleDatabase
     /// <summary>Every <c>@counter-style</c> rule that defines a counter style, in document order.</summary>
     public readonly List<CounterStyleEntry> CounterStyleEntries = [];
 
+    // The @view-transition rules of the document tree, in the order met.
+    public readonly List<(StyleOrigin Origin, int Layer, CssNode Node)> ViewTransitionEntries = [];
+
+    // Rules cascade whole: the later origin wins, then the later layer, then the later rule (CSS View Transitions 2 section 12.3).
+    public ViewTransitionRule? ViewTransitionWinner()
+    {
+        if (ViewTransitionEntries.Count == 0)
+        {
+            return null;
+        }
+
+        (StyleOrigin Origin, int Layer, CssNode Node) best = ViewTransitionEntries[0];
+        foreach ((StyleOrigin Origin, int Layer, CssNode Node) e in ViewTransitionEntries)
+        {
+            if (e.Origin != best.Origin ? e.Origin > best.Origin : Layers.RankOf(e.Layer) >= Layers.RankOf(best.Layer))
+            {
+                best = e;
+            }
+        }
+
+        return ViewTransitionRule.Read(best.Node);
+    }
+
     private readonly Dictionary<string, CounterStyleRule> _counterWinners = new(StringComparer.Ordinal);
 
     private readonly Dictionary<(int Root, string Name), CounterStyleRule> _scopedCounterWinners = [];
@@ -3122,6 +3145,10 @@ internal sealed partial class RuleGatherer
                 {
                     AddCounterStyle(f, n);
                 }
+                else if (string.Equals(n.Name, "view-transition", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddViewTransitionRule(f, n);
+                }
                 else if (string.Equals(n.Name, "scope", StringComparison.OrdinalIgnoreCase))
                 {
                     Report(StyleDiagnosticKind.UnsupportedRule, "@scope rules are not evaluated and are skipped.");
@@ -3214,6 +3241,24 @@ internal sealed partial class RuleGatherer
             ScopeRoot = f.Sheet.Origin == StyleOrigin.Author ? _scopeTree : -1,
             Descriptors = descriptors,
         });
+    }
+
+    // CSS View Transitions 2 section 8.3. A rule inside a style rule or with a prelude is not one, and a shadow tree's has no say in
+    // how its document is left or shown.
+    private void AddViewTransitionRule(Frame f, CssNode n)
+    {
+        if (f.ParentList is not null || !n.HasBlock || !TokenRange.Of(n.Prelude).Trim().IsEmpty
+            || (f.Sheet.Origin == StyleOrigin.Author && _scopeTree >= 0))
+        {
+            return;
+        }
+
+        // Too rare to keep with a sheet's segment: a sheet that has one is walked at every gather.
+        NotReusable();
+        if (_db.ViewTransitionEntries.Count < _opts.MaxRules)
+        {
+            _db.ViewTransitionEntries.Add((f.Sheet.Origin, f.Layer, n));
+        }
     }
 
     // CSS Animations 1 section 3: `@keyframes <keyframes-name> { ... }`, where the name is a custom identifier other than `none` (which also

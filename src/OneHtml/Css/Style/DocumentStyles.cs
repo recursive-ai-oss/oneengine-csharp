@@ -338,6 +338,13 @@ public sealed partial class DocumentStyles
     public IReadOnlyList<KeyframesRule> KeyframesRules => _engine.Db.SortedKeyframes();
 
     /// <summary>
+    /// The <c>@view-transition</c> rule that wins in the document tree (CSS View Transitions 2 section 12.3): by origin, then layer, then source
+    /// order, the whole rule replacing the others. Null when there is none. Rules inside a <c>@media</c> or <c>@supports</c> that does not apply
+    /// under the <see cref="Context"/> do not exist, and rules of shadow trees are not looked at.
+    /// </summary>
+    public ViewTransitionRule? GetViewTransitionRule() => _engine.Db.ViewTransitionWinner();
+
+    /// <summary>
     /// The effective <c>@counter-style</c> rules of the tree that holds <paramref name="scope"/> (CSS Counter Styles 3 section 3), in cascade order (origin, layer, source order of the
     /// winning rule). For the document tree that is the document's rules; for a shadow tree, its own rules and those of the trees around it that it does not shadow
     /// (counter-style names are tree-scoped). One rule per name, and only rules that define a counter style; see <see cref="CounterStyleRule"/>. A rule inside an

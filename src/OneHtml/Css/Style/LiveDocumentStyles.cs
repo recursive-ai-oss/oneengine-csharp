@@ -652,6 +652,9 @@ public sealed class LiveDocumentStyles
     /// <summary>The winning <c>@keyframes</c> rule of every name, by name ascending (ordinal).</summary>
     public IReadOnlyList<KeyframesRule> KeyframesRules => _engine.Db.SortedKeyframes();
 
+    /// <summary>The <c>@view-transition</c> rule that wins, or null; see <see cref="DocumentStyles.GetViewTransitionRule"/>.</summary>
+    public ViewTransitionRule? GetViewTransitionRule() => _engine.Db.ViewTransitionWinner();
+
     /// <summary>The effective <c>@counter-style</c> rules of the tree that holds <paramref name="scope"/>, in cascade order; see <see cref="DocumentStyles.GetCounterStyleRules"/>.</summary>
     /// <param name="scope">Any node of the tree; the null node means the document tree.</param>
     /// <exception cref="ArgumentException">The node belongs to another document.</exception>
