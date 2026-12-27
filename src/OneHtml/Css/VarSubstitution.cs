@@ -166,6 +166,9 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>The property whose value is substituted, a shorthand by its own name; null leaves the random functions as written.</summary>
     public string? Property { get; set; }
 
+    /// <summary>The property's name even where <see cref="Property"/> is null: a condition of an <c>if()</c> is judged where it is written.</summary>
+    public string? Owner { get; set; }
+
     /// <summary>How many random functions of the value have been read.</summary>
     public int RandomIndex { get; set; }
 
@@ -192,7 +195,7 @@ internal sealed class AttrScope(Func<string, string?> get)
 
     /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
     public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
-        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, RandomCall = RandomCall };
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, Owner = Owner, RandomCall = RandomCall };
 
     /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
     public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
@@ -1192,7 +1195,7 @@ public static class VarSubstitution
             for (int i = condition.From; i < condition.To && !waits; i++)
             {
                 waits = condition.IsFunction(i, "var") || condition.IsFunction(i, "env") || condition.IsFunction(i, "attr") || condition.IsFunction(i, "if")
-                    || (attrs.SiblingIndex > 0 && AttrFunction.IsTreeCounting(condition, i)) || (attrs.Property is not null && RandomFunction.Is(condition, i));
+                    || (attrs.SiblingIndex > 0 && AttrFunction.IsTreeCounting(condition, i)) || RandomFunction.Is(condition, i);
             }
 
             if (waits)
@@ -1204,7 +1207,10 @@ public static class VarSubstitution
                 }
 
                 attrs.Depth++;
+                string? outer = attrs.Property;
+                attrs.Property ??= attrs.Owner;
                 SubstitutionResult text = Substitute(CssTree.ParseComponentValueList(condition.RawText()).Values, props, limits, attrs, tainted, textOnly: true);
+                attrs.Property = outer;
                 attrs.Depth--;
                 if (text.Status == SubstitutionStatus.LimitExceeded)
                 {

@@ -111,6 +111,10 @@ public class RandomFunctionTests
     }
 
     [Fact]
+    public void A_condition_draws_where_it_is_written() =>
+        Assert.Equal("yes", Out(Styles("#a{--out:if(style(random(1, 10) < random(11, 30)): yes; else: no)}").A));
+
+    [Fact]
     public void Deep_and_long_values_stay_bounded()
     {
         string deep = string.Concat(Enumerable.Repeat("random(fixed calc(", 3000)) + "1" + string.Concat(Enumerable.Repeat("), 1, 2)", 3000));

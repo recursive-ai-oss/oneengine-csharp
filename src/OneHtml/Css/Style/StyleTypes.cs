@@ -606,6 +606,7 @@ public sealed class StyleValue
                 SiblingCount = SiblingCount,
                 Element = AttrElement.Index,
                 Property = Declaration?.ShorthandName ?? CustomName ?? PropertyIds.Info[PropertyId].Name,
+                Owner = Declaration?.ShorthandName ?? CustomName ?? PropertyIds.Info[PropertyId].Name,
             }
             : null;
 
