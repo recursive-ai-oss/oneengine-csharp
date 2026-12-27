@@ -99,6 +99,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A base-appearance select no longer keeps the native control's preserved white space or item alignment; `appearance: base` on a select is its base appearance.
 - `style()` container queries compare equivalent colours as equal (CSS Color 4 §12), and `@supports` rejects `attr()` with an undeclared namespace prefix.
 - A highlight passes on only the values its rules set, so an unset color stays the originating element's.
 - `:dir()` and `dir=auto` count U+200E, U+200F and U+061C, and read the value an input or textarea has now.
