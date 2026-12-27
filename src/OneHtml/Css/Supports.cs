@@ -28,6 +28,9 @@ public sealed class SupportsOptions
     // Set while the style sheets of a quirks-mode document are read: CSS Values 4 appendix C and CSS Color 4 appendix B
     // make quirky values valid in an @supports rule there, though not in CSS.supports().
     internal bool Quirks { get; init; }
+
+    // Whether the style sheet being read declares a namespace prefix; CSS.supports() has none (CSS Namespaces 3 §2).
+    internal Func<string, bool>? PrefixDeclared { get; init; }
 }
 
 /// <summary>A parsed <c>@supports</c> condition (CSS Conditional 3 §6).</summary>
@@ -150,8 +153,30 @@ public sealed class SupportsCondition
             QuirkyValues.Rewrite(quirky.Name, ref list);
         }
 
-        bool supported = DeclarationSupport.IsSupported(name, list);
+        bool supported = DeclarationSupport.IsSupported(name, list) && !UsesUndeclaredPrefix(v, options);
         return new MqNode { Kind = MqKind.Feature, Text = css, Leaf = () => supported };
+    }
+
+    // attr(prefix|name) names an attribute in a namespace, which makes the declaration invalid where the prefix is not declared (CSS Values 5 §8.7).
+    private static bool UsesUndeclaredPrefix(TokenRange value, SupportsOptions options)
+    {
+        for (int i = value.From; i < value.To; i++)
+        {
+            if (!value.IsFunction(i, "attr"))
+            {
+                continue;
+            }
+
+            TokenRange args = value.Inner(i).Trim();
+            int k = args.From;
+            if (k + 2 < args.To && args.Kind(k) == CssTokenKind.Ident && args.IsDelim(k + 1, '|') && args.Kind(k + 2) == CssTokenKind.Ident
+                && !(options.PrefixDeclared?.Invoke(args.IdentString(k)) ?? false))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static MqNode? FunctionLeaf(TokenRange r, int i, string raw, SupportsOptions options)

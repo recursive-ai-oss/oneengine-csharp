@@ -531,6 +531,51 @@ internal static class ColorMath
         return Clip([l, min, h]);
     }
 
+    // The difference two numeric components may have and still be the same, and the chroma at or below which a hue is powerless (CSS Color 4
+    // sections 4.4.1 and 12).
+    private const double SameComponent = 1e-5, PowerlessLchChroma = 0.0015, PowerlessOklchChroma = 0.000004;
+
+    /// <summary>
+    /// Whether two values are equivalent colors (CSS Color 4 section 12): powerless hues count as missing; in one color space the components
+    /// compare one by one, a missing one equal only to a missing one; in two spaces neither may have a missing component and the Oklab
+    /// values are compared.
+    /// </summary>
+    internal static bool Equivalent(in CssColor a, in CssColor b)
+    {
+        int am = Missing(in a), bm = Missing(in b);
+        CssColor x = a, y = b;
+        if (a.Space != b.Space)
+        {
+            if (am != 0 || bm != 0)
+            {
+                return false;
+            }
+
+            x = Convert(in a, ColorSpace.Oklab);
+            y = Convert(in b, ColorSpace.Oklab);
+        }
+        else if (am != bm)
+        {
+            return false;
+        }
+
+        return ((am & 1) != 0 || Math.Abs(x.C1 - y.C1) <= SameComponent)
+            && ((am & 2) != 0 || Math.Abs(x.C2 - y.C2) <= SameComponent || (am & 4) != 0 && a.Space is ColorSpace.Lch or ColorSpace.Oklch)
+            && ((am & 4) != 0 || Math.Abs(x.C3 - y.C3) <= SameComponent)
+            && ((am & 8) != 0 || Math.Abs(x.Alpha - y.Alpha) <= SameComponent);
+
+        static int Missing(in CssColor c)
+        {
+            bool powerless = c.Space switch
+            {
+                ColorSpace.Lch => c.C2 <= PowerlessLchChroma,
+                ColorSpace.Oklch => c.C2 <= PowerlessOklchChroma,
+                _ => false,
+            };
+            return c.MissingMask | (powerless ? 4 : 0);
+        }
+    }
+
     /// <summary>
     /// CSS Color 4 §12 interpolation of two colors in <paramref name="space"/>: missing components take the other
     /// color's value, hue follows the chosen method, other components are premultiplied by alpha.
