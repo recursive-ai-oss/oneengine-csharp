@@ -34,6 +34,7 @@ Normative descriptions of how the engine behaves where the specifications leave 
 | [user-select.md](user-select.md) | `user-select`: computed and used values, what a host that selects and copies text reads per element. |
 | [media-environment.md](media-environment.md) | The host's media features at creation and at runtime (`SetMedia`, `MatchMedia`), system colors, forced colors mode, and `env()` values (`SetEnvironment`). |
 | [animations.md](animations.md) | CSS Transitions and Animations on the host's clock, and where they deviate from the specifications. |
+| [view-transitions.md](view-transitions.md) | Same-document view transitions: what a script runtime calls, and what is painted. |
 | [anchor-positioning.md](anchor-positioning.md) | CSS Anchor Positioning 1: how anchors are found, how the area, alignment and fallbacks are applied, hiding, known gaps. |
 | [corner-shape.md](corner-shape.md) | `corner-shape` and `border-shape`: how the contour is built, what draws with it, outside-of-spec choices, known gaps. |
 | [motion-path.md](motion-path.md) | CSS Motion Path 1: values, the offset transform and its order, where path coordinates start, SVG shapes by `url()`, animation, known gaps. |

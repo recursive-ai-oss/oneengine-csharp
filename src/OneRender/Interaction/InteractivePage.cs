@@ -99,6 +99,7 @@ public sealed partial class InteractivePage : IDisposable
                 RefreshSpellingView();
             }
 
+            _page.Interactive = this;
             return _page;
         }
     }
@@ -233,7 +234,15 @@ public sealed partial class InteractivePage : IDisposable
     public Node ElementFromPoint(double x, double y, Node root)
     {
         FlushPending();
-        return _hits.HitTest(x, y, out HitResult r) ? Retarget(r.Node, root) : default;
+        if (!_hits.HitTest(x, y, out HitResult r))
+        {
+            return default;
+        }
+
+        // CSS View Transitions 1 section 4.2: the pseudo-elements lie over the page, and a hit on them is one on the document element.
+        return _transition is { Transition.Phase: ViewTransitionPhase.UpdateCallbackCalled or ViewTransitionPhase.Animating }
+            ? ViewTransitionOverlay.DocumentElement(CurrentView().Document)
+            : Retarget(r.Node, root);
     }
 
     // DOM 4.2.2 "retarget": while A's root is a shadow root that is not a shadow-including inclusive ancestor of B, A becomes that root's host.
