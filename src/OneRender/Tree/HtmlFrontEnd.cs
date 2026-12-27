@@ -1040,7 +1040,12 @@ public sealed partial class HtmlFrontEnd
             AddSelectPart(element, idx, PseudoElementKind.Checkmark, depth + 1);
         }
 
-        AddPseudo(styles, element, idx, PseudoElementKind.Before, depth + 1);
+        // The classic list box draws an option group's label as generated content; with base appearance the label is a box of its own.
+        if (!inBaseSelect || !tag.Equals("optgroup", StringComparison.Ordinal) || IsAuthorGenerated(styles, element))
+        {
+            AddPseudo(styles, element, idx, PseudoElementKind.Before, depth + 1);
+        }
+
         if (inBaseSelect && tag.Equals("optgroup", StringComparison.Ordinal))
         {
             AddOptgroupLabel(element, idx);
@@ -1506,6 +1511,10 @@ public sealed partial class HtmlFrontEnd
 
         return text.Length == 0 ? MarkerKind.None : MarkerKind.Text;
     }
+
+    private static bool IsAuthorGenerated(StyleSource styles, Node element) =>
+        styles.HasGeneratedContent(element, PseudoElementKind.Before) && styles.GetPseudoStyle(element, PseudoElementKind.Before) is { } before
+            && before.GetSource("content") is { Origin: StyleOrigin.Author };
 
     private void AddPseudo(StyleSource styles, Node owner, int ownerIdx, PseudoElementKind kind, int depth)
     {

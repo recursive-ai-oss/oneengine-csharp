@@ -1,6 +1,9 @@
+using System.Globalization;
 using OneRender.Forms;
 using OneRender.Style;
+using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Interaction;
 
@@ -15,6 +18,30 @@ public sealed partial class InteractivePage
 
     private bool IsBaseDropDown(Node select) =>
         !IsMultipleOrList(select) && _page.Styled.FindBySource(select.Index) is { IsNull: false } s && s.Values.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base;
+
+    // Whether a click on a select landed on its picker: on content in it, or on the picker's own box, which has no element of its own.
+    private bool ClickedInPicker(Node select, Node target, DomEvent click)
+    {
+        if (!target.Equals(select))
+        {
+            return FocusRules.IsInPicker(target, _page.Styled);
+        }
+
+        if (click is not MouseEvent me || !_hits.HitTest(me.ClientX, me.ClientY, out HitResult hit))
+        {
+            return false;
+        }
+
+        for (StyledNode s = hit.Element; !s.IsNull; s = s.Parent)
+        {
+            if (_page.Styled.PseudoOf(s.Index) == PseudoElementKind.Picker)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // After the page was rebuilt for a picker that opened or closed.
     private InputOutcome MovePickerFocus(CancellationToken ct)
@@ -48,11 +75,12 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
-    // The ring shows when the keyboard brought the focus, not for a picker a script or a pointer opened.
+    // The ring shows when the keyboard brought the focus. Otherwise it follows the rule for focus a script moves: none after a pointer put
+    // the focus where it is, as when the select was clicked.
     private InputOutcome FocusOption(Node option, bool byKey)
     {
         bool? was = _focusVisibleOverride;
-        _focusVisibleOverride = byKey;
+        _focusVisibleOverride = byKey ? true : null;
         InputOutcome outcome = SetFocus(option, byKey ? FocusReason.Keyboard : FocusReason.Script, byKey);
         _focusVisibleOverride = was;
         return outcome;
@@ -87,7 +115,8 @@ public sealed partial class InteractivePage
         }
 
         Node select = SelectOfTarget(_focused, out Node focused);
-        if (select.IsNull || focused.IsNull || !_page.Form.IsOpen(select) || !IsBaseDropDown(select))
+        bool list = !select.IsNull && FocusRules.IsBaseListBox(select, _page.Styled);
+        if (select.IsNull || focused.IsNull || (!list && (!_page.Form.IsOpen(select) || !IsBaseDropDown(select))) || IsDisabledControl(select))
         {
             return false;
         }
@@ -110,16 +139,18 @@ public sealed partial class InteractivePage
                 break;
             case "PageDown":
             case "PageUp":
-                next = PagedOption(select, current, key == "PageDown" ? DropdownPage : -DropdownPage);
+                // In a list box a page is what it shows, keeping one row in sight.
+                int page = list ? Math.Max(1, (int.TryParse(select.GetAttribute("size"), NumberStyles.None, CultureInfo.InvariantCulture, out int rows) && rows > 0 ? rows : 4) - 1) : DropdownPage;
+                next = PagedOption(select, current, key == "PageDown" ? page : -page);
                 break;
             case "ArrowLeft":
             case "ArrowRight":
                 return true;
             case "Enter":
             case " " when _typeAheadLength == 0 || _lastTime - _typeAheadTime > 1000:
-                outcome = ChooseOption(select, current, ct) | CloseDropdown(ct);
+                outcome = list ? PickInListBox(select, focused, ct) : ChooseOption(select, current, ct) | CloseDropdown(ct);
                 return true;
-            case "Escape":
+            case "Escape" when !list:
                 outcome = CloseDropdown(ct);
                 return true;
             default:

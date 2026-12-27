@@ -385,8 +385,9 @@ public sealed partial class InteractivePage
 
         // Selectors 4 §11 / HTML §6.6.4: keyboard focus shows the ring; pointer focus only on text entry; script focus follows the
         // last kind of user input and whether the previous focus showed.
-        // HTML §6.6.4 ("focus-visible"): an element that supports keyboard text entry always matches, however it was focused.
-        bool visible = _focusVisibleOverride is { } forced ? forced : (!target.IsNull && FocusRules.IsTextEntry(target)) || reason switch
+        // HTML §6.6.4 ("focus-visible"): an element that supports keyboard text entry always matches, however it was focused. A select with
+        // base appearance is a button to the pointer.
+        bool visible = _focusVisibleOverride is { } forced ? forced : (!target.IsNull && FocusRules.IsTextEntry(target) && !IsBaseDropDown(target)) || reason switch
         {
             FocusReason.Keyboard => true,
             FocusReason.PointingDevice => false,
@@ -522,6 +523,7 @@ public sealed partial class InteractivePage
 
         _tabScratch.Clear();
         count = CollapseRadioGroups(count, forward);
+        count = CollapseListBoxes(count, startPoint);
         _orderCount = count;
         int positive = 0;
         while (positive < count && _orderTab[positive] > 0)
@@ -618,6 +620,48 @@ public sealed partial class InteractivePage
             _orderOrdinal[w] = _orderOrdinal[i];
             _orderTab[w] = _orderTab[i];
             w++;
+        }
+
+        return w;
+    }
+
+    // A list box with base appearance is one tab stop: the option the focus is on, else its first selected one, else its first.
+    private int CollapseListBoxes(int count, Node from)
+    {
+        int w = 0;
+        for (int i = 0; i < count;)
+        {
+            Node list = FocusRules.IsHtml(_order[i], "option") ? FocusRules.BaseListBoxOf(_order[i], _page.Styled) : default;
+            int end = i + 1;
+            int keep = i;
+            if (!list.IsNull)
+            {
+                for (; end < count && FocusRules.IsHtml(_order[end], "option") && FocusRules.BaseListBoxOf(_order[end], _page.Styled).Equals(list); end++)
+                {
+                }
+
+                bool found = false;
+                for (int k = i; k < end; k++)
+                {
+                    if (_order[k].Equals(from))
+                    {
+                        keep = k;
+                        break;
+                    }
+
+                    if (!found && IsOptionSelectedCore(_order[k]))
+                    {
+                        keep = k;
+                        found = true;
+                    }
+                }
+            }
+
+            _order[w] = _order[keep];
+            _orderOrdinal[w] = _orderOrdinal[keep];
+            _orderTab[w] = _orderTab[keep];
+            w++;
+            i = end;
         }
 
         return w;

@@ -333,6 +333,34 @@ internal static class FocusRules
         return false;
     }
 
+    /// <summary>Whether the element is a select shown as a list box with base appearance.</summary>
+    public static bool IsBaseListBox(Node n, StyledTree styled) =>
+        IsHtml(n, "select") && styled.FindBySource(n.Index) is { IsNull: false } s
+            && s.Values.Appearance is Style.AppearanceKind.BaseSelect or Style.AppearanceKind.Base
+            && (HasAttribute(n, "multiple") ? !TryListSize(n, out int rows) || rows != 1 : TryListSize(n, out rows) && rows > 1);
+
+    /// <summary>The list box with base appearance an option belongs to, through any wrappers; default when there is none.</summary>
+    public static Node BaseListBoxOf(Node option, StyledTree styled)
+    {
+        Node p = option.Parent;
+        for (int i = 0; i < 64 && p.IsElement; i++, p = p.Parent)
+        {
+            if (IsHtml(p, "select"))
+            {
+                return IsBaseListBox(p, styled) ? p : default;
+            }
+        }
+
+        return default;
+    }
+
+    private static bool TryListSize(Node select, out int rows)
+    {
+        rows = 0;
+        return TryGetAttribute(select, "size", out ReadOnlySpan<char> size)
+            && int.TryParse(size.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out rows) && rows > 0;
+    }
+
     /// <summary>Whether the element is rendered inside the <c>::picker(select)</c> box of a select.</summary>
     public static bool IsInPicker(Node n, StyledTree styled)
     {
@@ -384,10 +412,16 @@ internal static class FocusRules
             return true;
         }
 
-        // HTML: the button of a select is inert, and the options in an open picker with base appearance are focusable.
-        if (IsSelectButton(n))
+        // HTML: the button of a select is inert, and the options in an open picker with base appearance are focusable. In a list box with
+        // base appearance the options take the focus in place of the select.
+        if (IsSelectButton(n) || (IsBaseListBox(n, styled) && !TryGetTabIndex(n, out _)))
         {
             return false;
+        }
+
+        if (IsHtml(n, "option") && BaseListBoxOf(n, styled) is { IsNull: false } list)
+        {
+            return !HasAttribute(n, "disabled") && !(IsHtml(n.Parent, "optgroup") && HasAttribute(n.Parent, "disabled")) && !IsDisabled(list);
         }
 
         if (IsHtml(n, "option") && IsInPicker(n, styled))

@@ -1,5 +1,7 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Text;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Selectors;
 using RecursiveAI.OneHtml.Mutation;
@@ -145,4 +147,107 @@ public class SelectPickerTests
         Click(p, "s");
         Assert.True(Box(p, "a").Height > 0);
     }
+
+    [Fact]
+    public void TheButtonTakesNothingFromTheRulesForButtons()
+    {
+        InteractivePage p = Page("<div style='color:green'><select id=s><button id=b>Open</button><option>One</option></select></div>");
+        Assert.Equal(p.GetResolvedValue(Ix.Id(p, "s"), "color"), p.GetResolvedValue(Ix.Id(p, "b"), "color"));
+        Assert.Equal("0px", p.GetResolvedValue(Ix.Id(p, "b"), "padding-left"));
+    }
+
+    [Theory]
+    [InlineData("multiple", 96)]
+    [InlineData("size=2", 48)]
+    public void AListBoxIsAsManyRowsHighAsItsSizeSays(string attribute, double content)
+    {
+        InteractivePage p = Page("<select id=s " + attribute + "><option>One</option></select>");
+        Assert.Equal(content + 2, Box(p, "s").Height);
+    }
+
+    [Fact]
+    public void TheBoxOfASelectDoesNotClipItsContentLikeTheNativeDropDown()
+    {
+        InteractivePage p = Page("<select id=s><option>One</option></select>");
+        Assert.Equal("visible", p.GetResolvedValue(Ix.Id(p, "s"), "overflow-x"));
+    }
+
+    [Theory]
+    [InlineData("<select id=s><option>One</option></select>")]
+    [InlineData("<select id=s><button id=b>Open</button><option>One</option></select>")]
+    public void ThePointerOverASelectHoversIt(string html)
+    {
+        InteractivePage p = Page(html, "select:hover{width:200px}select:active{height:60px}");
+        Layout.Rect r = Box(p, "s");
+        p.HandlePointer(Ix.Move(r.X + 12, r.Y + 10, 1));
+        Assert.Equal(200, Box(p, "s").Width);
+        p.HandlePointer(Ix.Down(r.X + 12, r.Y + 10, 2));
+        Assert.Equal(60, Box(p, "s").Height);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TheFocusedOptionShowsItsRingUnlessThePointerOpenedThePicker(bool clicked, bool ring)
+    {
+        var md = MutableDocument.Parse("<style>" + Base + "option:focus-visible{width:300px}</style><select id=s><option id=a>One</option></select>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
+        if (clicked)
+        {
+            Click(p, "s");
+        }
+        else
+        {
+            md.SetFormState(p.MutableNodeOf(Ix.Id(p, "s")), FormStateKind.Open, true);
+        }
+
+        p.Flush();
+        Assert.Equal("a", p.FocusedElement.IsNull ? "none" : p.FocusedElement.GetAttribute("id"));
+        Assert.Equal(ring, Box(p, "a").Width >= 300);
+    }
+
+    [Fact]
+    public void OnlyAnOptionClosesThePickerWhenClickedInIt()
+    {
+        InteractivePage p = Page("<select id=s><div id=d>Heading</div><button id=b type=button>Help</button><option id=a>One</option></select>",
+            "::picker(select){padding:20px}");
+        Click(p, "s");
+        Click(p, "d");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Click(p, "b");
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Layout.Rect heading = Box(p, "d");
+        p.HandlePointer(Ix.Down(heading.X + 4, heading.Y - 10, 3));
+        p.HandlePointer(Ix.Up(heading.X + 4, heading.Y - 10, 4));
+        Assert.True(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Click(p, "a");
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
+
+    [Fact]
+    public void TheOptionsOfAListBoxTakeTheFocusAndSpaceToggles()
+    {
+        InteractivePage p = Page("<button id=before>b</button><select id=s multiple><option id=a>One</option><option id=b>Two</option><option disabled>x</option>" +
+            "<option id=c>Three</option></select><button id=after>a</button>");
+        string Focused() => p.FocusedElement.GetAttribute("id") ?? string.Empty;
+        void Press(string key) => p.HandleKey(Ix.Key(key));
+        p.Focus(Ix.Id(p, "before"));
+        Press("Tab");
+        Assert.Equal("a", Focused());
+        Press(" ");
+        Press("ArrowDown");
+        Press("Enter");
+        Press("ArrowDown");
+        Assert.Equal("c", Focused());
+        Assert.Equal([0, 1], Selected(p));
+        Press("Tab");
+        Assert.Equal("after", Focused());
+        Click(p, "a");
+        Assert.Equal([1], Selected(p));
+        Assert.Equal("a", Focused());
+    }
+
+    private static readonly string[] ListIds = ["a", "b", "c"];
+
+    private static int[] Selected(InteractivePage p) => [.. ListIds.Select((id, i) => (id, i)).Where(o => p.IsOptionSelected(Ix.Id(p, o.id))).Select(o => o.i)];
 }

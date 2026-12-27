@@ -654,7 +654,7 @@ public sealed partial class InteractivePage
             if (ok && activation.IsNull && !target.IsNull)
             {
                 outcome |= PickerActivation(target, click, ct);
-                outcome |= SelectActivation(target, ct);
+                outcome |= SelectActivation(target, click, ct);
                 outcome |= MediaActivation(target);
             }
 
@@ -1610,7 +1610,7 @@ public sealed partial class InteractivePage
     }
 
     // After a click that no listener canceled: open or close a drop-down, or choose an option.
-    private InputOutcome SelectActivation(Node target, CancellationToken ct)
+    private InputOutcome SelectActivation(Node target, DomEvent click, CancellationToken ct)
     {
         Node select = SelectOfTarget(target, out Node option);
         if (select.IsNull || IsDisabledControl(select) || (!option.IsNull && IsDisabledControl(option)))
@@ -1630,6 +1630,11 @@ public sealed partial class InteractivePage
             {
                 o |= ChooseOption(select, IndexOfOption(select, option), ct);
             }
+            else if (IsBaseDropDown(select) && ClickedInPicker(select, target, click))
+            {
+                // A picker with base appearance holds any content: only its options pick and close it.
+                return InputOutcome.None;
+            }
 
             return o | CloseDropdown(ct);
         }
@@ -1640,7 +1645,8 @@ public sealed partial class InteractivePage
         }
 
         bool multiple = FocusRules.HasAttribute(select, "multiple");
-        if (multiple && (_lastModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) == 0 && HostTakesSelect(select, true))
+        bool baseList = FocusRules.IsBaseListBox(select, _page.Styled);
+        if (multiple && !baseList && (_lastModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) == 0 && HostTakesSelect(select, true))
         {
             return InputOutcome.None;
         }
@@ -1655,19 +1661,24 @@ public sealed partial class InteractivePage
 
         _listAnchor = clicked;
         _listAnchorSelect = select.Index;
-        bool toggle = multiple && (_lastModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        if (toggle)
-        {
-            int n = 0;
-            _page.Form.SetSelected(option, !IsOptionSelectedCore(option));
-            AddScratch(ref n, select);
-            AddScratch(ref n, option);
-            o |= ApplyFormChange(n, ct);
-            FireInputThenChange(select);
-            return o;
-        }
+        // In a list box with base appearance a plain click toggles an option of a multiple select.
+        return multiple && (baseList || (_lastModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+            ? ToggleOption(select, option, ct)
+            : ChooseOption(select, IndexOfOption(select, option), ct);
+    }
 
-        return ChooseOption(select, IndexOfOption(select, option), ct);
+    private InputOutcome PickInListBox(Node select, Node option, CancellationToken ct) =>
+        FocusRules.HasAttribute(select, "multiple") ? ToggleOption(select, option, ct) : ChooseOption(select, IndexOfOption(select, option), ct);
+
+    private InputOutcome ToggleOption(Node select, Node option, CancellationToken ct)
+    {
+        int n = 0;
+        _page.Form.SetSelected(option, !IsOptionSelectedCore(option));
+        AddScratch(ref n, select);
+        AddScratch(ref n, option);
+        InputOutcome outcome = ApplyFormChange(n, ct);
+        FireInputThenChange(select);
+        return outcome;
     }
 
     // The options from `a` to `b` (inclusive, either order) become the selection; with `keep` the options already selected stay selected.
