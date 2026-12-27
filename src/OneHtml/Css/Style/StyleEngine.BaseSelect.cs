@@ -30,7 +30,7 @@ internal sealed partial class StyleEngine
     private static long AboveUserSheets(long key) => key | (1L << Cand.TierShift) | uint.MaxValue;
 
     private static bool HasBaseSelectAppearance(Node el, ComputedStyle style) =>
-        el.Namespace == ElementNamespace.Html && el.LocalName == "select" && style.GetPropertyValue("appearance") == "base-select";
+        el.Namespace == ElementNamespace.Html && el.LocalName == "select" && style.GetPropertyValue("appearance") is "base-select" or "base";
 
     private void AddBaseSelectRules(Node el, SelectorMatchOptions? options, List<(StyleRule Rule, long Specificity)> sources)
     {
