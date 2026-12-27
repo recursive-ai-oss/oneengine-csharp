@@ -10,7 +10,7 @@ namespace RecursiveAI.OneHtml.Css;
 
 /// <summary>What a container query needs from its query container (CSS Conditional 5 §5.1, §6).</summary>
 [Flags]
-internal enum ContainerNeed : byte
+internal enum ContainerNeed : ushort
 {
     None = 0,
 
@@ -37,6 +37,9 @@ internal enum ContainerNeed : byte
 
     /// <summary>A size feature written with a function, such as <c>var()</c>, which reads the container's custom properties.</summary>
     Function = 128,
+
+    /// <summary>Scroll state (<c>scroll-state()</c>): only a <c>container-type: scroll-state</c> element is eligible.</summary>
+    ScrollState = 256,
 }
 
 /// <summary>What a container-query leaf keeps: its needs, text to resolve against each container, or a style feature.</summary>
@@ -55,6 +58,12 @@ internal sealed class ContainerLeaf
     public string[]? RangeSides;
 
     public string[]? RangeOps;
+
+    /// <summary>For a scroll-state feature: <c>stuck</c>, <c>snapped</c>, <c>scrollable</c> or <c>scrolled</c>.</summary>
+    public string? ScrollFeature;
+
+    /// <summary>The value compared with, lowercase; null in a boolean context; text with <c>var()</c> is resolved against the container.</summary>
+    public string? ScrollValue;
 }
 
 /// <summary>One <c>&lt;container-condition&gt;</c>: an optional container name and an optional query.</summary>
@@ -356,6 +365,12 @@ internal static class ContainerQueryParser
             return null;
         }
 
+        // <container-name> is a <custom-ident>, so no CSS-wide keyword and not "default" (CSS Values 4 §4.2).
+        if (q.Name is { } named && (CssWideKeywords.FromName(named) != CssWideKeyword.None || named.Equals("default", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
         MqNode? cond = MediaQueryParser.ParseCondition(r, allowOr: true, SizeLeaf, StyleOrScrollFunction);
         if (cond is null)
         {
@@ -402,7 +417,10 @@ internal static class ContainerQueryParser
     {
         if (NeedsPerContainerValue(inner))
         {
-            return new MqNode { Kind = MqKind.Feature, Text = raw, Tag = new ContainerLeaf { Need = NeedOfNames(inner), Deferred = inner.RawText() } };
+            // Its canonical text is that of the same feature with relative units read against the defaults; var() keeps the text as written.
+            MqNode shape = MediaQueryParser.ParseFeature(inner, raw, Features, LengthContext.Default);
+            string text = shape.Kind == MqKind.Feature ? shape.Text : raw;
+            return new MqNode { Kind = MqKind.Feature, Text = text, Tag = new ContainerLeaf { Need = NeedOfNames(inner), Deferred = inner.RawText() } };
         }
 
         MqNode n = MediaQueryParser.ParseFeature(inner, raw, Features, LengthContext.Default);
@@ -565,8 +583,11 @@ internal static class ContainerQueryParser
 
     private static MqNode? StyleOrScrollFunction(TokenRange r, int i, string raw)
     {
-        if (r.IsFunction(i, "style"))
+        if (r.IsFunction(i, "style") || r.IsFunction(i, "scroll-state"))
         {
+            bool style = r.IsFunction(i, "style");
+            Func<TokenRange, string, MqNode> leafOf = style ? StyleLeaf : ScrollLeaf;
+            ContainerNeed need = style ? ContainerNeed.Style : ContainerNeed.ScrollState;
             TokenRange inner = r.Inner(i).Trim();
             if (inner.IsEmpty)
             {
@@ -577,11 +598,11 @@ internal static class ContainerQueryParser
             MqNode? node;
             if (inner.Kind(first) == CssTokenKind.LeftParen || (inner.Kind(first) == CssTokenKind.Function && !HasTopLevelComparison(inner)) || inner.IsIdent(first, "not"))
             {
-                node = MediaQueryParser.ParseCondition(inner, allowOr: true, StyleLeaf, null);
+                node = MediaQueryParser.ParseCondition(inner, allowOr: true, leafOf, null);
             }
             else
             {
-                node = StyleLeaf(inner, raw);
+                node = leafOf(inner, raw);
             }
 
             if (node is null)
@@ -589,11 +610,140 @@ internal static class ContainerQueryParser
                 return null;
             }
 
-            // The whole style() is one leaf of the outer query; what it holds is evaluated by the style evaluator.
-            return new MqNode { Kind = MqKind.Feature, Text = raw, Tag = new ContainerLeaf { Need = ContainerNeed.Style }, Children = [node] };
+            // The whole function is one leaf of the outer query; what it holds is evaluated against the container.
+            return new MqNode { Kind = MqKind.Feature, Text = FunctionText(style ? "style" : "scroll-state", node, raw), Tag = new ContainerLeaf { Need = need }, Children = [node] };
         }
 
         return null;
+    }
+
+    // The CSSOM serialization of style() and scroll-state(): canonical when everything in it is understood, else as written, like any
+    // <general-enclosed>.
+    private static string FunctionText(string name, MqNode node, string raw)
+    {
+        var stack = new Stack<MqNode>();
+        stack.Push(node);
+        while (stack.Count > 0)
+        {
+            MqNode n = stack.Pop();
+            if (n.Kind == MqKind.General)
+            {
+                return raw;
+            }
+
+            foreach (MqNode c in n.Children)
+            {
+                stack.Push(c);
+            }
+        }
+
+        string text = MediaQueryParser.Serialize(node);
+        if (node.Kind == MqKind.Feature && text.StartsWith('(') && text.EndsWith(')'))
+        {
+            text = text[1..^1];
+        }
+
+        return name + "(" + text + ")";
+    }
+
+    // <scroll-state-feature> (CSS Conditional 5 §6.3): a feature name, alone or with ":" and one of its keywords.
+    private static MqNode ScrollLeaf(TokenRange inner, string raw)
+    {
+        inner = inner.Trim();
+        MqNode General() => new() { Kind = MqKind.General, Text = raw };
+        if (inner.IsEmpty || inner.Kind(inner.From) != CssTokenKind.Ident)
+        {
+            return General();
+        }
+
+        string name = inner.IdentString(inner.From).AsciiLower();
+        if (name is not ("stuck" or "snapped" or "scrollable" or "scrolled"))
+        {
+            return General();
+        }
+
+        var leaf = new ContainerLeaf { Need = ContainerNeed.ScrollState, ScrollFeature = name };
+        int after = inner.SkipWs(inner.From + 1);
+        if (after >= inner.To)
+        {
+            return new MqNode { Kind = MqKind.Feature, Text = "(" + name + ")", Tag = leaf };
+        }
+
+        if (inner.Kind(after) != CssTokenKind.Colon)
+        {
+            return General();
+        }
+
+        TokenRange value = inner.Sub(inner.SkipWs(after + 1), inner.To).Trim();
+        if (value.IsEmpty)
+        {
+            return General();
+        }
+
+        if (VarSubstitution.ContainsVar(CssTree.ParseComponentValueList(value.RawText()).Values))
+        {
+            leaf.ScrollValue = value.RawText();
+        }
+        else
+        {
+            string word = value.Kind(value.From) == CssTokenKind.Ident && value.SkipWs(value.From + 1) >= value.To ? value.IdentString(value.From).AsciiLower() : string.Empty;
+            if (ScrollStateFlags(name, word, 0) < 0)
+            {
+                return General();
+            }
+
+            leaf.ScrollValue = word;
+        }
+
+        return new MqNode { Kind = MqKind.Feature, Text = "(" + name + ": " + leaf.ScrollValue + ")", Tag = leaf };
+    }
+
+    /// <summary>
+    /// The flags any of which makes a scroll-state feature's value match, logical values mapped by the container's writing mode and direction
+    /// (<paramref name="mode"/> as <see cref="ComputedStyle.Mode"/>). 0 for <c>none</c>; -1 when the feature does not take the word.
+    /// </summary>
+    internal static int ScrollStateFlags(string feature, string word, int mode)
+    {
+        const int Top = 1, Right = 2, Bottom = 4, Left = 8;
+        int writing = mode >> 1;
+        bool rtl = (mode & 1) != 0, vertical = writing != 0;
+        int blockStart = writing switch { 1 or 3 => Right, 2 or 4 => Left, _ => Top };
+        int inlineStart = !vertical ? (rtl ? Right : Left) : writing == 4 ? (rtl ? Top : Bottom) : (rtl ? Bottom : Top);
+        static int Opposite(int side) => side switch { Top => Bottom, Bottom => Top, Left => Right, _ => Left };
+
+        if (word == "none")
+        {
+            return 0;
+        }
+
+        if (feature == "snapped")
+        {
+            const int X = (int)ContainerScroll.SnappedX, Y = (int)ContainerScroll.SnappedY;
+            return word switch { "x" => X, "y" => Y, "block" => vertical ? X : Y, "inline" => vertical ? Y : X, "both" => X | Y, _ => -1 };
+        }
+
+        int sides = word switch
+        {
+            "top" => Top,
+            "right" => Right,
+            "bottom" => Bottom,
+            "left" => Left,
+            "block-start" => blockStart,
+            "block-end" => Opposite(blockStart),
+            "inline-start" => inlineStart,
+            "inline-end" => Opposite(inlineStart),
+            "x" when feature != "stuck" => Left | Right,
+            "y" when feature != "stuck" => Top | Bottom,
+            "block" when feature != "stuck" => vertical ? Left | Right : Top | Bottom,
+            "inline" when feature != "stuck" => vertical ? Top | Bottom : Left | Right,
+            _ => -1,
+        };
+        if (sides < 0)
+        {
+            return -1;
+        }
+
+        return sides * (int)(feature == "stuck" ? ContainerScroll.StuckTop : feature == "scrollable" ? ContainerScroll.ScrollableTop : ContainerScroll.ScrolledTop);
     }
 
     // <style-feature>: a custom property name, alone or with ":" and a value, or a range (CSS Conditional 5 <style-range>). Standard properties are not evaluated.
@@ -766,6 +916,11 @@ internal static class ContainerEvaluator
             return false;
         }
 
+        if ((need & ContainerNeed.ScrollState) != 0 && (traits.Type & ContainerTraits.ScrollState) == 0)
+        {
+            return false;
+        }
+
         return (need & (ContainerNeed.Block | ContainerNeed.Both)) == 0 || size;
     }
 
@@ -831,6 +986,11 @@ internal static class ContainerEvaluator
             return EvaluateStyleFeature(leaf, style);
         }
 
+        if (leaf.ScrollFeature is not null)
+        {
+            return EvaluateScrollState(leaf, container, style, env);
+        }
+
         if (node.Children.Count == 1)
         {
             // style( ... ): the condition inside.
@@ -840,7 +1000,7 @@ internal static class ContainerEvaluator
         MqFeature? feature = node.Feature;
         if (leaf.Deferred is not null)
         {
-            feature = ResolveDeferred(leaf.Deferred, style);
+            feature = ResolveDeferred(leaf.Deferred, container, style, env);
         }
 
         if (feature is null)
@@ -875,7 +1035,7 @@ internal static class ContainerEvaluator
 
     // A size feature written with var() or relative units, read against one container: var() takes the container's computed custom properties and em, rem and the
     // like take its font sizes. A value that is not valid after substitution makes the feature unknown (CSS Conditional 5 §6.1).
-    private static MqFeature? ResolveDeferred(string text, ComputedStyle style)
+    private static MqFeature? ResolveDeferred(string text, int container, ComputedStyle style, ContainerEnv env)
     {
         ComponentValueList list = CssTree.ParseComponentValueList(text).Values;
         if (VarSubstitution.ContainsVar(list))
@@ -891,8 +1051,61 @@ internal static class ContainerEvaluator
 
         TokenRange r = TokenRange.Parse(text);
         LengthContext lc = style.LengthContextFor(style.FontSizePx);
+        // Container units in a condition are those of the query container itself (CSS Conditional 5 §7): its ancestors answer them.
+        if (StyleEngine.ContainerBoxAbove(env.ParentElement(container), env) is { } box)
+        {
+            lc = lc with
+            {
+                HasContainer = true,
+                ContainerWidth = box.HasWidth ? box.Width : lc.ViewportWidth,
+                ContainerHeight = box.HasHeight ? box.Height : lc.ViewportHeight,
+            };
+        }
+
         MqNode n = MediaQueryParser.ParseFeature(r, "(" + text + ")", ContainerQueryParser.Table, in lc);
         return n.Kind == MqKind.Feature ? n.Feature : null;
+    }
+
+    // CSS Conditional 5 §6.3. The state is the layout engine's snapshot; a container it has none for is in no state.
+    private static Tri EvaluateScrollState(ContainerLeaf leaf, int container, ComputedStyle style, ContainerEnv env)
+    {
+        env.Sizes.TryGet(container, out ContainerSize size);
+        int state = (int)size.Scroll;
+        string feature = leaf.ScrollFeature!;
+        string? word = leaf.ScrollValue;
+        if (word is not null)
+        {
+            ComponentValueList list = CssTree.ParseComponentValueList(word).Values;
+            if (VarSubstitution.ContainsVar(list))
+            {
+                SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values);
+                if (!sub.IsValid)
+                {
+                    return Tri.Unknown;
+                }
+
+                word = sub.Text.Trim().AsciiLower();
+            }
+        }
+
+        // A boolean context asks for any state the feature names.
+        int all = feature == "snapped"
+            ? (int)(ContainerScroll.SnappedX | ContainerScroll.SnappedY)
+            : 15 * (int)(feature == "stuck" ? ContainerScroll.StuckTop : feature == "scrollable" ? ContainerScroll.ScrollableTop : ContainerScroll.ScrolledTop);
+        if (word is null)
+        {
+            return (state & all) != 0 ? Tri.True : Tri.False;
+        }
+
+        int wanted = ContainerQueryParser.ScrollStateFlags(feature, word, style.Mode);
+        if (wanted < 0)
+        {
+            return Tri.Unknown;
+        }
+
+        // "both" asks for the two snapped axes together; every other word for any of its flags.
+        bool match = wanted == 0 ? (state & all) == 0 : word == "both" ? (state & wanted) == wanted : (state & wanted) != 0;
+        return match ? Tri.True : Tri.False;
     }
 
     private const QuantityKinds AnyQuantity = QuantityKinds.Number | QuantityKinds.Percentage | QuantityKinds.Length | QuantityKinds.Angle | QuantityKinds.Time

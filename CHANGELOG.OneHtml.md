@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Container queries: `scroll-state()` queries (host input `ContainerSize.Scroll`), `ContainerConditionText` for the CSSOM form of `@container` preludes, container units in conditions; `@supports` rules follow their own grammar (no bare declaration, unknown terms false under `not`, `selector()` with the sheet's namespaces and no unknown `-webkit-` pseudo-element, new `SupportsOptions.AllowBareDeclaration`); `@namespace` after other rules is ignored.
 - `MutableDocument.UpdateSelectedContent(select)` and `HasHadSelectedContent`: a host that changed which option is selected can update the `selectedcontent` element; the form state decides which option is selected.
 - Per-part states of scroll markers, marker groups and scroll buttons: `LiveDocumentStyles.SetScrollPartStates` and `StyleContext.ScrollPartStates`. `:hover`, `:active`, `:focus`, `:focus-visible` and `:focus-within` written after `::scroll-marker`, `::scroll-marker-group` or `::scroll-button()` now match these states instead of the originating element. `::column` followed by a pseudo-class is an invalid selector.
 - `@scope` rules style elements (CSS Cascade 6): scoping roots and limits, the implicit root, `:scope` in scoped rules, and scope proximity in the cascade. They were reported as unsupported and skipped.
