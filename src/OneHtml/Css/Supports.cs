@@ -366,6 +366,11 @@ public static class DeclarationSupport
             return VarSubstitution.IsValidSyntax(value);
         }
 
+        if (!UrlModifiers.AreValid(r))
+        {
+            return false;
+        }
+
         if (QuirkyValues.HasBareNumber(PropertyTable.ResolveAlias(info).Name, r))
         {
             return false;

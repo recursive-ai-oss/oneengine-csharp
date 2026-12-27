@@ -9,6 +9,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `<template for>` patches the range its `<?marker?>` or `<?start?>`/`<?end?>` instructions mark; with `sanitize` (not "unsafe") it is left unapplied.
 - Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.
 - `MutableDocument.SetPopoverInvoker`: a host records which element showed a popover, for focus navigation and light dismiss.
+- The `cross-origin()`, `integrity()` and `referrer-policy()` URL modifiers are checked and serialized in their canonical order; a declaration or `@import` with a malformed one is dropped.
 - `sibling-index()` and `sibling-count()` (CSS Values 5), and `attr()` in overrides. Once a page uses either sibling function, a change to an element restyles its children.
 - `scroll-state()` container queries (`ContainerScroll`, `ContainerSize.Scroll`), canonical container condition text (`ContainerConditionText.ParseList`), and the `@supports` rule grammar with `SupportsOptions.AllowBareDeclaration`.
 - A literal percentage opacity reads back as its number (CSS Color 4).
