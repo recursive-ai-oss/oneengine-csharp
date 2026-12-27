@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- The shorthands of CSS Gap Decorations 1 (`rule`, `column-rule` and `row-rule` with lists and `repeat()`, `rule-width`, `rule-style`, `rule-color`, `rule-break`, `rule-visibility-items` and the `rule-inset` family) expand into their longhands, and computed styles write them back; `Shorthands.SerializeGaps` writes one from longhand values.
+- The shorthands of CSS Gap Decorations 1 (`rule`, `column-rule` and `row-rule` with lists and `repeat()`, `rule-width`, `rule-style`, `rule-color`, `rule-break`, `rule-visibility-items` and the `rule-inset` family) expand into their longhands, computed styles write them back, computed insets and `row-rule-width` are absolute lengths; `Shorthands.SerializeGaps` writes one from longhand values.
 - `GetUnreadInput` for hosts that look ahead in the input a parser has not reached yet.
 - View transition pseudo-element styles: `GetViewTransitionStyle` on `DocumentStyles` and `LiveDocumentStyles` computes `::view-transition`, `::view-transition-group()`, `-image-pair()`, `-old()` and `-new()` from a parent style and the user-agent declarations, matching names, classes, `*` and `:only-child` (`ViewTransitionPart`, `ViewTransitionPseudoElement`).
 - `:active-view-transition` and `:active-view-transition-type()` match through `StyleContext.ActiveViewTransitionTypes`.

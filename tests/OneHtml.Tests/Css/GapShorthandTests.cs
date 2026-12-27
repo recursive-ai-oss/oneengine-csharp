@@ -86,4 +86,14 @@ public class GapShorthandTests
         Assert.Equal("none", style.GetComputedValue("rule-break"));
         Assert.Equal("4px", style.GetPropertyValue("row-rule-inset"));
     }
+
+    [Fact]
+    public void ComputedInsetsAndWidthsAreAbsolute()
+    {
+        Document document = Document.Parse("<!doctype html><div id=t style='font-size:40px; row-rule-inset-cap-start: 0.5em; row-rule-inset-cap-end: 30%; row-rule-width: calc(10px - 1em)'></div>");
+        ComputedStyle style = DocumentStyles.Create(document).GetStyle(document.GetElementById("t"));
+        Assert.Equal("20px", style.GetComputedValue("row-rule-inset-cap-start"));
+        Assert.Equal("30%", style.GetComputedValue("row-rule-inset-cap-end"));
+        Assert.Equal("0px", style.GetComputedValue("row-rule-width"));
+    }
 }
