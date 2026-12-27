@@ -89,7 +89,8 @@ internal sealed partial class StyleComputer
                     return false;
                 }
 
-                _r.Appearance = AppearanceWords[kw] == "menulist-button" ? AppearanceKind.MenulistButton : AppearanceWords[kw] == "base" ? AppearanceKind.Base : AppearanceKind.Auto;
+                _r.Appearance = AppearanceWords[kw] == "menulist-button" ? AppearanceKind.MenulistButton : AppearanceWords[kw] == "base" ? AppearanceKind.Base
+                    : AppearanceWords[kw] == "base-select" ? AppearanceKind.BaseSelect : AppearanceKind.Auto;
                 return true;
             }
 

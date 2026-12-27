@@ -71,6 +71,13 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             return DetailsContentStyle(parentStyle, detailsIdx);
         }
 
+        if (source < 0 && !styles.IsNull && _pickerOwners.TryGetValue(node, out int picked) && tree.SourceIndexOf(picked) >= 0
+            && styles.GetPseudoStyle(styles.Document.GetNode(tree.SourceIndexOf(picked)), PseudoElementKind.Picker) is { } pickerRules)
+        {
+            tree.SetComputedSource(node, pickerRules);
+            return PickerStyle(pickerRules, tree.StyleOf(picked));
+        }
+
         if (source < 0 && !styles.IsNull && _backdropOwners.TryGetValue(node, out int top) && tree.SourceIndexOf(top) >= 0
             && BackdropStyle(styles, styles.Document.GetNode(tree.SourceIndexOf(top)), top) is { } behind)
         {
@@ -99,6 +106,9 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         bool wasSplit = _fieldsetOrig.TryGetValue(node, out int splitFrom);
         resolved = AdjustControlStyle(element, SplitFieldset(element, node, resolved), parent < 0 ? default : tree.StyleOf(parent));
         NoteFieldsetSplit(tree, node, wasSplit, splitFrom);
+        // A select that takes or leaves its base appearance holds other boxes.
+        _generatedStale |= element.LocalName == "select" && element.Namespace == ElementNamespace.Html
+            && _baseSelects.ContainsKey(node) != (tree.Styles[resolved].Appearance == AppearanceKind.BaseSelect) && tree.FirstChildOf(node) >= 0;
         tree.SetUnvisitedStyle(node, _unvisitedStyle);
         if (tree.Styles[resolved].Control == Forms.ControlKind.Range)
         {

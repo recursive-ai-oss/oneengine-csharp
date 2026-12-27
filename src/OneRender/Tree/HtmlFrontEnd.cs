@@ -106,6 +106,8 @@ public sealed partial class HtmlFrontEnd
         _fieldsetOrig.Clear();
         _wrapperOf.Clear();
         _detailsWrap.Clear();
+        _baseSelects.Clear();
+        _pickerOwners.Clear();
         _backdrops.Clear();
         _backdropOwners.Clear();
         _ranges.Clear();
@@ -251,6 +253,11 @@ public sealed partial class HtmlFrontEnd
             {
                 // Children done: ::after comes last (CSS Pseudo-Elements 4 §4).
                 AddPseudo(styles, f.Owner, f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
+                if (f.Select && !IsListbox(f.Owner))
+                {
+                    AddSelectPart(f.Owner, f.StyledParent, PseudoElementKind.PickerIcon, ChildDepth(top, f.StyledParent));
+                }
+
                 AddScrollParts(styles, f.Owner, f.StyledParent, ChildDepth(top, f.StyledParent));
                 AddFirstLetter(styles, f.Owner, f.StyledParent);
                 _gc?.Exit(_eff[top]);
@@ -284,12 +291,22 @@ public sealed partial class HtmlFrontEnd
                 f.Cursor = child.FlatNextSibling;
             }
 
+            if (f.Select && !child.Equals(f.Button))
+            {
+                if (f.Picker < 0)
+                {
+                    continue; // the picker is closed, or not there
+                }
+
+                parentIdx = f.Picker;
+            }
+
             switch (child.Kind)
             {
                 case NodeKind.Text:
                     ReadOnlySpan<char> data = TextOverrides is not null && TextOverrides.TryGetValue(child.Index, out string? replaced) ? replaced : child.Data;
                     // HTML rendering section on the select element: a select renders its option and optgroup children only; loose text in it is not shown.
-                    if (!data.IsEmpty && !IsHtmlTag(f.Owner, "select"))
+                    if (!data.IsEmpty && (f.Select || !IsHtmlTag(f.Owner, "select")))
                     {
                         if (inDetailsContent)
                         {
@@ -955,6 +972,13 @@ public sealed partial class HtmlFrontEnd
 
         AddBackdrop(styles, element, idx, parentIdx);
 
+        bool baseSelect = control is ControlKind.SelectMenu or ControlKind.SelectList && _tree.Styles[_tree.StyleOf(idx)].Appearance == AppearanceKind.BaseSelect;
+        if (baseSelect)
+        {
+            _noDescend = false;
+            OpenSelectContents(element, idx);
+        }
+
         if (control == ControlKind.None && IsFileInput(element))
         {
             AddFileInputParts(element, idx);
@@ -965,7 +989,7 @@ public sealed partial class HtmlFrontEnd
             AddColorInputParts(element, idx);
         }
 
-        if (control != ControlKind.None)
+        if (control != ControlKind.None && !baseSelect)
         {
             AddControlContent(element, idx, control);
             if (control == ControlKind.SelectMenu && Form is not null && Form.IsOpen(element))
@@ -1009,7 +1033,29 @@ public sealed partial class HtmlFrontEnd
             AddDefaultSummary(element, idx);
         }
 
+        bool inBaseSelect = element.Namespace == ElementNamespace.Html && (tag.Equals("option", StringComparison.Ordinal) || tag.Equals("optgroup", StringComparison.Ordinal))
+            && BaseSelectContents(SelectAbove(element));
+        if (inBaseSelect && tag.Equals("option", StringComparison.Ordinal))
+        {
+            AddSelectPart(element, idx, PseudoElementKind.Checkmark, depth + 1);
+        }
+
         AddPseudo(styles, element, idx, PseudoElementKind.Before, depth + 1);
+        if (inBaseSelect && tag.Equals("optgroup", StringComparison.Ordinal))
+        {
+            AddOptgroupLabel(element, idx);
+        }
+        else if (inBaseSelect && element.GetAttribute("label") is { Length: > 0 } label)
+        {
+            // HTML: an option with a label shows the label and not its children.
+            _tree.AppendText(idx, label, -1);
+            _noDescend = true;
+        }
+        else if (baseSelect && !IsListbox(element) && ButtonOfSelect(element).IsNull)
+        {
+            AddControlContent(element, idx, control);
+        }
+
         return idx;
     }
 
@@ -2417,6 +2463,7 @@ public sealed partial class HtmlFrontEnd
     internal void ForgetDetailsContent(int styledIdx)
     {
         _detailsWrap.Remove(styledIdx);
+        ForgetSelectPicker(styledIdx);
         _fieldsetOrig.Remove(styledIdx);
         _wrapperOf.Remove(styledIdx);
         _ranges.Remove(styledIdx);
@@ -2492,6 +2539,16 @@ public sealed partial class HtmlFrontEnd
         }
 
         var frame = new Frame(element.FlatFirstChild, styledIndex, element);
+        if (_baseSelects.TryGetValue(styledIndex, out int picker))
+        {
+            frame.Select = true;
+            frame.Picker = picker;
+            frame.Button = IsListbox(element) ? default : ButtonOfSelect(element);
+            if (IsListbox(element))
+            {
+                frame.Picker = styledIndex;
+            }
+        }
         if (IsHtmlTag(element, "details") && !element.IsShadowHost)
         {
             frame.Details = styledIndex;
@@ -2522,6 +2579,11 @@ public sealed partial class HtmlFrontEnd
         public Node Cursor = cursor;
         public int StyledParent = styledParent;
         public Node Owner = owner;
+
+        // A select with its base appearance: its button stays its child and everything else goes into the picker (none when below 0).
+        public bool Select;
+        public int Picker;
+        public Node Button;
 
         // A fieldset whose display is grid or flex: its rendered legend stays a child of the fieldset and every other child goes into the
         // anonymous content box (HTML §15.3.13), made when the first of them arrives.
