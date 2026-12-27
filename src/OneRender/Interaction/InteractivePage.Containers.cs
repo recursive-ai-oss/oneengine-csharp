@@ -65,6 +65,7 @@ public sealed partial class InteractivePage
         }
 
         SettleAnchored(ct);
+        SnapshotNewScrollContainers(ct);
     }
 
     // An anchor function and a position option give computed values that only layout knows: their transitions start now, and what they

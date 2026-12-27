@@ -16,6 +16,30 @@ public sealed partial class InteractivePage
     // The direction of the last relative scroll of each scrolling box, by the element's lasting key (0 is the viewport).
     private readonly Dictionary<ulong, ContainerScroll> _scrolled = [];
 
+    // The containers a snapshot has covered.
+    private readonly HashSet<ulong> _snapshotted = [];
+
+    // A container no snapshot has seen takes its state at the first layout that has it, so a script that asks before the next rendering
+    // update is answered for the page as it stands.
+    private void SnapshotNewScrollContainers(CancellationToken ct)
+    {
+        if (_page.ScrollStateContainerCount == 0 || _page.Styled.SourceDocument is not { } document)
+        {
+            return;
+        }
+
+        for (int k = 0; k < _page.MeasuredContainerCount; k++)
+        {
+            int node = _page.MeasuredContainer(k).Node;
+            if (_page.Styled.Styles[_page.Styled.StyleOf(node)].Ext.ScrollStateContainer
+                && !_snapshotted.Contains(ElementKey(document.GetNode(_page.Styled.SourceIndexOf(node)))))
+            {
+                UpdateScrollStates(ct);
+                return;
+            }
+        }
+    }
+
     private void NoteRelativeScroll(int fragment, double dx, double dy)
     {
         if ((dx == 0 && dy == 0) || !_page.MayHaveContainers || ScrollerKey(fragment) is not { } key)
@@ -50,10 +74,14 @@ public sealed partial class InteractivePage
         }
 
         bool changed = false;
-        for (int k = 0; k < _page.MeasuredContainerCount && !changed; k++)
+        for (int k = 0; k < _page.MeasuredContainerCount; k++)
         {
             (int node, ContainerScroll state) = _page.MeasuredContainer(k);
-            changed = _page.Styled.Styles[_page.Styled.StyleOf(node)].Ext.ScrollStateContainer && ScrollStateOf(node) != state;
+            if (_page.Styled.Styles[_page.Styled.StyleOf(node)].Ext.ScrollStateContainer && _page.Styled.SourceDocument is { } document)
+            {
+                _snapshotted.Add(ElementKey(document.GetNode(_page.Styled.SourceIndexOf(node))));
+                changed |= ScrollStateOf(node) != state;
+            }
         }
 
         if (!changed)
