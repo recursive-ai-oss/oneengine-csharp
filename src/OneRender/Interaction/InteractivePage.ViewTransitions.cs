@@ -501,6 +501,8 @@ public sealed partial class InteractivePage
             }
 
             group.Classes = c.Group.Classes;
+            group.ClipsX = c.Group.ClipsX;
+            group.ClipsY = c.Group.ClipsY;
             group.New = new Picture();
             group.NewContainer = c.Container;
             c.Group = group;
@@ -615,10 +617,37 @@ public sealed partial class InteractivePage
             picture.List.Clear();
             Take(active, c, picture, paint.Hidden, in options, cancellationToken);
             c.Group.NewGeometry = GeometryOf(active, c, picture);
-            paint.Live.Add(new LiveCapture(c.Styled, c.Root, picture));
+            if (c.Group.NewGeometry.IsDegenerate)
+            {
+                picture.List.Clear();
+            }
+            else
+            {
+                paint.Live.Add(new LiveCapture(c.Styled, c.Root, picture));
+            }
         }
 
-        return found == wanted.Count;
+        return found == wanted.Count && FragmentedAmong(wanted) is null;
+    }
+
+    // The elements whose box is cut into several fragments, which take no part (CSS View Transitions 1 section 7.3); an inline box split
+    // over lines is not one of them. Null when there are none.
+    private HashSet<int>? FragmentedAmong<T>(Dictionary<int, T> wanted)
+    {
+        FragmentTree fragments = _page.Fragments;
+        var seen = new HashSet<int>();
+        HashSet<int>? fragmented = null;
+        for (int i = 0; i < fragments.Count; i++)
+        {
+            if ((FragmentKind)fragments.KindOf(i) == FragmentKind.Box && fragments.BoxOf(i) is int box && box >= 0
+                && fragments.Boxes.NodeIndexOf(box) is int node && wanted.ContainsKey(node) && !seen.Add(box)
+                && fragments.Boxes.Make(box).Values.Display != DisplayType.Inline)
+            {
+                (fragmented ??= []).Add(node);
+            }
+        }
+
+        return fragmented;
     }
 
     private void Take(ActiveTransition active, Captured c, Picture picture, HashSet<int> others, in PaintOptions options, CancellationToken cancellationToken) =>
@@ -761,7 +790,18 @@ public sealed partial class InteractivePage
                 }
             }
 
+            // A scope takes part in its own transition as "root" unless a declaration says otherwise, as the document element does.
+            bool scopeRoot = !active.Scope.IsNull && element.Index == root.Index;
             string value = style.GetPropertyValue("view-transition-name");
+            if (scopeRoot && !style.IsDeclared("view-transition-name"))
+            {
+                value = "root";
+            }
+            else if (!DeclaredInTree(style, "view-transition-name", root))
+            {
+                continue;
+            }
+
             if (value is "none" or "")
             {
                 continue;
@@ -780,14 +820,28 @@ public sealed partial class InteractivePage
                 "auto" or "match-element" => "-ua-auto-" + IdentityOf(mutable, element),
                 _ => CssNames.Unescape(value),
             };
-            string classes = style.GetPropertyValue("view-transition-class");
+            string classes = DeclaredInTree(style, "view-transition-class", root) ? style.GetPropertyValue("view-transition-class") : "none";
             var group = new ViewTransitionGroup(name);
             if (classes is not ("none" or ""))
             {
                 group.Classes = Array.ConvertAll(classes.Split(' ', StringSplitOptions.RemoveEmptyEntries), CssNames.Unescape);
             }
 
+            if (scopeRoot)
+            {
+                group.ClipsX = style.GetPropertyValue("overflow-x") is not ("visible" or "");
+                group.ClipsY = style.GetPropertyValue("overflow-y") is not ("visible" or "");
+            }
+
             named[node.Index] = new Captured { Group = group, Element = element, Mutable = mutable, Root = element.Index == documentElement.Index, Styled = node.Index };
+        }
+
+        if (FragmentedAmong(named) is { } fragmented)
+        {
+            foreach (int node in fragmented)
+            {
+                named.Remove(node);
+            }
         }
 
         var rendered = new List<(Captured Element, int Fragment)>();
@@ -823,6 +877,20 @@ public sealed partial class InteractivePage
         return result;
     }
 
+    // A view transition name or class is a tree-scoped name (CSS View Transitions 1 section 2.1): a transition reads those declared in
+    // the node tree of its root element, so a shadow tree's own sheets do not name anything for a transition outside it. A value with
+    // no style sheet element of its own (the user agent sheet, a constructed sheet) counts.
+    private static bool DeclaredInTree(ComputedStyle style, string property, Node root)
+    {
+        if (style.GetSource(property)?.Owner is not { IsNull: false } owner || root.IsNull)
+        {
+            return true;
+        }
+
+        Node declared = owner.GetRootNode(), wanted = root.GetRootNode();
+        return declared.IsShadowRoot ? wanted.IsShadowRoot && declared.Host.Index == wanted.Host.Index : !wanted.IsShadowRoot;
+    }
+
     // CSS View Transitions 2 section 12.5.4: which group each element's group is nested in, by view-transition-group.
     private static void SetContainers(List<Captured> captured, StyleSource styles, Node scope)
     {
@@ -838,7 +906,7 @@ public sealed partial class InteractivePage
         {
             string group = participants[c.Element.Index].Group;
             string? containing = null, nearest = null, named = null;
-            string wanted = group is "" or "normal" or "contain" or "nearest" ? string.Empty : CssNames.Unescape(group);
+            string wanted = group is "" or "none" or "normal" or "contain" or "nearest" ? string.Empty : CssNames.Unescape(group);
             for (Node up = FlatParent(c.Element); !up.IsNull; up = FlatParent(up))
             {
                 if (!up.IsElement || !participants.TryGetValue(up.Index, out (Captured Element, string Group) ancestor))
@@ -861,6 +929,7 @@ public sealed partial class InteractivePage
 
             c.Container = group switch
             {
+                "none" => null,
                 "" or "normal" or "contain" => containing,
                 "nearest" => nearest,
                 _ => named ?? containing,

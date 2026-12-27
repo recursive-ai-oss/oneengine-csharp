@@ -25,6 +25,13 @@ show this. The pictures are ordinary display list items.
 
 A captured element is painted as a stacking context of its own. The picture of the document element includes the canvas.
 
+## What is captured
+
+Names and classes are tree-scoped: a transition reads those declared in the node tree of its root element. The element of a scoped
+transition takes part as `root` unless a declaration says otherwise. An element cut into several fragments takes no part, and one
+scaled to nothing has an empty picture. A captured element stays flat in 3D while it is captured. A picture shown at its own size
+and only moved is placed on whole device pixels. The `-ua-view-transition-*` keyframes may be named by any animation of the page.
+
 ## Hit testing
 
 For pointer input, the cursor and `ElementFromPoint` alike: while the update callback works, every point of the viewport is on

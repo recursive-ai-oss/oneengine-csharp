@@ -62,6 +62,8 @@ public sealed partial class Painter
     private bool _barsAbove;
     private bool _opaqueCanvas;
 
+    int IBoxMatrixSource.CapturedRoot => _captureRoot;
+
     // The page as the transition shows it: what is left of the document, then the pseudo-element tree above everything (CSS View
     // Transitions 1 section 4.2).
     private void PaintTransition(ViewTransitionPaint transition, FragmentTree fragments, DisplayList list, PaintOptions options, CancellationToken cancellationToken)
@@ -83,7 +85,7 @@ public sealed partial class Painter
             foreach (ViewTransitionPaint scope in transition.Scopes.Values)
             {
                 hidden.UnionWith(scope.Hidden);
-                CaptureLive(scope, fragments, in options, cancellationToken);
+                CaptureLive(scope, fragments, transition.Scopes, in options, cancellationToken);
             }
         }
 
@@ -108,7 +110,7 @@ public sealed partial class Painter
             }
         }
 
-        CaptureLive(transition, fragments, in options, cancellationToken);
+        CaptureLive(transition, fragments, transition.Scopes, in options, cancellationToken);
 
         if (transition.Overlay is { } overlay)
         {
@@ -152,7 +154,8 @@ public sealed partial class Painter
         _vbStart = -1;
     }
 
-    private static void CaptureLive(ViewTransitionPaint transition, FragmentTree fragments, in PaintOptions options, CancellationToken cancellationToken)
+    // A picture holds the transitions running on elements inside what it shows, as they look now.
+    private static void CaptureLive(ViewTransitionPaint transition, FragmentTree fragments, Dictionary<int, ViewTransitionPaint> scopes, in PaintOptions options, CancellationToken cancellationToken)
     {
         if (transition.Live.Count == 0)
         {
@@ -168,7 +171,21 @@ public sealed partial class Painter
 
         foreach ((LiveCapture live, int fragment) in FragmentsOf(fragments, wanted))
         {
-            transition.CapturePainter.Capture(fragments, live.Root ? -1 : fragment, live.Picture, transition.Hidden, in options, cancellationToken);
+            Painter painter = transition.CapturePainter;
+            if (scopes.Count > 0 && !(scopes.TryGetValue(live.Node, out ViewTransitionPaint? own) && own == transition))
+            {
+                painter._scopedViewTransitions = scopes;
+                painter._scopedPage = options;
+            }
+
+            try
+            {
+                painter.Capture(fragments, live.Root ? -1 : fragment, live.Picture, transition.Hidden, in options, cancellationToken);
+            }
+            finally
+            {
+                painter._scopedViewTransitions = null;
+            }
         }
     }
 
@@ -271,6 +288,26 @@ public sealed partial class Painter
         }
     }
 
+    // How far the transforms of a fragment and its ancestors move it, or null when they do more than move it.
+    private Vector2? TranslationOf(int f)
+    {
+        Vector2 moved = default;
+        for (int a = f; a >= 0; a = _tree.ParentOf(a))
+        {
+            if (_tree.BoxOf(a) >= 0 && ((IBoxMatrixSource)this).OwnMatrix(a, out Matrix4x4 m))
+            {
+                if (m.M11 != 1 || m.M22 != 1 || m.M12 != 0 || m.M21 != 0 || m.M14 != 0 || m.M24 != 0)
+                {
+                    return null;
+                }
+
+                moved += new Vector2(m.M41, m.M42);
+            }
+        }
+
+        return moved;
+    }
+
     // The picture's border box fills the destination; its ink overflow comes along.
     private void PaintPicture(int f, Picture picture, in RectF destination)
     {
@@ -281,7 +318,16 @@ public sealed partial class Painter
 
         ItemId id = Id2(f, PartPicture, 0);
         float sx = destination.Width / picture.Box.Width, sy = destination.Height / picture.Box.Height;
-        _list.PushTransform(id, new Matrix3x2(sx, 0, 0, sy, destination.X - (picture.Box.X * sx), destination.Y - (picture.Box.Y * sy)));
+        var map = new Matrix3x2(sx, 0, 0, sy, destination.X - (picture.Box.X * sx), destination.Y - (picture.Box.Y * sy));
+        // A picture shown at its own size and only moved lands on whole device pixels, as the boxes it was taken from do.
+        if (Math.Abs(destination.Width - picture.Box.Width) < 0.5f && Math.Abs(destination.Height - picture.Box.Height) < 0.5f && TranslationOf(f) is { } moved)
+        {
+            map = Matrix3x2.CreateTranslation(
+                (float)(Snap(destination.X + moved.X) - moved.X - Snap(picture.Box.X)),
+                (float)(Snap(destination.Y + moved.Y) - moved.Y - Snap(picture.Box.Y)));
+        }
+
+        _list.PushTransform(id, map);
         bool bounded = picture.Bounded && ScopeRoom(1);
         if (bounded)
         {

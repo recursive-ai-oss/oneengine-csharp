@@ -194,7 +194,7 @@ internal sealed partial class AnimationController
 
     private static T Pick<T>(T[] list, int index) => list[index % list.Length];
 
-    private IReadOnlyList<ResolvedKeyframes?> KeyframesOf(ComputedStyle cascade) => PseudoCascade?.KeyframesOf(cascade) ?? _styles.GetAnimationKeyframes(cascade);
+    private IReadOnlyList<ResolvedKeyframes?> KeyframesOf(ComputedStyle cascade) => PseudoCascade?.KeyframesOf(cascade) ?? ViewTransitionKeyframes.Fill(cascade, _styles.GetAnimationKeyframes(cascade));
 
     // The element's source node and computed style in the cascade the page is styled from; the style is null without a cascade.
     private ComputedStyle? CascadeStyleOf(StyledTree tree, int node)
