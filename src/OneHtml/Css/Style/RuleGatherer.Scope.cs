@@ -31,7 +31,8 @@ internal sealed class ScopeBlock
     {
         for (; a is not null && b is not null; a = a.Outer, b = b.Outer)
         {
-            if (!string.Equals(a.Text, b.Text, StringComparison.Ordinal))
+            // An implicit root moves with its owner node.
+            if (!string.Equals(a.Text, b.Text, StringComparison.Ordinal) || a.Start is null && a.Owner.Index != b.Owner.Index)
             {
                 return false;
             }
@@ -44,9 +45,11 @@ internal sealed class ScopeBlock
 internal sealed partial class RuleGatherer
 {
     // Matching a root of a nested scope walks the ancestors again for every level, so the levels are bounded.
-    private const int MaxScopeNesting = 8;
+    private const int MaxScopeNesting = 128;
 
     // CSS Cascade 6 section 3.5.2: `@scope [(<scope-start>)]? [to (<scope-end>)]?`. A rule with another prelude is dropped.
+    private static readonly SelectorList ScopingRoot = SelectorList.Parse(":where(:scope)");
+
     private void ScopeRule(Stack<Frame> frames, Frame f, CssNode n)
     {
         if (!n.HasBlock)
@@ -84,12 +87,6 @@ internal sealed partial class RuleGatherer
             return;
         }
 
-        // Declarations directly in the rule are `:where(:scope)` rules (section 3.5.6).
-        if (MarkScoped(f, block, ":where(:scope)", SelectorList.Parse(":where(:scope)")) is not { } self)
-        {
-            return;
-        }
-
         // An implicit root is found from the owner node, so what was flattened under one owner is not taken over for another.
         for (ScopeBlock? b = block; b is not null; b = b.Outer)
         {
@@ -100,7 +97,8 @@ internal sealed partial class RuleGatherer
         Frame body = frames.Peek();
         body.Scope = block;
         body.ScopeBody = true;
-        body.ParentList = self;
+        // Declarations directly in the rule are `:where(:scope)` rules (section 3.5.6), marked like the others when there are any.
+        body.ParentList = ScopingRoot;
         body.ParentSource = ":where(:scope)";
     }
 

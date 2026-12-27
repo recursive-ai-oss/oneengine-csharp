@@ -64,4 +64,18 @@ public class ScopeTests
             Assert.Equal(expected, styles.GetStyle(commit.Snapshot.Document.GetElementById("t")).GetComputedValue("color"));
         }
     }
+
+    [Theory]
+    [InlineData(":scope { color: green }", "a")]
+    [InlineData(":scope .b { color: green }", "b")]
+    [InlineData(".b { color: green }", "b")]
+    public void Hovering_a_root_restyles_what_is_in_its_scope(string rule, string id)
+    {
+        Document doc = Document.Parse(Encoding.UTF8.GetBytes($"<!doctype html><style>@scope (.a:hover) {{ {rule} }}</style><div class=a id=a><div class=b id=b>x</div></div>"));
+        LiveDocumentStyles live = LiveDocumentStyles.Create(DocumentStyles.Create(doc, StyleContext.Default));
+        live.ApplyState(ElementStateChange.Hover(doc.GetElementById("b")));
+        Assert.Equal(Green, live.GetStyle(doc.GetElementById(id)).GetComputedValue("color"));
+        live.ApplyState(ElementStateChange.Hover(default));
+        Assert.Equal(Black, live.GetStyle(doc.GetElementById(id)).GetComputedValue("color"));
+    }
 }

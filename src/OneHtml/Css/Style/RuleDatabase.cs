@@ -2765,10 +2765,17 @@ internal sealed partial class RuleGatherer
             f.OwnRun = false;
             bool counted = own || ChargeNested(f.Sheet, f.ParentText!.Length);
             List<CssNode>? earlier = EarlierFor(f.Sheet.Sheet)?.SameDeclarations(f.ParentRule, run);
+            SelectorList? selectors = f.ParentList;
+            if (f.ScopeBody)
+            {
+                selectors = counted ? MarkScoped(f, f.Scope!, ":where(:scope)", ScopingRoot) : null;
+                counted = selectors is not null;
+            }
+
             if (counted)
             {
                 // A copy of the run at its size: the rule keeps it for as long as the sheet, and the list gathers the next run.
-                AddRule(f.Sheet, f.ParentRule, f.ParentList, f.Layer, earlier ?? new List<CssNode>(run), f.Container, f.Scope, f.ParentSource);
+                AddRule(f.Sheet, f.ParentRule, selectors!, f.Layer, earlier ?? new List<CssNode>(run), f.Container, f.Scope, f.ParentSource);
             }
 
             run.Clear();

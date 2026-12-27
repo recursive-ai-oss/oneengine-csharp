@@ -436,6 +436,7 @@ internal static class SelectorMatcher
         bool readsScope = (sel.Deps & SelectorDependencies.Scope) != 0;
         hops = 0;
         bool found = false;
+        Dictionary<(Css.ScopeBlock, int), bool>? known = null;
         for (int x = el, d = 0; x >= 0 && !found; x = ScopeParent(ref c, block, x), d++)
         {
             c.Steps++;
@@ -450,7 +451,7 @@ internal static class SelectorMatcher
                 break;
             }
 
-            if (!IsScopingRoot(ref c, block, x) || LimitBetween(ref c, block, el, x))
+            if (!IsScopingRoot(ref c, block, x, ref known) || LimitBetween(ref c, block, el, x))
             {
                 continue;
             }
@@ -479,7 +480,7 @@ internal static class SelectorMatcher
             return -1;
         }
 
-        return a.Kind[p] == (byte)NodeKind.Element ? p : a.Kind[p] == (byte)NodeKind.ShadowRoot && block.Start is null ? a.Aux[p] : -1;
+        return a.Kind[p] == (byte)NodeKind.Element ? p : a.Kind[p] == (byte)NodeKind.ShadowRoot && (block.Start is null || a.Aux[p] == c.HostEl) ? a.Aux[p] : -1;
     }
 
     private static bool MatchUnder(ref MatchCtx c, SelectorList list, int el, int root)
@@ -531,7 +532,24 @@ internal static class SelectorMatcher
     }
 
     // Recursion goes one level for each enclosing @scope, which the gatherer bounds.
-    private static bool IsScopingRoot(ref MatchCtx c, Css.ScopeBlock block, int el)
+    // Nested scopes ask about the same elements from every level below, so each answer is kept for the match.
+    private static bool IsScopingRoot(ref MatchCtx c, Css.ScopeBlock block, int el, ref Dictionary<(Css.ScopeBlock, int), bool>? known)
+    {
+        if (block.Outer is null)
+        {
+            return IsRoot(ref c, block, el, ref known);
+        }
+
+        known ??= [];
+        if (!known.TryGetValue((block, el), out bool answer))
+        {
+            known[(block, el)] = answer = IsRoot(ref c, block, el, ref known);
+        }
+
+        return answer;
+    }
+
+    private static bool IsRoot(ref MatchCtx c, Css.ScopeBlock block, int el, ref Dictionary<(Css.ScopeBlock, int), bool>? known)
     {
         if (block.Start is null ? el != ImplicitRoot(ref c, block.Owner) : block.Outer is null && !MatchUnder(ref c, block.Start, el, c.Doc.DocumentElementIndex))
         {
@@ -547,7 +565,7 @@ internal static class SelectorMatcher
         for (int o = el; o >= 0; o = ScopeParent(ref c, outer, o))
         {
             c.Steps++;
-            if (IsScopingRoot(ref c, outer, o)
+            if (IsScopingRoot(ref c, outer, o, ref known)
                 && (block.Start is null || MatchUnder(ref c, block.Start, el, o))
                 && !AnyLimit(ref c, outer, el, o))
             {
@@ -639,14 +657,16 @@ internal static class SelectorMatcher
         c.HostEl = c.ScopeRoot >= 0 ? c.A.Aux[c.ScopeRoot] : -1;
         foreach (Css.RuleSel rs in candidates)
         {
-            if (rs.Rule.CssScope is not null)
-            {
-                continue;
-            }
-
             ComplexSelector sel = rs.Rule.Selectors!.Items[rs.Sel];
             c.Steps++;
-            if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, slot) == Outcome.Matched)
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (MatchScoped(ref c, block, sel, slot, true, out int hops))
+                {
+                    matched.Add(rs with { Hops = hops });
+                }
+            }
+            else if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, slot) == Outcome.Matched)
             {
                 matched.Add(rs);
             }
@@ -678,13 +698,20 @@ internal static class SelectorMatcher
         foreach (Css.RuleSel rs in candidates)
         {
             ComplexSelector sel = rs.Rule.Selectors!.Items[rs.Sel];
-            if (rs.Rule.CssScope is not null || treeRoot != c.ElScope && !(c.HostEl == host && sel.SubjectMentionsHost))
+            if (treeRoot != c.ElScope && !(c.HostEl == host && sel.SubjectMentionsHost))
             {
                 continue;
             }
 
             c.Steps++;
-            if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, host) == Outcome.Matched)
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (MatchScoped(ref c, block, sel, host, true, out int hops))
+                {
+                    matched.Add(rs with { Hops = hops });
+                }
+            }
+            else if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, host) == Outcome.Matched)
             {
                 matched.Add(rs);
             }
