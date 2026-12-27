@@ -55,4 +55,8 @@ public class SmallValueTests
     [InlineData("manual manual")]
     public void A_caret_value_naming_a_longhand_twice_is_dropped(string value) =>
         Assert.Equal("auto", Style("caret:" + value).GetComputedValue("caret-shape"));
+
+    [Fact]
+    public void A_shape_may_start_at_a_position_named_by_keywords() =>
+        Assert.True(DeclarationSupport.IsSupported("clip-path", CssTree.ParseComponentValueList("shape(from top left, line to 1px 2px)").Values));
 }

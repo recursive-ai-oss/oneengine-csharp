@@ -78,7 +78,7 @@ internal static partial class ValueGrammar
         ["border-radius-value"] = LpNn + "{1,4} [ / " + LpNn + "{1,4} ]?",
         ["shape-radius"] = LpNn + " | closest-side | farthest-side",
         ["fill-rule"] = "nonzero | evenodd",
-        ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from <coordinate-pair> , <shape-command>#)",
+        ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from [ <coordinate-pair> | <position> ] , <shape-command>#)",
         ["basic-shape"] = "<basic-shape-base> | path([ <fill-rule> , ]? <svg-path>)",
         // CSS Motion Path 1 section 2.1: path() inside offset-path has no fill rule.
         ["offset-shape"] = "<basic-shape-base> | path(<svg-path>)",
