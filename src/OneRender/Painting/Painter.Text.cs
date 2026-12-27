@@ -2084,21 +2084,7 @@ public sealed partial class Painter
                 _scopes++;
             }
 
-            // Of a captured picture only the view box shows.
-            viewed &= _scopes < MaxScopes;
-            if (viewed)
-            {
-                _list.PushClipRect(Id2(f, 10, 1), new RectF(C(dx), C(dy), C(dw), C(dh)));
-                _scopes++;
-            }
-
             PaintPicture(f, picture, in dest);
-            if (viewed)
-            {
-                _list.PopClip();
-                _scopes--;
-            }
-
             if (cut)
             {
                 _list.PopClip();

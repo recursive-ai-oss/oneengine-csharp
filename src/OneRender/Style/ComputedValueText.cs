@@ -514,7 +514,8 @@ internal static partial class ComputedValueText
     /// <summary>The serialization by property name; null for a property the engine does not compute.</summary>
     public static string? Get(string property, in ComputedValues v)
     {
-        if (Properties.TryGet(property, out PropertyId id))
+        // view-transition-name is read as written: the values hold only whether there is one.
+        if (Properties.TryGet(property, out PropertyId id) && id != PropertyId.ViewTransitionName)
         {
             return Get(id, in v);
         }

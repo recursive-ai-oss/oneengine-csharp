@@ -241,6 +241,20 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void AnElementWithANameIsAStackingContext()
+    {
+        // The later block overlaps the box; as a stacking context the box paints above it, as a positioned one would.
+        var page = new Page("#box{margin-bottom:-40px}#other{width:40px;height:40px;background:rgb(0,0,255)}");
+        MutableNode other = page.Document.CreateElement("div");
+        other.SetAttribute("id", "other");
+        page.Box.Parent.AppendChild(other);
+
+        Assert.Equal(Red, page.Pixel(20, 20));
+        page.Box.SetAttribute("style", "view-transition-name:none");
+        Assert.Equal((0, 0, 255), page.Pixel(20, 20));
+    }
+
+    [Fact]
     public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
     {
         var page = new Page("#other{view-transition-scope:all;height:10px}");

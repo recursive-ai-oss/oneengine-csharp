@@ -70,6 +70,7 @@ public sealed partial class Painter
         if (transition.Frozen is { } frozen)
         {
             list.Append(frozen.List, FrozenSalt);
+            PaintViewportBarsAbove(fragments, list, in options, painted: false);
             return;
         }
 
@@ -124,8 +125,8 @@ public sealed partial class Painter
         PaintViewportBarsAbove(fragments, list, in options, painted: !transition.HideDocument);
     }
 
-    // The viewport's scrollbars belong to the window, not to the page: they stay above the pseudo-element tree, and show while the document
-    // itself is seen only through it.
+    // The viewport's scrollbars belong to the window, not to the page: no picture holds them, they stay above the pseudo-element tree, and
+    // they show while the document itself is seen only through pictures.
     private void PaintViewportBarsAbove(FragmentTree fragments, DisplayList list, in PaintOptions options, bool painted)
     {
         int n = fragments.Count;
