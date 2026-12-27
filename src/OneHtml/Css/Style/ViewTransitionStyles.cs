@@ -22,6 +22,9 @@ public enum ViewTransitionPart : byte
 
     /// <summary><c>::view-transition-new()</c>.</summary>
     New,
+
+    /// <summary><c>::view-transition-group-children()</c> (CSS View Transitions 2), which holds the groups nested in one.</summary>
+    GroupChildren,
 }
 
 /// <summary>One pseudo-element of a view transition of the document element, as its selectors see it.</summary>
@@ -38,6 +41,7 @@ public sealed record ViewTransitionPseudoElement(ViewTransitionPart Part, string
         ViewTransitionPart.ImagePair => "view-transition-image-pair",
         ViewTransitionPart.Old => "view-transition-old",
         ViewTransitionPart.New => "view-transition-new",
+        ViewTransitionPart.GroupChildren => "view-transition-group-children",
         _ => throw new ArgumentOutOfRangeException(nameof(Part)),
     };
 

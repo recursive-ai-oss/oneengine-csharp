@@ -39,6 +39,15 @@ public sealed class ViewTransitionStyleTests
         Assert.Equal("1", Of(styles, new(ViewTransitionPart.New, "box"), "opacity"));
     }
 
+    [Fact]
+    public void GroupChildrenIsAPseudoElementOfItsOwn()
+    {
+        DocumentStyles styles = Styles("::view-transition-group-children(box) { left: 1px } ::view-transition-group(box) { left: 2px }");
+        Assert.Equal("1px", Of(styles, new(ViewTransitionPart.GroupChildren, "box"), "left"));
+        Assert.Equal("2px", Of(styles, Group, "left"));
+        Assert.True(SelectorList.TryParse("::view-transition-group-children(*):only-child", out _));
+    }
+
     [Theory]
     [InlineData("::view-transition-group")]
     [InlineData("::view-transition-group()")]
