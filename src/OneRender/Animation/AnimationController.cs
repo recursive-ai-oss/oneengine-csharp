@@ -36,6 +36,29 @@ internal enum MotionLevel : byte
 /// </remarks>
 internal sealed partial class AnimationController : IStyleHolder
 {
+    // Set for a tree whose nodes are not elements of the document (the pseudo-element tree of a view transition).
+    internal IPseudoCascade? PseudoCascade { get; init; }
+
+    // Whether any animation or transition is running or paused.
+    internal bool HasUnfinished
+    {
+        get
+        {
+            foreach (ElementEffects e in _effects.Values)
+            {
+                foreach (AnimationInstance a in e.Animations)
+                {
+                    if (a.PlayState is PlayStateKind.Running or PlayStateKind.Paused)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Most elements animated at once; more are left unanimated.</summary>
     public const int MaxAnimatedElements = 100_000;
 
@@ -274,6 +297,49 @@ internal sealed partial class AnimationController : IStyleHolder
 
         // An animated custom property is followed by the descendants that share it, which a change here can add to.
         return _customDriven && _effects.Count > 0;
+    }
+
+    // Whether something that runs reads custom properties in a way that restyling its element does not renew: keyframes and transitions of
+    // custom properties, and keyframes that use var(). A registration changes how those are sampled.
+    internal bool ReadsCustomPast(DocumentStyles styles)
+    {
+        Dictionary<string, bool>? byName = null;
+        foreach (ElementEffects e in _effects.Values)
+        {
+            if (e.CustomDriven || e.CustomNames.Length > 0 || e.CustomNow is { Count: > 0 })
+            {
+                return true;
+            }
+
+            foreach (TransitionInstance t in e.Transitions)
+            {
+                if (t.CustomName is not null)
+                {
+                    return true;
+                }
+            }
+
+            foreach (AnimationInstance a in e.Animations)
+            {
+                if (a.IsScript || a.CustomTracks.Length > 0)
+                {
+                    return true;
+                }
+
+                byName ??= new Dictionary<string, bool>(StringComparer.Ordinal);
+                if (!byName.TryGetValue(a.Name, out bool reads))
+                {
+                    byName[a.Name] = reads = KeyframeCustomProperties.ReadsCustom(styles, a.Name);
+                }
+
+                if (reads)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // Set once any effect has followers through a custom property.
@@ -1194,4 +1260,12 @@ internal sealed partial class AnimationController : IStyleHolder
         c = ((int)a.Kind).CompareTo((int)b.Kind);
         return c != 0 ? c : a.Key.CompareTo(b.Key);
     }
+}
+
+// The cascade of a tree of pseudo-elements: the style of a node, and the keyframes its animation names give.
+internal interface IPseudoCascade
+{
+    ComputedStyle? CascadeOf(int node);
+
+    IReadOnlyList<ResolvedKeyframes?> KeyframesOf(ComputedStyle style);
 }

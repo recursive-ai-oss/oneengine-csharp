@@ -65,6 +65,7 @@ public sealed partial class InteractivePage
         }
 
         SettleAnchored(ct);
+        SnapshotNewScrollContainers(ct);
     }
 
     // An anchor function and a position option give computed values that only layout knows: their transitions start now, and what they
@@ -96,7 +97,7 @@ public sealed partial class InteractivePage
             // What counts is what the cascade was given, not what was measured last: a container new to the styled tree can measure like the one
             // before it, and containers numbered anew can be the ones the cascade already has. The live cascade was made from `_view`, so `_view`
             // holds its container sizes even while it is otherwise behind.
-            _page.MeasureContainers();
+            _page.MeasureContainers(_view.Context.ContainerSizes);
             if (_page.ContainersMatch(_view.Context.ContainerSizes) || !_page.MaySettleContainers(pass, _view.Context.ContainerSizes, ref depth))
             {
                 break;

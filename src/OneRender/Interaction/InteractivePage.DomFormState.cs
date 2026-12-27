@@ -456,6 +456,18 @@ public sealed partial class InteractivePage
                     }
 
                     break;
+                case FormStateKind.Open:
+                    // :open in the cascade, and for a select the picker itself: whoever set the state (showPicker() of a script
+                    // runtime, or the page's own input handling), the picker shows while it is set.
+                    AddApply(ref apply, new FormStateChange(InSnapshot(page), c.Kind, c.Value));
+                    onlyRemovals &= c.Value is null;
+                    if (FocusRules.IsHtml(page, "select") && _page.Form.IsOpen(page) != (c.Value == true))
+                    {
+                        ShowSelectPicker(page, c.Value == true);
+                        rebuild = true;
+                    }
+
+                    break;
                 case FormStateKind.Indeterminate:
                     if (_mutable is not null && c.Value is { } mixed && IsCheckable(page) && _page.Form.IsIndeterminate(page) != mixed)
                     {
@@ -515,6 +527,7 @@ public sealed partial class InteractivePage
             outcome |= SettleFullscreen();
         }
 
+        outcome |= PlaceSelectPopup(ct);
         for (int i = 0; i < scratch; i++)
         {
             if (IsEditableText(_formScratch[i]))

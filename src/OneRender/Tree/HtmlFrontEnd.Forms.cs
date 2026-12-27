@@ -957,6 +957,11 @@ public sealed partial class HtmlFrontEnd
                 style = EditingHostStyle(style);
             }
 
+            if ((IsHtmlTag(element, "option") || IsHtmlTag(element, "optgroup")) && BaseSelectContents(SelectAbove(element)))
+            {
+                return AdjustBaseSelectPart(element, style, parentStyle);
+            }
+
             if (IsHtmlTag(element, "option"))
             {
                 return AdjustOption(element, style);
@@ -1019,6 +1024,11 @@ public sealed partial class HtmlFrontEnd
 
         Layout.IFontProvider? fonts = table.Fonts;
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
+        if (kind is ControlKind.SelectMenu or ControlKind.SelectList && v.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base)
+        {
+            return ApplyBaseSelect(element, style);
+        }
+
         if (kind is ControlKind.TextField or ControlKind.Password or ControlKind.Temporal or ControlKind.ButtonInput or ControlKind.Button or ControlKind.TextArea or ControlKind.SelectList or ControlKind.SelectMenu or ControlKind.Progress or ControlKind.Meter
             && !_current.IsNull && _current.GetStyle(element) is { } authored && AppearanceDisabling.IsDeclaredByAuthor(authored))
         {

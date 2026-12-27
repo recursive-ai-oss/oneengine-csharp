@@ -45,6 +45,12 @@ internal readonly struct StyleSource
     public ComputedStyle? GetPseudoStyle(Node element, PseudoElementKind kind) =>
         _live is not null ? _live.GetPseudoStyle(element, kind) : _snapshot!.GetPseudoStyle(element, kind);
 
+    public ComputedStyle GetViewTransitionStyle(Node origin, ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgent) =>
+        _live is not null ? _live.GetViewTransitionStyle(origin, pseudo, parent, userAgent) : _snapshot!.GetViewTransitionStyle(origin, pseudo, parent, userAgent);
+
+    public ResolvedKeyframes? ResolveKeyframes(ComputedStyle style, string name, int index) =>
+        _live is not null ? _live.ResolveKeyframes(style, name, index) : _snapshot!.ResolveKeyframes(style, name, index);
+
     /// <summary>Whether a ::before or ::after of the element declares content, without computing its style.</summary>
     public bool HasGeneratedContent(Node element, PseudoElementKind kind) =>
         _live is not null ? _live.HasGeneratedContent(element, kind) : _snapshot!.HasGeneratedContent(element, kind);

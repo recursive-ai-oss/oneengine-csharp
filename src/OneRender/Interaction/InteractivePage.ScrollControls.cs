@@ -42,12 +42,30 @@ public sealed partial class InteractivePage
             _appliedDisabled = [.. _appliedDisabled.Where(k => New(k / 64) >= 0).Select(k => ((long)New(k / 64) * 64) + (k % 64)).Order()];
         }
 
+        // A key is the element's index times 64 plus the pseudo-element; what is above 40 bits stays. -1 when the element is gone.
+        long NewKey(long key)
+        {
+            if (key < 0)
+            {
+                return -1;
+            }
+
+            long part = key & ((1L << 40) - 1);
+            int now = New(part / 64);
+            return now < 0 ? -1 : (((long)now * 64) + (part % 64)) | (key & ~((1L << 40) - 1));
+        }
+
         if (_focusPartKey >= 0)
         {
-            long part = _focusPartKey & ((1L << 40) - 1);
-            int now = New(part / 64);
-            _focusPartKey = now < 0 ? -1 : (((long)now * 64) + (part % 64)) | (_focusPartKey & ~((1L << 40) - 1));
+            _focusPartKey = NewKey(_focusPartKey);
             _ringAppliedKey = _focusPartKey;
+        }
+
+        (_hoverPartKey, _hoverGroupKey) = (NewKey(_hoverPartKey), NewKey(_hoverGroupKey));
+        (_activePartKey, _activeGroupKey) = (NewKey(_activePartKey), NewKey(_activeGroupKey));
+        if (_appliedPartStates.Length > 0)
+        {
+            _appliedPartStates = [.. _appliedPartStates.Select(p => (Key: NewKey(p.Key), p.States)).Where(p => p.Key >= 0).OrderBy(p => p.Key)];
         }
     }
 
@@ -62,12 +80,13 @@ public sealed partial class InteractivePage
             _controlsOutcome |= InputOutcome.Relaid;
         }
 
-        if (_page.Scroll.Version == _controlsVersion)
+        (long, ScrollPartStates)[] partStates = ReadPartStates();
+        if (_page.Scroll.Version == _controlsVersion && partStates.AsSpan().SequenceEqual(_appliedPartStates))
         {
             return;
         }
 
-        if (_page.Styled.ScrollParts.Count > 0 || _appliedDisabled.Length > 0 || _appliedCurrent.Length > 0 || TargetGroupAnchors().Length > 0)
+        if (_page.Styled.ScrollParts.Count > 0 || _appliedDisabled.Length > 0 || _appliedCurrent.Length > 0 || _appliedPartStates.Length > 0 || TargetGroupAnchors().Length > 0)
         {
             FlushPending();
             if (UpdateScrollControls(cancellationToken))
@@ -118,7 +137,7 @@ public sealed partial class InteractivePage
         {
             StyledTree st = _page.Styled;
             (Node Anchor, Node Target)[] groupLinks = TargetGroupAnchors();
-            if (st.ScrollParts.Count == 0 && _appliedDisabled.Length == 0 && _appliedCurrent.Length == 0 && groupLinks.Length == 0)
+            if (st.ScrollParts.Count == 0 && _appliedDisabled.Length == 0 && _appliedCurrent.Length == 0 && _appliedPartStates.Length == 0 && groupLinks.Length == 0)
             {
                 return changed;
             }
@@ -183,7 +202,8 @@ public sealed partial class InteractivePage
 
             (int Owner, int Column)[] columns = CurrentColumns();
             (int Owner, int Column)[] oldColumns = ColumnsAsBuilt();
-            if (keys.AsSpan().SequenceEqual(_appliedDisabled) && targets.AsSpan().SequenceEqual(_appliedCurrent) && columns.AsSpan().SequenceEqual(oldColumns))
+            (long Key, ScrollPartStates States)[] states = ReadPartStates();
+            if (keys.AsSpan().SequenceEqual(_appliedDisabled) && targets.AsSpan().SequenceEqual(_appliedCurrent) && columns.AsSpan().SequenceEqual(oldColumns) && states.AsSpan().SequenceEqual(_appliedPartStates))
             {
                 return changed;
             }
@@ -192,6 +212,8 @@ public sealed partial class InteractivePage
 
             long[] oldKeys = _appliedDisabled;
             int[] oldTargets = _appliedCurrent;
+            (long Key, ScrollPartStates States)[] oldStates = _appliedPartStates;
+            _appliedPartStates = states;
             _appliedDisabled = keys;
             _appliedCurrent = targets;
             ColumnMarkerState columnState = _page.Scroll.Columns;
@@ -205,6 +227,7 @@ public sealed partial class InteractivePage
             var changedParts = new List<int>();
             bool sameContent = true;
             CollectChangedParts(st, oldKeys, keys, oldTargets, targets, oldColumns, columns, changedParts);
+            CollectStateParts(st, oldStates, states, changedParts);
             // A link of a scroll-target-group is an ordinary element: its own styled node is restyled when it gains or loses :target-current.
             var flippedLinks = new HashSet<int>(oldTargets);
             flippedLinks.SymmetricExceptWith(targets);
@@ -227,6 +250,7 @@ public sealed partial class InteractivePage
             }
 
             live.SetDisabledScrollButtons(buttons);
+            live.SetScrollPartStates(PartStatesOfSnapshot(states));
             live.ApplyState(RecursiveAI.OneHtml.Css.ElementStateChange.TargetCurrentSet(targetNodes));
             _viewStale = true;
             var after = new StyleSource(live);
@@ -302,6 +326,31 @@ public sealed partial class InteractivePage
                     }
 
                     break;
+            }
+        }
+    }
+
+    // The parts whose pointer or focus states differ between two readings.
+    private void CollectStateParts(StyledTree st, (long Key, ScrollPartStates States)[] oldStates, (long Key, ScrollPartStates States)[] newStates, List<int> parts)
+    {
+        var flipped = new HashSet<(long, ScrollPartStates)>(oldStates);
+        flipped.SymmetricExceptWith(newStates);
+        if (flipped.Count == 0)
+        {
+            return;
+        }
+
+        var keys = new HashSet<long>();
+        foreach ((long key, ScrollPartStates _) in flipped)
+        {
+            keys.Add(key);
+        }
+
+        foreach ((int part, int _) in st.ScrollParts)
+        {
+            if (part < st.Count && !st.IsFreeSlot(part) && keys.Contains(PartKey(part)) && !parts.Contains(part))
+            {
+                parts.Add(part);
             }
         }
     }
