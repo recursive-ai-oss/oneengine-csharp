@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Mutation;
 using RecursiveAI.OneHtml.Selectors;
@@ -478,7 +479,7 @@ public static class ShadowDom
         into.Clear();
         if (!root.IsNull)
         {
-            FocusAlgo<Node, SnapshotNav>.SequentialOrder(root, isFocusable ?? IsFocusableByMarkup, into, maxItems);
+            FocusAlgo<Node, SnapshotNav>.SequentialOrder(root, isFocusable ?? IsFocusableByMarkup, into, maxItems, null, StoredInvokers(root));
         }
     }
 
@@ -499,7 +500,7 @@ public static class ShadowDom
         into.Clear();
         if (!root.IsNull)
         {
-            FocusAlgo<Node, SnapshotNav>.SequentialOrder(root, isFocusable ?? IsFocusableByMarkup, into, maxItems, PopoverTest(formState));
+            FocusAlgo<Node, SnapshotNav>.SequentialOrder(root, isFocusable ?? IsFocusableByMarkup, into, maxItems, PopoverTest(formState), StoredInvokers(root));
         }
     }
 
@@ -510,7 +511,29 @@ public static class ShadowDom
     /// <param name="isFocusable">The host's test for a focusable area; null uses <see cref="IsFocusableByMarkup(Node)"/>.</param>
     /// <param name="formState">The top-layer state, or null for none.</param>
     public static Node NextSequentialFocus(Node root, Node start, bool forward, Func<Node, bool>? isFocusable, FormStateOverrides? formState) =>
-        root.IsNull || start.IsNull ? default : FocusAlgo<Node, SnapshotNav>.NextSequential(root, start, forward, isFocusable ?? IsFocusableByMarkup, PopoverTest(formState));
+        root.IsNull || start.IsNull ? default : FocusAlgo<Node, SnapshotNav>.NextSequential(root, start, forward, isFocusable ?? IsFocusableByMarkup, PopoverTest(formState), StoredInvokers(root));
+
+    // A snapshot of a working document whose host keeps popover invokers: the popovers showing in that document now, with their invokers.
+    private static List<(Node Popover, Node Invoker)>? StoredInvokers(Node root)
+    {
+        if (root.Document?.Working is not { } working || working.Source.ShowingPopoverInvokers() is not { } pairs)
+        {
+            return null;
+        }
+
+        var result = new List<(Node, Node)>();
+        foreach ((var popover, var invoker) in pairs)
+        {
+            Node p = working.ToNode(popover);
+            Node i = working.ToNode(invoker);
+            if (!p.IsNull && !i.IsNull)
+            {
+                result.Add((p, i));
+            }
+        }
+
+        return result;
+    }
 
     private static Func<Node, bool>? PopoverTest(FormStateOverrides? formState) =>
         formState is null ? null : n => formState.GetPopoverOpen(n) is true;
@@ -524,5 +547,5 @@ public static class ShadowDom
     /// <param name="forward">True for Tab.</param>
     /// <param name="isFocusable">The host's test for a focusable area; null uses <see cref="IsFocusableByMarkup(Node)"/>.</param>
     public static Node NextSequentialFocus(Node root, Node start, bool forward = true, Func<Node, bool>? isFocusable = null) =>
-        root.IsNull || start.IsNull ? default : FocusAlgo<Node, SnapshotNav>.NextSequential(root, start, forward, isFocusable ?? IsFocusableByMarkup);
+        root.IsNull || start.IsNull ? default : FocusAlgo<Node, SnapshotNav>.NextSequential(root, start, forward, isFocusable ?? IsFocusableByMarkup, null, StoredInvokers(root));
 }
