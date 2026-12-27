@@ -38,6 +38,8 @@ public class ValueAcceptanceTests
     [InlineData("align-self:safe flow-start", "align-self")]
     [InlineData("align-items:unsafe normal", "align-items")]
     [InlineData("justify-items:safe normal", "justify-items")]
+    [InlineData("align-self:safe anchor-center", "align-self")]
+    [InlineData("justify-self:unsafe anchor-center", "justify-self")]
     public void Valid_alignment_values_are_kept(string decl, string property)
     {
         // An earlier valid declaration survives when the later one is dropped, so a changed value shows the later one was kept.
@@ -49,7 +51,6 @@ public class ValueAcceptanceTests
     [InlineData("justify-items:anchor-center", "justify-items", "legacy")]
     [InlineData("align-content:anchor-center", "align-content", "normal")]
     [InlineData("justify-content:anchor-center", "justify-content", "normal")]
-    [InlineData("align-self:safe anchor-center", "align-self", "auto")]
     [InlineData("justify-self:anchor-center center", "justify-self", "auto")]
     [InlineData("align-items:left", "align-items", "normal")]
     [InlineData("justify-items:legacy legacy", "justify-items", "legacy")]
