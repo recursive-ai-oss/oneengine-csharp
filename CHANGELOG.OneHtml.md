@@ -103,6 +103,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A sheet whose late `@namespace` rule declares nothing no longer shares its selectors with a sheet of other namespaces.
 - A change of an attribute that a container `style()` query reads through `attr()` restyles the elements below the container.
 - A viewport or container percentage in `calc()` is multiplied out before dividing, so `calc(100svh - 80px)` is exact.
 - A `select` with base appearance pads by its writing mode and takes the hover and active tints.

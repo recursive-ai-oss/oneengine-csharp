@@ -92,6 +92,18 @@ public sealed partial class Stylesheet
 
     private string? _namespaceKey;
 
+    // Whether some @namespace comes too late to count, which a change of the rules before it can alter.
+    private bool _lateNamespace;
+
+    // Whether a rule closes the part of a style sheet where @import and @namespace may stand.
+    internal static bool EndsPrelude(CssNode n) => n.Kind != CssNodeKind.AtRule
+        || n.AtRuleKind switch
+        {
+            AtRuleKind.Charset or AtRuleKind.Import or AtRuleKind.Namespace => false,
+            AtRuleKind.Unknown => n.HasBlock && RuleGatherer.KnownBlockAtRule(n.Name),
+            _ => n.HasBlock,
+        };
+
     /// <summary>The sheet's <c>@namespace</c> declarations as one string: the same selector text means something else under other declarations.</summary>
     internal string NamespaceKey
     {
@@ -100,14 +112,28 @@ public sealed partial class Stylesheet
             if (_namespaceKey is null)
             {
                 var key = new System.Text.StringBuilder();
+                bool ended = false, late = false;
                 foreach (CssNode n in Rules)
                 {
                     if (n.Kind == CssNodeKind.AtRule && n.AtRuleKind == AtRuleKind.Namespace && n.AsNamespace() is { } rule && rule.Uri is not null)
                     {
-                        key.Append(rule.Prefix).Append('\0').Append(rule.Uri).Append('\0');
+                        // One that comes after another rule declares nothing.
+                        if (ended)
+                        {
+                            late = true;
+                        }
+                        else
+                        {
+                            key.Append(rule.Prefix).Append('\0').Append(rule.Uri).Append('\0');
+                        }
+                    }
+                    else
+                    {
+                        ended |= EndsPrelude(n);
                     }
                 }
 
+                _lateNamespace = late;
                 _namespaceKey = key.ToString();
             }
 

@@ -2764,7 +2764,7 @@ internal sealed partial class RuleGatherer
             {
                 (ns ??= new Dictionary<string, string>(StringComparer.Ordinal))[nr.Prefix ?? string.Empty] = nr.Uri;
             }
-            else if (EndsPrelude(n))
+            else if (Stylesheet.EndsPrelude(n))
             {
                 // CSS Namespaces 3 §3: @namespace after any other rule than @charset, @import and layer statements is invalid.
                 break;
@@ -2783,15 +2783,6 @@ internal sealed partial class RuleGatherer
         frame.Layer = layer;
         frames.Push(frame);
     }
-
-    // Whether a rule closes the part of a style sheet where @import and @namespace may stand.
-    private static bool EndsPrelude(CssNode n) => n.Kind != CssNodeKind.AtRule
-        || n.AtRuleKind switch
-        {
-            AtRuleKind.Charset or AtRuleKind.Import or AtRuleKind.Namespace => false,
-            AtRuleKind.Unknown => n.HasBlock && KnownBlockAtRule(n.Name),
-            _ => n.HasBlock,
-        };
 
     private void Drain(Stack<Frame> frames)
     {
@@ -3485,7 +3476,7 @@ internal sealed partial class RuleGatherer
         PushGroup(frames, f, n, f.Layer, cond);
     }
 
-    private static bool KnownBlockAtRule(string name) =>
+    internal static bool KnownBlockAtRule(string name) =>
         name.Equals("property", StringComparison.OrdinalIgnoreCase) || name.Equals("counter-style", StringComparison.OrdinalIgnoreCase)
         || name.Equals("starting-style", StringComparison.OrdinalIgnoreCase) || name.Equals("font-feature-values", StringComparison.OrdinalIgnoreCase)
         || name.Equals("font-palette-values", StringComparison.OrdinalIgnoreCase) || name.Equals("position-try", StringComparison.OrdinalIgnoreCase)
