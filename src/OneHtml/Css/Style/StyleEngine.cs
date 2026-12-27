@@ -1693,7 +1693,7 @@ internal sealed partial class StyleEngine
         RestyleWork.PseudoMatched++;
         using (var lease = new MatchLease(options))
         {
-            SelectorMatcher.FilterMatchingPseudo(el, s.Buckets, lease.Options, s.Matched, PseudoNames.ScrollButtonKindOf(pseudo), s.Meter);
+            SelectorMatcher.FilterMatchingPseudo(el, s.Buckets, lease.Options, s.Matched, PseudoNames.ScrollPartKindOf(pseudo), s.Meter);
         }
 
         if (transition is not null)

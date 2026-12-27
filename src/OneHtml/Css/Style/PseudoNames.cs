@@ -72,6 +72,15 @@ internal static class PseudoNames
     public static bool IsScrollButton(PseudoElementKind kind) => kind is >= PseudoElementKind.ScrollButtonUp and <= PseudoElementKind.ScrollButtonNext;
 
     /// <summary>The scroll button kind an index name (<c>scroll-button(up)</c>) stands for, or -1 for any other name.</summary>
+    public static int ScrollPartKindOf(string indexName) => indexName switch
+    {
+        "scroll-marker" => (int)PseudoElementKind.ScrollMarker,
+        "scroll-marker-group" => (int)PseudoElementKind.ScrollMarkerGroup,
+        "column::scroll-marker" => (int)PseudoElementKind.ColumnScrollMarker,
+        "column::scroll-marker-group" => (int)PseudoElementKind.ColumnScrollMarkerGroup,
+        _ => ScrollButtonKindOf(indexName),
+    };
+
     public static int ScrollButtonKindOf(string indexName)
     {
         int i = Array.IndexOf(ScrollButtonNames, indexName);

@@ -583,6 +583,9 @@ internal static class SelectorMatcher
 
     }
 
+    private static bool OnScrollPart(ref MatchCtx c, int el, Css.ScrollPartStates state) =>
+        c.State is not null && c.ButtonKindPlusOne != 0 && c.State.ScrollPartHas(Css.PseudoNames.Key(el, (Css.PseudoElementKind)(c.ButtonKindPlusOne - 1)), state);
+
     private static MatchCtx CreateForPseudo(Node element, SelectorMatchOptions? options, int buttonKind)
     {
         MatchCtx c = Create(element, options, false);
@@ -1242,7 +1245,7 @@ internal static class SelectorMatcher
         {
             if (s.Kind == SimpleKind.PseudoElement)
             {
-                afterButton |= s.Name == "scroll-button";
+                afterButton |= s.Name is "scroll-button" or "scroll-marker" or "scroll-marker-group";
                 // ::-webkit-meter-*-value is the meter's fill in one region only, and the ::-webkit-meter-* names style only a meter.
                 if (s.Name.StartsWith("-webkit-meter-", StringComparison.Ordinal))
                 {
@@ -1288,7 +1291,7 @@ internal static class SelectorMatcher
 
             if (afterButton && c.ButtonKindPlusOne != 0)
             {
-                // CSS Overflow 5 section 3.4: :enabled and :disabled written after ::scroll-button() describe the button, not its originating element.
+                // CSS Overflow 5 section 3: the pseudo-classes written after a scroll button, marker or group describe the part, not its originating element.
                 c.OnButton = true;
                 bool matched = MatchSimple(ref c, s, el);
                 c.OnButton = false;
@@ -1813,23 +1816,48 @@ internal static class SelectorMatcher
 
             case PseudoKind.Hover:
             {
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.Hover);
+                }
+
                 InteractionState? st = c.State;
                 return st is not null && (InChain(ref c, st.Hover, el, false, true) || InChain(ref c, st.HoverControl, el, false, true));
             }
 
             case PseudoKind.Active:
             {
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.Active);
+                }
+
                 InteractionState? st = c.State;
                 return st is not null && (InChain(ref c, st.Active, el, false, true) || InChain(ref c, st.ActiveControl, el, false, true));
             }
 
             case PseudoKind.Focus:
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.Focus);
+                }
+
                 return c.State is not null && (InChain(ref c, c.State.Focus, el, true) || DelegatedFocus(ref c, c.State!.Focus, el));
             case PseudoKind.FocusVisible:
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.FocusVisible);
+                }
+
                 // Only the focused element itself. Selectors 4 leaves the choice to the user agent, and browsers do not give a shadow host the
                 // state its tree's focused element has here, though it matches :focus: the host would get a second focus ring.
                 return c.State is { FocusVisible: true } && InChain(ref c, c.State.Focus, el, true);
             case PseudoKind.FocusWithin:
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.FocusWithin);
+                }
+
                 return c.State is not null && InChain(ref c, c.State.Focus, el, false);
             case PseudoKind.Target:
                 return c.State is not null && InChain(ref c, c.State.Target, el, true);

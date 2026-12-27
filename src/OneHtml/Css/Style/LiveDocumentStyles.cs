@@ -261,6 +261,9 @@ public sealed class LiveDocumentStyles
     private readonly Dictionary<long, int> _buttonStamps = [];
     private int _buttonGeneration;
 
+    // The interaction states the host gave scroll parts, by the same keys; a change moves the part's number in _buttonStamps as a button's does.
+    private readonly Dictionary<long, ScrollPartStates> _scrollParts = [];
+
     // Per-change scratch, reused so a change allocates nothing.
     private readonly NodeSlots<int> _fullStamp;
     private readonly NodeSlots<int> _withinStamp;
@@ -356,6 +359,13 @@ public sealed class LiveDocumentStyles
 
         _state.SetDisabledScrollButtons(_disabledButtons);
         _prevState.SetDisabledScrollButtons(_disabledButtons);
+        foreach ((Node part, PseudoElementKind partKind, ScrollPartStates states) in c.ScrollPartStates)
+        {
+            _scrollParts[PseudoNames.Key(part.Index, partKind)] = states;
+        }
+
+        _state.SetScrollPartStates(_scrollParts);
+        _prevState.SetScrollPartStates(_scrollParts);
         _bulk = _engine.UsesBulkCaches ? new SelectorBulkCache() : null;
         var scratch = new MatchScratch();
         // Container queries read the sizes the starting context carried and the styles kept here (ancestors are always restyled before descendants).
@@ -602,15 +612,16 @@ public sealed class LiveDocumentStyles
 
         StyleContext have = restyle.Styles.Context;
         ScrollButtonSet buttons = ScrollButtonSet.From(old.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind)));
+        ScrollPartStateSet partStates = ScrollPartStateSet.From(old.ScrollPartStates.Select(p => (Map(p.Element), p.Kind, p.States)));
         FormStateOverrides form = old.FormState.Rebind(to.Document, oldToNew);
         if (restyle.EndedStates is { } ended)
         {
             form = DocumentStyles.EndStates(form, to.Document, ended);
         }
         DocumentStyles styles = restyle.Styles;
-        if (!have.Focus.Equals(focus) || !have.Hover.Equals(hover) || !have.Active.Equals(active) || !have.Target.Equals(target) || !have.TargetCurrent.Equals(targetCurrent) || !have.TargetCurrentSet.Equals(NodeSet.From(currentSet)) || !have.DisabledScrollButtons.Equals(buttons) || have.FocusSource != old.FocusSource || !have.FormState.Equals(form) || !have.Environment.Equals(old.Environment))
+        if (!have.Focus.Equals(focus) || !have.Hover.Equals(hover) || !have.Active.Equals(active) || !have.Target.Equals(target) || !have.TargetCurrent.Equals(targetCurrent) || !have.TargetCurrentSet.Equals(NodeSet.From(currentSet)) || !have.DisabledScrollButtons.Equals(buttons) || !have.ScrollPartStates.Equals(partStates) || have.FocusSource != old.FocusSource || !have.FormState.Equals(form) || !have.Environment.Equals(old.Environment))
         {
-            styles = styles.WithContext(have with { Environment = old.Environment, Focus = focus, FocusSource = focus.IsNull ? have.FocusSource : old.FocusSource, Hover = hover, Active = active, Target = target, TargetCurrent = targetCurrent, TargetCurrentSet = NodeSet.From(currentSet), DisabledScrollButtons = buttons, FormState = form }, cancellationToken);
+            styles = styles.WithContext(have with { Environment = old.Environment, Focus = focus, FocusSource = focus.IsNull ? have.FocusSource : old.FocusSource, Hover = hover, Active = active, Target = target, TargetCurrent = targetCurrent, TargetCurrentSet = NodeSet.From(currentSet), DisabledScrollButtons = buttons, ScrollPartStates = partStates, FormState = form }, cancellationToken);
         }
 
         var live = new LiveDocumentStyles(styles, previous);
@@ -825,6 +836,61 @@ public sealed class LiveDocumentStyles
         }
     }
 
+    /// <summary>The scroll part states the host has given (see <see cref="StyleContext.ScrollPartStates"/>), sorted by element index then kind. Builds a new collection.</summary>
+    public IReadOnlyCollection<(Node Element, PseudoElementKind Kind, ScrollPartStates States)> ScrollPartStates
+    {
+        get
+        {
+            var parts = new List<(Node Element, PseudoElementKind Kind, ScrollPartStates States)>(_scrollParts.Count);
+            foreach ((long key, ScrollPartStates states) in _scrollParts)
+            {
+                parts.Add((new Node(_doc, (int)(key >> 6)), (PseudoElementKind)(key & 63), states));
+            }
+
+            return ScrollPartStateSet.From(parts);
+        }
+    }
+
+    /// <summary>
+    /// Replaces the interaction states of scroll buttons, scroll markers and scroll marker groups (<see cref="StyleContext.ScrollPartStates"/>): the pseudo-classes
+    /// written after such a pseudo-element match by these alone. Only the parts whose states change are rebuilt on their next
+    /// <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>; no element is restyled, so <see cref="ChangedElementIndices"/> is not touched. Nothing is applied when
+    /// an argument is invalid.
+    /// </summary>
+    /// <param name="parts">The parts and their states; null or empty clears every state. Null nodes and empty states are ignored.</param>
+    /// <exception cref="ArgumentException">A node is not an element of the document, or a kind is not a scroll part kind.</exception>
+    public void SetScrollPartStates(IEnumerable<(Node Element, PseudoElementKind Kind, ScrollPartStates States)>? parts)
+    {
+        ScrollPartStateSet set = ScrollPartStateSet.From(parts);
+        foreach ((Node element, _, _) in set)
+        {
+            CheckButtonElement(element);
+        }
+
+        Dictionary<long, ScrollPartStates> next = set.Keys;
+        foreach ((long key, ScrollPartStates states) in _scrollParts)
+        {
+            if (!next.TryGetValue(key, out ScrollPartStates now) || now != states)
+            {
+                _buttonStamps[key] = ++_buttonGeneration;
+            }
+        }
+
+        foreach (long key in next.Keys)
+        {
+            if (!_scrollParts.ContainsKey(key))
+            {
+                _buttonStamps[key] = ++_buttonGeneration;
+            }
+        }
+
+        _scrollParts.Clear();
+        foreach ((long key, ScrollPartStates states) in next)
+        {
+            _scrollParts.Add(key, states);
+        }
+    }
+
     private void CheckButtonElement(Node element)
     {
         if (element.IsNull || !ReferenceEquals(element.Document, _doc) || !element.IsElement)
@@ -838,7 +904,7 @@ public sealed class LiveDocumentStyles
 
     /// <summary>The current context: the starting media features with the current interaction state. Builds a new object, so it is not for the per-change path.</summary>
     public StyleContext GetContext() =>
-        _snapshot.Context with { Environment = _env, Focus = _focus, FocusSource = _focusSource, Hover = _hover, Active = _active, Target = _target, TargetCurrent = _targetCurrent, TargetCurrentSet = TargetCurrentSet, DisabledScrollButtons = DisabledScrollButtons, FormState = _formSnapshot ??= _formCur.ToImmutable() };
+        _snapshot.Context with { Environment = _env, Focus = _focus, FocusSource = _focusSource, Hover = _hover, Active = _active, Target = _target, TargetCurrent = _targetCurrent, TargetCurrentSet = TargetCurrentSet, DisabledScrollButtons = DisabledScrollButtons, ScrollPartStates = ScrollPartStates, FormState = _formSnapshot ??= _formCur.ToImmutable() };
 
     /// <summary>
     /// An immutable <see cref="DocumentStyles"/> equal to the current state, with the values <see cref="DocumentStyles.WithContext"/> gives

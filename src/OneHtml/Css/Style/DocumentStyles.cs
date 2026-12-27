@@ -527,7 +527,7 @@ public sealed partial class DocumentStyles
             throw new ArgumentException("The style context's container sizes name elements of another document.", nameof(context));
         }
 
-        foreach (Node n in new[] { context.Focus, context.Hover, context.Active, context.Target, context.TargetCurrent }.Concat(context.TargetCurrentSet).Concat(context.DisabledScrollButtons.Select(p => p.Element)))
+        foreach (Node n in new[] { context.Focus, context.Hover, context.Active, context.Target, context.TargetCurrent }.Concat(context.TargetCurrentSet).Concat(context.DisabledScrollButtons.Select(p => p.Element)).Concat(context.ScrollPartStates.Select(p => p.Element)))
         {
             if (!n.IsNull && (!ReferenceEquals(n.Document, document) || !n.IsElement))
             {
@@ -1292,6 +1292,7 @@ public sealed partial class DocumentStyles
             || !string.Equals(context.DefaultFontFamily, _context.DefaultFontFamily, StringComparison.Ordinal)
             || !SameInteraction(_context, context) || !context.FormState.Equals(_context.FormState) || context.VisitedPass != _context.VisitedPass
             || !context.DisabledScrollButtons.Equals(_context.DisabledScrollButtons)
+            || !context.ScrollPartStates.Equals(_context.ScrollPartStates)
             || (resized && (reads!.SizeEverywhere || context.RegisteredProperties.Any(static p => p.InitialValue is { } v && MediaDependencies.ReadsSize(v))))
             || (recolored && reads!.SchemeEverywhere)
             || (!sameRules && FullReason(old, db) != FullRecomputeReason.None))
@@ -3068,7 +3069,7 @@ public sealed partial class DocumentStyles
             return i < 0 || i >= doc.NodeCount ? default : doc.GetNode(i);
         }
 
-        StyleContext moved = c with { Focus = Map(c.Focus), Hover = Map(c.Hover), Active = Map(c.Active), Target = Map(c.Target), TargetCurrent = Map(c.TargetCurrent), TargetCurrentSet = NodeSet.From(c.TargetCurrentSet.Select(Map)), DisabledScrollButtons = ScrollButtonSet.From(c.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind))), FormState = c.FormState.Rebind(doc, oldToNew), ContainerSizes = c.ContainerSizes.Rebind(doc, oldToNew) };
+        StyleContext moved = c with { Focus = Map(c.Focus), Hover = Map(c.Hover), Active = Map(c.Active), Target = Map(c.Target), TargetCurrent = Map(c.TargetCurrent), TargetCurrentSet = NodeSet.From(c.TargetCurrentSet.Select(Map)), DisabledScrollButtons = ScrollButtonSet.From(c.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind))), ScrollPartStates = ScrollPartStateSet.From(c.ScrollPartStates.Select(p => (Map(p.Element), p.Kind, p.States))), FormState = c.FormState.Rebind(doc, oldToNew), ContainerSizes = c.ContainerSizes.Rebind(doc, oldToNew) };
         return c.VisitedSet is { } visited ? moved.WithVisitedLinks(visited.Select(Map)) : moved;
     }
 

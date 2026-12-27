@@ -1570,6 +1570,10 @@ mapping its elements and dropping those the new snapshot does not have. The pseu
 element as for `::before`; `:enabled` or `:disabled` written before the pseudo-element (`button:disabled::scroll-button(up)`) read the originating element too. The set is layout state, not
 interaction state: it does not change `HasInteractionState` or `WithoutInteraction()`.
 
+The pseudo-classes written after a scroll part describe the part, not its originating element. Only the host knows which part is under the pointer or has focus, so it
+gives `StyleContext.ScrollPartStates` (or `LiveDocumentStyles.SetScrollPartStates`): (element, part kind, `ScrollPartStates`) entries that `:hover`, `:active`, `:focus`,
+`:focus-visible` and `:focus-within` after `::scroll-marker`, `::scroll-marker-group` and `::scroll-button()` read. A part with no entry has no state.
+
 ### `::-webkit-scrollbar` and its family
 
 Non-standard, so the behaviour is what Chrome 156 does and what WebKit documents for authors ("Styling Scrollbars", webkit.org/blog/363).
