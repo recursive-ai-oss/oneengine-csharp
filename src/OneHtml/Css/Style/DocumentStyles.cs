@@ -1541,7 +1541,7 @@ public sealed partial class DocumentStyles
         // In a document with shadow trees the walk follows the flat tree, and a selector that looks sideways or reads focus through a
         // combinator inside a logical argument takes the full scan, as do the cases below.
         bool flat = _doc.Shadow.HasRoots;
-        if (anchors is null || (_engine.Db.StateNestedReach && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState))
+        if (anchors is null || (_engine.Db.StateNestedReach && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState) || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes))
         {
             return false;
         }
@@ -1732,7 +1732,7 @@ public sealed partial class DocumentStyles
 
     private static bool SameInteraction(StyleContext a, StyleContext b) =>
         a.Focus.Equals(b.Focus) && a.Hover.Equals(b.Hover) && a.Active.Equals(b.Active) && a.Target.Equals(b.Target) && a.TargetCurrent.Equals(b.TargetCurrent) && a.TargetCurrentSet.Equals(b.TargetCurrentSet)
-        && (a.Focus.IsNull || a.FocusSource == b.FocusSource) && a.FormState.Equals(b.FormState);
+        && (a.Focus.IsNull || a.FocusSource == b.FocusSource) && a.FormState.Equals(b.FormState) && ReferenceEquals(a.ActiveViewTransitionTypes, b.ActiveViewTransitionTypes);
 
     private static bool SameMatches(List<RuleSel> a, List<RuleSel> b)
     {

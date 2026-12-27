@@ -591,6 +591,19 @@ internal static class SelectorMatcher
         return c;
     }
 
+    private static bool SharesOne(string[] named, IReadOnlyCollection<string> active)
+    {
+        foreach (string type in active)
+        {
+            if (Array.IndexOf(named, type) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void FilterPseudo(ref MatchCtx c, int el, List<Css.RuleSel> candidates, List<Css.RuleSel> matched, ref AncestorFilter? ancestors, bool pseudoOnly = false)
     {
         bool roots = c.Doc.Shadow.HasRoots;
@@ -1825,6 +1838,12 @@ internal static class SelectorMatcher
             case PseudoKind.TargetCurrent:
                 // CSS Overflow 5 section 3.3.1: only the scroll target itself (and its scroll marker), no ancestors.
                 return c.State is { } tc && (InChain(ref c, tc.TargetCurrent, el, true) || tc.InTargetCurrentSets(el));
+
+            // CSS View Transitions 2 section 9: the document element, while a transition is active.
+            case PseudoKind.ActiveViewTransition:
+                return c.State?.ActiveViewTransitionTypes is not null && c.A.Parent[el] is >= 0 and var top && c.A.Kind[top] == (byte)NodeKind.Document;
+            case PseudoKind.ActiveViewTransitionType:
+                return c.State?.ActiveViewTransitionTypes is { } active && c.A.Parent[el] is >= 0 and var parent && c.A.Kind[parent] == (byte)NodeKind.Document && SharesOne(s.Strings!, active);
 
             case PseudoKind.ScrollbarState:
                 return (c.Scrollbar & s.ScrollbarFlag) != 0;

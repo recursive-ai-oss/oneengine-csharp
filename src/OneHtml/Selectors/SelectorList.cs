@@ -81,6 +81,8 @@ internal enum PseudoKind : byte
     Target,
     TargetWithin,
     TargetCurrent,
+    ActiveViewTransition,
+    ActiveViewTransitionType,
     Checked,
     Disabled,
     Enabled,
