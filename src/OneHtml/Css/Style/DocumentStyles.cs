@@ -557,7 +557,7 @@ public sealed partial class DocumentStyles
     [
         "color", "background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
         "border-block-start-color", "border-block-end-color", "border-inline-start-color", "border-inline-end-color",
-        "outline-color", "column-rule-color", "text-decoration-color", "text-emphasis-color", "caret-color", "fill", "stroke",
+        "outline-color", "column-rule-color", "row-rule-color", "text-decoration-color", "text-emphasis-color", "caret-color", "fill", "stroke",
     ];
 
     private DocumentStyles? _visitedPass;
