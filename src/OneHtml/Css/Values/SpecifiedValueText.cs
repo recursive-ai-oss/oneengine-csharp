@@ -63,7 +63,7 @@ public static class SpecifiedValueText
         int i = r.From;
         while (i < r.To)
         {
-            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && !(computed is null && r.IsFunction(i, "random")) && TryMath(r, i, out string? simplified, computed, keepPercentLists))
+            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && TryMath(r, i, out string? simplified, computed, keepPercentLists))
             {
                 int next = r.Next(i);
                 sb.Append(text, copied, r.Tree.Tokens[i].Start - copied).Append(simplified);
@@ -87,6 +87,18 @@ public static class SpecifiedValueText
         if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result res, computed, keepPercentLists))
         {
             return false;
+        }
+
+        // A specified random() keeps its own text unless it comes to one value.
+        if (computed is null && !res.IsConstant && r.IsFunction(i, "random"))
+        {
+            return false;
+        }
+
+        // CSS Values 4 section 10.9: NaN does not leave a top-level calculation of a computed value.
+        if (computed is not null && res.IsConstant && double.IsNaN(res.Value))
+        {
+            res = res with { Value = 0 };
         }
 
         // Seconds and other scaled units leave binary noise behind a subtraction: 0.6 - 0.5 is 0.1.

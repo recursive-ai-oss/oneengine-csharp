@@ -169,8 +169,8 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>How many random functions of the value have been read.</summary>
     public int RandomIndex { get; set; }
 
-    /// <summary>The number of the custom function call under way, so that each draws its own element-scoped values; 0 outside one.</summary>
-    public int RandomCall { get; set; }
+    /// <summary>Which custom function calls are under way, so that each draws its own element-scoped values; empty outside one.</summary>
+    public string RandomCall { get; set; } = "";
 
     /// <summary>How many attribute values deep the substitution is.</summary>
     public int Depth { get; set; }
@@ -192,7 +192,7 @@ internal sealed class AttrScope(Func<string, string?> get)
 
     /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
     public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
-        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, RandomCall = Functions?.Calls ?? 0 };
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, RandomCall = RandomCall };
 
     /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
     public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
@@ -925,8 +925,8 @@ public static class VarSubstitution
 
                 int after = close < f.End ? close + 1 : f.End;
                 int afterText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
-                // random() kept in an unregistered custom property is drawn where the property is used.
-                if (text is not null && attrs?.Property is not null && !isEnv && !isAttr && !fromCall && tainted?.Contains(name!) != true
+                // random() kept in an unregistered custom property, or given back by a function without a type, is drawn where it is used.
+                if (text is not null && attrs?.Property is not null && !isEnv && !isAttr && !fromCall && (name is null || tainted?.Contains(name) != true)
                     && text.Contains("random", StringComparison.OrdinalIgnoreCase) && text.Length <= limits.MaxOutputLength
                     && CssTree.ParseComponentValueList(text) is { } kept && RandomFunction.Contains(kept.Values))
                 {

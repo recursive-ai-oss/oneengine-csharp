@@ -100,6 +100,17 @@ public class RandomFunctionTests
         Assert.Equal(expected, SpecifiedValueText.Serialize("width", CssTree.ParseComponentValueList(value).Values));
 
     [Fact]
+    public void A_typed_function_draws_inside_and_an_untyped_one_where_it_is_used()
+    {
+        const string rules = "@property --x{syntax:'<number>';inherits:false;initial-value:0}@property --y{syntax:'<number>';inherits:false;initial-value:0}"
+            + "@function --typed() returns <number>{result:random(element-scoped, 0, 1000000)}@function --untyped(){result:random(element-scoped, 0, 1000000)}";
+        ComputedStyle typed = Styles(rules + "#a{--x:--typed();--y:--typed()}").A;
+        Assert.NotEqual(Out(typed, "--x"), Out(typed, "--y"));
+        ComputedStyle untyped = Styles(rules + "#a{--x:--untyped();--y:--untyped()}").A;
+        Assert.Equal(Out(untyped, "--x"), Out(untyped, "--y"));
+    }
+
+    [Fact]
     public void Deep_and_long_values_stay_bounded()
     {
         string deep = string.Concat(Enumerable.Repeat("random(fixed calc(", 3000)) + "1" + string.Concat(Enumerable.Repeat("), 1, 2)", 3000));

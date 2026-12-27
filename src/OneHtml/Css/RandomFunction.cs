@@ -164,7 +164,7 @@ internal static class RandomFunction
     /// The random base value, at least 0 and below 1, of the cache name <paramref name="key"/> makes for an element, a property, and the position
     /// of the function among the property value's random functions (from 1).
     /// </summary>
-    public static double Base(in RandomKey key, int element, string property, int index, int call)
+    public static double Base(in RandomKey key, int element, string property, int index, string call)
     {
         if (key.Fixed is { } given)
         {
@@ -175,7 +175,7 @@ internal static class RandomFunction
         Add(ref h, key.Name ?? "");
         if (key.ElementScoped)
         {
-            Add(ref h, "e" + element.ToString(CultureInfo.InvariantCulture) + "/" + call.ToString(CultureInfo.InvariantCulture));
+            Add(ref h, "e" + element.ToString(CultureInfo.InvariantCulture) + call);
         }
 
         if (key.Ua is { } ua)
@@ -249,6 +249,37 @@ internal static class RandomFunction
         return Math.Abs(value - max) <= close ? max : value;
     }
 
+    // No block left open and no closing bracket without its opener.
+    private static bool Balanced(TokenRange r)
+    {
+        var open = new Stack<CssTokenKind>();
+        for (int i = r.From; i < r.To; i++)
+        {
+            CssTokenKind kind = r.Kind(i);
+            switch (kind)
+            {
+                case CssTokenKind.Function or CssTokenKind.LeftParen:
+                    open.Push(CssTokenKind.RightParen);
+                    break;
+                case CssTokenKind.LeftBracket:
+                    open.Push(CssTokenKind.RightBracket);
+                    break;
+                case CssTokenKind.LeftBrace:
+                    open.Push(CssTokenKind.RightBrace);
+                    break;
+                case CssTokenKind.RightParen or CssTokenKind.RightBracket or CssTokenKind.RightBrace:
+                    if (!open.TryPop(out CssTokenKind expected) || expected != kind)
+                    {
+                        return false;
+                    }
+
+                    break;
+            }
+        }
+
+        return open.Count == 0;
+    }
+
     /// <summary>
     /// Whether the arguments of a <c>random()</c> or <c>random-item()</c> are well formed at parse time. A <c>random()</c> with a substitution inside
     /// is only known afterwards; a <c>random-item()</c> needs a first argument, a list, and braces only around a whole item.
@@ -287,7 +318,7 @@ internal static class RandomFunction
                 }
             }
 
-            return true;
+            return Balanced(args);
         }
 
         for (int i = args.From; i < args.To; i++)
@@ -389,7 +420,7 @@ internal static class RandomFunction
             {
                 int end = Comma(args, from);
                 TokenRange part = args.Sub(from, end).Trim();
-                if (!part.IsEmpty && part.Next(part.From) < part.To && Simplified(part) is { } simple)
+                if (!part.IsEmpty && Simplified(part) is { } simple)
                 {
                     sb.Append(r.Tree.Text, copied, r.Tree.Tokens[part.From].Start - copied).Append(simple);
                     copied = r.Tree.Tokens[part.To - 1].End;

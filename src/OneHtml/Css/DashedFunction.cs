@@ -690,7 +690,15 @@ internal static class DashedFunction
             inherited,
             limits,
             (name, text) => Typed(types.GetValueOrDefault(name), text),
-            _ => attrs.ForFunction(rule.ScopeRoot, types),
+            // A typed value is computed inside the function, and its random() is drawn here, keyed by the function: each call is an element of
+            // its own to element-scoped. Without a type the random() stays as written and is drawn where the value is used.
+            name =>
+            {
+                AttrScope scope = attrs.ForFunction(rule.ScopeRoot, types);
+                scope.Property = types.GetValueOrDefault(name) is not { IsUniversal: false } ? null : rule.Name + " " + name;
+                scope.RandomCall = attrs.RandomCall + "/" + attrs.Property + "#" + (attrs.Functions?.Calls ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return scope;
+            },
             tainted,
             // A keyword that substitution produced acts on the hypothetical element: initial is what the call was given.
             (name, keyword, text) => name == Result ? text : keyword == CssWideKeyword.Initial ? initial.GetValueOrDefault(name) : keyword == CssWideKeyword.Inherit ? caller.GetValueOrDefault(name) : null);
