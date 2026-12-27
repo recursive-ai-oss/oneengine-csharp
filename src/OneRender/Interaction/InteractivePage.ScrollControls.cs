@@ -42,12 +42,30 @@ public sealed partial class InteractivePage
             _appliedDisabled = [.. _appliedDisabled.Where(k => New(k / 64) >= 0).Select(k => ((long)New(k / 64) * 64) + (k % 64)).Order()];
         }
 
+        // A key is the element's index times 64 plus the pseudo-element; what is above 40 bits stays. -1 when the element is gone.
+        long NewKey(long key)
+        {
+            if (key < 0)
+            {
+                return -1;
+            }
+
+            long part = key & ((1L << 40) - 1);
+            int now = New(part / 64);
+            return now < 0 ? -1 : (((long)now * 64) + (part % 64)) | (key & ~((1L << 40) - 1));
+        }
+
         if (_focusPartKey >= 0)
         {
-            long part = _focusPartKey & ((1L << 40) - 1);
-            int now = New(part / 64);
-            _focusPartKey = now < 0 ? -1 : (((long)now * 64) + (part % 64)) | (_focusPartKey & ~((1L << 40) - 1));
+            _focusPartKey = NewKey(_focusPartKey);
             _ringAppliedKey = _focusPartKey;
+        }
+
+        (_hoverPartKey, _hoverGroupKey) = (NewKey(_hoverPartKey), NewKey(_hoverGroupKey));
+        (_activePartKey, _activeGroupKey) = (NewKey(_activePartKey), NewKey(_activeGroupKey));
+        if (_appliedPartStates.Length > 0)
+        {
+            _appliedPartStates = [.. _appliedPartStates.Select(p => (Key: NewKey(p.Key), p.States)).Where(p => p.Key >= 0).OrderBy(p => p.Key)];
         }
     }
 
