@@ -655,7 +655,18 @@ public sealed partial class StyledTree : IStyleHolder
     internal Dictionary<int, int> ScrollParts => _partOwner;
 
 
-    internal void SetLanguage(int idx, string language) => _lang[idx] = language;
+    // Null: the node has no language of its own (an empty string is an unknown language, and stops inheritance).
+    internal void SetLanguage(int idx, string? language)
+    {
+        if (language is not null)
+        {
+            _lang[idx] = language;
+        }
+        else
+        {
+            _lang.Remove(idx);
+        }
+    }
 
     /// <summary>The language (a BCP 47 tag) of a node: its own <c>lang</c>, else its nearest ancestor's; empty when none is known.</summary>
     internal string LanguageOf(int i)
@@ -717,6 +728,39 @@ public sealed partial class StyledTree : IStyleHolder
         }
 
         RemapSvgMotion();
+        if (_partOwner.Count > 0 || _partHosts.Count > 0 || _columnHosts.Count > 0)
+        {
+            RemapScrollPartSources(oldToNew);
+        }
+    }
+
+    // The scroll parts name their elements by source index, so those move with the nodes too; an element that is gone becomes -1.
+    private void RemapScrollPartSources(ReadOnlySpan<int> oldToNew)
+    {
+        foreach ((int node, int old) in new List<KeyValuePair<int, int>>(_partOwner))
+        {
+            _partOwner[node] = (uint)old < (uint)oldToNew.Length ? oldToNew[old] : -1;
+        }
+
+        int[] hosts = [.. _partHosts];
+        _partHosts.Clear();
+        foreach (int old in hosts)
+        {
+            if ((uint)old < (uint)oldToNew.Length && oldToNew[old] >= 0)
+            {
+                _partHosts.Add(oldToNew[old]);
+            }
+        }
+
+        KeyValuePair<int, int>[] columns = [.. _columnHosts];
+        _columnHosts.Clear();
+        foreach ((int old, int made) in columns)
+        {
+            if ((uint)old < (uint)oldToNew.Length && oldToNew[old] >= 0)
+            {
+                _columnHosts[oldToNew[old]] = made;
+            }
+        }
     }
 
     // The text node of the document that a text node of this tree stands for is another one now, with the same place in the tree.

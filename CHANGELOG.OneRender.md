@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- An SVG image draws its text with the fonts its own style sheet carries as `data:` addresses.
+- A changed `lang` attribute cases, hyphenates and picks fonts for the text again.
+- SVG images up to 16384 px on an edge are drawn (before, 8192), so a `cover` background of a tall drawing shows; one drawn at its own ratio is no longer letterboxed by a pixel when its box is snapped to whole pixels.
+- Animations: transitions and script keyframes take flow-relative names such as `padding-inline`, and an animated background list reads repeated to the number of images.
+- Animations: transform lists accumulate function by function, and lists that differ only after a common start interpolate that start function by function.
+- Animations: `translate`, `rotate` and `scale` add and accumulate into one value, rotations about different axes interpolate as rotations, and a transform that cannot be inverted does not interpolate through matrices.
+- A scroll button is disabled at the first and last snap positions of a mandatory snap container.
+- Removing or moving an element with scroll buttons or markers from a live document no longer throws; its buttons and markers go with it.
 - Scroll anchoring keeps the viewport still for text and absolutely positioned content, prefers the focused text field, and leaves the position alone when a box enters or leaves the flow, when `overflow-anchor: none` arrives with the change and after an editing command. A relative scroll past the last snap area of a mandatory container stays on it.
 - Animations: `element.animate()` animates custom properties; many more properties interpolate and compose (add, accumulate), grid tracks change one by one, and interpolated paths keep their commands.
 - Computed values are written as browsers write them: basic shapes (`rect()` and `xywh()` as `inset()`, `path()` with absolute commands), gradient directions and positions, the `rotate` axis, `linear()` easing and fixed grid `repeat()`s; `will-change` lists and `calc()` in font feature and variation settings are no longer dropped.
@@ -350,6 +358,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Pages fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`) when the boxes a scroll container is snapped to change.
+- Custom highlights (CSS Custom Highlight API): `InteractivePage.SetCustomHighlights` paints `::highlight(name)` styles over the given ranges, below the selection.
+- `::selection` rules draw their decorations and shadows and inherit as highlight styles do; a rule that sets neither color keeps the browser's highlight colors; a selection that ends with its block no longer shows a line break; a letter that upper-cases to two is selected whole. An inner box's text decorations are now painted over an outer box's, not under them.
 - Cross-document view transitions (CSS View Transitions 2): `InteractivePage.CaptureOutboundViewTransition` takes the old state of a page about to be left and `StartInboundViewTransition` shows it in the next document.
 - Hit testing during a view transition follows the pseudo-elements: a hit on one is on the element the transition belongs to, and captured elements are not hit.
 - `HtmlPageOptions.VisitedLinks` paints visited links as `:visited` from the first layout; `SetVisitedLinks` no longer runs autofocus.

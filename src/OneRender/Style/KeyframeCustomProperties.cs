@@ -13,11 +13,12 @@ internal static class KeyframeCustomProperties
     private const int MaxBlocks = 4096;
     private const int MaxRuleDepth = 16;
 
-    /// <summary>One offset of the rule: the custom property values at it, and the block's <c>animation-timing-function</c> when it names one.</summary>
+    /// <summary>One offset of the rule: the custom property values at it, and the block's <c>animation-timing-function</c> and <c>animation-composition</c> when it names them.</summary>
     internal sealed class Block
     {
         public double Offset;
         public string? Timing;
+        public string? Composition;
         public List<KeyValuePair<string, string>> Values = [];
     }
 
@@ -43,7 +44,7 @@ internal static class KeyframeCustomProperties
             }
 
             var values = new List<KeyValuePair<string, string>>();
-            string? timing = null;
+            string? timing = null, composition = null;
             foreach (CssNode d in child.Declarations)
             {
                 string value = d.ValueText.Trim().ToString();
@@ -54,6 +55,10 @@ internal static class KeyframeCustomProperties
                 else if (d.NameEqualsIgnoreCase("animation-timing-function"))
                 {
                     timing = value;
+                }
+                else if (d.NameEqualsIgnoreCase("animation-composition"))
+                {
+                    composition = value;
                 }
             }
 
@@ -77,6 +82,7 @@ internal static class KeyframeCustomProperties
                 }
 
                 block.Timing = timing ?? block.Timing;
+                block.Composition = composition ?? block.Composition;
                 block.Values.AddRange(values);
             }
         }
