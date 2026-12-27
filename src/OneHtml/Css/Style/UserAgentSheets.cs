@@ -159,6 +159,20 @@ internal static class UserAgentSheets
         }
         ::scroll-button(*):disabled { color: rgba(16, 16, 16, 0.3); background-color: rgba(239, 239, 239, 0.3); border-color: rgba(118, 118, 118, 0.3); }
 
+        /* A select with its base appearance (CSS Forms 1 appendix A, HTML rendering of the select element). The picker is a popover anchored to its
+           select; what depends on the computed appearance of the select itself is the renderer's to apply. */
+        ::picker(select) {
+          display: block; position: fixed; width: fit-content; height: fit-content; box-sizing: border-box; border: 1px solid; padding: 0; margin: 0;
+          inset: auto; color: canvastext; background-color: canvas; overflow: auto; min-inline-size: anchor-size(self-inline); min-block-size: 1lh;
+          max-block-size: stretch; position-area: self-block-end span-self-inline-end; position-try-order: most-block-size;
+          position-try-fallbacks: self-block-start span-self-inline-end, self-block-end span-self-inline-start, self-block-start span-self-inline-start;
+        }
+        select::picker-icon { content: counter(fake-counter-name, disclosure-open); display: block; margin-inline-start: auto; }
+        select option::checkmark { content: "\2713" / ""; }
+        select option:not(:checked)::checkmark { visibility: hidden; }
+        select > button:first-child { all: unset; display: contents; }
+        select selectedcontent > option:not(:checked) { display: none; }
+
         meter::slider-track, meter::slider-fill { display: block; box-sizing: border-box; }
         meter::slider-track { block-size: 1em; inline-size: 100%; border: 1px solid currentColor; background-color: light-dark(transparent, rgb(255 255 255 / 4%)); }
         meter::slider-fill { block-size: 100%; background-color: currentColor; }
