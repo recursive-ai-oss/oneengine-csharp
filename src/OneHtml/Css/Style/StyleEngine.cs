@@ -2146,7 +2146,7 @@ internal sealed partial class StyleEngine
         {
             s.KeyIds[i] = s.Touched[i];
             StyleValue v = s.Best[s.KeyIds[i]].V!;
-            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), v) : v;
+            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), v) : v;
         }
 
         int[] ids = s.KeyIds.AsSpan(0, n).ToArray();
@@ -2453,8 +2453,61 @@ internal sealed partial class StyleEngine
     // Weak in the value too: one from a style attribute goes with its rule.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<StyleValue, SingleAttrBinds> _attrBoundSingle = [];
 
-    private StyleValue BindAttrs(Node el, StyleValue v)
+    /// <summary>
+    /// True once a style read <c>sibling-index()</c> or <c>sibling-count()</c>: from then on a change of an element's children restyles the children.
+    /// </summary>
+    internal bool CountsTree => Volatile.Read(ref _countsTree);
+
+    private bool _countsTree;
+
+    // Each parent's element children are numbered once per document, so a long list costs one walk and not one for every child.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, System.Collections.Concurrent.ConcurrentDictionary<int, (int Index, int Count)>> _positions = [];
+
+    private (int Index, int Count) PositionOf(Node el)
     {
+        System.Collections.Concurrent.ConcurrentDictionary<int, (int Index, int Count)> known = _positions.GetValue(el.Document!, static _ => new());
+        if (known.TryGetValue(el.Index, out (int Index, int Count) position))
+        {
+            return position;
+        }
+
+        Node parent = el.Parent;
+        if (parent.IsNull)
+        {
+            return (1, 1);
+        }
+
+        var children = new List<int>();
+        for (Node child = parent.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            if (child.IsElement)
+            {
+                children.Add(child.Index);
+            }
+        }
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            known[children[i]] = (i + 1, children.Count);
+        }
+
+        return known.TryGetValue(el.Index, out position) ? position : (1, 1);
+    }
+
+    // el is the element styled, owner the one whose attributes are read.
+    private StyleValue BindAttrs(Node el, Node owner, StyleValue v)
+    {
+        if (v.CountsTree)
+        {
+            Volatile.Write(ref _countsTree, true);
+
+            // A rule of an outer tree reaching in through ::part() learns nothing of the shadow tree's shape: both functions give 1.
+            (int index, int count) = owner == el ? PositionOf(el) : (1, 1);
+            (StyleValue, string) counted = (v, AttrSignature(owner, v) + "#" + index + "/" + count);
+            return _attrBound.TryGet(counted, out StyleValue made) ? made : _attrBound.GetOrAdd(counted, v.ForElement(owner, index, count));
+        }
+
+        el = owner;
         if (v.AttrNames is { Length: 1 } one)
         {
             SingleAttrBinds binds = _attrBoundSingle.GetValue(v, static _ => new SingleAttrBinds());
@@ -2620,7 +2673,7 @@ internal sealed partial class StyleEngine
             vals[i] = s.Best[ids[i]].V!;
             if (vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
             {
-                vals[i] = BindAttrs(AttrOwner(el, s, s.Best[ids[i]].Rule), vals[i]);
+                vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), vals[i]);
             }
 
             if (svgChild && ids[i] == PositionId)
@@ -3313,8 +3366,18 @@ internal sealed partial class StyleEngine
     }
 
     // Where attr() in a winning value reads, by the property's name. Made apart, so that a set without attr() makes no closure.
-    private static Func<string, AttrScope?> AttrScopes(Dictionary<string, StyleValue> winners) =>
-        name => winners.TryGetValue(name, out StyleValue? w) ? w.NewAttrScope() : null;
+    // The tree-counting functions are computed only in a registered property: an unregistered one keeps them for where it is used.
+    private static Func<string, AttrScope?> AttrScopes(Dictionary<string, StyleValue> winners, PropertyRegistry? registry = null) =>
+        name =>
+        {
+            AttrScope? scope = winners.TryGetValue(name, out StyleValue? w) ? w.NewAttrScope() : null;
+            if (scope is not null && (registry is null || !registry.TryGet(name, out _)))
+            {
+                scope.SiblingIndex = 0;
+            }
+
+            return scope;
+        };
 
     // Custom properties when some are registered (CSS Properties and Values API 1 sections 2 to 5): a registered property that does not inherit
     // starts from its initial value in every element, one that is set takes the typed computed form of its value, and a value that does not match the
@@ -3410,7 +3473,7 @@ internal sealed partial class StyleEngine
 
                 LengthContext lc = ctx ??= RegisteredContext(parent, ids, vals);
                 return registry.Compute(r, text, in lc);
-            }, needsAttrs ? AttrScopes(winners) : null, tainted);
+            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted);
             usedContext = ctx;
             foreach (string name in winners.Keys)
             {

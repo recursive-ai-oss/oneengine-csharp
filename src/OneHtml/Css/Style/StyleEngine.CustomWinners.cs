@@ -117,7 +117,7 @@ internal sealed partial class StyleEngine
             for (int i = 0; i < count; i++)
             {
                 (StyleValue value, StyleRule? rule) = s.SortedCustom(i);
-                s.KeyCVals[i] = value.NeedsAttrs && value.AttrElement.IsNull ? BindAttrs(AttrOwner(el, s, rule), value) : value;
+                s.KeyCVals[i] = value.NeedsAttrs && value.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, rule), value) : value;
             }
         }
 

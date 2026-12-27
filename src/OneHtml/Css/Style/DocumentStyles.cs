@@ -2106,6 +2106,25 @@ public sealed partial class DocumentStyles
             LeaveEditedParents(newDocument, change.Elements, edit, newToOld, affected);
         }
 
+        // sibling-index() and sibling-count() read the place among siblings, which no selector says: the children of a changed element are cascaded again.
+        if (_engine.CountsTree)
+        {
+            foreach (ElementChange ch in change.Elements)
+            {
+                if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount)
+                {
+                    for (Node child = newDocument.GetNode(ch.NodeIndex).FirstChild; !child.IsNull; child = child.NextSibling)
+                    {
+                        if (child.IsElement)
+                        {
+                            affected.Add(child.Index);
+                            pseudoAffected?.Add(child.Index);
+                        }
+                    }
+                }
+            }
+        }
+
         foreach (ElementChange ch in change.Elements)
         {
             if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element
