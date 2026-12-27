@@ -5,6 +5,7 @@ using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Interaction;
 

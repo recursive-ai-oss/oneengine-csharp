@@ -106,7 +106,7 @@ public sealed partial class HtmlPage
     /// Measures every query container against the laid-out page and remembers the sizes. Returns true when they differ from the ones the
     /// previous call remembered (a container appeared, vanished or changed size). Allocates only when the number of containers grows.
     /// </summary>
-    internal bool MeasureContainers(ContainerSizes given)
+    internal bool MeasureContainers(ContainerSizes? given = null)
     {
         StyledTree st = Styled;
         if (!st.Styles.HasContainers)
@@ -196,7 +196,7 @@ public sealed partial class HtmlPage
                 {
                     scroll = fresh.GetValueOrDefault(source);
                 }
-                else if (st.SourceDocument is { } document && given.TryGetSize(document.GetNode(source), out ContainerSize had))
+                else if (given is not null && st.SourceDocument is { } document && given.TryGetSize(document.GetNode(source), out ContainerSize had))
                 {
                     scroll = had.Scroll;
                 }

@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- `scroll-state()` container queries (stuck, snapped, scrollable, scrolled) answer from the scroll state at each rendering update.
 - `@font-face`, `@page`, `@property`, `@position-try` and `@keyframes` rules inside an `@supports` block whose condition is false are ignored.
 - An SVG image draws its text with the fonts its own style sheet carries as `data:` addresses.
 - A changed `lang` attribute cases, hyphenates and picks fonts for the text again.
