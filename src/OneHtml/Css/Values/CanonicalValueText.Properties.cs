@@ -53,7 +53,7 @@ internal static partial class CanonicalValueText
             case "offset-rotate": return OffsetRotate(items);
             case "rotate": return Rotate(items);
             case "scale": return Scale(items);
-            case "shape-image-threshold":
+            case "opacity" or "shape-image-threshold" or "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity":
                 return items.Count == 1 && AsNumber(items[0]) is { } alpha ? alpha : null;
             case "aspect-ratio": return AspectRatio(items);
             case "text-wrap": return TextWrap(items);
