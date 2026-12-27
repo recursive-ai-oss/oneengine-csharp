@@ -446,6 +446,13 @@ public sealed partial class InteractivePage
 
         FragmentTree fragments = _page.Fragments;
         PipelineUpdater? updater = _page.Updater;
+        // A filter, clip path or mask that was edited changes what other boxes show, which no patch would find.
+        if (_paintedSvgDefs != _page.Styled.SvgDefsVersion)
+        {
+            _paintedSvgDefs = _page.Styled.SvgDefsVersion;
+            _repaintList = null;
+        }
+
         bool same = ReferenceEquals(painter, _repaintPainter) && ReferenceEquals(list, _repaintList);
         // An animated image that moved on is written into the list first; what else changed is patched as usual.
         bool framesStand = !_imagePaint || (same && painter.TrySwapImageFrames(list, framed.Images));
@@ -514,6 +521,8 @@ public sealed partial class InteractivePage
         NotePainted(list, in options);
         return list.Current.Count;
     }
+
+    private int _paintedSvgDefs;
 
     private void DispatchMotionEvents(AnimationController motion)
     {
