@@ -2156,10 +2156,10 @@ internal static class SelectorParser
     }
 
     // CSS View Transitions 1 section 3.2.1 and 2 section 3: <pt-name-selector> <pt-class-selector>? | <pt-class-selector>, with no space
-    // between the parts. Strings holds the name ("*" for any) and then the classes.
+    // between the parts. Strings holds the name (empty for any: an escaped asterisk is a name of its own) and then the classes.
     private static bool ParseViewTransitionName(Simple s, ComponentValue[] v, int a, int b)
     {
-        var names = new List<string> { "*" };
+        var names = new List<string> { string.Empty };
         var text = new System.Text.StringBuilder();
         int i = a;
         if (i < b && IsDelim(v[i], '*'))
@@ -2189,7 +2189,7 @@ internal static class SelectorParser
         s.Strings = [.. names];
         s.ArgText = text.ToString();
         // The universal selector alone adds nothing; a name or a class counts as a type selector does.
-        if (names.Count == 1 && names[0] == "*")
+        if (names.Count == 1 && names[0].Length == 0)
         {
             s.Specificity = default;
         }

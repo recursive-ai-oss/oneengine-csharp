@@ -60,6 +60,15 @@ public sealed class ViewTransitionStyleTests
     }
 
     [Fact]
+    public void AnEscapedAsteriskIsANameNotTheUniversalSelector()
+    {
+        DocumentStyles styles = Styles("::view-transition-group(\\*) { left: 1px } ::view-transition-group(*) { left: 2px }");
+        ComputedStyle root = styles.GetStyle(Root(styles));
+        Assert.Equal("1px", styles.GetViewTransitionStyle(new(ViewTransitionPart.Group, "*"), root, "").GetPropertyValue("left"));
+        Assert.Equal("2px", styles.GetViewTransitionStyle(Group, root, "").GetPropertyValue("left"));
+    }
+
+    [Fact]
     public void TheStyleInheritsFromTheGivenParent()
     {
         DocumentStyles styles = Styles("::view-transition-group(box) { animation-duration: 2s; color: red }");

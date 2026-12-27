@@ -66,7 +66,7 @@ public sealed record ViewTransitionPseudoElement(ViewTransitionPart Part, string
 
     private bool Named(string[] wanted)
     {
-        if (wanted[0] != "*" && !string.Equals(wanted[0], Name, StringComparison.Ordinal))
+        if (wanted[0].Length != 0 && !string.Equals(wanted[0], Name, StringComparison.Ordinal))
         {
             return false;
         }
