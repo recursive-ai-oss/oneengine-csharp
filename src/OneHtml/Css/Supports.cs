@@ -19,6 +19,12 @@ public sealed class SupportsOptions
     /// </summary>
     public Func<string, bool>? SelectorSupported { get; init; }
 
+    /// <summary>
+    /// Whether a declaration without parentheses is a condition, as <c>CSS.supports()</c> takes it (the default). The <c>@supports</c> rule's
+    /// grammar does not: such a prelude is invalid there (CSS Conditional 3 §6).
+    /// </summary>
+    public bool AllowBareDeclaration { get; init; } = true;
+
     // Set while the style sheets of a quirks-mode document are read: CSS Values 4 appendix C and CSS Color 4 appendix B
     // make quirky values valid in an @supports rule there, though not in CSS.supports().
     internal bool Quirks { get; init; }
@@ -78,7 +84,7 @@ public sealed class SupportsCondition
         }
 
         MqNode? root = MediaQueryParser.ParseCondition(r, allowOr: true, (inner, raw) => Leaf(inner, raw, options), (rr, i, raw) => FunctionLeaf(rr, i, raw, options));
-        if (root is null && r.Kind(r.From) is not (CssTokenKind.LeftParen or CssTokenKind.Function) && !r.IsIdent(r.From, "not"))
+        if (root is null && options.AllowBareDeclaration && r.Kind(r.From) is not (CssTokenKind.LeftParen or CssTokenKind.Function) && !r.IsIdent(r.From, "not"))
         {
             MqNode leaf = Leaf(r, text, options);
             root = leaf.Kind == MqKind.General ? null : leaf;
@@ -87,8 +93,11 @@ public sealed class SupportsCondition
         return new SupportsCondition(root, text);
     }
 
-    /// <summary>Evaluates the condition. Unknown terms (<c>&lt;general-enclosed&gt;</c>) count as false, as does a condition that does not parse.</summary>
-    public bool Evaluate() => _root is not null && MediaQueryParser.Evaluate(_root, MediaFeatures.Default) == Tri.True;
+    /// <summary>
+    /// Evaluates the condition. Unknown terms (<c>&lt;general-enclosed&gt;</c>) are false, so <c>not</c> makes them true (CSS Conditional 3 §6); a
+    /// condition that does not parse is false.
+    /// </summary>
+    public bool Evaluate() => _root is not null && MediaQueryParser.Evaluate(_root, MediaFeatures.Default, unknownIsFalse: true) == Tri.True;
 
     private static MqNode Leaf(TokenRange inner, string raw, SupportsOptions options)
     {

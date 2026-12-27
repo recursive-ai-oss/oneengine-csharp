@@ -2047,9 +2047,14 @@ internal sealed partial class StyleEngine
             return null;
         }
 
+        return ContainerBoxAbove(s.ContainerInclusive ? el.Index : env.ParentElement(el.Index), env);
+    }
+
+    /// <summary>The query containers of each physical axis for container units, searched from <paramref name="a"/> upward.</summary>
+    internal static ContainerBox? ContainerBoxAbove(int a, ContainerEnv env)
+    {
         var box = new ContainerBox();
         bool doneW = false, doneH = false;
-        int a = s.ContainerInclusive ? el.Index : env.ParentElement(el.Index);
         for (int guard = 0; a >= 0 && !(doneW && doneH) && guard < (1 << 20); a = env.ParentElement(a), guard++)
         {
             ComputedStyle? style = env.StyleOf(a);
