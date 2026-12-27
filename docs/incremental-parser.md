@@ -27,6 +27,7 @@ parser.Document.Commit();                              // the host commits; the 
 | `Encoding` | The encoding the bytes are decoded with, or null (see 4). |
 | `ScriptNestingLevel` | Scripts waiting for `Resume` (HTML 13.2.6.4.8). |
 | `PendingParsingBlockingScript` | Set by the host while a prepared script is the document's pending parsing-blocking script. |
+| `GetUnreadInput(out writtenLength, out sourceOffset)` | What has arrived and is not read, for looking ahead (see 2). |
 | `Document` | The `MutableDocument` being built. |
 
 Results:
@@ -50,6 +51,16 @@ Rules:
 - Written text is preprocessed like the input (CR LF and CR become LF); a CR that ends one `Write` does not swallow an LF that starts the next (the input stream of `Feed` does swallow it).
 - Cost: inserting `k` characters moves only what the tokenizer had read but not used (a half-read token) and the `k` characters, into the space the tokenizer has already read; text after the insertion point is not moved, so a loop of small writes is linear. Reallocation, when the read space is too small, makes room in proportion to the buffer, so it is amortized.
 - Limits (all typed `HtmlLimitExceededException`): `MaxScriptNesting` (default 64, checked before `ScriptReady` is returned), `MaxWrittenCharacters` (default 16,777,216, over the whole parse), and `ParseLimits.MaxInputLength` over every character fed or written. Nothing recurses on nesting or markup depth.
+
+### Looking ahead
+
+`GetUnreadInput(out writtenLength, out sourceOffset)` is for a host that requests resources ahead of a blocking script (HTML 13.2.7). It may be called at any time, changes nothing and copies nothing.
+
+- **Range:** from the next character to be read to the end of the buffered input, including what is behind the insertion point.
+- **`writtenLength`:** the leading part a script wrote (0 when none). The page source follows it. Everything is written text in a document made by `document.open`.
+- **`sourceOffset`:** the page-source position of the character at `writtenLength`, in UTF-16 code units after decoding and newline normalization, without a byte order mark the decoder removed (one given to `Feed(chars)` is a character of the text). It does not depend on how the input was split or on the buffer dropping text already read. With no page source unread it is the length of the page source so far; in a script-created document it is 0.
+- **Lifetime:** valid until the next `Feed`, `Write`, `Resume`, `End` or `Abort`. Empty after the end of the document and after `Abort`. Bytes the decoder still holds back are not in it.
+- After `EncodingChange` the new parse counts in its own decoding.
 
 ## 3. Streaming tokenization
 
