@@ -52,6 +52,13 @@ internal static partial class CanonicalValueText
             }
         }
 
+        // A CSS-wide keyword is the whole value of any property.
+        if (r.Next(r.From) == r.To && r.Kind(r.From) == CssTokenKind.Ident
+            && r.IdentString(r.From).AsciiLower() is "initial" or "inherit" or "unset" or "revert" or "revert-layer" or "revert-rule")
+        {
+            return text;
+        }
+
         bool changed = false;
         List<Item> items = Items(r, property, 0, ref changed);
         string? result = Property(property, items);
@@ -183,7 +190,8 @@ internal static partial class CanonicalValueText
         switch (name)
         {
             case "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color":
-                return Color(r, i);
+                // Only the value's own colour: inside a mix the written space says which components are powerless.
+                return depth == 0 ? Color(r, i) : null;
             case "scale" or "scale3d" or "scalex" or "scaley" or "scalez":
                 return ScaleFunction(name, inner, property, depth);
             case "ray":
@@ -375,103 +383,27 @@ internal static partial class CanonicalValueText
         return items.Count == 3 && items[1].IsComma && items[2].Word is "end" or "jump-end" ? "steps(" + items[0].Text + ")" : null;
     }
 
-    // CSS Easing 2 section 2.1: each stop is written as an output followed by one input percentage.
+    // CSS Easing 2 section 2.1: each stop is written with its output before its input percentages.
     private static string? Linear(TokenRange inner, int depth)
     {
         bool changed = false;
-        var stops = new List<(double Output, double Input)>();
+        var sb = new StringBuilder("linear(");
+        bool moved = false;
         foreach (List<Item> layer in Layers(Items(inner, "", depth + 1, ref changed)))
         {
-            double output = double.NaN;
-            var inputs = new List<double>();
-            foreach (Item item in layer)
+            int output = layer.FindIndex(x => x.Kind != CssTokenKind.Percentage);
+            if (output > 0)
             {
-                if (item.Kind == CssTokenKind.Number && double.TryParse(item.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
-                {
-                    output = n;
-                }
-                else if (item.Kind == CssTokenKind.Percentage
-                    && double.TryParse(item.Text.AsSpan(0, item.Text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double p))
-                {
-                    inputs.Add(p);
-                }
-                else
-                {
-                    return null;
-                }
+                Item item = layer[output];
+                layer.RemoveAt(output);
+                layer.Insert(0, item);
+                moved = true;
             }
 
-            if (double.IsNaN(output) || inputs.Count > 2)
-            {
-                return null;
-            }
-
-            if (inputs.Count == 0)
-            {
-                stops.Add((output, double.NaN));
-            }
-
-            foreach (double input in inputs)
-            {
-                stops.Add((output, input));
-            }
+            sb.Append(sb.Length > "linear(".Length ? ", " : "").Append(Join(layer));
         }
 
-        if (stops.Count < 2)
-        {
-            return null;
-        }
-
-        if (double.IsNaN(stops[0].Input))
-        {
-            stops[0] = (stops[0].Output, 0);
-        }
-
-        double largest = stops[0].Input;
-        for (int i = 1; i < stops.Count; i++)
-        {
-            if (!double.IsNaN(stops[i].Input))
-            {
-                largest = Math.Max(largest, stops[i].Input);
-                stops[i] = (stops[i].Output, largest);
-            }
-        }
-
-        if (double.IsNaN(stops[^1].Input))
-        {
-            stops[^1] = (stops[^1].Output, Math.Max(100, largest));
-        }
-
-        for (int i = 1; i < stops.Count; i++)
-        {
-            if (!double.IsNaN(stops[i].Input))
-            {
-                continue;
-            }
-
-            int j = i;
-            while (double.IsNaN(stops[j].Input))
-            {
-                j++;
-            }
-
-            double start = stops[i - 1].Input;
-            double step = (stops[j].Input - start) / (j - i + 1);
-            for (int k = 0; i + k < j; k++)
-            {
-                stops[i + k] = (stops[i + k].Output, start + (step * (k + 1)));
-            }
-
-            i = j;
-        }
-
-        var sb = new StringBuilder("linear(");
-        for (int i = 0; i < stops.Count; i++)
-        {
-            sb.Append(i == 0 ? "" : ", ").Append(CssUnits.FormatNumber(stops[i].Output)).Append(' ').Append(CssUnits.FormatNumber(stops[i].Input)).Append('%');
-        }
-
-        return sb.Append(')').ToString();
+        return moved ? sb.Append(')').ToString() : null;
     }
 
     // palette-mix(): a percentage given for one side is also written for the other (CSS Fonts 4 section 9.2).

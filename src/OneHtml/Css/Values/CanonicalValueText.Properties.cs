@@ -53,7 +53,7 @@ internal static partial class CanonicalValueText
             case "offset-rotate": return OffsetRotate(items);
             case "rotate": return Rotate(items);
             case "scale": return Scale(items);
-            case "opacity" or "shape-image-threshold" or "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity":
+            case "shape-image-threshold":
                 return items.Count == 1 && AsNumber(items[0]) is { } alpha ? alpha : null;
             case "aspect-ratio": return AspectRatio(items);
             case "text-wrap": return TextWrap(items);
@@ -243,17 +243,11 @@ internal static partial class CanonicalValueText
         return (v[0], v[1], v[2]) switch
         {
             ( > 0, 0, 0) => "x " + angle,
-            ( < 0, 0, 0) => "x " + Negated(angle),
-            (0, < 0, 0) => "y " + Negated(angle),
-            (0, 0, < 0) => Negated(angle),
             (0, > 0, 0) => "y " + angle,
             (0, 0, > 0) => angle,
             _ => Join(items) + " " + angle,
         };
     }
-
-    private static string Negated(string angle) =>
-        angle.StartsWith('-') ? angle[1..] : char.IsAsciiDigit(angle[0]) || angle[0] == '.' ? "-" + angle : "calc(-1 * " + angle + ")";
 
     private static string? Scale(List<Item> items)
     {
@@ -416,6 +410,7 @@ internal static partial class CanonicalValueText
             ("run-in", "flow") => "run-in",
             ("inline", "ruby") => "ruby",
             ("inline", "math") => "math",
+            ("inline", "grid-lanes") => "inline grid-lanes",
             ("block", "ruby" or "math") => "block " + inside,
             ("block", _) => inside,
             ("inline", _) => "inline-" + inside,
@@ -1132,6 +1127,12 @@ internal static partial class CanonicalValueText
     // Empty line name lists are dropped, adjacent ones are one list, and a bare zero size is a length.
     private static void LineNames(List<Item> items)
     {
+        // In a subgrid every line name list stands for a line of its own.
+        if (items.Exists(x => x.Word == "subgrid") || items.TrueForAll(x => x.Kind == CssTokenKind.LeftBracket))
+        {
+            return;
+        }
+
         var kept = new List<Item>(items.Count);
         var names = new List<string>();
         void EndNames()
