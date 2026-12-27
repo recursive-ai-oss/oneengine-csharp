@@ -29,4 +29,30 @@ public class SmallValueTests
     [InlineData("overscroll-behavior-y", "chain")]
     [InlineData("overscroll-behavior-block", "chain")]
     public void Overscroll_behavior_takes_chain(string property, string value) => Assert.Equal(value, Style(property + ":" + value).GetComputedValue(property));
+
+    [Theory]
+    [InlineData("auto", "auto", "auto", "auto")]
+    [InlineData("red", "rgb(255, 0, 0)", "auto", "auto")]
+    [InlineData("manual block red", "rgb(255, 0, 0)", "manual", "block")]
+    [InlineData("underscore auto", "auto", "auto", "underscore")]
+    [InlineData("rgb(255, 0, 0) rgb(0, 0, 255) bar", "rgb(255, 0, 0) rgb(0, 0, 255)", "auto", "bar")]
+    public void The_caret_shorthand_sets_its_three_longhands(string value, string color, string animation, string shape)
+    {
+        ComputedStyle s = Style("color:black;caret:" + value);
+        if (color != "auto")
+        {
+            Assert.Equal(color, s.GetComputedValue("caret-color"));
+        }
+
+        Assert.Equal(animation, s.GetComputedValue("caret-animation"));
+        Assert.Equal(shape, s.GetComputedValue("caret-shape"));
+    }
+
+    [Theory]
+    [InlineData("red bar blue")]
+    [InlineData("bar block")]
+    [InlineData("auto auto auto auto")]
+    [InlineData("manual manual")]
+    public void A_caret_value_naming_a_longhand_twice_is_dropped(string value) =>
+        Assert.Equal("auto", Style("caret:" + value).GetComputedValue("caret-shape"));
 }

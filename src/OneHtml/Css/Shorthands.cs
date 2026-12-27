@@ -145,6 +145,7 @@ public static partial class Shorthands
             Kind.BorderPair => BorderPair(r, info, slots),
             Kind.WhiteSpace => WhiteSpace(r, slots),
             Kind.TextWrap => TextWrap(r, slots),
+            Kind.Caret => Caret(r, slots),
             Kind.GridLanes => GridLanes(r, slots),
             Kind.Place => Place(r, info, slots),
             Kind.Columns => Columns(r, slots),
@@ -217,6 +218,7 @@ public static partial class Shorthands
         BorderPair,
         WhiteSpace,
         TextWrap,
+        Caret,
         GridLanes,
         Place,
         Columns,
@@ -267,6 +269,7 @@ public static partial class Shorthands
             case "border-block" or "border-inline": return Kind.BorderPair;
             case "white-space": return Kind.WhiteSpace;
             case "text-wrap": return Kind.TextWrap;
+            case "caret": return Kind.Caret;
             case "grid-lanes": return Kind.GridLanes;
             case "place-content" or "place-items" or "place-self": return Kind.Place;
             case "columns": return Kind.Columns;
@@ -649,6 +652,8 @@ public static partial class Shorthands
     // Chrome accepts only these white-space-collapse keywords in the shorthand (discard and preserve-spaces make the declaration
     // invalid there), and no white-space-trim, so the grammar here is the same.
     private static readonly FrozenSet<string> WhiteSpaceCollapseWords = ValueKinds.Set("collapse", "preserve", "preserve-breaks", "break-spaces");
+    private static readonly FrozenSet<string> CaretShapeWords = ValueKinds.Set("bar", "block", "underscore");
+
     private static readonly FrozenSet<string> TextWrapModeWords = ValueKinds.Set("wrap", "nowrap");
     private static readonly FrozenSet<string> TextWrapStyleWords = ValueKinds.Set("auto", "balance", "stable", "pretty");
 
@@ -688,6 +693,69 @@ public static partial class Shorthands
             ("text-wrap-style", (rr, k) => ValueKinds.Keyword(rr, k, TextWrapStyleWords)),
         };
         return Unordered(r, parts, slots);
+    }
+
+    // --- caret (CSS UI 4 section 5.3) ------------------------------------------------------------------------------------------
+
+    // <'caret-color'> || <'caret-animation'> || <'caret-shape'>. Each of the three takes "auto", its initial value, so an "auto"
+    // only has to have a longhand left to stand for. caret-color takes a second, adjacent color for the text under a block caret.
+    private static bool Caret(TokenRange r, Dictionary<string, Slot> slots)
+    {
+        int colors = 0, autos = 0, total = 0;
+        bool adjacent = false;
+        for (int i = r.SkipWs(r.From); i < r.To; total++)
+        {
+            int end = ValueKinds.Keyword(r, i, CaretShapeWords);
+            bool color = false;
+            if (end >= 0)
+            {
+                if (!slots.TryAdd("caret-shape", new Slot { From = i, To = end }))
+                {
+                    return false;
+                }
+            }
+            else if (r.IsIdent(i, "manual"))
+            {
+                end = i + 1;
+                if (!slots.TryAdd("caret-animation", new Slot { From = i, To = end }))
+                {
+                    return false;
+                }
+            }
+            else if (r.IsIdent(i, "auto"))
+            {
+                end = i + 1;
+                autos++;
+            }
+            else if ((end = ValueKinds.Color(r, i)) > i)
+            {
+                color = true;
+                if (colors == 0)
+                {
+                    slots["caret-color"] = new Slot { From = i, To = end };
+                }
+                else if (colors == 1 && adjacent)
+                {
+                    slots["caret-color"] = new Slot { From = slots["caret-color"].From, To = end };
+                }
+                else
+                {
+                    return false;
+                }
+
+                colors++;
+            }
+            else
+            {
+                return false;
+            }
+
+            adjacent = color;
+            i = r.SkipWs(end);
+        }
+
+        int room = (slots.ContainsKey("caret-animation") ? 0 : 1) + (slots.ContainsKey("caret-shape") ? 0 : 1) + (colors < 2 ? 1 : 0);
+        return total > 0 && autos <= room;
     }
 
     // --- grid-lanes (CSS Grid Layout 3; the grammar is the one the web-platform-tests tentative parsing tests exercise) ---------------
