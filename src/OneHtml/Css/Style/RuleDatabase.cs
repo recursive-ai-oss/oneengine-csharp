@@ -1418,7 +1418,7 @@ internal sealed partial class RuleGatherer
         _opts = opts;
         _ct = ct;
         _parse = opts.ParseOptions ?? CssParseOptions.Default;
-        _supports = new SupportsOptions { SelectorSupported = SelectorSupported, AllowBareDeclaration = false, Quirks = doc.Mode == QuirksMode.Quirks };
+        _supports = new SupportsOptions { SelectorSupported = SelectorSupported, PrefixDeclared = prefix => _supportsSelectors?.Namespaces?.ContainsKey(prefix) == true, AllowBareDeclaration = false, Quirks = doc.Mode == QuirksMode.Quirks };
     }
 
     // The namespaces of the sheet whose condition is being read.

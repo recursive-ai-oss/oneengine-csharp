@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `<template for>` patches the range its `<?marker?>` or `<?start?>`/`<?end?>` instructions mark; with `sanitize` (not "unsafe") it is left unapplied.
 - Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.
 - `MutableDocument.SetPopoverInvoker`: a host records which element showed a popover, for focus navigation and light dismiss.
 - `sibling-index()` and `sibling-count()` (CSS Values 5), and `attr()` in overrides. Once a page uses either sibling function, a change to an element restyles its children.
@@ -14,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A select with `appearance: base-select` inherits the page's font and colour.
 - `::picker(select)`, `::picker-icon` and `::checkmark` (`PseudoElementKind.Picker`, `PickerIcon`, `Checkmark`), with the user agent rules of a select picker.
 - Specified values can be written in canonical form (`SpecifiedValueText.Serialize(property, value)`); products list constants first and `clamp()` with `none` writes as `min()`/`max()`.
+- A `style()` query on a registered color compares equivalent colors (CSS Color 4 section 12), and an `@supports` rule rejects `attr()` with a namespace prefix its sheet does not declare.
 - Container queries: `scroll-state()` queries (host input `ContainerSize.Scroll`), `ContainerConditionText` for the CSSOM form of `@container` preludes, container units in conditions; `@supports` rules follow their own grammar (no bare declaration, unknown terms false under `not`, `selector()` with the sheet's namespaces and no unknown `-webkit-` pseudo-element, new `SupportsOptions.AllowBareDeclaration`); `@namespace` after other rules is ignored.
 - `MutableDocument.UpdateSelectedContent(select)` and `HasHadSelectedContent`: a host that changed which option is selected can update the `selectedcontent` element; the form state decides which option is selected.
 - Per-part states of scroll markers, marker groups and scroll buttons: `LiveDocumentStyles.SetScrollPartStates` and `StyleContext.ScrollPartStates`. `:hover`, `:active`, `:focus`, `:focus-visible` and `:focus-within` written after `::scroll-marker`, `::scroll-marker-group` or `::scroll-button()` now match these states instead of the originating element. `::column` followed by a pseudo-class is an invalid selector.
@@ -97,6 +99,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `style()` container queries compare equivalent colours as equal (CSS Color 4 §12), and `@supports` rejects `attr()` with an undeclared namespace prefix.
 - A highlight passes on only the values its rules set, so an unset color stays the originating element's.
 - `:dir()` and `dir=auto` count U+200E, U+200F and U+061C, and read the value an input or textarea has now.
 - `align-self` and `justify-self` take `safe|unsafe anchor-center`; `ruby-overhang: none` is kept as `spaces`; `position-area` takes `self-x-start` and its relatives.

@@ -1373,7 +1373,23 @@ internal static class ContainerEvaluator
             return Tri.False;
         }
 
-        return string.Equals(Normalize(actual), Normalize(query), StringComparison.Ordinal) ? Tri.True : Tri.False;
+        if (string.Equals(Normalize(actual), Normalize(query), StringComparison.Ordinal))
+        {
+            return Tri.True;
+        }
+
+        // Two computed colors written differently can still be the same color (CSS Color 4 section 12).
+        return registered is { IsUniversal: false } && TryParseColor(actual, out CssColor x) && TryParseColor(query, out CssColor y) && ColorMath.Equivalent(in x, in y)
+            ? Tri.True
+            : Tri.False;
+    }
+
+    private static bool TryParseColor(string text, out CssColor color)
+    {
+        color = default;
+        TokenRange r = TokenRange.Of(CssTree.ParseComponentValueList(text).Values).Trim();
+        return !r.IsEmpty && CssColorParser.TryParseAt(r, r.From, ColorParseOptions.Default, 0, out color, out int next) && next == r.Next(r.From) && next == r.To
+            && !color.DependsOnCurrentColor;
     }
 
     // Token streams compare equal when they differ only in the amount of white space between tokens.
