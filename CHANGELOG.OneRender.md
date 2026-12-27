@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A change of style sheets on a page with many shadow trees, and starting many animations, take much less time: the rules of `@keyframes` and `@counter-style` are no longer joined into one text per name, and the sheets are searched once per animation name rather than once per element.
+- `RecursiveAI.OneRender.Image` uses OneImage 1.16.0.
+- The packaged fonts are held in memory once for both page text and SVG text, not once for each: a process that has drawn SVG text, inline and in an SVG image, holds about 15 MB less with the default fonts, and about 110 MB less with the CJK and emoji packages.
+- A strip of a text page drawn again allocates about a third of what it did.
 - Drawing a page makes far fewer short-lived objects: a rectangular clip no longer builds a path it does not use, and more of the clip paths are kept between drawings.
 - A small page or frame allocates about half as much as it did: the working stacks of layout and hit testing start small and grow with the page.
 - `FontProviders.CreateDefault` reads and parses each packaged font once while any provider holds it, so a further provider costs a fraction of the memory.
