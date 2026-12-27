@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Text;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Selectors;
 using RecursiveAI.OneHtml.Mutation;
@@ -181,5 +182,26 @@ public class SelectPickerTests
         Assert.Equal(200, Box(p, "s").Width);
         p.HandlePointer(Ix.Down(r.X + 12, r.Y + 10, 2));
         Assert.Equal(60, Box(p, "s").Height);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TheFocusedOptionShowsItsRingUnlessThePointerOpenedThePicker(bool clicked, bool ring)
+    {
+        var md = MutableDocument.Parse("<style>" + Base + "option:focus-visible{width:300px}</style><select id=s><option id=a>One</option></select>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
+        if (clicked)
+        {
+            Click(p, "s");
+        }
+        else
+        {
+            md.SetFormState(p.MutableNodeOf(Ix.Id(p, "s")), FormStateKind.Open, true);
+        }
+
+        p.Flush();
+        Assert.Equal("a", p.FocusedElement.IsNull ? "none" : p.FocusedElement.GetAttribute("id"));
+        Assert.Equal(ring, Box(p, "a").Width >= 300);
     }
 }

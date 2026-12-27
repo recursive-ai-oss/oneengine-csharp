@@ -385,8 +385,9 @@ public sealed partial class InteractivePage
 
         // Selectors 4 §11 / HTML §6.6.4: keyboard focus shows the ring; pointer focus only on text entry; script focus follows the
         // last kind of user input and whether the previous focus showed.
-        // HTML §6.6.4 ("focus-visible"): an element that supports keyboard text entry always matches, however it was focused.
-        bool visible = _focusVisibleOverride is { } forced ? forced : (!target.IsNull && FocusRules.IsTextEntry(target)) || reason switch
+        // HTML §6.6.4 ("focus-visible"): an element that supports keyboard text entry always matches, however it was focused. A select with
+        // base appearance is a button to the pointer.
+        bool visible = _focusVisibleOverride is { } forced ? forced : (!target.IsNull && FocusRules.IsTextEntry(target) && !IsBaseDropDown(target)) || reason switch
         {
             FocusReason.Keyboard => true,
             FocusReason.PointingDevice => false,

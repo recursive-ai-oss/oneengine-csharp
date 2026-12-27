@@ -48,11 +48,12 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
-    // The ring shows when the keyboard brought the focus, not for a picker a script or a pointer opened.
+    // The ring shows when the keyboard brought the focus. Otherwise it follows the rule for focus a script moves: none after a pointer put
+    // the focus where it is, as when the select was clicked.
     private InputOutcome FocusOption(Node option, bool byKey)
     {
         bool? was = _focusVisibleOverride;
-        _focusVisibleOverride = byKey;
+        _focusVisibleOverride = byKey ? true : null;
         InputOutcome outcome = SetFocus(option, byKey ? FocusReason.Keyboard : FocusReason.Script, byKey);
         _focusVisibleOverride = was;
         return outcome;
