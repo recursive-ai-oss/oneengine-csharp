@@ -37,12 +37,13 @@ public sealed partial class InteractivePage
             _controlsOutcome |= InputOutcome.Relaid;
         }
 
-        if (_page.Scroll.Version == _controlsVersion)
+        (long, ScrollPartStates)[] partStates = ReadPartStates();
+        if (_page.Scroll.Version == _controlsVersion && partStates.AsSpan().SequenceEqual(_appliedPartStates))
         {
             return;
         }
 
-        if (_page.Styled.ScrollParts.Count > 0 || _appliedDisabled.Length > 0 || _appliedCurrent.Length > 0 || TargetGroupAnchors().Length > 0)
+        if (_page.Styled.ScrollParts.Count > 0 || _appliedDisabled.Length > 0 || _appliedCurrent.Length > 0 || _appliedPartStates.Length > 0 || TargetGroupAnchors().Length > 0)
         {
             FlushPending();
             if (UpdateScrollControls(cancellationToken))
@@ -93,7 +94,7 @@ public sealed partial class InteractivePage
         {
             StyledTree st = _page.Styled;
             (Node Anchor, Node Target)[] groupLinks = TargetGroupAnchors();
-            if (st.ScrollParts.Count == 0 && _appliedDisabled.Length == 0 && _appliedCurrent.Length == 0 && groupLinks.Length == 0)
+            if (st.ScrollParts.Count == 0 && _appliedDisabled.Length == 0 && _appliedCurrent.Length == 0 && _appliedPartStates.Length == 0 && groupLinks.Length == 0)
             {
                 return changed;
             }
@@ -128,6 +129,7 @@ public sealed partial class InteractivePage
                         if (target >= 0)
                         {
                             current.Add(target);
+                            MoveFocusToCurrentMarker(part, target);
                         }
 
                         break;
@@ -155,7 +157,8 @@ public sealed partial class InteractivePage
 
             (int Owner, int Column)[] columns = CurrentColumns();
             (int Owner, int Column)[] oldColumns = ColumnsAsBuilt();
-            if (keys.AsSpan().SequenceEqual(_appliedDisabled) && targets.AsSpan().SequenceEqual(_appliedCurrent) && columns.AsSpan().SequenceEqual(oldColumns))
+            (long Key, ScrollPartStates States)[] states = ReadPartStates();
+            if (keys.AsSpan().SequenceEqual(_appliedDisabled) && targets.AsSpan().SequenceEqual(_appliedCurrent) && columns.AsSpan().SequenceEqual(oldColumns) && states.AsSpan().SequenceEqual(_appliedPartStates))
             {
                 return changed;
             }
@@ -164,6 +167,8 @@ public sealed partial class InteractivePage
 
             long[] oldKeys = _appliedDisabled;
             int[] oldTargets = _appliedCurrent;
+            (long Key, ScrollPartStates States)[] oldStates = _appliedPartStates;
+            _appliedPartStates = states;
             _appliedDisabled = keys;
             _appliedCurrent = targets;
             ColumnMarkerState columnState = _page.Scroll.Columns;
@@ -177,6 +182,7 @@ public sealed partial class InteractivePage
             var changedParts = new List<int>();
             bool sameContent = true;
             CollectChangedParts(st, oldKeys, keys, oldTargets, targets, oldColumns, columns, changedParts);
+            CollectStateParts(st, oldStates, states, changedParts);
             // A link of a scroll-target-group is an ordinary element: its own styled node is restyled when it gains or loses :target-current.
             var flippedLinks = new HashSet<int>(oldTargets);
             flippedLinks.SymmetricExceptWith(targets);
@@ -196,6 +202,7 @@ public sealed partial class InteractivePage
             }
 
             live.SetDisabledScrollButtons(buttons);
+            live.SetScrollPartStates(PartStatesOfSnapshot(states));
             live.ApplyState(RecursiveAI.OneHtml.Css.ElementStateChange.TargetCurrentSet(targetNodes));
             _viewStale = true;
             var after = new StyleSource(live);
@@ -271,6 +278,31 @@ public sealed partial class InteractivePage
                     }
 
                     break;
+            }
+        }
+    }
+
+    // The parts whose pointer or focus states differ between two readings.
+    private void CollectStateParts(StyledTree st, (long Key, ScrollPartStates States)[] oldStates, (long Key, ScrollPartStates States)[] newStates, List<int> parts)
+    {
+        var flipped = new HashSet<(long, ScrollPartStates)>(oldStates);
+        flipped.SymmetricExceptWith(newStates);
+        if (flipped.Count == 0)
+        {
+            return;
+        }
+
+        var keys = new HashSet<long>();
+        foreach ((long key, ScrollPartStates _) in flipped)
+        {
+            keys.Add(key);
+        }
+
+        foreach ((int part, int _) in st.ScrollParts)
+        {
+            if (part < st.Count && !st.IsFreeSlot(part) && keys.Contains(PartKey(part)) && !parts.Contains(part))
+            {
+                parts.Add(part);
             }
         }
     }
@@ -443,7 +475,7 @@ public sealed partial class InteractivePage
     /// The default action of a scroll button or marker: a button scrolls its container one page toward where it points, a marker brings its
     /// element to the start of the container.
     /// </summary>
-    private bool ActivateScrollPart(int part)
+    private bool ActivateScrollPart(int part, bool byArrowKey = false)
     {
         StyledTree st = _page.Styled;
         int ownerSource = st.PartOwnerOf(part);
@@ -457,20 +489,36 @@ public sealed partial class InteractivePage
         {
             case StyledNodeKind.ScrollMarker:
             {
+                long key = PartKey(part);
+                int groupOwner = st.PartOwnerOf(st.ParentOf(part));
+                Node container = groupOwner >= 0 ? _page.Document.GetNode(groupOwner) : owner;
+                bool tabs = IsTabsMode(container);
                 if (st.ColumnIndexOf(part) is var column and >= 0)
                 {
-                    return ActivateColumnMarker(owner, column);
+                    bool scrolled = ActivateColumnMarker(owner, column);
+                    MarkerActivated(key, container, owner, tabs, byArrowKey);
+                    return scrolled;
                 }
 
                 // The marker's element is a scroll target of the container whose group holds the marker; only that container moves, and the
                 // marker stays the current one while it stays there (CSS Overflow 5 section 2.1).
-                bool moved = ScrollIntoView(owner, new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Start, Inline = ScrollLogicalPosition.Start, Container = ScrollIntoViewContainer.Nearest });
-                int groupOwner = st.PartOwnerOf(st.ParentOf(part));
-                if (groupOwner >= 0)
+                // An element that says where it snaps is aligned that way, as in the reference browser; otherwise at the start.
+                StyledNode target = st.FindBySource(ownerSource);
+                ScrollLogicalPosition block = ScrollLogicalPosition.Start, inline = ScrollLogicalPosition.Start;
+                if (!target.IsNull)
                 {
-                    SetCurrentScrollTarget(_page.Document.GetNode(groupOwner), ownerSource, -1);
+                    ComputedValues tv = target.Values;
+                    block = FromAlign(tv.ScrollSnapAlignBlock, ScrollLogicalPosition.Start);
+                    inline = FromAlign(tv.ScrollSnapAlignInline, ScrollLogicalPosition.Start);
                 }
 
+                bool moved = ScrollIntoView(owner, new ScrollIntoViewOptions { Block = block, Inline = inline, Container = ScrollIntoViewContainer.Nearest });
+                if (groupOwner >= 0)
+                {
+                    SetCurrentScrollTarget(Renode(container), Renode(owner).Index, -1);
+                }
+
+                MarkerActivated(key, container, owner, tabs, byArrowKey);
                 return moved;
             }
 
@@ -629,6 +677,17 @@ public sealed partial class InteractivePage
                 {
                     StyledNode sn = st.FindBySource(scroller.Index);
                     List<long> into = !sn.IsNull && (sn.Values.Ext.ScrollMarkerGroup & 3) == 1 ? before : after;
+                    if (IsTabsMode(scroller))
+                    {
+                        // CSS Overflow 5 section 3.1.6: in tabs mode the group is one tab stop, the current marker or else the first.
+                        if (TabStopMarker(part) is var stop and >= 0)
+                        {
+                            into.Add(PartKey(stop));
+                        }
+
+                        break;
+                    }
+
                     for (int m = st.FirstChildOf(part); m >= 0; m = st.NextSiblingOf(m))
                     {
                         if ((StyledNodeKind)st.KindOf(m) == StyledNodeKind.ScrollMarker)
@@ -671,6 +730,11 @@ public sealed partial class InteractivePage
         }
 
         int at = stops.IndexOf(_focusPart);
+        if (at < 0 && FocusedPartNode() is var focused and >= 0 && (StyledNodeKind)_page.Styled.KindOf(focused) == StyledNodeKind.ScrollMarker)
+        {
+            // A marker an arrow key reached has not become the group's stop yet: Tab leaves from where the group stands.
+            at = stops.IndexOf(PartKey(TabStopMarker(_page.Styled.ParentOf(focused))));
+        }
         int next = at + (forward ? 1 : -1);
         if (at < 0 || next < 0 || next >= stops.Count)
         {
@@ -743,6 +807,11 @@ public sealed partial class InteractivePage
         if (_focusPart < 0 || (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0)
         {
             return false;
+        }
+
+        if (input.Down && TryMarkerArrow(input.Key, out outcome))
+        {
+            return true;
         }
 
         bool enter = input.Key == "Enter" && input.Down;
