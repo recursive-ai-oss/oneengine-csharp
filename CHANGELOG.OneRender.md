@@ -247,6 +247,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- View transitions (CSS View Transitions, same document): `InteractivePage.StartViewTransition`, the `::view-transition` pseudo-elements over the page, their animations and computed values for script, and `:active-view-transition`.
 - `text-fit` (CSS Text 5): `grow` and `shrink`, one factor for the block or one per line, with a percentage limit.
 - Decorations reach ruby base text; `text-autospace` is spaced correctly after `::first-line` and before right-to-left text.
 - Table cells left in ruby boxes are wrapped in an inline table instead of disappearing.
