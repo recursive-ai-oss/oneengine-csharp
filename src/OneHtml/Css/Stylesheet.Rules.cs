@@ -565,7 +565,7 @@ public sealed partial class Stylesheet
     private static readonly string[] BlockAtRules =
     [
         "media", "supports", "layer", "container", "scope", "font-face", "keyframes", "-webkit-keyframes", "page", "property",
-        "counter-style", "font-feature-values", "font-palette-values", "starting-style", "position-try", "view-transition",
+        "counter-style", "function", "font-feature-values", "font-palette-values", "starting-style", "position-try", "view-transition",
     ];
 
     private static Part NewPart(string rule, int depth, bool constructed, RuleList root, CssParseOptions o, CancellationToken cancellationToken)

@@ -2521,6 +2521,21 @@ public sealed partial class DocumentStyles
 
     private static bool SameRegistrations(RuleDatabase old, RuleDatabase now)
     {
+        // Custom functions change what values compute to as registrations do.
+        if (old.FunctionEntries.Count != now.FunctionEntries.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < old.FunctionEntries.Count; i++)
+        {
+            FunctionRule x = old.FunctionEntries[i], y = now.FunctionEntries[i];
+            if (x.ScopeRoot != y.ScopeRoot || x.Origin != y.Origin || !string.Equals(x.Text, y.Text, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
         Dictionary<string, RegisteredProperty> a = old.PropertyRules, b = now.PropertyRules;
         if (a.Count != b.Count)
         {

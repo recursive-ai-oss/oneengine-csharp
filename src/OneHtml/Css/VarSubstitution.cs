@@ -172,6 +172,16 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>Set when a condition of an <c>if()</c> read an <c>attr()</c>-tainted value, which taints what the value becomes.</summary>
     public bool ConditionTainted { get; set; }
 
+    /// <summary>The number of the shadow tree whose sheet holds the value being substituted, or -1: where a function's name is looked up from.</summary>
+    public int TreeScope { get; set; } = -1;
+
+    /// <summary>The calls of custom functions under way; null until the first.</summary>
+    public FunctionCalls? Functions { get; set; }
+
+    /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
+    public AttrScope ForFunction(int scope) =>
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps };
+
     /// <summary>The custom properties whose values were substituted, nested attribute values included.</summary>
     public List<string> Used { get; } = [];
 }
@@ -293,6 +303,11 @@ public static class VarSubstitution
                 return false;
             }
 
+            if (DashedFunction.Is(r, i) && !DashedFunction.IsValidSyntax(r.Inner(i)))
+            {
+                return false;
+            }
+
             if (r.IsFunction(i, "attr") && !AttrFunction.IsValidSyntax(r.Inner(i), references ??= References(r)))
             {
                 return false;
@@ -303,7 +318,7 @@ public static class VarSubstitution
     }
 
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
-    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value);
+    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value);
 
     // The indices of the bad strings and URLs of a range, in order.
     private static int[] BadTokens(TokenRange r)
@@ -567,6 +582,26 @@ public static class VarSubstitution
                 }
             }
 
+            // A function reads the element's custom properties from its body too: those come first, and a way back makes a cycle.
+            if (attrsOf is not null && ElementConditions.Current.Engine is { } engine && DashedFunction.Contains(specified[names[i]]) && attrsOf(names[i]) is { } caller)
+            {
+                for (int k = r.From; k < r.To; k++)
+                {
+                    if (DashedFunction.Is(r, k) && engine.Db.FindFunction(caller.TreeScope, r.Name(k, out _).ToString()) is { } rule)
+                    {
+                        foreach (string read in DashedFunction.FreeNames(rule, (name, scope) => engine.Db.FindFunction(scope, name)))
+                        {
+                            if (names.BinarySearch(read, StringComparer.Ordinal) is int t and >= 0)
+                            {
+                                (edges[i] ??= []).Add(t);
+                                (hard[i] ??= []).Add(t);
+                                anyHard = true;
+                            }
+                        }
+                    }
+                }
+            }
+
             if (attrsOf?.Invoke(names[i]) is { } scope && AttrFunction.ContainsAttr(specified[names[i]]))
             {
                 List<int> all = edges[i] ??= [], strong = hard[i] ??= [];
@@ -677,7 +712,7 @@ public static class VarSubstitution
     {
         limits ??= VarLimits.Default;
         TokenRange top = TokenRange.Of(value);
-        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)) || IfFunction.Contains(value))))
+        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)) || IfFunction.Contains(value) || DashedFunction.Contains(value))))
         {
             string raw = top.RawText();
 
@@ -722,7 +757,8 @@ public static class VarSubstitution
                 bool isAttr = attrs is not null && r.IsFunction(i, "attr") && legacyUrlAttrs?.Contains(i) != true;
                 bool isCount = attrs is { SiblingIndex: > 0 } && AttrFunction.IsTreeCounting(r, i);
                 bool isIf = attrs is not null && r.IsFunction(i, "if");
-                if (!isEnv && !isAttr && !isCount && !isIf && !r.IsFunction(i, "var"))
+                bool isCall = attrs is not null && DashedFunction.Is(r, i);
+                if (!isEnv && !isAttr && !isCount && !isIf && !isCall && !r.IsFunction(i, "var"))
                 {
                     i++;
                     continue;
@@ -778,7 +814,16 @@ public static class VarSubstitution
                     break;
                 }
 
-                if (isCount)
+                bool fromCall = false;
+                if (isCall)
+                {
+                    fbFrom = fbTo = -1;
+                    if (!TryCall(r, i, customProperties, limits, attrs!, tainted, out text, out fromCall))
+                    {
+                        return Fail(SubstitutionStatus.LimitExceeded);
+                    }
+                }
+                else if (isCount)
                 {
                     fbFrom = fbTo = -1;
                     text = (r.IsFunction(i, "sibling-index") ? attrs!.SiblingIndex : attrs!.SiblingCount).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -823,7 +868,7 @@ public static class VarSubstitution
                 if (text is not null)
                 {
                     // The text of a custom property that holds attr()-tainted text is tainted too, however many properties it passed through.
-                    if (!sb.Substituted(text, isAttr || (!isEnv && tainted is not null && tainted.Contains(name!))))
+                    if (!sb.Substituted(text, isAttr || fromCall || (name is not null && !isEnv && tainted is not null && tainted.Contains(name))))
                     {
                         return Fail(SubstitutionStatus.LimitExceeded);
                     }
@@ -905,6 +950,54 @@ public static class VarSubstitution
         if (AttrFunction.TryParseSpec(first, out AttrSpec spec) && spec.Type == AttrTypeKind.Unit && string.Equals(spec.Unit, "url", StringComparison.OrdinalIgnoreCase))
         {
             (marks ??= []).Add(j);
+        }
+    }
+
+    // CSS Mixins 1 "replace a dashed function": the arguments are substituted where the call is written, then the function is evaluated. False
+    // when a limit was reached; a null text is the guaranteed-invalid value.
+    private static bool TryCall(
+        TokenRange r, int function, IReadOnlyDictionary<string, string> props, VarLimits limits, AttrScope attrs, HashSet<string>? tainted, out string? text, out bool fromAttr)
+    {
+        text = null;
+        fromAttr = false;
+        if (ElementConditions.Current.Engine is not { } engine || engine.Db.FindFunction(attrs.TreeScope, r.Name(function, out _).ToString()) is not { } rule)
+        {
+            return true;
+        }
+
+        TokenRange inner = r.Inner(function);
+        if (attrs.Depth >= IfFunction.MaxConditionDepth || (attrs.Steps += inner.To - inner.From) > limits.MaxSteps)
+        {
+            return false;
+        }
+
+        List<TokenRange> written = DashedFunction.Arguments(inner);
+        if (written.Count > rule.Parameters.Length)
+        {
+            return true;
+        }
+
+        var arguments = new List<(string? Text, bool Tainted)>(written.Count);
+        attrs.Depth++;
+        try
+        {
+            foreach (TokenRange argument in written)
+            {
+                SubstitutionResult value = Substitute(CssTree.ParseComponentValueList(argument.RawText()).Values, props, limits, attrs, tainted, textOnly: true);
+                if (value.Status == SubstitutionStatus.LimitExceeded)
+                {
+                    return false;
+                }
+
+                arguments.Add((value.IsValid ? value.Text : null, value.Tainted is not null));
+            }
+
+            text = DashedFunction.Evaluate(rule, arguments, props, limits, attrs, tainted, out fromAttr, out bool overLimit);
+            return !overLimit;
+        }
+        finally
+        {
+            attrs.Depth--;
         }
     }
 

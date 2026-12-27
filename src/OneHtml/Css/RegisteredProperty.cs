@@ -134,6 +134,26 @@ public sealed class RegisteredProperty
         return true;
     }
 
+    // The type of a parameter or a result of a custom function: a syntax without a registration's initial value.
+    internal static bool TryCreateType(string syntax, out RegisteredProperty? type)
+    {
+        type = null;
+        if (syntax.Length > MaxSyntaxLength)
+        {
+            return false;
+        }
+
+        string trimmed = syntax.Trim(' ', '\t', '\n', '\r', '\f');
+        Alternative[]? alternatives = null;
+        if (trimmed != "*" && !TryParseSyntax(trimmed, out alternatives))
+        {
+            return false;
+        }
+
+        type = new RegisteredProperty("--type", syntax, true, null, alternatives, null);
+        return true;
+    }
+
     // The initial value of a universal registration: any valid value that does not depend on anything else (PVAPI section 2.3): no var(), no
     // CSS-wide keyword, no unmatched closing bracket.
     private static bool IsValidUniversalInitial(string text)

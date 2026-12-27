@@ -2150,7 +2150,7 @@ internal sealed partial class StyleEngine
         {
             s.KeyIds[i] = s.Touched[i];
             StyleValue v = s.Best[s.KeyIds[i]].V!;
-            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), v) : v;
+            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), s.Best[s.KeyIds[i]].Rule, v) : v;
         }
 
         int[] ids = s.KeyIds.AsSpan(0, n).ToArray();
@@ -2501,8 +2501,13 @@ internal sealed partial class StyleEngine
     }
 
     // el is the element styled, owner the one whose attributes are read.
-    private StyleValue BindAttrs(Node el, Node owner, StyleValue v)
+    private StyleValue BindAttrs(Node el, Node owner, StyleRule? rule, StyleValue v)
     {
+        if (v.CallsFunction)
+        {
+            return BindCall(el, owner, rule, v);
+        }
+
         if (v.CountsTree)
         {
             Volatile.Write(ref _countsTree, true);
@@ -2535,6 +2540,43 @@ internal sealed partial class StyleEngine
 
         (StyleValue, string) key = (v, AttrSignature(el, v));
         return _attrBound.TryGet(key, out StyleValue bound) ? bound : _attrBound.GetOrAdd(key, v.ForElement(el));
+    }
+
+    // A custom function's name is looked up from the tree of the rule that writes the call, and its body may read the element itself, so
+    // what such a value is made for is the tree, and the element too where some function reads one.
+    private StyleValue BindCall(Node el, Node owner, StyleRule? rule, StyleValue v)
+    {
+        int tree = rule is not null
+            ? Math.Max(rule.ScopeRoot, -1)
+            : TreeScopeOf(owner);
+        int index = 0, count = 0;
+        string read = string.Empty;
+        if (Db.FunctionsReadElement || v.CountsTree)
+        {
+            Volatile.Write(ref _countsTree, true);
+            (index, count) = owner == el ? PositionOf(el) : (1, 1);
+            var sb = new StringBuilder().Append(owner.Index).Append('#').Append(index).Append('/').Append(count);
+
+            // A body names its attributes where the value does not, so all of them are part of what the value is made for.
+            foreach (Attr a in owner.Attributes)
+            {
+                ReadOnlySpan<char> text = a.Value;
+                sb.Append(a.LocalName.Length).Append(':').Append(a.LocalName).Append(text.Length).Append(':').Append(text);
+            }
+
+            read = sb.ToString();
+        }
+
+        (StyleValue, string) key = (v, "@" + tree + "/" + read + "|" + AttrSignature(owner, v));
+        return _attrBound.TryGet(key, out StyleValue made) ? made : _attrBound.GetOrAdd(key, v.ForElement(owner, index, count, tree));
+    }
+
+    // The scope number of the tree an element is in: -1 for the document.
+    private int TreeScopeOf(Node el)
+    {
+        Arena a = el.Document!.Arena;
+        int root = Node.RootIndex(a, el.Index);
+        return a.Kind[root] == (byte)NodeKind.ShadowRoot && KeyOf(el.Document!, root) is int tree ? Db.ScopeOf(tree) : -1;
     }
 
     // The attribute values an attr() in the value can read, as one string: the named attributes (the lengths keep one value from running into the next), or
@@ -2679,7 +2721,7 @@ internal sealed partial class StyleEngine
             vals[i] = s.Best[ids[i]].V!;
             if (vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
             {
-                vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), vals[i]);
+                vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), s.Best[ids[i]].Rule, vals[i]);
             }
 
             if (svgChild && ids[i] == PositionId)
