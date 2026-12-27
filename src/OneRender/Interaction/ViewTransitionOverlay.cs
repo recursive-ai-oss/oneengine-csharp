@@ -226,6 +226,9 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         _styles.Clear();
         ComputedStyle rootStyle = _cascade.GetStyle(_origin);
         StyleId root = Resolve(rootStyle, default, false, true);
+        // The plain root takes what the document element hands down, its writing mode among it, so the pseudo-elements are laid out
+        // in the same frame as the boxes they are contained in.
+        _tree.ReplaceStyle(0, _table.GetAnonymous(root, DisplayType.Block));
         var computed = new ComputedStyle[_boxes.Count];
         var ids = new StyleId[_boxes.Count];
         for (int i = 0; i < _boxes.Count; i++)
