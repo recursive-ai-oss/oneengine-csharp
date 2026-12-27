@@ -282,6 +282,11 @@ public static class VarSubstitution
                 return false;
             }
 
+            if (r.IsFunction(i, "if") && !IfFunction.TrySplit(r.Inner(i), null))
+            {
+                return false;
+            }
+
             if (r.IsFunction(i, "attr") && !AttrFunction.IsValidSyntax(r.Inner(i), references ??= References(r)))
             {
                 return false;
@@ -292,7 +297,7 @@ public static class VarSubstitution
     }
 
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
-    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value);
+    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value);
 
     // The indices of the bad strings and URLs of a range, in order.
     private static int[] BadTokens(TokenRange r)
@@ -515,9 +520,24 @@ public static class VarSubstitution
             // +1 where an attr() fallback starts and -1 where it ends; the sum up to a token says how many hold it.
             int[]? soft = null;
             int inFallbacks = 0;
+            int ifEnd = 0;
             for (int k = r.From; k < r.To; k++)
             {
                 inFallbacks += soft is null ? 0 : soft[k - r.From];
+                if (r.IsFunction(k, "if"))
+                {
+                    soft ??= new int[r.To - r.From + 1];
+                    soft[k - r.From + 1]++;
+                    soft[Math.Min(r.Close(k), r.To) - r.From]--;
+                    ifEnd = Math.Max(ifEnd, r.Close(k));
+                }
+                else if (k < ifEnd && r.Kind(k) == CssTokenKind.Ident && r.IdentString(k) is var read && read.StartsWith("--", StringComparison.Ordinal)
+                    && names.BinarySearch(read, StringComparer.Ordinal) is int q and >= 0 && q != i)
+                {
+                    // A name a style() test reads, and a var() reference of an if(), which the next branch also adds.
+                    (edges[i] ??= []).Add(q);
+                }
+
                 if (r.IsFunction(k, "attr"))
                 {
                     AttrFunction.Split(r.Inner(k), out _, out int fb, out int ft);
@@ -634,7 +654,7 @@ public static class VarSubstitution
     {
         limits ??= VarLimits.Default;
         TokenRange top = TokenRange.Of(value);
-        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)))))
+        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)) || IfFunction.Contains(value))))
         {
             string raw = top.RawText();
 
@@ -678,7 +698,8 @@ public static class VarSubstitution
                 bool isEnv = r.IsFunction(i, "env");
                 bool isAttr = attrs is not null && r.IsFunction(i, "attr") && legacyUrlAttrs?.Contains(i) != true;
                 bool isCount = attrs is { SiblingIndex: > 0 } && AttrFunction.IsTreeCounting(r, i);
-                if (!isEnv && !isAttr && !isCount && !r.IsFunction(i, "var"))
+                bool isIf = attrs is not null && r.IsFunction(i, "if");
+                if (!isEnv && !isAttr && !isCount && !isIf && !r.IsFunction(i, "var"))
                 {
                     i++;
                     continue;
@@ -695,6 +716,36 @@ public static class VarSubstitution
                 int fbFrom;
                 int fbTo;
                 string? text;
+                if (isIf)
+                {
+                    if (!TryChooseBranch(r.Inner(i), customProperties, limits, attrs!, tainted, out IfBranch? chosen, out SubstitutionStatus failed))
+                    {
+                        return Fail(failed);
+                    }
+
+                    // An if() with no true condition is nothing; the chosen value is expanded as a fallback is.
+                    int next = close < f.End ? close + 1 : f.End;
+                    int nextText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
+                    if (chosen is not { } branch)
+                    {
+                        copyFrom = nextText;
+                        i = next;
+                        continue;
+                    }
+
+                    int from = r.SkipWs(branch.ValueFrom), to = branch.ValueTo;
+                    while (to > from && r.Kind(to - 1) == CssTokenKind.Whitespace)
+                    {
+                        to--;
+                    }
+
+                    frames.Push(new Frame(r, next, f.End, nextText));
+                    frames.Push(new Frame(r, Math.Min(from, to), to, from < to ? r.Tree.Tokens[from].Start : nextText));
+                    sb.Deepen();
+                    pushed = true;
+                    break;
+                }
+
                 if (isCount)
                 {
                     fbFrom = fbTo = -1;
@@ -826,6 +877,63 @@ public static class VarSubstitution
     }
 
     // How many attribute values may be substituted inside one another. Each level reads a different attribute (a repeat is a cycle), so this only bounds the work.
+    // The first branch of an if() whose condition is true (CSS Values 5 "replace an if() function"). A condition is substituted before it is
+    // parsed; one that does not substitute or parse skips its branch.
+    private static bool TryChooseBranch(
+        TokenRange args, IReadOnlyDictionary<string, string> props, VarLimits limits, AttrScope attrs, HashSet<string>? tainted, out IfBranch? chosen, out SubstitutionStatus failed)
+    {
+        chosen = null;
+        failed = SubstitutionStatus.Syntax;
+        var branches = new List<IfBranch>();
+        if (!IfFunction.TrySplit(args, branches))
+        {
+            return false;
+        }
+
+        foreach (IfBranch branch in branches)
+        {
+            TokenRange condition = args.Sub(branch.ConditionFrom, branch.ConditionTo);
+            bool waits = false;
+            for (int i = condition.From; i < condition.To && !waits; i++)
+            {
+                waits = condition.IsFunction(i, "var") || condition.IsFunction(i, "env") || condition.IsFunction(i, "attr") || condition.IsFunction(i, "if");
+            }
+
+            if (waits)
+            {
+                if (attrs.Depth >= IfFunction.MaxConditionDepth || (attrs.Steps += condition.To - condition.From) > limits.MaxSteps)
+                {
+                    failed = SubstitutionStatus.LimitExceeded;
+                    return false;
+                }
+
+                attrs.Depth++;
+                SubstitutionResult text = Substitute(CssTree.ParseComponentValueList(condition.RawText()).Values, props, limits, attrs, tainted, textOnly: true);
+                attrs.Depth--;
+                if (text.Status == SubstitutionStatus.LimitExceeded)
+                {
+                    failed = SubstitutionStatus.LimitExceeded;
+                    return false;
+                }
+
+                if (!text.IsValid)
+                {
+                    continue;
+                }
+
+                condition = TokenRange.Parse(text.Text);
+            }
+
+            if (IfFunction.Evaluate(condition, props, attrs) == true)
+            {
+                chosen = branch;
+                break;
+            }
+        }
+
+        return true;
+    }
+
     private const int MaxAttrDepth = 16;
 
     // Replaces one attr() (CSS Values 5 section 8.7.1). Returns false when the whole substitution fails (with the result in fail). Otherwise text is what replaces

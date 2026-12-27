@@ -583,7 +583,7 @@ internal static class ContainerQueryParser
         }
     }
 
-    private static MqNode? StyleOrScrollFunction(TokenRange r, int i, string raw)
+    internal static MqNode? StyleOrScrollFunction(TokenRange r, int i, string raw)
     {
         if (r.IsFunction(i, "style") || r.IsFunction(i, "scroll-state"))
         {
@@ -1040,12 +1040,12 @@ internal static class ContainerEvaluator
 
         if (leaf.RangeSides is not null)
         {
-            return EvaluateStyleRange(leaf, container, style, env);
+            return EvaluateStyleRange(leaf, Subject(container, style, env));
         }
 
         if (leaf.StyleName is not null)
         {
-            return EvaluateStyleFeature(leaf, container, style, env);
+            return EvaluateStyleFeature(leaf, Subject(container, style, env));
         }
 
         if (leaf.ScrollFeature is not null)
@@ -1177,13 +1177,85 @@ internal static class ContainerEvaluator
     // attr() are substituted against the container. A side must come out as one number, percentage or dimension (a math function is evaluated against the
     // container's font); sides of different types do not compare, except that the number 0 stands for a zero length beside a length. Anything that does not
     // resolve makes the range false, not unknown, as a failed comparison does.
-    private static Tri EvaluateStyleRange(ContainerLeaf leaf, int container, ComputedStyle style, ContainerEnv env)
+    // What a style() test is asked of: the computed custom properties of an element, what it inherits them from, and how its own values are read.
+    private readonly record struct StyleSubject(
+        IReadOnlyDictionary<string, string> Custom, PropertyRegistry? Registry, ComputedStyle? Lengths, IReadOnlyDictionary<string, string>? Inherited, Func<string, string?>? Attribute);
+
+    private static StyleSubject Subject(int container, ComputedStyle style, ContainerEnv env)
+    {
+        int parent = env.ParentElement(container);
+        return new StyleSubject(
+            style.Custom.Values,
+            style.Basis.Registry,
+            style,
+            parent >= 0 && env.StyleOf(parent) is { } above ? above.Custom.Values : null,
+            new Node(env.Document, container).GetAttribute);
+    }
+
+    /// <summary>A <c>style()</c> test of an <c>if()</c>, asked of the element the value is substituted for; null when it does not parse.</summary>
+    internal static Tri? StyleTest(TokenRange r, int function, IReadOnlyDictionary<string, string> custom, AttrScope attrs)
+    {
+        if (ContainerQueryParser.StyleOrScrollFunction(r, function, string.Empty) is not { Children: [var query] })
+        {
+            return null;
+        }
+
+        ElementConditions.Element element = ElementConditions.Current;
+        var subject = new StyleSubject(custom, element.Engine?.Basis.Registry, null, element.Parent?.Custom.Values, attrs.Get);
+        return EvaluateTree(query, subject);
+    }
+
+    private static LengthContext Lengths(in StyleSubject subject)
+    {
+        if (subject.Lengths is { } style)
+        {
+            return style.LengthContextFor(style.FontSizePx);
+        }
+
+        ElementConditions.Element element = ElementConditions.Current;
+        return element.Engine?.CustomLengthContext(element.Parent, element.Ids, element.Values) ?? StyleContext.Default.CreateLengthContext();
+    }
+
+    // As EvaluateNode, over a condition of style features alone. Its nesting is bounded by the parser.
+    private static Tri EvaluateTree(MqNode node, in StyleSubject subject)
+    {
+        if (node.Kind == MqKind.Feature)
+        {
+            return node.Tag is not ContainerLeaf leaf ? Tri.Unknown
+                : leaf.RangeSides is not null ? EvaluateStyleRange(leaf, subject)
+                : leaf.StyleName is not null ? EvaluateStyleFeature(leaf, subject)
+                : Tri.Unknown;
+        }
+
+        if (node.Kind == MqKind.General)
+        {
+            return Tri.Unknown;
+        }
+
+        bool unknown = false, any = false, all = true;
+        foreach (MqNode child in node.Children)
+        {
+            Tri value = EvaluateTree(child, subject);
+            unknown |= value == Tri.Unknown;
+            any |= value == Tri.True;
+            all &= value != Tri.False;
+        }
+
+        return node.Kind switch
+        {
+            MqKind.Not => any ? Tri.False : unknown ? Tri.Unknown : Tri.True,
+            MqKind.And => !all ? Tri.False : unknown ? Tri.Unknown : Tri.True,
+            _ => any ? Tri.True : unknown ? Tri.Unknown : Tri.False,
+        };
+    }
+
+    private static Tri EvaluateStyleRange(ContainerLeaf leaf, in StyleSubject subject)
     {
         string[] sides = leaf.RangeSides!;
         var values = new (CssDimension Dim, double Value, bool ZeroNumber)[sides.Length];
         for (int i = 0; i < sides.Length; i++)
         {
-            if (!TryRangeSide(sides[i], container, style, env, out values[i]))
+            if (!TryRangeSide(sides[i], subject, out values[i]))
             {
                 return Tri.False;
             }
@@ -1219,7 +1291,7 @@ internal static class ContainerEvaluator
         return Tri.True;
     }
 
-    private static bool TryRangeSide(string text, int container, ComputedStyle style, ContainerEnv env, out (CssDimension Dim, double Value, bool ZeroNumber) side)
+    private static bool TryRangeSide(string text, in StyleSubject subject, out (CssDimension Dim, double Value, bool ZeroNumber) side)
     {
         side = default;
         ComponentValueList list = CssTree.ParseComponentValueList(text).Values;
@@ -1232,14 +1304,14 @@ internal static class ContainerEvaluator
         string? resolved;
         if (r.Next(r.From) == r.To && r.Kind(r.From) == CssTokenKind.Ident && r.IdentString(r.From).StartsWith("--", StringComparison.Ordinal))
         {
-            if (!style.TryGetCustomProperty(r.IdentString(r.From), out resolved))
+            if (!subject.Custom.TryGetValue(r.IdentString(r.From), out resolved))
             {
                 return false;
             }
         }
         else if (r.Next(r.From) == r.To && r.IsFunction(r.From, "attr"))
         {
-            resolved = ResolveAttr(r.Inner(r.From), container, env);
+            resolved = subject.Attribute is { } get ? AttrFunction.EvaluateFlat(r.Inner(r.From), get) : null;
         }
         else
         {
@@ -1254,7 +1326,7 @@ internal static class ContainerEvaluator
         list = CssTree.ParseComponentValueList(resolved).Values;
         if (VarSubstitution.ContainsVar(list))
         {
-            SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values);
+            SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom);
             if (!sub.IsValid)
             {
                 return false;
@@ -1268,7 +1340,7 @@ internal static class ContainerEvaluator
             return false;
         }
 
-        LengthContext lc = style.LengthContextFor(style.FontSizePx);
+        LengthContext lc = Lengths(subject);
         bool percent = q.Calc is null && q.Unit == CssUnit.Percent;
         if (q.Calc is not null && q.IsPercentage)
         {
@@ -1290,17 +1362,9 @@ internal static class ContainerEvaluator
         return true;
     }
 
-    // attr() on the container (CSS Values 5 section 8.7), read the way a declaration reads it (AttrFunction): a typed value substitutes as the attribute
-    // holds it, an untyped one is a string, which is no quantity, and a missing attribute takes the fallback, or is invalid when it has none.
-    private static string? ResolveAttr(TokenRange args, int container, ContainerEnv env)
+    private static Tri EvaluateStyleFeature(ContainerLeaf leaf, in StyleSubject subject)
     {
-        var node = new Node(env.Document, container);
-        return AttrFunction.EvaluateFlat(args, node.GetAttribute);
-    }
-
-    private static Tri EvaluateStyleFeature(ContainerLeaf leaf, int container, ComputedStyle style, ContainerEnv env)
-    {
-        bool has = style.TryGetCustomProperty(leaf.StyleName!, out string actual);
+        bool has = subject.Custom.TryGetValue(leaf.StyleName!, out string? actual);
         if (leaf.StyleBoolean)
         {
             return has ? Tri.True : Tri.False;
@@ -1311,7 +1375,7 @@ internal static class ContainerEvaluator
         if (VarSubstitution.ContainsSubstitution(list))
         {
             // var() and attr() are those of the query container (CSS Conditional 5 <style-feature>).
-            SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values, null, new AttrScope(new Node(env.Document, container).GetAttribute));
+            SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom, null, subject.Attribute is { } get ? new AttrScope(get) : null);
             if (!sub.IsValid)
             {
                 return Tri.Unknown;
@@ -1321,7 +1385,7 @@ internal static class ContainerEvaluator
         }
 
         RegisteredProperty? registered = null;
-        style.Basis.Registry?.TryGet(leaf.StyleName!, out registered);
+        subject.Registry?.TryGet(leaf.StyleName!, out registered);
 
         // A CSS-wide keyword stands for the value it would give the property on the container (CSS Cascade 5 section 7.3).
         CssWideKeyword keyword = CssWideKeywords.FromName(query.Trim());
@@ -1332,11 +1396,10 @@ internal static class ContainerEvaluator
 
         if (keyword == CssWideKeyword.Inherit)
         {
-            int parent = env.ParentElement(container);
-            if (parent >= 0 && env.StyleOf(parent) is { } above)
+            if (subject.Inherited is { } above)
             {
-                bool had = above.TryGetCustomProperty(leaf.StyleName!, out string inherited);
-                return had == has && (!has || string.Equals(Normalize(actual), Normalize(inherited), StringComparison.Ordinal)) ? Tri.True : Tri.False;
+                bool had = above.TryGetValue(leaf.StyleName!, out string? inherited);
+                return had == has && (!has || string.Equals(Normalize(actual!), Normalize(inherited!), StringComparison.Ordinal)) ? Tri.True : Tri.False;
             }
 
             keyword = CssWideKeyword.Initial;
@@ -1359,7 +1422,7 @@ internal static class ContainerEvaluator
         // A registered property compares computed values: the query's value is computed against the registration first (1em against a 10px font is 10px).
         if (registered is { IsUniversal: false } rp)
         {
-            string? computed = rp.Compute(query, style.LengthContextFor(style.FontSizePx));
+            string? computed = rp.Compute(query, Lengths(subject));
             if (computed is null)
             {
                 return Tri.False;
@@ -1373,13 +1436,13 @@ internal static class ContainerEvaluator
             return Tri.False;
         }
 
-        if (string.Equals(Normalize(actual), Normalize(query), StringComparison.Ordinal))
+        if (string.Equals(Normalize(actual!), Normalize(query), StringComparison.Ordinal))
         {
             return Tri.True;
         }
 
         // Two computed colors written differently can still be the same color (CSS Color 4 section 12).
-        return registered is { IsUniversal: false } && TryParseColor(actual, out CssColor x) && TryParseColor(query, out CssColor y) && ColorMath.Equivalent(in x, in y)
+        return registered is { IsUniversal: false } && TryParseColor(actual!, out CssColor x) && TryParseColor(query, out CssColor y) && ColorMath.Equivalent(in x, in y)
             ? Tri.True
             : Tri.False;
     }
