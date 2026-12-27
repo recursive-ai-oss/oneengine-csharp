@@ -201,7 +201,7 @@ internal sealed partial class SmilController
 
     // ------------------------------------------------------------------ values
 
-    private readonly record struct ValueContext(Node Target, string Name, bool Css, SmilType? Type);
+    private readonly record struct ValueContext(Node Target, string Name, bool Css);
 
     // The value a text stands for; null when the attribute cannot take it, which leaves the animation without effect.
     private SmilValue? Parse(string text, in ValueContext context)
@@ -421,7 +421,7 @@ internal sealed partial class SmilController
 
     private string? Compose(Node target, string name, bool css, List<Layer> layers)
     {
-        var context = new ValueContext(target, name, css, null);
+        var context = new ValueContext(target, name, css);
         string? written = css ? Underlying(target, name) : name == "href" ? Href(target) : target.GetAttribute(name);
         written ??= Unwritten(name);
         SmilValue? current = written is null ? null : Parse(written, in context);
