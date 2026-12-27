@@ -1834,7 +1834,7 @@ internal sealed partial class StyleEngine
         if (Db.HasContainerRules)
         {
             FilterContainers(el, options, s, true);
-            if (s.Sources.Count == 0 && !inherits && transition is null)
+            if (s.Sources.Count == 0 && !inherits && !force && transition is null)
             {
                 s.Options = null;
                 return null;

@@ -24,4 +24,16 @@ public class UnstyledPseudoStyleTests
         Assert.Same(read, styles.GetPseudoStyleToRead(p, kind));
         Assert.Null(styles.GetPseudoStyle(p, kind));
     }
+
+    [Theory]
+    [InlineData("@container (min-width:300px){div::before{content:'b'}}")]
+    [InlineData(".other::before{content:'b'}")]
+    [InlineData("div:hover::before{content:'b'}")]
+    public void A_rule_that_does_not_match_leaves_the_unstyled_style(string rule)
+    {
+        Document doc = Document.Parse("<!doctype html><style>main{container-type:size;width:200px;color:red}" + rule + "</style><main><div id=p>x</div></main>");
+        DocumentStyles styles = DocumentStyles.Create(doc);
+        ComputedStyle? read = styles.GetPseudoStyleToRead(doc.GetElementById("p"), PseudoElementKind.Before);
+        Assert.Equal("rgb(255, 0, 0)", read?.GetComputedValue("color"));
+    }
 }
