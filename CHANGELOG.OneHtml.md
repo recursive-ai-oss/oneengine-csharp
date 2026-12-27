@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - View transition pseudo-element styles: `GetViewTransitionStyle` on `DocumentStyles` and `LiveDocumentStyles` computes `::view-transition`, `::view-transition-group()`, `-image-pair()`, `-old()` and `-new()` from a parent style and the user-agent declarations, matching names, classes, `*` and `:only-child` (`ViewTransitionPart`, `ViewTransitionPseudoElement`).
 - `:active-view-transition` and `:active-view-transition-type()` match through `StyleContext.ActiveViewTransitionTypes`.
+- `::view-transition-group-children()` (`ViewTransitionPart.GroupChildren`), and `GetViewTransitionStyle(Node root, ...)` for the view transition pseudo-elements of any element, for scoped view transitions.
 - `DocumentStyles.CustomPropertiesOnly` names the changed elements of a view with other registered properties that differ in custom properties
   only.
 - `IncrementalParser.Encoding` gives the encoding the parser settled on, for `document.characterSet`. It is null until the encoding is decided
