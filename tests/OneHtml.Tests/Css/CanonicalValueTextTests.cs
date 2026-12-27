@@ -46,6 +46,7 @@ public class CanonicalValueTextTests
     [InlineData("width", "calc(sign(1em - 1px) * 5px)", "calc(5px * sign(1em - 1px))")]
     [InlineData("padding-block-start", "0", "0px")]
     [InlineData("border", "var(--a) solid", "var(--a) solid")]
+    [InlineData("rotate", "0 1 0 0deg", "0 1 0 0deg")]
     [InlineData("flex", "inherit", "inherit")]
     [InlineData("counter-reset", "initial", "initial")]
     [InlineData("width", "min(1%, 2%)", "min(1%, 2%)")]

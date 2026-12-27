@@ -222,6 +222,12 @@ internal static partial class CanonicalValueText
             return null;
         }
 
+        // A rotation by nothing keeps the axis it was written with: interpolation takes the other end's axis for it.
+        if (items[at].Text is "0" or "0deg" or "0rad" or "0grad" or "0turn")
+        {
+            return null;
+        }
+
         string angle = items[at].Text;
         items.RemoveAt(at);
         if (items.Count == 1)
