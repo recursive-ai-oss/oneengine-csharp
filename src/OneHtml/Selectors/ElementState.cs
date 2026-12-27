@@ -1732,7 +1732,7 @@ internal static class ElementState
     }
 
     // As above, adding the elements walked and the text read to the steps.
-    internal static bool IsRtl(Node el, ref long steps)
+    internal static bool IsRtl(Node el, ref long steps, FormStateOverrides? ov = null)
     {
         for (Node n = el; !n.IsNull; n = ParentAcrossRoot(n))
         {
@@ -1756,7 +1756,7 @@ internal static class ElementState
             bool auto = LowerEquals(d, "auto") || (IsHtml(n, "bdi") && !(LowerEquals(d, "ltr") || LowerEquals(d, "rtl")));
             if (auto)
             {
-                return AutoIsRtl(n, ref steps);
+                return AutoIsRtl(n, ref steps, ov);
             }
 
             if (GetInputType(n) == InputType.Tel)
@@ -1768,12 +1768,12 @@ internal static class ElementState
         return false;
     }
 
-    private static bool AutoIsRtl(Node n, ref long steps)
+    private static bool AutoIsRtl(Node n, ref long steps, FormStateOverrides? ov)
     {
         InputType t = GetInputType(n);
         if (IsHtml(n, "textarea") || t is InputType.Text or InputType.Search or InputType.Tel or InputType.Url or InputType.Email)
         {
-            string text = IsHtml(n, "textarea") ? n.TextContent ?? string.Empty : AttrString(n, "value");
+            string text = IsHtml(n, "textarea") ? TextareaValue(n, ov) : InputValue(n, t, ov);
             steps += text.Length / 64;
             return FirstStrong(text.AsSpan()) == 2;
         }

@@ -1,5 +1,6 @@
 using System.Text;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Style;
@@ -19,4 +20,15 @@ public class DirAutoMarkTests
     [InlineData("&#x61C;", "rtl")]
     public void A_directional_mark_decides_dir_auto(string mark, string direction) =>
         Assert.Equal(direction, Style($"<div id=t dir=auto>{mark}{(direction == "ltr" ? "\u05d0" : "abc")}</div>").GetComputedValue("direction"));
+
+    [Theory]
+    [InlineData("<textarea id=t dir=auto>&rlm;</textarea>", "@1", "ltr")]
+    [InlineData("<textarea id=t dir=auto></textarea>", "\u05d0", "rtl")]
+    [InlineData("<input id=t dir=auto value=abc>", "\u05d0", "rtl")]
+    public void A_value_set_later_decides_dir_auto(string control, string value, string direction)
+    {
+        MutableDocument live = MutableDocument.Parse("<!doctype html><body>" + control);
+        live.Root.QuerySelector("#t").Value = value;
+        Assert.Equal(direction, live.Root.QuerySelector("#t").Matches(":dir(rtl)") ? "rtl" : "ltr");
+    }
 }
