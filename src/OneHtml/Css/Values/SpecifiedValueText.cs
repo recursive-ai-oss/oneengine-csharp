@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 
 namespace RecursiveAI.OneHtml.Css;
@@ -14,9 +15,26 @@ public static class SpecifiedValueText
     /// <returns>The text, trimmed of leading and trailing whitespace.</returns>
     public static string Serialize(ComponentValueList value) => Serialize(value, computed: null);
 
+    /// <summary>
+    /// The canonical text of a declaration's value (CSSOM section 6.7.2): math functions simplified as above, the components in the order of
+    /// the property's grammar, omitted defaults left out, and colours, basic shapes, paths and image sets in their serialized forms. A value
+    /// with a substitution function such as <c>var()</c> only has its math functions simplified.
+    /// </summary>
+    /// <param name="property">The property's name in lower case, longhand or shorthand, aliases resolved.</param>
+    /// <param name="value">The component values of a declaration's value that is valid for the property, without <c>!important</c>.</param>
+    /// <returns>The text, trimmed of leading and trailing whitespace.</returns>
+    public static string Serialize(string property, ComponentValueList value)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        // A percentage of a length may resolve against a negative value, so which of two is smaller is not known until it does (CSS Values 4
+        // §10.10); where a percentage is a number, as for the opacities, it folds.
+        string text = Serialize(value, computed: null, keepPercentLists: !property.EndsWith("opacity", StringComparison.Ordinal) && property != "shape-image-threshold");
+        return text.Length == 0 || property.StartsWith("--", StringComparison.Ordinal) ? text : CanonicalValueText.Apply(property, text);
+    }
+
     // A computed value is asked for with the element's length context, so its relative lengths are written in px. It also writes a math function that folded
     // to one number as that number (CSS Values 4 section 10.13): `min(40%, 0%)` is `0%`, where the specified value stays `calc(0%)`.
-    internal static string Serialize(ComponentValueList value, LengthContext? computed)
+    internal static string Serialize(ComponentValueList value, LengthContext? computed, bool keepPercentLists = false)
     {
         TokenRange r = TokenRange.Of(value).Trim();
         if (r.IsEmpty)
@@ -30,7 +48,7 @@ public static class SpecifiedValueText
         int i = r.From;
         while (i < r.To)
         {
-            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && TryMath(r, i, out string? simplified, computed))
+            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && TryMath(r, i, out string? simplified, computed, keepPercentLists))
             {
                 int next = r.Next(i);
                 sb.Append(text, copied, r.Tree.Tokens[i].Start - copied).Append(simplified);
@@ -48,16 +66,26 @@ public static class SpecifiedValueText
     }
 
     /// <summary>The simplified text of the math function at token <paramref name="i"/>, or false when it does not parse.</summary>
-    internal static bool TryMath(TokenRange r, int i, out string? text, LengthContext? computed = null)
+    internal static bool TryMath(TokenRange r, int i, out string? text, LengthContext? computed = null, bool keepPercentLists = false)
     {
         text = null;
-        if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result res, computed))
+        if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result res, computed, keepPercentLists))
         {
             return false;
         }
 
-        CssQuantity q = res.IsConstant ? new CssQuantity(res.Value, res.Unit, null, !(computed is not null && double.IsFinite(res.Value))) : new CssQuantity(0, CssUnit.None, res.Expression, true);
+        // Seconds and other scaled units leave binary noise behind a subtraction: 0.6 - 0.5 is 0.1.
+        double value = res.IsConstant && computed is null && Math.Abs(res.Value - Math.Round(res.Value, 10)) < 1e-15 * Math.Max(1, Math.Abs(res.Value))
+            ? Math.Round(res.Value, 10)
+            : res.Value;
+        CssQuantity q = res.IsConstant ? new CssQuantity(value, res.Unit, null, !(computed is not null && double.IsFinite(res.Value))) : new CssQuantity(0, CssUnit.None, res.Expression, true);
         text = q.ToCss();
+        // A power keeps the calc() it was written in: it does not resolve to a math function of its own kind.
+        if (computed is null && text.StartsWith("pow(", StringComparison.Ordinal) && r.Name(i, out _).Equals("calc", StringComparison.OrdinalIgnoreCase))
+        {
+            text = "calc(" + text + ")";
+        }
+
         return true;
     }
 }

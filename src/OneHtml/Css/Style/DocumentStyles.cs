@@ -176,6 +176,18 @@ public enum PseudoElementKind : byte
     /// its <c>opacity</c> is 0 and its <c>pointer-events</c> are none, whatever normal author declarations say.
     /// </summary>
     WebkitSearchCancelButton = 42,
+
+    /// <summary>
+    /// <c>::picker(select)</c> (CSS Forms 1 section 3.1), the box that pops out of a <c>select</c> and holds its options when the select has its base
+    /// appearance; null for any other element. It inherits from the select.
+    /// </summary>
+    Picker = 43,
+
+    /// <summary><c>::picker-icon</c> (CSS Forms 1 section 4.1), the icon of a <c>select</c> that opens a picker; null for any other element.</summary>
+    PickerIcon = 44,
+
+    /// <summary><c>::checkmark</c> (CSS Forms 1 section 4.3), the mark of a selected <c>option</c>; null for any other element.</summary>
+    Checkmark = 45,
 }
 
 /// <summary>Why a restyle recomputed every style instead of only those a change could reach.</summary>
@@ -4389,7 +4401,7 @@ public sealed partial class DocumentStyles
     // Whether a style that replaced another can change what a container query below answers, when no query reads custom properties: a size
     // query reads the computed values of its query container, and of the root for rem and rlh units, and of no other element.
     internal static bool MovesContainerQueries(ComputedStyle old, ComputedStyle fresh, bool root) =>
-        (root || old.ContainerTraits.Type != 0 || fresh.ContainerTraits.Type != 0) && !fresh.StandardValuesEqual(old);
+        (root || old.ContainerTraits != ContainerTraits.None || fresh.ContainerTraits != ContainerTraits.None) && !fresh.StandardValuesEqual(old);
 
     // The number of flat-tree ancestors: what orders a worklist so that every parent style is computed before its children's.
     private int FlatDepth(int index)

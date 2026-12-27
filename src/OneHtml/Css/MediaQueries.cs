@@ -1025,7 +1025,7 @@ internal static class MediaQueryParser
 
     // ---- evaluation (iterative post-order, three-valued) ----------------------------------------------------------------------
 
-    public static Tri Evaluate(MqNode root, MediaFeatures features)
+    public static Tri Evaluate(MqNode root, MediaFeatures features, bool unknownIsFalse = false)
     {
         var work = new Stack<(MqNode Node, int Next)>();
         var results = new Stack<Tri>();
@@ -1041,7 +1041,7 @@ internal static class MediaQueryParser
 
             if (node.Kind == MqKind.General)
             {
-                results.Push(Tri.Unknown);
+                results.Push(unknownIsFalse ? Tri.False : Tri.Unknown);
                 continue;
             }
 
