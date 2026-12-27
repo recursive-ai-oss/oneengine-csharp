@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 
 namespace RecursiveAI.OneHtml.Css;
@@ -13,6 +14,21 @@ public static class SpecifiedValueText
     /// <param name="value">The component values of a declaration's value, without <c>!important</c>.</param>
     /// <returns>The text, trimmed of leading and trailing whitespace.</returns>
     public static string Serialize(ComponentValueList value) => Serialize(value, computed: null);
+
+    /// <summary>
+    /// The canonical text of a declaration's value (CSSOM section 6.7.2): math functions simplified as above, the components in the order of
+    /// the property's grammar, omitted defaults left out, and colours, basic shapes, paths and image sets in their serialized forms. A value
+    /// with a substitution function such as <c>var()</c> only has its math functions simplified.
+    /// </summary>
+    /// <param name="property">The property's name in lower case, longhand or shorthand, aliases resolved.</param>
+    /// <param name="value">The component values of a declaration's value that is valid for the property, without <c>!important</c>.</param>
+    /// <returns>The text, trimmed of leading and trailing whitespace.</returns>
+    public static string Serialize(string property, ComponentValueList value)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        string text = Serialize(value);
+        return text.Length == 0 || property.StartsWith("--", StringComparison.Ordinal) ? text : CanonicalValueText.Apply(property, text);
+    }
 
     // A computed value is asked for with the element's length context, so its relative lengths are written in px. It also writes a math function that folded
     // to one number as that number (CSS Values 4 section 10.13): `min(40%, 0%)` is `0%`, where the specified value stays `calc(0%)`.

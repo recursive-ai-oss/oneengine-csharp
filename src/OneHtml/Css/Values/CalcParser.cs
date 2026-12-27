@@ -1127,9 +1127,10 @@ internal static class CalcSerializer
                 case CalcOp.Product:
                 {
                     var sb = new StringBuilder("(");
-                    for (int k = 0; k < n.ArgCount; k++)
+                    int[] order = ProductOrder(n, nodes, args);
+                    for (int k = 0; k < order.Length; k++)
                     {
-                        int c = args[n.ArgStart + k];
+                        int c = order[k];
                         CalcNode cn = nodes[c];
                         if (k == 0)
                         {
@@ -1170,6 +1171,26 @@ internal static class CalcSerializer
         return body;
     }
 
+    // §10.13 sorts a product as it does a sum: the constants come before everything else.
+    private static int[] ProductOrder(CalcNode n, CalcNode[] nodes, int[] args)
+    {
+        var order = new int[n.ArgCount];
+        int at = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int k = 0; k < n.ArgCount; k++)
+            {
+                int c = args[n.ArgStart + k];
+                if ((nodes[c].Op == CalcOp.Const) == (pass == 0))
+                {
+                    order[at++] = c;
+                }
+            }
+        }
+
+        return order;
+    }
+
     internal static string InfinityText(CalcNode n)
     {
         string k = double.IsNaN(n.Value) ? "NaN" : n.Value > 0 ? "infinity" : "-infinity";
@@ -1197,6 +1218,17 @@ internal static class CalcSerializer
 
     private static string Function(CalcNode n, CalcNode[] nodes, int[] args, string[] text)
     {
+        // CSS Values 4 §10.6: a clamp() with a bound of none is the min() or max() of the other two.
+        if (n.Op == CalcOp.Clamp && n.ArgCount == 3)
+        {
+            bool noMin = nodes[args[n.ArgStart]].Strategy == 255, noMax = nodes[args[n.ArgStart + 2]].Strategy == 255;
+            if (noMin != noMax)
+            {
+                int first = args[n.ArgStart + (noMin ? 1 : 0)], second = args[n.ArgStart + (noMin ? 2 : 1)];
+                return (noMin ? "min(" : "max(") + Strip(text[first]) + ", " + Strip(text[second]) + ")";
+            }
+        }
+
         var sb = new StringBuilder(FunctionName(n.Op)).Append('(');
         int start = 0;
         if (n.Op == CalcOp.Round && n.Strategy != 0)

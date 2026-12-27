@@ -1,0 +1,540 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace RecursiveAI.OneHtml.Css;
+
+/// <summary>
+/// The canonical text of a specified value (CSSOM section 6.7.2): components in the order of the property's grammar, omitted defaults left
+/// out ("the shortest form"), and functions (colours, basic shapes, paths, image sets) in the form their specification writes them.
+/// </summary>
+internal static partial class CanonicalValueText
+{
+    private const int MaxDepth = 32;
+
+    /// <summary>One top-level component: its text (functions already canonical), its kind and, for an identifier or function, its ASCII lower-case name.</summary>
+    private readonly record struct Item(string Text, CssTokenKind Kind, string Word)
+    {
+        public bool IsComma => Kind == CssTokenKind.Comma;
+
+        public bool IsSlash => Kind == CssTokenKind.Delim && Text == "/";
+
+        public bool IsFunction(string name) => Kind == CssTokenKind.Function && Word == name;
+
+        public bool IsNumber => Kind == CssTokenKind.Number;
+
+        /// <summary>A length, percentage, angle or time, or a math function standing for one.</summary>
+        public bool IsDimension => Kind is CssTokenKind.Dimension or CssTokenKind.Percentage
+            || (Kind == CssTokenKind.Function && CalcParser.IsMathFunctionName(Word));
+    }
+
+    /// <summary>The value rewritten for <paramref name="property"/>; the text itself when no rule applies.</summary>
+    public static string Apply(string property, string text)
+    {
+        CssTree tree = CssTree.ParseComponentValueList(text);
+        TokenRange r = TokenRange.Of(tree.Values).Trim();
+        if (r.IsEmpty)
+        {
+            return text;
+        }
+
+        // A value with a substitution function is kept as written: what it stands for is not known yet.
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (r.Kind(i) == CssTokenKind.Function)
+            {
+                string name = r.IdentOfFunction(i);
+                if (name is "var" or "env" or "attr" or "if" or "inherit" || name.StartsWith("--", StringComparison.Ordinal))
+                {
+                    return text;
+                }
+            }
+        }
+
+        bool changed = false;
+        List<Item> items = Items(r, property, 0, ref changed);
+        string? result = Property(property, items);
+        return result ?? (changed ? Join(items) : text);
+    }
+
+    private static string IdentOfFunction(this TokenRange r, int i)
+    {
+        ReadOnlySpan<char> n = r.Name(i, out string? decoded);
+        return (decoded ?? n.ToString()).AsciiLower();
+    }
+
+    private static List<Item> Items(TokenRange r, string property, int depth, ref bool changed)
+    {
+        var list = new List<Item>();
+        int i = r.From;
+        while (i < r.To)
+        {
+            CssTokenKind kind = r.Kind(i);
+            int next = r.Next(i);
+            if (kind == CssTokenKind.Whitespace)
+            {
+                i = next;
+                continue;
+            }
+
+            string raw = r.Sub(i, next).RawText();
+            string word = string.Empty;
+            if (kind == CssTokenKind.QuotedString)
+            {
+                // The word of a string is its value.
+                word = r.StringValue(i);
+                raw = CssSerializer.SerializeString(word);
+            }
+            else if (kind == CssTokenKind.Ident)
+            {
+                word = r.IdentString(i).AsciiLower();
+            }
+            else if (kind == CssTokenKind.Function)
+            {
+                word = r.IdentOfFunction(i);
+                if (depth < MaxDepth && Function(word, r, i, property, depth) is { } rewritten)
+                {
+                    changed |= !string.Equals(rewritten, raw, StringComparison.Ordinal);
+                    raw = rewritten;
+                    int paren = raw.IndexOf('(', StringComparison.Ordinal);
+                    word = paren > 0 ? raw[..paren].AsciiLower() : word;
+                }
+            }
+
+            list.Add(new Item(raw, kind, word));
+            i = next;
+        }
+
+        return list;
+    }
+
+    private static string Join(List<Item> items) => Join(items, 0, items.Count);
+
+    private static string Join(List<Item> items, int from, int to)
+    {
+        var sb = new StringBuilder();
+        for (int i = from; i < to; i++)
+        {
+            if (sb.Length > 0 && !items[i].IsComma)
+            {
+                sb.Append(' ');
+            }
+
+            sb.Append(items[i].Text);
+        }
+
+        return sb.ToString();
+    }
+
+    private static List<List<Item>> Layers(List<Item> items)
+    {
+        var layers = new List<List<Item>>();
+        var current = new List<Item>();
+        foreach (Item item in items)
+        {
+            if (item.IsComma)
+            {
+                layers.Add(current);
+                current = new List<Item>();
+            }
+            else
+            {
+                current.Add(item);
+            }
+        }
+
+        layers.Add(current);
+        return layers;
+    }
+
+    private static string? PerLayer(List<Item> items, Func<List<Item>, string?> rule)
+    {
+        List<List<Item>> layers = Layers(items);
+        var sb = new StringBuilder();
+        foreach (List<Item> layer in layers)
+        {
+            if (rule(layer) is not { } text)
+            {
+                return null;
+            }
+
+            if (sb.Length > 0)
+            {
+                sb.Append(", ");
+            }
+
+            sb.Append(text);
+        }
+
+        return sb.ToString();
+    }
+
+    // ---- functions ----
+
+    private static string? Function(string name, TokenRange r, int i, string property, int depth)
+    {
+        if (r.Close(i) >= r.To)
+        {
+            return null;
+        }
+
+        TokenRange inner = r.Inner(i);
+        switch (name)
+        {
+            case "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color":
+                return Color(r, i);
+            case "scale" or "scale3d" or "scalex" or "scaley" or "scalez":
+                return ScaleFunction(name, inner, property, depth);
+            case "ray":
+                return Ray(inner, property, depth);
+            case "symbols":
+                return Symbols(inner, property, depth);
+            case "counter" or "counters":
+                return Counter(name, inner, property, depth);
+            case "repeat":
+            {
+                bool changed = false;
+                List<Item> items = Items(inner, property, depth + 1, ref changed);
+                int comma = items.FindIndex(x => x.IsComma);
+                if (comma < 0 || !property.StartsWith("grid", StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                List<Item> tracks = items.GetRange(comma + 1, items.Count - comma - 1);
+                LineNames(tracks);
+                return "repeat(" + Join(items, 0, comma) + ", " + Join(tracks) + ")";
+            }
+
+            case "path":
+                return property is "d" ? null : Path(inner, depth);
+            case "polygon":
+                return Polygon(inner, property, depth);
+            case "circle" or "ellipse":
+                return Ellipse(name, inner, property, depth);
+            case "inset" or "xywh" or "rect":
+                return Rectangle(name, inner, property, depth);
+            case "shape":
+                return Shape(inner, property, depth);
+            case "image-set" or "-webkit-image-set":
+                return ImageSet(inner, property, depth);
+            case "steps":
+                return Steps(inner, depth);
+            case "linear":
+                return Linear(inner, depth);
+            case "palette-mix":
+                return Mix(name, inner, property, depth);
+            case "color-mix" or "light-dark" or "cross-fade" or "-webkit-cross-fade" or "linear-gradient" or "radial-gradient" or "conic-gradient"
+                or "repeating-linear-gradient" or "repeating-radial-gradient" or "repeating-conic-gradient":
+            {
+                bool changed = false;
+                List<Item> items = Items(inner, property, depth + 1, ref changed);
+                if (name.EndsWith("radial-gradient", StringComparison.Ordinal) || name.EndsWith("conic-gradient", StringComparison.Ordinal))
+                {
+                    changed |= GradientPosition(items);
+                }
+
+                return changed ? name + "(" + Join(items) + ")" : null;
+            }
+
+            default:
+                return null;
+        }
+    }
+
+    // CSS Color 4 section 15: a colour with only constant arguments is written in its serialized form. Relative colours and arguments that
+    // still need computing are left as written.
+    private static string? Color(TokenRange r, int i)
+    {
+        TokenRange inner = r.Inner(i);
+        for (int k = inner.From; k < inner.To; k++)
+        {
+            if (inner.Kind(k) == CssTokenKind.Function || inner.IsIdent(k, "from"))
+            {
+                return null;
+            }
+        }
+
+        return CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color) ? color.ToCss() : null;
+    }
+
+    // CSS Transforms 2: a percentage scale factor is written as the number it stands for.
+    private static string? ScaleFunction(string name, TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<Item> items = Items(inner, property, depth + 1, ref changed);
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (AsNumber(items[i]) is { } number)
+            {
+                items[i] = new Item(number, CssTokenKind.Number, "");
+                changed = true;
+            }
+        }
+
+        string written = name switch { "scalex" => "scaleX", "scaley" => "scaleY", "scalez" => "scaleZ", _ => name };
+        return changed ? written + "(" + Join(items) + ")" : null;
+    }
+
+    // Motion Path 1: ray( <angle> && <ray-size>? && contain? && [at <position>]? ), closest-side being the default size.
+    private static string? Ray(TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<Item> items = Items(inner, property, depth + 1, ref changed);
+        string angle = "", size = "", contain = "", at = "";
+        for (int i = 0; i < items.Count; i++)
+        {
+            Item x = items[i];
+            if (x.Word == "at")
+            {
+                int end = i + 1;
+                while (end < items.Count && end - i <= 4 && (items[end].Kind != CssTokenKind.Ident || items[end].Word is "left" or "right" or "top" or "bottom" or "center")
+                    && !(items[end].Kind == CssTokenKind.Dimension && angle.Length == 0 && items[end].Text.EndsWith("deg", StringComparison.OrdinalIgnoreCase)))
+                {
+                    end++;
+                }
+
+                if (Position(items.GetRange(i + 1, end - i - 1)) is not { } position)
+                {
+                    return null;
+                }
+
+                at = " at " + position;
+                i = end - 1;
+            }
+            else if (x.Word == "contain")
+            {
+                contain = " contain";
+            }
+            else if (x.Word is "closest-side" or "closest-corner" or "farthest-side" or "farthest-corner" or "sides")
+            {
+                size = x.Word == "closest-side" ? "" : " " + x.Word;
+            }
+            else
+            {
+                angle = x.Text;
+            }
+        }
+
+        return "ray(" + angle + size + contain + at + ")";
+    }
+
+    // The position after "at" in a gradient's first argument.
+    private static bool GradientPosition(List<Item> items)
+    {
+        int at = items.FindIndex(x => x.Word == "at");
+        if (at < 0)
+        {
+            return false;
+        }
+
+        int end = at + 1;
+        while (end < items.Count && !items[end].IsComma && items[end].Word != "in")
+        {
+            end++;
+        }
+
+        List<Item> position = items.GetRange(at + 1, end - at - 1);
+        if (Position(position) is not { } text || text == Join(position))
+        {
+            return false;
+        }
+
+        items.RemoveRange(at + 1, end - at - 1);
+        items.Insert(at + 1, new Item(text, CssTokenKind.Ident, ""));
+        return true;
+    }
+
+    // CSS Counter Styles 3 section 4: symbolic is the default type of symbols().
+    private static string? Symbols(TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<Item> items = Items(inner, property, depth + 1, ref changed);
+        return items.Count > 1 && items[0].Word == "symbolic" ? "symbols(" + Join(items, 1, items.Count) + ")" : null;
+    }
+
+    // CSS Lists 3 section 4.6: the decimal style is the default.
+    private static string? Counter(string name, TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<List<Item>> args = Layers(Items(inner, property, depth + 1, ref changed));
+        if (args.Count == (name == "counter" ? 2 : 3) && args[^1].Count == 1 && args[^1][0].Word == "decimal")
+        {
+            args.RemoveAt(args.Count - 1);
+            changed = true;
+        }
+
+        return changed ? name + "(" + string.Join(", ", args.ConvertAll(Join)) + ")" : null;
+    }
+
+    private static string? Steps(TokenRange inner, int depth)
+    {
+        bool changed = false;
+        List<Item> items = Items(inner, "", depth + 1, ref changed);
+        return items.Count == 3 && items[1].IsComma && items[2].Word is "end" or "jump-end" ? "steps(" + items[0].Text + ")" : null;
+    }
+
+    // CSS Easing 2 section 2.1: each stop is written as an output followed by one input percentage.
+    private static string? Linear(TokenRange inner, int depth)
+    {
+        bool changed = false;
+        var stops = new List<(double Output, double Input)>();
+        foreach (List<Item> layer in Layers(Items(inner, "", depth + 1, ref changed)))
+        {
+            double output = double.NaN;
+            var inputs = new List<double>();
+            foreach (Item item in layer)
+            {
+                if (item.Kind == CssTokenKind.Number && double.TryParse(item.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
+                {
+                    output = n;
+                }
+                else if (item.Kind == CssTokenKind.Percentage
+                    && double.TryParse(item.Text.AsSpan(0, item.Text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double p))
+                {
+                    inputs.Add(p);
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
+            if (double.IsNaN(output) || inputs.Count > 2)
+            {
+                return null;
+            }
+
+            if (inputs.Count == 0)
+            {
+                stops.Add((output, double.NaN));
+            }
+
+            foreach (double input in inputs)
+            {
+                stops.Add((output, input));
+            }
+        }
+
+        if (stops.Count < 2)
+        {
+            return null;
+        }
+
+        if (double.IsNaN(stops[0].Input))
+        {
+            stops[0] = (stops[0].Output, 0);
+        }
+
+        double largest = stops[0].Input;
+        for (int i = 1; i < stops.Count; i++)
+        {
+            if (!double.IsNaN(stops[i].Input))
+            {
+                largest = Math.Max(largest, stops[i].Input);
+                stops[i] = (stops[i].Output, largest);
+            }
+        }
+
+        if (double.IsNaN(stops[^1].Input))
+        {
+            stops[^1] = (stops[^1].Output, Math.Max(100, largest));
+        }
+
+        for (int i = 1; i < stops.Count; i++)
+        {
+            if (!double.IsNaN(stops[i].Input))
+            {
+                continue;
+            }
+
+            int j = i;
+            while (double.IsNaN(stops[j].Input))
+            {
+                j++;
+            }
+
+            double start = stops[i - 1].Input;
+            double step = (stops[j].Input - start) / (j - i + 1);
+            for (int k = 0; i + k < j; k++)
+            {
+                stops[i + k] = (stops[i + k].Output, start + (step * (k + 1)));
+            }
+
+            i = j;
+        }
+
+        var sb = new StringBuilder("linear(");
+        for (int i = 0; i < stops.Count; i++)
+        {
+            sb.Append(i == 0 ? "" : ", ").Append(CssUnits.FormatNumber(stops[i].Output)).Append(' ').Append(CssUnits.FormatNumber(stops[i].Input)).Append('%');
+        }
+
+        return sb.Append(')').ToString();
+    }
+
+    // palette-mix(): a percentage given for one side is also written for the other (CSS Fonts 4 section 9.2).
+    private static string? Mix(string name, TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<List<Item>> layers = Layers(Items(inner, property, depth + 1, ref changed));
+        if (layers.Count != 3 || layers[1].Count is < 1 or > 2 || layers[2].Count is < 1 or > 2)
+        {
+            return null;
+        }
+
+        (string First, double? Percent) Side(List<Item> side)
+        {
+            string value = "";
+            double? percent = null;
+            foreach (Item item in side)
+            {
+                if (item.Kind == CssTokenKind.Percentage
+                    && double.TryParse(item.Text.AsSpan(0, item.Text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double p))
+                {
+                    percent = p;
+                }
+                else
+                {
+                    value = item.Text;
+                }
+            }
+
+            return (value, percent);
+        }
+
+        (string a, double? pa) = Side(layers[1]);
+        (string b, double? pb) = Side(layers[2]);
+        if (pa is null && pb is null)
+        {
+            return changed ? name + "(" + Join(layers[0]) + ", " + a + ", " + b + ")" : null;
+        }
+
+        // Equal halves are the default; otherwise both are written when they are known to add to one hundred.
+        double first = pa ?? (100 - pb!.Value);
+        double second = pb ?? (100 - pa!.Value);
+        string Percent(double v) => " " + CssUnits.FormatNumber(v) + "%";
+        bool halves = first == 50 && second == 50;
+        return name + "(" + Join(layers[0]) + ", " + a + (halves ? "" : Percent(first)) + ", " + b + (halves ? "" : Percent(second)) + ")";
+    }
+
+    // CSS Images 4 section 2.4: a string option is an image address, and the prefixed name is the legacy spelling.
+    private static string? ImageSet(TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<List<Item>> options = Layers(Items(inner, property, depth + 1, ref changed));
+        var sb = new StringBuilder("image-set(");
+        for (int i = 0; i < options.Count; i++)
+        {
+            sb.Append(i == 0 ? "" : ", ");
+            for (int k = 0; k < options[i].Count; k++)
+            {
+                Item item = options[i][k];
+                sb.Append(k == 0 ? "" : " ").Append(k == 0 && item.Kind == CssTokenKind.QuotedString ? "url(" + item.Text + ")" : item.Text);
+            }
+        }
+
+        return sb.Append(')').ToString();
+    }
+}
