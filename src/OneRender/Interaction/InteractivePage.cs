@@ -99,6 +99,7 @@ public sealed partial class InteractivePage : IDisposable
                 RefreshSpellingView();
             }
 
+            _page.Interactive = this;
             return _page;
         }
     }

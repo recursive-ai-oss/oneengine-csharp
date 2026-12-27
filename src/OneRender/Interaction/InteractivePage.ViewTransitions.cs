@@ -94,6 +94,23 @@ public sealed partial class InteractivePage
         return InputOutcome.Relaid | InputOutcome.Animated;
     }
 
+    // What a paint of the page shows of the active transition, its new state brought up to date; null when there is none to show.
+    internal ViewTransitionPaint? TransitionToPaint()
+    {
+        if (_transition is not { } active || active.Transition.Phase == ViewTransitionPhase.PendingCapture)
+        {
+            return null;
+        }
+
+        if (active.Transition.Phase == ViewTransitionPhase.Animating && !SyncNewState(active, default))
+        {
+            SkipViewTransition(active.Transition, ViewTransitionError.InvalidState);
+            return null;
+        }
+
+        return active.Paint;
+    }
+
     internal void SkipViewTransition(ViewTransition transition, ViewTransitionError error)
     {
         if (transition.Phase == ViewTransitionPhase.Done)

@@ -439,16 +439,9 @@ public sealed partial class InteractivePage
         }
 
         PaintOptions framed = options with { Frames = _page.NestedFrames, Form = _page.Form, Editing = options.Editing ?? _page.Form.ActiveView, HostEditing = options.HostEditing ?? _page.Form.HostView, Spelling = _page.Form.Spelling, SmallResizeHandle = !_options.HasFinePointer || _options.FormTheme == Forms.FormTheme.Android, NoResizeHandle = !_options.HandlesResize, FormTheme = _options.FormTheme };
-        if (_transition is { } transition && transition.Transition.Phase != ViewTransitionPhase.PendingCapture)
+        if (TransitionToPaint() is { } transition)
         {
-            if (transition.Transition.Phase == ViewTransitionPhase.Animating && !SyncNewState(transition, default))
-            {
-                SkipViewTransition(transition.Transition, ViewTransitionError.InvalidState);
-            }
-            else
-            {
-                framed = framed with { Transition = transition.Paint };
-            }
+            framed = framed with { Transition = transition };
         }
 
         FragmentTree fragments = _page.Fragments;

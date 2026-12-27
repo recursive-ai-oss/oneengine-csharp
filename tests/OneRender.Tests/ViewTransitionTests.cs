@@ -214,4 +214,20 @@ public class ViewTransitionTests
         transition.Skip();
         Assert.Equal(White, page.Pixel(180, 20));
     }
+
+    // A host that paints the page itself (a screenshot) sees the transition too.
+    [Fact]
+    public void PaintingThePageShowsTheTransition()
+    {
+        var page = new Page(Paused + "::view-transition-old(*){animation:none;opacity:1}::view-transition-new(*){animation:none;opacity:0}");
+        ViewTransition transition = page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        transition.UpdateCallbackSettled(true);
+        var list = new DisplayList();
+        page.Live.Page.Paint(list);
+        RgbaImage image = DisplayListRasterizer.Render(list, 200, 100, new RasterOptions());
+        Assert.Equal(255, image.Pixels[((20 * image.Width) + 20) * 4]);
+        Assert.Equal(0, image.Pixels[(((20 * image.Width) + 20) * 4) + 1]);
+    }
 }
