@@ -261,7 +261,7 @@ internal static partial class ComputedValueText
             case PropertyId.TableLayout: return v.TableLayout == TableLayoutKind.Fixed ? "fixed" : "auto";
             case PropertyId.Page: return v.PageName ?? "auto";
             case PropertyId.PointerEvents: return v.PointerEvents == PointerEventsKind.None ? "none" : "auto";
-            case PropertyId.Appearance: return v.Appearance == AppearanceKind.None ? "none" : v.Appearance == AppearanceKind.MenulistButton ? "menulist-button" : v.Appearance == AppearanceKind.Base ? "base" : "auto";
+            case PropertyId.Appearance: return v.Appearance == AppearanceKind.None ? "none" : v.Appearance == AppearanceKind.MenulistButton ? "menulist-button" : v.Appearance == AppearanceKind.Base ? "base" : v.Appearance == AppearanceKind.BaseSelect ? "base-select" : "auto";
             // CSS UI 4 §5.2: auto is currentColor for the caret, and that is what getComputedStyle reports.
             case PropertyId.CaretColor: return v.CaretColorAuto ? v.Color.ToCss() : v.CaretColor.Resolve(v.Color).ToCss();
             case PropertyId.HostScope: return v.HasHostScope ? v.HostScope.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";

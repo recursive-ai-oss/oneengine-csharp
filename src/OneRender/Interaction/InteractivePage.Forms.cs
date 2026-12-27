@@ -1484,27 +1484,71 @@ public sealed partial class InteractivePage
 
     private InputOutcome OpenDropdown(Node select, CancellationToken ct)
     {
-        if (_page.Form.IsOpen(select) || IsDisabledControl(select))
+        if (_page.Form.IsOpen(select) || IsDisabledControl(select) || HostTakesSelect(select, false))
         {
             return InputOutcome.None;
         }
 
-        if (HostTakesSelect(select, false))
+        return SetSelectOpen(select, true, ct);
+    }
+
+    // Whether a select's picker is open is the document's form state, which :open reads and a script runtime sets too.
+    private InputOutcome SetSelectOpen(Node select, bool open, CancellationToken ct)
+    {
+        InputOutcome outcome = SetHostFormState(select, FormStateKind.Open, open ? true : null, ct);
+        select = Renode(select);
+        if (!select.IsNull && _page.Form.IsOpen(select) != open)
+        {
+            ShowSelectPicker(select, open);
+            outcome |= Rebuild(ct) | PlaceSelectPopup(ct);
+        }
+
+        return outcome;
+    }
+
+    // Shows or hides a select's picker; the page is rebuilt by the caller.
+    private void ShowSelectPicker(Node select, bool open)
+    {
+        int other = _page.Form.OpenIndex;
+        if (open && other >= 0 && other != select.Index)
+        {
+            // One picker shows at a time, as with auto popovers.
+            MutableNode was = _bridge.ToMutable(_page.Document.GetNode(other));
+            if (!was.IsNull)
+            {
+                _bridge.Doc.SetFormState(was, FormStateKind.Open, null);
+            }
+        }
+
+        _page.Form.SetOpen(select, open);
+        if (open)
+        {
+            int sel = GetSelectedIndex(select);
+            _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
+            _placeSelectPopup = select;
+        }
+    }
+
+    private Node _placeSelectPopup;
+
+    // The drop-down of a select without a picker of its own opens above it when it does not fit below.
+    private InputOutcome PlaceSelectPopup(CancellationToken ct)
+    {
+        Node select = _placeSelectPopup;
+        _placeSelectPopup = default;
+        if (select.IsNull)
         {
             return InputOutcome.None;
         }
 
-        _page.Form.SetOpen(select, true);
-        int sel = GetSelectedIndex(select);
-        _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
-        InputOutcome opened = Rebuild(ct);
-        if (ListNeedsFlip(select))
+        select = Renode(select);
+        if (select.IsNull || !_page.Form.IsOpen(select) || !ListNeedsFlip(select))
         {
-            _page.Form.PopupAbove = true;
-            opened |= Rebuild(ct);
+            return InputOutcome.None;
         }
 
-        return opened;
+        _page.Form.PopupAbove = true;
+        return Rebuild(ct);
     }
 
     // The list opens below its select; when that runs past the bottom of the viewport and there is more room above, it opens above.
@@ -1532,8 +1576,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        _page.Form.SetOpen(_page.Document.GetNode(open), false);
-        return Rebuild(ct);
+        return SetSelectOpen(_page.Document.GetNode(open), false, ct);
     }
 
     // Moves the highlight inside the open popup, restyling the two options involved.

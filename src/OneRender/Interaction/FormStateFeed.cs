@@ -100,6 +100,12 @@ internal sealed class FormStateFeed
                 doc.SetFormState(removed, FormStateKind.PopoverOpen, null);
             }
 
+            // HTML select removing steps: the picker is hidden.
+            if (removed.LocalName == "select" && doc.GetFormState(removed, FormStateKind.Open) is not null)
+            {
+                doc.SetFormState(removed, FormStateKind.Open, null);
+            }
+
             // The document hands out changes only for elements of the snapshot, so the pages are told here.
             if (raised || modal || popover)
             {
@@ -201,6 +207,7 @@ internal sealed class FormStateFeed
                 Add(box, m, FormStateKind.Valid, held.GetValid(n));
                 Add(box, m, FormStateKind.UserInteracted, held.GetUserInteracted(n));
                 Add(box, m, FormStateKind.PopoverOpen, held.GetPopoverOpen(n));
+                Add(box, m, FormStateKind.Open, held.GetOpen(n));
                 Add(box, m, FormStateKind.Modal, held.GetModal(n));
                 bool? fullscreen = doc.GetFormState(m, FormStateKind.Fullscreen);
                 Add(box, m, FormStateKind.Fullscreen, fullscreen);

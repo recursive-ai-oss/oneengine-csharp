@@ -343,6 +343,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `appearance: base-select` (customizable select): the select is an ordinary box holding its button or the selected option and `::picker-icon`, `::picker(select)` is a popover anchored to it that shows the options with `::checkmark`, and whether it is open is the document's form state, which `:open` reads and a script runtime may set.
 - Cross-document view transitions (CSS View Transitions 2): `InteractivePage.CaptureOutboundViewTransition` takes the old state of a page about to be left and `StartInboundViewTransition` shows it in the next document.
 - Hit testing during a view transition follows the pseudo-elements: a hit on one is on the element the transition belongs to, and captured elements are not hit.
 - `HtmlPageOptions.VisitedLinks` paints visited links as `:visited` from the first layout; `SetVisitedLinks` no longer runs autofocus.
