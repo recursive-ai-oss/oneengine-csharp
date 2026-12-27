@@ -29,4 +29,18 @@ public class OptionListTests
         Assert.Equal("off", d.DocumentElement.QuerySelector("option:disabled").GetAttribute("id"));
         Assert.Equal("on", d.DocumentElement.QuerySelector("option:checked").GetAttribute("id"));
     }
+
+    [Fact]
+    public void AWrappedOptionCanBeThePlaceholderButAGroupedOneCannot()
+    {
+        var d = MutableDocument.Parse("<select id=w required></select><select id=g required><optgroup><option value=''>g</option></optgroup></select>");
+        MutableNode wrapper = d.CreateElement("div");
+        MutableNode option = d.CreateElement("option");
+        option.SetAttribute("value", "");
+        wrapper.AppendChild(option);
+        d.DocumentElement.QuerySelector("#w").AppendChild(wrapper);
+
+        Assert.Equal("w", d.DocumentElement.QuerySelector("select:invalid").GetAttribute("id"));
+        Assert.Equal("g", d.DocumentElement.QuerySelector("select:valid").GetAttribute("id"));
+    }
 }

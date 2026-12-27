@@ -1230,7 +1230,7 @@ internal static class ElementState
             if (IsChecked(o, ov))
             {
                 any = true;
-                if (!multiple && o == first && IsHtml(Parent(o), "select") && OptionValue(o).Length == 0 && DisplaySize(select) == 1)
+                if (!multiple && o == first && SelectAncestry(o).Optgroup.IsNull && OptionValue(o).Length == 0 && DisplaySize(select) == 1)
                 {
                     onlyPlaceholder = true;
                 }
