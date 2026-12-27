@@ -91,6 +91,20 @@ public sealed partial class HtmlPage
             : name is "class" or "id" or "style" or "title" or "role" or "tabindex"
                 || name.StartsWith("data-", StringComparison.Ordinal) || name.StartsWith("aria-", StringComparison.Ordinal);
 
+    // The node and everything under it, walked with a list so that depth costs no stack.
+    private static void AddWithDescendants(StyledTree st, int node, List<int> into)
+    {
+        int next = into.Count;
+        into.Add(node);
+        for (; next < into.Count; next++)
+        {
+            for (int c = st.FirstChildOf(into[next]); c >= 0; c = st.NextSiblingOf(c))
+            {
+                into.Add(c);
+            }
+        }
+    }
+
     // A one-line text field shows its value in a text node of its own, which can be written again where it stands. With dir=auto the
     // value also decides the direction, so such a field is built again.
     private static bool FieldShowsValue(Node element, string name) =>
@@ -252,6 +266,9 @@ public sealed partial class HtmlPage
             }
         }
 
+        // A scroll button stands beside its element and a marker in another element's group, so neither leaves or moves with it.
+        bool partOwnersMove = st.ScrollParts.Count > 0 && changes.Removed.Count + changes.Moved.Count > 0 && MovesScrollPartOwners(st, changes, from);
+
         int[] movedStyled = changes.Moved.Count == 0 ? [] : new int[changes.Moved.Count];
         for (int i = 0; i < movedStyled.Length; i++)
         {
@@ -275,6 +292,11 @@ public sealed partial class HtmlPage
         st.RemapSource(doc, oldToNew, doc.NodeCount);
         Document = doc;
         Motion?.RemapKeys(oldToNew);
+        if (partOwnersMove)
+        {
+            return Fail("scroll controls");
+        }
+
         foreach ((int styled, _, MutableNode put) in replacedText ?? [])
         {
             st.RebindText(styled, to.ToNode(put).Index);
@@ -412,6 +434,14 @@ public sealed partial class HtmlPage
                 if (d.LocalName == "lang" && (_front.UsesQuotes || _front.UsesCounters))
                 {
                     _recount = true;
+                }
+
+                // Casing, hyphenation and font choice read the language kept with the styled node.
+                if (d.LocalName == "lang")
+                {
+                    int node = st.FindBySource(el.Index).Index;
+                    st.SetLanguage(node, el.GetAttribute("lang") ?? (st.ParentOf(node) < 0 ? el.Language : null));
+                    AddWithDescendants(st, node, images ??= []);
                 }
 
                 // A style attribute that starts to count turns the counters on for the whole page, which only a build does.
@@ -1237,6 +1267,34 @@ public sealed partial class HtmlPage
         }
 
         return _scrollPartRules;
+    }
+
+    // Whether an element that has scroll parts, or one around it, is removed or moved. The parts and the changes are in the old numbering.
+    private static bool MovesScrollPartOwners(StyledTree st, DocumentChanges changes, WorkingSnapshot from)
+    {
+        var gone = new HashSet<MutableNode>();
+        foreach (RemovedNode r in changes.Removed)
+        {
+            gone.Add(r.Node);
+        }
+
+        foreach (var m in changes.Moved)
+        {
+            gone.Add(m.Node);
+        }
+
+        foreach (int owner in st.ScrollParts.Values)
+        {
+            for (Node at = from.Document.GetNode(owner); !at.IsNull && at.IsElement; at = at.FlatParent)
+            {
+                if (gone.Contains(from.ToMutable(at)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // Whether a restyled element's scroll parts may come or go: it starts or stops being a scroll container with a marker group, or its own
