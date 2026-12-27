@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `DocumentStyles.GetViewTransitionRule` and `ViewTransitionRule`: the `@view-transition` rule with its `navigation` and `types` descriptors.
 - The CSS Gaps shorthands expand and serialize: `rule`, `column-rule` and `row-rule` lists with `repeat()`, `rule-width`, `rule-style`, `rule-color`, `rule-break`, `rule-visibility-items` and the `rule-inset` family. `Shorthands.SerializeGaps` writes a gap shorthand back from its longhands. Computed insets and `row-rule-width` are absolute.
 - The shorthands of CSS Gap Decorations 1 (`rule`, `column-rule` and `row-rule` with lists and `repeat()`, `rule-width`, `rule-style`, `rule-color`, `rule-break`, `rule-visibility-items` and the `rule-inset` family) expand into their longhands, computed styles write them back, computed insets and `row-rule-width` are absolute lengths; `Shorthands.SerializeGaps` writes one from longhand values.
 - `GetUnreadInput` for hosts that look ahead in the input a parser has not reached yet.
