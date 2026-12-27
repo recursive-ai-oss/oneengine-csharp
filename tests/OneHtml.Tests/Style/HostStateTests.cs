@@ -223,6 +223,7 @@ public class HostStateTests
         Assert.True(v.Matches(":any-link"));
         Assert.True(doc.Root.QuerySelector("a:visited").IsNull);
         Assert.Contains("color", DocumentStyles.VisitedColorProperties);
+        Assert.Contains("row-rule-color", DocumentStyles.VisitedColorProperties);
         Assert.DoesNotContain("margin-left", DocumentStyles.VisitedColorProperties);
     }
 
