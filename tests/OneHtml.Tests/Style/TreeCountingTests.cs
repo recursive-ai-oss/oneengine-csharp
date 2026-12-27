@@ -61,4 +61,15 @@ public class TreeCountingTests
         ResolvedKeyframes frames = styles.ResolveKeyframes(styles.GetStyle(styles.Document.GetElementById("t")), "k")!;
         Assert.Contains(frames.Keyframes[0].Values, v => v.Property == "top" && v.Value.Contains("sibling-index()"));
     }
+
+    [Fact]
+    public void An_override_with_attr_reads_its_element()
+    {
+        DocumentStyles styles = DocumentStyles.Create(Document.Parse("<div id=t data-n=42></div>"));
+        Node t = styles.Document.GetElementById("t");
+        var overrides = new CustomPropertyOverrides();
+        overrides.Set(t, "--n", "attr(data-n type(<number>))");
+        Assert.True(styles.GetStyle(t, overrides).TryGetCustomProperty("--n", out string value));
+        Assert.Equal("42", value);
+    }
 }
