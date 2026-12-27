@@ -1071,6 +1071,7 @@ internal sealed partial class TreeBuilder
                     return false;
                 }
 
+                EndPatch(); // as browsers do: a patching template the input ends in takes its markers too
                 PopUntil(N.Template, mark: false);
                 ClearAfeToLastMarker();
                 _templateModeCount--;

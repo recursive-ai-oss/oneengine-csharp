@@ -23,6 +23,12 @@ internal sealed partial class TreeBuilder
             return false;
         }
 
+        // A patch that asks to be sanitized (a proposal; nothing here sanitizes) is left in its template, where nothing in it runs.
+        if (_tz.Attributes.TryGet("sanitize", out AttributeView sanitize) && !Quirks.AsciiEquals(sanitize.Value, "unsafe"))
+        {
+            return false;
+        }
+
         string markerName = forAttribute.Value.ToString();
         if (_doc is not null)
         {
