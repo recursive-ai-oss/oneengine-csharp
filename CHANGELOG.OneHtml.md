@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- `@function` and `<dashed-function>` (CSS Mixins 1): parameters with types and defaults, return types, locals, conditional rules in the body, tree-scoped names and cycles. `@container` inside a body does not apply yet.
+- `@function` and `<dashed-function>` (CSS Mixins 1): parameters with types and defaults, return types, locals, conditional rules in the body, tree-scoped names and cycles..
 - `<template for>` patches the range its `<?marker?>` or `<?start?>`/`<?end?>` instructions mark; with `sanitize` (not "unsafe") it is left unapplied.
 - Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.
 - `MutableDocument.SetPopoverInvoker`: a host records which element showed a popover, for focus navigation and light dismiss.

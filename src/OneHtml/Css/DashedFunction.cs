@@ -27,6 +27,9 @@ internal sealed class FunctionRule
     /// <summary>The number of the shadow tree whose sheet holds the rule, or -1; names are tree-scoped.</summary>
     public int ScopeRoot { get; init; } = -1;
 
+    /// <summary>The <c>@container</c> rules of the body, by where their prelude starts.</summary>
+    public Dictionary<int, ContainerCondition>? Containers { get; init; }
+
     // The custom properties of the calling element the body and defaults may read, computed once.
     internal HashSet<string>? Free;
 
@@ -336,9 +339,19 @@ internal static class DashedFunction
             foreach (ComponentValueList value in values)
             {
                 TokenRange r = TokenRange.Of(value);
+                int conditionsEnd = 0;
                 for (int i = r.From; i < r.To; i++)
                 {
-                    if (r.IsFunction(i, "var"))
+                    if (r.IsFunction(i, "if"))
+                    {
+                        conditionsEnd = Math.Max(conditionsEnd, r.Close(i));
+                    }
+
+                    if (i < conditionsEnd && r.Kind(i) == CssTokenKind.Ident && r.IdentString(i) is var asked && asked.StartsWith("--", StringComparison.Ordinal) && !own.Contains(asked))
+                    {
+                        free.Add(asked);
+                    }
+                    else if (r.IsFunction(i, "var"))
                     {
                         int at = r.SkipWs(i + 1);
                         if (at < r.Close(i) && r.Kind(at) == CssTokenKind.Ident && r.IdentString(at) is var read && !own.Contains(read))
@@ -374,8 +387,9 @@ internal static class DashedFunction
         return text.Contains("attr(", StringComparison.OrdinalIgnoreCase) || text.Contains("sibling-", StringComparison.OrdinalIgnoreCase);
     }
 
-    // What the calling element holds, without the names the hypothetical element declares and leaves guaranteed-invalid.
-    private sealed class Hiding(IReadOnlyDictionary<string, string> caller, HashSet<string> hidden) : IReadOnlyDictionary<string, string>
+    // What the hypothetical element inherits: the values already computed for it (the arguments), then the calling element's, without the
+    // names it declares and leaves guaranteed-invalid.
+    private sealed class Inherited(IReadOnlyDictionary<string, string> caller, Dictionary<string, string> given, HashSet<string> hidden) : IReadOnlyDictionary<string, string>
     {
         public string this[string key] => TryGetValue(key, out string? v) ? v : throw new KeyNotFoundException(key);
 
@@ -389,6 +403,11 @@ internal static class DashedFunction
 
         public bool TryGetValue(string key, out string value)
         {
+            if (given.TryGetValue(key, out value!))
+            {
+                return true;
+            }
+
             if (!hidden.Contains(key))
             {
                 return caller.TryGetValue(key, out value!);
@@ -432,6 +451,15 @@ internal static class DashedFunction
             return null;
         }
 
+        // A parameter without a default needs its argument.
+        for (int i = arguments.Count; i < rule.Parameters.Length; i++)
+        {
+            if (rule.Parameters[i].Default is null)
+            {
+                return null;
+            }
+        }
+
         if (calls.Stack.Count >= FunctionCalls.MaxDepth || ++calls.Calls > FunctionCalls.MaxCalls)
         {
             overLimit = true;
@@ -444,6 +472,7 @@ internal static class DashedFunction
             var taint = tainted is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>(tainted, StringComparer.Ordinal);
             var types = new Dictionary<string, RegisteredProperty?>(StringComparer.Ordinal);
             var specified = new Dictionary<string, ComponentValueList>(StringComparer.Ordinal);
+            var given = new Dictionary<string, string>(StringComparer.Ordinal);
             var hidden = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < rule.Parameters.Length; i++)
             {
@@ -451,14 +480,14 @@ internal static class DashedFunction
                 types[p.Name] = p.Type;
                 taint.Remove(p.Name);
                 (string? text, bool fromAttr) = i < arguments.Count ? arguments[i] : default;
-                if (text is not null && Typed(p.Type, text) is not null)
+                if (text is not null && Typed(p.Type, text) is { } typed)
                 {
                     if (fromAttr)
                     {
                         taint.Add(p.Name);
                     }
 
-                    Declare(p.Name, CssTree.ParseComponentValueList(text).Values, specified, hidden, caller);
+                    given[p.Name] = typed;
                 }
                 else if (p.Default is { } d)
                 {
@@ -471,36 +500,44 @@ internal static class DashedFunction
             }
 
             var argumentTaint = new HashSet<string>(taint, StringComparer.Ordinal);
-            Dictionary<string, string> argumentStyles = Resolve(rule, specified, hidden, caller, limits, attrs, types, argumentTaint);
+            Dictionary<string, string> argumentStyles = Resolve(rule, specified, new Inherited(caller, given, hidden), caller, given, limits, attrs, types, argumentTaint);
+            foreach ((string name, string value) in given)
+            {
+                argumentStyles[name] = value;
+            }
 
             // The body: its parameters start from the argument styles, and its own declarations win over them.
             var body = new Dictionary<string, ComponentValueList>(StringComparer.Ordinal);
+            var start = new Dictionary<string, string>(argumentStyles, StringComparer.Ordinal);
             var bodyHidden = new HashSet<string>(StringComparer.Ordinal);
             foreach (FunctionParameter p in rule.Parameters)
             {
-                if (argumentStyles.TryGetValue(p.Name, out string? v))
-                {
-                    body[p.Name] = CssTree.ParseComponentValueList(v).Values;
-                }
-                else
+                if (!start.ContainsKey(p.Name))
                 {
                     bodyHidden.Add(p.Name);
                 }
             }
 
-            foreach ((string name, ComponentValueList value) in Declarations(rule))
+            foreach ((string name, ComponentValueList value) in Declarations(rule, attrs))
             {
                 CssWideKeyword keyword = CssWideKeywords.Detect(value);
                 body.Remove(name);
+                start.Remove(name);
                 bodyHidden.Remove(name);
                 argumentTaint.Remove(name);
-                if (keyword == CssWideKeyword.Initial && argumentStyles.TryGetValue(name, out string? argument))
-                {
-                    body[name] = CssTree.ParseComponentValueList(argument).Values;
-                }
-                else if (keyword == CssWideKeyword.None)
+
+                // A keyword written as the result is what the call returns, to act where it lands.
+                if (name == Result || keyword == CssWideKeyword.None)
                 {
                     body[name] = value;
+                }
+                else if (keyword == CssWideKeyword.Initial && argumentStyles.TryGetValue(name, out string? argument))
+                {
+                    start[name] = argument;
+                    if (taint.Contains(name))
+                    {
+                        argumentTaint.Add(name);
+                    }
                 }
                 else
                 {
@@ -509,7 +546,7 @@ internal static class DashedFunction
             }
 
             types[Result] = rule.Returns;
-            Dictionary<string, string> styles = Resolve(rule, body, bodyHidden, caller, limits, attrs, types, argumentTaint);
+            Dictionary<string, string> styles = Resolve(rule, body, new Inherited(caller, start, bodyHidden), caller, argumentStyles, limits, attrs, types, argumentTaint);
             if (calls.Cyclic.Contains(rule) || !styles.TryGetValue(Result, out string? result))
             {
                 return null;
@@ -537,7 +574,7 @@ internal static class DashedFunction
         {
             specified[name] = value;
         }
-        else if (keyword != CssWideKeyword.Initial && name != Result && caller.TryGetValue(name, out string? inherited))
+        else if (keyword == CssWideKeyword.Inherit && caller.TryGetValue(name, out string? inherited))
         {
             specified[name] = CssTree.ParseComponentValueList(inherited).Values;
         }
@@ -548,7 +585,7 @@ internal static class DashedFunction
     }
 
     // The declarations of the body that apply, in order: conditional group rules act as if their contents stood in their place.
-    private static List<(string Name, ComponentValueList Value)> Declarations(FunctionRule rule)
+    private static List<(string Name, ComponentValueList Value)> Declarations(FunctionRule rule, AttrScope attrs)
     {
         var list = new List<(string, ComponentValueList)>();
         var frames = new Stack<CssNodeList.Enumerator>();
@@ -571,7 +608,7 @@ internal static class DashedFunction
                     list.Add((custom ? child.Name : Result, child.Value));
                 }
             }
-            else if (child.Kind == CssNodeKind.AtRule && child.HasBlock && Holds(rule, child))
+            else if (child.Kind == CssNodeKind.AtRule && child.HasBlock && Holds(rule, child, attrs))
             {
                 frames.Push(child.Children.GetEnumerator());
             }
@@ -580,8 +617,14 @@ internal static class DashedFunction
         return list;
     }
 
-    private static bool Holds(FunctionRule rule, CssNode group)
+    private static bool Holds(FunctionRule rule, CssNode group, AttrScope attrs)
     {
+        // Container queries are answered when the value is made for the element.
+        if (group.AtRuleKind == AtRuleKind.Container)
+        {
+            return rule.Containers is { } containers && containers.TryGetValue(group.PreludeRange.Start, out ContainerCondition? condition) && attrs.ContainersHeld?.Contains(condition) == true;
+        }
+
         if (group.AtRuleKind == AtRuleKind.Media)
         {
             return rule.Sheet.MediaOf(group).Matches(ElementConditions.ReadMedia());
@@ -592,17 +635,18 @@ internal static class DashedFunction
 
     // Resolves the styles of the hypothetical element: a child of the calling one, with the parameters and the result registered with their types.
     private static Dictionary<string, string> Resolve(
-        FunctionRule rule, Dictionary<string, ComponentValueList> specified, HashSet<string> hidden, IReadOnlyDictionary<string, string> caller, VarLimits limits, AttrScope attrs,
-        Dictionary<string, RegisteredProperty?> types, HashSet<string> tainted)
+        FunctionRule rule, Dictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string> inherited, IReadOnlyDictionary<string, string> caller,
+        Dictionary<string, string> initial, VarLimits limits, AttrScope attrs, Dictionary<string, RegisteredProperty?> types, HashSet<string> tainted)
     {
-        IReadOnlyDictionary<string, string> inherited = hidden.Count == 0 ? caller : new Hiding(caller, hidden);
         return VarSubstitution.ResolveCustomProperties(
             specified,
             inherited,
             limits,
             (name, text) => Typed(types.GetValueOrDefault(name), text),
-            _ => attrs.ForFunction(rule.ScopeRoot),
-            tainted);
+            _ => attrs.ForFunction(rule.ScopeRoot, types),
+            tainted,
+            // A keyword that substitution produced acts on the hypothetical element: initial is what the call was given.
+            (name, keyword, text) => name == Result ? text : keyword == CssWideKeyword.Initial ? initial.GetValueOrDefault(name) : keyword == CssWideKeyword.Inherit ? caller.GetValueOrDefault(name) : null);
     }
 
     // The computed form of a value under a type, or null when it does not match. A length in the units of a font stays as written, so it is

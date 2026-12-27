@@ -2150,7 +2150,7 @@ internal sealed partial class StyleEngine
         {
             s.KeyIds[i] = s.Touched[i];
             StyleValue v = s.Best[s.KeyIds[i]].V!;
-            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), s.Best[s.KeyIds[i]].Rule, v) : v;
+            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), s.Best[s.KeyIds[i]].Rule, s, v) : v;
         }
 
         int[] ids = s.KeyIds.AsSpan(0, n).ToArray();
@@ -2501,11 +2501,11 @@ internal sealed partial class StyleEngine
     }
 
     // el is the element styled, owner the one whose attributes are read.
-    private StyleValue BindAttrs(Node el, Node owner, StyleRule? rule, StyleValue v)
+    private StyleValue BindAttrs(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
     {
         if (v.CallsFunction)
         {
-            return BindCall(el, owner, rule, v);
+            return BindCall(el, owner, rule, s, v);
         }
 
         if (v.CountsTree)
@@ -2544,7 +2544,7 @@ internal sealed partial class StyleEngine
 
     // A custom function's name is looked up from the tree of the rule that writes the call, and its body may read the element itself, so
     // what such a value is made for is the tree, and the element too where some function reads one.
-    private StyleValue BindCall(Node el, Node owner, StyleRule? rule, StyleValue v)
+    private StyleValue BindCall(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
     {
         int tree = rule is not null
             ? Math.Max(rule.ScopeRoot, -1)
@@ -2567,8 +2567,25 @@ internal sealed partial class StyleEngine
             read = sb.ToString();
         }
 
-        (StyleValue, string) key = (v, "@" + tree + "/" + read + "|" + AttrSignature(owner, v));
-        return _attrBound.TryGet(key, out StyleValue made) ? made : _attrBound.GetOrAdd(key, v.ForElement(owner, index, count, tree));
+        // The @container rules of function bodies are asked here, and which of them hold is part of what the value is made for.
+        HashSet<ContainerCondition>? held = null;
+        string answers = string.Empty;
+        if (Db.FunctionContainers.Count > 0 && s.Options?.Containers is { } env)
+        {
+            held = [];
+            var memo = new Dictionary<ContainerCondition, bool>(ReferenceEqualityComparer.Instance);
+            foreach (ContainerCondition condition in Db.FunctionContainers)
+            {
+                if (ContainerEvaluator.Holds(condition, el.Index, s.ContainerInclusive, env, memo, s.Meter))
+                {
+                    held.Add(condition);
+                    answers += condition.Id + ",";
+                }
+            }
+        }
+
+        (StyleValue, string) key = (v, "@" + tree + "/" + read + "|" + answers + "|" + AttrSignature(owner, v));
+        return _attrBound.TryGet(key, out StyleValue made) ? made : _attrBound.GetOrAdd(key, v.ForElement(owner, index, count, tree, held));
     }
 
     // The scope number of the tree an element is in: -1 for the document.
@@ -2721,7 +2738,7 @@ internal sealed partial class StyleEngine
             vals[i] = s.Best[ids[i]].V!;
             if (vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
             {
-                vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), s.Best[ids[i]].Rule, vals[i]);
+                vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), s.Best[ids[i]].Rule, s, vals[i]);
             }
 
             if (svgChild && ids[i] == PositionId)
@@ -3399,7 +3416,8 @@ internal sealed partial class StyleEngine
         }
 
         HashSet<string>? tainted = NeedsTaintSet(inherited, winners);
-        Dictionary<string, string> resolved = winners.Count == 0 ? [] : VarSubstitution.ResolveCustomProperties(new WinnerTokens(winners), inherited.Values, null, null, needsAttrs ? AttrScopes(winners) : null, tainted);
+        Dictionary<string, string> resolved = winners.Count == 0 ? [] : VarSubstitution.ResolveCustomProperties(
+            new WinnerTokens(winners), inherited.Values, null, null, needsAttrs ? AttrScopes(winners) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null);
         var edits = new Dictionary<string, string?>(removed.Count + winners.Count, StringComparer.Ordinal);
         foreach (string r in removed)
         {
@@ -3414,6 +3432,12 @@ internal sealed partial class StyleEngine
 
         return new CustomProps(inherited.Values.With(edits), winners.Count == 0 ? null : winners, tainted is { Count: > 0 } ? tainted : null);
     }
+
+    // A CSS-wide keyword that a custom function returned acts as written in the declaration.
+    private static Func<string, CssWideKeyword, string, string?> CallKeywords(Dictionary<string, StyleValue> winners, CustomProps inherited) =>
+        (name, keyword, text) => !winners.TryGetValue(name, out StyleValue? v) || !v.CallsFunction ? text
+            : keyword == CssWideKeyword.Initial ? null
+            : inherited.Values.TryGetValue(name, out string? value) ? value : null;
 
     // Where attr() in a winning value reads, by the property's name. Made apart, so that a set without attr() makes no closure.
     // The tree-counting functions are computed only in a registered property: an unregistered one keeps them for where it is used.
@@ -3523,7 +3547,7 @@ internal sealed partial class StyleEngine
 
                 LengthContext lc = ctx ??= RegisteredContext(parent, ids, vals);
                 return registry.Compute(r, text, in lc);
-            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted);
+            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null);
             usedContext = ctx;
             foreach (string name in winners.Keys)
             {

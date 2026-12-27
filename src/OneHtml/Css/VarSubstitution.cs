@@ -179,8 +179,14 @@ internal sealed class AttrScope(Func<string, string?> get)
     public FunctionCalls? Functions { get; set; }
 
     /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
-    public AttrScope ForFunction(int scope) =>
-        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps };
+    public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld };
+
+    /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
+    public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
+
+    /// <summary>The <c>@container</c> rules of function bodies that hold for the element.</summary>
+    public HashSet<ContainerCondition>? ContainersHeld { get; init; }
 
     /// <summary>The custom properties whose values were substituted, nested attribute values included.</summary>
     public List<string> Used { get; } = [];
@@ -500,7 +506,7 @@ public static class VarSubstitution
     /// property is absent and a <c>var()</c> reading it without a fallback is invalid too). A registered property's computed value, not its
     /// substituted text, is what <c>var()</c> reads (CSS Properties and Values API 1 section 2.4).
     /// </summary>
-    internal static Dictionary<string, string> ResolveCustomProperties(IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string>? inherited, VarLimits? limits, Func<string, string, string?>? typer, Func<string, AttrScope?>? attrsOf = null, HashSet<string>? tainted = null)
+    internal static Dictionary<string, string> ResolveCustomProperties(IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string>? inherited, VarLimits? limits, Func<string, string, string?>? typer, Func<string, AttrScope?>? attrsOf = null, HashSet<string>? tainted = null, Func<string, CssWideKeyword, string, string?>? onKeyword = null)
     {
         ArgumentNullException.ThrowIfNull(specified);
         limits ??= VarLimits.Default;
@@ -669,7 +675,13 @@ public static class VarSubstitution
                 SubstitutionResult res = Substitute(specified[names[node]], lookup, limits, attrs, tainted, textOnly: true);
                 if (res.IsValid)
                 {
-                    string? text = typer is null ? res.Text : typer(names[node], res.Text);
+                    string? text = res.Text;
+                    if (onKeyword is not null && CssWideKeywords.FromName(text.AsSpan().Trim()) is var keyword and not CssWideKeyword.None && ContainsSubstitution(specified[names[node]]))
+                    {
+                        text = onKeyword(names[node], keyword, text);
+                    }
+
+                    text = text is null || typer is null ? text : typer(names[node], text);
                     if (text is not null)
                     {
                         total += text.Length;

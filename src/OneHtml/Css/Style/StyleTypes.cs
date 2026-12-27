@@ -509,6 +509,9 @@ public sealed class StyleValue
     /// <summary>The number of the shadow tree whose sheet holds the declaration, or -1; set once the value is made for an element.</summary>
     internal int TreeScope { get; init; } = -1;
 
+    /// <summary>The <c>@container</c> rules of custom functions that hold for that element.</summary>
+    internal System.Collections.Generic.HashSet<ContainerCondition>? ContainersHeld { get; init; }
+
     /// <summary>True for the keyword an <c>attr()</c> substituted to.</summary>
     internal bool FromAttr { get; init; }
 
@@ -578,11 +581,11 @@ public sealed class StyleValue
 
     /// <summary>The attribute reader for substitution, or null when the value has no <c>attr()</c> or is not yet made for an element.</summary>
     internal AttrScope? NewAttrScope() =>
-        NeedsAttrs && !AttrElement.IsNull ? new AttrScope(AttrElement.GetAttribute) { TreeScope = TreeScope, SiblingIndex = SiblingIndex, SiblingCount = SiblingCount } : null;
+        NeedsAttrs && !AttrElement.IsNull ? new AttrScope(AttrElement.GetAttribute) { TreeScope = TreeScope, ContainersHeld = ContainersHeld, SiblingIndex = SiblingIndex, SiblingCount = SiblingCount } : null;
 
     /// <summary>This value made for an element, so substitution can read its attributes. Styles are shared by value, so the caller interns the result per attribute signature.</summary>
-    internal StyleValue ForElement(Node element, int siblingIndex = 0, int siblingCount = 0, int treeScope = -1) =>
-        new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = treeScope, AttrElement = element, SiblingIndex = siblingIndex, SiblingCount = siblingCount, RolledBackFrom = RolledBackFrom };
+    internal StyleValue ForElement(Node element, int siblingIndex = 0, int siblingCount = 0, int treeScope = -1, System.Collections.Generic.HashSet<ContainerCondition>? containers = null) =>
+        new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = treeScope, ContainersHeld = containers, AttrElement = element, SiblingIndex = siblingIndex, SiblingCount = siblingCount, RolledBackFrom = RolledBackFrom };
 
     /// <summary>For a value a rollback keyword (<c>revert</c>, <c>revert-layer</c>, <c>revert-rule</c>) chose: the declaration's value that held the keyword. The value itself is the declaration the rollback fell back to.</summary>
     internal StyleValue? RolledBackFrom { get; init; }
@@ -593,7 +596,7 @@ public sealed class StyleValue
     /// </summary>
     internal StyleValue RolledBack(StyleValue from) => ReferenceEquals(this, from)
         ? new StyleValue(PropertyId, CustomName, Tokens, CssWideKeyword.Unset, Declaration, false, _text) { RolledBackFrom = from }
-        : new StyleValue(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = TreeScope, AttrElement = AttrElement, SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, RolledBackFrom = from };
+        : new StyleValue(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = TreeScope, ContainersHeld = ContainersHeld, AttrElement = AttrElement, SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, RolledBackFrom = from };
 
     /// <summary>This value with another keyword, for an <c>attr()</c> that substituted to a CSS-wide keyword.</summary>
     internal StyleValue WithKeyword(CssWideKeyword keyword) => new(PropertyId, CustomName, Tokens, keyword, Declaration, false, _text) { NeedsAttrs = false, FromAttr = true };

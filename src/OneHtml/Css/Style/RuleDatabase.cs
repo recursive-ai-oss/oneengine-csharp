@@ -1012,6 +1012,9 @@ internal sealed class RuleDatabase
     // The winning function by tree (-1: the document, user and user-agent sheets) and name.
     private readonly Dictionary<(int Tree, string Name), FunctionRule> _functions = [];
 
+    /// <summary>The <c>@container</c> rules inside function bodies.</summary>
+    public readonly List<ContainerCondition> FunctionContainers = [];
+
     /// <summary>Whether some function's body reads its element with <c>attr()</c> or a tree-counting function.</summary>
     public bool FunctionsReadElement;
 
@@ -3361,8 +3364,44 @@ internal sealed partial class RuleGatherer
                 Origin = f.Sheet.Origin,
                 Layer = f.Layer,
                 ScopeRoot = f.Sheet.Origin == StyleOrigin.Author ? _scopeTree : -1,
+                Containers = FunctionContainerRules(n),
             });
         }
+    }
+
+    private Dictionary<int, ContainerCondition>? FunctionContainerRules(CssNode function)
+    {
+        Dictionary<int, ContainerCondition>? found = null;
+        var nodes = new Stack<CssNode>();
+        nodes.Push(function);
+        while (nodes.Count > 0)
+        {
+            foreach (CssNode child in nodes.Pop().Children)
+            {
+                if (child.Kind != CssNodeKind.AtRule || !child.HasBlock)
+                {
+                    continue;
+                }
+
+                nodes.Push(child);
+                if (child.AtRuleKind != AtRuleKind.Container || _db.FunctionContainers.Count >= FunctionCalls.MaxCalls
+                    || ContainerQueryParser.Parse(TokenRange.Of(child.Prelude)) is not { } queries)
+                {
+                    continue;
+                }
+
+                var condition = new ContainerCondition { Id = _db.NextConditionId(), Queries = queries, Text = child.Prelude.Trimmed().Raw.ToString() };
+                (found ??= [])[child.PreludeRange.Start] = condition;
+                _db.FunctionContainers.Add(condition);
+                _db.HasContainerRules = true;
+                foreach (ContainerQuery q in queries)
+                {
+                    _db.HasContainerCustomReaders |= (q.Need & (ContainerNeed.Style | ContainerNeed.Function)) != 0;
+                }
+            }
+        }
+
+        return found;
     }
 
     // CSS Counter Styles 3 section 3: `@counter-style <counter-style-name> { <declaration-list> }`. A rule inside another rule is not a top-level

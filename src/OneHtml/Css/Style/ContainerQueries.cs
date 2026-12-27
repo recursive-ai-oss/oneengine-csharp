@@ -1179,7 +1179,8 @@ internal static class ContainerEvaluator
     // resolve makes the range false, not unknown, as a failed comparison does.
     // What a style() test is asked of: the computed custom properties of an element, what it inherits them from, and how its own values are read.
     private readonly record struct StyleSubject(
-        IReadOnlyDictionary<string, string> Custom, PropertyRegistry? Registry, ComputedStyle? Lengths, IReadOnlyDictionary<string, string>? Inherited, Func<string, string?>? Attribute);
+        IReadOnlyDictionary<string, string> Custom, PropertyRegistry? Registry, ComputedStyle? Lengths, IReadOnlyDictionary<string, string>? Inherited, Func<string, string?>? Attribute,
+        IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes = null);
 
     private static StyleSubject Subject(int container, ComputedStyle style, ContainerEnv env)
     {
@@ -1201,7 +1202,7 @@ internal static class ContainerEvaluator
         }
 
         ElementConditions.Element element = ElementConditions.Current;
-        var subject = new StyleSubject(custom, element.Engine?.Basis.Registry, null, element.Parent?.Custom.Values, attrs.Get);
+        var subject = new StyleSubject(custom, element.Engine?.Basis.Registry, null, element.Parent?.Custom.Values, attrs.Get, attrs.LocalTypes);
         return EvaluateTree(query, subject);
     }
 
@@ -1385,7 +1386,15 @@ internal static class ContainerEvaluator
         }
 
         RegisteredProperty? registered = null;
-        subject.Registry?.TryGet(leaf.StyleName!, out registered);
+        if (subject.LocalTypes is not null && subject.LocalTypes.TryGetValue(leaf.StyleName!, out RegisteredProperty? local))
+        {
+            registered = local is { IsUniversal: false } ? local : null;
+        }
+        else
+        {
+            subject.Registry?.TryGet(leaf.StyleName!, out registered);
+        }
+
 
         // A CSS-wide keyword stands for the value it would give the property on the container (CSS Cascade 5 section 7.3).
         CssWideKeyword keyword = CssWideKeywords.FromName(query.Trim());

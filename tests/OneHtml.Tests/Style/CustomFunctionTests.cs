@@ -18,6 +18,11 @@ public class CustomFunctionTests
 
     [Theory]
     [InlineData("@function --f(){result:12px}", "--out:--f()", "12px")]
+    [InlineData("@function --f(--x){result:1px}", "--out:--f()", null)]
+    [InlineData("@function --f(){result:inherit}", "--out:--f()", null)]
+    [InlineData("@function --f(--x: a){--x:var(--none, initial);result:var(--x)}", "--out:--f()", "a")]
+    [InlineData("@function --f(--c <color>){result:if(style(--c: red): yes; else: no)}", "--out:--f(#f00)", "yes")]
+    [InlineData("@function --f(){--x:ok;result:if(style(--t: 1): var(--x))}", "--t:1;--x:no;--out:--f()", "ok")]
     [InlineData("@function --f(){}", "--out:--f()", null)]
     [InlineData("", "--out:--f()", null)]
     [InlineData("", "--out:var(--none, --f())", null)]
@@ -32,7 +37,7 @@ public class CustomFunctionTests
     [InlineData("@function --f(--x <length>) returns <length>{result:var(--x)}", "--out:--f(2em)", "2em")]
     [InlineData("@function --f(--x, --y:var(--x)){--x:17px;result:var(--x) var(--y)}", "--x:no;--out:--f(5px)", "17px 5px")]
     [InlineData("@function --f(--x: inherit){result:var(--x)}", "--x:outer;--out:--f()", "outer")]
-    [InlineData("@function --f(--x){result:var(--x, gone)}", "--x:outer;--out:--f()", "gone")]
+    [InlineData("@function --f(--x){result:var(--x, gone)}", "--x:outer;--out:--f(var(--none))", "gone")]
     [InlineData("@function --f(){result:var(--g)}", "--g:global;--out:--f()", "global")]
     [InlineData("@function --f(){--l:var(--g);result:var(--l)}", "--g:global;--out:--f()", "global")]
     [InlineData("@function --f(){--g:local;result:--h()} @function --h(){result:var(--g)}", "--g:global;--out:--f()", "local")]
@@ -62,6 +67,18 @@ public class CustomFunctionTests
         ComputedStyle style = styles.GetStyle(doc.Root.DescendantElements.Last());
         Assert.Equal("30px", style.GetComputedValue("width"));
         Assert.Equal("auto", style.GetComputedValue("height"));
+    }
+
+    [Fact]
+    public void Container_rules_of_a_body_ask_the_containers_of_the_calling_element()
+    {
+        Document doc = Document.Parse(
+            "<style>@function --f(){result:none;@container style(--k: 1){result:one}@container style(--k: 2){result:two}} p{--out:--f()}</style>" +
+            "<div style='--k:1'><p>a</p></div><div style='--k:2'><p>b</p></div><p>c</p>");
+        DocumentStyles styles = DocumentStyles.Create(doc, null, new StyleSourceOptions());
+        string[] actual = [.. doc.Root.DescendantElements.Where(e => e.LocalName == "p").Select(e => styles.GetStyle(e).TryGetCustomProperty("--out", out string v) ? v.Trim() : "")];
+        Assert.Equal(["one", "two", "none"], actual);
+        Assert.True(DeclarationSupport.IsSupported("top", CssTree.ParseComponentValueList("--f(1px)").Values));
     }
 
     [Fact]
