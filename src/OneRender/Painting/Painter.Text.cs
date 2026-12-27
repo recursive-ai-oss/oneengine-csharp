@@ -1967,7 +1967,21 @@ public sealed partial class Painter
         bool inside = dest.X >= cr.X - 0.001f && dest.Y >= cr.Y - 0.001f && dest.Right <= cr.Right + 0.001f && dest.Bottom <= cr.Bottom + 0.001f;
         if (picture is not null)
         {
+            // CSS View Transitions 1 section 5: a captured picture shows its ink overflow unless overflow is set to cut it.
+            bool cut = v.OverflowX != OverflowKind.Visible && _scopes < MaxScopes;
+            if (cut)
+            {
+                _list.PushClipRoundedRect(Id2(f, 10, 0), cr, g.ContentRadii);
+                _scopes++;
+            }
+
             PaintPicture(f, picture, in dest);
+            if (cut)
+            {
+                _list.PopClip();
+                _scopes--;
+            }
+
             return;
         }
 

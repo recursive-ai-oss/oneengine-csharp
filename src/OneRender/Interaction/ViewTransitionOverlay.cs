@@ -87,6 +87,71 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
 
     public bool HasUnfinished => _motion.HasUnfinished;
 
+    public AnimationController Motion => _motion;
+
+    // Samples the animations again after script changed one.
+    public void Show(double now)
+    {
+        _motion.Tick(now, false);
+        _motion.ClearChanges();
+        Layout();
+    }
+
+    public int NodeOf(ViewTransitionPart part, string? name)
+    {
+        foreach (Box box in _boxes)
+        {
+            if (box.Pseudo.Part == part && (part == ViewTransitionPart.Root || box.Group!.Name == name))
+            {
+                return box.Node;
+            }
+        }
+
+        return -1;
+    }
+
+    public string? SelectorOf(int node)
+    {
+        foreach (Box box in _boxes)
+        {
+            if (box.Node == node)
+            {
+                string kind = box.Pseudo.Part switch
+                {
+                    ViewTransitionPart.Root => "::view-transition",
+                    ViewTransitionPart.Group => "::view-transition-group",
+                    ViewTransitionPart.ImagePair => "::view-transition-image-pair",
+                    ViewTransitionPart.Old => "::view-transition-old",
+                    _ => "::view-transition-new",
+                };
+                return box.Group is { } g ? kind + "(" + CssNames.Escape(g.Name) + ")" : kind;
+            }
+        }
+
+        return null;
+    }
+
+    // A property of one box as it shows now: the animated value where an animation sets it, else the cascaded one.
+    public string Value(int node, string property)
+    {
+        if (Style.Properties.TryGet(property.ToLowerInvariant(), out Style.PropertyId id) && _motion.AffectsProperty(_tree, node, id))
+        {
+            var wanted = new Dictionary<int, bool> { [node] = true };
+            Layout.Fragment fragment = default;
+            foreach ((_, int index) in Painting.Painter.FragmentsOf(Fragments, wanted))
+            {
+                fragment = Fragments.Make(index);
+            }
+
+            return Style.ComputedStyleSerializer.Get(_tree.Make(node), Style.Properties.NameOf(id), fragment) ?? string.Empty;
+        }
+
+        return _styles.GetValueOrDefault(node)?.GetPropertyValue(property) ?? string.Empty;
+    }
+
+    // The user agent declarations of a part that shows no group yet.
+    public static string UserAgentOf(ViewTransitionPart part) => UserAgent(new Box(0, -1, new ViewTransitionPseudoElement(part), null));
+
     // Cascades every box again: at the start, and when what a group shows moved or changed size.
     public void Restyle(StyleSource cascade, double now)
     {
@@ -174,8 +239,8 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
                 return "display: block; position: absolute; inset: 0";
             case ViewTransitionPart.Group:
                 string group = "display: block; position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; "
-                    + (g!.New is not null ? g.NewGeometry : g.OldGeometry).Declarations();
-                return both ? group + " animation-name: " + CssNames.Escape(GroupKeyframes(g)) : group;
+                    + (g is null ? string.Empty : (g.New is not null ? g.NewGeometry : g.OldGeometry).Declarations());
+                return both ? group + " animation-name: " + CssNames.Escape(GroupKeyframes(g!)) : group;
             case ViewTransitionPart.ImagePair:
                 return "display: block; position: absolute; inset: 0; " + Inherited + (both ? "isolation: isolate" : string.Empty);
             default:

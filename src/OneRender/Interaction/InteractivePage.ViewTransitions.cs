@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using OneRender.Layout;
 using OneRender.Painting;
@@ -504,7 +505,10 @@ public sealed partial class InteractivePage
     // sheets name them is styled again.
     private void ApplyViewTransitionContext()
     {
-        IReadOnlyCollection<string>? types = _transition is { } active ? [.. active.Transition.Types] : null;
+        // Section 9.3: "none" and names starting with "-ua-" are reserved and match nothing.
+        IReadOnlyCollection<string>? types = _transition is { } active
+            ? [.. ((IEnumerable<string>)active.Transition.Types).Where(t => !t.Equals("none", StringComparison.OrdinalIgnoreCase) && !t.StartsWith("-ua-", StringComparison.OrdinalIgnoreCase))]
+            : null;
         if (types is null && StyleContext.ActiveViewTransitionTypes is null)
         {
             return;
