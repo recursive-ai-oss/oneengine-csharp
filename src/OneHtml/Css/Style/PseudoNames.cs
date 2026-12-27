@@ -30,6 +30,9 @@ internal static class PseudoNames
         PseudoElementKind.WebkitInnerSpinButton => "-webkit-inner-spin-button",
         PseudoElementKind.WebkitSearchCancelButton => "-webkit-search-cancel-button",
         PseudoElementKind.Backdrop => "backdrop",
+        PseudoElementKind.Picker => "picker",
+        PseudoElementKind.PickerIcon => "picker-icon",
+        PseudoElementKind.Checkmark => "checkmark",
         PseudoElementKind.BeforeMarker => "before::marker",
         PseudoElementKind.AfterMarker => "after::marker",
         PseudoElementKind.ScrollMarker => "scroll-marker",
@@ -198,6 +201,7 @@ internal static class PseudoNames
     /// </summary>
     public static string? Canonical(string? selectorName) => selectorName switch
     {
+        "picker" or "picker-icon" or "checkmark" => selectorName,
         "before" or "after" or "marker" or "selection" or "placeholder" or "slider-thumb" or "slider-track" or "slider-fill" or "first-line" or "first-letter"
             or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "file-selector-button" or "details-content" or "backdrop" or "view-transition" or "view-transition-group" or "view-transition-group-children"
             or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => selectorName,
@@ -223,8 +227,12 @@ internal static class PseudoNames
         PseudoElementKind.WebkitColorSwatchWrapper or PseudoElementKind.WebkitColorSwatch => ElementState.GetInputType(element) != InputType.Color,
         PseudoElementKind.WebkitInnerSpinButton => ElementState.GetInputType(element) != InputType.Number,
         PseudoElementKind.WebkitSearchCancelButton => ElementState.GetInputType(element) != InputType.Search,
+        PseudoElementKind.Picker or PseudoElementKind.PickerIcon => !IsHtmlElement(element, "select"),
+        PseudoElementKind.Checkmark => !IsHtmlElement(element, "option"),
         _ => false,
     };
+
+    private static bool IsHtmlElement(Node element, string name) => element.Namespace == ElementNamespace.Html && element.LocalName == name;
 
     /// <summary>Whether the element is in the top layer, as far as the state says: a popover that is showing, or a modal dialog or fullscreen element (CSS Positioned Layout 4 section 5.2).</summary>
     public static bool InTopLayer(Node element, SelectorMatchOptions? options) =>

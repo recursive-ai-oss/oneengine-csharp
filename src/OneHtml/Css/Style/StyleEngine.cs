@@ -1141,7 +1141,7 @@ internal sealed partial class StyleEngine
     {
         V = v,
         Rule = rule,
-        K1 = KeyOne(rule, d.Important, s),
+        K1 = spec >= BaseSelectSpecificity && !d.Important ? AboveUserSheets(KeyOne(rule, false, s)) : KeyOne(rule, d.Important, s),
         K2 = spec,
         Near = rule.CssScope is null ? int.MinValue : -s.RuleHops[rule.Id],
         K3 = (Db.OrderOf(rule) << 24) | (long)Math.Min(d.Index, 0xFFFFFF),
@@ -1358,6 +1358,12 @@ internal sealed partial class StyleEngine
     // knownMode is the element's writing mode when a first pass had to work it out from var(), else -1.
     private ComputedStyle CascadeElement(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode)
     {
+        ComputedStyle style = CascadeRules(el, parent, options, staticMatches, overrides, knownMode, false);
+        return HasBaseSelectAppearance(el, style) ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, true) : style;
+    }
+
+    private ComputedStyle CascadeRules(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode, bool baseSelect)
+    {
         CascadeScratch s = GetScratch();
         if (++s.Epoch == int.MaxValue)
         {
@@ -1391,6 +1397,11 @@ internal sealed partial class StyleEngine
             s.Sources.Add((ir, 0));
         }
 
+        if (baseSelect)
+        {
+            AddBaseSelectRules(el, options, s.Sources);
+        }
+
         if (s.Meter is { UserAgentOnly: false } meter)
         {
             foreach ((StyleRule rule, long _) in s.Sources)
@@ -1404,7 +1415,7 @@ internal sealed partial class StyleEngine
 
         // An element whose parent style and rules are those of one cascaded before has its style. Not where the answer reads the element or
         // its tree, such as for a rule that counts for another tree (see Remember for the rest). The root is one of a kind.
-        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !s.MixedRanks && !s.Scoped;
+        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !baseSelect && !s.MixedRanks && !s.Scoped;
         int flags = 0, hash = 0;
         if (shares)
         {
@@ -1420,7 +1431,7 @@ internal sealed partial class StyleEngine
 
         // 1. Offer every declaration to its property. The custom ones are left out when the rules that declare them have been cascaded before.
         // Remembered winners are found again by the rules alone, so not where one rule counts for another tree than the element's.
-        FindWinners(s, overrides is null && !s.MixedRanks && !s.Scoped);
+        FindWinners(s, overrides is null && !baseSelect && !s.MixedRanks && !s.Scoped);
         bool known = s.Winners is not null;
         int offered = 0;
         foreach ((StyleRule rule, long spec) in s.Sources)
@@ -1467,7 +1478,7 @@ internal sealed partial class StyleEngine
         {
             // The logical declarations were merged under the wrong mode: cascade the element again.
             int before = _styles.Published;
-            ComputedStyle again = CascadeElement(el, parent, options, staticMatches, overrides, substituted);
+            ComputedStyle again = CascadeRules(el, parent, options, staticMatches, overrides, substituted, baseSelect);
             if (shares && _styles.Published != before)
             {
                 Remember(hash, parent!, s, flags, again);
@@ -1560,10 +1571,10 @@ internal sealed partial class StyleEngine
     // that is completely gathered, and nothing writes PseudoIndex or ScopedPseudoRules afterwards, so the table is built once.
     private sealed class KindRules
     {
-        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.WebkitSearchCancelButton + 1];
+        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.Checkmark + 1];
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
-        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.WebkitSearchCancelButton + 1];
+        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.Checkmark + 1];
     }
 
     private KindRules? _kindRules;
@@ -2036,9 +2047,14 @@ internal sealed partial class StyleEngine
             return null;
         }
 
+        return ContainerBoxAbove(s.ContainerInclusive ? el.Index : env.ParentElement(el.Index), env);
+    }
+
+    /// <summary>The query containers of each physical axis for container units, searched from <paramref name="a"/> upward.</summary>
+    internal static ContainerBox? ContainerBoxAbove(int a, ContainerEnv env)
+    {
         var box = new ContainerBox();
         bool doneW = false, doneH = false;
-        int a = s.ContainerInclusive ? el.Index : env.ParentElement(el.Index);
         for (int guard = 0; a >= 0 && !(doneW && doneH) && guard < (1 << 20); a = env.ParentElement(a), guard++)
         {
             ComputedStyle? style = env.StyleOf(a);

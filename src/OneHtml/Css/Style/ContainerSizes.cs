@@ -8,7 +8,64 @@ namespace RecursiveAI.OneHtml.Css;
 /// <summary>The content-box size of a query container in CSS px (CSS Conditional 5 §6.1: <c>width</c> and <c>height</c> query the content box).</summary>
 /// <param name="Width">The content width in px, physical (not the inline size).</param>
 /// <param name="Height">The content height in px, physical (not the block size).</param>
-public readonly record struct ContainerSize(double Width, double Height);
+public readonly record struct ContainerSize(double Width, double Height)
+{
+    /// <summary>
+    /// The container's scroll state, for <c>scroll-state()</c> queries (CSS Conditional 5 §6.3): what the layout engine saw when it last
+    /// took a snapshot, at a rendering update. <see cref="ContainerScroll.None"/> by default.
+    /// </summary>
+    public ContainerScroll Scroll { get; init; }
+}
+
+/// <summary>The physical scroll states of a <c>container-type: scroll-state</c> container (CSS Conditional 5 §6.3).</summary>
+[Flags]
+public enum ContainerScroll
+{
+    /// <summary>No state.</summary>
+    None = 0,
+
+    /// <summary>Sticky positioning holds the box against the top edge.</summary>
+    StuckTop = 1,
+
+    /// <summary>Stuck against the right edge.</summary>
+    StuckRight = 2,
+
+    /// <summary>Stuck against the bottom edge.</summary>
+    StuckBottom = 4,
+
+    /// <summary>Stuck against the left edge.</summary>
+    StuckLeft = 8,
+
+    /// <summary>The box is snapped to horizontally by its scroll snap container.</summary>
+    SnappedX = 16,
+
+    /// <summary>The box is snapped to vertically.</summary>
+    SnappedY = 32,
+
+    /// <summary>The user can scroll the container further up.</summary>
+    ScrollableTop = 64,
+
+    /// <summary>The user can scroll further right.</summary>
+    ScrollableRight = 128,
+
+    /// <summary>The user can scroll further down.</summary>
+    ScrollableBottom = 256,
+
+    /// <summary>The user can scroll further left.</summary>
+    ScrollableLeft = 512,
+
+    /// <summary>The container's last relative scroll went up.</summary>
+    ScrolledTop = 1024,
+
+    /// <summary>The last relative scroll went right.</summary>
+    ScrolledRight = 2048,
+
+    /// <summary>The last relative scroll went down.</summary>
+    ScrolledBottom = 4096,
+
+    /// <summary>The last relative scroll went left.</summary>
+    ScrolledLeft = 8192,
+}
 
 /// <summary>
 /// The sizes a layout engine measured for query containers: the host input of container queries and container query length units. This library has
