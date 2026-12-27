@@ -148,7 +148,7 @@ internal sealed partial class StyleComputer
 
             case PropertyId.ContainerType:
             {
-                // CSS Containment 3 section 3.1: normal | [ size | inline-size ] || scroll-state. scroll-state only matters to queries.
+                // CSS Conditional 5 section 5: normal | [ size | inline-size ] || scroll-state.
                 int type = 0, seen = 0;
                 bool normal = false, scrollState = false;
                 foreach (ComponentValue c in v)
@@ -177,6 +177,7 @@ internal sealed partial class StyleComputer
                 }
 
                 _r.Ext.ContainerType = (byte)type;
+                _r.Ext.ScrollStateContainer = scrollState;
                 return true;
             }
 

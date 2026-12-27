@@ -95,6 +95,7 @@ public sealed partial class InteractivePage
         own |= SyncAnchorScroll(cancellationToken);
         _page.Scroll.PositionChoices.Record(_page.Boxes);
         RememberSizes();
+        own |= UpdateScrollStates(cancellationToken);
         InputOutcome frames = AdvanceFrames(nowMs, cancellationToken);
         LastAdvanceMovedBoxes = _motionMoved || !ReferenceEquals(fragments, _page.Fragments) || laidOut != _page.Fragments.Version
             || scrolled != _page.Scroll.Version || (frames != InputOutcome.None && FramesMovedBoxes());

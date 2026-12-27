@@ -412,6 +412,7 @@ public sealed partial class InteractivePage
         // Start from the focused element, else from the last place the user pressed, else from the viewport.
         Node from = !_focused.IsNull ? _focused : _navigationStart;
         int start = from.IsNull ? -1 : ScrollFragmentOf(from);
-        return ScrollChain(start, dx, dy, page, SnapKind.Directional) ? InputOutcome.Scrolled | RefreshHover() : InputOutcome.None;
+        // Home and End go to a position, so they are no relative scroll (CSS Conditional 5 section 6.3.5).
+        return ScrollChain(start, dx, dy, page, SnapKind.Directional, relative: key is not ("Home" or "End")) ? InputOutcome.Scrolled | RefreshHover() : InputOutcome.None;
     }
 }

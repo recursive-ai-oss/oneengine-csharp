@@ -67,7 +67,7 @@ public sealed partial class InteractivePage
         }
 
         // The sizes the cascade has must be the ones on the page: an animation can have moved a container since they were measured.
-        _page.MeasureContainers();
+        _page.MeasureContainers(step.PageView.Context.ContainerSizes);
         if (!_page.ContainersMatch(step.PageView.Context.ContainerSizes) || SheetsReachLayout(step.PageView, step.Styles))
         {
             return false;
