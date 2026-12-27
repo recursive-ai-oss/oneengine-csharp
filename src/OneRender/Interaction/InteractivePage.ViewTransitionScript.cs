@@ -2,6 +2,7 @@ using OneRender.Animation;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Interaction;
 
@@ -13,7 +14,7 @@ public sealed partial class InteractivePage
     /// <c>element.animate(keyframes, { pseudoElement })</c> on the document element for a view transition pseudo-element. While the
     /// pseudo-element does not exist the animation is made and has nothing to show.
     /// </summary>
-    /// <param name="pseudoElement"><c>::view-transition</c>, or <c>::view-transition-group(name)</c> and its image-pair, old and new likewise.</param>
+    /// <param name="pseudoElement"><c>::view-transition</c>, or <c>::view-transition-group(name)</c> and its group-children, image-pair, old and new likewise.</param>
     /// <param name="keyframes">The keyframes.</param>
     /// <param name="timing">The timing; null is the default timing.</param>
     /// <param name="composite">The composite operation.</param>
@@ -21,6 +22,19 @@ public sealed partial class InteractivePage
     /// <param name="play">Whether the animation starts playing.</param>
     /// <exception cref="ArgumentException">The text does not name a view transition pseudo-element.</exception>
     public PageAnimation AnimateViewTransition(string pseudoElement, IReadOnlyList<AnimationKeyframe> keyframes, AnimationTiming? timing = null,
+        AnimationComposite composite = AnimationComposite.Replace, PageTimeline? timeline = null, bool play = true) =>
+        AnimateViewTransition(default, pseudoElement, keyframes, timing, composite, timeline, play);
+
+    /// <summary><c>element.animate(keyframes, { pseudoElement })</c> for a pseudo-element of an element's view transition.</summary>
+    /// <param name="scope">The element whose transition it is; default for the document element's.</param>
+    /// <param name="pseudoElement">As for the overload without <paramref name="scope"/>.</param>
+    /// <param name="keyframes">The keyframes.</param>
+    /// <param name="timing">The timing; null is the default timing.</param>
+    /// <param name="composite">The composite operation.</param>
+    /// <param name="timeline">The timeline; null is the document's.</param>
+    /// <param name="play">Whether the animation starts playing.</param>
+    /// <exception cref="ArgumentException">The text does not name a view transition pseudo-element.</exception>
+    public PageAnimation AnimateViewTransition(MutableNode scope, string pseudoElement, IReadOnlyList<AnimationKeyframe> keyframes, AnimationTiming? timing = null,
         AnimationComposite composite = AnimationComposite.Replace, PageTimeline? timeline = null, bool play = true)
     {
         ArgumentNullException.ThrowIfNull(pseudoElement);
@@ -31,7 +45,7 @@ public sealed partial class InteractivePage
         }
 
         FlushPending();
-        ViewTransitionOverlay? overlay = _transition?.Overlay;
+        ViewTransitionOverlay? overlay = Find(scope.IsNull ? default : ScopeOf(scope))?.Overlay;
         int node = overlay?.NodeOf(part, name) ?? -1;
         PageAnimation animation = AddAnimation(default, -1, PseudoElementTarget.None, keyframes, timing, composite, timeline, play);
         if (node >= 0)
@@ -52,10 +66,17 @@ public sealed partial class InteractivePage
     /// The resolved value <c>getComputedStyle(documentElement, pseudoElement)</c> gives for a view transition pseudo-element, its
     /// animations applied.
     /// </summary>
-    /// <param name="pseudoElement">As for <see cref="AnimateViewTransition"/>.</param>
+    /// <param name="pseudoElement">As for <see cref="AnimateViewTransition(string, IReadOnlyList{AnimationKeyframe}, AnimationTiming?, AnimationComposite, PageTimeline?, bool)"/>.</param>
     /// <param name="property">The CSS property name.</param>
     /// <returns>The value, or null when the text does not name a view transition pseudo-element.</returns>
-    public string? GetViewTransitionValue(string pseudoElement, string property)
+    public string? GetViewTransitionValue(string pseudoElement, string property) => GetViewTransitionValue(default(MutableNode), pseudoElement, property);
+
+    /// <summary>The resolved value of a property of a pseudo-element of an element's view transition.</summary>
+    /// <param name="scope">The element whose transition it is; default for the document element's.</param>
+    /// <param name="pseudoElement">As for <see cref="AnimateViewTransition(string, IReadOnlyList{AnimationKeyframe}, AnimationTiming?, AnimationComposite, PageTimeline?, bool)"/>.</param>
+    /// <param name="property">The CSS property name.</param>
+    /// <returns>The value, or null when the text does not name a view transition pseudo-element.</returns>
+    public string? GetViewTransitionValue(MutableNode scope, string pseudoElement, string property)
     {
         ArgumentNullException.ThrowIfNull(pseudoElement);
         ArgumentNullException.ThrowIfNull(property);
@@ -65,20 +86,21 @@ public sealed partial class InteractivePage
         }
 
         FlushPending();
-        if (_transition?.Overlay is { } overlay && overlay.NodeOf(part, name) is >= 0 and var node)
+        MutableNode element = scope.IsNull ? default : ScopeOf(scope);
+        if (Find(element)?.Overlay is { } overlay && overlay.NodeOf(part, name) is >= 0 and var node)
         {
             return overlay.Value(node, property);
         }
 
         StyleSource styles = CurrentStyleSource();
-        Node root = ViewTransitionOverlay.DocumentElement(styles.Document);
+        Node root = element.IsNull ? ViewTransitionOverlay.DocumentElement(styles.Document) : _bridge.ToNode(element);
         if (root.IsNull)
         {
             return string.Empty;
         }
 
         var pseudo = new ViewTransitionPseudoElement(part, name);
-        return styles.GetViewTransitionStyle(pseudo, styles.GetStyle(root), ViewTransitionOverlay.UserAgentOf(part)).GetPropertyValue(property);
+        return styles.GetViewTransitionStyle(root, pseudo, styles.GetStyle(root), ViewTransitionOverlay.UserAgentOf(part)).GetPropertyValue(property);
     }
 
     internal static bool TryParseViewTransitionPseudo(string text, out ViewTransitionPart part, out string? name)
@@ -98,13 +120,17 @@ public sealed partial class InteractivePage
         }
 
         int open = rest.IndexOf('(');
-        if (open < 0 || rest[^1] != ')')
+        if (open < 0)
         {
             return false;
         }
 
         ReadOnlySpan<char> kind = rest[..open];
-        if (kind.Equals("-group", StringComparison.OrdinalIgnoreCase))
+        if (kind.Equals("-group-children", StringComparison.OrdinalIgnoreCase))
+        {
+            part = ViewTransitionPart.GroupChildren;
+        }
+        else if (kind.Equals("-group", StringComparison.OrdinalIgnoreCase))
         {
             part = ViewTransitionPart.Group;
         }
@@ -125,7 +151,8 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        string argument = rest[(open + 1)..^1].Trim().ToString();
+        // CSS Syntax 3 section 5: the end of the text closes a block left open.
+        string argument = (rest[^1] == ')' ? rest[(open + 1)..^1] : rest[(open + 1)..]).Trim().ToString();
         if (argument is "" or "*")
         {
             return false;
@@ -135,12 +162,28 @@ public sealed partial class InteractivePage
         return true;
     }
 
-    // The controller an animation belongs to: the page's, or the running transition's.
-    private AnimationController? MotionOf(TimedAnimation core) =>
-        _transition?.Overlay?.Motion is { } overlay && core.Owner == overlay ? overlay : _page.Motion;
+    // The controller an animation belongs to: the page's, or a running transition's.
+    private AnimationController? MotionOf(TimedAnimation core) => OverlayOf(core)?.Motion ?? _page.Motion;
 
-    private ViewTransitionOverlay? OverlayOf(TimedAnimation core) =>
-        _transition?.Overlay is { } overlay && core.Owner == overlay.Motion ? overlay : null;
+    private ActiveTransition? TransitionOf(TimedAnimation core)
+    {
+        if (_transition?.Overlay is { } document && core.Owner == document.Motion)
+        {
+            return _transition;
+        }
+
+        foreach (ActiveTransition active in _scoped)
+        {
+            if (active.Overlay is { } overlay && core.Owner == overlay.Motion)
+            {
+                return active;
+            }
+        }
+
+        return null;
+    }
+
+    private ViewTransitionOverlay? OverlayOf(TimedAnimation core) => TransitionOf(core)?.Overlay;
 
     // The pseudo-element an animation of a view transition is on, or null for any other.
     internal string? ViewTransitionPseudoOf(TimedAnimation core) =>

@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Animation;
 using OneRender.Layout;
 using OneRender.Style;
@@ -15,7 +16,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     private const string Inherited = "animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit; "
         + "animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit; animation-play-state: inherit; ";
 
-    private readonly record struct Box(int Node, int Parent, ViewTransitionPseudoElement Pseudo, ViewTransitionGroup? Group);
+    private readonly record struct Box(int Node, int Parent, ViewTransitionPseudoElement Pseudo, ViewTransitionGroup? Group, ViewTransitionGroup? Container);
 
     private readonly HtmlPageOptions _options;
     private readonly StyleTable _table;
@@ -25,10 +26,13 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     private readonly List<Box> _boxes = [];
     private readonly Dictionary<int, ComputedStyle> _styles = [];
     private StyleSource _cascade;
+    private Node _origin;
+    private double _width;
+    private double _height;
     private DocumentStyles? _keyframes;
     private FragmentTree? _fragments;
 
-    public ViewTransitionOverlay(HtmlPageOptions options, StyleSource cascade, IReadOnlyList<ViewTransitionGroup> groups, double now)
+    public ViewTransitionOverlay(HtmlPageOptions options, StyleSource cascade, Node origin, double width, double height, IReadOnlyList<ViewTransitionGroup> groups, double now)
     {
         _options = options;
         _cascade = cascade;
@@ -44,28 +48,85 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
 
         // ::view-transition is an absolutely positioned box over the viewport, not the root of a document: its tree has a plain root.
         _tree.AddRoot("div");
-        Add(-1, new ViewTransitionPseudoElement(ViewTransitionPart.Root, OnlyChild: true), null, "div");
+        Add(-1, new ViewTransitionPseudoElement(ViewTransitionPart.Root), null, null, "div");
+        AddGroups(groups);
+
+        SetKeyframes(groups);
+        Restyle(cascade, origin, width, height, now);
+        _motion.Tick(now);
+        Layout();
+    }
+
+    // Each group goes under ::view-transition, or into the group-children box of the group that holds it, which has to exist first.
+    private void AddGroups(IReadOnlyList<ViewTransitionGroup> groups)
+    {
+        var byName = new Dictionary<string, ViewTransitionGroup>(StringComparer.Ordinal);
         foreach (ViewTransitionGroup g in groups)
         {
-            bool alone = groups.Count == 1;
-            int group = Add(0, new(ViewTransitionPart.Group, g.Name, g.Classes, alone), g, "div");
-            int pair = Add(group, new(ViewTransitionPart.ImagePair, g.Name, g.Classes, true), g, "div");
-            bool both = g.Old is not null && g.New is not null;
-            if (g.Old is not null)
-            {
-                Add(pair, new(ViewTransitionPart.Old, g.Name, g.Classes, !both), g, "canvas");
-            }
+            byName[g.Name] = g;
+        }
 
-            if (g.New is not null)
+        var siblings = new Dictionary<string, int>(StringComparer.Ordinal);
+        int top = 0;
+        foreach (ViewTransitionGroup g in groups)
+        {
+            if (g.Container is { } name && byName.ContainsKey(name))
             {
-                Add(pair, new(ViewTransitionPart.New, g.Name, g.Classes, !both), g, "canvas");
+                siblings[name] = siblings.GetValueOrDefault(name) + 1;
+            }
+            else
+            {
+                top++;
             }
         }
 
-        SetKeyframes(groups);
-        Restyle(cascade, now);
-        _motion.Tick(now);
-        Layout();
+        // The group-children box of each group placed so far that holds others.
+        var holders = new Dictionary<string, int>(StringComparer.Ordinal);
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+        List<ViewTransitionGroup> pending = [.. groups];
+        bool forced = false;
+        while (pending.Count > 0)
+        {
+            var later = new List<ViewTransitionGroup>();
+            foreach (ViewTransitionGroup g in pending)
+            {
+                string? wanted = g.Container is { } c && byName.ContainsKey(c) ? c : null;
+                if (wanted is not null && !placed.Contains(wanted) && !forced)
+                {
+                    later.Add(g);
+                    continue;
+                }
+
+                ViewTransitionGroup? container = wanted is not null && placed.Contains(wanted) ? byName[wanted] : null;
+                int parent = container is null ? 0 : holders[wanted!];
+                bool alone = (container is null ? top : siblings[wanted!]) == 1;
+                bool holds = siblings.ContainsKey(g.Name);
+                int group = Add(parent, new(ViewTransitionPart.Group, g.Name, g.Classes, alone), g, container, "div");
+                int pair = Add(group, new(ViewTransitionPart.ImagePair, g.Name, g.Classes, !holds), g, container, "div");
+                bool both = g.Old is not null && g.New is not null;
+                if (g.Old is not null)
+                {
+                    Add(pair, new(ViewTransitionPart.Old, g.Name, g.Classes, !both), g, container, "canvas");
+                }
+
+                if (g.New is not null)
+                {
+                    Add(pair, new(ViewTransitionPart.New, g.Name, g.Classes, !both), g, container, "canvas");
+                }
+
+                // The group-children box comes after the image pair, so nested groups paint over the picture of the one that holds them.
+                if (holds)
+                {
+                    holders[g.Name] = Add(group, new(ViewTransitionPart.GroupChildren, g.Name, g.Classes), g, container, "div");
+                }
+
+                placed.Add(g.Name);
+            }
+
+            // What is left holds itself, through an old and a new state that disagree: those go to the top.
+            forced = later.Count == pending.Count;
+            pending = later;
+        }
     }
 
     public FragmentTree Fragments => _fragments!;
@@ -122,6 +183,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
                 {
                     ViewTransitionPart.Root => "::view-transition",
                     ViewTransitionPart.Group => "::view-transition-group",
+                    ViewTransitionPart.GroupChildren => "::view-transition-group-children",
                     ViewTransitionPart.ImagePair => "::view-transition-image-pair",
                     ViewTransitionPart.Old => "::view-transition-old",
                     _ => "::view-transition-new",
@@ -152,14 +214,17 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     }
 
     // The user agent declarations of a part that shows no group yet.
-    public static string UserAgentOf(ViewTransitionPart part) => UserAgent(new Box(0, -1, new ViewTransitionPseudoElement(part), null));
+    public static string UserAgentOf(ViewTransitionPart part) => UserAgent(new Box(0, -1, new ViewTransitionPseudoElement(part), null, null));
 
     // Cascades every box again: at the start, and when what a group shows moved or changed size.
-    public void Restyle(StyleSource cascade, double now)
+    public void Restyle(StyleSource cascade, Node origin, double width, double height, double now)
     {
         _cascade = cascade;
+        _origin = origin;
+        _width = width;
+        _height = height;
         _styles.Clear();
-        ComputedStyle rootStyle = _cascade.GetStyle(DocumentElement(_cascade.Document));
+        ComputedStyle rootStyle = _cascade.GetStyle(_origin);
         StyleId root = Resolve(rootStyle, default, false, true);
         var computed = new ComputedStyle[_boxes.Count];
         var ids = new StyleId[_boxes.Count];
@@ -167,7 +232,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         {
             Box box = _boxes[i];
             int parent = box.Parent;
-            computed[i] = _cascade.GetViewTransitionStyle(box.Pseudo, parent < 0 ? rootStyle : computed[parent], UserAgent(box));
+            computed[i] = _cascade.GetViewTransitionStyle(_origin, box.Pseudo, parent < 0 ? rootStyle : computed[parent], UserAgent(box));
             ids[i] = Resolve(computed[i], parent < 0 ? root : ids[parent], true, parent < 0);
             _styles[box.Node] = computed[i];
             _tree.ReplaceStyle(box.Node, ids[i]);
@@ -222,7 +287,10 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         {
             if (g.Old is not null && g.New is not null)
             {
-                css.Append("@keyframes ").Append(CssNames.Escape(GroupKeyframes(g))).Append(" { from { ").Append(g.OldGeometry.Declarations()).Append(" } }");
+                ViewTransitionGroup? holder = g.Container is { } c ? groups.FirstOrDefault(other => other.Name == c) : null;
+                ViewTransitionGeometry? within = holder is null ? null : holder.Old is null ? holder.NewGeometry : holder.OldGeometry;
+                css.Append("@keyframes ").Append(CssNames.Escape(GroupKeyframes(g))).Append(" { from { ").Append(g.OldGeometry.Declarations(within)).Append(" } }");
+                css.Append("@keyframes ").Append(CssNames.Escape(ChildrenKeyframes(g))).Append(" { from { ").Append(g.OldGeometry.BorderDeclarations).Append(" } }");
             }
         }
 
@@ -230,6 +298,8 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     }
 
     private static string GroupKeyframes(ViewTransitionGroup g) => "-ua-view-transition-group-anim-" + g.Name;
+
+    private static string ChildrenKeyframes(ViewTransitionGroup g) => "-ua-view-transition-group-children-anim-" + g.Name;
 
     private static string UserAgent(in Box box)
     {
@@ -240,19 +310,27 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
             case ViewTransitionPart.Root:
                 return "display: block; position: absolute; inset: 0";
             case ViewTransitionPart.Group:
+                // Each state is placed in the holder's box of that same state: an element gone from the new one keeps its place in the holder.
+                ViewTransitionGeometry? within = box.Container is not { } holder ? null
+                    : holder.New is not null && (g?.New is not null || holder.Old is null) ? holder.NewGeometry : holder.OldGeometry;
                 string group = "display: block; position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; "
-                    + (g is null ? string.Empty : (g.New is not null ? g.NewGeometry : g.OldGeometry).Declarations());
+                    + (g is null ? string.Empty : (g.New is not null ? g.NewGeometry : g.OldGeometry).Declarations(within));
                 return both ? group + " animation-name: " + CssNames.Escape(GroupKeyframes(g!)) : group;
+            case ViewTransitionPart.GroupChildren:
+                return "display: block; position: absolute; inset: 0; border-style: solid; border-color: transparent; " + Inherited
+                    + (g is null ? "border-width: 0" : (g.New is not null ? g.NewGeometry : g.OldGeometry).BorderDeclarations)
+                    + (both ? "animation-name: " + CssNames.Escape(ChildrenKeyframes(g!)) : string.Empty);
             case ViewTransitionPart.ImagePair:
                 return "display: block; position: absolute; inset: 0; " + Inherited + (both ? "isolation: isolate" : string.Empty);
             default:
                 string fade = box.Pseudo.Part == ViewTransitionPart.Old ? "-ua-view-transition-fade-out" : "-ua-view-transition-fade-in";
                 return "display: block; position: absolute; inset-block-start: 0; inline-size: 100%; block-size: auto; " + Inherited
-                    + "animation-name: " + fade + (both ? ", -ua-mix-blend-mode-plus-lighter" : string.Empty);
+                    // A pseudo-element that does not exist has no animation of the transition's.
+                    + (g is null ? string.Empty : "animation-name: " + fade + (both ? ", -ua-mix-blend-mode-plus-lighter" : string.Empty));
         }
     }
 
-    private int Add(int parent, ViewTransitionPseudoElement pseudo, ViewTransitionGroup? group, string tag)
+    private int Add(int parent, ViewTransitionPseudoElement pseudo, ViewTransitionGroup? group, ViewTransitionGroup? container, string tag)
     {
         StyledNode node = _tree.AddElement(_tree.Make(parent < 0 ? 0 : _boxes[parent].Node), tag);
         if (node.IsNull)
@@ -260,7 +338,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
             return parent;
         }
 
-        _boxes.Add(new Box(node.Index, parent, pseudo, group));
+        _boxes.Add(new Box(node.Index, parent, pseudo, group, container));
         return _boxes.Count - 1;
     }
 
@@ -274,7 +352,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     {
         var boxes = new BoxTree(_tree);
         _fragments = new FragmentTree(boxes);
-        var updater = new PipelineUpdater(_tree, boxes, _fragments, new BlockLayoutEngine(), _options.Fonts, _options.ViewportWidth, _options.ViewportHeight);
+        var updater = new PipelineUpdater(_tree, boxes, _fragments, new BlockLayoutEngine(), _options.Fonts, _width, _height);
         boxes.Build(default);
         updater.LayoutAll(default);
     }

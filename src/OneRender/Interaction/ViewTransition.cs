@@ -126,7 +126,7 @@ public sealed class ViewTransitionTypeSet : IReadOnlyCollection<string>
 }
 
 /// <summary>
-/// A view transition of a page (CSS View Transitions 1 and 2, same-document), as <see cref="InteractivePage.StartViewTransition"/> makes
+/// A view transition of a page (CSS View Transitions 1 and 2, same-document), as <see cref="InteractivePage.StartViewTransition(IReadOnlyList{string}?)"/> makes
 /// it. The engine holds no promises and calls no script: it says through <see cref="InteractivePage.TryDequeueViewTransitionEvent"/>
 /// when to run the update callback and when the promises settle.
 /// </summary>
@@ -163,15 +163,39 @@ public sealed class ViewTransition
 }
 
 // The border box of a captured element as its group takes it over (section 7.9), with the properties copied from the element.
-internal readonly record struct ViewTransitionGeometry(float Width, float Height, Matrix3x2 Transform, string Properties)
+// BorderDeclarations and BorderStart are its border, which the box holding nested groups takes (CSS View Transitions 2).
+internal readonly record struct ViewTransitionGeometry(float Width, float Height, Matrix3x2 Transform, string Properties,
+    string BorderDeclarations, Vector2 BorderStart)
 {
-    public string Declarations()
+    // The declarations of a group, inside the group of the container where one holds it.
+    public string Declarations(ViewTransitionGeometry? container = null)
     {
         var text = new StringBuilder("width: ").Append(Number(Width)).Append("px; height: ").Append(Number(Height)).Append("px; transform: matrix(");
-        Matrix3x2 m = Transform;
+        Matrix3x2 m = container is { } holder ? Within(holder) : Transform;
         text.Append(Number(m.M11)).Append(", ").Append(Number(m.M12)).Append(", ").Append(Number(m.M21)).Append(", ").Append(Number(m.M22))
             .Append(", ").Append(Number(m.M31)).Append(", ").Append(Number(m.M32)).Append("); ");
         return text.Append(Properties).ToString();
+    }
+
+    // The transform is about the middle of the box, so the whole map from the box to the page has the middle in it.
+    private Matrix3x2 ToPage()
+    {
+        var middle = new Vector2(Width / 2, Height / 2);
+        return Matrix3x2.CreateTranslation(-middle) * Transform * Matrix3x2.CreateTranslation(middle);
+    }
+
+    // The transform that shows the box where it is from inside the padding box of its container's group.
+    private Matrix3x2 Within(ViewTransitionGeometry container)
+    {
+        if (!Matrix3x2.Invert(container.ToPage(), out Matrix3x2 inverse))
+        {
+            return Transform;
+        }
+
+        Matrix3x2 map = ToPage() * inverse * Matrix3x2.CreateTranslation(-container.BorderStart);
+        var middle = new Vector2(Width / 2, Height / 2);
+        map.Translation = Vector2.Transform(middle, map) - middle;
+        return map;
     }
 
     private static string Number(float value) => (float.IsFinite(value) ? value : 0).ToString("0.###", CultureInfo.InvariantCulture);
@@ -186,4 +210,9 @@ internal sealed class ViewTransitionGroup(string name)
     public ViewTransitionGeometry OldGeometry;
     public Picture? New;
     public ViewTransitionGeometry NewGeometry;
+
+    // The name of the group this one is nested in (CSS View Transitions 2 section 12.5.4), or null.
+    public string? OldContainer;
+    public string? NewContainer;
+    public string? Container => New is null ? OldContainer : NewContainer;
 }
