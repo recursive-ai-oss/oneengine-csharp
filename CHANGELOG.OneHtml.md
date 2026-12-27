@@ -26,6 +26,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- `:visited` rules can set `row-rule-color`.
 - A text change, or a change away from the focused, hovered or active element, no longer makes a `:has()` with such a state inside compare
   everything below its anchor.
 - A restyle after a changed attribute or state, or after nodes are added, moved or removed, compares far fewer elements: those below and beside
