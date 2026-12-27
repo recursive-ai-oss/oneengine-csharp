@@ -1024,9 +1024,9 @@ public sealed partial class HtmlFrontEnd
 
         Layout.IFontProvider? fonts = table.Fonts;
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
-        if (kind is ControlKind.SelectMenu or ControlKind.SelectList && v.Appearance == AppearanceKind.BaseSelect && !_current.IsNull)
+        if (kind is ControlKind.SelectMenu or ControlKind.SelectList && v.Appearance == AppearanceKind.BaseSelect)
         {
-            return ApplyBaseSelect(element, _current.GetStyle(element), v, style, parentStyle);
+            return ApplyBaseSelect(element, style);
         }
 
         if (kind is ControlKind.TextField or ControlKind.Password or ControlKind.Temporal or ControlKind.ButtonInput or ControlKind.Button or ControlKind.TextArea or ControlKind.SelectList or ControlKind.SelectMenu or ControlKind.Progress or ControlKind.Meter

@@ -64,87 +64,16 @@ public sealed partial class HtmlFrontEnd
         return default;
     }
 
-    // The select's own box: the rules of the HTML rendering section for a select with base appearance, wherever the author declares nothing.
-    private StyleId ApplyBaseSelect(Node element, ComputedStyle source, ComputedValues v, StyleId style, StyleId parentStyle)
+    // The select's own box: no widget. Its look is the user agent's rules for a select with base appearance, which the cascade applies.
+    private StyleId ApplyBaseSelect(Node element, StyleId style)
     {
-        StyleTable table = _tree.Styles;
-        ComputedValues parent = parentStyle.IsNone ? v : table[parentStyle];
-        bool listbox = IsListbox(element);
-        ApplyBaseAppearance(ref v, ControlKind.ButtonInput, source, in parent);
+        ComputedValues v = _tree.Styles[style];
+        v.AppearanceDisabled = true;
         v.Control = ControlKind.None;
         v.NativeFrame = false;
         v.ControlState = (element.Matches(DisabledSelector) ? ControlStates.Disabled : ControlStates.None)
             | (Form is not null && Form.IsOpen(element) ? ControlStates.Open : ControlStates.None);
-        if ((v.ControlState & ControlStates.Disabled) != 0)
-        {
-            if (!AppearanceDisabling.IsAuthorDeclared(source, "color"))
-            {
-                v.Color = new ColorValue(parent.Color.R, parent.Color.G, parent.Color.B, parent.Color.A * 0.5f);
-            }
-
-            if (!AppearanceDisabling.IsAuthorDeclared(source, "opacity"))
-            {
-                v.Opacity = 1;
-            }
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "line-height"))
-        {
-            v.LineHeight = parent.LineHeight;
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "letter-spacing"))
-        {
-            v.LetterSpacing = parent.LetterSpacing;
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "word-spacing"))
-        {
-            v.WordSpacing = parent.WordSpacing;
-        }
-
-        if (listbox)
-        {
-            return table.Derive(style, in v);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "display"))
-        {
-            v.Display = new DisplayType(OuterDisplay.Inline, InnerDisplay.Flex);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "padding-top") && !AppearanceDisabling.IsAuthorDeclared(source, "padding-bottom"))
-        {
-            v.PaddingTop = v.PaddingBottom = Length.FromPx(v.FontSize / 4);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "row-gap"))
-        {
-            v.RowGap = Length.FromPx(v.FontSize / 2);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "column-gap"))
-        {
-            v.ColumnGap = Length.FromPx(v.FontSize / 2);
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "align-content"))
-        {
-            v.AlignContent = AlignKind.Center;
-        }
-
-        // calc-size(auto, max(size, 24px, 1lh)): never less than a target one can hit (WCAG 2.2 §2.5.8).
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "min-height") && !AppearanceDisabling.IsAuthorDeclared(source, "min-block-size"))
-        {
-            v.MinHeight = Length.FromPx(Math.Max(24 * v.Zoom, FormMetrics.UsedLineHeight(table.Fonts, in v)));
-        }
-
-        if (!AppearanceDisabling.IsAuthorDeclared(source, "min-width") && !AppearanceDisabling.IsAuthorDeclared(source, "min-inline-size"))
-        {
-            v.MinWidth = Length.FromPx(24 * v.Zoom);
-        }
-
-        return table.Derive(style, in v);
+        return _tree.Styles.Derive(style, in v);
     }
 
     // The options, option groups and legends inside such a select.
