@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `sibling-index()` and `sibling-count()` (CSS Values 5), and `attr()` in overrides. Once a page uses either sibling function, a change to an element restyles its children.
 - `scroll-state()` container queries (`ContainerScroll`, `ContainerSize.Scroll`), canonical container condition text (`ContainerConditionText.ParseList`), and the `@supports` rule grammar with `SupportsOptions.AllowBareDeclaration`.
 - A literal percentage opacity reads back as its number (CSS Color 4).
 - A select with `appearance: base-select` inherits the page's font and colour.
