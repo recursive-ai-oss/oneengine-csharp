@@ -69,6 +69,7 @@ public partial struct ComputedValues
         a.TransitionTimingFunction.AsSpan().SequenceEqual(b.TransitionTimingFunction) &&
         a.TransitionDelay.AsSpan().SequenceEqual(b.TransitionDelay) &&
         a.TransitionBehavior.AsSpan().SequenceEqual(b.TransitionBehavior) &&
+        Equals(a.Timelines, b.Timelines) &&
         a.AnimationName.AsSpan().SequenceEqual(b.AnimationName) &&
         SameTimes(a.AnimationDuration, b.AnimationDuration) &&
         a.AnimationTimingFunction.AsSpan().SequenceEqual(b.AnimationTimingFunction) &&
@@ -100,6 +101,7 @@ public partial struct ComputedValues
     private static void MotionHash(ref HashCode h, in ComputedValues v)
     {
         h.Add(v.TransitionProperty.Length);
+        h.Add(v.Timelines);
         h.Add(v.TransitionDuration.Length);
         h.Add(v.AnimationName.Length);
         foreach (TransitionTarget t in v.TransitionProperty)
@@ -686,6 +688,7 @@ internal sealed partial class StyleComputer
             case PropertyId.TransitionTimingFunction: d.TransitionTimingFunction = s.TransitionTimingFunction; break;
             case PropertyId.TransitionDelay: d.TransitionDelay = s.TransitionDelay; break;
             case PropertyId.TransitionBehavior: d.TransitionBehavior = s.TransitionBehavior; break;
+            case >= PropertyId.AnimationTimeline and <= PropertyId.TimelineScope: CopyTimelineProperty(id, ref d, in s); break;
             case PropertyId.AnimationName: d.AnimationName = s.AnimationName; break;
             case PropertyId.AnimationDuration: d.AnimationDuration = s.AnimationDuration; break;
             case PropertyId.AnimationTimingFunction: d.AnimationTimingFunction = s.AnimationTimingFunction; break;

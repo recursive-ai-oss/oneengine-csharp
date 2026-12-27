@@ -95,7 +95,7 @@ internal sealed partial class AnimationController
 
     private static void ApplyAnimation(StyleTable table, ElementEffects e, AnimationInstance a, double now, ref ComputedValues row, in InterpolationContext ctx)
     {
-        EffectSample s = EffectTiming.Sample(a.CurrentTimeAt(now), a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0);
+        EffectSample s = EffectTiming.Sample(a.CurrentTimeAt(now), a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
         if (!s.InEffect)
         {
             return;

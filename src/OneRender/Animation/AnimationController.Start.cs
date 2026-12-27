@@ -106,7 +106,8 @@ internal sealed partial class AnimationController
 
             inst.Seen = true;
             inst.ListIndex = i;
-            if (!inst.TimingOverridden)
+            bool timingWritten = !inst.TimingOverridden;
+            if (timingWritten)
             {
                 inst.Delay = delayMs;
                 inst.Duration = durationMs;
@@ -116,6 +117,8 @@ internal sealed partial class AnimationController
                 inst.Easing = easing;
             }
 
+            // The animation shorthand writes an omitted duration as 0s, so on a progress timeline that means auto.
+            BindTimeline(inst, after.Timelines, i, double.IsNaN(duration) || duration == 0, timingWritten);
             if (inst.PlayStateOverridden)
             {
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.
@@ -133,10 +136,17 @@ internal sealed partial class AnimationController
                         inst.HoldTime = current;
                         inst.StartTime = double.NaN;
                     }
+                    else if (inst.Progress is not null)
+                    {
+                        // Its timeline has not been read yet: it is held where its range begins.
+                        inst.HoldTime = 0;
+                        inst.StartTime = double.NaN;
+                    }
                 }
                 else if (!double.IsNaN(inst.HoldTime))
                 {
-                    inst.StartTime = inst.Rate == 0 ? now : now - (inst.HoldTime / inst.Rate);
+                    double time = inst.Progress is { } p ? p.Time : now;
+                    inst.StartTime = inst.Rate == 0 ? time : time - (inst.HoldTime / inst.Rate);
                     inst.HoldTime = double.NaN;
                 }
             }

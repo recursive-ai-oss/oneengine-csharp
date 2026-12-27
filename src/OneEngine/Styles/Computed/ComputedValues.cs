@@ -1092,6 +1092,9 @@ public partial struct ComputedValues
     /// <summary><c>animation-play-state</c>: true for <c>running</c>.</summary>
     internal bool[] AnimationPlayState { get; set; }
 
+    // Null unless the element declares a timeline property.
+    internal TimelineStyle? Timelines { get; set; }
+
     /// <summary>
     /// True while an animation or transition drives <c>transform</c>, <c>translate</c>, <c>rotate</c> or <c>scale</c> on this element. The
     /// element then has a transform context even when the current matrix is the identity, so the painter emits a transform scope the host can

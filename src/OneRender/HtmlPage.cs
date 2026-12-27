@@ -769,6 +769,20 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             page = next;
         }
 
+        // Progress timelines are read from a layout, so a first build with animations on them is styled once more (HTML's update of stale
+        // timelines, Scroll-driven Animations 1 section 5.1).
+        if (previous is null && motion?.UpdateTimelines() == true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            HtmlPage next = BuildOnce(document, page.ContainerStyles ?? styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
+            next._cqNode = page._cqNode;
+            next._cqW = page._cqW;
+            next._cqH = page._cqH;
+            next._cqCount = page._cqCount;
+            next.ContainerStyles = page.ContainerStyles;
+            page = next;
+        }
+
         // A first build is no change: nothing later compares with what its elements were before it.
         if (previous is null)
         {

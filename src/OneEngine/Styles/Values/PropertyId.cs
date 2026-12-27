@@ -347,12 +347,39 @@ internal enum PropertyId : ushort
 
     /// <summary><c>overlay</c> (CSS Position 4 §3.3): whether the element is in the top layer. Only the top layer and a transition set it.</summary>
     Overlay,
+
+    /// <summary><c>animation-timeline</c> (CSS Animations 2).</summary>
+    AnimationTimeline,
+
+    /// <summary><c>animation-range-start</c> (Scroll-driven Animations 1).</summary>
+    AnimationRangeStart,
+
+    /// <summary><c>animation-range-end</c>.</summary>
+    AnimationRangeEnd,
+
+    /// <summary><c>scroll-timeline-name</c> (Scroll-driven Animations 1 §2.3).</summary>
+    ScrollTimelineName,
+
+    /// <summary><c>scroll-timeline-axis</c>.</summary>
+    ScrollTimelineAxis,
+
+    /// <summary><c>view-timeline-name</c> (Scroll-driven Animations 1 §3.4).</summary>
+    ViewTimelineName,
+
+    /// <summary><c>view-timeline-axis</c>.</summary>
+    ViewTimelineAxis,
+
+    /// <summary><c>view-timeline-inset</c>.</summary>
+    ViewTimelineInset,
+
+    /// <summary><c>timeline-scope</c> (Scroll-driven Animations 1 §4).</summary>
+    TimelineScope,
 }
 
 /// <summary>Names and inheritance of <see cref="PropertyId"/> values.</summary>
 internal static class Properties
 {
-    public const int Count = (int)PropertyId.Overlay + 1;
+    public const int Count = (int)PropertyId.TimelineScope + 1;
 
     private static readonly string[] Names =
     [
@@ -410,6 +437,8 @@ internal static class Properties
         "flex-line-count",
         "-webkit-box-align",
         "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay",
+        "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis",
+        "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

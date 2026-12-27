@@ -1,0 +1,161 @@
+using OneRender.Style;
+
+namespace OneRender.Animation;
+
+/// <summary>Where the boxes and scroll offsets that drive progress timelines are read (the last layout of the page).</summary>
+internal interface ITimelineGeometry
+{
+    /// <summary>The scroll container that holds the node's box: a node, -1 for the viewport, or -2 when the node has no box.</summary>
+    int ScrollerOf(int node);
+
+    /// <summary>
+    /// The scroll position of a container along an axis, as a distance from its scroll origin, and how far it can go. False when the node
+    /// is no scroll container or has no box.
+    /// </summary>
+    bool TryMeasureScroll(int scroller, TimelineAxisKind axis, out double distance, out double length);
+
+    /// <summary>The view progress of a subject box in its scroll container (Scroll-driven Animations 1 §3.2), in scroll distances.</summary>
+    bool TryMeasureView(int subject, TimelineAxisKind axis, Length insetStart, Length insetEnd, out ViewMeasure measure);
+}
+
+/// <summary>
+/// The four scroll distances that bound the named ranges of a view timeline: the subject's start edge at the view's end edge
+/// (<see cref="CoverStart"/>), its end edge at the view's start edge (<see cref="CoverEnd"/>), and the two distances at which its end
+/// edges, or its start edges, coincide.
+/// </summary>
+internal readonly record struct ViewMeasure(double Distance, double CoverStart, double CoverEnd, double EndsAligned, double StartsAligned);
+
+/// <summary>Which of the two kinds of progress timeline one is.</summary>
+internal enum ProgressTimelineKind : byte
+{
+    Scroll,
+    View,
+}
+
+/// <summary>
+/// A scroll progress timeline or a view progress timeline (Scroll-driven Animations 1 §2 and §3). Its time runs from 0 to 100, the percent
+/// of its range that was passed; it is read once a frame.
+/// </summary>
+internal sealed class ProgressTimeline
+{
+    /// <summary>The viewport as <see cref="Key"/> of a scroll timeline.</summary>
+    public const int ViewportKey = -1;
+
+    /// <summary>A timeline with nothing to measure.</summary>
+    public const int NoKey = int.MinValue;
+
+    public ProgressTimelineKind Kind;
+
+    /// <summary>The element key of the scroll container (<see cref="ViewportKey"/> for the viewport), or of the subject of a view timeline.</summary>
+    public int Key = NoKey;
+
+    public TimelineAxisKind Axis;
+    public Length InsetStart = Length.Auto;
+    public Length InsetEnd = Length.Auto;
+
+    public bool Active;
+
+    /// <summary>The time in percent of the whole timeline, below 0 and above 100 outside a view timeline's cover range; NaN while inactive.</summary>
+    public double Current = double.NaN;
+
+    public ViewMeasure View;
+
+    /// <summary>The pass that measured it last.</summary>
+    public int Stamp;
+
+    public double Time => Active ? Current : double.NaN;
+
+    public void Measure(ITimelineGeometry geometry, int node, bool hasNode)
+    {
+        bool active = false;
+        double current = double.NaN;
+        if (hasNode)
+        {
+            if (Kind == ProgressTimelineKind.Scroll)
+            {
+                if (geometry.TryMeasureScroll(node, Axis, out double distance, out double length) && length > 0)
+                {
+                    active = true;
+                    current = Percent(distance, length);
+                }
+            }
+            else if (geometry.TryMeasureView(node, Axis, InsetStart, InsetEnd, out ViewMeasure view) && view.CoverEnd > view.CoverStart)
+            {
+                active = true;
+                View = view;
+                current = Percent(view.Distance - view.CoverStart, view.CoverEnd - view.CoverStart);
+            }
+        }
+
+        Active = active;
+        Current = current;
+    }
+
+    // Layout positions carry rounding noise, which must not move a time off the end of its range.
+    private static double Percent(double part, double whole) => Math.Round(part / whole * 100, 7);
+
+    /// <summary>
+    /// The place on the timeline, in percent, of one end of an attachment range (§3.1 and CSS Animations 2). A timeline that is no view
+    /// timeline has no named ranges: a named one is taken over its whole length.
+    /// </summary>
+    public double Resolve(in TimelineRangeEdge edge, bool start)
+    {
+        if (edge.Range == TimelineRangeName.Normal)
+        {
+            return start ? 0 : 100;
+        }
+
+        if (Kind == ProgressTimelineKind.Scroll || !Active)
+        {
+            return edge.Offset.Resolve(100);
+        }
+
+        ViewMeasure v = View;
+        double length = v.CoverEnd - v.CoverStart;
+        double containStart = Math.Min(v.EndsAligned, v.StartsAligned), containEnd = Math.Max(v.EndsAligned, v.StartsAligned);
+        (double from, double to) = edge.Range switch
+        {
+            TimelineRangeName.Contain => (containStart, containEnd),
+            TimelineRangeName.Entry => (v.CoverStart, containStart),
+            TimelineRangeName.Exit => (containEnd, v.CoverEnd),
+            TimelineRangeName.EntryCrossing => (v.CoverStart, v.EndsAligned),
+            TimelineRangeName.ExitCrossing => (v.StartsAligned, v.CoverEnd),
+            _ => (v.CoverStart, v.CoverEnd),
+        };
+
+        // A percentage is of the named range; a length is measured from its start.
+        return Percent(from + edge.Offset.Resolve(to - from) - v.CoverStart, length);
+    }
+}
+
+/// <summary>What ties one animation to a progress timeline: its attachment range and the timing it was given before the range scales it.</summary>
+internal sealed class ProgressBinding
+{
+    /// <summary>The timeline; null for <c>animation-timeline: none</c> and for a name nothing declares.</summary>
+    public ProgressTimeline? Timeline;
+
+    /// <summary>What the style sheet names, for a CSS animation.</summary>
+    public TimelineRef Named = TimelineRef.Auto;
+
+    /// <summary>A script gave the animation its timeline: the style sheet's name no longer applies (CSS Animations 2 §2).</summary>
+    public bool TimelineFromScript;
+
+    public TimelineRangeEdge Start;
+    public TimelineRangeEdge End;
+    public double RangeStart;
+    public double RangeEnd = 100;
+
+    // The specified timing, in ms, which the range turns into percentages of the timeline.
+    public double Delay;
+    public double EndDelay;
+    public double Duration;
+    public bool DurationAuto;
+
+    /// <summary>The start time follows the range until a script sets a time itself.</summary>
+    public bool AutoAlign = true;
+
+    public double Time => Timeline?.Time ?? double.NaN;
+
+    /// <summary>Whether the timeline stands at one of its ends, where the end of an effect still counts as inside it.</summary>
+    public bool AtBoundary => Timeline is { Active: true } t && (t.Current == 0 || t.Current == 100);
+}

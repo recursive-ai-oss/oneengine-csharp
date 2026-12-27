@@ -1,0 +1,381 @@
+using OneRender.Style;
+using OneRender.Tree;
+
+namespace OneRender.Animation;
+
+internal sealed partial class AnimationController
+{
+    // Named timelines and anonymous ones shared by the animations that name them alike.
+    private readonly Dictionary<(ProgressTimelineKind, int, TimelineAxisKind, Length, Length), ProgressTimeline> _timelines = new();
+    private readonly Dictionary<(int, string), ProgressTimeline?> _lookups = new();
+    private int _timelinePass;
+    private int _searched;
+
+    // More elements than this searched in one pass for timelines declared elsewhere in the tree are not searched.
+    private const int MaxTimelineSearch = 2_000_000;
+    private const int MaxTimelines = 10_000;
+
+    /// <summary>The animations bound to a progress timeline, or bound to none by their style.</summary>
+    internal int ProgressCount { get; private set; }
+
+    // Whether only animations on progress timelines are live: they change when the page scrolls or lays out, not with the clock.
+    private bool OnlyProgressLive()
+    {
+        foreach (ElementEffects e in _active)
+        {
+            if (e.Transitions.Count > 0)
+            {
+                return false;
+            }
+
+            foreach (AnimationInstance a in e.Animations)
+            {
+                if (a.Progress is null && a.Progressing)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads every progress timeline from the page's last layout and moves the attachment ranges with them. True when an animation's time or
+    /// timing is not what it was.
+    /// </summary>
+    internal bool UpdateTimelines()
+    {
+        if (ProgressCount == 0 && _registry.Count == 0)
+        {
+            return false;
+        }
+
+        if (ReferenceBoxes is not ITimelineGeometry geometry || _tree is null)
+        {
+            return false;
+        }
+
+        _timelinePass++;
+        _searched = 0;
+        _lookups.Clear();
+        if (_timelines.Count > MaxTimelines)
+        {
+            _timelines.Clear();
+        }
+
+        bool changed = false;
+        int bound = 0;
+        foreach (KeyValuePair<int, ElementEffects> kv in _effects)
+        {
+            ElementEffects e = kv.Value;
+            foreach (AnimationInstance a in e.Animations)
+            {
+                if (a.Progress is { } binding)
+                {
+                    bound++;
+                    changed |= Refresh(geometry, e, a, binding);
+                }
+            }
+        }
+
+        ProgressCount = bound;
+
+        // Script animations without an element keep their times all the same.
+        for (int i = 0; i < _registry.Count; i++)
+        {
+            if (_registry[i] is AnimationInstance { IsScript: true, Attached: false, Progress: { } binding } a)
+            {
+                changed |= Refresh(geometry, null, a, binding);
+            }
+        }
+
+        return changed;
+    }
+
+    private bool Refresh(ITimelineGeometry geometry, ElementEffects? e, AnimationInstance a, ProgressBinding binding)
+    {
+        ProgressTimeline? timeline = binding.TimelineFromScript || e is null ? binding.Timeline : TimelineFor(e, in binding.Named);
+        if (timeline is not null && timeline.Stamp != _timelinePass)
+        {
+            timeline.Stamp = _timelinePass;
+            int node = timeline.Key == ProgressTimeline.ViewportKey ? -1 : NodeOfKey(timeline.Key);
+            timeline.Measure(geometry, node, timeline.Key == ProgressTimeline.ViewportKey || node >= 0);
+        }
+
+        bool changed = !ReferenceEquals(binding.Timeline, timeline);
+        binding.Timeline = timeline;
+        double start = timeline?.Resolve(in binding.Start, start: true) ?? 0;
+        double end = timeline?.Resolve(in binding.End, start: false) ?? 100;
+        changed |= start != binding.RangeStart || end != binding.RangeEnd;
+        binding.RangeStart = start;
+        binding.RangeEnd = end;
+        Normalize(a, binding);
+        Align(a, binding);
+        double now = a.CurrentTime;
+        changed |= !now.Equals(a.SampledTime);
+        a.SampledTime = now;
+        return changed;
+    }
+
+    // Web Animations 2, "normalize specified timing": on a progress timeline the whole effect fills the attachment range.
+    internal static void Normalize(AnimationInstance a, ProgressBinding binding)
+    {
+        double length = Math.Max(binding.RangeEnd - binding.RangeStart, 0);
+        double iterations = a.Iterations;
+        if (binding.DurationAuto)
+        {
+            a.Delay = 0;
+            a.EndDelay = 0;
+            a.Duration = iterations > 0 && !double.IsInfinity(iterations) ? length / iterations : 0;
+            return;
+        }
+
+        double total = binding.Delay + EffectTiming.ActiveDuration(binding.Duration, iterations) + binding.EndDelay;
+        double scale = total > 0 && !double.IsInfinity(total) ? length / total : 0;
+        a.Delay = binding.Delay * scale;
+        a.EndDelay = binding.EndDelay * scale;
+        a.Duration = double.IsInfinity(total) ? 0 : binding.Duration * scale;
+    }
+
+    // Keeps the specified timing before a range scales the animation's own numbers.
+    internal static void KeepTiming(AnimationInstance a, ProgressBinding binding)
+    {
+        binding.Delay = a.Delay;
+        binding.EndDelay = a.EndDelay;
+        binding.Duration = a.Duration;
+    }
+
+    // The start time of an animation that follows its range: the start of the range, or its end when it plays backwards.
+    private static void Align(AnimationInstance a, ProgressBinding binding)
+    {
+        if (!binding.AutoAlign || double.IsNaN(a.StartTime) || double.IsNaN(binding.Time))
+        {
+            return;
+        }
+
+        a.StartTime = a.Rate >= 0 ? binding.RangeStart : binding.RangeEnd;
+        if (a.Rate != 0)
+        {
+            a.HoldTime = double.NaN;
+        }
+    }
+
+    private ProgressTimeline? TimelineFor(ElementEffects e, in TimelineRef named)
+    {
+        switch (named.Kind)
+        {
+            case TimelineRefKind.Scroll:
+            {
+                int key = named.Scroller switch
+                {
+                    TimelineScrollerKind.Root => ProgressTimeline.ViewportKey,
+                    TimelineScrollerKind.Self => e.Key,
+                    _ => ScrollerKeyOf(e.NodeIndex),
+                };
+                return SharedTimeline(ProgressTimelineKind.Scroll, key, named.Axis, Length.Auto, Length.Auto);
+            }
+
+            case TimelineRefKind.View:
+                return SharedTimeline(ProgressTimelineKind.View, e.Key, named.Axis, named.InsetStart, named.InsetEnd);
+            case TimelineRefKind.Name:
+                return Lookup(e.NodeIndex, named.Name!);
+            default:
+                return null;
+        }
+    }
+
+    private int ScrollerKeyOf(int node)
+    {
+        int scroller = ReferenceBoxes is ITimelineGeometry g ? g.ScrollerOf(node) : -2;
+        return scroller == -1 ? ProgressTimeline.ViewportKey : scroller < 0 ? ProgressTimeline.NoKey : KeyOf(_tree!, scroller);
+    }
+
+    private ProgressTimeline SharedTimeline(ProgressTimelineKind kind, int key, TimelineAxisKind axis, Length insetStart, Length insetEnd)
+    {
+        var at = (kind, key, axis, insetStart, insetEnd);
+        if (!_timelines.TryGetValue(at, out ProgressTimeline? timeline))
+        {
+            timeline = new ProgressTimeline { Kind = kind, Key = key, Axis = axis, InsetStart = insetStart, InsetEnd = insetEnd };
+            _timelines.Add(at, timeline);
+        }
+
+        return timeline;
+    }
+
+    private TimelineStyle? TimelineStyleOf(int node) => _tree!.Styles[_tree.StyleOf(node)].Timelines;
+
+    // The timeline a node declares under the name: the later declaration wins, and a scroll timeline over a view timeline (§4.2).
+    private ProgressTimeline? Declared(int node, string name)
+    {
+        if (!IsAnimatable(_tree!.KindOf(node)) || TimelineStyleOf(node) is not { } style)
+        {
+            return null;
+        }
+
+        int i = Array.LastIndexOf(style.ScrollNames, name);
+        if (i >= 0)
+        {
+            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
+        }
+
+        i = Array.LastIndexOf(style.ViewNames, name);
+        if (i < 0)
+        {
+            return null;
+        }
+
+        (Length start, Length end) = style.ViewInsets[i % style.ViewInsets.Length];
+        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree, node), style.ViewAxes[i % style.ViewAxes.Length], start, end);
+    }
+
+    // Scroll-driven Animations 1 §4.2: the element's own declaration; else, where it scopes the name or is the root, the last one among its
+    // descendants; else what its parent finds.
+    private ProgressTimeline? Lookup(int node, string name)
+    {
+        for (int i = node; i >= 0; i = _tree!.ParentOf(i))
+        {
+            if (Declared(i, name) is { } own)
+            {
+                return own;
+            }
+
+            if (_tree!.ParentOf(i) < 0 || TimelineStyleOf(i)?.Scopes(name) == true)
+            {
+                return LastDeclaredUnder(i, name);
+            }
+        }
+
+        return null;
+    }
+
+    private ProgressTimeline? LastDeclaredUnder(int scope, string name)
+    {
+        if (_lookups.TryGetValue((scope, name), out ProgressTimeline? known))
+        {
+            return known;
+        }
+
+        StyledTree tree = _tree!;
+        ProgressTimeline? found = null;
+        int i = tree.FirstChildOf(scope);
+        while (i >= 0 && _searched++ < MaxTimelineSearch)
+        {
+            found = Declared(i, name) ?? found;
+            int next = tree.FirstChildOf(i);
+            while (next < 0 && i != scope)
+            {
+                next = tree.NextSiblingOf(i);
+                if (next < 0)
+                {
+                    i = tree.ParentOf(i);
+                }
+            }
+
+            i = next;
+        }
+
+        _lookups[(scope, name)] = found;
+        return found;
+    }
+
+    // Gives a CSS animation the timeline and range its style names at this place of animation-name, or takes them away again.
+    private void BindTimeline(AnimationInstance a, TimelineStyle? style, int index, bool durationAuto, bool timingWritten)
+    {
+        TimelineRef named = style is null ? TimelineRef.Auto : style.Timelines[index % style.Timelines.Length];
+        ProgressBinding? binding = a.Progress;
+        if (named.Kind == TimelineRefKind.Auto && binding?.TimelineFromScript != true)
+        {
+            if (binding is not null)
+            {
+                Unbind(a, binding, timingWritten);
+            }
+
+            return;
+        }
+
+        if (binding is null)
+        {
+            binding = new ProgressBinding { DurationAuto = durationAuto };
+            KeepTiming(a, binding);
+            a.Progress = binding;
+            ProgressCount++;
+            if (!double.IsNaN(a.StartTime))
+            {
+                a.StartTime = 0;
+            }
+        }
+        else if (timingWritten)
+        {
+            binding.DurationAuto = durationAuto;
+            KeepTiming(a, binding);
+        }
+
+        binding.Named = named;
+        binding.Start = style is null ? default : style.RangeStart[index % style.RangeStart.Length];
+        binding.End = style is null ? default : style.RangeEnd[index % style.RangeEnd.Length];
+        Normalize(a, binding);
+    }
+
+    // Back on the document's clock: the animation keeps how far through it was.
+    private void Unbind(AnimationInstance a, ProgressBinding binding, bool timingWritten)
+    {
+        double fraction = a.CurrentTime / a.EffectEnd;
+        a.Progress = null;
+        if (!timingWritten)
+        {
+            a.Delay = binding.Delay;
+            a.EndDelay = binding.EndDelay;
+            a.Duration = binding.Duration;
+        }
+
+        double current = double.IsFinite(fraction) ? fraction * a.EffectEnd : 0;
+        if (!double.IsNaN(a.HoldTime))
+        {
+            a.HoldTime = current;
+        }
+        else
+        {
+            a.StartTime = Clock - a.TimelineOrigin - (a.Rate == 0 ? 0 : current / a.Rate);
+        }
+    }
+
+    // CSS Animations 2 §5.1: on a progress timeline a scroll can cross any phase boundary in either direction.
+    private void EmitProgressEvents(ElementEffects e, AnimationInstance a, in EffectSample s)
+    {
+        EffectPhase was = a.EventPhase == EffectPhase.Idle ? EffectPhase.Before : a.EventPhase;
+        EffectPhase now = s.Phase == EffectPhase.Idle ? EffectPhase.Before : s.Phase;
+        double active = EffectTiming.ActiveDuration(a.Duration, a.Iterations);
+        double first = Math.Max(Math.Min(-a.Delay, active), 0);
+        if (was != now)
+        {
+            a.EventPhase = now;
+            if (was == EffectPhase.Before)
+            {
+                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, first, Clock, a.Order);
+                if (now == EffectPhase.After)
+                {
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, Clock, a.Order);
+                }
+            }
+            else if (was == EffectPhase.After)
+            {
+                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, active, Clock, a.Order);
+                if (now == EffectPhase.Before)
+                {
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, first, Clock, a.Order);
+                }
+            }
+            else
+            {
+                Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, now == EffectPhase.Before ? first : active, Clock, a.Order);
+            }
+        }
+        else if (now == EffectPhase.Active && s.Iteration != a.LastIteration)
+        {
+            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, Clock, a.Order);
+        }
+
+        a.LastIteration = s.Iteration;
+    }
+}
