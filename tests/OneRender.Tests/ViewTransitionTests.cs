@@ -269,6 +269,23 @@ public class ViewTransitionTests
         Assert.Equal((0, 255, 255), page.Pixel(60, 5));
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("contain:paint", true)]
+    public void APictureShowsWhatLiesAroundItsViewBoxUnlessCut(string cut, bool gone)
+    {
+        // The view box is the lower half of the 40px box, put at the top: the upper half lies above the group.
+        var page = new Page("#box{margin-top:30px}" + Paused + "::view-transition-old(box){opacity:0;animation:none}"
+            + "::view-transition-new(box){animation:none;object-view-box:inset(20px 0 0 0);object-fit:none;object-position:0 0;" + cut + "}");
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(Red, page.Pixel(20, 40));
+        Assert.Equal(gone ? White : Red, page.Pixel(20, 20));
+    }
+
     [Fact]
     public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
     {

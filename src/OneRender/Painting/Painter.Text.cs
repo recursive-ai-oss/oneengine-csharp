@@ -2076,8 +2076,8 @@ public sealed partial class Painter
 
         if (picture is not null)
         {
-            // CSS View Transitions 1 section 5: a captured picture shows its ink overflow unless overflow is set to cut it.
-            bool cut = v.OverflowX != OverflowKind.Visible && _scopes < MaxScopes;
+            // CSS View Transitions 1 section 5: a captured picture shows its ink overflow unless overflow or paint containment cuts it.
+            bool cut = (v.OverflowX != OverflowKind.Visible || v.HasPaintContainment) && _scopes < MaxScopes;
             if (cut)
             {
                 _list.PushClipRoundedRect(Id2(f, 10, 0), cr, g.ContentRadii);
