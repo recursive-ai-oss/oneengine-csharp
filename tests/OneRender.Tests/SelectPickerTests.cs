@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Text;
@@ -222,4 +223,31 @@ public class SelectPickerTests
         Click(p, "a");
         Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
     }
+
+    [Fact]
+    public void TheOptionsOfAListBoxTakeTheFocusAndSpaceToggles()
+    {
+        InteractivePage p = Page("<button id=before>b</button><select id=s multiple><option id=a>One</option><option id=b>Two</option><option disabled>x</option>" +
+            "<option id=c>Three</option></select><button id=after>a</button>");
+        string Focused() => p.FocusedElement.GetAttribute("id") ?? string.Empty;
+        void Press(string key) => p.HandleKey(Ix.Key(key));
+        p.Focus(Ix.Id(p, "before"));
+        Press("Tab");
+        Assert.Equal("a", Focused());
+        Press(" ");
+        Press("ArrowDown");
+        Press("Enter");
+        Press("ArrowDown");
+        Assert.Equal("c", Focused());
+        Assert.Equal([0, 1], Selected(p));
+        Press("Tab");
+        Assert.Equal("after", Focused());
+        Click(p, "a");
+        Assert.Equal([1], Selected(p));
+        Assert.Equal("a", Focused());
+    }
+
+    private static readonly string[] ListIds = ["a", "b", "c"];
+
+    private static int[] Selected(InteractivePage p) => [.. ListIds.Select((id, i) => (id, i)).Where(o => p.IsOptionSelected(Ix.Id(p, o.id))).Select(o => o.i)];
 }
