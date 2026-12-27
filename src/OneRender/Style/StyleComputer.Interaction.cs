@@ -82,6 +82,10 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.Overlay:
+                // CSS Position 4 §3.3: the user agent's !important rule decides the value, so a valid declaration changes nothing.
+                return Word(v, OverlayWords, out _);
+
             case >= PropertyId.FlowTolerance:
                 return ApplyGaps(id, v);
             case PropertyId.PointerEvents:
@@ -890,6 +894,8 @@ internal sealed partial class StyleComputer
         _r.ColorScheme = found;
         return true;
     }
+
+    private static readonly string[] OverlayWords = ["none", "auto"];
 
     private static void CopyInteractionProperty(PropertyId id, ref ComputedValues d, in ComputedValues s)
     {

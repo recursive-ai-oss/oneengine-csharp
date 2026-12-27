@@ -3021,8 +3021,7 @@ public sealed partial class HitTester
     }
 
     // CSS Overflow 3 §3: content is clipped to the padding box (with the rounded inner edge), on the axes that clip.
-    // Whether a point (in the fragment's layout space) is inside its clip-path. Basic shapes and boxes are tested exactly; path(), shape() and
-    // url() references are taken as the whole reference box.
+    // Whether a point (in the fragment's layout space) is inside its clip-path.
     private bool InsideClipPath(int a, double qx, double qy)
     {
         ClipPathSpec cp = _boxes.Make(_tree.BoxOf(a)).Values.ClipPath;
@@ -3049,7 +3048,17 @@ public sealed partial class HitTester
         bool InRect(double rx, double ry, double rw, double rh) => qx >= rx && qx < rx + rw && qy >= ry && qy < ry + rh;
         if (cp.Kind != ClipPathKind.Shape)
         {
-            return cp.Kind != ClipPathKind.Box || InRect(x, y, w, h);
+            return cp.Kind switch
+            {
+                ClipPathKind.Box => InRect(x, y, w, h),
+                ClipPathKind.Reference => InsideClipReference(a, cp, qx - x, qy - y, w, h),
+                _ => true,
+            };
+        }
+
+        if (cp.Shape is ShapeKind.Path or ShapeKind.ShapeFunction || (cp.Shape is ShapeKind.Inset or ShapeKind.Rect or ShapeKind.Xywh && cp.Radii.Length == 8))
+        {
+            return InsideShapePath(cp, qx - x, qy - y, w, h);
         }
 
         switch (cp.Shape)
