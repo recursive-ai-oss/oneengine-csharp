@@ -79,11 +79,13 @@ public sealed partial class BoxTree
                         for (int h = _first[g]; h >= 0; h = _next[h])
                         {
                             FollowBodyMode(styles, h, inherited, body.WritingMode);
+                            SetRootTextMode(styles, h, inherited, body.WritingMode);
                         }
                     }
                     else
                     {
                         FollowBodyMode(styles, g, inherited, body.WritingMode);
+                        SetRootTextMode(styles, g, inherited, body.WritingMode);
                     }
                 }
             }
@@ -123,6 +125,17 @@ public sealed partial class BoxTree
 
         _viewsOn = true;
         return true;
+    }
+
+    // Text that is a child of the root itself sets its glyphs in the root's used writing mode (CSS Writing Modes 4 §8).
+    private void SetRootTextMode(StyleTable styles, int t, WritingModeKind inherited, WritingModeKind used)
+    {
+        if ((BoxKind)_kind[t] == BoxKind.Text && styles[new StyleId(_style[t])].WritingMode == inherited)
+        {
+            ComputedValues tv = styles[new StyleId(_style[t])];
+            tv.WritingMode = used;
+            _phys[t] = styles.Derive(new StyleId(_style[t]), in tv).Index;
+        }
     }
 
     // An inline box takes its writing mode from the block that holds it, so the root's generated inline boxes follow the body's mode.
@@ -312,10 +325,10 @@ public sealed partial class BoxTree
 
     // CSS Position 3 §3: a positioned box, and any box with a transform or a filter, is the containing block of absolutely positioned descendants.
     // A fixed box is contained only by what transforms or filters, not by a positioned ancestor (CSS Position 3 section 2.1).
-    private static bool FormsContainingBlock(in ComputedValues v, bool fixedBox) =>
+    internal static bool FormsContainingBlock(in ComputedValues v, bool fixedBox) =>
         fixedBox ? v.CreatesTransformContext || v.CreatesFilterContainingBlock : FormsAbsoluteContainingBlock(in v);
 
-    private static bool FormsAbsoluteContainingBlock(in ComputedValues v) =>
+    internal static bool FormsAbsoluteContainingBlock(in ComputedValues v) =>
         v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock;
 
     private int ViewRow(StyleTable styles, int physRow, FlowFrame frame)

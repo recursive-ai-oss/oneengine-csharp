@@ -117,6 +117,15 @@ public sealed class HtmlPageOptions
     /// </summary>
     public bool HostRunsScripts { get; init; }
 
+    /// <summary>
+    /// Which links the user has visited, from the first style pass: they paint with their <c>:visited</c> colors (HTML Standard 4.16.3,
+    /// Selectors 4 section 8). Asked about <c>a</c> and <c>area</c> elements with an <c>href</c>; resolve the address against the page's base URL.
+    /// The same privacy rules apply as for <see cref="Interaction.InteractivePage.SetVisitedLinks"/>, which replaces this later: only colors change, and
+    /// queries, layout and hit testing answer as if no link were visited. The function must be deterministic between two calls of
+    /// <see cref="Interaction.InteractivePage.SetVisitedLinks"/>. Documents inside frames are not asked. Default null: no link is visited.
+    /// </summary>
+    public Func<Node, bool>? VisitedLinks { get; init; }
+
     /// <summary>The layout to run; null uses <see cref="BlockLayoutEngine"/>.</summary>
     public ILayoutEngine? Layout { get; init; }
 
@@ -253,6 +262,7 @@ public sealed class HtmlPageOptions
         FrameDepth = FrameDepth,
         FrameHost = FrameHost,
         HostRunsFrames = HostRunsFrames,
+        VisitedLinks = VisitedLinks,
         ScriptingEnabled = ScriptingEnabled,
         HostRunsScripts = HostRunsScripts,
         MediaWidth = MediaWidth,
@@ -293,6 +303,7 @@ public sealed class HtmlPageOptions
         FrameDepth = FrameDepth,
         FrameHost = FrameHost,
         HostRunsFrames = HostRunsFrames,
+        VisitedLinks = VisitedLinks,
     };
 
     // The same options for another viewport and device pixel ratio; every other setting is carried over.
@@ -327,6 +338,7 @@ public sealed class HtmlPageOptions
         FrameDepth = FrameDepth,
         FrameHost = FrameHost,
         HostRunsFrames = HostRunsFrames,
+        VisitedLinks = VisitedLinks,
     };
 }
 
@@ -469,7 +481,14 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
     // fixed line height on the paragraph also sizes the line around raised and lowered text.
     private const string QuirksSupplement = "input:not([type=image i]), textarea { box-sizing: border-box; }";
 
-    internal const string UserAgentSupplement = "body { margin: 8px; } sub, sup { line-height: inherit; } marquee { width: stretch; } @media print { thead, tfoot { break-inside: avoid; } } " + HiddenTableParts + RubyDefaults + OneRender.Forms.FormDefaults.Css;
+    internal const string UserAgentSupplement = "body { margin: 8px; } sub, sup { line-height: inherit; } marquee { width: stretch; } @media print { thead, tfoot { break-inside: avoid; } } " + HiddenTableParts + RubyDefaults + OneRender.Forms.FormDefaults.Css + ScrollMarkerDefaults;
+
+    // CSS Overflow 5 section 3.1: a scroll marker has the default style of a link. The group is generated whether or not an author rule names it,
+    // which the cascade knows from a rule of ours.
+    private const string ScrollMarkerDefaults = " ::scroll-marker, ::column::scroll-marker { color: LinkText; text-decoration: underline; cursor: pointer; }"
+        + " ::scroll-marker-group, ::column::scroll-marker-group { display: block; }"
+        // A disabled scroll button is greyed as a disabled button is (see the form controls sheet).
+        + " ::scroll-button(*):disabled { color: light-dark(rgba(16,16,16,.35), rgba(255,255,255,.3)); background-color: light-dark(#eee, #363636); border-color: light-dark(rgba(118,118,118,.3), #363636); }";
 
     // HTML §15.3.8 keeps a hidden row, row group or column as a collapsed table part; the reference browser does not render it at all,
     // and one that an author gives another display (or hidden=until-found) is visible.
@@ -590,7 +609,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ViewportHeight, 1);
         cancellationToken.ThrowIfCancellationRequested();
         options = WithDocumentBase(document, options);
-        var context = new StyleContext { Media = StyleMedia(options), Environment = options.Environment, Target = target };
+        var context = new StyleContext { Media = StyleMedia(options), Environment = options.Environment, Target = target }.WithVisitedLinks(options.VisitedLinks);
         Func<string, byte[]?>? bytes = options.StylesheetBytes;
         StyleSourceOptions MakeOptions()
         {

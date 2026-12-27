@@ -69,6 +69,7 @@ public sealed partial class InteractivePage
         // in place from the start and not only once a host asks for the event document.
         document.EventHooks ??= created._bridge;
         created.ApplyInitialScrollTargets();
+        created.SyncScrollControlsAtFlush(cancellationToken);
         return created;
     }
 
@@ -125,11 +126,12 @@ public sealed partial class InteractivePage
         RunAutofocus();
         StartWaitingAnimations();
         outcome |= SyncAnchorScroll(cancellationToken);
+        outcome |= SyncScrollControlsAtFlush(cancellationToken);
         return outcome;
     }
 
     // Called at the start of everything that reads or changes the page.
-    private void FlushPending()
+    private void FlushPending(bool autofocus = true)
     {
         if (!_mediaSynced && !_disposed)
         {
@@ -153,7 +155,11 @@ public sealed partial class InteractivePage
 
         _carriedOutcome |= DrainDomFormState(default);
         ShowMovedStates(default);
-        RunAutofocus();
+        if (autofocus)
+        {
+            RunAutofocus();
+        }
+
         StartWaitingAnimations();
         _carriedOutcome |= SyncAnchorScroll();
     }
