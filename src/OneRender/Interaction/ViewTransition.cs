@@ -149,6 +149,15 @@ public sealed class ViewTransition
     /// <summary>Why the transition was skipped; none while it runs and when it finished.</summary>
     public ViewTransitionError Error { get; internal set; }
 
+    /// <summary>
+    /// For the inbound side of a cross-document transition, once the new state is taken: the address of each picture of the old state that
+    /// this page's image source did not have, which the transition shows without it. An empty string stands for pictures that have no
+    /// address (a canvas, a video frame, a picture inside a nested document). Empty otherwise.
+    /// </summary>
+    public IReadOnlyList<string> UnresolvedImages => (IReadOnlyList<string>?)Unresolved ?? [];
+
+    internal List<string>? Unresolved { get; set; }
+
     internal bool Settled { get; set; }
 
     /// <summary><c>skipTransition()</c>: ends the transition now. The update callback still runs. Does nothing once done.</summary>

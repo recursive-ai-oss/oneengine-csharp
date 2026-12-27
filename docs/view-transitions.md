@@ -1,6 +1,6 @@
 # View transitions
 
-Same-document transitions of CSS View Transitions 1 and 2, of the document and of single elements. The engine holds no promises and calls no script.
+Transitions of CSS View Transitions 1 and 2: same-document ones of the document and of single elements, and cross-document ones. The engine holds no promises and calls no script.
 
 ## What a host does
 
@@ -36,6 +36,21 @@ inside its transforms, and transitions of other elements and of the document run
 Not done for scoped transitions: the layout and size containment of the element, hit testing through the pseudo-elements and
 `:active-view-transition` on the element.
 
+## Cross-document transitions
+
+The host decides whether a navigation has one (CSS View Transitions 2 section 12.5): both documents say
+`@view-transition { navigation: auto }`, they are of the same origin, no redirect crossed origins and it is not a reload.
+Nothing of a page may otherwise reach the next.
+
+1. After `pageswap`, the old page calls `CaptureOutboundViewTransition(types)`. It returns a `ViewTransitionSnapshot`, or why
+   there is none. A snapshot holds display list items and geometry, no reference to the page, and takes at most about 16 MiB.
+2. At its first rendering opportunity the new page calls `StartInboundViewTransition(snapshot, types)`, dispatches
+   `pagereveal`, then calls `UpdateCallbackSettled(true)`. No `CallUpdateCallback` event is raised.
+
+Images are carried by address, made absolute against the old document, and asked for again of the new page's `IImageSource`
+when the new state is taken. `UnresolvedImages` names those it does not have; canvases, video frames and pictures inside
+nested documents have no address and are left out, which an empty string in the list says.
+
 ## Nested groups
 
 `view-transition-group` nests a group in the group of an ancestor that has a name. The holder gets a
@@ -46,7 +61,7 @@ descendants.
 
 ## Not done
 
-- Cross-document transitions (`@view-transition`).
+- Reading the `@view-transition` rule: whether a navigation has a transition is the host's to decide.
 - `waitUntil`, `object-view-box`, generated boxes with a name.
 - Pointer input and `ElementsFromPoint` ignore the overlay; `ElementFromPoint` reports the document element.
 - An inline element split over lines is captured by its first fragment.

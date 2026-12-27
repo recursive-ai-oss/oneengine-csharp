@@ -5,7 +5,9 @@ public sealed partial class DisplayList
     // Draws a finished list again inside the scopes open here, with its ids mixed with a salt: a picture of part of a page shown
     // somewhere else, as a view transition does (CSS View Transitions 1 section 7.7). The items are ordinary items of this list, so
     // a reader of the list needs nothing new.
-    internal void Append(DisplayList source, ulong salt)
+    // With a map of image handles (a picture taken for another host page), each image item takes the handle the map gives, and one
+    // whose handle is not in the map is left out.
+    internal void Append(DisplayList source, ulong salt, IReadOnlyDictionary<int, int>? images = null)
     {
         if (source._depth != 0)
         {
@@ -47,6 +49,17 @@ public sealed partial class DisplayList
             }
 
             ItemRecord rec = from;
+            if (images is not null && rec.Kind == ItemKind.Image)
+            {
+                if (!images.TryGetValue(rec.A, out int handle))
+                {
+                    continue;
+                }
+
+                rec.ContentHash = Mix(rec.ContentHash, (ulong)(uint)handle);
+                rec.A = handle;
+            }
+
             rec.Id = id;
             rec.Parent = _top;
             rec.Match = -1;
@@ -76,6 +89,21 @@ public sealed partial class DisplayList
             }
 
             _count++;
+        }
+    }
+
+    // About the memory the items and what they keep take, for a bound on lists that outlive their page.
+    internal long ApproximateBytes
+    {
+        get
+        {
+            long bytes = (_count * 128L) + (_numCount * 4L) + (_glyphCount * 16L) + (_textCount * 2L) + (_stopCount * 4L) + (_verbCount * 32L);
+            for (int i = 0; i < _stringCount; i++)
+            {
+                bytes += (_strings[i]?.Length ?? 0) * 2L;
+            }
+
+            return bytes;
         }
     }
 

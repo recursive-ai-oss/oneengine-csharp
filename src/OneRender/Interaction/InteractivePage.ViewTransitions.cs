@@ -50,6 +50,12 @@ public sealed partial class InteractivePage
         public readonly List<Captured> New = [];
         public ViewTransitionOverlay? Overlay;
 
+        // The old state brought from another document, until the new state is taken.
+        public ViewTransitionSnapshot? Inbound;
+
+        // Why the named elements could not be collected.
+        public ViewTransitionCaptureFailure Failure;
+
         // The scope while it is held at its captured size: its element's style before and with the containment.
         public (MutableNode Scope, StyleId Written, StyleId Held)? Held;
     }
@@ -403,27 +409,12 @@ public sealed partial class InteractivePage
 
         active.Viewport = (_options.ViewportWidth, _options.ViewportHeight);
         PaintOptions options = CaptureOptions();
-        var others = new HashSet<int>();
-        foreach (Captured c in named)
-        {
-            if (!c.Root)
-            {
-                others.Add(c.Styled);
-            }
-        }
-
         // Until the new state is taken the page keeps showing what it showed.
         var frozen = new Picture();
         active.Paint.CapturePainter.Capture(_page.Fragments, scope, frozen, null, in options, cancellationToken);
-        foreach (Captured c in named)
-        {
-            ViewTransitionGroup g = c.Group;
-            g.Old = new Picture();
-            Take(active, c, g.Old, others, in options, cancellationToken);
-            g.OldGeometry = GeometryOf(active, c, g.Old);
-            g.OldContainer = c.Container;
-            active.Groups.Add(g);
-        }
+        // A same-document capture stays with its page, so no bound of a snapshot applies to it.
+        long bytes = long.MinValue;
+        TakeOldState(active, named, in options, ref bytes, cancellationToken);
 
         active.Paint.Frozen = frozen;
         active.Transition.Phase = ViewTransitionPhase.UpdateCallbackCalled;
@@ -493,6 +484,7 @@ public sealed partial class InteractivePage
     {
         ReleaseScopeSize(active);
         Flush(default);
+        BringInbound(active);
         if (active.Viewport != (_options.ViewportWidth, _options.ViewportHeight) || (!active.Scope.IsNull && ScopeFragment(active) < 0) || CollectNamedElements(active, default) is not { } named)
         {
             SkipViewTransition(active.Transition, ViewTransitionError.InvalidState);
@@ -807,6 +799,7 @@ public sealed partial class InteractivePage
 
         if (rendered.Count > MaxViewTransitionNames)
         {
+            active.Failure = ViewTransitionCaptureFailure.TooManyNames;
             return null;
         }
 
@@ -819,6 +812,7 @@ public sealed partial class InteractivePage
         {
             if (!names.Add(c.Group.Name))
             {
+                active.Failure = ViewTransitionCaptureFailure.DuplicateName;
                 return null;
             }
 
