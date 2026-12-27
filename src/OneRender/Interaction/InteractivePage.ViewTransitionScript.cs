@@ -120,7 +120,7 @@ public sealed partial class InteractivePage
         }
 
         int open = rest.IndexOf('(');
-        if (open < 0 || rest[^1] != ')')
+        if (open < 0)
         {
             return false;
         }
@@ -151,7 +151,8 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        string argument = rest[(open + 1)..^1].Trim().ToString();
+        // CSS Syntax 3 section 5: the end of the text closes a block left open.
+        string argument = (rest[^1] == ')' ? rest[(open + 1)..^1] : rest[(open + 1)..]).Trim().ToString();
         if (argument is "" or "*")
         {
             return false;

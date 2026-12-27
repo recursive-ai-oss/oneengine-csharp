@@ -42,6 +42,9 @@ public sealed partial class InteractivePage
         // The element whose transition it is; none for the document's.
         public readonly MutableNode Scope = scope;
         public int ScopeStyled;
+
+        // The viewport the old state was taken in (CSS View Transitions 1 section 7.3: a change of it skips the transition).
+        public (double Width, double Height) Viewport;
         public readonly ViewTransitionPaint Paint = new();
         public readonly List<ViewTransitionGroup> Groups = [];
         public readonly List<Captured> New = [];
@@ -369,6 +372,7 @@ public sealed partial class InteractivePage
             return;
         }
 
+        active.Viewport = (_options.ViewportWidth, _options.ViewportHeight);
         PaintOptions options = CaptureOptions();
         var others = new HashSet<int>();
         foreach (Captured c in named)
@@ -401,7 +405,7 @@ public sealed partial class InteractivePage
     private void Activate(ActiveTransition active)
     {
         Flush(default);
-        if ((!active.Scope.IsNull && ScopeFragment(active) < 0) || CollectNamedElements(active, default) is not { } named)
+        if (active.Viewport != (_options.ViewportWidth, _options.ViewportHeight) || (!active.Scope.IsNull && ScopeFragment(active) < 0) || CollectNamedElements(active, default) is not { } named)
         {
             SkipViewTransition(active.Transition, ViewTransitionError.InvalidState);
             return;
@@ -443,6 +447,12 @@ public sealed partial class InteractivePage
     private void HandleTransitionFrame(ActiveTransition active, CancellationToken cancellationToken)
     {
         Flush(cancellationToken);
+        if (active.Viewport != (_options.ViewportWidth, _options.ViewportHeight))
+        {
+            SkipViewTransition(active.Transition, ViewTransitionError.InvalidState);
+            return;
+        }
+
         ViewTransitionOverlay overlay = active.Overlay!;
         if (!overlay.HasUnfinished)
         {

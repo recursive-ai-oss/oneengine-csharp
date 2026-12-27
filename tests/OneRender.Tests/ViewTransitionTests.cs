@@ -164,6 +164,20 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void AChangeOfViewportSizeSkipsTheTransition()
+    {
+        var page = new Page();
+        ViewTransition transition = page.Live.StartViewTransition();
+        page.Frame(0);
+        transition.UpdateCallbackSettled(true);
+        page.Events();
+        page.Live.Resize(150, 100);
+        Assert.Equal([Event(ViewTransitionEventKind.Finished)], page.Frame(16));
+        Assert.Equal(ViewTransitionError.InvalidState, transition.Error);
+        Assert.NotNull(page.Live.GetViewTransitionValue("::view-transition-group( root", "animation-duration"));
+    }
+
+    [Fact]
     public void ATransitionRunsThroughItsPhasesAndEnds()
     {
         var page = new Page();
