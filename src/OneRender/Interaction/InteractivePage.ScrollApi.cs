@@ -213,6 +213,11 @@ public sealed partial class InteractivePage
         destY = ty;
         bool smooth = behavior == ScrollBehavior.Smooth || (behavior == ScrollBehavior.Auto && ScrollBoxValues(viewport, fragment).ScrollBehavior == ScrollBehaviorKind.Smooth);
         Node node = viewport ? default : NodeOfFragment(fragment);
+        if (directional && (tx != ox || ty != oy))
+        {
+            NoteRelativeScroll(viewport ? -1 : fragment, tx - ox, ty - oy);
+        }
+
         if (!smooth)
         {
             return viewport ? ScrollViewportTo(tx, ty) : SetContainerScroll(fragment, SnapScroll(tx), SnapScroll(ty));

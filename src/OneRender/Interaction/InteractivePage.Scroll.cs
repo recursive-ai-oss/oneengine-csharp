@@ -544,7 +544,7 @@ public sealed partial class InteractivePage
         return Math.Max(_io.LineScrollPixels, Math.Floor(extent * _io.PageScrollFraction * d) / d);
     }
 
-    private bool ScrollChain(int start, double dx, double dy, bool pageY = false, SnapKind snap = SnapKind.EndPosition)
+    private bool ScrollChain(int start, double dx, double dy, bool pageY = false, SnapKind snap = SnapKind.EndPosition, bool relative = true)
     {
         bool moved = false;
         // A page step (dy of +1 or -1 with pageY) is a fraction of the scrolling box's own height, not of the window's (CSS Overflow 3 §3.2
@@ -591,6 +591,11 @@ public sealed partial class InteractivePage
                 dy = 0;
             }
 
+            if (relative)
+            {
+                NoteRelativeScroll(cur, Math.Clamp(nx, r.MinX, r.MaxX) - ox, Math.Clamp(ny, r.MinY, r.MaxY) - oy);
+            }
+
             moved |= SetContainerScroll(cur, nx, ny);
         }
 
@@ -614,6 +619,11 @@ public sealed partial class InteractivePage
                     nx = r.ClampX(nx);
                     ny = r.ClampY(ny);
                     SnapDestination(true, -1, in r, takeX, takeY, ref nx, ref ny, snap == SnapKind.Directional, ox, oy);
+                }
+
+                if (relative)
+                {
+                    NoteRelativeScroll(-1, Math.Clamp(nx, r.MinX, r.MaxX) - ox, Math.Clamp(ny, r.MinY, r.MaxY) - oy);
                 }
 
                 moved |= ScrollViewportRaw(nx, ny);

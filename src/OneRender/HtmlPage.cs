@@ -765,7 +765,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         int depth = -1;
         for (int pass = 0; page.MayHaveContainers || !styles.Context.ContainerSizes.IsEmpty; pass++)
         {
-            page.MeasureContainers();
+            page.MeasureContainers(styles.Context.ContainerSizes);
             if (page.ContainersMatch(styles.Context.ContainerSizes) || !page.MaySettleContainers(pass, styles.Context.ContainerSizes, ref depth))
             {
                 break;
@@ -781,10 +781,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             }
 
             HtmlPage next = BuildOnce(document, styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
-            next._cqNode = page._cqNode;
-            next._cqW = page._cqW;
-            next._cqH = page._cqH;
-            next._cqCount = page._cqCount;
+            next.TakeMeasurement(page);
             page = next;
             page.ContainerStyles = styles;
         }
@@ -794,10 +791,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         {
             cancellationToken.ThrowIfCancellationRequested();
             HtmlPage next = BuildOnce(document, styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
-            next._cqNode = page._cqNode;
-            next._cqW = page._cqW;
-            next._cqH = page._cqH;
-            next._cqCount = page._cqCount;
+            next.TakeMeasurement(page);
             next.ContainerStyles = page.ContainerStyles;
             page = next;
         }
