@@ -164,6 +164,17 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void NoTransitionStartsInsideOneThatRuns()
+    {
+        var page = new Page();
+        page.Live.StartViewTransition();
+        page.Events();
+        ViewTransition inner = page.Live.StartViewTransition(page.Box);
+        Assert.Equal(ViewTransitionError.InvalidState, inner.Error);
+        Assert.Null(page.Live.GetActiveViewTransition(page.Box));
+    }
+
+    [Fact]
     public void AChangeOfViewportSizeSkipsTheTransition()
     {
         var page = new Page();

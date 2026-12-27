@@ -310,7 +310,9 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
             case ViewTransitionPart.Root:
                 return "display: block; position: absolute; inset: 0";
             case ViewTransitionPart.Group:
-                ViewTransitionGeometry? within = box.Container is not { } holder ? null : holder.New is not null ? holder.NewGeometry : holder.OldGeometry;
+                // Each state is placed in the holder's box of that same state: an element gone from the new one keeps its place in the holder.
+                ViewTransitionGeometry? within = box.Container is not { } holder ? null
+                    : holder.New is not null && (g?.New is not null || holder.Old is null) ? holder.NewGeometry : holder.OldGeometry;
                 string group = "display: block; position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; "
                     + (g is null ? string.Empty : (g.New is not null ? g.NewGeometry : g.OldGeometry).Declarations(within));
                 return both ? group + " animation-name: " + CssNames.Escape(GroupKeyframes(g!)) : group;

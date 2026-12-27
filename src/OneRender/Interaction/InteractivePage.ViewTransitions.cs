@@ -91,7 +91,32 @@ public sealed partial class InteractivePage
 
         var transition = new ViewTransition(this, types);
         _scoped.Add(new ActiveTransition(transition, element));
+        // CSS View Transitions 2 section 4: inside an element (or a document) with a transition of its own there is none.
+        if (HasTransitionAbove(element))
+        {
+            SkipViewTransition(transition, ViewTransitionError.InvalidState);
+        }
+
         return transition;
+    }
+
+    private bool HasTransitionAbove(MutableNode scope)
+    {
+        Node element = _mutable is null ? default : _bridge.ToNode(scope);
+        if (element.IsNull)
+        {
+            return false;
+        }
+
+        for (Node up = FlatParent(element); !up.IsNull && up.IsElement; up = FlatParent(up))
+        {
+            if (up.Parent.Kind == NodeKind.Document ? _transition is not null : Find(_bridge.ToMutable(up)) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The document element stands for the document, which is "no element" here.

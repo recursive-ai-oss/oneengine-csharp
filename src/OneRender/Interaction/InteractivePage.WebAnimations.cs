@@ -653,7 +653,7 @@ public sealed partial class InteractivePage
     {
         if (ViewTransitionPseudoOf(core) is not null)
         {
-            return ViewTransitionOverlay.DocumentElement(_page.Document);
+            return TransitionOf(core) is { Scope.IsNull: false } scoped ? ScopeElement(scoped) : ViewTransitionOverlay.DocumentElement(_page.Document);
         }
 
         if (core is AnimationInstance { } a && (a.Waiting || !a.WaitingNode.IsNull))
