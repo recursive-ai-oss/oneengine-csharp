@@ -1307,6 +1307,7 @@ public sealed partial class DocumentStyles
             || !context.ScrollPartStates.Equals(_context.ScrollPartStates)
             || (resized && (reads!.SizeEverywhere || context.RegisteredProperties.Any(static p => p.InitialValue is { } v && MediaDependencies.ReadsSize(v))))
             || (recolored && reads!.SchemeEverywhere)
+            || (_engine.ConditionsReadMedia && !context.Media.Equals(_context.Media))
             || (!sameRules && FullReason(old, db) != FullRecomputeReason.None))
         {
             return new DocumentStyles(_doc, context, _options, engine, null);

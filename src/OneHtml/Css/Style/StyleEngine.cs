@@ -441,6 +441,7 @@ internal sealed partial class StyleEngine
         Doc = doc;
         Context = context;
         Db = db;
+        ConditionsReadMedia = earlier?.ConditionsReadMedia ?? false;
         _parse = options.ParseOptions ?? CssParseOptions.Default;
         _validator = options.DeclarationValidator;
         LengthContext baseLength = context.CreateLengthContext();
@@ -678,6 +679,9 @@ internal sealed partial class StyleEngine
     public Document Doc { get; }
 
     public StyleContext Context { get; }
+
+    // Set once an if() has asked for a media feature; several threads can only set it.
+    internal bool ConditionsReadMedia;
 
     public RuleDatabase Db { get; }
 
@@ -2155,6 +2159,7 @@ internal sealed partial class StyleEngine
         string[] names = winners?.Names ?? s.KeyCNames.AsSpan(0, s.Custom.Count).ToArray();
         StyleValue[] values = winners?.Values ?? s.KeyCVals.AsSpan(0, s.Custom.Count).ToArray();
         EnvironmentValues? previous = EnvironmentVariables.Enter(s.Options?.Environment);
+        ElementConditions.Element outer = ElementConditions.Enter(this, parent, ids, vals);
         try
         {
             CustomProps custom = CustomFor(parent, ids, vals, names, values, winners?.ValuesHash ?? HashOfCustom(values));
@@ -2174,6 +2179,7 @@ internal sealed partial class StyleEngine
         finally
         {
             EnvironmentVariables.Leave(previous);
+            ElementConditions.Leave(outer);
         }
     }
 
@@ -2953,6 +2959,7 @@ internal sealed partial class StyleEngine
     {
         EnvironmentValues? previous = EnvironmentVariables.Enter(options?.Environment);
         int reads = EnvironmentVariables.Reads;
+        ElementConditions.Element outer = ElementConditions.Enter(this, parent, ids, vals);
         ComputedStyle built;
         try
         {
@@ -2963,6 +2970,7 @@ internal sealed partial class StyleEngine
         finally
         {
             EnvironmentVariables.Leave(previous);
+            ElementConditions.Leave(outer);
         }
 
         if (EnvironmentVariables.Reads != reads)
