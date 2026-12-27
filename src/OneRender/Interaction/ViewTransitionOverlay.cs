@@ -42,6 +42,8 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         _tree = new StyledTree(_table);
         _motion = new AnimationController { PseudoCascade = this };
 
+        // ::view-transition is an absolutely positioned box over the viewport, not the root of a document: its tree has a plain root.
+        _tree.AddRoot("div");
         Add(-1, new ViewTransitionPseudoElement(ViewTransitionPart.Root, OnlyChild: true), null, "div");
         foreach (ViewTransitionGroup g in groups)
         {
@@ -252,7 +254,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
 
     private int Add(int parent, ViewTransitionPseudoElement pseudo, ViewTransitionGroup? group, string tag)
     {
-        StyledNode node = parent < 0 ? _tree.AddRoot(tag) : _tree.AddElement(_tree.Make(_boxes[parent].Node), tag);
+        StyledNode node = _tree.AddElement(_tree.Make(parent < 0 ? 0 : _boxes[parent].Node), tag);
         if (node.IsNull)
         {
             return parent;

@@ -230,4 +230,21 @@ public class ViewTransitionTests
         Assert.Equal(255, image.Pixels[((20 * image.Width) + 20) * 4]);
         Assert.Equal(0, image.Pixels[(((20 * image.Width) + 20) * 4) + 1]);
     }
+
+    [Theory]
+    [InlineData("html{writing-mode:vertical-rl}")]
+    [InlineData("html{writing-mode:vertical-lr}")]
+    [InlineData("body{writing-mode:vertical-rl}")]
+    [InlineData("::view-transition{writing-mode:vertical-rl}::view-transition-group(*){writing-mode:sideways-lr}")]
+    public void AVerticalPageHasTransitionsToo(string css)
+    {
+        var page = new Page(css);
+        ViewTransition transition = page.Live.StartViewTransition();
+        page.Frame(0);
+        transition.UpdateCallbackSettled(true);
+        page.Frame(100);
+        Assert.Equal(ViewTransitionPhase.Animating, transition.Phase);
+        page.Frame(1000);
+        Assert.Equal(ViewTransitionPhase.Done, transition.Phase);
+    }
 }
