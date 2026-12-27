@@ -169,4 +169,17 @@ public class SelectPickerTests
         InteractivePage p = Page("<select id=s><option>One</option></select>");
         Assert.Equal("visible", p.GetResolvedValue(Ix.Id(p, "s"), "overflow-x"));
     }
+
+    [Theory]
+    [InlineData("<select id=s><option>One</option></select>")]
+    [InlineData("<select id=s><button id=b>Open</button><option>One</option></select>")]
+    public void ThePointerOverASelectHoversIt(string html)
+    {
+        InteractivePage p = Page(html, "select:hover{width:200px}select:active{height:60px}");
+        Layout.Rect r = Box(p, "s");
+        p.HandlePointer(Ix.Move(r.X + 12, r.Y + 10, 1));
+        Assert.Equal(200, Box(p, "s").Width);
+        p.HandlePointer(Ix.Down(r.X + 12, r.Y + 10, 2));
+        Assert.Equal(60, Box(p, "s").Height);
+    }
 }
