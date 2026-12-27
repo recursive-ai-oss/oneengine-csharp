@@ -287,6 +287,23 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void AScopeKeepsItsSizeWhileTheUpdateCallbackWorks()
+    {
+        var page = new Page("#box{width:100px;height:auto;padding:2px}#kid{height:30px}");
+        MutableNode kid = page.Document.CreateElement("div");
+        kid.SetAttribute("id", "kid");
+        page.Box.AppendChild(kid);
+        ViewTransition transition = page.Live.StartViewTransition(page.Box);
+        page.Frame(0);
+
+        kid.Remove();
+        page.Live.Advance(1);
+        Assert.Contains("104 x 34]", page.Live.Page.Fragments.Dump(), StringComparison.Ordinal);
+        transition.UpdateCallbackSettled(true);
+        Assert.Contains("104 x 4]", page.Live.Page.Fragments.Dump(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
     {
         var page = new Page("#other{view-transition-scope:all;height:10px}");
