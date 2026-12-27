@@ -88,7 +88,16 @@ public class RandomFunctionTests
     {
         string width = Styles("#a{width:7px;width:" + value + "}").A.GetPropertyValue("width");
         Assert.Equal(valid, width != "7px");
+        Assert.Equal(valid, DeclarationSupport.IsSupported("width", CssTree.ParseComponentValueList(value).Values));
     }
+
+    [Theory]
+    [InlineData("random(0px, 100px)", "random(element-scoped ua-width-1, 0px, 100px)")]
+    [InlineData("random(property-scoped --a element-scoped, 10 * 100px, 200em / 2)", "random(--a element-scoped ua-width, 1000px, 100em)")]
+    [InlineData("calc(random(--a, 1px, 2px) + random(property-index-scoped, 1px, 2px))", "calc(random(--a, 1px, 2px) + random(ua-width-2, 1px, 2px))")]
+    [InlineData("random(fixed calc(2 / 4), 0%, 100%)", "random(fixed calc(0.5), 0%, 100%)")]
+    public void Writes_the_key_out_in_a_specified_value(string value, string expected) =>
+        Assert.Equal(expected, SpecifiedValueText.Serialize("width", CssTree.ParseComponentValueList(value).Values));
 
     [Fact]
     public void Deep_and_long_values_stay_bounded()

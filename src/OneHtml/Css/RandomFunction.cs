@@ -325,6 +325,103 @@ internal static class RandomFunction
     }
 
     /// <summary>
+    /// A specified value with the key of each <c>random()</c> written out (CSS Values 5 "Simplification of &lt;random-key&gt;"): the names the
+    /// property and the function's position give, after the dashed name and <c>element-scoped</c>. Its calculations are simplified.
+    /// </summary>
+    public static string Canonical(string property, string value)
+    {
+        TokenRange r = TokenRange.Of(CssTree.ParseComponentValueList(value).Values);
+        var sb = new StringBuilder();
+        int copied = 0, index = 0;
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (!r.IsFunction(i, "random"))
+            {
+                continue;
+            }
+
+            index++;
+            TokenRange args = r.Inner(i);
+            int comma = Comma(args, args.From), next = args.From;
+            RandomKey key = RandomKey.Auto;
+            TokenRange first = args.Sub(args.From, comma);
+            if (StartsKey(first))
+            {
+                if (comma >= args.To || !TryParseKey(first, out key))
+                {
+                    continue;
+                }
+
+                next = comma + 1;
+            }
+
+            if (next >= r.Tree.TokenCount)
+            {
+                continue;
+            }
+
+            next = r.SkipWs(next);
+            sb.Append(r.Tree.Text, copied, r.Tree.Tokens[i].Start - copied).Append("random(");
+            if (key.Fixed is not null)
+            {
+                sb.Append(r.Tree.Text, r.Tree.Tokens[r.SkipWs(args.From)].Start, r.Tree.Tokens[comma - 1].End - r.Tree.Tokens[r.SkipWs(args.From)].Start);
+            }
+            else
+            {
+                string? ua = key.Ua ?? (key.IndexScoped ? "ua-" + property + "-" + index.ToString(CultureInfo.InvariantCulture) : key.PropertyScoped ? "ua-" + property : null);
+                string separator = "";
+                foreach (string? part in (ReadOnlySpan<string?>)[key.Name is { } name ? CssSerializer.SerializeIdentifier(name) : null, key.ElementScoped ? "element-scoped" : null, ua is null ? null : CssSerializer.SerializeIdentifier(ua)])
+                {
+                    if (part is not null)
+                    {
+                        sb.Append(separator).Append(part);
+                        separator = " ";
+                    }
+                }
+            }
+
+            sb.Append(", ");
+            copied = r.Tree.Tokens[next].Start;
+            i = next - 1;
+
+            // A calculation written without calc() is simplified as inside one.
+            for (int from = next; from < args.To;)
+            {
+                int end = Comma(args, from);
+                TokenRange part = args.Sub(from, end).Trim();
+                if (!part.IsEmpty && part.Next(part.From) < part.To && Simplified(part) is { } simple)
+                {
+                    sb.Append(r.Tree.Text, copied, r.Tree.Tokens[part.From].Start - copied).Append(simple);
+                    copied = r.Tree.Tokens[part.To - 1].End;
+                    i = part.To - 1;
+                }
+
+                from = end + 1;
+            }
+        }
+
+        sb.Append(r.Tree.Text, copied, r.Tree.Text.Length - copied);
+        return sb.ToString();
+    }
+
+    // The one term a calculation comes to, or null when it has a function of its own or stays a calculation.
+    private static string? Simplified(TokenRange part)
+    {
+        for (int i = part.From; i < part.To; i++)
+        {
+            if (part.Kind(i) == CssTokenKind.Function)
+            {
+                return null;
+            }
+        }
+
+        TokenRange wrapped = TokenRange.Of(CssTree.ParseComponentValueList("calc(" + part.RawText() + ")").Values);
+        return SpecifiedValueText.TryMath(wrapped, wrapped.From, out string? text) && text!.StartsWith("calc(", StringComparison.Ordinal) && !text.Contains(' ', StringComparison.Ordinal)
+            ? text[5..^1]
+            : null;
+    }
+
+    /// <summary>
     /// The value with each <c>random()</c> written as a <c>max()</c> of its calculations, which has the same type: what the property's grammar can
     /// judge. Null when something else in the value is substituted, so nothing can be judged yet.
     /// </summary>

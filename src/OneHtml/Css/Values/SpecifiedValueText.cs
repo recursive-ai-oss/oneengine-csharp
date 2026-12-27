@@ -34,7 +34,17 @@ public static class SpecifiedValueText
         // A percentage of a length may resolve against a negative value, so which of two is smaller is not known until it does (CSS Values 4
         // §10.10); where a percentage is a number, as for the opacities, it folds.
         string text = Serialize(value, computed: null, keepPercentLists: !property.EndsWith("opacity", StringComparison.Ordinal) && property != "shape-image-threshold");
-        return text.Length == 0 || property.StartsWith("--", StringComparison.Ordinal) ? text : CanonicalValueText.Apply(property, text);
+        if (text.Length == 0 || property.StartsWith("--", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        if (text.Contains("random(", StringComparison.OrdinalIgnoreCase))
+        {
+            text = RandomFunction.Canonical(property, text);
+        }
+
+        return CanonicalValueText.Apply(property, text);
     }
 
     // A computed value is asked for with the element's length context, so its relative lengths are written in px. It also writes a math function that folded
@@ -53,7 +63,7 @@ public static class SpecifiedValueText
         int i = r.From;
         while (i < r.To)
         {
-            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && TryMath(r, i, out string? simplified, computed, keepPercentLists))
+            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && !(computed is null && r.IsFunction(i, "random")) && TryMath(r, i, out string? simplified, computed, keepPercentLists))
             {
                 int next = r.Next(i);
                 sb.Append(text, copied, r.Tree.Tokens[i].Start - copied).Append(simplified);

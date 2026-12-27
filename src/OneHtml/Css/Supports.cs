@@ -350,7 +350,8 @@ public static class DeclarationSupport
             return LegacyValues.TryRewrite(property, ref value) && VarSubstitution.IsValidSyntax(value);
         }
 
-        bool hasVar = VarSubstitution.ContainsVar(value) || DashedFunction.Contains(value);
+        bool draws = RandomFunction.Contains(value);
+        bool hasVar = draws || VarSubstitution.ContainsVar(value) || DashedFunction.Contains(value);
         if (!SyntacticallyAcceptable(r, allowBlocks: hasVar))
         {
             return false;
@@ -363,7 +364,9 @@ public static class DeclarationSupport
 
         if (hasVar)
         {
-            return VarSubstitution.IsValidSyntax(value);
+            // A value whose only substitution is random() has a type that is known now.
+            return VarSubstitution.IsValidSyntax(value)
+                && (!draws || RandomFunction.TypeProbe(value) is not { } probe || Check(property, CssTree.ParseComponentValueList(probe).Values, strict));
         }
 
         if (!UrlModifiers.AreValid(r))
