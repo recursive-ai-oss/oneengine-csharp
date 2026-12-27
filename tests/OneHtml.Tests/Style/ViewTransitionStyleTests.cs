@@ -1,3 +1,4 @@
+using System;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
@@ -30,6 +31,16 @@ public sealed class ViewTransitionStyleTests
     [InlineData("p::view-transition-group(box)", false)]
     public void SelectorsNameThePseudoElement(string selector, bool matches) =>
         Assert.Equal(matches ? "300s" : "auto", Of(Styles(selector + " { animation-duration: 300s }"), Group, "animation-duration"));
+
+    [Fact]
+    public void AnElementsOwnTransitionIsNamedThroughIt()
+    {
+        DocumentStyles styles = Styles("p::view-transition-group(box) { left: 1px } html::view-transition-group(box) { left: 2px }");
+        Node paragraph = Root(styles).LastChild.FirstChild;
+        Assert.Equal("1px", styles.GetViewTransitionStyle(paragraph, Group, styles.GetStyle(paragraph), "").GetPropertyValue("left"));
+        Assert.Equal("2px", Of(styles, Group, "left"));
+        Assert.Throws<ArgumentException>(() => styles.GetViewTransitionStyle(default(Node), Group, styles.GetStyle(paragraph), ""));
+    }
 
     [Fact]
     public void OnlyChildAsksForSiblings()

@@ -114,4 +114,27 @@ public sealed partial class DocumentStyles
         ArgumentNullException.ThrowIfNull(userAgentDeclarations);
         return _engine.ComputeViewTransition(StyleEngine.DocumentElementOf(_doc), pseudo, parent, _match, userAgentDeclarations);
     }
+
+    /// <summary>
+    /// The computed style of a pseudo-element of the view transition of one element (a scoped view transition, CSS View Transitions 2), which
+    /// selectors name through that element: <c>#card::view-transition-group(title)</c>. Otherwise as the overload for the document element.
+    /// </summary>
+    /// <param name="root">The element whose transition it is, in this view's document.</param>
+    /// <param name="pseudo">The pseudo-element.</param>
+    /// <param name="parent">The style it inherits from, computed by this view.</param>
+    /// <param name="userAgentDeclarations">Declarations that apply at the user-agent origin; may be empty.</param>
+    /// <exception cref="ArgumentException"><paramref name="root"/> is not an element of this view's document.</exception>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public ComputedStyle GetViewTransitionStyle(Node root, ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgentDeclarations)
+    {
+        ArgumentNullException.ThrowIfNull(pseudo);
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(userAgentDeclarations);
+        if (root.IsNull || !root.IsElement || root.Document != _doc)
+        {
+            throw new ArgumentException("The root of a view transition is an element of the document.", nameof(root));
+        }
+
+        return _engine.ComputeViewTransition(root, pseudo, parent, _match, userAgentDeclarations);
+    }
 }

@@ -1008,13 +1008,27 @@ public sealed class LiveDocumentStyles
         return built;
     }
 
-    /// <summary>The style of a pseudo-element of the document element's view transition under the current state, as <see cref="DocumentStyles.GetViewTransitionStyle"/> says.</summary>
+    /// <summary>The style of a pseudo-element of the document element's view transition under the current state, as <see cref="DocumentStyles.GetViewTransitionStyle(ViewTransitionPseudoElement, ComputedStyle, string)"/> says.</summary>
     public ComputedStyle GetViewTransitionStyle(ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgentDeclarations)
     {
         ArgumentNullException.ThrowIfNull(pseudo);
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(userAgentDeclarations);
         return _engine.ComputeViewTransition(StyleEngine.DocumentElementOf(Document), pseudo, parent, _cur, userAgentDeclarations);
+    }
+
+    /// <summary>The style of a pseudo-element of one element's view transition under the current state, as <see cref="DocumentStyles.GetViewTransitionStyle(Node, ViewTransitionPseudoElement, ComputedStyle, string)"/> says.</summary>
+    public ComputedStyle GetViewTransitionStyle(Node root, ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgentDeclarations)
+    {
+        ArgumentNullException.ThrowIfNull(pseudo);
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(userAgentDeclarations);
+        if (root.IsNull || !root.IsElement || root.Document != Document)
+        {
+            throw new ArgumentException("The root of a view transition is an element of the document.", nameof(root));
+        }
+
+        return _engine.ComputeViewTransition(root, pseudo, parent, _cur, userAgentDeclarations);
     }
 
     // "No box" answers found without computing a style (see HasGeneratedContent). They follow from which rules match alone, so the ones no
