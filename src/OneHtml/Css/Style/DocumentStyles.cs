@@ -1529,7 +1529,8 @@ public sealed partial class DocumentStyles
                     continue;
                 }
 
-                bool reads = StyleOf(d.Index).UsesContainerUnits || (readers.ScopedElements && scoped!.Contains(d.Index));
+                // A function body can ask a container wherever it is called from, so with one that does every element reads them.
+                bool reads = StyleOf(d.Index).UsesContainerUnits || (readers.ScopedElements && scoped!.Contains(d.Index)) || _engine.Db.FunctionContainers.Count > 0;
                 if (!reads && readers.Elements is { } index)
                 {
                     StyleEngine.MatchSet(d, index, view._match, cand, matched);

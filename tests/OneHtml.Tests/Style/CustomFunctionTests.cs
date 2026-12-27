@@ -49,6 +49,25 @@ public class CustomFunctionTests
     public void Computes_a_call(string rules, string declarations, string? expected) => Assert.Equal(expected, Computed(rules, declarations));
 
     [Theory]
+    [InlineData("--f()", true)]
+    [InlineData("--f( )", true)]
+    [InlineData("--f({a, b}, c)", true)]
+    [InlineData("--f(a,)", false)]
+    [InlineData("--f(a,,b)", false)]
+    [InlineData("--f(,)", false)]
+    [InlineData("--f({})", false)]
+    [InlineData("--f(})", false)]
+    [InlineData("--f({a !b})", false)]
+    [InlineData("--f({a} b)", false)]
+    public void Checks_the_arguments_at_parse_time(string value, bool valid) =>
+        Assert.Equal(valid, DeclarationSupport.IsSupported("top", CssTree.ParseComponentValueList(value).Values));
+
+    [Theory]
+    [InlineData("@function --f(){result:if(style(--c: red): yes; else: no)} @function --g(--c <color>){result:--f()}", "--out:--g(#f00)", "yes")]
+    [InlineData("@function --f(){--x:attr(data-a type(*));result:--g()} @function --g(){--x:inherit;result:var(--x)}", "--out:--f()", "7")]
+    public void Calls_read_what_their_caller_has(string rules, string declarations, string? expected) => Assert.Equal(expected, Computed(rules, declarations));
+
+    [Theory]
     [InlineData("@function --f(){result:--f()}", "--t:--f()")]
     [InlineData("@function --f(){result:--g()} @function --g(){result:--f()}", "--t:--g()")]
     [InlineData("@function --f(){--unused:--f();result:no}", "--t:--f()")]

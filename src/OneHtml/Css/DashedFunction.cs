@@ -109,27 +109,40 @@ internal static class DashedFunction
             ? part.Sub(part.From + 1, part.Close(part.From)).Trim()
             : part;
 
-    /// <summary>Whether the arguments of a call are well formed: a <c>{}</c> block is a whole argument, and there is no top-level <c>!</c> or <c>;</c>.</summary>
+    /// <summary>
+    /// Whether the arguments of a call are well formed: none, or comma-separated values that are each something, a <c>{}</c> block being a whole
+    /// argument with something in it, with no <c>!</c>, <c>;</c> or unmatched closing bracket.
+    /// </summary>
     public static bool IsValidSyntax(TokenRange args)
     {
+        if (args.SkipWs(args.From) >= args.To)
+        {
+            return true;
+        }
+
         bool block = false, other = false;
         for (int i = args.From; i < args.To; i = args.Next(i))
         {
             CssTokenKind k = args.Kind(i);
             if (k == CssTokenKind.Comma)
             {
+                if (!block && !other)
+                {
+                    return false;
+                }
+
                 block = other = false;
                 continue;
             }
 
-            if (k is CssTokenKind.BadString or CssTokenKind.BadUrl or CssTokenKind.Semicolon || args.IsDelim(i, '!'))
+            if (IsForbidden(args, i))
             {
                 return false;
             }
 
             if (k == CssTokenKind.LeftBrace)
             {
-                if (block || other)
+                if (block || other || !HasContent(args.Sub(i + 1, args.Close(i))))
                 {
                     return false;
                 }
@@ -147,7 +160,25 @@ internal static class DashedFunction
             }
         }
 
-        return true;
+        return block || other;
+    }
+
+    private static bool IsForbidden(TokenRange r, int i) =>
+        r.Kind(i) is CssTokenKind.BadString or CssTokenKind.BadUrl or CssTokenKind.Semicolon
+            or CssTokenKind.RightBrace or CssTokenKind.RightBracket or CssTokenKind.RightParen
+        || r.IsDelim(i, '!');
+
+    private static bool HasContent(TokenRange block)
+    {
+        for (int i = block.From; i < block.To; i = block.Next(i))
+        {
+            if (block.Kind(i) is not CssTokenKind.Semicolon && IsForbidden(block, i))
+            {
+                return false;
+            }
+        }
+
+        return block.SkipWs(block.From) < block.To;
     }
 
     /// <summary>
@@ -470,7 +501,10 @@ internal static class DashedFunction
         try
         {
             var taint = tainted is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>(tainted, StringComparer.Ordinal);
-            var types = new Dictionary<string, RegisteredProperty?>(StringComparer.Ordinal);
+            var types = attrs.LocalTypes is null
+                ? new Dictionary<string, RegisteredProperty?>(StringComparer.Ordinal)
+                : new Dictionary<string, RegisteredProperty?>(attrs.LocalTypes, StringComparer.Ordinal);
+            types.Remove(Result);
             var specified = new Dictionary<string, ComponentValueList>(StringComparer.Ordinal);
             var given = new Dictionary<string, string>(StringComparer.Ordinal);
             var hidden = new HashSet<string>(StringComparer.Ordinal);
@@ -524,7 +558,10 @@ internal static class DashedFunction
                 body.Remove(name);
                 start.Remove(name);
                 bodyHidden.Remove(name);
-                argumentTaint.Remove(name);
+                if (keyword != CssWideKeyword.Inherit)
+                {
+                    argumentTaint.Remove(name);
+                }
 
                 // A keyword written as the result is what the call returns, to act where it lands.
                 if (name == Result || keyword == CssWideKeyword.None)
@@ -539,9 +576,18 @@ internal static class DashedFunction
                         argumentTaint.Add(name);
                     }
                 }
+                else if (keyword == CssWideKeyword.Inherit && caller.TryGetValue(name, out string? inherited))
+                {
+                    // The caller's value as it is, its taint with it.
+                    start[name] = inherited;
+                    if (tainted?.Contains(name) == true)
+                    {
+                        argumentTaint.Add(name);
+                    }
+                }
                 else
                 {
-                    Declare(name, value, body, bodyHidden, caller);
+                    bodyHidden.Add(name);
                 }
             }
 

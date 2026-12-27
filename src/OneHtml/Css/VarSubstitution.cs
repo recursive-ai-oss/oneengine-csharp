@@ -1151,7 +1151,8 @@ public static class VarSubstitution
                 {
                     string substituted = value;
                     bool failed = false;
-                    if (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Contains("var(", StringComparison.OrdinalIgnoreCase) || value.Contains("env(", StringComparison.OrdinalIgnoreCase))
+                    if (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Contains("var(", StringComparison.OrdinalIgnoreCase) || value.Contains("env(", StringComparison.OrdinalIgnoreCase)
+                        || (value.Contains("--", StringComparison.Ordinal) && value.Contains('(', StringComparison.Ordinal)))
                     {
                         // The value is parsed with the arbitrary substitution functions in it substituted first.
                         attrs.Active.Add(spec.Name);
