@@ -62,4 +62,21 @@ public class SelectPickerPartTests
         Assert.NotEqual("rgb(0, 128, 0)", styles.GetStyle(doc.GetElementById("d")).GetPropertyValue("color"));
         Assert.NotEqual("20px", styles.GetStyle(doc.GetElementById("n")).GetPropertyValue("font-size"));
     }
+
+    [Fact]
+    public void A_select_with_base_appearance_pads_logically_and_is_tinted_under_the_pointer()
+    {
+        Document doc = Document.Parse("<style>select{appearance:base-select;color:rgb(0, 0, 0)}</style><select id=s style=writing-mode:vertical-rl><option>a</option></select>");
+        DocumentStyles styles = DocumentStyles.Create(doc);
+        Node select = doc.GetElementById("s");
+        ComputedStyle idle = styles.GetStyle(select);
+        Assert.Equal(idle.GetPropertyValue("padding-right"), idle.GetPropertyValue("padding-left"));
+        Assert.NotEqual(idle.GetPropertyValue("padding-top"), idle.GetPropertyValue("padding-left"));
+        string Background(StyleContext state) =>
+            DocumentStyles.Create(doc, state).GetStyle(select).GetPropertyValue("background-color");
+        string hover = Background(new StyleContext { Hover = select });
+        string active = Background(new StyleContext { Hover = select, Active = select });
+        Assert.NotEqual(idle.GetPropertyValue("background-color"), hover);
+        Assert.NotEqual(hover, active);
+    }
 }

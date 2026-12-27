@@ -15,12 +15,16 @@ internal sealed partial class StyleEngine
         + "text-align: inherit; white-space: normal; cursor: default";
 
     private const string BaseSelectDropDown = BaseSelectCommon
-        + "; border-radius: 0.5em; padding: 0.25em 0.5em; display: inline-flex; gap: 0.5em; align-content: center; align-items: normal; "
+        + "; border-radius: 0.5em; padding-block: 0.25em; padding-inline: 0.5em; display: inline-flex; gap: 0.5em; align-content: center; align-items: normal; "
         + "min-inline-size: calc-size(auto, max(size, 24px)); min-block-size: calc-size(auto, max(size, 24px, 1lh))";
 
     private const string BaseSelectListBox = BaseSelectCommon + "; padding: 0; display: inline-block; overflow: auto";
 
     private const string BaseSelectDisabled = "color: color-mix(currentcolor 50%, transparent); opacity: 1";
+
+    private const string BaseSelectHover = "background-color: color-mix(currentcolor 10%, transparent)";
+
+    private const string BaseSelectActive = "background-color: color-mix(currentcolor 20%, transparent)";
 
     // Above every selector, and below any author rule by origin.
     private const long BaseSelectSpecificity = long.MaxValue / 2;
@@ -41,5 +45,23 @@ internal sealed partial class StyleEngine
         {
             sources.Add((InlineRule(BaseSelectDisabled, DeclarationKind.Sheet)!, BaseSelectSpecificity + 1));
         }
+        else if (options?.State is { } state && (Holds(el, state.Active) || Holds(el, state.Hover)))
+        {
+            sources.Add((InlineRule(Holds(el, state.Active) ? BaseSelectActive : BaseSelectHover, DeclarationKind.Sheet)!, BaseSelectSpecificity + 1));
+        }
+    }
+
+    // Whether the node is the element or inside it, as :hover and :active count it.
+    private static bool Holds(Node el, Node inner)
+    {
+        for (Node n = inner; !n.IsNull; n = n.Parent)
+        {
+            if (n.Index == el.Index && n.Equals(el))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
