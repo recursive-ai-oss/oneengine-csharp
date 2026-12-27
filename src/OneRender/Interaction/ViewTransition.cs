@@ -126,7 +126,7 @@ public sealed class ViewTransitionTypeSet : IReadOnlyCollection<string>
 }
 
 /// <summary>
-/// A view transition of a page (CSS View Transitions 1 and 2, same-document), as <see cref="InteractivePage.StartViewTransition"/> makes
+/// A view transition of a page (CSS View Transitions 1 and 2, same-document), as <see cref="InteractivePage.StartViewTransition(IReadOnlyList{string}?)"/> makes
 /// it. The engine holds no promises and calls no script: it says through <see cref="InteractivePage.TryDequeueViewTransitionEvent"/>
 /// when to run the update callback and when the promises settle.
 /// </summary>

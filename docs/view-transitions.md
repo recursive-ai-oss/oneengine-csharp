@@ -1,6 +1,6 @@
 # View transitions
 
-Same-document transitions of CSS View Transitions 1 and 2. The engine holds no promises and calls no script.
+Same-document transitions of CSS View Transitions 1 and 2, of the document and of single elements. The engine holds no promises and calls no script.
 
 ## What a host does
 
@@ -25,6 +25,17 @@ show this. The pictures are ordinary display list items.
 
 A captured element is painted as a stacking context of its own. The picture of the document element includes the canvas.
 
+## Transitions of one element
+
+`StartViewTransition(scope, types)` starts a scoped transition. Only the element and what is in it take part, its pseudo-elements
+are laid out in its border box and painted over its content, clear of its scrolling, overflow clip, opacity and filters but
+inside its transforms, and transitions of other elements and of the document run beside it. `GetActiveViewTransition(scope)`,
+`AnimateViewTransition(scope, ...)` and `GetViewTransitionValue(scope, ...)` address it. The element is skipped with
+`InvalidState` when it is not rendered, is a non-atomic inline or is a part of a table other than a cell or caption.
+
+Not done for scoped transitions: the layout and size containment of the element, hit testing through the pseudo-elements and
+`:active-view-transition` on the element.
+
 ## Nested groups
 
 `view-transition-group` nests a group in the group of an ancestor that has a name. The holder gets a
@@ -35,7 +46,7 @@ descendants.
 
 ## Not done
 
-- Cross-document transitions (`@view-transition`) and element-scoped transitions.
+- Cross-document transitions (`@view-transition`).
 - `waitUntil`, `object-view-box`, generated boxes with a name.
 - Pointer input and `ElementsFromPoint` ignore the overlay; `ElementFromPoint` reports the document element.
 - An inline element split over lines is captured by its first fragment.

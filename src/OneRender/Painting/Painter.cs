@@ -575,7 +575,7 @@ public sealed partial class Painter
         ResolveHostEditing(in options);
         ResolveSpelling(in options);
         PrepareTags(in options);
-        _cullOn = !DisableCulling && _captureRoot < 0 && !options.Tags && Observer is null && _hostEdit is null && !_tree.HasTableBorders && !_tree.HasGapRules;
+        _cullOn = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _hostEdit is null && !_tree.HasTableBorders && !_tree.HasGapRules;
         _cullUsed = false;
         _cullEditFirst = -2;
         if (!reuse)
@@ -1061,6 +1061,8 @@ public sealed partial class Painter
             || v.TopLayerOrder > 0
             // CSS View Transitions 1 section 3.1: a captured element is a stacking context, so its picture holds its positioned descendants.
             || i == _captureRoot
+            // CSS View Transitions 2 section 4: a scope holds its pseudo-elements above everything in it.
+            || ScopedViewTransitionOf(i) is not null
             // The resize handle of a scroll container lies above its content, positioned and composited descendants included, as browsers
             // draw it: such a box paints them inside its own context.
             || (v.Ext.Resize != 0 && v.Control != Forms.ControlKind.TextArea && (_flags[i] & FlagScroller) != 0 && !_noResizeHandle);
@@ -1621,6 +1623,12 @@ public sealed partial class Painter
             {
                 int enterStart = _list.Count;
                 int entries = _patchCount;
+                if (_scopedViewTransitions is not null && PaintScopeInstead(top))
+                {
+                    _stack[top].Phase = PhaseCount;
+                    continue;
+                }
+
                 Enter(top);
                 RecordEnter(top, enterStart, entries);
                 _stack[top].Phase = 0;
@@ -1923,6 +1931,12 @@ public sealed partial class Painter
         {
             _list.PopGroup();
             _scopes--;
+        }
+
+        // The pseudo-elements lie over the scope, clear of its scrolling, clip and effects, inside its transforms.
+        if (ScopedViewTransitionOf(frag) is { Frozen: null, HideDocument: false } viewTransition)
+        {
+            PaintScopeOverlay(frag, viewTransition);
         }
 
         ExitTransform(_stack[top].FxOuter);

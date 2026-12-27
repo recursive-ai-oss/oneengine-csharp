@@ -18,7 +18,10 @@ public sealed partial class InteractivePage
     private const int MaxViewTransitionNames = 1024;
 
     private readonly Queue<ViewTransitionEvent> _transitionEvents = new();
+    // The document's transition, and those of single elements (CSS View Transitions 2 section 4), which run beside it.
     private ActiveTransition? _transition;
+    private readonly List<ActiveTransition> _scoped = [];
+    private ViewTransitionPaint? _scopedOnly;
     private Dictionary<MutableNode, int>? _transitionIdentities;
 
     private sealed class Captured
@@ -32,9 +35,13 @@ public sealed partial class InteractivePage
         public string? Container;
     }
 
-    private sealed class ActiveTransition(ViewTransition transition)
+    private sealed class ActiveTransition(ViewTransition transition, MutableNode scope)
     {
         public readonly ViewTransition Transition = transition;
+
+        // The element whose transition it is; none for the document's.
+        public readonly MutableNode Scope = scope;
+        public int ScopeStyled;
         public readonly ViewTransitionPaint Paint = new();
         public readonly List<ViewTransitionGroup> Groups = [];
         public readonly List<Captured> New = [];
@@ -43,6 +50,123 @@ public sealed partial class InteractivePage
 
     /// <summary>The page's active view transition, or null (<c>document.activeViewTransition</c>).</summary>
     public ViewTransition? ActiveViewTransition => _transition?.Transition;
+
+    /// <summary>
+    /// The element's active view transition, or null (<c>element.activeViewTransition</c>). The document element's is <see cref="ActiveViewTransition"/>.
+    /// </summary>
+    /// <param name="scope">An element of the page's mutable document.</param>
+    public ViewTransition? GetActiveViewTransition(MutableNode scope) => Find(ScopeOf(scope))?.Transition;
+
+    /// <summary>Whether any view transition is running, the document's or an element's; while one is, call <see cref="RunViewTransitionSteps"/> every frame.</summary>
+    public bool HasViewTransitions => _transition is not null || _scoped.Count > 0;
+
+    /// <summary>
+    /// Starts a scoped view transition (<c>element.startViewTransition</c>, CSS View Transitions 2): only the element and what is in it take
+    /// part, the pseudo-elements lie over the element, and transitions of other elements run beside it. One already running on the element is
+    /// skipped. On the document element it is <see cref="StartViewTransition(IReadOnlyList{string})"/>.
+    /// </summary>
+    /// <param name="scope">An element of the page's mutable document.</param>
+    /// <param name="types">The transition's types; null for none.</param>
+    /// <exception cref="ArgumentException"><paramref name="scope"/> is not an element.</exception>
+    public ViewTransition StartViewTransition(MutableNode scope, IReadOnlyList<string>? types = null)
+    {
+        if (scope.IsNull || scope.Kind != NodeKind.Element)
+        {
+            throw new ArgumentException("A view transition scope is an element.", nameof(scope));
+        }
+
+        MutableNode element = ScopeOf(scope);
+        if (element.IsNull)
+        {
+            return StartViewTransition(types);
+        }
+
+        if (Find(element) is { } old)
+        {
+            SkipViewTransition(old.Transition, ViewTransitionError.Skipped);
+        }
+
+        var transition = new ViewTransition(this, types);
+        _scoped.Add(new ActiveTransition(transition, element));
+        return transition;
+    }
+
+    // The document element stands for the document, which is "no element" here.
+    private MutableNode ScopeOf(MutableNode scope)
+    {
+        FlushPending();
+        Node node = _mutable is null || scope.IsNull ? default : _bridge.ToNode(scope);
+        return !node.IsNull && node.Parent.Kind == NodeKind.Document ? default : scope;
+    }
+
+    private ActiveTransition? Find(MutableNode scope)
+    {
+        if (scope.IsNull)
+        {
+            return _transition;
+        }
+
+        foreach (ActiveTransition active in _scoped)
+        {
+            if (active.Scope.Equals(scope))
+            {
+                return active;
+            }
+        }
+
+        return null;
+    }
+
+    private ActiveTransition? Find(ViewTransition transition)
+    {
+        if (_transition?.Transition == transition)
+        {
+            return _transition;
+        }
+
+        foreach (ActiveTransition active in _scoped)
+        {
+            if (active.Transition == transition)
+            {
+                return active;
+            }
+        }
+
+        return null;
+    }
+
+    // The element a scoped transition belongs to, as the styles have it now; null once it left the document.
+    private Node ScopeElement(ActiveTransition active)
+    {
+        Node element = _bridge.ToNode(active.Scope);
+        return element.IsNull || !ReferenceEquals(element.Document, CurrentStyleSource().Document) ? default : element;
+    }
+
+    // The fragment of a scoped transition's element, or -1 when it cannot be a scope: not rendered, a non-atomic inline or a part of a
+    // table other than a cell (CSS View Transitions 2 section 4).
+    private int ScopeFragment(ActiveTransition active)
+    {
+        Node element = ScopeElement(active);
+        StyledNode node = element.IsNull ? default : _page.Styled.FindBySource(element.Index);
+        if (node.IsNull)
+        {
+            return -1;
+        }
+
+        active.ScopeStyled = node.Index;
+        string display = CurrentStyleSource().GetStyle(element).GetPropertyValue("display");
+        if (display == "inline" || (display.StartsWith("table-", StringComparison.Ordinal) && display is not ("table-cell" or "table-caption")))
+        {
+            return -1;
+        }
+
+        foreach ((_, int fragment) in Painter.FragmentsOf(_page.Fragments, new Dictionary<int, bool> { [node.Index] = true }))
+        {
+            return fragment;
+        }
+
+        return -1;
+    }
 
     /// <summary>
     /// Starts a same-document view transition (<c>document.startViewTransition</c>, CSS View Transitions 1 section 6.1). An active one is
@@ -57,7 +181,7 @@ public sealed partial class InteractivePage
         }
 
         var transition = new ViewTransition(this, types);
-        _transition = new ActiveTransition(transition);
+        _transition = new ActiveTransition(transition, default);
         ApplyViewTransitionContext();
         return transition;
     }
@@ -73,11 +197,22 @@ public sealed partial class InteractivePage
     /// <returns>What changed: <see cref="InputOutcome.Relaid"/> when the page has to be painted again.</returns>
     public InputOutcome RunViewTransitionSteps(CancellationToken cancellationToken = default)
     {
-        if (_transition is not { } active)
+        if (!HasViewTransitions)
         {
             return InputOutcome.None;
         }
 
+        InputOutcome outcome = _transition is { } document ? RunSteps(document, cancellationToken) : InputOutcome.None;
+        foreach (ActiveTransition active in _scoped.ToArray())
+        {
+            outcome |= RunSteps(active, cancellationToken);
+        }
+
+        return outcome;
+    }
+
+    private InputOutcome RunSteps(ActiveTransition active, CancellationToken cancellationToken)
+    {
         switch (active.Transition.Phase)
         {
             case ViewTransitionPhase.PendingCapture:
@@ -95,10 +230,45 @@ public sealed partial class InteractivePage
         return InputOutcome.Relaid | InputOutcome.Animated;
     }
 
-    // What a paint of the page shows of the active transition, its new state brought up to date; null when there is none to show.
+    // What a paint of the page shows of the active transitions, their new states brought up to date; null when there is none to show.
     internal ViewTransitionPaint? TransitionToPaint()
     {
-        if (_transition is not { } active || active.Transition.Phase == ViewTransitionPhase.PendingCapture)
+        _transition?.Paint.Scopes.Clear();
+        _scopedOnly?.Scopes.Clear();
+        ViewTransitionPaint? paint = _transition is { } document ? PaintOf(document) : null;
+        ViewTransitionPaint? whole = paint;
+        foreach (ActiveTransition active in _scoped.ToArray())
+        {
+            if (PaintOf(active) is { } scoped)
+            {
+                if (whole is null)
+                {
+                    whole = _scopedOnly ??= new ViewTransitionPaint();
+                }
+
+                whole.Scopes[active.ScopeStyled] = scoped;
+            }
+        }
+
+        return whole;
+    }
+
+    private InputOutcome TickViewTransition(ActiveTransition active)
+    {
+        if (active.Overlay is not { } overlay || !overlay.Tick(_motionNow))
+        {
+            return InputOutcome.None;
+        }
+
+        active.Paint.Overlay = overlay.Fragments;
+        _generation++;
+        _visualEvents++;
+        return InputOutcome.Animated | InputOutcome.Relaid;
+    }
+
+    private ViewTransitionPaint? PaintOf(ActiveTransition active)
+    {
+        if (active.Transition.Phase == ViewTransitionPhase.PendingCapture)
         {
             return null;
         }
@@ -114,7 +284,7 @@ public sealed partial class InteractivePage
 
     internal void SkipViewTransition(ViewTransition transition, ViewTransitionError error)
     {
-        if (transition.Phase == ViewTransitionPhase.Done)
+        if (transition.Phase == ViewTransitionPhase.Done || Find(transition) is null)
         {
             return;
         }
@@ -152,7 +322,7 @@ public sealed partial class InteractivePage
         }
 
         transition.Settled = true;
-        if (transition.Phase != ViewTransitionPhase.UpdateCallbackCalled || _transition is not { } active || active.Transition != transition)
+        if (transition.Phase != ViewTransitionPhase.UpdateCallbackCalled || Find(transition) is not { } active)
         {
             return;
         }
@@ -170,22 +340,30 @@ public sealed partial class InteractivePage
 
     private void ClearViewTransition(ViewTransition transition)
     {
-        if (_transition?.Transition != transition)
+        if (Find(transition) is not { } active)
         {
             return;
         }
 
-        _transition = null;
         _generation++;
         _visualEvents++;
-        ApplyViewTransitionContext();
+        if (active == _transition)
+        {
+            _transition = null;
+            ApplyViewTransitionContext();
+        }
+        else
+        {
+            _scoped.Remove(active);
+        }
     }
 
     // Section 7.3.1.
     private void CaptureOldState(ActiveTransition active, CancellationToken cancellationToken)
     {
         Flush(cancellationToken);
-        if (CollectNamedElements(cancellationToken) is not { } named)
+        int scope = active.Scope.IsNull ? -1 : ScopeFragment(active);
+        if ((!active.Scope.IsNull && scope < 0) || CollectNamedElements(active, cancellationToken) is not { } named)
         {
             SkipViewTransition(active.Transition, ViewTransitionError.InvalidState);
             return;
@@ -203,13 +381,13 @@ public sealed partial class InteractivePage
 
         // Until the new state is taken the page keeps showing what it showed.
         var frozen = new Picture();
-        active.Paint.CapturePainter.Capture(_page.Fragments, -1, frozen, null, in options, cancellationToken);
+        active.Paint.CapturePainter.Capture(_page.Fragments, scope, frozen, null, in options, cancellationToken);
         foreach (Captured c in named)
         {
             ViewTransitionGroup g = c.Group;
             g.Old = new Picture();
             Take(active, c, g.Old, others, in options, cancellationToken);
-            g.OldGeometry = GeometryOf(c, g.Old);
+            g.OldGeometry = GeometryOf(active, c, g.Old);
             g.OldContainer = c.Container;
             active.Groups.Add(g);
         }
@@ -223,7 +401,7 @@ public sealed partial class InteractivePage
     private void Activate(ActiveTransition active)
     {
         Flush(default);
-        if (CollectNamedElements(default) is not { } named)
+        if ((!active.Scope.IsNull && ScopeFragment(active) < 0) || CollectNamedElements(active, default) is not { } named)
         {
             SkipViewTransition(active.Transition, ViewTransitionError.InvalidState);
             return;
@@ -253,7 +431,8 @@ public sealed partial class InteractivePage
         }
 
         _motionNow = Math.Max(_motionNow, _lastTime);
-        active.Overlay = new ViewTransitionOverlay(_options, CurrentStyleSource(), active.Groups, _motionNow);
+        (Node root, double width, double height) = OverlayBox(active);
+        active.Overlay = new ViewTransitionOverlay(_options, CurrentStyleSource(), root, width, height, active.Groups, _motionNow);
         active.Overlay.CollectPictures(active.Paint.Pictures);
         active.Paint.Overlay = active.Overlay.Fragments;
         active.Transition.Phase = ViewTransitionPhase.Animating;
@@ -279,9 +458,23 @@ public sealed partial class InteractivePage
             return;
         }
 
-        overlay.Restyle(CurrentStyleSource(), _motionNow);
+        (Node root, double width, double height) = OverlayBox(active);
+        overlay.Restyle(CurrentStyleSource(), root, width, height, _motionNow);
         overlay.LayOutAgain();
         active.Paint.Overlay = overlay.Fragments;
+    }
+
+    // The element the pseudo-elements belong to and the box they are laid out in: the viewport, or the scope's border box.
+    private (Node Root, double Width, double Height) OverlayBox(ActiveTransition active)
+    {
+        if (active.Scope.IsNull)
+        {
+            return (ViewTransitionOverlay.DocumentElement(CurrentStyleSource().Document), _options.ViewportWidth, _options.ViewportHeight);
+        }
+
+        int fragment = ScopeFragment(active);
+        Layout.Rect box = fragment < 0 ? default : _page.Fragments.BorderBoxOf(fragment);
+        return (ScopeElement(active), box.Width, box.Height);
     }
 
     // Finds the new state's elements in the trees as they are now, takes their pictures and geometry again (section 7.9). False
@@ -292,6 +485,11 @@ public sealed partial class InteractivePage
         paint.Hidden.Clear();
         paint.Live.Clear();
         paint.HideDocument = false;
+        if (!active.Scope.IsNull && ScopeFragment(active) < 0)
+        {
+            return false;
+        }
+
         StyleSource styles = CurrentStyleSource();
         var wanted = new Dictionary<int, Captured>(active.New.Count);
         foreach (Captured c in active.New)
@@ -306,7 +504,8 @@ public sealed partial class InteractivePage
             c.Element = element;
             c.Styled = node.Index;
             wanted[node.Index] = c;
-            if (c.Root)
+            // A scope that takes part in its own transition is, like the document element, seen only through the pseudo-elements.
+            if (c.Root || (!active.Scope.IsNull && node.Index == active.ScopeStyled))
             {
                 paint.HideDocument = true;
             }
@@ -325,7 +524,7 @@ public sealed partial class InteractivePage
             Picture picture = c.Group.New!;
             picture.List.Clear();
             Take(active, c, picture, paint.Hidden, in options, cancellationToken);
-            c.Group.NewGeometry = GeometryOf(c, picture);
+            c.Group.NewGeometry = GeometryOf(active, c, picture);
             paint.Live.Add(new LiveCapture(c.Styled, c.Root, picture));
         }
 
@@ -347,7 +546,7 @@ public sealed partial class InteractivePage
     };
 
     // Section 7.9: the transform maps the border box, placed at the viewport's origin and turned about its middle, to where it is.
-    private ViewTransitionGeometry GeometryOf(Captured c, Picture picture)
+    private ViewTransitionGeometry GeometryOf(ActiveTransition active, Captured c, Picture picture)
     {
         ComputedStyle style = CurrentStyleSource().GetStyle(c.Element);
         var properties = new System.Text.StringBuilder();
@@ -368,7 +567,9 @@ public sealed partial class InteractivePage
 
         Matrix3x2 linear = Matrix3x2.Identity;
         FragmentTree fragments = _page.Fragments;
-        for (int f = c.Fragment; f >= 0; f = fragments.ParentOf(f))
+        // In a scoped transition the groups are placed from the scope's border box, inside its transforms.
+        int scope = active.Scope.IsNull ? -1 : ScopeFragment(active);
+        for (int f = c.Fragment; f >= 0 && f != scope; f = fragments.ParentOf(f))
         {
             if ((FragmentKind)fragments.KindOf(f) != FragmentKind.Box || fragments.BoxOf(f) < 0)
             {
@@ -385,7 +586,8 @@ public sealed partial class InteractivePage
         }
 
         Layout.Rect shown = _queries.GetBoundingClientRect(_page.Styled.Make(c.Styled));
-        linear.Translation = new Vector2((float)(shown.X + (shown.Width / 2)) - (width / 2), (float)(shown.Y + (shown.Height / 2)) - (height / 2));
+        Layout.Rect origin = scope < 0 ? default : _queries.GetBoundingClientRect(_page.Styled.Make(active.ScopeStyled));
+        linear.Translation = new Vector2((float)(shown.X - origin.X + (shown.Width / 2)) - (width / 2), (float)(shown.Y - origin.Y + (shown.Height / 2)) - (height / 2));
         (string edges, Vector2 edgeStart) = BorderOf(c);
         return new(width, height, linear, properties.ToString(), edges, edgeStart);
     }
@@ -412,11 +614,20 @@ public sealed partial class InteractivePage
     }
 
     // The elements with a view transition name, in the order they paint; null when two share a name.
-    private List<Captured>? CollectNamedElements(CancellationToken cancellationToken)
+    private List<Captured>? CollectNamedElements(ActiveTransition active, CancellationToken cancellationToken)
     {
         StyleSource styles = CurrentStyleSource();
         Document document = styles.Document;
-        Node root = ViewTransitionOverlay.DocumentElement(document);
+        Node documentElement = ViewTransitionOverlay.DocumentElement(document);
+        Node root = active.Scope.IsNull ? documentElement : ScopeElement(active);
+        var scopes = new HashSet<int>();
+        foreach (ActiveTransition other in _scoped)
+        {
+            if (other != active && ScopeElement(other) is { IsNull: false } held)
+            {
+                scopes.Add(held.Index);
+            }
+        }
         var named = new Dictionary<int, Captured>();
         var stack = new Stack<Node>();
         if (!root.IsNull)
@@ -427,6 +638,13 @@ public sealed partial class InteractivePage
         while (stack.TryPop(out Node element))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            ComputedStyle style = styles.GetStyle(element);
+            // CSS View Transitions 2 section 3.2: an element with view-transition-scope, or a transition of its own, keeps its names to itself.
+            if (element.Index != root.Index && (scopes.Contains(element.Index) || style.GetPropertyValue("view-transition-scope") == "all"))
+            {
+                continue;
+            }
+
             for (Node child = element.LastChild; !child.IsNull; child = child.PreviousSibling)
             {
                 if (child.IsElement)
@@ -447,7 +665,6 @@ public sealed partial class InteractivePage
                 }
             }
 
-            ComputedStyle style = styles.GetStyle(element);
             string value = style.GetPropertyValue("view-transition-name");
             if (value is "none" or "")
             {
@@ -474,7 +691,7 @@ public sealed partial class InteractivePage
                 group.Classes = Array.ConvertAll(classes.Split(' ', StringSplitOptions.RemoveEmptyEntries), CssNames.Unescape);
             }
 
-            named[node.Index] = new Captured { Group = group, Element = element, Mutable = mutable, Root = element.Index == root.Index, Styled = node.Index };
+            named[node.Index] = new Captured { Group = group, Element = element, Mutable = mutable, Root = element.Index == documentElement.Index, Styled = node.Index };
         }
 
         var rendered = new List<(Captured Element, int Fragment)>();
@@ -504,17 +721,19 @@ public sealed partial class InteractivePage
             result.Add(c);
         }
 
-        SetContainers(result, styles);
+        SetContainers(result, styles, active.Scope.IsNull ? default : root);
         return result;
     }
 
     // CSS View Transitions 2 section 12.5.4: which group each element's group is nested in, by view-transition-group.
-    private static void SetContainers(List<Captured> captured, StyleSource styles)
+    private static void SetContainers(List<Captured> captured, StyleSource styles, Node scope)
     {
         var participants = new Dictionary<int, (Captured Element, string Group)>(captured.Count);
         foreach (Captured c in captured)
         {
-            participants[c.Element.Index] = (c, styles.GetStyle(c.Element).GetPropertyValue("view-transition-group"));
+            string value = styles.GetStyle(c.Element).GetPropertyValue("view-transition-group");
+            // The user agent style sheet: a scope holds the groups of what is in it.
+            participants[c.Element.Index] = (c, !scope.IsNull && c.Element.Index == scope.Index && value == "normal" ? "contain" : value);
         }
 
         foreach (Captured c in captured)

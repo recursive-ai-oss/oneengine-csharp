@@ -47,7 +47,7 @@ public sealed partial class InteractivePage
     public double AnimationTime => _motionNow;
 
     /// <summary>True while a transition or animation still changes over time; the host should keep calling <see cref="Advance"/> every frame.</summary>
-    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } || _transition is not null || _smoothCount > 0 || FramesAnimating || ImagesAnimating;
+    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating;
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -125,12 +125,14 @@ public sealed partial class InteractivePage
         InputOutcome scrolled = TickSmoothScrolls(_motionNow);
         InputOutcome caret = TickCaret(_motionNow) | scrolled;
         caret |= imageFrames;
-        if (_transition?.Overlay is { } overlay && overlay.Tick(_motionNow))
+        if (_transition is { } document)
         {
-            _transition.Paint.Overlay = overlay.Fragments;
-            _generation++;
-            _visualEvents++;
-            caret |= InputOutcome.Animated | InputOutcome.Relaid;
+            caret |= TickViewTransition(document);
+        }
+
+        foreach (ActiveTransition active in _scoped)
+        {
+            caret |= TickViewTransition(active);
         }
 
         if (motion is null)
@@ -292,7 +294,7 @@ public sealed partial class InteractivePage
     {
         ArgumentNullException.ThrowIfNull(painter);
         ArgumentNullException.ThrowIfNull(list);
-        if (_transition is not null)
+        if (HasViewTransitions)
         {
             return -1; // the pseudo-elements and the pictures in them are painted with the whole list
         }
@@ -433,7 +435,7 @@ public sealed partial class InteractivePage
 
         // Documents shown in iframe, object and embed elements are painted by the same painter; a list that holds one is painted in full each time.
         // Nothing that could show has changed: the list is given back as it is, whatever the page holds.
-        if (_transition is null && ListIsCurrent(painter, list, in options))
+        if (!HasViewTransitions && ListIsCurrent(painter, list, in options))
         {
             return list.Current.Count;
         }

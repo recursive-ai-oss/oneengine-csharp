@@ -1,5 +1,6 @@
 using System.Numerics;
 using OneRender.Layout;
+using OneRender.Style;
 using OneRender.Tree;
 
 namespace OneRender.Painting;
@@ -35,6 +36,12 @@ internal sealed class ViewTransitionPaint
 
     public readonly Painter OverlayPainter = new();
     public readonly Painter CapturePainter = new();
+
+    // The transitions of single elements, by the element's node: each is painted where its element is.
+    public readonly Dictionary<int, ViewTransitionPaint> Scopes = [];
+
+    // Every element the pseudo-elements of a running transition show in its place.
+    public readonly HashSet<int> AllHidden = [];
 }
 
 public sealed partial class Painter
@@ -46,6 +53,8 @@ public sealed partial class Painter
 
     private HashSet<int>? _hidden;
     private Dictionary<int, Picture>? _pictures;
+    private Dictionary<int, ViewTransitionPaint>? _scopedViewTransitions;
+    private PaintOptions _scopedPage;
     private int _captureRoot = -1;
     private bool _opaqueCanvas;
 
@@ -60,25 +69,39 @@ public sealed partial class Painter
             return;
         }
 
+        HashSet<int> hidden = transition.Hidden;
+        if (transition.Scopes.Count > 0)
+        {
+            hidden = transition.AllHidden;
+            hidden.Clear();
+            hidden.UnionWith(transition.Hidden);
+            foreach (ViewTransitionPaint scope in transition.Scopes.Values)
+            {
+                hidden.UnionWith(scope.Hidden);
+                CaptureLive(scope, fragments, in options, cancellationToken);
+            }
+        }
+
         if (!transition.HideDocument)
         {
-            PaintCore(fragments, list, options with { Hidden = transition.Hidden }, cancellationToken, clear: false);
+            _scopedViewTransitions = transition.Scopes.Count > 0 ? transition.Scopes : null;
+            _scopedPage = options;
+            try
+            {
+                PaintCore(fragments, list, options with { Hidden = hidden }, cancellationToken, clear: false);
+            }
+            finally
+            {
+                if (_scopedViewTransitions is not null)
+                {
+                    _scopedViewTransitions = null;
+                    _journalPending = false;
+                    _prepassClean = false;
+                }
+            }
         }
 
-        if (transition.Live.Count > 0)
-        {
-            var wanted = new Dictionary<int, LiveCapture>(transition.Live.Count);
-            foreach (LiveCapture live in transition.Live)
-            {
-                live.Picture.List.Clear();
-                wanted[live.Node] = live;
-            }
-
-            foreach ((LiveCapture live, int fragment) in FragmentsOf(fragments, wanted))
-            {
-                transition.CapturePainter.Capture(fragments, live.Root ? -1 : fragment, live.Picture, transition.Hidden, in options, cancellationToken);
-            }
-        }
+        CaptureLive(transition, fragments, in options, cancellationToken);
 
         if (transition.Overlay is { } overlay)
         {
@@ -91,6 +114,79 @@ public sealed partial class Painter
             };
             transition.OverlayPainter.PaintNested(overlay, list, in above, OverlaySalt, cancellationToken);
         }
+    }
+
+    private static void CaptureLive(ViewTransitionPaint transition, FragmentTree fragments, in PaintOptions options, CancellationToken cancellationToken)
+    {
+        if (transition.Live.Count == 0)
+        {
+            return;
+        }
+
+        var wanted = new Dictionary<int, LiveCapture>(transition.Live.Count);
+        foreach (LiveCapture live in transition.Live)
+        {
+            live.Picture.List.Clear();
+            wanted[live.Node] = live;
+        }
+
+        foreach ((LiveCapture live, int fragment) in FragmentsOf(fragments, wanted))
+        {
+            transition.CapturePainter.Capture(fragments, live.Root ? -1 : fragment, live.Picture, transition.Hidden, in options, cancellationToken);
+        }
+    }
+
+    private ViewTransitionPaint? ScopedViewTransitionOf(int f) =>
+        _scopedViewTransitions is { } scopes && _tree.BoxOf(f) is int box && box >= 0 && scopes.TryGetValue(_boxes.NodeIndexOf(box), out ViewTransitionPaint? scope) ? scope : null;
+
+    // A scope whose old state still shows, or which takes part in its own transition, is painted as a picture or as its pseudo-elements
+    // alone, under its own transforms; its content is not walked.
+    private bool PaintScopeInstead(int top)
+    {
+        int f = _stack[top].Fragment;
+        if (ScopedViewTransitionOf(f) is not { } scope || (scope.Frozen is null && !scope.HideDocument))
+        {
+            return false;
+        }
+
+        ref readonly ComputedValues v = ref _boxes.Make(_tree.BoxOf(f)).Values;
+        _stack[top].Outer = _scroll is not null && PushOuterTransform(f, in v);
+        if (v.CreatesEffectContext)
+        {
+            _stack[top].FxOuter = EnterTransform(f, in v);
+        }
+
+        if (scope.Frozen is { } frozen)
+        {
+            _list.Append(frozen.List, FrozenSalt ^ (ulong)f);
+        }
+        else
+        {
+            PaintScopeOverlay(f, scope);
+        }
+
+        return true;
+    }
+
+    // The pseudo-element tree of a scoped transition, over the element's border box.
+    private void PaintScopeOverlay(int f, ViewTransitionPaint scope)
+    {
+        if (scope.Overlay is not { } overlay || !ScopeRoom())
+        {
+            return;
+        }
+
+        Rect box = _tree.BorderBoxOf(f);
+        var above = new PaintOptions(box.Width, box.Height)
+        {
+            Images = _scopedPage.Images,
+            Fonts = _scopedPage.Fonts,
+            DevicePixelRatio = _scopedPage.DevicePixelRatio,
+            Pictures = scope.Pictures,
+        };
+        _list.PushTransform(Id2(f, PartPicture, 1), Matrix3x2.CreateTranslation((float)_absX[f], (float)_absY[f]));
+        scope.OverlayPainter.PaintNested(overlay, _list, in above, OverlaySalt ^ (ulong)(f + 1), default);
+        _list.PopTransform();
     }
 
     // The first fragment of each wanted element.

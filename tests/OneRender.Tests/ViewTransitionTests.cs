@@ -111,6 +111,59 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void AScopedTransitionMovesOnlyWhatIsInItsElementAndShowsOverIt()
+    {
+        // The scope lies 20px down and clips; its box is captured and moves 100px in the update.
+        var page = new Page("#scope{margin-top:20px;width:120px;height:40px;overflow:hidden;background:rgb(0,0,255)}" + Paused);
+        MutableNode body = page.Box.Parent;
+        MutableNode scope = page.Document.CreateElement("div");
+        scope.SetAttribute("id", "scope");
+        body.AppendChild(scope);
+        scope.AppendChild(page.Box);
+
+        ViewTransition transition = page.Live.StartViewTransition(scope);
+        Assert.Same(transition, page.Live.GetActiveViewTransition(scope));
+        Assert.Null(page.Live.ActiveViewTransition);
+        Assert.Equal([Event(ViewTransitionEventKind.CallUpdateCallback)], page.Frame(0));
+
+        // The scope shows what it showed until the callback's work is taken over.
+        page.Move();
+        Assert.Equal(Red, page.Pixel(20, 40));
+        transition.UpdateCallbackSettled(true);
+        Assert.Equal([Event(ViewTransitionEventKind.Ready)], page.Events());
+        page.Frame(16);
+
+        // Paused at its start: the old picture where the box was, the scope's background under it.
+        Assert.Equal(Red, page.Pixel(20, 40));
+        Assert.Equal((0, 0, 255), page.Pixel(60, 40));
+        Assert.Equal(White, page.Pixel(20, 10));
+        Assert.Equal("40px", page.Live.GetViewTransitionValue(scope, "::view-transition-group(box)", "width"));
+
+        transition.Skip();
+        Assert.Null(page.Live.GetActiveViewTransition(scope));
+        Assert.Equal(Green, page.Pixel(110, 40));
+    }
+
+    [Fact]
+    public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
+    {
+        var page = new Page("#other{view-transition-scope:all;height:10px}");
+        MutableNode other = page.Document.CreateElement("div");
+        other.SetAttribute("id", "other");
+        page.Box.Parent.AppendChild(other);
+        ViewTransition scoped = page.Live.StartViewTransition(other);
+        ViewTransition document = page.Live.StartViewTransition();
+        page.Frame(0);
+        Assert.Equal(ViewTransitionPhase.UpdateCallbackCalled, scoped.Phase);
+        Assert.Equal(ViewTransitionPhase.UpdateCallbackCalled, document.Phase);
+        other.Remove();
+        scoped.UpdateCallbackSettled(true);
+        Assert.Contains(Event(ViewTransitionEventKind.ReadyRejected, ViewTransitionError.InvalidState), page.Events());
+        document.UpdateCallbackSettled(true);
+        Assert.Equal(ViewTransitionPhase.Animating, document.Phase);
+    }
+
+    [Fact]
     public void ATransitionRunsThroughItsPhasesAndEnds()
     {
         var page = new Page();

@@ -26,10 +26,13 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     private readonly List<Box> _boxes = [];
     private readonly Dictionary<int, ComputedStyle> _styles = [];
     private StyleSource _cascade;
+    private Node _origin;
+    private double _width;
+    private double _height;
     private DocumentStyles? _keyframes;
     private FragmentTree? _fragments;
 
-    public ViewTransitionOverlay(HtmlPageOptions options, StyleSource cascade, IReadOnlyList<ViewTransitionGroup> groups, double now)
+    public ViewTransitionOverlay(HtmlPageOptions options, StyleSource cascade, Node origin, double width, double height, IReadOnlyList<ViewTransitionGroup> groups, double now)
     {
         _options = options;
         _cascade = cascade;
@@ -49,7 +52,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         AddGroups(groups);
 
         SetKeyframes(groups);
-        Restyle(cascade, now);
+        Restyle(cascade, origin, width, height, now);
         _motion.Tick(now);
         Layout();
     }
@@ -214,11 +217,14 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     public static string UserAgentOf(ViewTransitionPart part) => UserAgent(new Box(0, -1, new ViewTransitionPseudoElement(part), null, null));
 
     // Cascades every box again: at the start, and when what a group shows moved or changed size.
-    public void Restyle(StyleSource cascade, double now)
+    public void Restyle(StyleSource cascade, Node origin, double width, double height, double now)
     {
         _cascade = cascade;
+        _origin = origin;
+        _width = width;
+        _height = height;
         _styles.Clear();
-        ComputedStyle rootStyle = _cascade.GetStyle(DocumentElement(_cascade.Document));
+        ComputedStyle rootStyle = _cascade.GetStyle(_origin);
         StyleId root = Resolve(rootStyle, default, false, true);
         var computed = new ComputedStyle[_boxes.Count];
         var ids = new StyleId[_boxes.Count];
@@ -226,7 +232,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         {
             Box box = _boxes[i];
             int parent = box.Parent;
-            computed[i] = _cascade.GetViewTransitionStyle(box.Pseudo, parent < 0 ? rootStyle : computed[parent], UserAgent(box));
+            computed[i] = _cascade.GetViewTransitionStyle(_origin, box.Pseudo, parent < 0 ? rootStyle : computed[parent], UserAgent(box));
             ids[i] = Resolve(computed[i], parent < 0 ? root : ids[parent], true, parent < 0);
             _styles[box.Node] = computed[i];
             _tree.ReplaceStyle(box.Node, ids[i]);
@@ -343,7 +349,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     {
         var boxes = new BoxTree(_tree);
         _fragments = new FragmentTree(boxes);
-        var updater = new PipelineUpdater(_tree, boxes, _fragments, new BlockLayoutEngine(), _options.Fonts, _options.ViewportWidth, _options.ViewportHeight);
+        var updater = new PipelineUpdater(_tree, boxes, _fragments, new BlockLayoutEngine(), _options.Fonts, _width, _height);
         boxes.Build(default);
         updater.LayoutAll(default);
     }
