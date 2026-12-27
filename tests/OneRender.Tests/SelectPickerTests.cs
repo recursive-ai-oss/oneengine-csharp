@@ -162,4 +162,11 @@ public class SelectPickerTests
         InteractivePage p = Page("<select id=s " + attribute + "><option>One</option></select>");
         Assert.Equal(content + 2, Box(p, "s").Height);
     }
+
+    [Fact]
+    public void TheBoxOfASelectDoesNotClipItsContentLikeTheNativeDropDown()
+    {
+        InteractivePage p = Page("<select id=s><option>One</option></select>");
+        Assert.Equal("visible", p.GetResolvedValue(Ix.Id(p, "s"), "overflow-x"));
+    }
 }

@@ -73,9 +73,24 @@ public sealed partial class HtmlFrontEnd
         v.NativeFrame = false;
         v.ControlState = (element.Matches(DisabledSelector) ? ControlStates.Disabled : ControlStates.None)
             | (Form is not null && Form.IsOpen(element) ? ControlStates.Open : ControlStates.None);
-        if (IsListbox(element) && !_current.IsNull)
+        if (!_current.IsNull)
         {
-            SizeBaseListbox(element, _current.GetStyle(element), ref v);
+            ComputedStyle source = _current.GetStyle(element);
+            // The native control clips to its content box; this one clips where any box does.
+            if (!AppearanceDisabling.IsAuthorDeclared(source, "overflow-clip-margin"))
+            {
+                v.OverflowClipMarginBox = ClipMarginBoxKind.PaddingBox;
+            }
+
+            if (IsListbox(element))
+            {
+                SizeBaseListbox(element, source, ref v);
+            }
+            else if (!AppearanceDisabling.IsAuthorDeclared(source, "overflow-x") && !AppearanceDisabling.IsAuthorDeclared(source, "overflow-y"))
+            {
+                // The native drop-down clips its value; this one is an ordinary box.
+                v.OverflowX = v.OverflowY = OverflowKind.Visible;
+            }
         }
 
         return _tree.Styles.Derive(style, in v);
