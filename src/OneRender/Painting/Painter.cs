@@ -1785,11 +1785,13 @@ public sealed partial class Painter
             _stack[top].FxOuter = EnterTransform(f, in v);
         }
 
+        // A view transition name groups an element so that it can be captured; the root element (which the user agent sheet names) is
+        // already the whole picture, and a group around it would cut the canvas background off from backdrop filters and blending.
         // Filter Effects 2 §2: an element with a backdrop filter is a backdrop root, so what it contains composites as one unit even when
         // no descendant reads the backdrop. That is only visible where the element clips what it contains (the antialiased edge of a
         // rounded overflow clip rasterizes through the group), so the group is made there and a plain backdrop filter keeps drawing directly.
         bool backdropRoot = !v.BackdropFilter.IsNone && (_flags[f] & FlagClips) != 0 && _tree.FirstChildOf(f) >= 0 && _tree.ParentOf(f) >= 0;
-        if ((v.Opacity < 1.0 || v.AnimatesOpacity || v.MixBlendMode != BlendMode.Normal || v.Isolate || v.HasViewTransitionName || v.WillChangeGroup || _blendInside[f] || backdropRoot) && (_flags[f] & FlagStackingContext) != 0 && ScopeRoom())
+        if ((v.Opacity < 1.0 || v.AnimatesOpacity || v.MixBlendMode != BlendMode.Normal || v.Isolate || (v.HasViewTransitionName && f != 0) || v.WillChangeGroup || _blendInside[f] || backdropRoot) && (_flags[f] & FlagStackingContext) != 0 && ScopeRoom())
         {
             ItemId gid = Id(f, 4);
             _list.PushGroup(gid, (float)Math.Clamp(v.Opacity, 0.0, 1.0), v.MixBlendMode);
