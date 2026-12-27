@@ -61,6 +61,7 @@ internal static partial class CanonicalValueText
             case "display": return Display(items);
             case "font-style": return items.Count == 2 && items[0].Word == "oblique" && items[1].Text == "0deg" ? "normal" : null;
             case "flex-flow": return FlexFlow(items);
+            case "paint-order": return PaintOrder(items);
             case "grid-auto-flow": return GridAutoFlow(items);
             case "flex": return Flex(items);
             case "columns": return Columns(items);
@@ -138,6 +139,43 @@ internal static partial class CanonicalValueText
         }
 
         return string.Join(' ', Array.FindAll(found, x => x is not null));
+    }
+
+    // SVG 2 section 13.10: what is left out is painted after, in the order fill, stroke, markers; written as short as that allows.
+    private static string? PaintOrder(List<Item> items)
+    {
+        List<string> order = ["fill", "stroke", "markers"];
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Word is not { } word || order.IndexOf(word) < i)
+            {
+                return null;
+            }
+
+            order.Remove(word);
+            order.Insert(i, word);
+        }
+
+        int keep = 1;
+        while (keep < order.Count && !InPaintOrder(order, keep))
+        {
+            keep++;
+        }
+
+        return items.Count == 0 ? null : string.Join(' ', order.GetRange(0, keep));
+
+        static bool InPaintOrder(List<string> order, int from)
+        {
+            for (int i = from + 1; i < order.Count; i++)
+            {
+                if (Array.IndexOf(["fill", "stroke", "markers"], order[i - 1]) > Array.IndexOf(["fill", "stroke", "markers"], order[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     private static string? AsNumber(Item item) =>

@@ -10,6 +10,12 @@ public class CanonicalValueTextTests
     private static string Text(string property, string css) => SpecifiedValueText.Serialize(property, CssTree.ParseComponentValueList(css).Values);
 
     [Theory]
+    [InlineData("paint-order", "fill stroke", "fill")]
+    [InlineData("paint-order", "stroke fill markers", "stroke")]
+    [InlineData("paint-order", "fill markers stroke", "fill markers")]
+    [InlineData("paint-order", "markers stroke", "markers stroke")]
+    [InlineData("paint-order", "fill stroke markers", "fill")]
+    [InlineData("paint-order", "normal", "normal")]
     [InlineData("border", "green double thin", "thin double green")]
     [InlineData("column-rule", "currentcolor hidden medium", "hidden")]
     [InlineData("flex-flow", "wrap row-reverse", "row-reverse wrap")]

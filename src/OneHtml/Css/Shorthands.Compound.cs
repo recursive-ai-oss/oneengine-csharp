@@ -423,6 +423,24 @@ public static partial class Shorthands
 
     // CSS Fragmentation 3 section 3.4: page-break-before, -after and -inside are legacy shorthands of the break-* property of the same name, and
     // their `always` is `page`.
+    // SVG 2 section 11.6.3: marker: none | <url> sets the three marker properties to the one value.
+    private static bool Marker(TokenRange r, PropertyInfo info, Dictionary<string, Slot> slots)
+    {
+        bool none = r.Kind(r.From) == CssTokenKind.Ident && r.IdentString(r.From).AsciiLower() == "none";
+        bool url = r.Kind(r.From) == CssTokenKind.Url || (r.Kind(r.From) == CssTokenKind.Function && r.IdentString(r.From).AsciiLower() == "url");
+        if (!(none || url) || r.Next(r.From) != r.To)
+        {
+            return false;
+        }
+
+        foreach (string longhand in info.Longhands)
+        {
+            slots[longhand] = new Slot { From = r.From, To = r.To };
+        }
+
+        return true;
+    }
+
     private static bool PageBreak(TokenRange r, PropertyInfo info, Dictionary<string, Slot> slots)
     {
         if (r.Kind(r.From) != CssTokenKind.Ident || r.Next(r.From) != r.To)
