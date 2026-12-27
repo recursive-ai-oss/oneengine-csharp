@@ -413,11 +413,199 @@ internal static class SelectorMatcher
                 continue;
             }
 
-            if (MatchComplex(ref c, sel, el))
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (MatchScoped(ref c, block, sel, el, false, out int hops))
+                {
+                    matched.Add(rs with { Hops = hops });
+                }
+            }
+            else if (MatchComplex(ref c, sel, el))
             {
                 matched.Add(rs);
             }
         }
+    }
+
+    // CSS Cascade 6 section 3.5: the subject is in the scope of a root that is one of its inclusive ancestors when no limit stands between
+    // them. Roots are tried from the nearest, so the first that matches gives the scope proximity.
+    private static bool MatchScoped(ref MatchCtx c, Css.ScopeBlock block, ComplexSelector sel, int el, bool pseudo, out int hops)
+    {
+        // :scope means something else under each root, so nothing remembered under another may answer.
+        (int scope, LogicalMemo? memo, MatchScratch? scratch, bool bulk) = (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk);
+        bool readsScope = (sel.Deps & SelectorDependencies.Scope) != 0;
+        hops = 0;
+        bool found = false;
+        for (int x = el, d = 0; x >= 0 && !found; x = ScopeParent(ref c, block, x), d++)
+        {
+            c.Steps++;
+            if (c.Meter is { } meter && GiveUp(ref c, meter))
+            {
+                break;
+            }
+
+            // A limit that does not ask about the root cuts off every root further up, so the walk is one pass.
+            if (block.End is { } end && (end.Dependencies & SelectorDependencies.Scope) == 0 && MatchUnder(ref c, end, x, x))
+            {
+                break;
+            }
+
+            if (!IsScopingRoot(ref c, block, x) || LimitBetween(ref c, block, el, x))
+            {
+                continue;
+            }
+
+            if (readsScope)
+            {
+                (c.LogicalMemo, c.Scratch, c.Bulk) = (null, null, false);
+            }
+
+            c.Scope = x;
+            found = pseudo ? MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched : MatchComplex(ref c, sel, el);
+            (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk) = (scope, readsScope ? memo : c.LogicalMemo, scratch, bulk);
+            hops = d;
+        }
+
+        return found;
+    }
+
+    // The parent element; from the top of a shadow tree its host, which only a scope without a scope-start can name.
+    private static int ScopeParent(ref MatchCtx c, Css.ScopeBlock block, int el)
+    {
+        Arena a = c.A;
+        int p = a.Parent[el];
+        if (p < 0)
+        {
+            return -1;
+        }
+
+        return a.Kind[p] == (byte)NodeKind.Element ? p : a.Kind[p] == (byte)NodeKind.ShadowRoot && block.Start is null ? a.Aux[p] : -1;
+    }
+
+    private static bool MatchUnder(ref MatchCtx c, SelectorList list, int el, int root)
+    {
+        (int scope, LogicalMemo? memo, MatchScratch? scratch, bool bulk) = (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk);
+        bool readsScope = (list.Dependencies & SelectorDependencies.Scope) != 0;
+        if (readsScope)
+        {
+            (c.LogicalMemo, c.Scratch, c.Bulk) = (null, null, false);
+        }
+
+        c.Scope = root;
+        bool matched = false;
+        foreach (ComplexSelector s in list.Items)
+        {
+            if (MatchComplex(ref c, s, el))
+            {
+                matched = true;
+                break;
+            }
+        }
+
+        (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk) = (scope, readsScope ? memo : c.LogicalMemo, scratch, bulk);
+        return matched;
+    }
+
+    private static bool LimitBetween(ref MatchCtx c, Css.ScopeBlock block, int el, int root)
+    {
+        if (block.End is not { } end || (end.Dependencies & SelectorDependencies.Scope) == 0)
+        {
+            return false;
+        }
+
+        for (int x = el; x >= 0; x = ScopeParent(ref c, block, x))
+        {
+            c.Steps++;
+            if (MatchUnder(ref c, end, x, root))
+            {
+                return true;
+            }
+
+            if (x == root || c.Meter is { } meter && GiveUp(ref c, meter))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    // Recursion goes one level for each enclosing @scope, which the gatherer bounds.
+    private static bool IsScopingRoot(ref MatchCtx c, Css.ScopeBlock block, int el)
+    {
+        if (block.Start is null ? el != ImplicitRoot(ref c, block.Owner) : block.Outer is null && !MatchUnder(ref c, block.Start, el, c.Doc.DocumentElementIndex))
+        {
+            return false;
+        }
+
+        if (block.Outer is not { } outer)
+        {
+            return true;
+        }
+
+        // A nested scope's root is in the outer scope, and its scope-start reads that scope's root as :scope.
+        for (int o = el; o >= 0; o = ScopeParent(ref c, outer, o))
+        {
+            c.Steps++;
+            if (IsScopingRoot(ref c, outer, o)
+                && (block.Start is null || MatchUnder(ref c, block.Start, el, o))
+                && !AnyLimit(ref c, outer, el, o))
+            {
+                return true;
+            }
+
+            if (c.Meter is { } meter && GiveUp(ref c, meter))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AnyLimit(ref MatchCtx c, Css.ScopeBlock block, int el, int root)
+    {
+        if (block.End is not { } end)
+        {
+            return false;
+        }
+
+        for (int x = el; x >= 0; x = ScopeParent(ref c, block, x))
+        {
+            c.Steps++;
+            if (MatchUnder(ref c, end, x, root))
+            {
+                return true;
+            }
+
+            if (x == root)
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    // Section 3.5.4: the parent element of the style sheet's owner node, else the shadow host, else the root element.
+    private static int ImplicitRoot(ref MatchCtx c, Node owner)
+    {
+        Arena a = c.A;
+        if (owner.Document is not null && owner.Index >= 0 && owner.Index < c.Doc.NodeCount)
+        {
+            int p = a.Kind[owner.Index] == (byte)NodeKind.ShadowRoot ? owner.Index : a.Parent[owner.Index];
+            if (p >= 0 && a.Kind[p] == (byte)NodeKind.Element)
+            {
+                return p;
+            }
+
+            if (p >= 0 && a.Kind[p] == (byte)NodeKind.ShadowRoot)
+            {
+                return a.Aux[p];
+            }
+        }
+
+        return c.Doc.DocumentElementIndex;
     }
 
     // True when the selector needs a name on an ancestor that no ancestor of the subject has. A live tree changes under the
@@ -451,6 +639,11 @@ internal static class SelectorMatcher
         c.HostEl = c.ScopeRoot >= 0 ? c.A.Aux[c.ScopeRoot] : -1;
         foreach (Css.RuleSel rs in candidates)
         {
+            if (rs.Rule.CssScope is not null)
+            {
+                continue;
+            }
+
             ComplexSelector sel = rs.Rule.Selectors!.Items[rs.Sel];
             c.Steps++;
             if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, slot) == Outcome.Matched)
@@ -485,7 +678,7 @@ internal static class SelectorMatcher
         foreach (Css.RuleSel rs in candidates)
         {
             ComplexSelector sel = rs.Rule.Selectors!.Items[rs.Sel];
-            if (treeRoot != c.ElScope && !(c.HostEl == host && sel.SubjectMentionsHost))
+            if (rs.Rule.CssScope is not null || treeRoot != c.ElScope && !(c.HostEl == host && sel.SubjectMentionsHost))
             {
                 continue;
             }
@@ -631,7 +824,14 @@ internal static class SelectorMatcher
                 continue;
             }
 
-            if (!sel.Invalid && MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched)
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (!sel.Invalid && MatchScoped(ref c, block, sel, el, true, out int hops))
+                {
+                    matched.Add(rs with { Hops = hops });
+                }
+            }
+            else if (!sel.Invalid && MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched)
             {
                 matched.Add(rs);
             }

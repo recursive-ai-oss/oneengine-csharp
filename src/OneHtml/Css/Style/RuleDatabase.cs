@@ -11,7 +11,8 @@ using System.Threading;
 namespace RecursiveAI.OneHtml.Css;
 
 /// <summary>A complex selector of a rule, as stored in the rule index.</summary>
-internal readonly record struct RuleSel(StyleRule Rule, int Sel, Specificity Spec);
+// Hops is the distance from the subject up to its scoping root, for a rule inside @scope.
+internal readonly record struct RuleSel(StyleRule Rule, int Sel, Specificity Spec, int Hops = 0);
 
 /// <summary>
 /// A compound of a selector that reads keyboard focus, and whether what follows it in the selector reaches below or beside the element it matches.
@@ -874,6 +875,12 @@ internal sealed class RuleDatabase
 
     public bool HasScopedRules;
 
+    /// <summary>True when a rule's scoping root is found from its style sheet's owner node (<c>@scope</c> without a scope-start).</summary>
+    public bool HasImplicitScopes;
+
+    /// <summary>The selector lists of rules inside <c>@scope</c>, by what each was made from, for the next gather to take over.</summary>
+    public readonly Dictionary<string, SelectorList> ScopedPreludes = new(StringComparer.Ordinal);
+
     /// <summary>True when an <c>@container</c> rule holds style rules, so every element's rules are checked against its query containers.</summary>
     public bool HasContainerRules;
 
@@ -1441,7 +1448,18 @@ internal sealed partial class RuleGatherer
         public int Layer;
 
         /// <summary>The enclosing style rule's selector (canonical text) while inside a style rule, else null.</summary>
-        public string? ParentText => ParentList?.ToString();
+        public string? ParentText => ParentSource ?? ParentList?.ToString();
+
+        /// <summary>The selector text of the enclosing rule where <see cref="ParentList"/> says more than was written (inside <c>@scope</c>).</summary>
+        public string? ParentSource;
+
+        /// <summary>The innermost enclosing <c>@scope</c> rule.</summary>
+        public ScopeBlock? Scope;
+
+        /// <summary>Directly in an <c>@scope</c> rule or a group rule of one: rules here are not nested in a style rule.</summary>
+        public bool ScopeBody;
+
+        public bool InStyleRule => ParentList is not null && !ScopeBody;
         public SelectorList? ParentList;
         public CssNode ParentRule;
         public List<CssNode>? Run;
@@ -1466,6 +1484,9 @@ internal sealed partial class RuleGatherer
             OwnRun = false;
             SawNonImport = false;
             Container = null;
+            ParentSource = null;
+            Scope = null;
+            ScopeBody = false;
         }
     }
 
@@ -2508,7 +2529,7 @@ internal sealed partial class RuleGatherer
         for (int i = _cursor; i < rules.Length && i <= _cursor + 2; i++)
         {
             StyleRule rule = rules[i];
-            if (rule.RuleNode.Prelude.Trimmed().Raw.SequenceEqual(prelude) && SameNamespaces(rule.Sheet!, f.Sheet.Sheet))
+            if (rule.CssScope is null && rule.RuleNode.Prelude.Trimmed().Raw.SequenceEqual(prelude) && SameNamespaces(rule.Sheet!, f.Sheet.Sheet))
             {
                 _cursor = i + 1;
                 parsed = new ParsedPrelude(rule.Selectors, null);
@@ -2747,7 +2768,7 @@ internal sealed partial class RuleGatherer
             if (counted)
             {
                 // A copy of the run at its size: the rule keeps it for as long as the sheet, and the list gathers the next run.
-                AddRule(f.Sheet, f.ParentRule, f.ParentList, f.Layer, earlier ?? new List<CssNode>(run), f.Container);
+                AddRule(f.Sheet, f.ParentRule, f.ParentList, f.Layer, earlier ?? new List<CssNode>(run), f.Container, f.Scope, f.ParentSource);
             }
 
             run.Clear();
@@ -2757,7 +2778,7 @@ internal sealed partial class RuleGatherer
         f.Run = null;
     }
 
-    private void AddRule(SheetCtx sc, CssNode ruleNode, SelectorList list, int layer, List<CssNode> decls, ContainerCondition? container)
+    private void AddRule(SheetCtx sc, CssNode ruleNode, SelectorList list, int layer, List<CssNode> decls, ContainerCondition? container, ScopeBlock? scope, string? authored)
     {
         if (RulesSoFar >= _opts.MaxRules)
         {
@@ -2789,11 +2810,17 @@ internal sealed partial class RuleGatherer
             Dynamic = IsDynamic(list),
             Quirks = _db.Quirks && sc.Origin != StyleOrigin.UserAgent,
             Container = container,
+            CssScope = scope,
+            AuthoredSelectors = authored,
             Validator = _opts.DeclarationValidator,
             ScopeRoot = sc.Origin == StyleOrigin.Author ? _scopeTree : StyleRule.EveryTree,
         };
         CopyTaken();
         _db.Rules.Add(rule);
+        for (ScopeBlock? b = scope; b is not null; b = b.Outer)
+        {
+            _db.HasImplicitScopes |= b.Start is null;
+        }
     }
 
     private static bool IsDynamic(SelectorList list) =>
@@ -2807,7 +2834,12 @@ internal sealed partial class RuleGatherer
         }
 
         ParsedPrelude parsed = default;
-        if ((EarlierFor(f.Sheet.Sheet) is not { } before || !before.TryGetPrelude(n, out parsed)) && !TryNextPrelude(f, n, out parsed))
+        string? authored = null;
+        if (f.Scope is not null)
+        {
+            parsed = ParseScopedPrelude(f, n, out authored);
+        }
+        else if ((EarlierFor(f.Sheet.Sheet) is not { } before || !before.TryGetPrelude(n, out parsed)) && !TryNextPrelude(f, n, out parsed))
         {
             if (PreludesOfPredecessor() is not { } preludes || !preludes.TryGet(f.Sheet.Sheet, f.ParentText, n, out parsed))
             {
@@ -2819,12 +2851,16 @@ internal sealed partial class RuleGatherer
         SelectorList? list = parsed.List;
         if (list is null)
         {
-            _segment?.Unlisted.Add((n, parsed));
+            if (f.Scope is null)
+            {
+                _segment?.Unlisted.Add((n, parsed));
+            }
+
             Report(StyleDiagnosticKind.InvalidSelector, parsed.Error!);
             return false;
         }
 
-        if (!HasDeclaration(n))
+        if (!HasDeclaration(n) && f.Scope is null)
         {
             _segment?.Unlisted.Add((n, parsed));
         }
@@ -2838,6 +2874,8 @@ internal sealed partial class RuleGatherer
         body.ParentList = list;
         body.ParentRule = n;
         body.Container = f.Container;
+        body.Scope = f.Scope;
+        body.ParentSource = authored;
         frames.Push(body);
         return true;
     }
@@ -2941,9 +2979,10 @@ internal sealed partial class RuleGatherer
     /// </summary>
     private const int MaxNestedText = 1 << 16;
 
-    private static string? NestSelectors(ComponentValueList prelude, string? parent)
+    private static string? NestSelectors(ComponentValueList prelude, string? parent) => NestSelectorsOf(prelude.Raw.ToString(), parent);
+
+    private static string? NestSelectorsOf(string text, string? parent)
     {
-        string text = prelude.Raw.ToString();
         string amp = parent is null ? ":scope" : ":is(" + parent + ")";
         var sb = new StringBuilder();
         foreach (string item in SplitTopLevelCommas(text))
@@ -3124,7 +3163,7 @@ internal sealed partial class RuleGatherer
                 break;
             case AtRuleKind.Keyframes:
                 f.SawNonImport |= n.HasBlock;
-                if (f.ParentList is null && n.HasBlock)
+                if (!f.InStyleRule && n.HasBlock)
                 {
                     AddKeyframes(f, n);
                 }
@@ -3151,7 +3190,7 @@ internal sealed partial class RuleGatherer
                 }
                 else if (string.Equals(n.Name, "scope", StringComparison.OrdinalIgnoreCase))
                 {
-                    Report(StyleDiagnosticKind.UnsupportedRule, "@scope rules are not evaluated and are skipped.");
+                    ScopeRule(frames, f, n);
                 }
 
                 break;
@@ -3163,7 +3202,7 @@ internal sealed partial class RuleGatherer
     // the syntax is `*`). Of several rules for one name the last wins. A rule inside another rule is not a top-level rule and is ignored.
     private void AddPropertyRule(Frame f, CssNode n)
     {
-        if (f.ParentList is not null || !n.HasBlock)
+        if (f.InStyleRule || !n.HasBlock)
         {
             return;
         }
@@ -3218,7 +3257,7 @@ internal sealed partial class RuleGatherer
     // rule; one with an invalid name is ignored; one whose descriptors do not give a counter style is valid but does not take part.
     private void AddCounterStyle(Frame f, CssNode n)
     {
-        if (f.ParentList is not null || !n.HasBlock || _db.CounterStyleEntries.Count >= _opts.MaxRules)
+        if (f.InStyleRule || !n.HasBlock || _db.CounterStyleEntries.Count >= _opts.MaxRules)
         {
             NotReusable(_db.CounterStyleEntries.Count >= _opts.MaxRules);
             return;
@@ -3247,7 +3286,7 @@ internal sealed partial class RuleGatherer
     // how its document is left or shown.
     private void AddViewTransitionRule(Frame f, CssNode n)
     {
-        if (f.ParentList is not null || !n.HasBlock || !TokenRange.Of(n.Prelude).Trim().IsEmpty
+        if (f.InStyleRule || !n.HasBlock || !TokenRange.Of(n.Prelude).Trim().IsEmpty
             || (f.Sheet.Origin == StyleOrigin.Author && _scopeTree >= 0))
         {
             return;
@@ -3317,6 +3356,9 @@ internal sealed partial class RuleGatherer
         group.ParentList = f.ParentList;
         group.ParentRule = f.ParentRule;
         group.Container = container ?? f.Container;
+        group.ParentSource = f.ParentSource;
+        group.Scope = f.Scope;
+        group.ScopeBody = f.ScopeBody;
         frames.Push(group);
     }
 
@@ -3367,7 +3409,7 @@ internal sealed partial class RuleGatherer
         if (lr.IsStatement)
         {
             // A layer statement is not a valid nested rule (CSS Nesting 1 §3.2: only rules that contain style rules nest).
-            if (names.Count == 0 || f.ParentList is not null)
+            if (names.Count == 0 || f.InStyleRule)
             {
                 return;
             }
@@ -3720,6 +3762,11 @@ internal sealed partial class RuleGatherer
             {
                 _db.MediaAnswers[query] = answer;
             }
+        }
+
+        foreach ((string key, SelectorList list) in s.ScopedPreludes ?? [])
+        {
+            _db.ScopedPreludes[key] = list;
         }
 
         _db.HasContainerRules |= s.HasContainerRules;

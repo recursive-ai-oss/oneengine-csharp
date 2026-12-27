@@ -22,6 +22,9 @@ internal struct Cand
     /// <summary>Specificity packed as A, B, C of 20 bits each.</summary>
     public long K2;
 
+    /// <summary>Scope proximity, negated so that the nearer root wins; a rule without a scoping root is infinitely far (CSS Cascade 6 section 3.5).</summary>
+    public int Near;
+
     /// <summary>Order of appearance: rule order, then position in the rule.</summary>
     public long K3;
 
@@ -44,6 +47,11 @@ internal struct Cand
         if (a.K2 != b.K2)
         {
             return a.K2 < b.K2 ? -1 : 1;
+        }
+
+        if (a.Near != b.Near)
+        {
+            return a.Near < b.Near ? -1 : 1;
         }
 
         return a.K3 < b.K3 ? -1 : a.K3 > b.K3 ? 1 : 0;
@@ -78,6 +86,12 @@ internal sealed class CascadeScratch
     public readonly List<(StyleRule Rule, long Spec)> Sources = [];
     public int[] RuleStamp = [];
     public int[] RuleSlot = [];
+
+    /// <summary>By rule id, the distance to the scoping root of a matched rule inside <c>@scope</c>.</summary>
+    public int[] RuleHops = [];
+
+    /// <summary>A matched rule is inside <c>@scope</c>, so equal sources can still differ in what wins.</summary>
+    public bool Scoped;
 
     /// <summary>The context ranks of the matched rules of shadow trees' sheets, by rule id: the lowest and the highest.</summary>
     public int[] RankLo = [], RankHi = [];
@@ -374,6 +388,7 @@ internal sealed partial class StyleEngine
                 s.RankLo = new int[rules];
                 s.RankHi = new int[rules];
                 s.RuleSlot = new int[rules];
+                s.RuleHops = new int[rules];
                 s.RuleEpoch = 0;
             }
 
@@ -727,6 +742,7 @@ internal sealed partial class StyleEngine
         s.Matched.Clear();
         s.CrossRanks.Clear();
         s.MixedRanks = false;
+        s.Scoped = false;
         bool userAgentOnly = s.Meter is { UserAgentOnly: true };
         bool scoped = !userAgentOnly && Db.HasScopedRules && el.Document!.Shadow.HasRoots;
         if (staticMatches is not null && !userAgentOnly)
@@ -770,7 +786,13 @@ internal sealed partial class StyleEngine
             if (s.RuleStamp[rid] == s.RuleEpoch)
             {
                 int slot = s.RuleSlot[rid];
-                if (spec > s.Sources[slot].Spec)
+                long held = s.Sources[slot].Spec;
+                if (m.Rule.CssScope is not null && (spec > held || spec == held && m.Hops < s.RuleHops[rid]))
+                {
+                    s.RuleHops[rid] = m.Hops;
+                }
+
+                if (spec > held)
                 {
                     s.Sources[slot] = (m.Rule, spec);
                 }
@@ -780,6 +802,11 @@ internal sealed partial class StyleEngine
                 s.RuleStamp[rid] = s.RuleEpoch;
                 s.RuleSlot[rid] = s.Sources.Count;
                 s.Sources.Add((m.Rule, spec));
+                if (m.Rule.CssScope is not null)
+                {
+                    s.RuleHops[rid] = m.Hops;
+                    s.Scoped = true;
+                }
             }
         }
     }
@@ -1116,6 +1143,7 @@ internal sealed partial class StyleEngine
         Rule = rule,
         K1 = KeyOne(rule, d.Important, s),
         K2 = spec,
+        Near = rule.CssScope is null ? int.MinValue : -s.RuleHops[rule.Id],
         K3 = (Db.OrderOf(rule) << 24) | (long)Math.Min(d.Index, 0xFFFFFF),
     };
 
@@ -1376,7 +1404,7 @@ internal sealed partial class StyleEngine
 
         // An element whose parent style and rules are those of one cascaded before has its style. Not where the answer reads the element or
         // its tree, such as for a rule that counts for another tree (see Remember for the rest). The root is one of a kind.
-        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !s.MixedRanks;
+        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !s.MixedRanks && !s.Scoped;
         int flags = 0, hash = 0;
         if (shares)
         {
@@ -1392,7 +1420,7 @@ internal sealed partial class StyleEngine
 
         // 1. Offer every declaration to its property. The custom ones are left out when the rules that declare them have been cascaded before.
         // Remembered winners are found again by the rules alone, so not where one rule counts for another tree than the element's.
-        FindWinners(s, overrides is null && !s.MixedRanks);
+        FindWinners(s, overrides is null && !s.MixedRanks && !s.Scoped);
         bool known = s.Winners is not null;
         int offered = 0;
         foreach ((StyleRule rule, long spec) in s.Sources)
@@ -1688,6 +1716,7 @@ internal sealed partial class StyleEngine
 
         s.CrossRanks.Clear();
         s.MixedRanks = false;
+        s.Scoped = false;
         s.ElCtx = ContextOf(el);
 
         RestyleWork.PseudoMatched++;
@@ -1760,7 +1789,13 @@ internal sealed partial class StyleEngine
             if (s.RuleStamp[rid] == s.RuleEpoch)
             {
                 int slot = s.RuleSlot[rid];
-                if (spec > s.Sources[slot].Spec)
+                long held = s.Sources[slot].Spec;
+                if (m.Rule.CssScope is not null && (spec > held || spec == held && m.Hops < s.RuleHops[rid]))
+                {
+                    s.RuleHops[rid] = m.Hops;
+                }
+
+                if (spec > held)
                 {
                     s.Sources[slot] = (m.Rule, spec);
                 }
@@ -1770,6 +1805,11 @@ internal sealed partial class StyleEngine
                 s.RuleStamp[rid] = s.RuleEpoch;
                 s.RuleSlot[rid] = s.Sources.Count;
                 s.Sources.Add((m.Rule, spec));
+                if (m.Rule.CssScope is not null)
+                {
+                    s.RuleHops[rid] = m.Hops;
+                    s.Scoped = true;
+                }
             }
         }
 
@@ -1791,7 +1831,7 @@ internal sealed partial class StyleEngine
         }
 
         // Highlights and formatted parts drop declarations of their own, so they are not looked up by rules.
-        FindWinners(s, !highlight && formatted == 0);
+        FindWinners(s, !highlight && formatted == 0 && !s.Scoped);
         bool known = s.Winners is not null;
         int offered = 0;
         foreach ((StyleRule rule, long spec) in s.Sources)
