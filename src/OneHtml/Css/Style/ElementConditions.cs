@@ -1,4 +1,5 @@
 using System;
+using RecursiveAI.OneHtml.Dom;
 
 namespace RecursiveAI.OneHtml.Css;
 
@@ -14,6 +15,9 @@ internal static class ElementConditions
     private static Element t_current;
 
     public static Element Current => t_current;
+
+    // supports() in an element of a quirks-mode document reads lengths without units, as the document does.
+    public static SupportsOptions? Supports => t_current.Engine is { Doc.Mode: QuirksMode.Quirks } ? new SupportsOptions { Quirks = true } : null;
 
     // The media features, noted as read: a change of them then computes every style again.
     public static MediaFeatures ReadMedia()

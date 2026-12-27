@@ -946,7 +946,8 @@ public static class VarSubstitution
             bool waits = false;
             for (int i = condition.From; i < condition.To && !waits; i++)
             {
-                waits = condition.IsFunction(i, "var") || condition.IsFunction(i, "env") || condition.IsFunction(i, "attr") || condition.IsFunction(i, "if");
+                waits = condition.IsFunction(i, "var") || condition.IsFunction(i, "env") || condition.IsFunction(i, "attr") || condition.IsFunction(i, "if")
+                    || (attrs.SiblingIndex > 0 && AttrFunction.IsTreeCounting(condition, i));
             }
 
             if (waits)

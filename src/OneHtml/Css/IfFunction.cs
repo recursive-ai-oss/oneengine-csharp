@@ -205,6 +205,6 @@ internal static class IfFunction
             text = "(" + text + ")";
         }
 
-        return SupportsCondition.Parse(text).Evaluate() ? Tri.True : Tri.False;
+        return SupportsCondition.Parse(text, ElementConditions.Supports).Evaluate() ? Tri.True : Tri.False;
     }
 }
