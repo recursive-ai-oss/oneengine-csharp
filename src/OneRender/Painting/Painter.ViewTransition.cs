@@ -11,6 +11,9 @@ internal sealed class Picture
 {
     public readonly DisplayList List = new();
     public RectF Box;
+
+    // The page's own picture ends at the edges of its box (the snapshot containing block): what lies beyond was not on show.
+    public bool Bounded;
 }
 
 // An element whose picture follows the page: it is painted again at every paint.
@@ -255,6 +258,7 @@ public sealed partial class Painter
         PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, OpaqueCanvas = fragment < 0, Tags = false, Editing = null, HostEditing = null };
         _journalValid = false;
         PaintCore(fragments, picture.List, in options, cancellationToken);
+        picture.Bounded = fragment < 0;
         if (fragment < 0)
         {
             picture.Box = new RectF(0, 0, (float)page.ViewportWidth, (float)page.ViewportHeight);
@@ -277,7 +281,18 @@ public sealed partial class Painter
         ItemId id = Id2(f, PartPicture, 0);
         float sx = destination.Width / picture.Box.Width, sy = destination.Height / picture.Box.Height;
         _list.PushTransform(id, new Matrix3x2(sx, 0, 0, sy, destination.X - (picture.Box.X * sx), destination.Y - (picture.Box.Y * sy)));
+        bool bounded = picture.Bounded && ScopeRoom(1);
+        if (bounded)
+        {
+            _list.PushClipRect(Id2(f, PartPicture, 2), picture.Box);
+        }
+
         _list.Append(picture.List, PictureSalt ^ (ulong)f);
+        if (bounded)
+        {
+            _list.PopClip();
+        }
+
         _list.PopTransform();
     }
 }

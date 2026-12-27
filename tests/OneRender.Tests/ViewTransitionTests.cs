@@ -227,6 +227,20 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void TheRootPictureEndsAtTheViewport()
+    {
+        // The box reaches 50px below the viewport; the root group is moved up by as much.
+        var page = new Page("#box{view-transition-name:none;margin-top:90px;height:60px}::view-transition-group(root){top:-50px}" + Paused);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(Red, page.Pixel(20, 45));
+        Assert.Equal(White, page.Pixel(20, 60));
+    }
+
+    [Fact]
     public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
     {
         var page = new Page("#other{view-transition-scope:all;height:10px}");
