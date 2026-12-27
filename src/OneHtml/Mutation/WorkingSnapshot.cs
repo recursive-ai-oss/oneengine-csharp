@@ -797,6 +797,19 @@ public sealed partial class MutableDocument
     {
         a.RefTargets = null;
         a.AdoptedSpecs = null;
+        a.ParserForms = null;
+        if (_parserForms is not null)
+        {
+            foreach ((int control, int form) in _parserForms)
+            {
+                int i = IdxOf(map, keys, control, a.Count), j = IdxOf(map, keys, form, a.Count);
+                if (i >= 0 && j >= 0)
+                {
+                    (a.ParserForms ??= [])[i] = j;
+                }
+            }
+        }
+
         if (_refTargets is not null)
         {
             foreach ((int slot, string value) in _refTargets)

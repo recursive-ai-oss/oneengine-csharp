@@ -137,14 +137,13 @@ internal static class BuiltInActivation
         string type = InputType(n);
         if (type is "checkbox" or "radio")
         {
-            // HTML 4.10.5.1.15 and .16 input activation behavior. The events are trusted when the click that activated the control was
-            // (a pointer or key press the host dispatched), untrusted after click() or a script-made click.
+            // HTML 4.10.5.1.15 and .16 input activation behavior. The events are the user agent's own, so trusted, however the click came.
             if (n.IsConnected)
             {
-                EventDispatcher.Dispatch(n, new DomEvent("input", bubbles: true, composed: true) { IsTrusted = e.IsTrusted }, hooks);
+                EventDispatcher.Dispatch(n, new DomEvent("input", bubbles: true, composed: true) { IsTrusted = true }, hooks);
                 if (!n.IsStale)
                 {
-                    EventDispatcher.Dispatch(n, new DomEvent("change", bubbles: true) { IsTrusted = e.IsTrusted }, hooks);
+                    EventDispatcher.Dispatch(n, new DomEvent("change", bubbles: true) { IsTrusted = true }, hooks);
                 }
             }
 
@@ -160,10 +159,10 @@ internal static class BuiltInActivation
         {
             case "submit":
             case "image":
-                SubmitFormOf(n, n, e.IsTrusted, hooks);
+                SubmitFormOf(n, n, hooks);
                 break;
             case "reset":
-                ResetFormOf(n, e.IsTrusted, hooks);
+                ResetFormOf(n, hooks);
                 break;
         }
     }
@@ -178,15 +177,15 @@ internal static class BuiltInActivation
         string type = (n.GetAttribute("type") ?? string.Empty).ToLowerInvariantAscii();
         if (type == "reset")
         {
-            ResetFormOf(n, e.IsTrusted, hooks);
+            ResetFormOf(n, hooks);
         }
         else if (type != "button")
         {
-            SubmitFormOf(n, n, e.IsTrusted, hooks);
+            SubmitFormOf(n, n, hooks);
         }
     }
 
-    private static void SubmitFormOf(MutableNode control, MutableNode submitter, bool trusted, EventHostHooks hooks)
+    private static void SubmitFormOf(MutableNode control, MutableNode submitter, EventHostHooks hooks)
     {
         MutableNode form = FormOwner(control);
         // HTML 4.10.21.3 "submit": a form that "cannot navigate" (here: is not connected) is not submitted and gets no events.
@@ -202,7 +201,7 @@ internal static class BuiltInActivation
             return;
         }
 
-        var ev = new SubmitEvent("submit", bubbles: true, cancelable: true) { Submitter = submitter, IsTrusted = trusted };
+        var ev = new SubmitEvent("submit", bubbles: true, cancelable: true) { Submitter = submitter, IsTrusted = true };
         // "Cannot navigate" is checked again: a submit listener may have taken the form out.
         if (EventDispatcher.Dispatch(form, ev, hooks) && !form.IsStale && form.IsConnected && !submitter.IsStale)
         {
@@ -210,7 +209,7 @@ internal static class BuiltInActivation
         }
     }
 
-    private static void ResetFormOf(MutableNode control, bool trusted, EventHostHooks hooks)
+    private static void ResetFormOf(MutableNode control, EventHostHooks hooks)
     {
         MutableNode form = FormOwner(control);
         if (form.IsNull)
@@ -218,7 +217,7 @@ internal static class BuiltInActivation
             return;
         }
 
-        if (EventDispatcher.Dispatch(form, new DomEvent("reset", bubbles: true, cancelable: true) { IsTrusted = trusted }, hooks) && !form.IsStale)
+        if (EventDispatcher.Dispatch(form, new DomEvent("reset", bubbles: true, cancelable: true) { IsTrusted = true }, hooks) && !form.IsStale)
         {
             form.ResetFormState();
             if (!form.IsStale)
@@ -285,6 +284,8 @@ internal static class BuiltInActivation
         }
 
         PointerEvent click = PointerEvent.CreateSyntheticClick();
+        // A user's click on the label is the user's click on the control, as in browsers.
+        click.IsTrusted = e.IsTrusted;
         if (e is MouseEvent me)
         {
             click.Modifiers = me.Modifiers;
@@ -378,6 +379,11 @@ internal static class BuiltInActivation
         {
             MutableNode byId = FindById(RootOf(control), attr);
             return !byId.IsNull && byId.Kind == NodeKind.Element && byId.Namespace == ElementNamespace.Html && byId.LocalName == "form" ? byId : default;
+        }
+
+        if (control.Document!.ParserFormOf(control) is { IsNull: false } associated)
+        {
+            return associated;
         }
 
         for (MutableNode p = control.Parent; !p.IsNull; p = p.Parent)

@@ -265,6 +265,11 @@ internal static class ElementState
             return IsHtml(target, "form") ? target.Index : -1;
         }
 
+        if (n.Document!.Arena.ParserForms is { } associated && associated.TryGetValue(n.Index, out int owner))
+        {
+            return owner;
+        }
+
         for (Node p = Parent(n); !p.IsNull; p = Parent(p))
         {
             if (IsHtml(p, "form"))
