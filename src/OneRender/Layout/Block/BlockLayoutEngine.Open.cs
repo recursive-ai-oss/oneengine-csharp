@@ -337,7 +337,7 @@ public sealed partial class BlockLayoutEngine
                 }
                 else
                 {
-                    double frac = StaticFraction(v.JustifySelf, rtl, v.Direction == DirectionKind.Rtl);
+                    double frac = SelfFraction(v.JustifySelf, in v, rtl, inlineAxis: true);
                     if (freeW < 0 && v.JustifySelfOverflow == AlignOverflowKind.Safe)
                     {
                         frac = rtl ? 1 : 0;
@@ -349,6 +349,13 @@ public sealed partial class BlockLayoutEngine
             }
             else
             {
+                // CSS Align 3 §6.1: stretch asks an orthogonal box with an automatic width to fill the line, which normal does not do.
+                if (c.Kind != BoxKind.Replaced && replaced && !shrink && !isFloat && !forced && !parentIsFlex && !tableCell
+                    && v.JustifySelf == AlignKind.Stretch && v.Width.IsAuto)
+                {
+                    replacedW = availContent;
+                }
+
                 ResolveBoxWidth(c, in v, replaced, replacedW, w, w, gutterInWidth ? ph + gutL + gutR : ph, gutterInWidth ? gutL + gutR : 0, shrink, rtl, mlAuto, mrAuto, mlv, mrv, ratioW, tMinW, tMaxW, out borderW, out ml, out mr, out contentW);
             }
         }
@@ -418,16 +425,19 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
+            bool separated = false;
             if (!clearing && bfc && HasDeferred && !FitsBesideDeferred(c, in v, replaced, w, ph, borderW, rtl) && CollapsedTopMargin(c, w, mt) >= _pos + _neg)
             {
                 // A box that starts a formatting context and does not fit beside the floats that adjoin it is separated from them: a margin
                 // above it that would pull them down does not; they are positioned first. A margin that pulls them up still counts. One that
                 // fits beside them stays adjoining, so its margin moves the floats with it (CSS2 section 9.5.1 rule 4).
+                separated = mt > 0;
                 double before = ResolveStrut();
                 f = ref _frames[pi];
                 f.Cursor += before;
             }
 
+            double strutBefore = separated ? _pos + _neg : 0;
             StrutAdd(mt, QuirkyStart(in v));
             pending = !bfc && bt == 0 && pt == 0;
             clearedPending = clearing && pending;
@@ -445,7 +455,24 @@ public sealed partial class BlockLayoutEngine
 
                 if (bfc && !parentIsRoot && _bsp > 0 && _floatCount > _bfcs[_bsp - 1].FloatBase)
                 {
-                    AvoidFloats(pi, c, in v, replaced, replacedW, ph, pv, PercentBasisFor(in f, in v), rtl, mlAuto, mrAuto, mlv, mrv, ref y, ref x, ref borderW, ref ml, ref mr, ref contentW);
+                    // A box separated from the floats this way takes its place beside or below them as if its top margin were not there: where
+                    // the floats push it down, that position stands, as with clearance.
+                    bool placed = false;
+                    if (separated)
+                    {
+                        double top = y - off + strutBefore, freeY = top, freeX = x, freeW = borderW, freeMl = ml, freeMr = mr, freeContent = contentW;
+                        AvoidFloats(pi, c, in v, replaced, replacedW, ph, pv, PercentBasisFor(in _frames[pi], in v), rtl, mlAuto, mrAuto, mlv, mrv, ref freeY, ref freeX, ref freeW, ref freeMl, ref freeMr, ref freeContent);
+                        if (freeY > top)
+                        {
+                            (y, x, borderW, ml, mr, contentW, placed) = (freeY, freeX, freeW, freeMl, freeMr, freeContent, true);
+                        }
+                    }
+
+                    if (!placed)
+                    {
+                        AvoidFloats(pi, c, in v, replaced, replacedW, ph, pv, PercentBasisFor(in f, in v), rtl, mlAuto, mrAuto, mlv, mrv, ref y, ref x, ref borderW, ref ml, ref mr, ref contentW);
+                    }
+
                     f = ref _frames[pi];
                     // The width was solved again for the room beside the floats; the scrollbars take theirs out of it as before.
                     contentW = Math.Max(0, contentW - gutL - gutR);
@@ -696,7 +723,9 @@ public sealed partial class BlockLayoutEngine
 
             double lOvL = ovL0, lOvT = ovT0, lOvR = ovR0, lOvB = ovB0;
             TransformOverflow(in v, borderW, bh, ref lOvL, ref lOvT, ref lOvR, ref lOvB);
-            Attach(pi, x, y, borderW, bh, mb, QuirkyEnd(in v, false), double.NaN, lOvL, lOvT, lOvR, lOvB, false, false, relDx, relDy);
+            // A flex item whose blocks only stack the other way still has a baseline to share with its line (Flexbox 1 section 8.3).
+            double shared = island && (_frames[pi].Flags & FrameFlags.Flex) != 0 ? _out.BaselineOf(rf.Index) : double.NaN;
+            Attach(pi, x, y, borderW, bh, mb, QuirkyEnd(in v, false), shared, lOvL, lOvT, lOvR, lOvB, false, false, relDx, relDy);
             RecordTop(pi, rf, mt, mr, mb, ml);
             return;
         }
@@ -787,8 +816,10 @@ public sealed partial class BlockLayoutEngine
 
         // A float lays out its content in a block formatting context of its own, away from the margin run of the flow it sits in.
         double savedPos = 0, savedNeg = 0, savedFirmPos = 0, savedFirmNeg = 0;
+        bool savedClearedRun = false;
         if (isFloat)
         {
+            savedClearedRun = _clearedRun;
             savedPos = _pos;
             savedNeg = _neg;
             savedFirmPos = _firmPos;
@@ -859,6 +890,7 @@ public sealed partial class BlockLayoutEngine
             Settled = settled,
             SavedPos = savedPos,
             SavedNeg = savedNeg,
+            SavedClearedRun = savedClearedRun,
             SavedFirmPos = savedFirmPos,
             SavedFirmNeg = savedFirmNeg,
             ClearBfc = clearedEdge,
@@ -1467,13 +1499,14 @@ public sealed partial class BlockLayoutEngine
             else if (c.Context == FormattingContext.Table)
             {
                 GetIntrinsic(c, out double imin, out _);
-                fits = fill > 0 && contentW + FitEpsilon >= imin;
+                // A table is never narrower than its cells need, so a room that is too small shows as a table wider than it.
+                fits = fill > 0 && contentW + FitEpsilon >= imin && borderW + Math.Max(0, mlFixed) <= fill + FitEpsilon;
             }
             else
             {
                 // An auto width takes whatever room there is, however wide the content, which then overflows; only a minimum width, or
-                // borders and padding wider than the room, move the box down (CSS2 §9.5 leaves this to the user agent).
-                fits = fill > 0 && borderW + Math.Min(0, mlFixed) + Math.Min(0, mrFixed) <= fill + FitEpsilon;
+                // borders, padding and the start margin wider than the room, move the box down (CSS2 §9.5 leaves this to the user agent).
+                fits = fill > 0 && borderW + (rtl ? mrFixed + Math.Min(0, mlFixed) : mlFixed + Math.Min(0, mrFixed)) <= fill + FitEpsilon;
             }
 
             if (fits && !replaced && v.AspectRatio > 0 && v.Width.Kind == LengthKind.Auto && v.Height.Kind == LengthKind.Auto && !double.IsPositiveInfinity(next))
