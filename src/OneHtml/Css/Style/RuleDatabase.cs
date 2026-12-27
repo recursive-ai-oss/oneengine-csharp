@@ -1418,8 +1418,11 @@ internal sealed partial class RuleGatherer
         _opts = opts;
         _ct = ct;
         _parse = opts.ParseOptions ?? CssParseOptions.Default;
-        _supports = new SupportsOptions { SelectorSupported = SelectorSupported, Quirks = doc.Mode == QuirksMode.Quirks };
+        _supports = new SupportsOptions { SelectorSupported = SelectorSupported, AllowBareDeclaration = false, Quirks = doc.Mode == QuirksMode.Quirks };
     }
+
+    // The namespaces of the sheet whose condition is being read.
+    private SelectorParseOptions? _supportsSelectors;
 
     // selector() in @supports (CSS Conditional 4 §2.3; CSS Nesting 1 §3): "&" is valid; a leading combinator is not.
     private bool SelectorSupported(string text)
@@ -1427,7 +1430,7 @@ internal sealed partial class RuleGatherer
         var sb = new StringBuilder();
         AppendReplacingAmpersand(sb, text, ":scope", MaxNestedText);
         string t = sb.ToString();
-        return SelectorList.IsValidComplexSelector(t);
+        return SelectorList.IsValidComplexSelector(t, _supportsSelectors);
     }
 
     private sealed class SheetCtx
@@ -2708,6 +2711,11 @@ internal sealed partial class RuleGatherer
             {
                 (ns ??= new Dictionary<string, string>(StringComparer.Ordinal))[nr.Prefix ?? string.Empty] = nr.Uri;
             }
+            else if (EndsPrelude(n))
+            {
+                // CSS Namespaces 3 §3: @namespace after any other rule than @charset, @import and layer statements is invalid.
+                break;
+            }
         }
 
         if (ns is not null || origin == StyleOrigin.UserAgent)
@@ -2722,6 +2730,15 @@ internal sealed partial class RuleGatherer
         frame.Layer = layer;
         frames.Push(frame);
     }
+
+    // Whether a rule closes the part of a style sheet where @import and @namespace may stand.
+    private static bool EndsPrelude(CssNode n) => n.Kind != CssNodeKind.AtRule
+        || n.AtRuleKind switch
+        {
+            AtRuleKind.Charset or AtRuleKind.Import or AtRuleKind.Namespace => false,
+            AtRuleKind.Unknown => n.HasBlock && KnownBlockAtRule(n.Name),
+            _ => n.HasBlock,
+        };
 
     private void Drain(Stack<Frame> frames)
     {
@@ -3173,6 +3190,7 @@ internal sealed partial class RuleGatherer
                 break;
             case AtRuleKind.Supports:
                 f.SawNonImport |= n.HasBlock;
+                _supportsSelectors = f.Sheet.Selectors;
                 if (n.HasBlock && SupportsCondition.Parse(n.Prelude.Trimmed(), _supports).Evaluate())
                 {
                     PushGroup(frames, f, n, f.Layer);
@@ -3480,6 +3498,7 @@ internal sealed partial class RuleGatherer
         {
             string cond = n.Tree.Text.Substring(ir.SupportsRange.Start, ir.SupportsRange.Length).Trim();
             bool functionLike = cond.StartsWith('(') || cond.StartsWith("not", StringComparison.OrdinalIgnoreCase) || cond.StartsWith("selector(", StringComparison.OrdinalIgnoreCase);
+            _supportsSelectors = f.Sheet.Selectors;
             if (!SupportsCondition.Parse(functionLike ? cond : "(" + cond + ")", _supports).Evaluate())
             {
                 return;

@@ -177,8 +177,29 @@ public sealed partial class MutableDocument
         return !negative || value == 0;
     }
 
-    private bool ScIsDisabledOption(int option) =>
-        ScHasAttr(option, N.Disabled) || (_parent[option] >= 0 && ScIs(_parent[option], N.Optgroup) && ScHasAttr(_parent[option], N.Disabled));
+    private bool ScIsDisabledOption(int option)
+    {
+        if (ScHasAttr(option, N.Disabled))
+        {
+            return true;
+        }
+
+        // HTML 4.10.10: the nearest ancestor optgroup, short of a select or an element that cuts the option off.
+        for (int a = _parent[option]; a >= 0; a = _parent[a])
+        {
+            if (ScIs(a, N.Optgroup))
+            {
+                return ScHasAttr(a, N.Disabled);
+            }
+
+            if (ScIs(a, N.Select) || ScIs(a, N.Datalist) || ScIs(a, N.Hr) || ScIs(a, N.Option) || ScIs(a, N.Selectedcontent))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
 
     // The selectedness setting algorithm (HTML 4.10.7): the last option with the selected attribute, else the first enabled option when the display size is 1.
     private ScCache ScCompute(int select)

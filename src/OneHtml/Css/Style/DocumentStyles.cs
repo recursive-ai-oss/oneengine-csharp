@@ -2106,6 +2106,25 @@ public sealed partial class DocumentStyles
             LeaveEditedParents(newDocument, change.Elements, edit, newToOld, affected);
         }
 
+        // sibling-index() and sibling-count() read the place among siblings, which no selector says: the children of a changed element are cascaded again.
+        if (_engine.CountsTree)
+        {
+            foreach (ElementChange ch in change.Elements)
+            {
+                if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount)
+                {
+                    for (Node child = newDocument.GetNode(ch.NodeIndex).FirstChild; !child.IsNull; child = child.NextSibling)
+                    {
+                        if (child.IsElement)
+                        {
+                            affected.Add(child.Index);
+                            pseudoAffected?.Add(child.Index);
+                        }
+                    }
+                }
+            }
+        }
+
         foreach (ElementChange ch in change.Elements)
         {
             if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element
@@ -4382,7 +4401,7 @@ public sealed partial class DocumentStyles
     // Whether a style that replaced another can change what a container query below answers, when no query reads custom properties: a size
     // query reads the computed values of its query container, and of the root for rem and rlh units, and of no other element.
     internal static bool MovesContainerQueries(ComputedStyle old, ComputedStyle fresh, bool root) =>
-        (root || old.ContainerTraits.Type != 0 || fresh.ContainerTraits.Type != 0) && !fresh.StandardValuesEqual(old);
+        (root || old.ContainerTraits != ContainerTraits.None || fresh.ContainerTraits != ContainerTraits.None) && !fresh.StandardValuesEqual(old);
 
     // The number of flat-tree ancestors: what orders a worklist so that every parent style is computed before its children's.
     private int FlatDepth(int index)

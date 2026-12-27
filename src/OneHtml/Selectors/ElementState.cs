@@ -347,8 +347,8 @@ internal static class ElementState
                 return true;
             }
 
-            Node p = Parent(n);
-            return IsHtml(p, "optgroup") && DisabledAttribute(p, ov);
+            Node group = SelectAncestry(n).Optgroup;
+            return !group.IsNull && DisabledAttribute(group, ov);
         }
 
         return false;
@@ -375,15 +375,91 @@ internal static class ElementState
         return ov is not null && FormStateOverrides.CheckedOf(ov.Get(n.Index)) is { } v ? v : IsSelectedOption(n);
     }
 
-    private static Node SelectOf(Node option)
+    // HTML 4.10.7 "get the nearest ancestor select" and "nearest ancestor optgroup": other elements may wrap options; a datalist, hr, option or
+    // selectedcontent ancestor, or a second optgroup, cuts an option off from any select.
+    private static (Node Select, Node Optgroup) SelectAncestry(Node option)
     {
-        Node p = Parent(option);
-        if (IsHtml(p, "optgroup"))
+        Node optgroup = default;
+        for (Node p = Parent(option); !p.IsNull; p = Parent(p))
         {
-            p = Parent(p);
+            if (IsHtml(p, "datalist") || IsHtml(p, "hr") || IsHtml(p, "option") || IsHtml(p, "selectedcontent"))
+            {
+                break;
+            }
+
+            if (IsHtml(p, "optgroup"))
+            {
+                if (!optgroup.IsNull)
+                {
+                    break;
+                }
+
+                optgroup = p;
+            }
+            else if (IsHtml(p, "select"))
+            {
+                return (p, optgroup);
+            }
         }
 
-        return IsHtml(p, "select") ? p : default;
+        return (default, optgroup);
+    }
+
+    private static Node SelectOf(Node option) => SelectAncestry(option).Select;
+
+    // The next option in the select's list of options (HTML 4.10.7) after `from`, which is the select or one of its options; null at the end.
+    private static Node NextOption(Node select, Node from)
+    {
+        for (Node n = from; ;)
+        {
+            Node next = Cuts(select, n) ? default : n.FirstChild;
+            while (next.IsNull)
+            {
+                if (n == select)
+                {
+                    return default;
+                }
+
+                next = n.NextSibling;
+                if (next.IsNull)
+                {
+                    n = n.Parent;
+                }
+            }
+
+            n = next;
+            if (IsHtml(n, "option"))
+            {
+                return n;
+            }
+        }
+
+        // Whether nothing below n is in the list.
+        static bool Cuts(Node select, Node n)
+        {
+            if (n == select || !n.IsElement)
+            {
+                return false;
+            }
+
+            if (IsHtml(n, "option") || IsHtml(n, "select") || IsHtml(n, "datalist") || IsHtml(n, "hr") || IsHtml(n, "selectedcontent"))
+            {
+                return true;
+            }
+
+            if (IsHtml(n, "optgroup"))
+            {
+                for (Node p = Parent(n); !p.IsNull && p != select; p = Parent(p))
+                {
+                    if (IsHtml(p, "optgroup"))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>The option's selectedness after the HTML "selectedness setting algorithm" and "ask for a reset", from content attributes.</summary>
@@ -404,23 +480,10 @@ internal static class ElementState
         // Single-select: the last option with the attribute wins; with none, a one-row select selects the first enabled option.
         Node lastSelected = default;
         Node firstEnabled = default;
-        foreach (Node c in select.Children)
+        for (Node o = NextOption(select, select); !o.IsNull; o = NextOption(select, o))
         {
-            if (IsHtml(c, "option"))
-            {
-                Note(c, false, ref lastSelected, ref firstEnabled);
-            }
-            else if (IsHtml(c, "optgroup"))
-            {
-                bool groupDisabled = Has(c, "disabled");
-                foreach (Node o in c.Children)
-                {
-                    if (IsHtml(o, "option"))
-                    {
-                        Note(o, groupDisabled, ref lastSelected, ref firstEnabled);
-                    }
-                }
-            }
+            Node group = SelectAncestry(o).Optgroup;
+            Note(o, !group.IsNull && Has(group, "disabled"), ref lastSelected, ref firstEnabled);
         }
 
         if (!lastSelected.IsNull)
@@ -457,22 +520,9 @@ internal static class ElementState
 
     private static void ForEachOption(Node select, Action<Node> action)
     {
-        foreach (Node c in select.Children)
+        for (Node o = NextOption(select, select); !o.IsNull; o = NextOption(select, o))
         {
-            if (IsHtml(c, "option"))
-            {
-                action(c);
-            }
-            else if (IsHtml(c, "optgroup"))
-            {
-                foreach (Node o in c.Children)
-                {
-                    if (IsHtml(o, "option"))
-                    {
-                        action(o);
-                    }
-                }
-            }
+            action(o);
         }
     }
 
@@ -1180,7 +1230,7 @@ internal static class ElementState
             if (IsChecked(o, ov))
             {
                 any = true;
-                if (!multiple && o == first && IsHtml(Parent(o), "select") && OptionValue(o).Length == 0 && DisplaySize(select) == 1)
+                if (!multiple && o == first && SelectAncestry(o).Optgroup.IsNull && OptionValue(o).Length == 0 && DisplaySize(select) == 1)
                 {
                     onlyPlaceholder = true;
                 }

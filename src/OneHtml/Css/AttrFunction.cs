@@ -48,6 +48,24 @@ internal static class AttrFunction
         return false;
     }
 
+    /// <summary>True when the value has a <c>sibling-index()</c> or <c>sibling-count()</c> (CSS Values 5, tree-counting functions), which are numbers only an element gives.</summary>
+    public static bool ContainsTreeCounting(ComponentValueList value)
+    {
+        TokenRange r = TokenRange.Of(value);
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (IsTreeCounting(r, i))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>True when the token at <paramref name="i"/> opens a tree-counting function, which takes no argument.</summary>
+    public static bool IsTreeCounting(TokenRange r, int i) => (r.IsFunction(i, "sibling-index") || r.IsFunction(i, "sibling-count")) && r.Inner(i).Trim().IsEmpty;
+
     /// <summary>
     /// Whether an <c>attr()</c> is well formed at parse time: <c>attr( &lt;declaration-value&gt; , &lt;declaration-value&gt;? )</c>. The first argument is not empty,
     /// and neither argument holds a bad token, a semicolon or a top-level <c>!</c>. What the arguments mean is decided at computed-value time.

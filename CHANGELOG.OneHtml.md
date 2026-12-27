@@ -6,8 +6,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.
+- `MutableDocument.SetPopoverInvoker`: a host records which element showed a popover, for focus navigation and light dismiss.
+- `sibling-index()` and `sibling-count()` (CSS Values 5), and `attr()` in overrides. Once a page uses either sibling function, a change to an element restyles its children.
+- `scroll-state()` container queries (`ContainerScroll`, `ContainerSize.Scroll`), canonical container condition text (`ContainerConditionText.ParseList`), and the `@supports` rule grammar with `SupportsOptions.AllowBareDeclaration`.
+- A literal percentage opacity reads back as its number (CSS Color 4).
+- A select with `appearance: base-select` inherits the page's font and colour.
 - `::picker(select)`, `::picker-icon` and `::checkmark` (`PseudoElementKind.Picker`, `PickerIcon`, `Checkmark`), with the user agent rules of a select picker.
 - Specified values can be written in canonical form (`SpecifiedValueText.Serialize(property, value)`); products list constants first and `clamp()` with `none` writes as `min()`/`max()`.
+- Container queries: `scroll-state()` queries (host input `ContainerSize.Scroll`), `ContainerConditionText` for the CSSOM form of `@container` preludes, container units in conditions; `@supports` rules follow their own grammar (no bare declaration, unknown terms false under `not`, `selector()` with the sheet's namespaces and no unknown `-webkit-` pseudo-element, new `SupportsOptions.AllowBareDeclaration`); `@namespace` after other rules is ignored.
 - `MutableDocument.UpdateSelectedContent(select)` and `HasHadSelectedContent`: a host that changed which option is selected can update the `selectedcontent` element; the form state decides which option is selected.
 - Per-part states of scroll markers, marker groups and scroll buttons: `LiveDocumentStyles.SetScrollPartStates` and `StyleContext.ScrollPartStates`. `:hover`, `:active`, `:focus`, `:focus-visible` and `:focus-within` written after `::scroll-marker`, `::scroll-marker-group` or `::scroll-button()` now match these states instead of the originating element. `::column` followed by a pseudo-class is an invalid selector.
 - `@scope` rules style elements (CSS Cascade 6): scoping roots and limits, the implicit root, `:scope` in scoped rules, and scope proximity in the cascade. They were reported as unsupported and skipped.

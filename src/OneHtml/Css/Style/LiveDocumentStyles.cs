@@ -2498,6 +2498,13 @@ public sealed class LiveDocumentStyles
                 (_queriesStamp ??= new NodeSlots<int>(_queuedStamp.Length))[idx] = _epoch;
             }
 
+            // Which container a query below finds moved with the name or type: everything below is matched again, also under elements
+            // whose own style stays.
+            if (db.HasContainerRules && old is not null && !old.ContainerTraits.SameAs(fresh.ContainerTraits))
+            {
+                QueueSubtree(idx, depth);
+            }
+
             _styles[idx] = fresh;
             _generation++;
             _replacedSinceLast[idx >> 6] |= 1UL << idx;
@@ -2519,6 +2526,33 @@ public sealed class LiveDocumentStyles
         }
 
         _changed.AsSpan(0, _changedCount).Sort();
+    }
+
+    // Queues every element below one for a new match, each after its ancestors. A loop, not recursion: the tree can be deep.
+    private void QueueSubtree(int root, int depth)
+    {
+        var walk = new Stack<(int Element, int Depth)>();
+        walk.Push((root, depth));
+        while (walk.Count > 0)
+        {
+            (int e, int d) = walk.Pop();
+            for (int c = _flat ? _doc.Shadow.FlatFirstChild(_a, e) : _a.First[e]; c >= 0; c = _flat ? _doc.Shadow.FlatNextSibling(_a, c) : _a.Next[c])
+            {
+                if (_a.Kind[c] != (byte)NodeKind.Element)
+                {
+                    continue;
+                }
+
+                _affectedStamp[c] = _epoch;
+                if (_queuedStamp[c] != _epoch)
+                {
+                    _queuedStamp[c] = _epoch;
+                    _queue.Enqueue(c, d + 1);
+                }
+
+                walk.Push((c, d + 1));
+            }
+        }
     }
 }
 

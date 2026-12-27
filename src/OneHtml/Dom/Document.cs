@@ -174,6 +174,9 @@ public sealed partial class Document
 
     private readonly IReadOnlyList<ParseError> _parseErrors;
 
+    // The working snapshot this document is the view of, set only where the working document keeps popover invokers.
+    internal Mutation.WorkingSnapshot? Working { get; set; }
+
     internal Document(
         Arena arena,
         NameTable names,

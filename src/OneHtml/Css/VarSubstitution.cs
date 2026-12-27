@@ -151,6 +151,12 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>The value of the attribute on the element (or originating element) the style applies to, or null when it has none.</summary>
     public Func<string, string?> Get { get; } = get;
 
+    /// <summary>The element's position among its sibling elements, from 1, for <c>sibling-index()</c>; 0 leaves the tree-counting functions as written.</summary>
+    public int SiblingIndex { get; set; }
+
+    /// <summary>The number of those siblings, the element included, for <c>sibling-count()</c>.</summary>
+    public int SiblingCount { get; set; }
+
     /// <summary>The attributes being substituted into one another right now.</summary>
     public HashSet<string> Active { get; } = new(StringComparer.Ordinal);
 
@@ -286,7 +292,7 @@ public static class VarSubstitution
     }
 
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
-    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value);
+    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value);
 
     // The indices of the bad strings and URLs of a range, in order.
     private static int[] BadTokens(TokenRange r)
@@ -628,10 +634,14 @@ public static class VarSubstitution
     {
         limits ??= VarLimits.Default;
         TokenRange top = TokenRange.Of(value);
-        if (!ContainsVar(value) && !(attrs is not null && AttrFunction.ContainsAttr(value)))
+        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)))))
         {
             string raw = top.RawText();
-            return new SubstitutionResult(SubstitutionStatus.Ok, raw, null);
+
+            // A value that waits for substitution but reads nothing here (an attr() or a tree-counting function without an element) is still given
+            // as component values: callers read them.
+            CssTree? asWritten = !textOnly && ContainsSubstitution(value) ? CssTree.ParseComponentValueList(raw) : null;
+            return new SubstitutionResult(SubstitutionStatus.Ok, raw, asWritten);
         }
 
         // Taken from the thread while it is used, so that an attr() substituted inside this one has its own.
@@ -667,7 +677,8 @@ public static class VarSubstitution
 
                 bool isEnv = r.IsFunction(i, "env");
                 bool isAttr = attrs is not null && r.IsFunction(i, "attr") && legacyUrlAttrs?.Contains(i) != true;
-                if (!isEnv && !isAttr && !r.IsFunction(i, "var"))
+                bool isCount = attrs is { SiblingIndex: > 0 } && AttrFunction.IsTreeCounting(r, i);
+                if (!isEnv && !isAttr && !isCount && !r.IsFunction(i, "var"))
                 {
                     i++;
                     continue;
@@ -684,7 +695,12 @@ public static class VarSubstitution
                 int fbFrom;
                 int fbTo;
                 string? text;
-                if (isAttr)
+                if (isCount)
+                {
+                    fbFrom = fbTo = -1;
+                    text = (r.IsFunction(i, "sibling-index") ? attrs!.SiblingIndex : attrs!.SiblingCount).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (isAttr)
                 {
                     if (!TryEvaluateAttr(r, i, customProperties, limits, attrs!, out text, out fbFrom, out fbTo, out SubstitutionResult attrFail))
                     {
