@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `GetUnreadInput` for hosts that look ahead in the input a parser has not reached yet.
 - View transition pseudo-element styles: `GetViewTransitionStyle` on `DocumentStyles` and `LiveDocumentStyles` computes `::view-transition`, `::view-transition-group()`, `-image-pair()`, `-old()` and `-new()` from a parent style and the user-agent declarations, matching names, classes, `*` and `:only-child` (`ViewTransitionPart`, `ViewTransitionPseudoElement`).
 - `:active-view-transition` and `:active-view-transition-type()` match through `StyleContext.ActiveViewTransitionTypes`.
 - `::view-transition-group-children()` (`ViewTransitionPart.GroupChildren`), and `GetViewTransitionStyle(Node root, ...)` for the view transition pseudo-elements of any element, for scoped view transitions.
@@ -80,6 +81,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Input fed while a script blocks the parser is now read; it was lost at the end of the document.
 - `AdoptNode` of a template's content, or of a copy of it, gives its elements the global custom element registry, so that they are upgraded
   when they are connected.
 - Text inside an element that a script put into a `style` element is no longer read as part of the style sheet.
