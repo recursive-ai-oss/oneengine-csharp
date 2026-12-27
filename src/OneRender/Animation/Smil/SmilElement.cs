@@ -159,13 +159,14 @@ internal sealed class SmilElement
     {
         fails = false;
         double span = double.PositiveInfinity;
-        if (Ends is not null)
+        // endElement() ends an element that has no end attribute too.
+        if (Ends is not null || EndTimes.Count > 0)
         {
             // An end at the time the previous interval ended closed that one and is not used again.
             double end = Instance(begin: false, begin, strict: Previous is { } p && p.End == begin);
             if (double.IsPositiveInfinity(end))
             {
-                fails = !EndMayResolve();
+                fails = Ends is not null && !EndMayResolve();
             }
             else
             {

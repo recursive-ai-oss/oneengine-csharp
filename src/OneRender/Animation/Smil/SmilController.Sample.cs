@@ -61,6 +61,13 @@ internal sealed partial class SmilController
             layers.Add(new Layer(e, progress, iteration, begin));
         }
 
+        // A page whose drawings show nothing of an animation costs a frame nothing.
+        if (_order.Count == 0 && _overrides.Count == 0)
+        {
+            _styles = default;
+            return;
+        }
+
         // Parents first, so that what inherits sees what they show; `color` before what says currentColor.
         _order.Sort(static (a, b) => a.Target != b.Target ? a.Target.CompareTo(b.Target)
             : (a.Name == "color") != (b.Name == "color") ? (a.Name == "color" ? -1 : 1) : string.CompareOrdinal(a.Name, b.Name));
@@ -157,14 +164,14 @@ internal sealed partial class SmilController
     };
 
     /// <summary>The value of a property without any SVG animation on the element itself: cascade, presentation attribute, inheritance.</summary>
-    public string Underlying(Node element, string name)
+    public string Underlying(Node element, string name, Func<Node, ComputedStyle?>? cascade = null)
     {
+        cascade ??= n => _styles.IsNull ? null : _styles.GetStyle(n);
         for (int depth = 0; depth < 1024 && !element.IsNull && element.Kind == NodeKind.Element; depth++)
         {
             string? text = null;
-            if (!_styles.IsNull)
+            if (cascade(element) is { } style)
             {
-                ComputedStyle style = _styles.GetStyle(element);
                 if (style.IsDeclared(name) && style.GetValue(name) is { IsInitial: false } declared)
                 {
                     text = declared.Text;
@@ -416,6 +423,7 @@ internal sealed partial class SmilController
     {
         var context = new ValueContext(target, name, css, null);
         string? written = css ? Underlying(target, name) : name == "href" ? Href(target) : target.GetAttribute(name);
+        written ??= Unwritten(name);
         SmilValue? current = written is null ? null : Parse(written, in context);
         List<string>? transforms = null;
         bool shown = false;
@@ -486,6 +494,15 @@ internal sealed partial class SmilController
         return current.Text;
     }
 
+    // SVG 2: what a geometry attribute that is not written stands for, which is where an animation from the underlying value starts.
+    private static string? Unwritten(string name) => name switch
+    {
+        "x" or "y" or "cx" or "cy" or "r" or "width" or "height" or "x1" or "y1" or "x2" or "y2" or "refX" or "refY" or "dx" or "dy" or "offset"
+            or "startOffset" or "fr" or "orient" => "0",
+        "markerWidth" or "markerHeight" => "3",
+        _ => null,
+    };
+
     // One animate element: its own values at its time, then accumulated, then added to what is under it (SMIL Animation 3.3).
     private SmilValue? Animate(in Layer layer, SmilValue? under, in ValueContext context)
     {
@@ -528,7 +545,8 @@ internal sealed partial class SmilController
                 if (f is null)
                 {
                     toAnimation = true;
-                    if (under is not null && n.GetAttribute("calcMode")?.Trim() != "discrete")
+                    // In steps with key times there are two values, the underlying one and the one given.
+                    if (under is not null && (n.GetAttribute("calcMode")?.Trim() != "discrete" || n.GetAttribute("keyTimes")?.Contains(';') == true))
                     {
                         values.Add(under);
                     }

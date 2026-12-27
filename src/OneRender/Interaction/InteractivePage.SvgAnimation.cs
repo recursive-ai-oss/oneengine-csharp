@@ -325,6 +325,13 @@ public sealed partial class InteractivePage
             }
         }
 
+        // CSS Color 4 section 4.4: a paint that says currentColor follows the colour an animation gives.
+        if (name is "fill" or "stroke" or "stop-color" or "flood-color" or "lighting-color"
+            && (value ?? motion.Smil.Underlying(element, name, CascadeOf)).Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+        {
+            return SvgAnimatedProperty(motion, element, "color");
+        }
+
         if (value is null)
         {
             return null;
