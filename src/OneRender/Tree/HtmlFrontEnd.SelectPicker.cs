@@ -27,10 +27,10 @@ public sealed partial class HtmlFrontEnd
     }
 
     private bool HasBaseAppearance(Node select) =>
-        !_current.IsNull && _current.GetStyle(select).GetPropertyValue("appearance") == "base-select";
+        !_current.IsNull && _current.GetStyle(select).GetPropertyValue("appearance") is "base-select" or "base";
 
     private bool HasBasePicker(Node select) =>
-        !_current.IsNull && _current.GetPseudoStyle(select, PseudoElementKind.Picker)?.GetPropertyValue("appearance") == "base-select";
+        !_current.IsNull && _current.GetPseudoStyle(select, PseudoElementKind.Picker)?.GetPropertyValue("appearance") is "base-select" or "base";
 
     // Whether what is inside the select is rendered with base appearance (HTML: "a select's contents are being rendered with base appearance").
     private bool BaseSelectContents(Node select) =>
@@ -77,7 +77,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The options, option groups and legends inside such a select.
-    private StyleId AdjustBaseSelectPart(Node element, StyleId style)
+    private StyleId AdjustBaseSelectPart(Node element, StyleId style, StyleId parentStyle)
     {
         if (_current.IsNull)
         {
@@ -149,7 +149,9 @@ public sealed partial class HtmlFrontEnd
 
         if (element.Matches(DisabledSelector) && !AppearanceDisabling.IsAuthorDeclared(source, "color"))
         {
-            v.Color = new ColorValue(v.Color.R, v.Color.G, v.Color.B, v.Color.A * 0.5f);
+            // HTML: half of the color around it, in place of the native control's gray.
+            ColorValue around = table[parentStyle].Color;
+            v.Color = new ColorValue(around.R, around.G, around.B, around.A * 0.5f);
         }
 
         return table.Derive(style, in v);

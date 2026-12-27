@@ -152,19 +152,25 @@ A field or button whose border or background the author set keeps the author's v
 
 ## Base appearance select (`appearance: base-select`)
 
-CSS Forms 1 and the HTML rendering section on the select element. A select whose `appearance` is `base-select` is no widget. A drop-down select
+CSS Forms 1 and the HTML rendering section on the select element. A select whose `appearance` is `base-select` (or `base`) is no widget. A drop-down select
 holds its first child when that is a button (else the text of the selected option), then `::after`, then `::picker-icon`; its other children go
 into the box of `::picker(select)`, built only while the select is open. The picker is used when the pseudo-element also computes to
 `appearance: base-select`; otherwise the options are listed by the drop-down of an ordinary select. The picker is in the top layer, and the select
 is its implicit anchor. A list box keeps its options as its children.
 
-Rules that depend on the select's computed appearance are applied where the author declares nothing: the select's border, background, inherited
-font and colour, `0.25em 0.5em` padding, `0.5em` corners and gap, `inline-flex`, and at least `max(24px, 1lh)`; an option is a flex row of at
-least 24 px by `max(24px, 1lh)` with `0.5em` at the sides and `::checkmark` first. The user agent sheet of OneHtml carries the rest (the popover
-box of the picker, the icon, the check mark).
+Rules that depend on the select's computed appearance (its border, background, inherited font and colour, padding, corners and gap,
+`inline-flex`, its minimum size) come from OneHtml's cascade, which applies them to a select that computes to base appearance. The rules of an
+option are applied where the author declares nothing: a flex row of at least 24 px by `max(24px, 1lh)` with `0.5em` at the sides and
+`::checkmark` first; a disabled one takes half the color around it. The user agent sheet of OneHtml carries the rest (the popover box of the
+picker, the icon, the check mark).
 
 Whether the picker is open is the document's form state (`FormStateKind.Open`), which `:open` reads. Clicks and keys set and clear it, and a
 script runtime may set it for `showPicker()`.
+
+**Keyboard and focus** (HTML leaves the keys to the user agent; these are the reference browser's). On a closed select, Space, Enter and the
+arrows open the picker and leave the value alone. Opening it focuses the selected option. In it, Up, Down, Home, End, Page Up, Page Down and
+type-ahead move the focus, Left and Right do nothing, Enter and Space choose the focused option, Escape and Tab close. Closing returns the
+focus to the select. The button child of a select is inert.
 
 ## Text editing
 

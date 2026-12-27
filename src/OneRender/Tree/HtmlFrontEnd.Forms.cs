@@ -959,7 +959,7 @@ public sealed partial class HtmlFrontEnd
 
             if ((IsHtmlTag(element, "option") || IsHtmlTag(element, "optgroup")) && BaseSelectContents(SelectAbove(element)))
             {
-                return AdjustBaseSelectPart(element, style);
+                return AdjustBaseSelectPart(element, style, parentStyle);
             }
 
             if (IsHtmlTag(element, "option"))
@@ -1024,7 +1024,7 @@ public sealed partial class HtmlFrontEnd
 
         Layout.IFontProvider? fonts = table.Fonts;
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
-        if (kind is ControlKind.SelectMenu or ControlKind.SelectList && v.Appearance == AppearanceKind.BaseSelect)
+        if (kind is ControlKind.SelectMenu or ControlKind.SelectList && v.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base)
         {
             return ApplyBaseSelect(element, style);
         }

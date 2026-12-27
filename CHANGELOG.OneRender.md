@@ -364,6 +364,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Anchored boxes with `position-try-fallbacks` no longer lose the content of flex boxes inside them.
+- An inherited `color` written with `currentcolor` inside a function (such as `color-mix`) is no longer applied again by each descendant.
+- A select with base appearance moves focus to its options: arrows, Home, End, Page Up and Down and type-ahead move it, Enter and Space choose, Escape and Tab close; the button of a select is inert.
 - `appearance: base-select` (customizable select): the select is an ordinary box holding its button or the selected option and `::picker-icon`, `::picker(select)` is a popover anchored to it that shows the options with `::checkmark`, and whether it is open is the document's form state, which `:open` reads and a script runtime may set.
 - `paint()` images (CSS Painting API 1): the engine asks the host for a bitmap through `IImageSource.TryGetPaintImage`, with the size, zoom, arguments and computed properties of the box, and paints again when a property it read changes.
 - Pages fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`) when the boxes a scroll container is snapped to change.

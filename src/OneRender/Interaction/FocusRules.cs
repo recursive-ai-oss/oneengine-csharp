@@ -320,6 +320,33 @@ internal static class FocusRules
         return false;
     }
 
+    private static bool IsSelectButton(Node n)
+    {
+        for (; n.IsElement && n.Parent.IsElement; n = n.Parent)
+        {
+            if (IsHtml(n, "button") && IsHtml(n.Parent, "select") && n.Parent.FirstElementChild.Equals(n))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the element is rendered inside the <c>::picker(select)</c> box of a select.</summary>
+    public static bool IsInPicker(Node n, StyledTree styled)
+    {
+        for (StyledNode s = styled.FindBySource(n.Index); !s.IsNull; s = s.Parent)
+        {
+            if (styled.PseudoOf(s.Index) == RecursiveAI.OneHtml.Css.PseudoElementKind.Picker)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The element can be focused by a script or a click: HTML §6.6.3's focusable areas that are rendered and not inert.</summary>
     public static bool IsFocusable(Node n, StyledTree styled, Func<Node, bool, bool>? fallbackHidden = null)
     {
@@ -355,6 +382,17 @@ internal static class FocusRules
         if (IsHtml(n, "dialog") && HasAttribute(n, "open"))
         {
             return true;
+        }
+
+        // HTML: the button of a select is inert, and the options in an open picker with base appearance are focusable.
+        if (IsSelectButton(n))
+        {
+            return false;
+        }
+
+        if (IsHtml(n, "option") && IsInPicker(n, styled))
+        {
+            return !HasAttribute(n, "disabled") && !(IsHtml(n.Parent, "optgroup") && HasAttribute(n.Parent, "disabled"));
         }
 
         if (TryGetTabIndex(n, out _))

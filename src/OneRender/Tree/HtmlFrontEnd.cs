@@ -972,7 +972,7 @@ public sealed partial class HtmlFrontEnd
 
         AddBackdrop(styles, element, idx, parentIdx);
 
-        bool baseSelect = control is ControlKind.SelectMenu or ControlKind.SelectList && _tree.Styles[_tree.StyleOf(idx)].Appearance == AppearanceKind.BaseSelect;
+        bool baseSelect = control is ControlKind.SelectMenu or ControlKind.SelectList && _tree.Styles[_tree.StyleOf(idx)].Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base;
         if (baseSelect)
         {
             _noDescend = false;
@@ -1588,6 +1588,12 @@ public sealed partial class HtmlFrontEnd
                 {
                     textTarget = _tree.NewNode(StyledNodeKind.Text, idx, _tree.Styles.GetAnonymous(sid, DisplayType.Inline), -1);
                 }
+            }
+
+            // A part of a select is an element box, which shows text only as a child.
+            if (kind == StyledNodeKind.Element && textTarget == idx && v.Content is ContentKind.Text or ContentKind.Other && v.ContentImage.Kind == ImageSourceKind.None)
+            {
+                textTarget = _tree.NewNode(StyledNodeKind.Text, idx, _tree.Styles.GetAnonymous(sid, DisplayType.Inline), -1);
             }
 
             if (textTarget < 0)

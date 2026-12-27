@@ -108,7 +108,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         NoteFieldsetSplit(tree, node, wasSplit, splitFrom);
         // A select that takes or leaves its base appearance holds other boxes.
         _generatedStale |= element.LocalName == "select" && element.Namespace == ElementNamespace.Html
-            && _baseSelects.ContainsKey(node) != (tree.Styles[resolved].Appearance == AppearanceKind.BaseSelect) && tree.FirstChildOf(node) >= 0;
+            && _baseSelects.ContainsKey(node) != (tree.Styles[resolved].Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base) && tree.FirstChildOf(node) >= 0;
         tree.SetUnvisitedStyle(node, _unvisitedStyle);
         if (tree.Styles[resolved].Control == Forms.ControlKind.Range)
         {
