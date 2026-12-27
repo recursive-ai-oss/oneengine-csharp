@@ -35,6 +35,7 @@ internal static class BuiltInActivation
         public (bool? Value, bool Dirty) PreviousSaved;
         public MutableNode PreviouslyChecked;
         public object? Extra;
+        public bool WasChecked;
     }
 
     public static object? LegacyPre(MutableNode n, DomEvent e, EventState st)
@@ -53,6 +54,7 @@ internal static class BuiltInActivation
             else if (InputType(n) == "radio")
             {
                 state.Saved = d.SaveCheckedState(n);
+                state.WasChecked = n.Checked;
                 state.PreviouslyChecked = CheckedInGroup(n);
                 if (!state.PreviouslyChecked.IsNull)
                 {
@@ -96,7 +98,7 @@ internal static class BuiltInActivation
         st.GetActivation(n)?.LegacyCanceledActivation(n, e, state.Extra);
     }
 
-    public static void Activate(MutableNode n, DomEvent e, MutableNode originalTarget, EventHostHooks hooks, EventState st)
+    public static void Activate(MutableNode n, DomEvent e, MutableNode originalTarget, EventHostHooks hooks, EventState st, object? raw)
     {
         if (n.Namespace == ElementNamespace.Html)
         {
@@ -111,7 +113,12 @@ internal static class BuiltInActivation
 
                     break;
                 case "input":
-                    ActivateInput(n, e, hooks);
+                    // A checked radio button clicked again has changed nothing to tell of.
+                    if (!(raw is PreState { WasChecked: true } && InputType(n) == "radio"))
+                    {
+                        ActivateInput(n, e, hooks);
+                    }
+
                     break;
                 case "button":
                     ActivateButton(n, e, hooks);
