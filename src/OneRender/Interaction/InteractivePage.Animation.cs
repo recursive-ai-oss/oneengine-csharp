@@ -95,6 +95,7 @@ public sealed partial class InteractivePage
         own |= SyncAnchorScroll(cancellationToken);
         _page.Scroll.PositionChoices.Record(_page.Boxes);
         RememberSizes();
+        own |= UpdateScrollStates(cancellationToken);
         InputOutcome frames = AdvanceFrames(nowMs, cancellationToken);
         LastAdvanceMovedBoxes = _motionMoved || !ReferenceEquals(fragments, _page.Fragments) || laidOut != _page.Fragments.Version
             || scrolled != _page.Scroll.Version || (frames != InputOutcome.None && FramesMovedBoxes());
@@ -454,6 +455,16 @@ public sealed partial class InteractivePage
     private Painter? _repaintPainter;
     private RetainedDisplayList? _repaintList;
 
+    /// <summary>
+    /// Has the next <see cref="Repaint"/> paint everything, so that every <c>paint()</c> image is asked for again: a host calls this when a
+    /// paint worklet registered a name or changed what it draws. A host that paints afresh each time needs nothing.
+    /// </summary>
+    public void InvalidatePaintImages()
+    {
+        _repaintList = null;
+        _generation++;
+    }
+
     // ImageAvailable was called since the last repaint: the images the list shows are asked for again.
     private bool _imagesArrived;
 
@@ -482,7 +493,13 @@ public sealed partial class InteractivePage
 
         // Documents shown in iframe, object and embed elements are painted by the same painter; a list that holds one is painted in full each time.
         // Nothing that could show has changed: the list is given back as it is, whatever the page holds.
-        if (!HasViewTransitions && ListIsCurrent(painter, list, in options))
+        // A value a paint worklet read may have changed with nothing else to show for it.
+        if (painter.PaintInputsChanged())
+        {
+            _repaintList = null;
+        }
+
+        if (!HasViewTransitions && _repaintList is not null && ListIsCurrent(painter, list, in options))
         {
             return list.Current.Count;
         }

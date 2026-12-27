@@ -2692,6 +2692,22 @@ public sealed class HitTester
         dy = (axes & 2) != 0 ? sy - usedY : 0;
     }
 
+    /// <summary>The shift of a sticky box by its own stickiness, without that of the sticky boxes it sits in.</summary>
+    internal void OwnStickyShiftOf(int fragment, out double dx, out double dy)
+    {
+        EnsureAt(fragment);
+        dx = dy = 0;
+        int count = GatherChain(fragment, out _);
+        if (count <= 0 || _chain[0] != fragment || (_flags[fragment] & FlagSticky) == 0)
+        {
+            return;
+        }
+
+        ComputeStickyShifts(count);
+        dx = _chainDx[0];
+        dy = _chainDy[0];
+    }
+
     /// <summary>The distance sticky positioning (CSS Position 3 §3.4) currently shifts a fragment from where layout put it, counting the sticky boxes it sits in; (0, 0) for one that is not shifted.</summary>
     internal void StickyShiftOf(int fragment, out double dx, out double dy)
     {

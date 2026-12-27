@@ -86,6 +86,7 @@ public sealed partial class InteractivePage : IDisposable
         created._motionNow = interaction.AnimationStartTime;
         created.ApplyInitialScrollTargets();
         created.SyncScrollControlsAtFlush(cancellationToken);
+        created.SnapshotNewScrollContainers(cancellationToken);
         // Events of the first frame (animationstart, transitionrun) stay queued until the first Advance, so listeners added after Create see them.
         return created;
     }

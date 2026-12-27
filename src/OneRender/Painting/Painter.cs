@@ -361,6 +361,7 @@ public sealed partial class Painter
         if (clear)
         {
             list.Clear();
+            ForgetPaintInputs();
         }
 
         if (fragments.Count == 0)
