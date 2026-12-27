@@ -254,6 +254,21 @@ public class ViewTransitionTests
         Assert.Equal((0, 0, 255), page.Pixel(20, 20));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("transform:translateZ(0)")]
+    public void AnElementWithANameIsABackdropRoot(string transform)
+    {
+        // The child reaches past the box; what it inverts ends at the box, which is a backdrop root.
+        var page = new Page("body{background:rgb(0,255,255)}#box{" + transform + "}#f{width:80px;height:10px;backdrop-filter:invert(1)}");
+        MutableNode filter = page.Document.CreateElement("div");
+        filter.SetAttribute("id", "f");
+        page.Box.AppendChild(filter);
+
+        Assert.Equal((0, 255, 255), page.Pixel(20, 5));
+        Assert.Equal((0, 255, 255), page.Pixel(60, 5));
+    }
+
     [Fact]
     public void TransitionsOfTwoElementsRunBesideTheDocumentsAndKeepTheirNames()
     {

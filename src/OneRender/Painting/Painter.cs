@@ -1419,7 +1419,7 @@ public sealed partial class Painter
     }
 
     // Filter Effects 2 §2: the backdrop of a backdrop-filter stops at the nearest ancestor that is a backdrop root (opacity below 1, a filter,
-    // a mask, a clip path, blending or a backdrop filter of its own). Those with a layer of their own already stop it; the others get one.
+    // a mask, a clip path, blending, a view transition name or a backdrop filter of its own). Those with a layer of their own already stop it; the others get one.
     private void MarkBackdropRoot(int parent)
     {
         for (int p = parent; p > 0; p = _tree.ParentOf(p))
@@ -1442,7 +1442,7 @@ public sealed partial class Painter
                 return;
             }
 
-            if (pv.Opacity < 1.0 || !pv.Filter.IsNone || pv.Mask.HasImages || pv.MixBlendMode != BlendMode.Normal || pv.WillChangeEffects)
+            if (pv.Opacity < 1.0 || !pv.Filter.IsNone || pv.Mask.HasImages || pv.MixBlendMode != BlendMode.Normal || pv.WillChangeEffects || pv.HasViewTransitionName)
             {
                 return;
             }
@@ -1808,7 +1808,7 @@ public sealed partial class Painter
                     }
 
                     ref readonly ComputedValues av = ref _boxes.Make(_tree.BoxOf(af.Fragment)).Values;
-                    if (af.Fragment == 0 || av.Opacity < 1.0 || av.AnimatesOpacity || av.MixBlendMode != BlendMode.Normal || av.WillChangeEffects
+                    if (af.Fragment == 0 || av.Opacity < 1.0 || av.AnimatesOpacity || av.MixBlendMode != BlendMode.Normal || av.WillChangeEffects || av.HasViewTransitionName
                         || av.ClipPath.Kind != ClipPathKind.None || !av.BackdropFilter.IsNone)
                     {
                         break;
