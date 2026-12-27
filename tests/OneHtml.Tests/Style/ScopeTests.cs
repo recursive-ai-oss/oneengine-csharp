@@ -50,6 +50,17 @@ public class ScopeTests
         Assert.Equal(Black, Color(string.Empty, "out", Html));
     }
 
+    [Theory]
+    [InlineData("@scope { .a { color: green } }")]
+    [InlineData("@scope (:host) { .a { color: green } }")]
+    [InlineData("@scope (:host) { :scope .a { color: green } }")]
+    public void In_a_shadow_tree_the_host_can_be_the_scoping_root(string css)
+    {
+        Document doc = Document.Parse(Encoding.UTF8.GetBytes($"<!doctype html><div id=host><template shadowrootmode=open><style>{css}</style><div class=a></div></template></div>"));
+        Node inner = doc.GetElementById("host").ShadowRoot.FirstElementChild.NextElementSibling;
+        Assert.Equal(Green, DocumentStyles.Create(doc, StyleContext.Default).GetStyle(inner).GetComputedValue("color"));
+    }
+
     [Fact]
     public void A_change_to_what_makes_a_root_or_a_limit_restyles_what_is_below()
     {

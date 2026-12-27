@@ -1534,7 +1534,7 @@ internal static class SelectorMatcher
                     return false;
                 }
 
-                mentionsHost |= s.MentionsHost;
+                mentionsHost |= s.MentionsHost || c.Scope == el && (s.Deps & SelectorDependencies.Scope) != 0;
             }
             else if (!MatchSimple(ref c, s, el))
             {
@@ -1613,9 +1613,16 @@ internal static class SelectorMatcher
             }
         }
 
+        // A host that is a scoping root is what :scope names (CSS Cascade 6 section 3.5).
+        bool root = c.Scope == el && (s.Deps & SelectorDependencies.Scope) != 0;
+        if (s.Kind == SimpleKind.PseudoClass && s.Pseudo == PseudoKind.Scope)
+        {
+            return root;
+        }
+
         if (s.Kind == SimpleKind.Logical && s.Logical != LogicalKind.Has)
         {
-            return s.MentionsHost && MatchIsOrNot(ref c, s, el);
+            return (s.MentionsHost || root) && MatchIsOrNot(ref c, s, el);
         }
 
         if (s.Kind == SimpleKind.Logical && c.ScopeRoot >= 0)
