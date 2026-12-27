@@ -42,6 +42,25 @@ public class SelectedContentTests
         return p.Document;
     }
 
+    [Fact]
+    public void A_selectedness_set_through_the_form_state_is_copied_when_the_host_asks()
+    {
+        MutableDocument d = Parsed("<select><button><selectedcontent></selectedcontent></button><option>a</option><option><b>b</b></option></select>");
+        MutableNode select = Find(d, "select");
+        MutableNode second = select.LastChild;
+        Assert.True(d.HasHadSelectedContent);
+        Assert.Equal("a", Content(d));
+
+        second.Checked = true;
+        d.UpdateSelectedContent(select);
+        Assert.Equal("<b>b</b>", Content(d));
+
+        // The copy stays the chosen option's when the options change afterwards.
+        select.AppendChild(d.CreateElement("option"));
+        Assert.Equal("<b>b</b>", Content(d));
+        Assert.Throws<ArgumentException>(() => d.UpdateSelectedContent(second));
+    }
+
     // The parser remembers where a select's selectedcontent elements are between options; a script between two writes changes that.
     [Fact]
     public void Options_written_one_by_one_follow_selectedcontent_elements_that_come_and_go()
