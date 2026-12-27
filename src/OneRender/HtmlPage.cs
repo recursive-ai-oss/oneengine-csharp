@@ -732,7 +732,9 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         catalog.StartDocument(incremental);
         if (bytes is not null)
         {
-            catalog.ScopeResolver(new PageFontResolver(bytes, options.BaseUrl, options.FontPending, options.FontBlocking));
+            var fonts = new PageFontResolver(bytes, options.BaseUrl, options.FontPending, options.FontBlocking, options.Replaced);
+            catalog.ScopeResolver(fonts);
+            catalog.SetRequestKeys(options.Replaced is null ? null : fonts);
         }
 
         try
@@ -774,7 +776,10 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             cancellationToken.ThrowIfCancellationRequested();
             page.AddUnmatchedContainers(styles.Context.ContainerSizes);
             styles = styles.WithContext(styles.Context.WithContainerSizes(page.RememberedContainerSizes()), cancellationToken);
-            if (!options.BuildAgainForContainers && page.CanSettleContainersInPlace(motion, previous) && page.TryRestyleForContainers(styles, firstLoad: true, now, cancellationToken))
+            page.Boxes.HoldScrollbars = pass >= ScrollbarHoldPass;
+            bool inPlace = !options.BuildAgainForContainers && page.CanSettleContainersInPlace(motion, previous) && page.TryRestyleForContainers(styles, firstLoad: true, now, cancellationToken);
+            page.Boxes.HoldScrollbars = false;
+            if (inPlace)
             {
                 page.ContainerStyles = styles;
                 continue;
@@ -815,6 +820,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         bool incremental = false, Animation.AnimationController? motion = null, StyledTree? previous = null, double now = 0, double sampleAt = double.NaN, Forms.FormState? form = null, Dictionary<int, string>? textOverrides = null, Dictionary<int, string>? contentOverrides = null)
     {
         var table = new StyleTable(previous?.Styles.Count ?? 0);
+        table.SetUrlHosts(options.Images, options.Replaced);
         table.SetViewport(options.ViewportWidth, options.ViewportHeight);
         table.ScrollbarsTakeSpace = options.EffectiveScrollbars == ScrollbarMode.Classic;
         table.PrefersDarkScheme = options.DarkScheme;
@@ -1206,8 +1212,15 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         }
     }
 
-    internal sealed class PageFontResolver(Func<string, byte[]?> bytes, string? documentBase, Func<string, bool>? pending, Func<string, FontDisplay, bool>? blocking) : IFontResourceResolver
+    internal sealed class PageFontResolver(Func<string, byte[]?> bytes, string? documentBase, Func<string, bool>? pending, Func<string, FontDisplay, bool>? blocking, Tree.IResourceResolver? keys = null) : IFontResourceResolver
     {
+        // The page host names a file asked with modifiers, as it does for the other resources of the page.
+        public string AddressWithModifiers(string address, in UrlRequestModifiers modifiers)
+        {
+            string asked = ResourceAddress.Resolve(documentBase, address);
+            return keys?.AddressWithModifiers(asked, modifiers) ?? asked;
+        }
+
         public bool CanBlock => blocking is not null;
 
         public bool IsBlocking(string url, string? baseUrl, FontDisplay display) => blocking?.Invoke(ResourceAddress.Resolve(baseUrl ?? documentBase, url), display) == true;

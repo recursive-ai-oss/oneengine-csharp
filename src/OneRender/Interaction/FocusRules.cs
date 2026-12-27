@@ -414,7 +414,7 @@ internal static class FocusRules
 
         // HTML: the button of a select is inert, and the options in an open picker with base appearance are focusable. In a list box with
         // base appearance the options take the focus in place of the select.
-        if (IsSelectButton(n) || IsBaseListBox(n, styled))
+        if (IsSelectButton(n) || (IsBaseListBox(n, styled) && !TryGetTabIndex(n, out _)))
         {
             return false;
         }

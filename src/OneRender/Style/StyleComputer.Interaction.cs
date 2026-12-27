@@ -62,6 +62,30 @@ internal sealed partial class StyleComputer
                 return ParseViewBox(v);
             case PropertyId.ViewTransitionName: // as above
                 return ParseViewTransitionName(v);
+            case PropertyId.OverscrollBehaviorX: // appended too
+            case PropertyId.OverscrollBehaviorY:
+            {
+                if (!Word(v, OverscrollWords, out int k))
+                {
+                    return false;
+                }
+
+                if (id == PropertyId.OverscrollBehaviorX)
+                {
+                    _r.OverscrollX = (OverscrollKind)k;
+                }
+                else
+                {
+                    _r.OverscrollY = (OverscrollKind)k;
+                }
+
+                return true;
+            }
+
+            case PropertyId.Overlay:
+                // CSS Position 4 §3.3: the user agent's !important rule decides the value, so a valid declaration changes nothing.
+                return Word(v, OverlayWords, out _);
+
             case >= PropertyId.FlowTolerance:
                 return ApplyGaps(id, v);
             case PropertyId.PointerEvents:
@@ -352,6 +376,7 @@ internal sealed partial class StyleComputer
     private static readonly string[] OverflowAnchorWords = ["auto", "none"];
     private static readonly string[] ScrollBehaviorWords = ["auto", "smooth"];
     private static readonly string[] ScrollSnapStopWords = ["normal", "always"];
+    private static readonly string[] OverscrollWords = ["auto", "chain", "contain", "none"];
     private static readonly string[] ScrollSnapAxisWords = ["none", "x", "y", "block", "inline", "both", "pair"];
     private static readonly string[] ScrollSnapAlignWords = ["none", "start", "end", "center"];
 
@@ -870,6 +895,8 @@ internal sealed partial class StyleComputer
         return true;
     }
 
+    private static readonly string[] OverlayWords = ["none", "auto"];
+
     private static void CopyInteractionProperty(PropertyId id, ref ComputedValues d, in ComputedValues s)
     {
         switch (id)
@@ -888,6 +915,8 @@ internal sealed partial class StyleComputer
             case PropertyId.ScrollSnapType: d.ScrollSnapType = s.ScrollSnapType; d.ScrollSnapStrictness = s.ScrollSnapStrictness; break;
             case PropertyId.ScrollSnapAlign: d.ScrollSnapAlignBlock = s.ScrollSnapAlignBlock; d.ScrollSnapAlignInline = s.ScrollSnapAlignInline; break;
             case PropertyId.ScrollSnapStop: d.ScrollSnapStop = s.ScrollSnapStop; break;
+            case PropertyId.OverscrollBehaviorX: d.OverscrollX = s.OverscrollX; break;
+            case PropertyId.OverscrollBehaviorY: d.OverscrollY = s.OverscrollY; break;
             case PropertyId.ScrollMarginTop: d.ScrollMarginTop = s.ScrollMarginTop; break;
             case PropertyId.ScrollMarginRight: d.ScrollMarginRight = s.ScrollMarginRight; break;
             case PropertyId.ScrollMarginBottom: d.ScrollMarginBottom = s.ScrollMarginBottom; break;
