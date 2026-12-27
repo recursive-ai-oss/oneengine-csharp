@@ -244,7 +244,8 @@ internal static class ElementState
         if (IsHtml(n, "button"))
         {
             ReadOnlySpan<char> t = AttrSpan(n, "type");
-            return !(LowerEquals(t, "reset") || LowerEquals(t, "button"));
+            // HTML: a button with no type of its own that is a child of a select opens its picker and submits nothing.
+            return !(LowerEquals(t, "reset") || LowerEquals(t, "button")) && (LowerEquals(t, "submit") || !(Parent(n) is { IsNull: false } p && IsHtml(p, "select")));
         }
 
         InputType it = GetInputType(n);
@@ -337,7 +338,7 @@ internal static class ElementState
 
         if (IsHtml(n, "optgroup"))
         {
-            return DisabledAttribute(n, ov);
+            return DisabledAttribute(n, ov) || InDisabledSelect(n, ov);
         }
 
         if (IsHtml(n, "option"))
@@ -347,8 +348,27 @@ internal static class ElementState
                 return true;
             }
 
-            Node group = SelectAncestry(n).Optgroup;
-            return !group.IsNull && DisabledAttribute(group, ov);
+            (Node select, Node group) = SelectAncestry(n);
+            return (!group.IsNull && DisabledAttribute(group, ov)) || (!select.IsNull && IsDisabled(select, ov));
+        }
+
+        return false;
+    }
+
+    // HTML: an optgroup of a disabled select is disabled; an option, optgroup, hr or datalist between them cuts it off.
+    private static bool InDisabledSelect(Node optgroup, FormStateOverrides? ov)
+    {
+        for (Node p = Parent(optgroup); !p.IsNull; p = Parent(p))
+        {
+            if (IsHtml(p, "select"))
+            {
+                return IsDisabled(p, ov);
+            }
+
+            if (IsHtml(p, "optgroup") || IsHtml(p, "option") || IsHtml(p, "hr") || IsHtml(p, "datalist") || IsHtml(p, "selectedcontent"))
+            {
+                break;
+            }
         }
 
         return false;

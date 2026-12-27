@@ -16,7 +16,7 @@ internal static class FormDependents
     {
         if (kind == FormStateKind.Disabled)
         {
-            if (ElementState.IsHtml(element, "fieldset") || ElementState.IsHtml(element, "optgroup"))
+            if (ElementState.IsHtml(element, "fieldset") || ElementState.IsHtml(element, "optgroup") || ElementState.IsHtml(element, "select"))
             {
                 foreach (Node d in element.DescendantElements)
                 {
