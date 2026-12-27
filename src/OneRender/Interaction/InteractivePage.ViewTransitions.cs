@@ -508,7 +508,7 @@ public sealed partial class InteractivePage
         }
 
         int fragment = ScopeFragment(active);
-        Layout.Rect box = fragment < 0 ? default : _page.Fragments.BorderBoxOf(fragment);
+        Layout.Rect box = fragment < 0 ? default : Painter.ScopeBox(_page.Fragments, fragment);
         return (ScopeElement(active), box.Width, box.Height);
     }
 
@@ -602,7 +602,7 @@ public sealed partial class InteractivePage
 
         Matrix3x2 linear = Matrix3x2.Identity;
         FragmentTree fragments = _page.Fragments;
-        // In a scoped transition the groups are placed from the scope's border box, inside its transforms.
+        // In a scoped transition the groups are placed from the box the pseudo-elements are laid out in, inside the scope's transforms.
         int scope = active.Scope.IsNull ? -1 : ScopeFragment(active);
         for (int f = c.Fragment; f >= 0 && f != scope; f = fragments.ParentOf(f))
         {
@@ -622,6 +622,12 @@ public sealed partial class InteractivePage
 
         Layout.Rect shown = _queries.GetBoundingClientRect(_page.Styled.Make(c.Styled));
         Layout.Rect origin = scope < 0 ? default : _queries.GetBoundingClientRect(_page.Styled.Make(active.ScopeStyled));
+        if (scope >= 0)
+        {
+            Layout.Rect inner = Painter.ScopeBox(fragments, scope);
+            origin = new Layout.Rect(origin.X + inner.X, origin.Y + inner.Y, inner.Width, inner.Height);
+        }
+
         linear.Translation = new Vector2((float)(shown.X - origin.X + (shown.Width / 2)) - (width / 2), (float)(shown.Y - origin.Y + (shown.Height / 2)) - (height / 2));
         (string edges, Vector2 edgeStart) = BorderOf(c);
         return new(width, height, linear, properties.ToString(), edges, edgeStart);

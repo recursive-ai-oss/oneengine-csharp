@@ -632,7 +632,7 @@ public sealed partial class Painter
 
         _vbStart = _list.Count;
         _vbEntry = _patchCount;
-        if (_captureRoot < 0)
+        if (_captureRoot < 0 && !_barsAbove)
         {
             PaintViewportScrollbars();
         }
@@ -936,11 +936,7 @@ public sealed partial class Painter
             _hid[i] = 0;
         }
 
-        if (_hid[i] != 0)
-        {
-            return;
-        }
-
+        // Before the hidden test: a captured inline box of a block that is itself left out of the picture still stands on its line.
         if (kind == FragmentKind.Line)
         {
             // A line cut into a column hangs under the column fragment: its frame is the multi-column container's.
@@ -964,6 +960,11 @@ public sealed partial class Painter
                 _baseY[i] = lineFrame == FlowFrame.SidewaysLr ? _absX[i] + _tree.BaselineOf(i) : _absX[i] + bb.Width - _tree.BaselineOf(i);
             }
 
+            return;
+        }
+
+        if (_hid[i] != 0)
+        {
             return;
         }
 
