@@ -74,4 +74,24 @@ public class ContainerStateQueryTests
     [InlineData("@namespace x 'urn:a'; @supports (color:red) {} @namespace y 'urn:b'; @supports selector(y|p) {p{color:red}}", "green")]
     public void Selectors_in_a_condition_use_the_namespaces_declared_before_any_rule(string css, string expected) =>
         Assert.Equal(expected, Color(css.Replace("@supports selector", "p{color:green} @supports selector", System.StringComparison.Ordinal)));
+
+    [Theory]
+    [InlineData("style((--a: b) or ( prop: val  ))", "style((--a: b) or ( prop: val  ))")]
+    [InlineData("style(  ( --a: b) OR ( --c )  )", "style((--a: b) or (--c))")]
+    [InlineData("style((not ((--foo: BAR))))", "style((not ((--foo: BAR))))")]
+    [InlineData("style(--\\{foo: bar)", "style(--\\{foo: bar)")]
+    public void A_style_query_keeps_its_parentheses(string prelude, string expected) =>
+        Assert.Equal(expected, ContainerConditionText.ParseList(CssTree.ParseComponentValueList(prelude).Values)![0].Query);
+
+    [Theory]
+    [InlineData("style(--x: unset)", "yes")]
+    [InlineData("style(--x: initial)", "yes")]
+    [InlineData("style(--y: initial)", "no")]
+    [InlineData("style(--y: 1 !important)", "yes")]
+    [InlineData("style(--y: attr(data-n))", "no")]
+    public void A_style_query_reads_wide_keywords_and_the_containers_values(string query, string expected)
+    {
+        Document d = Document.Parse("<style>#c{--y:1} #t{--m:no} @container " + query + " { #t{--m:yes} }</style><div id=c data-n=2><p id=t>x</p></div>");
+        Assert.Equal(expected, DocumentStyles.Create(d).GetStyle(d.GetElementById("t")).GetPropertyValue("--m"));
+    }
 }

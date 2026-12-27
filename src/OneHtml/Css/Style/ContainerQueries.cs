@@ -236,6 +236,8 @@ internal sealed class ContainerTraits
 
     public bool HasName(string name) => Array.IndexOf(Names, name) >= 0;
 
+    public bool SameAs(ContainerTraits other) => Type == other.Type && Names.AsSpan().SequenceEqual(other.Names);
+
     public static ContainerTraits Of(ComputedStyle s)
     {
         int type = 0;
@@ -611,39 +613,84 @@ internal static class ContainerQueryParser
             }
 
             // The whole function is one leaf of the outer query; what it holds is evaluated against the container.
-            return new MqNode { Kind = MqKind.Feature, Text = FunctionText(style ? "style" : "scroll-state", node, raw), Tag = new ContainerLeaf { Need = need }, Children = [node] };
+            return new MqNode { Kind = MqKind.Feature, Text = FunctionText(style ? "style" : "scroll-state", inner, leafOf, raw), Tag = new ContainerLeaf { Need = need }, Children = [node] };
         }
 
         return null;
     }
 
-    // The CSSOM serialization of style() and scroll-state(): canonical when everything in it is understood, else as written, like any
-    // <general-enclosed>.
-    private static string FunctionText(string name, MqNode node, string raw)
+    // The CSSOM serialization of style() and scroll-state(): the parentheses as written, what is understood in canonical form, and every
+    // <general-enclosed> as written. A function nested past the limit is written as it came.
+    private static string FunctionText(string name, TokenRange inner, Func<TokenRange, string, MqNode> leafOf, string raw)
     {
-        var stack = new Stack<MqNode>();
-        stack.Push(node);
-        while (stack.Count > 0)
+        const int MaxDepth = 32;
+        var sb = new StringBuilder(name).Append('(');
+        if (!IsGroup(inner))
         {
-            MqNode n = stack.Pop();
-            if (n.Kind == MqKind.General)
+            MqNode leaf = leafOf(inner, raw);
+            if (leaf.Kind == MqKind.General)
             {
                 return raw;
             }
 
-            foreach (MqNode c in n.Children)
-            {
-                stack.Push(c);
-            }
+            sb.Append(leaf.Text, 1, leaf.Text.Length - 2);
         }
-
-        string text = MediaQueryParser.Serialize(node);
-        if (node.Kind == MqKind.Feature && text.StartsWith('(') && text.EndsWith(')'))
+        else if (!WriteCondition(sb, inner, leafOf, MaxDepth))
         {
-            text = text[1..^1];
+            return raw;
         }
 
-        return name + "(" + text + ")";
+        return sb.Append(')').ToString();
+    }
+
+    private static bool IsGroup(TokenRange r) => !r.IsEmpty
+        && (r.Kind(r.From) == CssTokenKind.LeftParen || (r.Kind(r.From) == CssTokenKind.Function && !HasTopLevelComparison(r)) || r.IsIdent(r.From, "not"));
+
+    private static bool WriteCondition(StringBuilder sb, TokenRange r, Func<TokenRange, string, MqNode> leafOf, int depth)
+    {
+        for (int i = r.From; i < r.To; i = r.SkipWs(r.Next(i)))
+        {
+            if (i > r.From)
+            {
+                sb.Append(' ');
+            }
+
+            if (r.Kind(i) == CssTokenKind.Ident)
+            {
+                sb.Append(r.IdentString(i).AsciiLower());
+                continue;
+            }
+
+            string block = MediaQueryParser.RawOf(r, i, Math.Min(r.Next(i), r.To));
+            if (r.Kind(i) != CssTokenKind.LeftParen)
+            {
+                sb.Append(block);
+                continue;
+            }
+
+            TokenRange inner = r.Inner(i).Trim();
+            if (IsGroup(inner))
+            {
+                if (depth == 0)
+                {
+                    return false;
+                }
+
+                sb.Append('(');
+                if (!WriteCondition(sb, inner, leafOf, depth - 1))
+                {
+                    return false;
+                }
+
+                sb.Append(')');
+                continue;
+            }
+
+            MqNode leaf = leafOf(inner, block);
+            sb.Append(leaf.Kind == MqKind.General ? block : leaf.Text);
+        }
+
+        return true;
     }
 
     // <scroll-state-feature> (CSS Conditional 5 §6.3): a feature name, alone or with ":" and one of its keywords.
@@ -771,7 +818,7 @@ internal static class ContainerQueryParser
         if (after >= inner.To)
         {
             leaf.StyleBoolean = true;
-            return new MqNode { Kind = MqKind.Feature, Text = "(" + name + ")", Tag = leaf };
+            return new MqNode { Kind = MqKind.Feature, Text = "(" + CssSerializer.SerializeIdentifier(name) + ")", Tag = leaf };
         }
 
         if (inner.Kind(after) != CssTokenKind.Colon)
@@ -783,14 +830,29 @@ internal static class ContainerQueryParser
         // A comparison operator makes it a range query, which is not evaluated.
         for (int i = value.From; i < value.To; i = value.Next(i))
         {
-            if (value.IsDelim(i, '<') || value.IsDelim(i, '>') || value.IsDelim(i, '='))
+            if (value.IsDelim(i, '<') || value.IsDelim(i, '>') || value.IsDelim(i, '=') || value.Kind(i) == CssTokenKind.Semicolon)
             {
                 return new MqNode { Kind = MqKind.General, Text = raw };
             }
         }
 
+        string written = value.RawText();
+        // "!important" says nothing about the value compared (CSS Conditional 5 <style-feature> is a declaration).
+        for (int i = value.From; i < value.To; i = value.Next(i))
+        {
+            if (value.IsDelim(i, '!'))
+            {
+                int word = value.SkipWs(i + 1);
+                if (word < value.To && value.IsIdent(word, "important") && value.SkipWs(word + 1) >= value.To)
+                {
+                    value = value.Sub(value.From, i).Trim();
+                    break;
+                }
+            }
+        }
+
         leaf.StyleValue = value.RawText();
-        return new MqNode { Kind = MqKind.Feature, Text = "(" + name + ": " + leaf.StyleValue + ")", Tag = leaf };
+        return new MqNode { Kind = MqKind.Feature, Text = "(" + CssSerializer.SerializeIdentifier(name) + ": " + written + ")", Tag = leaf };
     }
 }
 
@@ -983,7 +1045,7 @@ internal static class ContainerEvaluator
 
         if (leaf.StyleName is not null)
         {
-            return EvaluateStyleFeature(leaf, style);
+            return EvaluateStyleFeature(leaf, container, style, env);
         }
 
         if (leaf.ScrollFeature is not null)
@@ -1236,7 +1298,7 @@ internal static class ContainerEvaluator
         return AttrFunction.EvaluateFlat(args, node.GetAttribute);
     }
 
-    private static Tri EvaluateStyleFeature(ContainerLeaf leaf, ComputedStyle style)
+    private static Tri EvaluateStyleFeature(ContainerLeaf leaf, int container, ComputedStyle style, ContainerEnv env)
     {
         bool has = style.TryGetCustomProperty(leaf.StyleName!, out string actual);
         if (leaf.StyleBoolean)
@@ -1246,9 +1308,10 @@ internal static class ContainerEvaluator
 
         string query = leaf.StyleValue!;
         ComponentValueList list = CssTree.ParseComponentValueList(query).Values;
-        if (VarSubstitution.ContainsVar(list))
+        if (VarSubstitution.ContainsSubstitution(list))
         {
-            SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values);
+            // var() and attr() are those of the query container (CSS Conditional 5 <style-feature>).
+            SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values, null, new AttrScope(new Node(env.Document, container).GetAttribute));
             if (!sub.IsValid)
             {
                 return Tri.Unknown;
@@ -1257,8 +1320,44 @@ internal static class ContainerEvaluator
             query = sub.Text;
         }
 
+        RegisteredProperty? registered = null;
+        style.Basis.Registry?.TryGet(leaf.StyleName!, out registered);
+
+        // A CSS-wide keyword stands for the value it would give the property on the container (CSS Cascade 5 section 7.3).
+        CssWideKeyword keyword = CssWideKeywords.FromName(query.Trim());
+        if (keyword == CssWideKeyword.Unset)
+        {
+            keyword = registered is { Inherits: false } ? CssWideKeyword.Initial : CssWideKeyword.Inherit;
+        }
+
+        if (keyword == CssWideKeyword.Inherit)
+        {
+            int parent = env.ParentElement(container);
+            if (parent >= 0 && env.StyleOf(parent) is { } above)
+            {
+                bool had = above.TryGetCustomProperty(leaf.StyleName!, out string inherited);
+                return had == has && (!has || string.Equals(Normalize(actual), Normalize(inherited), StringComparison.Ordinal)) ? Tri.True : Tri.False;
+            }
+
+            keyword = CssWideKeyword.Initial;
+        }
+
+        if (keyword == CssWideKeyword.Initial)
+        {
+            if (registered?.InitialValue is not { } initial)
+            {
+                return has ? Tri.False : Tri.True;
+            }
+
+            query = initial;
+        }
+        else if (keyword != CssWideKeyword.None)
+        {
+            return Tri.False;
+        }
+
         // A registered property compares computed values: the query's value is computed against the registration first (1em against a 10px font is 10px).
-        if (style.Basis.Registry is { } registry && registry.TryGet(leaf.StyleName!, out RegisteredProperty? rp) && rp is not null && !rp.IsUniversal)
+        if (registered is { IsUniversal: false } rp)
         {
             string? computed = rp.Compute(query, style.LengthContextFor(style.FontSizePx));
             if (computed is null)
