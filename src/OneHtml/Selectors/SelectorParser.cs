@@ -1261,7 +1261,7 @@ internal static class SelectorParser
     {
         "before", "after", "first-line", "first-letter", "marker", "placeholder", "selection", "backdrop", "file-selector-button",
         "cue", "cue-region", "slotted", "part", "highlight", "spelling-error", "grammar-error", "target-text", "details-content",
-        "view-transition", "view-transition-group", "view-transition-image-pair", "view-transition-old", "view-transition-new",
+        "view-transition", "view-transition-group", "view-transition-group-children", "view-transition-image-pair", "view-transition-old", "view-transition-new",
         "picker-icon", "checkmark", "scroll-marker", "scroll-marker-group", "scroll-button", "picker", "column", "text-fragment",
         "search-text", "slider-thumb", "slider-track", "slider-fill",
     };
@@ -2141,7 +2141,7 @@ internal static class SelectorParser
                 return s;
             }
 
-            case "view-transition-group" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new":
+            case "view-transition-group" or "view-transition-group-children" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new":
                 return ParseViewTransitionName(s, args, a, b) ? s : null;
 
             default:

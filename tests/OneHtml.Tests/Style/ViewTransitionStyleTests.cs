@@ -1,3 +1,4 @@
+using System;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
@@ -32,11 +33,30 @@ public sealed class ViewTransitionStyleTests
         Assert.Equal(matches ? "300s" : "auto", Of(Styles(selector + " { animation-duration: 300s }"), Group, "animation-duration"));
 
     [Fact]
+    public void AnElementsOwnTransitionIsNamedThroughIt()
+    {
+        DocumentStyles styles = Styles("p::view-transition-group(box) { left: 1px } html::view-transition-group(box) { left: 2px }");
+        Node paragraph = Root(styles).LastChild.FirstChild;
+        Assert.Equal("1px", styles.GetViewTransitionStyle(paragraph, Group, styles.GetStyle(paragraph), "").GetPropertyValue("left"));
+        Assert.Equal("2px", Of(styles, Group, "left"));
+        Assert.Throws<ArgumentException>(() => styles.GetViewTransitionStyle(default(Node), Group, styles.GetStyle(paragraph), ""));
+    }
+
+    [Fact]
     public void OnlyChildAsksForSiblings()
     {
         DocumentStyles styles = Styles(":root::view-transition-new(box):only-child { opacity: 0.5 }");
         Assert.Equal("0.5", Of(styles, new(ViewTransitionPart.New, "box", OnlyChild: true), "opacity"));
         Assert.Equal("1", Of(styles, new(ViewTransitionPart.New, "box"), "opacity"));
+    }
+
+    [Fact]
+    public void GroupChildrenIsAPseudoElementOfItsOwn()
+    {
+        DocumentStyles styles = Styles("::view-transition-group-children(box) { left: 1px } ::view-transition-group(box) { left: 2px }");
+        Assert.Equal("1px", Of(styles, new(ViewTransitionPart.GroupChildren, "box"), "left"));
+        Assert.Equal("2px", Of(styles, Group, "left"));
+        Assert.True(SelectorList.TryParse("::view-transition-group-children(*):only-child", out _));
     }
 
     [Theory]

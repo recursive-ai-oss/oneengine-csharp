@@ -141,7 +141,7 @@ internal static class PseudoNames
     }
 
     /// <summary>Whether a pseudo-element of a view transition that takes a name.</summary>
-    public static bool IsNamedViewTransition(string name) => name is "view-transition-group" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new";
+    public static bool IsNamedViewTransition(string name) => name is "view-transition-group" or "view-transition-group-children" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new";
 
     /// <summary>The most distinct highlight names one style view caches; a name past that is computed without being kept.</summary>
     public const int MaxCachedHighlightNames = 4096;
@@ -190,7 +190,7 @@ internal static class PseudoNames
     public static string? Canonical(string? selectorName) => selectorName switch
     {
         "before" or "after" or "marker" or "selection" or "placeholder" or "slider-thumb" or "slider-track" or "slider-fill" or "first-line" or "first-letter"
-            or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "file-selector-button" or "details-content" or "backdrop" or "view-transition" or "view-transition-group"
+            or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "file-selector-button" or "details-content" or "backdrop" or "view-transition" or "view-transition-group" or "view-transition-group-children"
             or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => selectorName,
         "-webkit-color-swatch-wrapper" or "-webkit-color-swatch" or "-webkit-inner-spin-button" or "-webkit-search-cancel-button" => selectorName,
         "-webkit-file-upload-button" => "file-selector-button",
