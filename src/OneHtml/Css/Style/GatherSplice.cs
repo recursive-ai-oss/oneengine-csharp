@@ -56,6 +56,7 @@ internal sealed partial class RuleGatherer
         segment.CounterStyles.AddRange(old.CounterStyles);
         segment.Properties.AddRange(old.Properties);
         segment.Unlisted.AddRange(old.Unlisted);
+        segment.ScopedPreludes = old.ScopedPreludes;
         segment.Queries.AddRange(old.Queries);
         string? url = old.Sheets[0].Url;
         segment.Sheets.Add((now, url, false));

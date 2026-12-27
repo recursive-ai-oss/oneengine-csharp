@@ -1961,7 +1961,8 @@ public sealed partial class DocumentStyles
         // kept and the new document's root indices are mapped to the old ones; otherwise it is gathered again, keeping each tree's number,
         // which is what a style remembers.
         bool reindexed = roots && (oldToNew is not null || !sameShape);
-        bool gather = change.SheetsChanged;
+        // A scope without a scope-start starts at its style sheet's owner node, which is looked up where the sheets were gathered.
+        bool gather = change.SheetsChanged || engine.Db.HasImplicitScopes && (oldToNew is not null || !sameShape);
         if (roots && !gather)
         {
             if (_doc.Shadow.HasRoots && newDocument.Shadow.HasRoots && TreeFrame.TryFollow(_doc, engine.FrameOf(_doc), newDocument, oldToNew, engine.Db, options, out TreeFrame? frame)
@@ -1991,7 +1992,8 @@ public sealed partial class DocumentStyles
             // Another layer order or other registrations can change any element, and nothing else that is kept from the view before: every
             // element is computed and compared, so that a renderer learns which ones differ, and where only custom properties do. Under
             // other registrations the same declarations still win where no changed rule reaches, so only those elements are matched again.
-            everyElement = reason != FullRecomputeReason.None;
+            // Old rules are matched against the new tree to find what they styled, and an implicit root is not where it was there.
+            everyElement = reason != FullRecomputeReason.None || _engine.Db.HasImplicitScopes && (oldToNew is not null || !sameShape);
             layersMoved = reason == FullRecomputeReason.LayerOrderChanged;
             registered = everyElement && !SameRegistrations(_engine.Db, newDb);
         }

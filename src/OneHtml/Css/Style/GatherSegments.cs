@@ -83,6 +83,9 @@ internal sealed class GatherSegment
     public readonly List<CounterStyleEntry> CounterStyles = [];
     public readonly List<(string Name, RegisteredProperty Property)> Properties = [];
     public readonly List<(CssNode Node, ParsedPrelude Parsed)> Unlisted = [];
+
+    /// <summary>See <see cref="RuleDatabase.ScopedPreludes"/>.</summary>
+    public Dictionary<string, SelectorList>? ScopedPreludes;
     public readonly List<MediaQueryList> Queries = [];
     public bool HasContainerRules;
     public bool HasContainerCustomReaders;

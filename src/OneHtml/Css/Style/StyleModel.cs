@@ -681,7 +681,7 @@ internal sealed class StyleRule
     public CssTree? DeclTree;
     public SelectorList? Selectors;
     /// <summary>The canonical text of <see cref="Selectors"/>, empty for a rule that has none.</summary>
-    public string SelectorText => Selectors?.ToString() ?? string.Empty;
+    public string SelectorText => AuthoredSelectors ?? Selectors?.ToString() ?? string.Empty;
     public int Layer;
     /// <summary>The segment the rule came from (see <see cref="RuleDatabase.OrderOf"/>), or -1.</summary>
     public int Slot = -1;
@@ -696,6 +696,12 @@ internal sealed class StyleRule
 
     /// <summary>The condition of the innermost <c>@container</c> rule around this rule, or null; the rule applies to an element only when every condition in the chain is true for it.</summary>
     public ContainerCondition? Container;
+
+    /// <summary>The innermost <c>@scope</c> rule around this rule, or null.</summary>
+    public ScopeBlock? CssScope;
+
+    /// <summary>The selectors of a rule inside <c>@scope</c> as they read, without what restyling is told about them.</summary>
+    public string? AuthoredSelectors;
 
     /// <summary>For <see cref="ScopeRoot"/>: the rule applies in every tree (user-agent and user sheets).</summary>
     public const int EveryTree = -2;
@@ -722,6 +728,7 @@ internal sealed class StyleRule
         if (a.Origin != b.Origin || a.DeclNodes.Count != b.DeclNodes.Count || (!ReferenceEquals(a.Selectors, b.Selectors) && (a.Selectors?.ShapeHash != b.Selectors?.ShapeHash || !string.Equals(a.SelectorText, b.SelectorText, StringComparison.Ordinal)))
             || !LayerTree.SamePath(a.Layers!, a.Layer, b.Layers!, b.Layer)
             || !ContainerCondition.SameAs(a.Container, b.Container)
+            || !ScopeBlock.SameAs(a.CssScope, b.CssScope)
             || (!ReferenceEquals(a.Sheet, b.Sheet) && !string.Equals(a.Sheet?.NamespaceKey, b.Sheet?.NamespaceKey, StringComparison.Ordinal)))
         {
             return false;
