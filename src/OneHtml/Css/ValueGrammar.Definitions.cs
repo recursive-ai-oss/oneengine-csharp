@@ -78,7 +78,7 @@ internal static partial class ValueGrammar
         ["border-radius-value"] = LpNn + "{1,4} [ / " + LpNn + "{1,4} ]?",
         ["shape-radius"] = LpNn + " | closest-side | farthest-side",
         ["fill-rule"] = "nonzero | evenodd",
-        ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from <coordinate-pair> , <shape-command>#)",
+        ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from [ <coordinate-pair> | <position> ] , <shape-command>#)",
         ["basic-shape"] = "<basic-shape-base> | path([ <fill-rule> , ]? <svg-path>)",
         // CSS Motion Path 1 section 2.1: path() inside offset-path has no fill rule.
         ["offset-shape"] = "<basic-shape-base> | path(<svg-path>)",
@@ -348,9 +348,9 @@ internal static partial class ValueGrammar
         // CSS Shapes 1 and CSS Images 4.
         ["object-view-box"] = "none | <basic-shape-rect>",
         // CSS Overscroll Behavior 1 section 2: the shorthand takes one or two keywords.
-        ["overscroll-behavior"] = "[ contain | none | auto ]{1,2}",
-        ["overscroll-behavior-x"] = "contain | none | auto",
-        ["overscroll-behavior-y"] = "contain | none | auto",
+        ["overscroll-behavior"] = "[ contain | none | auto | chain ]{1,2}",
+        ["overscroll-behavior-x"] = "contain | none | auto | chain",
+        ["overscroll-behavior-y"] = "contain | none | auto | chain",
         // `base` is CSS Forms 1's opt-in to the base appearance; the engine lays form controls out for it.
         ["appearance"] = "none | auto | base | base-select | <compat-auto> | <compat-special>",
         // CSS Multi-column 2 section 5.1: the integer form spans that many columns and `auto` is the current draft's. A zero or negative integer is invalid.

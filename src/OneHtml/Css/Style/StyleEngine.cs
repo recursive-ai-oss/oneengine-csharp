@@ -1724,7 +1724,7 @@ internal sealed partial class StyleEngine
         (userAgentOnly ? index?.Shared ?? index : index)?.Collect(el, s.Buckets);
         bool scopedPseudo = !userAgentOnly && Db.HasScopedRules && el.Document!.Shadow.HasRoots;
         contextual = PseudoNames.InShadowScope(el.Document!, el.Index) || ReadsContext(el, s.Buckets, options, PseudoNames.ScrollButtonKindOf(pseudo) >= 0);
-        if (s.Buckets.Count == 0 && !inherits && !scopedPseudo && transition is null)
+        if (s.Buckets.Count == 0 && !inherits && !force && !scopedPseudo && transition is null)
         {
             return null;
         }
@@ -1758,7 +1758,7 @@ internal sealed partial class StyleEngine
             }
         }
 
-        if (s.Matched.Count == 0 && !inherits && transition is null)
+        if (s.Matched.Count == 0 && !inherits && !force && transition is null)
         {
             return null;
         }
@@ -1838,7 +1838,7 @@ internal sealed partial class StyleEngine
         if (Db.HasContainerRules)
         {
             FilterContainers(el, options, s, true);
-            if (s.Sources.Count == 0 && !inherits && transition is null)
+            if (s.Sources.Count == 0 && !inherits && !force && transition is null)
             {
                 s.Options = null;
                 return null;

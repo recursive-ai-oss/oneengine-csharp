@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `DocumentStyles.GetPseudoStyleToRead`: the style to read for a `::before`, `::after`, `::marker` or `::backdrop`, also when no rule styles it.
+- The `caret` shorthand expands to `caret-color`, `caret-animation` and `caret-shape`; `overscroll-behavior` and its longhands take `chain`; `shape()` takes a keyword position after `from` (CSS Shapes 2).
 - `<template for>` patches the range its `<?marker?>` or `<?start?>`/`<?end?>` instructions mark; with `sanitize` (not "unsafe") it is left unapplied.
 - Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.
 - `MutableDocument.SetPopoverInvoker`: a host records which element showed a popover, for focus navigation and light dismiss.
@@ -101,6 +103,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A change of an attribute that a container `style()` query reads through `attr()` restyles the elements below the container.
+- A viewport or container percentage in `calc()` is multiplied out before dividing, so `calc(100svh - 80px)` is exact.
 - A `select` with base appearance pads by its writing mode and takes the hover and active tints.
 - A base-appearance select no longer keeps the native control's preserved white space or item alignment; `appearance: base` on a select is its base appearance.
 - `style()` container queries compare equivalent colours as equal (CSS Color 4 §12), and `@supports` rejects `attr()` with an undeclared namespace prefix.
