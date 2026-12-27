@@ -26,10 +26,10 @@ public class ViewTransitionTests
         private readonly Painter _painter = new();
         private readonly RetainedDisplayList _list = new();
 
-        public Page(string css = "")
+        public Page(string css = "", ScrollbarMode scrollbars = ScrollbarMode.Hidden)
         {
             Document = MutableDocument.Parse(Html.Replace("STYLE", css, StringComparison.Ordinal));
-            Live = InteractivePage.Create(Document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100, Scrollbars = ScrollbarMode.Hidden });
+            Live = InteractivePage.Create(Document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100, Scrollbars = scrollbars });
         }
 
         public MutableNode Box => Find(Document.Root, "box");
@@ -142,6 +142,116 @@ public class ViewTransitionTests
         transition.Skip();
         Assert.Null(page.Live.GetActiveViewTransition(scope));
         Assert.Equal(Green, page.Pixel(110, 40));
+    }
+
+    [Fact]
+    public void ScrollbarsStayAboveThePseudoElements()
+    {
+        var page = new Page("body{height:400px}::view-transition{background:rgb(0,0,255)}" + Paused, ScrollbarMode.Classic);
+        (int, int, int) bar = page.Pixel(192, 60);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.NotEqual((0, 0, 255), bar);
+        Assert.Equal(bar, page.Pixel(192, 60));
+    }
+
+    [Fact]
+    public void TheScopedViewTransitionBoxFillsThePaddingBox()
+    {
+        var page = new Page("#box{view-transition-name:none;border:5px solid rgb(0,0,255)}#box::view-transition{background:rgb(0,128,0)}#kid{view-transition-name:kid;width:5px;height:5px}" + Paused);
+        MutableNode kid = page.Document.CreateElement("div");
+        kid.SetAttribute("id", "kid");
+        page.Box.AppendChild(kid);
+        ViewTransition transition = page.Live.StartViewTransition(page.Box);
+        page.Frame(0);
+        transition.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal((0, 0, 255), page.Pixel(2, 2));
+        Assert.Equal(Green, page.Pixel(7, 7));
+        Assert.Equal(Green, page.Pixel(42, 42));
+        Assert.Equal((0, 0, 255), page.Pixel(47, 47));
+    }
+
+    [Fact]
+    public void ACapturedInlineBoxKeepsItsTextInABlockThatIsCapturedToo()
+    {
+        var page = new Page("#box{view-transition-name:outer;width:100px;margin-top:40px;font:20px/1 sans-serif;background:white}"
+            + "#t{view-transition-name:inner;color:rgb(255,0,0)}" + Paused);
+        MutableNode span = page.Document.CreateElement("span");
+        span.SetAttribute("id", "t");
+        span.AppendChild(page.Document.CreateTextNode("MMMM"));
+        page.Box.AppendChild(span);
+        int before = RedPixels(page);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.True(before > 50);
+        Assert.Equal(before, RedPixels(page));
+
+        static int RedPixels(Page page)
+        {
+            int count = 0;
+            for (int y = 40; y < 60; y++)
+            {
+                for (int x = 0; x < 80; x++)
+                {
+                    count += page.Pixel(x, y) == Red ? 1 : 0;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    [Fact]
+    public void TheGroupsOfAVerticalPageKeepTheirWidthAndPlace()
+    {
+        var page = new Page(":root{writing-mode:vertical-lr}#box{position:fixed;left:-100px;top:0;width:150px;height:20px}" + Paused
+            + "::view-transition-group(box){position:fixed;inset-block-end:0;inset-inline-start:0;top:unset;left:unset;transform:unset;animation:unset}");
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        // The group ends at the right edge: from x 50 to 200.
+        Assert.Equal(White, page.Pixel(40, 10));
+        Assert.Equal(Red, page.Pixel(60, 10));
+        Assert.Equal(Red, page.Pixel(190, 10));
+        Assert.Equal(White, page.Pixel(60, 30));
+    }
+
+    [Fact]
+    public void TheRootPictureEndsAtTheViewport()
+    {
+        // The box reaches 50px below the viewport; the root group is moved up by as much.
+        var page = new Page("#box{view-transition-name:none;margin-top:90px;height:60px}::view-transition-group(root){top:-50px}" + Paused);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(Red, page.Pixel(20, 45));
+        Assert.Equal(White, page.Pixel(20, 60));
+    }
+
+    [Fact]
+    public void AnElementWithANameIsAStackingContext()
+    {
+        // The later block overlaps the box; as a stacking context the box paints above it, as a positioned one would.
+        var page = new Page("#box{margin-bottom:-40px}#other{width:40px;height:40px;background:rgb(0,0,255)}");
+        MutableNode other = page.Document.CreateElement("div");
+        other.SetAttribute("id", "other");
+        page.Box.Parent.AppendChild(other);
+
+        Assert.Equal(Red, page.Pixel(20, 20));
+        page.Box.SetAttribute("style", "view-transition-name:none");
+        Assert.Equal((0, 0, 255), page.Pixel(20, 20));
     }
 
     [Fact]

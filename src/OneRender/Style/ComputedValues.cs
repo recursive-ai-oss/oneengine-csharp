@@ -1046,6 +1046,9 @@ public partial struct ComputedValues
     /// <summary>True for <c>isolation: isolate</c>.</summary>
     internal bool Isolate { get; set; }
 
+    /// <summary>True when <c>view-transition-name</c> is not <c>none</c>: the element is a stacking context and a backdrop root (CSS View Transitions 1 section 2.1).</summary>
+    internal bool HasViewTransitionName { get; set; }
+
     /// <summary>The computed <c>will-change</c> list as written (lower case), or null for <c>auto</c>.</summary>
     internal string? WillChange { get; set; }
 

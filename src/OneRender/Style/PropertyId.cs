@@ -327,12 +327,15 @@ internal enum PropertyId : ushort
     TextSpacingTrim,
     TextFit,
     ObjectViewBox,
+
+    /// <summary><c>view-transition-name</c> (CSS View Transitions 1 section 2.1): read for whether there is a name, which alone changes painting.</summary>
+    ViewTransitionName,
 }
 
 /// <summary>Names and inheritance of <see cref="PropertyId"/> values.</summary>
 internal static class Properties
 {
-    public const int Count = (int)PropertyId.ObjectViewBox + 1;
+    public const int Count = (int)PropertyId.ViewTransitionName + 1;
 
     private static readonly string[] Names =
     [
@@ -389,7 +392,7 @@ internal static class Properties
         "user-select", "forced-color-adjust", "app-region", "resize",
         "flex-line-count",
         "-webkit-box-align",
-        "text-spacing-trim", "text-fit", "object-view-box",
+        "text-spacing-trim", "text-fit", "object-view-box", "view-transition-name",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

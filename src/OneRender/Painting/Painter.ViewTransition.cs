@@ -11,6 +11,9 @@ internal sealed class Picture
 {
     public readonly DisplayList List = new();
     public RectF Box;
+
+    // The page's own picture ends at the edges of its box (the snapshot containing block): what lies beyond was not on show.
+    public bool Bounded;
 }
 
 // An element whose picture follows the page: it is painted again at every paint.
@@ -56,6 +59,7 @@ public sealed partial class Painter
     private Dictionary<int, ViewTransitionPaint>? _scopedViewTransitions;
     private PaintOptions _scopedPage;
     private int _captureRoot = -1;
+    private bool _barsAbove;
     private bool _opaqueCanvas;
 
     // The page as the transition shows it: what is left of the document, then the pseudo-element tree above everything (CSS View
@@ -66,6 +70,7 @@ public sealed partial class Painter
         if (transition.Frozen is { } frozen)
         {
             list.Append(frozen.List, FrozenSalt);
+            PaintViewportBarsAbove(fragments, list, in options, painted: false);
             return;
         }
 
@@ -86,12 +91,14 @@ public sealed partial class Painter
         {
             _scopedViewTransitions = transition.Scopes.Count > 0 ? transition.Scopes : null;
             _scopedPage = options;
+            _barsAbove = true;
             try
             {
                 PaintCore(fragments, list, options with { Hidden = hidden }, cancellationToken, clear: false);
             }
             finally
             {
+                _barsAbove = false;
                 if (_scopedViewTransitions is not null)
                 {
                     _scopedViewTransitions = null;
@@ -114,6 +121,35 @@ public sealed partial class Painter
             };
             transition.OverlayPainter.PaintNested(overlay, list, in above, OverlaySalt, cancellationToken);
         }
+
+        PaintViewportBarsAbove(fragments, list, in options, painted: !transition.HideDocument);
+    }
+
+    // The viewport's scrollbars belong to the window, not to the page: no picture holds them, they stay above the pseudo-element tree, and
+    // they show while the document itself is seen only through pictures.
+    private void PaintViewportBarsAbove(FragmentTree fragments, DisplayList list, in PaintOptions options, bool painted)
+    {
+        int n = fragments.Count;
+        if (n == 0)
+        {
+            return;
+        }
+
+        _tree = fragments;
+        _list = list;
+        _boxes = fragments.Boxes;
+        EnsureCapacity(n);
+        _vw = options.ViewportWidth;
+        _vh = options.ViewportHeight;
+        _scroll = options.Scroll;
+        if (!painted)
+        {
+            _patchCount = 0;
+            _scopes = 0;
+        }
+
+        PaintViewportScrollbars();
+        _vbStart = -1;
     }
 
     private static void CaptureLive(ViewTransitionPaint transition, FragmentTree fragments, in PaintOptions options, CancellationToken cancellationToken)
@@ -168,7 +204,19 @@ public sealed partial class Painter
         return true;
     }
 
-    // The pseudo-element tree of a scoped transition, over the element's border box.
+    // The box a scoped transition's pseudo-elements are laid out in, relative to the element's border box: its padding box without the
+    // scrollbar gutters, the containing block of an absolutely positioned child of the element (CSS View Transitions 2 section 6.3).
+    internal static Rect ScopeBox(FragmentTree fragments, int f)
+    {
+        Rect box = fragments.BorderBoxOf(f);
+        Insets border = fragments.BorderOf(f);
+        int index = fragments.BoxOf(f);
+        ScrollbarBits.PhysicalGuttersOf(fragments.Boxes, index, in fragments.Boxes.Make(index).Values, out double left, out double right, out double bottom);
+        return new Rect(border.Left + left, border.Top,
+            Math.Max(0, box.Width - border.Horizontal - left - right), Math.Max(0, box.Height - border.Vertical - bottom));
+    }
+
+    // The pseudo-element tree of a scoped transition, over the element's padding box.
     private void PaintScopeOverlay(int f, ViewTransitionPaint scope)
     {
         if (scope.Overlay is not { } overlay || !ScopeRoom())
@@ -176,7 +224,7 @@ public sealed partial class Painter
             return;
         }
 
-        Rect box = _tree.BorderBoxOf(f);
+        Rect box = ScopeBox(_tree, f);
         var above = new PaintOptions(box.Width, box.Height)
         {
             Images = _scopedPage.Images,
@@ -184,7 +232,7 @@ public sealed partial class Painter
             DevicePixelRatio = _scopedPage.DevicePixelRatio,
             Pictures = scope.Pictures,
         };
-        _list.PushTransform(Id2(f, PartPicture, 1), Matrix3x2.CreateTranslation((float)_absX[f], (float)_absY[f]));
+        _list.PushTransform(Id2(f, PartPicture, 1), Matrix3x2.CreateTranslation((float)(_absX[f] + box.X), (float)(_absY[f] + box.Y)));
         scope.OverlayPainter.PaintNested(overlay, _list, in above, OverlaySalt ^ (ulong)(f + 1), default);
         _list.PopTransform();
     }
@@ -211,6 +259,7 @@ public sealed partial class Painter
         PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, OpaqueCanvas = fragment < 0, Tags = false, Editing = null, HostEditing = null };
         _journalValid = false;
         PaintCore(fragments, picture.List, in options, cancellationToken);
+        picture.Bounded = fragment < 0;
         if (fragment < 0)
         {
             picture.Box = new RectF(0, 0, (float)page.ViewportWidth, (float)page.ViewportHeight);
@@ -233,7 +282,18 @@ public sealed partial class Painter
         ItemId id = Id2(f, PartPicture, 0);
         float sx = destination.Width / picture.Box.Width, sy = destination.Height / picture.Box.Height;
         _list.PushTransform(id, new Matrix3x2(sx, 0, 0, sy, destination.X - (picture.Box.X * sx), destination.Y - (picture.Box.Y * sy)));
+        bool bounded = picture.Bounded && ScopeRoom(1);
+        if (bounded)
+        {
+            _list.PushClipRect(Id2(f, PartPicture, 2), picture.Box);
+        }
+
         _list.Append(picture.List, PictureSalt ^ (ulong)f);
+        if (bounded)
+        {
+            _list.PopClip();
+        }
+
         _list.PopTransform();
     }
 }

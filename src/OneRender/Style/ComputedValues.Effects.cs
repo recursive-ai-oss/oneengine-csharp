@@ -34,7 +34,7 @@ public partial struct ComputedValues
 
     internal readonly bool CreatesEffectContext =>
         Opacity < 1.0 || AnimatesOpacity || CreatesTransformContext || TransformStyle == TransformStyleKind.Preserve3D || !Filter.IsNone || !BackdropFilter.IsNone
-        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || WillChangeEffects || WillChangePosition || HasHostScope;
+        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || HasViewTransitionName || WillChangeEffects || WillChangePosition || HasHostScope;
 
     /// <summary>
     /// True when a filter, a backdrop filter or a will-change naming a property that does so makes the element the containing block of its
@@ -52,7 +52,7 @@ public partial struct ComputedValues
     /// </summary>
     internal readonly bool CreatesEffectContextOnInline =>
         Opacity < 1.0 || AnimatesOpacity || !Filter.IsNone || !BackdropFilter.IsNone
-        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || WillChangeGroup;
+        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || HasViewTransitionName || WillChangeGroup;
 
     private static void InitEffects(ref ComputedValues v)
     {
@@ -100,6 +100,7 @@ public partial struct ComputedValues
         a.Mask.Equals(b.Mask) &&
         a.MixBlendMode == b.MixBlendMode &&
         a.Isolate == b.Isolate &&
+        a.HasViewTransitionName == b.HasViewTransitionName &&
         string.Equals(a.WillChange, b.WillChange, StringComparison.Ordinal) &&
         a.WillChangeContainingBlock == b.WillChangeContainingBlock &&
         a.WillChangeEffects == b.WillChangeEffects &&
@@ -124,6 +125,7 @@ public partial struct ComputedValues
         h.Add(v.ClipRect);
         h.Add(v.MixBlendMode);
         h.Add(v.Isolate);
+        h.Add(v.HasViewTransitionName);
         h.Add(v.WillChange);
         h.Add(v.ImageOrientationNone);
         h.Add(v.FontVariationSettings);

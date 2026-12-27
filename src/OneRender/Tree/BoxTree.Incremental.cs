@@ -251,6 +251,36 @@ public sealed partial class BoxTree
         }
     }
 
+    // The boxes that layout has measured as anchors, and their ancestors: a transform on one of them moves what is anchored to it. Marks are
+    // never taken away, so a stale one costs a layout and nothing else.
+    private bool[] _holdsAnchor = [];
+
+    internal void NoteAnchor(int box)
+    {
+        if (box >= _holdsAnchor.Length)
+        {
+            Array.Resize(ref _holdsAnchor, Math.Max(_count, box + 1));
+        }
+
+        for (int b = box; b >= 0; b = _parent[b])
+        {
+            if (b >= _holdsAnchor.Length)
+            {
+                // A patch appends boxes, so a parent can come after its child.
+                Array.Resize(ref _holdsAnchor, Math.Max(_count, b + 1));
+            }
+
+            if (_holdsAnchor[b])
+            {
+                break;
+            }
+
+            _holdsAnchor[b] = true;
+        }
+    }
+
+    internal bool HoldsAnchor(int box) => box < _holdsAnchor.Length && _holdsAnchor[box];
+
     /// <summary>Marks a box and its ancestors as having a changed subtree.</summary>
     internal void MarkDirty(int box)
     {
@@ -530,7 +560,7 @@ public sealed partial class BoxTree
 
     // The part of a style that decides which boxes exist and how they are wrapped and flagged (BoxTree.Build reads exactly these).
     private static bool ReachesOtherBoxes(in ComputedValues a, in ComputedValues b) =>
-        a.MixBlendMode != b.MixBlendMode || a.Isolate != b.Isolate || a.TransformStyle != b.TransformStyle || !a.Perspective.Equals(b.Perspective)
+        a.MixBlendMode != b.MixBlendMode || a.Isolate != b.Isolate || a.HasViewTransitionName != b.HasViewTransitionName || a.TransformStyle != b.TransformStyle || !a.Perspective.Equals(b.Perspective)
         || !a.BackdropFilter.IsNone || !b.BackdropFilter.IsNone;
 
     internal static bool SameStructure(in ComputedValues a, in ComputedValues b) =>
