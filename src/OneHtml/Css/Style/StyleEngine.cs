@@ -1823,10 +1823,11 @@ internal sealed partial class StyleEngine
         if (inherits)
         {
             // Highlight inheritance (CSS Pseudo-Elements 4 section 3.2): what no rule sets comes from the parent's highlight style, even for
-            // properties that do not inherit (background-color, text-decoration-line), at the lowest priority.
+            // properties that do not inherit (background-color, text-decoration-line), at the lowest priority. A value the parent's highlight
+            // only took from its own element is not passed on: color stays the originating element's (currentColor).
             foreach (int id in HighlightProperties.Ids)
             {
-                if (highlightParent is not null && s.Stamp[id] != s.Epoch && highlightParent.Get(id) is { IsInitial: false } inheritedValue)
+                if (highlightParent is not null && s.Stamp[id] != s.Epoch && highlightParent.IsDeclared(id) && highlightParent.Get(id) is { IsInitial: false } inheritedValue)
                 {
                     Offer(s, new Cand { V = FromHighlightParent(highlightParent, id, inheritedValue) });
                 }
