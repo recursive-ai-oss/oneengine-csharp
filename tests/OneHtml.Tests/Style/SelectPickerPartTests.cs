@@ -45,4 +45,21 @@ public class SelectPickerPartTests
         ComputedStyle mark = Part("<select><option id=o>a</option><option id=p>b</option></select>", "p", PseudoElementKind.Checkmark)!;
         Assert.Equal("hidden", mark.GetPropertyValue("visibility"));
     }
+
+    [Fact]
+    public void A_select_with_base_appearance_and_what_is_in_it_take_the_fonts_and_colour_of_the_page()
+    {
+        Document doc = Document.Parse("<style>body{font:20px serif;color:rgb(0, 128, 0)}select{appearance:base-select}</style><select id=s><option id=o>a</option></select><select id=d disabled></select><select id=n style=appearance:auto></select>");
+        DocumentStyles styles = DocumentStyles.Create(doc);
+        foreach (string id in new[] { "s", "o" })
+        {
+            ComputedStyle style = styles.GetStyle(doc.GetElementById(id));
+            Assert.Equal("20px", style.GetPropertyValue("font-size"));
+            Assert.Equal("rgb(0, 128, 0)", style.GetPropertyValue("color"));
+        }
+
+        Assert.Equal("inline-flex", styles.GetStyle(doc.GetElementById("s")).GetPropertyValue("display"));
+        Assert.NotEqual("rgb(0, 128, 0)", styles.GetStyle(doc.GetElementById("d")).GetPropertyValue("color"));
+        Assert.NotEqual("20px", styles.GetStyle(doc.GetElementById("n")).GetPropertyValue("font-size"));
+    }
 }
