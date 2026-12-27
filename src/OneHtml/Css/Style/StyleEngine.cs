@@ -1141,7 +1141,7 @@ internal sealed partial class StyleEngine
     {
         V = v,
         Rule = rule,
-        K1 = KeyOne(rule, d.Important, s),
+        K1 = spec >= BaseSelectSpecificity && !d.Important ? AboveUserSheets(KeyOne(rule, false, s)) : KeyOne(rule, d.Important, s),
         K2 = spec,
         Near = rule.CssScope is null ? int.MinValue : -s.RuleHops[rule.Id],
         K3 = (Db.OrderOf(rule) << 24) | (long)Math.Min(d.Index, 0xFFFFFF),

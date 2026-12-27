@@ -22,8 +22,12 @@ internal sealed partial class StyleEngine
 
     private const string BaseSelectDisabled = "color: color-mix(currentcolor 50%, transparent); opacity: 1";
 
-    // Above every selector of the user-agent sheet, and below any author rule by origin.
+    // Above every selector, and below any author rule by origin.
     private const long BaseSelectSpecificity = long.MaxValue / 2;
+
+    // A renderer adds the default look of its native select as a user sheet, which these declarations replace as they replace the user-agent
+    // sheet: they are ranked with the user's normal declarations, above any layer of them. Their origin still reads as the user agent's.
+    private static long AboveUserSheets(long key) => key | (1L << Cand.TierShift) | uint.MaxValue;
 
     private static bool HasBaseSelectAppearance(Node el, ComputedStyle style) =>
         el.Namespace == ElementNamespace.Html && el.LocalName == "select" && style.GetPropertyValue("appearance") == "base-select";
