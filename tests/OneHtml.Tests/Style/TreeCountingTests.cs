@@ -52,4 +52,13 @@ public class TreeCountingTests
         Assert.Equal("2", Value(styles, "t", "--r"));
         Assert.Equal("2", Value(styles, "t", "z-index"));
     }
+
+    [Fact]
+    public void Keyframes_keep_them_for_the_host_that_knows_the_element()
+    {
+        DocumentStyles styles = DocumentStyles.Create(Document.Parse(
+            "<style>@keyframes k{from{top:calc(1px * sibling-index())}}#t{animation:k 1s}</style><div id=t></div>"));
+        ResolvedKeyframes frames = styles.ResolveKeyframes(styles.GetStyle(styles.Document.GetElementById("t")), "k")!;
+        Assert.Contains(frames.Keyframes[0].Values, v => v.Property == "top" && v.Value.Contains("sibling-index()"));
+    }
 }

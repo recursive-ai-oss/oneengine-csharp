@@ -818,7 +818,8 @@ internal static class KeyframeResolver
         }
 
         // Chrome 156 shows what var() gave a length property as it is (`width: red`), so only a declaration as written is judged in full.
-        if (!ValueGrammar.IsJudgedForQuirks(name) && !ParsedDeclaration.IsValidLonghand(name, value))
+        // A tree-counting function stays as written: the elements an animation runs on share the rule, so the host computes it for each.
+        if (!ValueGrammar.IsJudgedForQuirks(name) && !AttrFunction.ContainsTreeCounting(value) && !ParsedDeclaration.IsValidLonghand(name, value))
         {
             into[slot] = unset;
             return;

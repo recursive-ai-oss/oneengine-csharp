@@ -637,7 +637,11 @@ public static class VarSubstitution
         if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)))))
         {
             string raw = top.RawText();
-            return new SubstitutionResult(SubstitutionStatus.Ok, raw, null);
+
+            // A value that waits for substitution but reads nothing here (an attr() or a tree-counting function without an element) is still given
+            // as component values: callers read them.
+            CssTree? asWritten = !textOnly && ContainsSubstitution(value) ? CssTree.ParseComponentValueList(raw) : null;
+            return new SubstitutionResult(SubstitutionStatus.Ok, raw, asWritten);
         }
 
         // Taken from the thread while it is used, so that an attr() substituted inside this one has its own.
