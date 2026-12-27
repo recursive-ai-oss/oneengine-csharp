@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Anchor positioning: `anchor-name`, `anchor-scope`, `position-anchor` and `anchor()` names are scoped to the tree whose style sheet declares them, so `::part()`, `::slotted()` and `:host` rules name anchors of the right shadow tree.
+- A live page over a mutable document applies `:target` and `:target-within` from `MutableDocument.TargetElement`, when it is made and whenever the target changes.
+- The end margin of an in-flow child that reaches past a scroll container can be scrolled to, with the end padding after it.
+- The CSS `scroll-initial-target` property: a scroll container starts scrolled to its first `nearest` target and follows it until something else scrolls it.
+- An inline-block takes the baseline of a flex or grid container inside it that scrolls, held within that container's border box.
+- Container queries and container units no longer lose the room of a scrollbar that `overflow: auto` adds to the query container; `overflow: scroll` bars and stable gutters still count.
+- `position: sticky` works on inline-block and other boxes on a line, and on table cells and rows, which stick through their table.
 - Anchor positioning: what `anchor()`, `anchor-size()` and a position option resolve to is a computed value: transitions run when it changes and `getComputedStyle` reads it; a percentage side of `anchor()` runs from the start of the anchor in either inset; auto insets and margins read `0px` under `position-area` or `anchor-center`; `@position-try` rules can use `var()`.
 - Anchor positioning: a box follows the scrolling of anchors that move with its default anchor and can anchor to a box positioned deeper in the tree; `anchor-scope` also works on `display: contents` elements; boxes added by an edit are compared in tree order; scrolling in vertical writing modes is measured along the right axis.
 - A positioned box with `position-try-fallbacks` keeps its last successful position option when nothing fits, and tries it first (CSS Anchor Positioning 1 section 6.5.1).
@@ -138,6 +145,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Editing hosts: a deletion that leaves only the spaces that opened a line removes them; a run of no-break spaces joined to text reads as before.
+- Editing hosts: `delete` and `forwardDelete` report that they ran where nothing lies that way; deleting a selection of a whole editable document keeps its body; an inline host gets no placeholder break; focus puts the caret inside an opening line block.
+- Editing hosts: an image inserted into a run of spaces leaves the spaces after it as they were.
+- `contain-intrinsic-size: auto` uses the last remembered size while a box skips its contents (CSS Sizing 4 section 5.2.1), recorded when the host runs a frame with `InteractivePage.Advance`; computed values keep the `auto`.
 - Editing hosts: two spaces a deletion brings together from different text nodes both stay visible.
 - Ctrl+C copies a selection of text that is not editable.
 - `execCommand` run by a listener of another command does nothing; `insertText` edits a focused text control; what a listener writes to the clipboard during a paste is not pasted.
@@ -145,6 +156,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Editing hosts: deleting by word runs on through inline elements; paste as plain text (Ctrl+Shift+V) keeps line feeds in the text where white-space shows them; an element whose class sets `white-space` keeps it when it joins a line.
 - Row rules of a subgrid follow its rows across a column or page break; a shrinking grid measures a replaced item with a percentage height again; a shrink-to-fit grid-lanes container that lays its lanes along rows no longer throws when an edit relays it out; a grid whose breaks move nothing keeps its bottom border in the columns it had.
 - A grid or block that is given a height after layout, holding a box in a crossing writing mode, takes the width that height gives the box, as a new page does.
+- A fixed box inside a positioned box in a vertical writing mode came out with its width and height swapped.
+- A scroll container in `vertical-rl` or `sideways-rl` reported no scroll width past its own, so it could not be scrolled.
 - The first change to a parsed page that only edits text or attributes no longer restyles the wrong nodes, or makes `Flush` throw, where the parser reordered content (a misplaced element in a table, misnested formatting tags).
 - A positioned box whose writing mode crosses its containing block's, aligned within its insets (`anchor-center`, `center`), no longer runs past the inset given.
 - A box anchored to something that scrolls or sticks is placed by where the anchor shows: its position area, fallback choice and `position-visibility` follow scrolling at the next flush, and it follows a sticky anchor.
