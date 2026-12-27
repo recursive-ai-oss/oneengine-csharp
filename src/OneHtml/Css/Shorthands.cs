@@ -71,7 +71,7 @@ public sealed class ShorthandExpansion
 /// box-model shorthands (<c>margin</c>, <c>padding</c>, <c>inset</c>, <c>border-*</c>, <c>overflow</c>, <c>gap</c>), <c>outline</c>,
 /// <c>border-block</c> and <c>border-inline</c>, <c>text-decoration</c>, <c>list-style</c>, <c>white-space</c>, <c>text-wrap</c>, <c>font</c>,
 /// <c>background</c> (and <c>background-position</c>), <c>transition</c> and <c>animation</c>, <c>place-content</c>, <c>place-items</c>, <c>place-self</c>,
-/// <c>columns</c>, <c>container</c>, <c>grid-area</c>, <c>grid-row</c>, <c>grid-column</c>, <c>font-variant</c>, <c>font-synthesis</c>, <c>flex</c>, <c>flex-flow</c>, <c>size</c>, <c>animation-range</c>, <c>border-image</c>, <c>text-box</c>, <c>grid-template</c>, <c>grid</c>, <c>mask</c>, <c>offset</c>, <c>page-break-after</c>, <c>page-break-before</c>, <c>page-break-inside</c>, <c>border-radius</c>, the side forms <c>border-top-radius</c> and the like, and the <c>corner-*</c> shorthands (with <c>corner-*-shape</c> as plain sides lists). Every other shorthand reports <see cref="ShorthandStatus.NotExpanded"/>.
+/// <c>columns</c>, <c>container</c>, <c>grid-area</c>, <c>grid-row</c>, <c>grid-column</c>, <c>font-variant</c>, <c>font-synthesis</c>, <c>flex</c>, <c>flex-flow</c>, <c>size</c>, <c>animation-range</c>, <c>border-image</c>, <c>text-box</c>, <c>grid-template</c>, <c>grid</c>, <c>mask</c>, <c>offset</c>, <c>page-break-after</c>, <c>page-break-before</c>, <c>page-break-inside</c>, <c>border-radius</c>, the side forms <c>border-top-radius</c> and the like, and the <c>corner-*</c> shorthands (with <c>corner-*-shape</c> as plain sides lists), and the gap decoration shorthands (<c>rule</c>, <c>column-rule</c>, <c>rule-inset</c> and the rest, CSS Gap Decorations 1). Every other shorthand reports <see cref="ShorthandStatus.NotExpanded"/>.
 /// </summary>
 public static partial class Shorthands
 {
@@ -166,6 +166,7 @@ public static partial class Shorthands
             Kind.BorderRadius => BorderRadius(r, slots),
             Kind.SideRadius => SideRadius(r, info, slots),
             Kind.Corner => Corner(r, info, slots),
+            Kind.Gaps => Gaps(r, info.Name, slots),
             _ => false,
         };
         if (!ok)
@@ -235,6 +236,7 @@ public static partial class Shorthands
         BorderRadius,
         SideRadius,
         Corner,
+        Gaps,
     }
 
     private struct Slot
@@ -248,6 +250,11 @@ public static partial class Shorthands
 
     private static Kind Classify(PropertyInfo info)
     {
+        if (GapShorthand(info.Name).Form != GapForm.None)
+        {
+            return Kind.Gaps;
+        }
+
         switch (info.Name)
         {
             case "font": return Kind.Font;

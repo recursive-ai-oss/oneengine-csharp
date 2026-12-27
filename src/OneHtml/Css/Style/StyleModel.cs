@@ -152,6 +152,7 @@ internal static class PropertyIds
     public static readonly int BorderLeftStyle = Get("border-left-style");
     public static readonly int ColumnRuleWidth = Get("column-rule-width");
     public static readonly int ColumnRuleStyle = Get("column-rule-style");
+    public static readonly int RowRuleWidth = Get("row-rule-width");
     public static readonly int Float = Get("float");
 
     /// <summary>The id of a property name (any ASCII case, aliases resolved to their target), or -1 for an unknown name.</summary>

@@ -621,6 +621,13 @@ public sealed partial class ComputedStyle
                 return ScrollbarColorText(Get(id), concreteColors);
             case "column-rule-width" when concreteColors:
                 return LineWidthText(PropertyIds.ColumnRuleWidth, -1);
+            case "row-rule-width" when concreteColors:
+                return LineWidthText(PropertyIds.RowRuleWidth, -1);
+            case "column-rule-inset-cap-start" or "column-rule-inset-cap-end" or "column-rule-inset-junction-start" or "column-rule-inset-junction-end"
+                or "row-rule-inset-cap-start" or "row-rule-inset-cap-end" or "row-rule-inset-junction-start" or "row-rule-inset-junction-end" when concreteColors:
+                // CSS Gap Decorations 1 section 5: lengths compute to absolute ones; a percentage and overlap-join stay.
+                return Get(id).Text.Trim() is { Length: > 0 } inset && !inset.Equals("overlap-join", StringComparison.OrdinalIgnoreCase)
+                    ? LengthOrPercentageText(inset) : Get(id).Text;
             case "line-height" when concreteColors:
                 return LineHeightText(Get(id));
             case "-webkit-border-horizontal-spacing" or "-webkit-border-vertical-spacing" when concreteColors:
