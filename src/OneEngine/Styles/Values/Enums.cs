@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 namespace OneRender.Style;
 
 /// <summary>The outer display type of a box (CSS Display 3 §2.1), plus the two values that generate no box.</summary>
@@ -226,7 +229,7 @@ public enum FontStyleKind : byte
     /// <summary><c>italic</c>.</summary>
     Italic,
 
-    /// <summary><c>oblique</c>, with the angle in <see cref="ComputedValues.ObliqueAngle"/>.</summary>
+    /// <summary><c>oblique</c>, with the angle in <c>ObliqueAngle</c>.</summary>
     Oblique,
 }
 
@@ -257,7 +260,7 @@ public enum VerticalAlignKind : byte
     /// <summary><c>bottom</c>.</summary>
     Bottom,
 
-    /// <summary>A length or percentage, in <see cref="ComputedValues.VerticalAlignOffset"/>.</summary>
+    /// <summary>A length or percentage, in <c>VerticalAlignOffset</c>.</summary>
     Length,
 
     /// <summary><c>baseline-shift: center</c> (CSS Inline 3 §4.3): the box is centered in the line box.</summary>
@@ -375,7 +378,7 @@ public enum ContentKind : byte
     /// <summary><c>none</c>: a pseudo-element generates nothing.</summary>
     None,
 
-    /// <summary>A list of strings only, joined in <see cref="ComputedValues.ContentText"/>.</summary>
+    /// <summary>A list of strings only, joined in <c>ContentText</c>.</summary>
     Text,
 
     /// <summary>Something that needs more than strings (<c>counter()</c>, <c>attr()</c>, <c>url()</c>, <c>open-quote</c>): the pseudo-element generates an empty box until generated-content support lands.</summary>
