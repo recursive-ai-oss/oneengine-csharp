@@ -647,7 +647,7 @@ public sealed partial class CascadeStyleEngine
         {
             if (at.LocalName == "bdi" || string.Equals(at.GetAttribute("dir"), "auto", StringComparison.OrdinalIgnoreCase))
             {
-                QueueSubtree(at.Index);
+                QueueSubtree(SlotOf(at));
             }
         }
     }

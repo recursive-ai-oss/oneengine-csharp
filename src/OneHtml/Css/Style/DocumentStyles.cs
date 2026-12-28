@@ -2348,11 +2348,7 @@ public sealed partial class DocumentStyles
         if (pseudoAffected is not null)
         {
             pseudoAffected.UnionWith(changed);
-            if (engine.Db.PseudoIndex.ContainsKey("selection") || engine.Db.PseudoIndex.ContainsKey("spelling-error") || engine.Db.PseudoIndex.ContainsKey("grammar-error")
-                || engine.Db.PseudoIndex.Keys.Any(PseudoNames.IsNamedHighlightIndex))
-            {
-                AddHighlightDescendants(view._doc.Arena, pseudoAffected);
-            }
+            AddHighlightReach(engine.Db, view._doc.Arena, pseudoAffected);
 
             pseudoList.AddRange(pseudoAffected);
             pseudoList.Sort();

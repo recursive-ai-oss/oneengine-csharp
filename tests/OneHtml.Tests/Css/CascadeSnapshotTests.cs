@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RecursiveAI.OneEngine;
+using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Dom;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace RecursiveAI.OneHtml.Tests.Css;
+
+/// <summary>The engine restyles a page's snapshots as a fresh cascade would, and lists what differs.</summary>
+public sealed class CascadeSnapshotTests
+{
+    private const string Page =
+        "<!doctype html><style>p:first-child{color:red}p:last-child{letter-spacing:9px}p:nth-child(2) span{text-indent:3px}.a ~ div{white-space-collapse:preserve}" +
+        "p:empty{visibility:hidden}.b > p::after{content:'a'}[data-x] p{word-spacing:1px}div:not(.c) > span{text-transform:uppercase}.a + p{font-size:20px}" +
+        ".b{--w:3px;color:green}p{text-indent:var(--w, 1px)}.c::before{content:'c';color:inherit}#e1 p + p{color:blue}:is(.d, [data-x]) span::before{content:'x'}" +
+        "[dir=rtl] span{font-weight:bold}p:empty + p{font-size:12px}div:nth-last-of-type(2) p{font-style:italic}</style>" +
+        "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3><span>2</span></p></div><div id=e4><span id=e5>3</span></div></div><div id=e6></div><p id=e7>4</p>";
+
+    private static MutableNode Id(MutableDocument doc, string id) => doc.DocumentElement.GetElementById(id);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void Random_changes_equal_a_fresh_cascade_and_are_listed(int seed)
+    {
+        MutableDocument doc = MutableDocument.Parse(Page);
+        using var engine = CascadeStyleEngine.ForSnapshots(doc);
+        WorkingSnapshot from = doc.Snapshot();
+        DocumentStyles styles = DocumentStyles.Create(from.Document);
+        styles.ComputeAll();
+        var rng = new Random(seed);
+        string[] classes = ["", "a", "b", "c", "d", "a b", "b c"];
+        for (int step = 0; step < 150; step++)
+        {
+            MutableNode node = Id(doc, "e" + rng.Next(8));
+            if (node.IsNull)
+            {
+                continue;
+            }
+
+            switch (rng.Next(9))
+            {
+                case 0:
+                case 1:
+                    node.SetAttribute("class", classes[rng.Next(classes.Length)]);
+                    break;
+                case 2:
+                    if (rng.Next(2) == 0)
+                    {
+                        node.SetAttribute("data-x", "1");
+                    }
+                    else
+                    {
+                        node.RemoveAttribute("data-x");
+                    }
+
+                    break;
+                case 3:
+                    node.SetAttribute("dir", rng.Next(2) == 0 ? "rtl" : "ltr");
+                    break;
+                case 4:
+                    MutableNode added = doc.CreateElement(rng.Next(2) == 0 ? "p" : "span");
+                    added.AppendChild(doc.CreateTextNode("n"));
+                    node.InsertBefore(added, rng.Next(2) == 0 ? node.FirstChild : default);
+                    break;
+                case 5:
+                    if (node.LastChild is { IsNull: false } last)
+                    {
+                        last.Remove();
+                    }
+
+                    break;
+                case 6:
+                    node.SetInnerHtml(rng.Next(2) == 0 ? string.Empty : "t");
+                    break;
+                default:
+                    MutableNode other = Id(doc, "e" + rng.Next(8));
+                    bool inside = false;
+                    for (MutableNode at = node; !at.IsNull; at = at.Parent)
+                    {
+                        inside |= at == other;
+                    }
+
+                    if (!other.IsNull && !inside)
+                    {
+                        node.InsertBefore(other, node.FirstChild);
+                    }
+
+                    break;
+            }
+
+            doc.Commit();
+            WorkingSnapshot to = doc.Snapshot();
+            if (to.Version == from.Version)
+            {
+                continue;
+            }
+
+            RestyleResult result = engine.RestyleSnapshot(styles, doc.ChangesSince(from), from, to, default);
+
+            AssertEqualsFresh(result, to.Document, $"seed {seed} step {step}");
+            AssertListed(styles, result, from, to, $"seed {seed} step {step}");
+            (from, styles) = (to, result.Styles);
+        }
+
+        Assert.InRange(engine.SnapshotRestyles, 50, int.MaxValue);
+    }
+
+    [Theory]
+    [InlineData("div:has(.a) p{color:red}")]
+    [InlineData("div:has(+ .a){color:red}")]
+    public void A_rule_that_reaches_up_is_left_to_the_full_comparison(string rule)
+    {
+        MutableDocument doc = MutableDocument.Parse($"<!doctype html><style>{rule}</style><body><div><p id=p>1</p><span id=s>2</span></div>");
+        using var engine = CascadeStyleEngine.ForSnapshots(doc);
+        WorkingSnapshot from = doc.Snapshot();
+        DocumentStyles styles = DocumentStyles.Create(from.Document);
+        styles.ComputeAll();
+
+        Id(doc, "s").SetAttribute("class", "a");
+        doc.Commit();
+        WorkingSnapshot to = doc.Snapshot();
+        RestyleResult result = engine.RestyleSnapshot(styles, doc.ChangesSince(from), from, to, default);
+
+        Assert.Equal(1, engine.SnapshotFallbacks);
+        AssertEqualsFresh(result, to.Document, rule);
+    }
+
+    private static void AssertEqualsFresh(RestyleResult result, Document document, string where)
+    {
+        DocumentStyles fresh = DocumentStyles.Create(document);
+        foreach (Node e in document.Root.DescendantElements)
+        {
+            Assert.True(result.Styles.GetStyle(e).FirstComputedDifference(fresh.GetStyle(e)) is null, $"{where}: <{e.LocalName}> #{e.GetAttribute("id")}");
+            foreach (PseudoElementKind kind in (PseudoElementKind[])[PseudoElementKind.Before, PseudoElementKind.After])
+            {
+                Assert.True(Same(result.Styles.GetPseudoStyle(e, kind), fresh.GetPseudoStyle(e, kind)), $"{where}: <{e.LocalName}> #{e.GetAttribute("id")}::{kind}");
+            }
+        }
+    }
+
+    // What a renderer looks at again: an element of the old tree whose styles differ is in the lists.
+    private static void AssertListed(DocumentStyles old, RestyleResult result, WorkingSnapshot from, WorkingSnapshot to, string where)
+    {
+        if (result.FullRecompute)
+        {
+            return;
+        }
+
+        int[] map = from.MapTo(to);
+        var restyled = result.RestyledElements.ToHashSet();
+        var pseudo = (result.PseudoElementsMayDiffer ?? []).ToHashSet();
+        for (int i = 0; i < map.Length; i++)
+        {
+            Node was = from.Document.GetNode(i);
+            if (!was.IsElement || map[i] < 0)
+            {
+                continue;
+            }
+
+            Node now = to.Document.GetNode(map[i]);
+            Assert.True(restyled.Contains(map[i]) || old.GetStyle(was).FirstComputedDifference(result.Styles.GetStyle(now)) is null, $"{where}: <{now.LocalName}> #{now.GetAttribute("id")} not listed");
+            foreach (PseudoElementKind kind in (PseudoElementKind[])[PseudoElementKind.Before, PseudoElementKind.After])
+            {
+                Assert.True(pseudo.Contains(map[i]) || Same(old.GetPseudoStyle(was, kind), result.Styles.GetPseudoStyle(now, kind)), $"{where}: <{now.LocalName}> #{now.GetAttribute("id")}::{kind} not listed");
+            }
+        }
+    }
+
+    private static bool Same(ComputedStyle? a, ComputedStyle? b) => a is null || b is null ? a is null && b is null : a.FirstComputedDifference(b) is null;
+}

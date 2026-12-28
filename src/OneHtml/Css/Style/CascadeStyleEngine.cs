@@ -196,7 +196,16 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     }
 
     // The element in the tree at a slot; the null node for anything else.
-    private Node NodeOf(int slot) => Store.IsElement(slot) && _document.IsConnectedSlot(slot) ? _tree!.GetNode(slot) : default;
+    private Node NodeOf(int slot)
+    {
+        if (!Store.IsElement(slot) || !_document.IsConnectedSlot(slot))
+        {
+            return default;
+        }
+
+        int index = _indexOfSlot is null ? slot : slot < _indexOfSlot.Length ? _indexOfSlot[slot] : -1;
+        return index < 0 ? default : _tree!.GetNode(index);
+    }
 
     /// <summary>For a host that edited the rules of an adopted or element sheet in place: they are gathered again.</summary>
     public void SheetsChanged() => Store.NoteSheets(0);
