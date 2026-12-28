@@ -1492,6 +1492,16 @@ public sealed partial class HitTester
         int n = Collect(x, y, _one);
         result = n > 0 ? _one[0] : default;
         _one[0] = default;
+        if (n > 0 && !result.Element.IsNull && !result.Fragment.IsNull && result.Element.TagName.Equals("img", StringComparison.OrdinalIgnoreCase))
+        {
+            Fragment image = result.Fragment;
+            Node area = ImageMaps.AreaAt(result.Node, result.LocalX - image.Border.Left - image.Padding.Left, result.LocalY - image.Border.Top - image.Padding.Top);
+            if (!area.IsNull)
+            {
+                result = new HitResult(result.Element, image, result.LocalX, result.LocalY, result.TextNode, result.TextOffset, area);
+            }
+        }
+
         return n > 0;
     }
 

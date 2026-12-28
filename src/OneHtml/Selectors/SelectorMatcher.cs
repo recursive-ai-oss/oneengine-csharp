@@ -2181,7 +2181,8 @@ internal static class SelectorMatcher
             case PseudoKind.VolumeLocked:
                 return c.State?.FormState is { } hs && FormStateOverrides.StateOf(hs.Get(n.Index), MediaKind(s.Pseudo)) is true;
             case PseudoKind.Open:
-                return c.State?.FormState is { } os && FormStateOverrides.OpenOf(os.Get(n.Index)) is { } ov ? ov : ElementState.IsOpen(n);
+                // HTML: a select matches :open only as a drop-down box, so one that became a list box no longer does.
+                return c.State?.FormState is { } os && FormStateOverrides.OpenOf(os.Get(n.Index)) is { } ov ? ov && !ElementState.IsListBoxSelect(n) : ElementState.IsOpen(n);
             case PseudoKind.HeadingAny:
                 return ElementState.HeadingLevel(n) > 0;
             default:

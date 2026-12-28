@@ -943,6 +943,12 @@ public sealed partial class HtmlFrontEnd
     {
         ComputedValues v = _tree.Styles[style];
         v.TopLayerOrder = rank;
+        // CSS Position 4: an element in the top layer is out of flow, whatever position it asks for.
+        if (v.Position is not (PositionKind.Fixed or PositionKind.Absolute))
+        {
+            v.Position = PositionKind.Absolute;
+        }
+
         return _tree.Styles.Derive(style, in v);
     }
 

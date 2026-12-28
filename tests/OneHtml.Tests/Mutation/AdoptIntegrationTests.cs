@@ -57,6 +57,29 @@ public class AdoptIntegrationTests
     }
 
     [Fact]
+    public void The_target_element_is_the_target_again_when_it_is_adopted_back()
+    {
+        MutableDocument a = WptNodes.Html("<div id=t></div><div id=u></div>");
+        MutableDocument b = WptNodes.Html();
+        MutableDocument c = WptNodes.Html();
+        a.TargetElement = a.GetElementById("t");
+        MutableNode away = WptNodes.Body(b).AppendChild(b.AdoptNode(a.GetElementById("t")));
+        Assert.True(a.TargetElement.IsNull);
+        Assert.True(b.TargetElement.IsNull);
+        // By way of a third document, and by an insertion instead of adoptNode.
+        away = WptNodes.Body(c).AppendChild(away);
+        MutableNode back = WptNodes.Body(a).AppendChild(away);
+        Assert.Equal(back, a.TargetElement);
+
+        // A target chosen in the meantime, or none, stands.
+        away = b.AdoptNode(back);
+        a.TargetElement = a.GetElementById("u");
+        a.TargetElement = default;
+        a.AdoptNode(away);
+        Assert.True(a.TargetElement.IsNull);
+    }
+
+    [Fact]
     public void Id_lookups_follow_an_adopted_node_out_of_one_document_and_into_the_other()
     {
         MutableDocument a = WptNodes.Html("<div id=one><p id=two></p></div>");

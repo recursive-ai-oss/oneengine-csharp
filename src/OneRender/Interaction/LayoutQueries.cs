@@ -267,14 +267,15 @@ public sealed partial class LayoutQueries
     public Rect GetBoundingClientRect(Node element)
     {
         StyledNode s = StyledOf(element);
-        return s.IsNull && TrySvgRect(element, out Rect svgRect) ? svgRect : GetBoundingClientRect(s);
+        return s.IsNull && TrySvgRect(element, out Rect svgRect, out _) ? svgRect : GetBoundingClientRect(s);
     }
 
     // An element inside an inline svg has no box of its own: its rectangle is the bounding box of its shapes (SVG 2 §8.9, getBBox) carried
     // through the transforms down to the svg's content box, then into the viewport. A tspan is the box of the text it holds.
-    private bool TrySvgRect(Node element, out Rect rect)
+    private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner)
     {
         rect = default;
+        owner = default;
         if (element.IsNull || !element.IsElement || element.Namespace != ElementNamespace.Svg)
         {
             return false;
@@ -301,6 +302,7 @@ public sealed partial class LayoutQueries
 
             Rect box = _hits.AbsoluteBox(first.Index);
             rect = _hits.ToViewport(first, new Rect(box.X + ox + x, box.Y + oy + y, w, h));
+            owner = svg;
             return true;
         }
 

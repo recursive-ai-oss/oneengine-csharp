@@ -34,9 +34,12 @@ public sealed partial class DisplayList
 
     internal PagedArray<ItemRecord, Blocks256> _items = new(64);
 
-    // True once the list has held an item that reads pixels around the area it draws (3D projection, backdrop filter) since the last Clear. A redraw of a
-    // small region asks it instead of walking the list; it can stay set after the item was rewritten away, which only makes a redraw take the full surface.
-    internal bool ReadsAroundRegion { get; private set; }
+    /// <summary>
+    /// True once the list has held an item that reads pixels around the area it draws (a 3D projection, a backdrop filter) since the last
+    /// <see cref="Clear"/>. A host that redraws only part of a surface draws all of it then. It can stay true after the item was rewritten
+    /// away, which only costs a larger redraw.
+    /// </summary>
+    public bool ReadsAroundRegion { get; private set; }
     private int _count;
 
     internal float[] _num = new float[512];

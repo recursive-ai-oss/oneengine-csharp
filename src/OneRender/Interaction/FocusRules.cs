@@ -378,6 +378,21 @@ internal static class FocusRules
     /// <summary>The element can be focused by a script or a click: HTML §6.6.3's focusable areas that are rendered and not inert.</summary>
     public static bool IsFocusable(Node n, StyledTree styled, Func<Node, bool, bool>? fallbackHidden = null)
     {
+        // An area has no box: it is rendered where an image that uses its map is (HTML 4.8.14).
+        if (IsHtml(n, "area") && (HasAttribute(n, "href") || TryGetTabIndex(n, out _)))
+        {
+            Node image = ImageMaps.ImageOf(n, i => IsRendered(i, styled, fallbackHidden) && styled.FindBySource(i.Index) is { IsNull: false } box && !box.Values.Inert);
+            for (Node a = n; a.IsElement; a = a.Parent)
+            {
+                if (HasAttribute(a, "inert"))
+                {
+                    return false;
+                }
+            }
+
+            return !image.IsNull;
+        }
+
         // Most elements of an svg are shapes that can't take focus: they are turned away before anything asks whether they are rendered.
         if (!n.IsElement || (n.Namespace == ElementNamespace.Svg && !HasAttribute(n, "tabindex") && !IsSvgLink(n) && styled.FindBySource(n.Index).IsNull)
             || !IsRendered(n, styled, fallbackHidden))

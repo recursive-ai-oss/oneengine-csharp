@@ -201,7 +201,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
                 return false;
             }
 
-            image = new ImageInfo(new ImageHandle(index), source.Width, source.Height);
+            image = new ImageInfo(new ImageHandle(index), source.Preferred?.Width ?? source.Width, source.Preferred?.Height ?? source.Height);
             return true;
         }
 

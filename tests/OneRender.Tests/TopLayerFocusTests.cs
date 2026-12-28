@@ -1,3 +1,4 @@
+using OneRender.TestSupport;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Painting;
@@ -88,6 +89,43 @@ public class TopLayerFocusTests
         Assert.Equal([0, 255, 0], Pixel(p, 100, 100));
         Assert.Equal([0, 0, 255], Pixel(p, 10, 10));
         Assert.Equal("d", Ix.IdOf(p.ElementFromPoint(10, 10)));
+    }
+
+    [Theory]
+    [InlineData("dialog::backdrop{background:#0000ff;inset:auto;width:20px;height:20px}", 10, 10, 30, 30)]
+    [InlineData("dialog::backdrop{background:#0000ff;top:20px;position:static}", 10, 30, 10, 10)]
+    public void TheAuthorPlacesAndSizesTheBackdrop(string css, int blueX, int blueY, int whiteX, int whiteY)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>html,body{margin:0}dialog{left:150px;top:150px;margin:0;width:10px;height:10px}" + css + "</style><dialog id=d open></dialog>");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.SetModal(p.NodeOf(Find(md.Root, "d")), true);
+        Assert.Equal([0, 0, 255], Pixel(p, blueX, blueY));
+        Assert.Equal([255, 255, 255], Pixel(p, whiteX, whiteY));
+    }
+
+    [Theory]
+    [InlineData("static", "")]
+    [InlineData("relative", "")]
+    [InlineData("fixed", "contain:paint")]
+    [InlineData("fixed", "transform:translateX(0)")]
+    public void AModalDialogIsOutOfFlowAndItsFixedChildPaints(string position, string wrapper)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>html,body{margin:0}dialog{position:" + position + ";left:0;top:0;margin:0;border:0;padding:0;width:50px;height:50px}dialog::backdrop{background:none}" +
+            "#w{width:10px;height:10px;" + wrapper + "}#f{position:fixed;left:200px;top:200px;width:50px;height:50px;background:#0000ff}</style><div style=height:300px></div><dialog id=d open><div id=w><div id=f></div></div></dialog>");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.SetModal(p.NodeOf(Find(md.Root, "d")), true);
+        Assert.Equal(0, p.Layout.GetBoundingClientRect(p.NodeOf(Find(md.Root, "d"))).Y);
+        if (wrapper.Length == 0)
+        {
+            Assert.Equal([0, 0, 255], Pixel(p, 220, 220));
+        }
+    }
+
+    [Fact]
+    public void AHiddenTextAreaOrSelectTakesNoRoom()
+    {
+        InteractivePage p = Ix.Page("<textarea id=t hidden></textarea><select id=s hidden></select>", 400, 300, "");
+        Assert.Equal((0, 0), (p.Layout.GetBoundingClientRect(Ix.Id(p, "t")).Width, p.Layout.GetBoundingClientRect(Ix.Id(p, "s")).Width));
     }
 
     [Fact]

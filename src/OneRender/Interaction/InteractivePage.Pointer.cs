@@ -123,6 +123,7 @@ public sealed partial class InteractivePage
         _lastY = input.Y;
         _lastButtons = input.Buttons;
         _lastModifiers = input.Modifiers;
+        _lastPointerTouch = IsTouch(in input);
         _lastTime = input.Time;
         _havePointer = input.Action != PointerAction.Leave;
         _lastInputWasPointer = true;
@@ -246,11 +247,12 @@ public sealed partial class InteractivePage
         if (!current.Equals(target))
         {
             // A boundary listener committed: the hit belongs to the earlier numbering, so its fragment is no longer meaningful.
-            target = current;
+            // When that listener took the element out of the document, the pointer is over what is left of its ancestors, and the
+            // event goes there.
+            target = current.IsNull && _hoverDetached ? _hovered : current;
             hitFragment = -1;
             if (target.IsNull)
             {
-                // The element under the pointer left the document; the next move hits whatever is there now.
                 return outcome | FlushStates(cancellationToken);
             }
         }
@@ -464,6 +466,8 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
+    private bool _lastPointerTouch;
+
     private static bool IsTouch(in PointerInput p) => p.PointerType is { } t && t.Equals("touch", StringComparison.Ordinal);
 
     // A pointer that is not the primary one of its type produces pointer events only: no compatibility mouse events, no hover, no default
@@ -668,6 +672,19 @@ public sealed partial class InteractivePage
 
     // ------------------------------------------------------------------ press and release
 
+    // Whether a button other than the one this input presses or releases is down.
+    private static bool OtherButtonsDown(in PointerInput p)
+    {
+        MouseButtons changed = p.Button switch
+        {
+            0 => MouseButtons.Primary,
+            1 => MouseButtons.Auxiliary,
+            2 => MouseButtons.Secondary,
+            _ => (MouseButtons)(1 << Math.Clamp(p.Button, 3, 4)),
+        };
+        return (p.Buttons & ~changed) != 0;
+    }
+
     private InputOutcome PointerDown(Node target, in PointerInput p)
     {
         InputOutcome outcome = InputOutcome.None;
@@ -708,16 +725,27 @@ public sealed partial class InteractivePage
             SetPendingCapture(slot, target);
         }
 
-        bool pointerCanceled = !FirePointerOnly("pointerdown", true, true, target, in p, default, detail: 0);
-        // Pointer Events §11: a canceled pointerdown suppresses the compatibility mouse events until the buttons are released.
+        // Pointer Events 3 §10.1 (chorded buttons): a press while another button is down is a pointermove, not a second pointerdown, and
+        // leaves the mouse events suppressed or not as the first press did.
         bool touchDown = IsTouch(in p);
-        _suppressMouse = pointerCanceled || touchDown;
+        bool chorded = !touchDown && OtherButtonsDown(in p);
+        bool pointerCanceled = !FirePointerOnly(chorded ? "pointermove" : "pointerdown", true, true, target, in p, default, detail: 0);
+        // Pointer Events §11: a canceled pointerdown suppresses the compatibility mouse events until the buttons are released.
+        if (chorded)
+        {
+            pointerCanceled = false;
+        }
+        else
+        {
+            _suppressMouse = pointerCanceled || touchDown;
+        }
+
         _touchMouse = touchDown && !pointerCanceled;
         bool mouseCanceled = false;
         // HTML §4.10.18.5: a disabled form control (or anything inside a disabled button) gets no mouse events from a press; the pointer events still go.
-        if (!pointerCanceled && !touchDown && !InDisabledControl(target))
+        if (!_suppressMouse && !touchDown && !InDisabledControl(target))
         {
-            mouseCanceled = !FireMouseOnly("mousedown", true, true, target, in p, _clickCount, default);
+            mouseCanceled = !FireMouseOnly("mousedown", true, true, MouseTarget(target), in p, _clickCount, default);
         }
 
         if (mouseCanceled || pointerCanceled)
@@ -827,7 +855,8 @@ public sealed partial class InteractivePage
     private InputOutcome PointerUp(Node target, Node realHit, PointerSlot? slot, bool touch, in PointerInput p)
     {
         int button = Math.Clamp(p.Button, 0, 4);
-        ReleaseDefaultPrevented = !FirePointerOnly("pointerup", true, true, target, in p, default);
+        bool chorded = !touch && OtherButtonsDown(in p);
+        ReleaseDefaultPrevented = !FirePointerOnly(chorded ? "pointermove" : "pointerup", true, true, target, in p, default);
         bool touchEndCanceled = touch && !FireTouch("touchend", slot, in p);
         // Only a tap is followed by the legacy mouse events and a click: not a contact that moved away, even one that came back.
         bool dragged = touch && slot is { Moved: true };
@@ -838,7 +867,7 @@ public sealed partial class InteractivePage
 
         if (!_suppressMouse && !InDisabledControl(target))
         {
-            ReleaseDefaultPrevented |= !FireMouseOnly("mouseup", true, true, target, in p, _clickCount, default);
+            ReleaseDefaultPrevented |= !FireMouseOnly("mouseup", true, true, MouseTarget(target), in p, _clickCount, default);
         }
 
         InputOutcome outcome = button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None;
@@ -847,7 +876,11 @@ public sealed partial class InteractivePage
 
         // Pointer Events §9.5: capture ends with the pointerup, and a pointer that can hover is then over what is really under it. One that
         // cannot (touch) leaves the element: pointerout and pointerleave come before the click (§11.3).
-        outcome |= ReleaseImplicitCapture(slot, touch ? default : realHit, in p);
+        if (!chorded)
+        {
+            outcome |= ReleaseImplicitCapture(slot, touch ? default : realHit, in p);
+        }
+
         if (touch)
         {
             outcome |= SetHovered(default, in p, HoverEvents.Pointer);
@@ -1010,12 +1043,33 @@ public sealed partial class InteractivePage
 
     // ------------------------------------------------------------------ firing
 
+    // The target of a compatibility mouse event: a listener of the pointer event may have taken the element out of the document, and the
+    // mouse event then goes to its nearest ancestor still there (Pointer Events §11).
+    private Node MouseTarget(Node target)
+    {
+        if (_mutable is null)
+        {
+            return target;
+        }
+
+        for (Node n = target; !n.IsNull; n = n.FlatParent)
+        {
+            Node now = Renode(n);
+            if (!now.IsNull && _bridge.ToMutable(now).IsConnected)
+            {
+                return now;
+            }
+        }
+
+        return default;
+    }
+
     private bool FirePair(string pointerType, string mouseType, bool bubbles, bool cancelable, Node target, in PointerInput p, int detail, Node related, bool suppressible = true)
     {
         bool ok = FirePointerOnly(pointerType, bubbles, cancelable, target, in p, related, detail);
         if (!(suppressible && _suppressMouse))
         {
-            ok &= FireMouseOnly(mouseType, bubbles, cancelable, target, in p, detail, related);
+            ok &= FireMouseOnly(mouseType, bubbles, cancelable, MouseTarget(target), in p, detail, related);
         }
 
         return ok;
@@ -1051,6 +1105,12 @@ public sealed partial class InteractivePage
 
     private bool FirePointerOnly(string type, bool bubbles, bool cancelable, Node target, in PointerInput p, Node related, int detail = 0)
     {
+        // A listener of an earlier event of the same input may have taken the target out: there is nothing left to fire at.
+        if (target.IsNull)
+        {
+            return true;
+        }
+
         PointerEvent e = _peByType[PointerEventSlot(type)];
         if (e.IsDispatching)
         {
@@ -1107,6 +1167,12 @@ public sealed partial class InteractivePage
 
     private bool FireMouseOnly(string type, bool bubbles, bool cancelable, Node target, in PointerInput p, int detail, Node related)
     {
+        // A listener of an earlier event of the same input may have taken the target out: there is nothing left to fire at.
+        if (target.IsNull)
+        {
+            return true;
+        }
+
         if (p.NotPrimary)
         {
             return true;

@@ -8,7 +8,7 @@ namespace RecursiveAI.OneHtml.Css;
 /// <summary>The user-agent sheets, parsed once: the CSS of the HTML Standard's Rendering section (see <c>docs/cascade.md</c>).</summary>
 internal static class UserAgentSheets
 {
-    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules + ViewTransitionRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + "dialog::backdrop { position: fixed; inset: 0; }" + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules + ViewTransitionRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<Stylesheet> QuirksSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Quirks, "about:user-agent-quirks", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // What Chrome's computed style of a form control shows beyond the HTML Standard's rendering section (black-box, Chrome for Testing 156 on Linux with light colours):
@@ -165,8 +165,8 @@ internal static class UserAgentSheets
         ::picker(select) {
           display: block; position: fixed; width: fit-content; height: fit-content; box-sizing: border-box; border: 1px solid; padding: 0; margin: 0;
           inset: auto; color: canvastext; background-color: canvas; overflow: auto; min-inline-size: anchor-size(self-inline); min-block-size: 1lh;
-          max-block-size: stretch; position-area: self-block-end span-self-inline-end; position-try-order: most-block-size;
-          position-try-fallbacks: self-block-start span-self-inline-end, self-block-end span-self-inline-start, self-block-start span-self-inline-start;
+          max-block-size: stretch; position-area: self-end span-self-end; position-try-order: most-block-size;
+          position-try-fallbacks: self-start span-self-end, self-end span-self-start, self-start span-self-start;
         }
         select::picker-icon { content: counter(fake-counter-name, disclosure-open); display: block; margin-inline-start: auto; }
         select option::checkmark { content: "\2713" / ""; }

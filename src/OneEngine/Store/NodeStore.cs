@@ -80,6 +80,7 @@ public sealed partial class NodeStore : IStyleHolder
     internal int Count;
     internal readonly Stack<int> Free = new();
     internal ISlotAssignment? Assignment;
+    private bool _trimmed;
 
     /// <summary>Creates a store holding the document node.</summary>
     public NodeStore(AtomTable? atoms = null)
@@ -196,7 +197,9 @@ public sealed partial class NodeStore : IStyleHolder
         s = Count;
         if (s == Kinds.Length)
         {
-            Grow((int)Math.Min((long)Kinds.Length * 2, Array.MaxLength));
+            // Doubling while a document is built; by a quarter once its columns have been trimmed.
+            int more = _trimmed ? Kinds.Length / 4 : Kinds.Length;
+            Grow((int)Math.Min((long)Kinds.Length + more, Array.MaxLength));
         }
 
         Count = s + 1;
@@ -226,6 +229,18 @@ public sealed partial class NodeStore : IStyleHolder
         foreach (IColumn c in _columns)
         {
             c.Grow(count);
+        }
+    }
+
+    // For the DOM implementation, when a document is built: gives back what doubling left unused in the DOM columns, keeping
+    // a sixteenth for what scripts add. A small document is left alone.
+    internal void TrimExcess()
+    {
+        int capacity = Count + (Count / 16);
+        if (Count >= 1024 && Kinds.Length - capacity > Count / 8)
+        {
+            _trimmed = true;
+            Grow(capacity);
         }
     }
 

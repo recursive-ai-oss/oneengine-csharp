@@ -84,6 +84,7 @@ public sealed partial class MutableDocument
         set
         {
             _target = CheckOwn(value);
+            _targetsSet++;
             ForwardTarget();
         }
     }

@@ -103,6 +103,11 @@ public sealed partial class InteractivePage
         }
 
         string key = input.Key ?? string.Empty;
+        if (input.Down && key == " " && !input.Repeat)
+        {
+            _spacePressedOn = _focused;
+        }
+
         KeyboardEvent e = _ke.IsDispatching ? new KeyboardEvent("keydown") : _ke;
         bool cancelable = true;
         if (DataListPickPending(in input))
@@ -151,7 +156,7 @@ public sealed partial class InteractivePage
         if (input.Down && (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
         {
             int charCode = key.Length == 1 ? key[0] : key == "Enter" ? 13 : 0;
-            if (charCode != 0 && !FireKeyPress(target, in input, key, charCode))
+            if (charCode != 0 && !FireKeyPress(target, in input, key, charCode) && !(key is "Enter" or " " && PicksOnKeyDown()))
             {
                 _suppressText = textFollows;
                 return outcome | InputOutcome.DefaultPrevented | FlushStates(cancellationToken);
@@ -342,6 +347,8 @@ public sealed partial class InteractivePage
 
     // Enter on links, buttons and summaries activates on key down; Space on buttons and summaries on key up (HTML §4.10.5, §4.11.1). Which keys
     // activate is the browser's choice: as in Chrome, a held Enter clicks a button again with every repeat, but follows a link only once.
+    private Node _spacePressedOn;
+
     private bool ActivationKey(string key, bool down, bool repeat, Node focused)
     {
         if (focused.IsNull)
@@ -357,7 +364,8 @@ public sealed partial class InteractivePage
         }
 
         // Space on a radio button that is already checked does nothing, not even a click, as in Chrome.
-        return key == " " && !down && (button || (IsCheckable(focused) && !(IsRadio(focused) && IsChecked(focused))));
+        // Space clicks only what had the focus when it went down.
+        return key == " " && !down && focused.Equals(_spacePressedOn) && (button || (IsCheckable(focused) && !(IsRadio(focused) && IsChecked(focused))));
     }
 
     private static bool IsButtonInput(Node n)
