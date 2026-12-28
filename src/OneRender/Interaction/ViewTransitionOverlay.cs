@@ -39,6 +39,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         _table = new StyleTable(groups.Count * 4);
         _table.SetViewport(options.ViewportWidth, options.ViewportHeight);
         _table.PrefersDarkScheme = options.DarkScheme;
+        _table.PageSchemes = cascade.PageSchemes;
         _table.SystemColors = options.EffectiveSystemColors;
         _table.ForcedColors = options.ForcedColors;
         _table.DevicePixelRatio = options.DevicePixelRatio;

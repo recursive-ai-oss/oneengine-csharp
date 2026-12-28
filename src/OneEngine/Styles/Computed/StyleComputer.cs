@@ -60,7 +60,7 @@ internal abstract class DeclarationSource
 }
 
 /// <summary>What styles are computed against: the viewport (for <c>vw</c> and friends), the root element's font size (for <c>rem</c>) and the host's preferred color scheme.</summary>
-internal readonly record struct ComputeEnvironment(double ViewportWidth, double ViewportHeight, double RootFontSize, double RootExRatio = 0, double RootCapRatio = 0, double RootChRatio = 0, double RootIcRatio = 0, bool PrefersDark = false, double DevicePixelRatio = 1, double RootLineHeight = 0, SystemColorPalette? Palette = null, bool ForcedColors = false, double RootGutterWidth = 0, double RootGutterHeight = 0);
+internal readonly record struct ComputeEnvironment(double ViewportWidth, double ViewportHeight, double RootFontSize, double RootExRatio = 0, double RootCapRatio = 0, double RootChRatio = 0, double RootIcRatio = 0, bool PrefersDark = false, double DevicePixelRatio = 1, double RootLineHeight = 0, SystemColorPalette? Palette = null, bool ForcedColors = false, double RootGutterWidth = 0, double RootGutterHeight = 0, ColorSchemes PageSchemes = ColorSchemes.Normal);
 
 /// <summary>
 /// Turns declared values into <see cref="ComputedValues"/>: parses each property against its grammar and applies the
@@ -224,7 +224,7 @@ internal sealed partial class StyleComputer
             _r.ColorScheme = ColorSchemes.Light | ColorSchemes.Dark;
         }
 
-        _r.DarkScheme = UsedDark(_r.ColorScheme, env.PrefersDark);
+        _r.DarkScheme = UsedDark((_r.ColorScheme & (ColorSchemes.Light | ColorSchemes.Dark)) != 0 ? _r.ColorScheme : env.PageSchemes, env.PrefersDark);
         // CSS Color Adjust 1 §2.2: the initial `color` is CanvasText of the root's scheme; every other element inherits the computed value.
         if (!hasParent)
         {

@@ -462,6 +462,23 @@ internal static class FocusRules
             return true;
         }
 
+        // HTML §6.6.2: an object that shows a document (a navigable) is a focusable area; one that shows an image or its fallback is not.
+        if (IsHtml(n, "object") && !sn.IsNull && sn.Replaced == ReplacedKind.Embedded && ShowsDocument(n))
+        {
+            return true;
+        }
+
         return IsDefaultFocusable(n);
+    }
+
+    // By what the element says of its resource: a data address that is not an image's.
+    private static bool ShowsDocument(Node n)
+    {
+        if (!TryGetAttribute(n, "data", out ReadOnlySpan<char> data) || data.Trim().IsEmpty || data.TrimStart().StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return !TryGetAttribute(n, "type", out ReadOnlySpan<char> type) || !type.TrimStart().StartsWith("image/", StringComparison.OrdinalIgnoreCase);
     }
 }

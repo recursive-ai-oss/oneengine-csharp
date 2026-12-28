@@ -385,6 +385,13 @@ public sealed partial class InteractivePage
     private bool TryRoutePointerToFrame(in PointerInput input, CancellationToken ct, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
+        if (_framePan.Scrolling && input.Action != PointerAction.Down && IsTouch(in input) && EffectivePointerId(in input) == _framePan.Id)
+        {
+            // This page scrolls with the contact: neither it nor the frame hears more of it.
+            outcome = ContinueFramePan(in input);
+            return true;
+        }
+
         InteractivePage? frame = null;
         double ox = 0, oy = 0;
         Node holder = default;
@@ -441,6 +448,11 @@ public sealed partial class InteractivePage
         }
 
         PointerInput inner = input with { X = input.X - ox, Y = input.Y - oy };
+        if (input.Action == PointerAction.Down && IsTouch(in input) && !input.NotPrimary)
+        {
+            _framePan = new FramePan { Id = EffectivePointerId(in input), DownX = input.X, DownY = input.Y };
+        }
+
         // A mouse or a pen gives the frame the focus with its press, a finger with the release that makes a tap. The frame's page takes it after
         // its mousedown listeners ran, unless one of them cancelled the press.
         bool takesFocus = IsTouch(in input) ? input.Action == PointerAction.Up && frame!.TapPending(in inner) : input.Action == PointerAction.Down;
@@ -459,6 +471,11 @@ public sealed partial class InteractivePage
         finally
         {
             frame._pressEmbedder = null;
+        }
+
+        if (input.Action == PointerAction.Move && IsTouch(in input) && EffectivePointerId(in input) == _framePan.Id)
+        {
+            outcome |= TryStartFramePan(frame, in input, in inner, ct);
         }
 
         outcome |= _enterOutcome;
@@ -581,6 +598,76 @@ public sealed partial class InteractivePage
 
         outcome |= FlushStates(ct);
         return true;
+    }
+
+    // A touch contact over a frame: where it went down, and whether this page has taken it to scroll with.
+    private struct FramePan
+    {
+        public int Id;
+        public bool Scrolling;
+        public double DownX, DownY, LastX, LastY;
+        public bool X, Y;
+    }
+
+    private FramePan _framePan;
+
+    // The slot of a contact in the frame that hears it, or null when a document between here and there already scrolls with it or keeps it.
+    private PointerSlot? PannableSlot(int id)
+    {
+        if (_framePan.Scrolling)
+        {
+            return null;
+        }
+
+        return FindSlot(id) is { } slot ? slot : _pointerFrame?.PannableSlot(id);
+    }
+
+    // What a finger drags and the frame cannot scroll scrolls this document, as in Chrome, and the frame's page gets a pointercancel. The
+    // contact's touch-action is the one of the frame's page: the values of this document do not reach into a frame.
+    private InputOutcome TryStartFramePan(InteractivePage frame, in PointerInput input, in PointerInput inner, CancellationToken ct)
+    {
+        double dx = input.X - _framePan.DownX, dy = input.Y - _framePan.DownY;
+        if ((dx * dx) + (dy * dy) <= _io.TouchSlop * _io.TouchSlop
+            || frame.PannableSlot(_framePan.Id) is not { Active: true, Panning: false, PanBlocked: false } slot || slot.Buttons == MouseButtons.None)
+        {
+            return InputOutcome.None;
+        }
+
+        ref readonly ComputedValues root = ref frame._page.Boxes.Root.Values;
+        bool x = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(dy) <= 2 * Math.Abs(dx)
+            && root.OverscrollX is not (OverscrollKind.Contain or OverscrollKind.None);
+        bool y = (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(dx) <= 2 * Math.Abs(dy)
+            && root.OverscrollY is not (OverscrollKind.Contain or OverscrollKind.None);
+        _framePan.X = x;
+        _framePan.Y = y;
+        _framePan.LastX = _framePan.DownX;
+        _framePan.LastY = _framePan.DownY;
+        InputOutcome outcome = ContinueFramePan(in input);
+        if ((outcome & InputOutcome.Scrolled) == 0)
+        {
+            return outcome;
+        }
+
+        _framePan.Scrolling = true;
+        _pointerFrame = null;
+        return outcome | FromFrame(frame.HandlePointer(inner with { Action = PointerAction.Cancel }, ct));
+    }
+
+    private InputOutcome ContinueFramePan(in PointerInput input)
+    {
+        if (input.Action != PointerAction.Move)
+        {
+            _framePan = default;
+            return InputOutcome.None;
+        }
+
+        // The content moves against the finger. The frame is looked up where the contact went down, which moves with what was scrolled.
+        double dx = _framePan.X ? _framePan.LastX - input.X : 0, dy = _framePan.Y ? _framePan.LastY - input.Y : 0;
+        _framePan.LastX = input.X;
+        _framePan.LastY = input.Y;
+        StyledNode holder = _page.Styled.FindBySource(_pointerHolder.IsNull ? -1 : Renode(_pointerHolder).Index);
+        int fragment = holder.IsNull ? -1 : FragmentIndexOf(Renode(_pointerHolder));
+        return fragment >= 0 && (dx != 0 || dy != 0) && ScrollChain(fragment, dx, dy, snap: SnapKind.None) ? InputOutcome.Scrolled : InputOutcome.None;
     }
 
     // Keys go to the frame that has focus.

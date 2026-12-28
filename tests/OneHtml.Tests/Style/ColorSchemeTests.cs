@@ -1,5 +1,7 @@
 using System.Text;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Dom;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Style;
@@ -22,6 +24,34 @@ public class ColorSchemeTests
     }
 
     private const string Reg = "@property --x{syntax:'<color>';inherits:true;initial-value:black}";
+
+    [Theory]
+    [InlineData("<meta name=color-scheme content=dark><p id=t></p>", Green)]
+    [InlineData("<p id=t></p><body><meta name=color-scheme content=dark>", Green)]
+    [InlineData("<meta name=color-scheme content='light,dark'><meta name=color-scheme content=dark><p id=t></p>", Green)]
+    [InlineData("<meta name=color-scheme content=light><meta name=color-scheme content=dark><p id=t></p>", Red)]
+    [InlineData("<meta name=color-scheme content=dark><style>div{color-scheme:light}p{color-scheme:normal}</style><div><p id=t></p></div>", Green)]
+    [InlineData("<div><template shadowrootmode=open><meta name=color-scheme content=dark></template></div><p id=t></p>", Red)]
+    public void The_pages_color_schemes_apply_where_color_scheme_is_normal(string body, string expected)
+    {
+        ComputedStyle s = Style("<style>#t{background-color:light-dark(red,green)}</style>" + body);
+        Assert.Equal(expected, s.GetComputedValue("background-color"));
+    }
+
+    [Fact]
+    public void A_changed_color_scheme_meta_restyles_the_document()
+    {
+        var doc = MutableDocument.Parse("<!doctype html><meta id=m name=color-scheme content=light><style>p{background-color:light-dark(red,green)}</style><p id=t></p>");
+        WorkingSnapshot snapshot = doc.Commit().Snapshot;
+        DocumentStyles styles = DocumentStyles.Create(snapshot.Document, null, doc.CreateStyleSourceOptions(snapshot, new StyleSourceOptions()));
+        Assert.Equal(Red, styles.GetStyle(styles.Document.GetElementById("t")).GetComputedValue("background-color"));
+
+        doc.GetElementById("m").SetAttribute("content", "dark");
+        RestyleResult result = styles.Restyle(doc.Commit());
+
+        Assert.True(result.FullRecompute);
+        Assert.Equal(Green, result.Styles.GetStyle(result.Styles.Document.GetElementById("t")).GetComputedValue("background-color"));
+    }
 
     [Fact]
     public void Registered_color_resolves_light_dark_in_the_elements_dark_scheme()

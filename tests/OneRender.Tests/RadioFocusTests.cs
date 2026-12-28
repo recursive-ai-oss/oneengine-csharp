@@ -52,12 +52,22 @@ public class RadioFocusTests
     }
 
     [Fact]
-    public void NoneCheckedStopsAtFirstForwardAndLastBackward()
+    public void NoneCheckedStopsAtTheFirstInEitherDirection()
     {
         InteractivePage p = Ix.Page("<button id=a></button>" + Group + "<button id=z></button>");
         Assert.Equal(["a", "r1", "z"], Tabs(p, true, 3));
         InteractivePage q = Ix.Page("<button id=a></button>" + Group + "<button id=z></button>");
-        Assert.Equal(["z", "r3", "a"], Tabs(q, false, 3));
+        Assert.Equal(["z", "r1", "a"], Tabs(q, false, 3));
+    }
+
+    [Fact]
+    public void NoneCheckedLeavesTheGroupFromTheFocusedRadio()
+    {
+        InteractivePage p = Ix.Page("<button id=a></button>" + Group + "<button id=z></button>");
+        p.Focus(Ix.Id(p, "r2"));
+        Assert.Equal(["a"], Tabs(p, false, 1));
+        p.Focus(Ix.Id(p, "r2"));
+        Assert.Equal(["z"], Tabs(p, true, 1));
     }
 
     [Fact]

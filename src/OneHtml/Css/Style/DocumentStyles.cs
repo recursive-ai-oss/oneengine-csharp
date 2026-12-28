@@ -217,6 +217,9 @@ public enum FullRecomputeReason
 
     /// <summary>The old or the new styles passed <see cref="StyleSourceOptions.MaxMatchSteps"/>, so none are kept.</summary>
     MatchLimit,
+
+    /// <summary>The page's supported color schemes (<c>meta name=color-scheme</c>) changed.</summary>
+    PageColorSchemeChanged,
 }
 
 /// <summary>The outcome of <see cref="DocumentStyles.Restyle"/>.</summary>
@@ -335,6 +338,9 @@ public sealed partial class DocumentStyles
 
     /// <summary>The document.</summary>
     public Document Document => _doc;
+
+    // The page's supported color schemes, as ColorSchemes bits for a renderer's style table.
+    internal global::OneRender.Style.ColorSchemes PageSchemes => (global::OneRender.Style.ColorSchemes)_engine.Basis.PageSchemes;
 
     /// <summary>
     /// The <c>@keyframes</c> rule that wins for <paramref name="name"/> (case-sensitive; a string and an identifier name the same rule), or null. See <see cref="KeyframesRule"/>
@@ -1353,6 +1359,11 @@ public sealed partial class DocumentStyles
         bool resized = context.Media.Width != _context.Media.Width || context.Media.Height != _context.Media.Height;
         bool recolored = context.Media.ColorScheme != _context.Media.ColorScheme;
         MediaDependencies? reads = resized || recolored ? db.MediaDependencies : null;
+        // A page that supports both schemes follows the preference from its root down.
+        if (recolored && engine.Basis.PageSchemes == (PageColorScheme.Light | PageColorScheme.Dark))
+        {
+            return Create(_doc, context, _options, cancellationToken);
+        }
 
         // Registered properties and the platform font family change every element's custom properties or computed font, not just some.
         // A change of anything but the media, the container sizes and the environment at the same time is not narrowed either.
@@ -2024,6 +2035,12 @@ public sealed partial class DocumentStyles
         if (oldToNew is not null && sameShape && IsIdentity(oldToNew, newDocument.NodeCount))
         {
             oldToNew = null;
+        }
+
+        // The page's supported color schemes reach every element whose color-scheme is normal, and every value computed from a system color.
+        if (PageColorScheme.Of(newDocument) != _engine.Basis.PageSchemes)
+        {
+            return new RestyleResult(Create(newDocument, newContext, options, cancellationToken), [], true) { Reason = FullRecomputeReason.PageColorSchemeChanged };
         }
 
         StyleEngine engine = _engine;

@@ -190,6 +190,8 @@ public sealed class LiveDocumentStyles
     private readonly StyleEngine _engine;
 
     internal StyleEngine Engine => _engine;
+
+    internal global::OneRender.Style.ColorSchemes PageSchemes => (global::OneRender.Style.ColorSchemes)_engine.Basis.PageSchemes;
     private readonly NodeSlots<ComputedStyle?> _styles;
     private readonly NodeSlots<int> _depth;
     private readonly NodeSlots<RuleSel[]?> _staticMatches;
