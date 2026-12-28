@@ -79,6 +79,7 @@ public sealed partial class CascadeStyleEngine
 
     // Subtrees to look through once everything is derived: only elements a selector of a list could have as its subject are queued.
     private readonly Dictionary<(int Root, bool ChildrenOnly), List<RuleIndex>> _searches = [];
+    private readonly List<RuleIndex> _everywhere = [];
     private readonly List<List<RuleSel>> _candidates = [];
 
     // The shadow hosts the rules were last gathered with, and those that are new since.
@@ -194,6 +195,7 @@ public sealed partial class CascadeStyleEngine
 
         _newHosts.Clear();
         _searches.Clear();
+        _everywhere.Clear();
         _resized.Clear();
         _attributes.Clear();
         _moves.Clear();
@@ -682,6 +684,7 @@ public sealed partial class CascadeStyleEngine
         else if (_document.HasShadowRoots && lower == "slot")
         {
             QueueSubtree(slot);
+            QueueFallbacks(Store.Parent(slot));
         }
         else if (lower == "name" && node.LocalName == "slot" && HostOf(slot) is >= 0 and int host)
         {
@@ -774,10 +777,7 @@ public sealed partial class CascadeStyleEngine
             {
                 if (set.Reach.Outside || set.Reach.Up >= 3)
                 {
-                    if (set.Reach.Up != 4 || _document.HasShadowRoots)
-                    {
-                        _all = true;
-                    }
+                    Anywhere(set);
 
                     continue;
                 }
@@ -799,9 +799,36 @@ public sealed partial class CascadeStyleEngine
     // Which light children a shadow tree's slots take, and so what they inherit, changes with the slots in it.
     private void DeriveAssignment(int slot, int parent)
     {
-        if (parent >= 0 && HostOf(parent) is >= 0 and int host && (slot < 0 || HoldsSlot(slot)))
+        if (parent < 0)
+        {
+            return;
+        }
+
+        if (HostOf(parent) is >= 0 and int host && (slot < 0 || HoldsSlot(slot)))
         {
             QueueSubtree(host);
+        }
+
+        QueueFallbacks(parent);
+    }
+
+    // Whether a slot's own children show, and inherit from it, depends on the host's children filling it or not.
+    private void QueueFallbacks(int host)
+    {
+        if (!Store.IsElement(host) || Store.ShadowRoot(host) is not (>= 0 and int shadow))
+        {
+            return;
+        }
+
+        for (int at = shadow; at >= 0; at = Next(at, shadow))
+        {
+            if (Store.IsElement(at) && Store.Atoms.NameOf(Store.Name(at)) == "slot")
+            {
+                for (int c = Store.FirstChild(at); c >= 0; c = Store.NextSibling(c))
+                {
+                    QueueSubtree(c);
+                }
+            }
         }
     }
 
@@ -887,14 +914,20 @@ public sealed partial class CascadeStyleEngine
                     case 1 or 2:
                         FromAbove(slot, set, set.Reach.Depth);
                         break;
-                    case 3:
-                        _all = true;
-                        break;
                     default:
-                        _all |= _document.HasShadowRoots;
+                        Anywhere(set);
                         break;
                 }
             }
+        }
+    }
+
+    // The selector can lead from the feature to any element (to any with a shadow tree about, for one that needs a host).
+    private void Anywhere(Invalidation set)
+    {
+        if ((set.Reach.Up != 4 || _document.HasShadowRoots) && !_everywhere.Contains(set.Index))
+        {
+            _everywhere.Add(set.Index);
         }
     }
 
@@ -1024,6 +1057,34 @@ public sealed partial class CascadeStyleEngine
                         Queue(c);
                         break;
                     }
+                }
+            }
+        }
+
+        if (_everywhere.Count > 0)
+        {
+            _walk.Push(0);
+            while (_walk.TryPop(out int slot))
+            {
+                if (Store.IsElement(slot))
+                {
+                    foreach (RuleIndex index in _everywhere)
+                    {
+                        if (!_queued.Contains(slot) && MayBeSubject(slot, index))
+                        {
+                            Queue(slot);
+                        }
+                    }
+
+                    if (Store.ShadowRoot(slot) is >= 0 and int shadow)
+                    {
+                        _walk.Push(shadow);
+                    }
+                }
+
+                for (int c = Store.LastChild(slot); c >= 0; c = Store.PreviousSibling(c))
+                {
+                    _walk.Push(c);
                 }
             }
         }

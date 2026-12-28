@@ -370,6 +370,8 @@ public sealed class CascadeInvalidationTests
     [InlineData(6)]
     [InlineData(7)]
     [InlineData(8)]
+    [InlineData(20)]
+    [InlineData(87)]
     [InlineData(105)]
     [InlineData(135)]
     [InlineData(166)]
@@ -672,6 +674,38 @@ public sealed class CascadeInvalidationTests
         engine.Flush(0);
         Assert.InRange(engine.Visited - before, 0, 8);
         AssertFresh(doc, engine, -1, "large");
+    }
+
+    [Fact]
+    public void A_viewport_a_sheet_a_control_and_a_wide_has_cascade_a_few_elements()
+    {
+        string rows = string.Concat(Enumerable.Repeat("<div class=row><span>a</span><b>b</b></div>", 500));
+        MutableDocument doc = MutableDocument.Parse(
+            "<!doctype html><style>#w{width:10vw} input:checked + label{color:red} body:has(:checked) .e{visibility:hidden}</style>"
+            + "<body><div id=w>w</div><input type=checkbox id=c><label id=l>l</label><p class=e>e</p><x-h><template shadowrootmode=open><i>i</i></template></x-h>" + rows);
+        var context = new StyleContext();
+        using var engine = new CascadeStyleEngine(doc, context);
+        foreach (int slot in Elements(doc))
+        {
+            engine.EnsureStyle(slot);
+        }
+
+        int Cascades(Action change)
+        {
+            engine.Flush(0);
+            int before = engine.Visited;
+            change();
+            engine.Flush(0);
+            return engine.Visited - before;
+        }
+
+        Assert.InRange(Cascades(() => engine.SetContext(context with { Media = MediaFeatures.Default with { Width = 500 } })), 1, 3);
+        Assert.Equal(50, doc.Store.Styles[engine.EnsureStyle(Id(doc, "w").Slot)].Width.Value);
+        Assert.InRange(Cascades(() => doc.SetFormState(Id(doc, "c"), FormStateKind.Checked, true)), 1, 8);
+        MutableNode sheet = doc.CreateElement("style");
+        sheet.AppendChild(doc.CreateTextNode("#l{color:blue}"));
+        Assert.InRange(Cascades(() => doc.DocumentElement.FirstChild.AppendChild(sheet)), 1, 8);
+        Assert.InRange(Cascades(() => Id(doc, "c").SetAttribute("class", "x")), 1, 8);
     }
 
     private static MutableNode Node(MutableDocument doc, int slot) => doc.NodeAt(slot);
