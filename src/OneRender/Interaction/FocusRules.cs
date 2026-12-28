@@ -375,22 +375,28 @@ internal static class FocusRules
         return false;
     }
 
+    // An area has no box: it is rendered where an image that uses its map is (HTML 4.8.14). A method of its own, so that the lambda's
+    // closure is only allocated for an area.
+    private static bool IsFocusableArea(Node n, StyledTree styled, Func<Node, bool, bool>? fallbackHidden)
+    {
+        Node image = ImageMaps.ImageOf(n, i => IsRendered(i, styled, fallbackHidden) && styled.FindBySource(i.Index) is { IsNull: false } box && !box.Values.Inert);
+        for (Node a = n; a.IsElement; a = a.Parent)
+        {
+            if (HasAttribute(a, "inert"))
+            {
+                return false;
+            }
+        }
+
+        return !image.IsNull;
+    }
+
     /// <summary>The element can be focused by a script or a click: HTML §6.6.3's focusable areas that are rendered and not inert.</summary>
     public static bool IsFocusable(Node n, StyledTree styled, Func<Node, bool, bool>? fallbackHidden = null)
     {
-        // An area has no box: it is rendered where an image that uses its map is (HTML 4.8.14).
         if (IsHtml(n, "area") && (HasAttribute(n, "href") || TryGetTabIndex(n, out _)))
         {
-            Node image = ImageMaps.ImageOf(n, i => IsRendered(i, styled, fallbackHidden) && styled.FindBySource(i.Index) is { IsNull: false } box && !box.Values.Inert);
-            for (Node a = n; a.IsElement; a = a.Parent)
-            {
-                if (HasAttribute(a, "inert"))
-                {
-                    return false;
-                }
-            }
-
-            return !image.IsNull;
+            return IsFocusableArea(n, styled, fallbackHidden);
         }
 
         // Most elements of an svg are shapes that can't take focus: they are turned away before anything asks whether they are rendered.
