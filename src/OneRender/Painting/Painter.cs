@@ -592,6 +592,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _prepassTags = options.Tags;
         _prepassClean = Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0;
         _running = true;
+        _fullPaint = true;
         try
         {
             Execute(ct);
@@ -599,6 +600,7 @@ public sealed partial class Painter : IBoxMatrixSource
         finally
         {
             _running = false;
+            _fullPaint = false;
         }
 
         while (_list.TopIsTag)
