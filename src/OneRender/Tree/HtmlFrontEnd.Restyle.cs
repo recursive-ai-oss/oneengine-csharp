@@ -89,7 +89,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         }
 
         // The cascade may belong to an edited snapshot of the document; node indices are the same in both.
-        Node element = styles.Document.GetNode(source);
+        LayoutNode element = styles.Document.GetNode(source);
         int parent = tree.ParentOf(node);
         ComputedStyle cascaded = styles.GetStyle(element);
         tree.SetComputedSource(node, cascaded);
@@ -201,7 +201,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             return tree.StyleOf(node);
         }
 
-        Node cn = styles.Document.GetNode(ownerSource);
+        LayoutNode cn = styles.Document.GetNode(ownerSource);
         StyleId inheritFrom = tree.StyleOf(originating.Index);
         var partKind = (StyledNodeKind)tree.KindOf(node);
         int column = tree.ColumnIndexOf(node);
@@ -246,7 +246,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             return tree.StyleOf(node);
         }
 
-        Node element = styles.Document.GetNode(tree.SourceIndexOf(owner));
+        LayoutNode element = styles.Document.GetNode(tree.SourceIndexOf(owner));
         switch ((StyledNodeKind)tree.KindOf(node))
         {
             case StyledNodeKind.Marker:

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 namespace OneRender.Style;
 
 /// <summary>The color schemes a <c>color-scheme</c> value names (CSS Color Adjust 1 §2.1).</summary>

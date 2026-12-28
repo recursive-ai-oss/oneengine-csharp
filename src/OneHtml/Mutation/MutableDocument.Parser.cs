@@ -154,6 +154,7 @@ public sealed partial class MutableDocument
     internal void ParserAddAttribute(int e, AttributeNamespace ns, int atom, ReadOnlySpan<char> value)
     {
         AddAttrCore(e, ns, atom, value);
+        _store.NoteAttribute(e, new OneEngine.Atom(atom + 1), default, false);
         BumpAttribute(atom);
         if (_hooks is not null)
         {
@@ -334,6 +335,7 @@ public sealed partial class MutableDocument
 
         TouchText(slot);
         PoolAppend(slot, data);
+        _store.NoteText(slot);
         _dirty = true;
         _treeVersion++;
         DataReplaced(slot);

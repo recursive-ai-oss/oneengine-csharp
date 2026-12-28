@@ -128,4 +128,70 @@ public class NodeStoreTests
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated);
         Assert.Equal(first, second);
     }
+
+    private static List<string> Read(NodeStore store, ref long cursor)
+    {
+        var result = new List<string>();
+        while (store.Changes.Read(ref cursor, out Change change) == ChangeRead.Entry)
+        {
+            ReadOnlySpan<char> old = change.Kind == ChangeKind.Attribute ? store.Changes.OldValue(cursor, change) : default;
+            result.Add($"{change.Kind} {change.Node.Slot}{(change.Kind == ChangeKind.Attribute ? $" {store.Atoms.NameOf(change.Name)}={old.ToString()}" : string.Empty)}");
+        }
+
+        return result;
+    }
+
+    [Fact]
+    public void Edits_are_recorded_attached_or_not()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!DOCTYPE html><body><div class=a><p>x</p></div>");
+        NodeStore store = doc.Store;
+        MutableNode div = doc.DocumentElement.LastChild.FirstChild;
+        MutableNode p = div.FirstChild;
+        long cursor = store.Changes.Version;
+
+        div.SetAttribute("class", "b");
+        div.SetAttribute("title", "t");
+        div.RemoveAttribute("class");
+        p.FirstChild.SetData("y");
+        div.Remove();
+        p.Remove(); // from a tree that is no longer in the document
+        doc.DocumentElement.LastChild.AppendChild(div);
+
+        Assert.Equal(
+            [
+                $"Attribute {div.Slot} class=a",
+                $"Attribute {div.Slot} title=",
+                $"Attribute {div.Slot} class=b",
+                $"Text {p.FirstChild.Slot}",
+                $"Removed {div.Slot}",
+                $"Removed {p.Slot}",
+                $"Inserted {div.Slot}",
+            ],
+            Read(store, ref cursor));
+        Assert.True(store.DirtOf(div.Slot).HasFlag(Dirt.StyleSubtree));
+    }
+
+    [Fact]
+    public void Host_state_reaches_the_store()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!DOCTYPE html><body><div><input type=checkbox></div><p></p>");
+        NodeStore store = doc.Store;
+        MutableNode body = doc.DocumentElement.LastChild;
+        MutableNode input = body.FirstChild.FirstChild;
+        MutableNode p = body.LastChild;
+
+        doc.HoverElement = input;
+        Assert.True(store.State(input.Slot).HasFlag(OneEngine.ElementState.Hover));
+        Assert.True(store.State(body.Slot).HasFlag(OneEngine.ElementState.Hover));
+        long cursor = store.Changes.Version;
+        doc.HoverElement = p;
+        Assert.Equal([$"State {input.Slot}", $"State {body.FirstChild.Slot}", $"State {p.Slot}"], Read(store, ref cursor));
+        Assert.True(store.State(body.Slot).HasFlag(OneEngine.ElementState.Hover));
+
+        doc.SetFormState(input, OneHtml.Selectors.FormStateKind.Checked, true);
+        Assert.True(store.State(input.Slot).HasFlag(OneEngine.ElementState.Checked));
+        doc.SetFormState(input, OneHtml.Selectors.FormStateKind.Checked, false);
+        Assert.False(store.State(input.Slot).HasFlag(OneEngine.ElementState.Checked));
+    }
 }

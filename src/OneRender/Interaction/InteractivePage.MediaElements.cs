@@ -159,11 +159,11 @@ public sealed partial class InteractivePage
     }
 
     // The same after a flush, at the cost of what arrived and of the media elements there are: a new one can only be inside an inserted subtree.
-    private void SyncMedia(DocumentChanges changes, WorkingSnapshot to)
+    private void SyncMedia(List<MutableNode> arrived, WorkingSnapshot to)
     {
-        foreach (InsertedNode inserted in changes.Inserted)
+        foreach (MutableNode node in arrived)
         {
-            FindMedia(to.ToNode(inserted.Node));
+            FindMedia(to.ToNode(node));
         }
 
         SyncTrackedMedia();

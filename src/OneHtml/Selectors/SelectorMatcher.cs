@@ -1088,7 +1088,7 @@ internal static class SelectorMatcher
 
     private static bool MatchComplex(ref MatchCtx c, ComplexSelector s, int el)
     {
-        if (s.Invalid || s.HasPseudoElement || (s.Deps & SelectorDependencies.NeverMatches) != 0 && HasColumn(s))
+        if (s.Invalid || (s.HasPseudoElement && !c.IgnoreTrailingPseudo) || (s.Deps & SelectorDependencies.NeverMatches) != 0 && HasColumn(s))
         {
             return false;
         }
@@ -1395,9 +1395,11 @@ internal static class SelectorMatcher
     }
 
     /// <summary>As <see cref="MatchesComplex(Node, ComplexSelector, SelectorMatchOptions?)"/> for a selector of the style sheet of the shadow root <paramref name="scopeRoot"/> (-1 for the document tree or a user-agent or user sheet).</summary>
-    internal static bool MatchesComplex(Node element, ComplexSelector selector, SelectorMatchOptions? options, int scopeRoot)
+    internal static bool MatchesComplex(Node element, ComplexSelector selector, SelectorMatchOptions? options, int scopeRoot, bool originating = false)
     {
         MatchCtx c = Create(element, options, false);
+        // For a pseudo-element's selector, whether the element is one it styles a part of.
+        c.IgnoreTrailingPseudo = originating;
         if (scopeRoot >= 0 && !EnterScope(ref c, scopeRoot, selector, element.Index))
         {
             return false;
@@ -1438,6 +1440,7 @@ internal static class SelectorMatcher
                 }
             }
 
+            a.IgnoreTrailingPseudo = b.IgnoreTrailingPseudo = anchor.Pseudo;
             a.ScopeRoot = b.ScopeRoot = treeRoot;
             a.HostEl = b.HostEl = treeRoot >= 0 ? a.A.Aux[treeRoot] : -1;
             bool same = MatchCompound(ref a, anchor.Compound, element.Index) == MatchCompound(ref b, anchor.Compound, element.Index);

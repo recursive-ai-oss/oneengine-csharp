@@ -1,3 +1,5 @@
+using System;
+
 namespace RecursiveAI.OneEngine;
 
 public sealed partial class NodeStore
@@ -51,6 +53,75 @@ public sealed partial class NodeStore
 
     /// <summary>Clears the "below" bits of a stage, after the stage has visited and cleaned every marked descendant.</summary>
     public void CleanBelow(int slot, Dirt dirt) => _dirty[slot] &= ~((uint)dirt << BelowShift);
+
+    // ---- what writers report ----
+    // Each appends one entry to Changes and sets the dirt that follows from the tree itself. What follows from style rules
+    // is the style engine's, which reads the record.
+
+    /// <summary>For the DOM implementation, after it has linked <paramref name="child"/> into the tree and the flat tree.</summary>
+    internal void NoteInserted(int child)
+    {
+        Changes.Append(new Change(ChangeKind.Inserted, IdOf(child), Parents[child], Prevs[child]));
+        _dirty[child] |= (uint)Dirt.StyleSubtree;
+        Attach(child);
+    }
+
+    /// <summary>For the DOM implementation, before it unlinks <paramref name="child"/>. A move is this and then <see cref="NoteInserted"/>.</summary>
+    internal void NoteRemoving(int child)
+    {
+        Changes.Append(new Change(ChangeKind.Removed, IdOf(child), Parents[child], Prevs[child]));
+        int flatParent = FlatParent(child);
+        if (flatParent >= 0)
+        {
+            Invalidate(flatParent, Dirt.Boxes);
+        }
+    }
+
+    /// <summary>
+    /// For the DOM implementation, after slot assignment or a new shadow root has given a node that stayed in the DOM tree
+    /// another flat-tree parent (-1 for none).
+    /// </summary>
+    internal void NoteFlatParentChanged(int node, int oldFlatParent)
+    {
+        if (oldFlatParent >= 0)
+        {
+            Invalidate(oldFlatParent, Dirt.Boxes);
+        }
+
+        _dirty[node] |= (uint)Dirt.StyleSubtree;
+        Attach(node);
+    }
+
+    /// <summary>For the DOM implementation, when it adds, sets or removes an attribute.</summary>
+    internal void NoteAttribute(int element, Atom name, ReadOnlySpan<char> oldValue, bool existed) =>
+        Changes.Append(new Change(ChangeKind.Attribute, IdOf(element), name: name), oldValue, existed);
+
+    /// <summary>For the DOM implementation, when the data of a text, comment or processing-instruction node changes.</summary>
+    internal void NoteText(int node)
+    {
+        Changes.Append(new Change(ChangeKind.Text, IdOf(node)));
+        Invalidate(node, Dirt.Layout);
+    }
+
+    /// <summary>The style sheets of the document or of a shadow root, or their rules, changed.</summary>
+    public void NoteSheets(int root) => Changes.Append(new Change(ChangeKind.Sheets, IdOf(root)));
+
+    /// <summary>Something loaded for a node arrived or was dropped. The stage that reads it decides what is dirty.</summary>
+    public void NoteResource(int node) => Changes.Append(new Change(ChangeKind.Resource, IdOf(node)));
+
+    /// <summary>Viewport, scale, preference or media type changed.</summary>
+    public void NoteEnvironment() => Changes.Append(new Change(ChangeKind.Environment, IdOf(0)));
+
+    // Gives a node's flat parent new boxes to make and carries the node's own and "below" bits to the new ancestors.
+    private void Attach(int node)
+    {
+        int flatParent = FlatParent(node);
+        if (flatParent >= 0)
+        {
+            Invalidate(flatParent, Dirt.Boxes);
+            MarkAncestors(node, (_dirty[node] | (_dirty[node] >> BelowShift)) & SelfMask);
+        }
+    }
 
     private void MarkAncestors(int slot, uint bits)
     {

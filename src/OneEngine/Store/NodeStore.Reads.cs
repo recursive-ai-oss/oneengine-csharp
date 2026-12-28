@@ -3,17 +3,137 @@ using System.Collections.Generic;
 
 namespace RecursiveAI.OneEngine;
 
-/// <summary>The pseudo-elements that have slots.</summary>
+/// <summary>The pseudo-elements that can have a slot. The values are those of OneHtml's <c>PseudoElementKind</c>.</summary>
 public enum PseudoKind : byte
 {
-    /// <summary>::before</summary>
-    Before,
+    /// <summary><c>::before</c>.</summary>
+    Before = 0,
 
-    /// <summary>::after</summary>
-    After,
+    /// <summary><c>::after</c>.</summary>
+    After = 1,
 
-    /// <summary>::marker</summary>
-    Marker,
+    /// <summary><c>::marker</c>.</summary>
+    Marker = 2,
+
+    /// <summary><c>::placeholder</c>.</summary>
+    Placeholder = 4,
+
+    /// <summary><c>::slider-thumb</c>.</summary>
+    SliderThumb = 5,
+
+    /// <summary><c>::slider-track</c>.</summary>
+    SliderTrack = 6,
+
+    /// <summary><c>::slider-fill</c>.</summary>
+    SliderFill = 7,
+
+    /// <summary><c>::first-line</c>.</summary>
+    FirstLine = 8,
+
+    /// <summary><c>::first-letter</c>.</summary>
+    FirstLetter = 9,
+
+    /// <summary><c>::scroll-marker-group</c>.</summary>
+    ScrollMarkerGroup = 10,
+
+    /// <summary><c>::file-selector-button</c>.</summary>
+    FileSelectorButton = 13,
+
+    /// <summary><c>::scroll-button(up)</c>.</summary>
+    ScrollButtonUp = 14,
+
+    /// <summary><c>::scroll-button(down)</c>.</summary>
+    ScrollButtonDown = 15,
+
+    /// <summary><c>::scroll-button(left)</c>.</summary>
+    ScrollButtonLeft = 16,
+
+    /// <summary><c>::scroll-button(right)</c>.</summary>
+    ScrollButtonRight = 17,
+
+    /// <summary><c>::scroll-button(block-start)</c>.</summary>
+    ScrollButtonBlockStart = 18,
+
+    /// <summary><c>::scroll-button(block-end)</c>.</summary>
+    ScrollButtonBlockEnd = 19,
+
+    /// <summary><c>::scroll-button(inline-start)</c>.</summary>
+    ScrollButtonInlineStart = 20,
+
+    /// <summary><c>::scroll-button(inline-end)</c>.</summary>
+    ScrollButtonInlineEnd = 21,
+
+    /// <summary><c>::scroll-button(prev)</c>.</summary>
+    ScrollButtonPrev = 22,
+
+    /// <summary><c>::scroll-button(next)</c>.</summary>
+    ScrollButtonNext = 23,
+
+    /// <summary><c>::details-content</c>.</summary>
+    DetailsContent = 24,
+
+    /// <summary><c>::backdrop</c>.</summary>
+    Backdrop = 25,
+
+    /// <summary><c>::before::marker</c>.</summary>
+    BeforeMarker = 26,
+
+    /// <summary><c>::after::marker</c>.</summary>
+    AfterMarker = 27,
+
+    /// <summary><c>::scroll-marker</c>.</summary>
+    ScrollMarker = 28,
+
+    /// <summary><c>::column</c>.</summary>
+    Column = 29,
+
+    /// <summary><c>::column::scroll-marker</c>.</summary>
+    ColumnScrollMarker = 30,
+
+    /// <summary><c>::column::scroll-marker-group</c>.</summary>
+    ColumnScrollMarkerGroup = 31,
+
+    /// <summary><c>::-webkit-scrollbar</c>.</summary>
+    WebkitScrollbar = 32,
+
+    /// <summary><c>::-webkit-scrollbar-thumb</c>.</summary>
+    WebkitScrollbarThumb = 33,
+
+    /// <summary><c>::-webkit-scrollbar-track</c>.</summary>
+    WebkitScrollbarTrack = 34,
+
+    /// <summary><c>::-webkit-scrollbar-track-piece</c>.</summary>
+    WebkitScrollbarTrackPiece = 35,
+
+    /// <summary><c>::-webkit-scrollbar-button</c>.</summary>
+    WebkitScrollbarButton = 36,
+
+    /// <summary><c>::-webkit-scrollbar-corner</c>.</summary>
+    WebkitScrollbarCorner = 37,
+
+    /// <summary><c>::-webkit-resizer</c>.</summary>
+    WebkitResizer = 38,
+
+    /// <summary><c>::-webkit-color-swatch-wrapper</c>.</summary>
+    WebkitColorSwatchWrapper = 39,
+
+    /// <summary><c>::-webkit-color-swatch</c>.</summary>
+    WebkitColorSwatch = 40,
+
+    /// <summary><c>::-webkit-inner-spin-button</c>.</summary>
+    WebkitInnerSpinButton = 41,
+
+    /// <summary><c>::-webkit-search-cancel-button</c>.</summary>
+    WebkitSearchCancelButton = 42,
+
+    /// <summary><c>::picker(select)</c>.</summary>
+    Picker = 43,
+
+    /// <summary><c>::picker-icon</c>.</summary>
+    PickerIcon = 44,
+
+    /// <summary><c>::checkmark</c>.</summary>
+    Checkmark = 45,
 }
 
 /// <summary>One attribute. The value is good until the next mutation.</summary>
@@ -107,8 +227,9 @@ public sealed partial class NodeStore
     private int[] _classRoom;
     private Atom[] _classes = new Atom[16];
     private int _classLength;
-    private Dictionary<int, int>? _pseudoSlots; // owner * 4 + kind
-    private Dictionary<int, int>? _pseudoOwners; // the same key, by pseudo-element slot
+    private Dictionary<long, int>? _pseudoSlots; // by owner and kind
+    private Dictionary<int, long>? _pseudoOwners; // the same key, by pseudo-element slot
+    private Dictionary<int, ulong>? _pseudoKinds; // by owner, a bit for each kind it has
 
     // Quirks mode: ids and classes match ASCII case-insensitively, so their atoms are lower-cased.
     internal bool LowercaseNames { get; set; }
@@ -168,7 +289,7 @@ public sealed partial class NodeStore
                 return Owners[slot];
             }
 
-            return _pseudoOwners is not null && _pseudoOwners.TryGetValue(slot, out int key) ? key >> 2 : -1;
+            return _pseudoOwners is not null && _pseudoOwners.TryGetValue(slot, out long key) ? (int)(key >> 8) : -1;
         }
 
         if (Kinds[p] == KindShadowRoot)
@@ -242,15 +363,15 @@ public sealed partial class NodeStore
 
     /// <summary>The slot of an element's pseudo-element, or -1.</summary>
     public int PseudoElement(int slot, PseudoKind kind) =>
-        _pseudoSlots is not null && _pseudoSlots.TryGetValue((slot << 2) | (int)kind, out int pseudo) ? pseudo : -1;
+        _pseudoSlots is not null && _pseudoSlots.TryGetValue(PseudoKey(slot, kind), out int pseudo) ? pseudo : -1;
 
     /// <summary>What a slot is the pseudo-element of: false for a slot that is none.</summary>
     public bool TryGetPseudoElement(int slot, out int owner, out PseudoKind kind)
     {
-        int key = 0;
+        long key = 0;
         bool found = _pseudoOwners is not null && _pseudoOwners.TryGetValue(slot, out key);
-        owner = found ? key >> 2 : -1;
-        kind = (PseudoKind)(key & 3);
+        owner = found ? (int)(key >> 8) : -1;
+        kind = (PseudoKind)(key & 0xFF);
         return found;
     }
 
@@ -269,7 +390,9 @@ public sealed partial class NodeStore
         Flags[pseudo] = 0;
         Parents[pseudo] = Firsts[pseudo] = Lasts[pseudo] = Nexts[pseudo] = Prevs[pseudo] = Auxes[pseudo] = Owners[pseudo] = -1;
         AttrCounts[pseudo] = DataLens[pseudo] = 0;
-        int key = (slot << 2) | (int)kind;
+        long key = PseudoKey(slot, kind);
+        _pseudoKinds ??= [];
+        _pseudoKinds[slot] = _pseudoKinds.GetValueOrDefault(slot) | (1UL << (int)kind);
         (_pseudoSlots ??= []).Add(key, pseudo);
         (_pseudoOwners ??= []).Add(pseudo, key);
         return pseudo;
@@ -278,8 +401,18 @@ public sealed partial class NodeStore
     /// <summary>Releases an element's pseudo-element. For style engines.</summary>
     public void RemovePseudoElement(int slot, PseudoKind kind)
     {
-        if (_pseudoSlots is not null && _pseudoSlots.Remove((slot << 2) | (int)kind, out int pseudo))
+        if (_pseudoSlots is not null && _pseudoSlots.Remove(PseudoKey(slot, kind), out int pseudo))
         {
+            ulong kinds = _pseudoKinds![slot] & ~(1UL << (int)kind);
+            if (kinds == 0)
+            {
+                _pseudoKinds.Remove(slot);
+            }
+            else
+            {
+                _pseudoKinds[slot] = kinds;
+            }
+
             _pseudoOwners!.Remove(pseudo);
             ClearSlot(pseudo);
             Gens[pseudo]++;
@@ -287,13 +420,16 @@ public sealed partial class NodeStore
         }
     }
 
+    private static long PseudoKey(int owner, PseudoKind kind) => ((long)owner << 8) | (byte)kind;
+
     private void RemovePseudoElements(int slot)
     {
-        if (_pseudoSlots is { Count: > 0 })
+        if (_pseudoKinds is not null && _pseudoKinds.TryGetValue(slot, out ulong kinds))
         {
-            RemovePseudoElement(slot, PseudoKind.Before);
-            RemovePseudoElement(slot, PseudoKind.After);
-            RemovePseudoElement(slot, PseudoKind.Marker);
+            for (; kinds != 0; kinds &= kinds - 1)
+            {
+                RemovePseudoElement(slot, (PseudoKind)System.Numerics.BitOperations.TrailingZeroCount(kinds));
+            }
         }
     }
 

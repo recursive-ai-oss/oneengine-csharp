@@ -44,6 +44,7 @@
     <Project Path="src/OneRender.Accessibility/OneRender.Accessibility.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/OneEngine.Tests/OneEngine.Tests.csproj" />
     <Project Path="tests/OneHtml.Accessibility.Tests/OneHtml.Accessibility.Tests.csproj" />
     <Project Path="tests/OneHtml.Accessibility.Validation.Tests/OneHtml.Accessibility.Validation.Tests.csproj" />
     <Project Path="tests/OneHtml.AotSmoke/OneHtml.AotSmoke.csproj" />
