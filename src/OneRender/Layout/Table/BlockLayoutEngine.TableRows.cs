@@ -999,7 +999,7 @@ public sealed partial class BlockLayoutEngine
         InvalidateRecordsBelow(boxes, g);
         for (int i = 0; i < boxes.DirtyCount; i++)
         {
-            _m[boxes.DirtyAt(i)].Valid = false;
+            _m.Invalidate(boxes.DirtyAt(i));
         }
 
         _hits = 0;
