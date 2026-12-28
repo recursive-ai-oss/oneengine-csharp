@@ -363,7 +363,7 @@ public sealed partial class InteractivePage
     // HTML §4.10.7: a drop-down asks for a reset when options come or go. What was chosen stays; with nothing selected, because the chosen
     // option left or because none was chosen, the options follow their attributes again, which selects one. The label is written again either
     // way: the option it showed may be gone.
-    private InputOutcome ResetChangedSelects(List<MutableNode> relisted, CancellationToken ct)
+    private InputOutcome ResetChangedSelects(IReadOnlyList<MutableNode> relisted, CancellationToken ct)
     {
         int count = 0;
         foreach (MutableNode m in relisted)

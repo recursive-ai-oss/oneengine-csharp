@@ -20,8 +20,15 @@ namespace RecursiveAI.OneHtml.Mutation;
 /// <para>A node keeps its identity (<see cref="MutableNode.Key"/>) from creation until it is released, whatever commits happen.
 /// Its index in a snapshot changes from snapshot to snapshot; <see cref="WorkingSnapshot"/> converts between the two.</para>
 /// </remarks>
-public sealed partial class MutableDocument
+public sealed partial class MutableDocument : OneEngine.ISlotAssignment
 {
+    /// <summary>The document's nodes as the engine's stages read them.</summary>
+    public OneEngine.NodeStore Store => _store;
+
+    int OneEngine.ISlotAssignment.AssignedSlot(int node) => AssignedSlotOf(node);
+
+    List<int>? OneEngine.ISlotAssignment.AssignedNodes(int slotElement) => _assignedLists?.GetValueOrDefault(slotElement);
+
     private struct AttrRec
     {
         public int Name;
@@ -103,47 +110,107 @@ public sealed partial class MutableDocument
     private readonly int _atomLink;
     private readonly int _atomBase;
 
-    // Node columns, indexed by slot.
-    private byte[] _kind;
-    private byte[] _ns;
-    private ushort[] _flags;
-    private int[] _name;
-    private int[] _parent;
-    private int[] _first;
-    private int[] _last;
-    private int[] _next;
-    private int[] _prev;
-    private int[] _attrStart;
-    private int[] _attrCount;
-    private int[] _attrCap;
-    private int[] _dataOff;
-    private int[] _dataLen;
-    private int[] _aux;
-    private int[] _owner;
-    private int[] _gen;
-    private int[] _height;
-    // The transaction that made the node in the slot (0: it came with the document).
-    private int[] _born;
-    private int _count;
+    // The tree's columns, attribute rows and character pool are the store's; these are views of them.
+    private readonly OneEngine.NodeStore _store;
+
+    private byte[] _kind => _store.Kinds;
+
+    private byte[] _ns => _store.Namespaces;
+
+    private ushort[] _flags => _store.Flags;
+
+    private int[] _name => _store.Names;
+
+    private int[] _parent => _store.Parents;
+
+    private int[] _first => _store.Firsts;
+
+    private int[] _last => _store.Lasts;
+
+    private int[] _next => _store.Nexts;
+
+    private int[] _prev => _store.Prevs;
+
+    private int[] _attrStart => _store.AttrStarts;
+
+    private int[] _attrCount => _store.AttrCounts;
+
+    private int[] _attrCap => _store.AttrCaps;
+
+    private int[] _dataOff => _store.DataOffs;
+
+    private int[] _dataLen => _store.DataLens;
+
+    private int[] _aux => _store.Auxes;
+
+    private int[] _owner => _store.Owners;
+
+    private int[] _gen => _store.Gens;
+
+    private int[] _height => _store.Heights;
+
+    private int[] _born => _store.Borns;
+
+    private int _count => _store.Count;
+
     private int _live;
-    private readonly Stack<int> _free = new();
+    private Stack<int> _free => _store.Free;
+
     private readonly List<int> _pendingFree = [];
     private readonly HashSet<ulong> _releasedWithSheet = [];
     private int _sheetNodes;
 
-    // Attribute rows and the character pool.
-    // Attribute rows as columns, in the layout of the arena's attribute columns, so the live query view can read them in place.
-    private int[] _aName = new int[16];
-    private byte[] _aFlags = new byte[16];
-    private int[]? _aExt;
-    private int[]? _aUri;
-    private int[]? _aPfx;
-    private int[] _aOff = new int[16];
-    private int[] _aLen = new int[16];
+    private int[] _aName
+    {
+        get => _store.AttrNames;
+        set => _store.AttrNames = value;
+    }
+
+    private byte[] _aFlags
+    {
+        get => _store.AttrFlags;
+        set => _store.AttrFlags = value;
+    }
+
+    private int[]? _aExt
+    {
+        get => _store.AttrExts;
+        set => _store.AttrExts = value;
+    }
+
+    private int[]? _aUri
+    {
+        get => _store.AttrUris;
+        set => _store.AttrUris = value;
+    }
+
+    private int[]? _aPfx
+    {
+        get => _store.AttrPrefixes;
+        set => _store.AttrPrefixes = value;
+    }
+
+    private int[] _aOff
+    {
+        get => _store.AttrValueOffs;
+        set => _store.AttrValueOffs = value;
+    }
+
+    private int[] _aLen
+    {
+        get => _store.AttrValueLens;
+        set => _store.AttrValueLens = value;
+    }
+
     private int _attrLen;
     private long _attrDead;
     private int _attrLive;
-    private char[] _pool = new char[256];
+    private char[] _pool
+    {
+        get => _store.Pool;
+        set => _store.Pool = value;
+    }
+
     private int _poolLen;
 
     // Counts the compactions: after one, the offsets a snapshot holds are not the working tree's.
@@ -161,26 +228,7 @@ public sealed partial class MutableDocument
         _names = names;
         _mode = mode;
         _scripting = scripting;
-        capacity = Math.Max(capacity, 16);
-        _kind = new byte[capacity];
-        _ns = new byte[capacity];
-        _flags = new ushort[capacity];
-        _name = new int[capacity];
-        _parent = new int[capacity];
-        _first = new int[capacity];
-        _last = new int[capacity];
-        _next = new int[capacity];
-        _prev = new int[capacity];
-        _attrStart = new int[capacity];
-        _attrCount = new int[capacity];
-        _attrCap = new int[capacity];
-        _dataOff = new int[capacity];
-        _dataLen = new int[capacity];
-        _aux = new int[capacity];
-        _owner = new int[capacity];
-        _gen = new int[capacity];
-        _height = new int[capacity];
-        _born = new int[capacity];
+        _store = new OneEngine.NodeStore(names.Atoms, capacity) { LowercaseNames = mode == QuirksMode.Quirks, Assignment = this };
         _atomStyle = names.Intern("style");
         _atomLink = names.Intern("link");
         _atomBase = names.Intern("base");
@@ -206,7 +254,7 @@ public sealed partial class MutableDocument
         }
 
         var d = new MutableDocument(options, source.Names.Clone(), source.Mode, source.ScriptingEnabled, a.Count + 16);
-        d._count = a.Count;
+        d._store.Fill(a.Count);
         d._live = a.Count;
         for (int i = 0; i < a.Count; i++)
         {
@@ -221,7 +269,6 @@ public sealed partial class MutableDocument
             d._prev[i] = a.Prev[i];
             d._aux[i] = a.Kind[i] is (byte)NodeKind.Element or (byte)NodeKind.ShadowRoot ? a.Aux[i] : -1;
             d._owner[i] = -1;
-            d._gen[i] = 1;
             if (a.Kind[i] == (byte)NodeKind.DocumentType)
             {
                 (d._doctypeIds ??= [])[i] = (source.DoctypePublicId, source.DoctypeSystemId);
@@ -384,23 +431,7 @@ public sealed partial class MutableDocument
             throw new DomException(DomExceptionKind.LimitExceeded, "MaxNodes (" + _opt.MaxNodes + ") would be exceeded.");
         }
 
-        int s;
-        if (_free.Count > 0)
-        {
-            s = _free.Pop();
-        }
-        else
-        {
-            s = _count;
-            if (s == _kind.Length)
-            {
-                GrowNodes();
-            }
-
-            _count = s + 1;
-            _gen[s] = 1;
-        }
-
+        int s = _store.AllocateSlot();
         _born[s] = _txn;
         _kind[s] = (byte)kind;
         _ns[s] = (byte)ns;
@@ -464,35 +495,6 @@ public sealed partial class MutableDocument
         }
 
         return s;
-    }
-
-    private void GrowNodes()
-    {
-        int cap = (int)Math.Min((long)_kind.Length * 2, Array.MaxLength);
-        Array.Resize(ref _kind, cap);
-        Array.Resize(ref _ns, cap);
-        Array.Resize(ref _flags, cap);
-        Array.Resize(ref _name, cap);
-        Array.Resize(ref _parent, cap);
-        Array.Resize(ref _first, cap);
-        Array.Resize(ref _last, cap);
-        Array.Resize(ref _next, cap);
-        Array.Resize(ref _prev, cap);
-        Array.Resize(ref _attrStart, cap);
-        Array.Resize(ref _attrCount, cap);
-        Array.Resize(ref _attrCap, cap);
-        Array.Resize(ref _dataOff, cap);
-        Array.Resize(ref _dataLen, cap);
-        Array.Resize(ref _aux, cap);
-        Array.Resize(ref _owner, cap);
-        Array.Resize(ref _gen, cap);
-        Array.Resize(ref _height, cap);
-        Array.Resize(ref _born, cap);
-        if (_uriOf is not null)
-        {
-            Array.Resize(ref _uriOf, cap);
-            Array.Resize(ref _pfxOf, cap);
-        }
     }
 
     private void ComputeHeights()
@@ -729,15 +731,15 @@ public sealed partial class MutableDocument
         if (need > _aName.Length)
         {
             int cap = (int)Math.Min(Math.Max(need, (long)_aName.Length * 2), Array.MaxLength);
-            Array.Resize(ref _aName, cap);
-            Array.Resize(ref _aFlags, cap);
-            Array.Resize(ref _aOff, cap);
-            Array.Resize(ref _aLen, cap);
+            Array.Resize(ref _store.AttrNames, cap);
+            Array.Resize(ref _store.AttrFlags, cap);
+            Array.Resize(ref _store.AttrValueOffs, cap);
+            Array.Resize(ref _store.AttrValueLens, cap);
             if (_aExt is not null)
             {
-                Array.Resize(ref _aExt, cap);
-                Array.Resize(ref _aUri, cap);
-                Array.Resize(ref _aPfx, cap);
+                Array.Resize(ref _store.AttrExts, cap);
+                Array.Resize(ref _store.AttrUris, cap);
+                Array.Resize(ref _store.AttrPrefixes, cap);
             }
         }
     }
@@ -903,6 +905,7 @@ public sealed partial class MutableDocument
             ForgetShadowSlot(s);
         }
 
+        _store.ClearSlot(s);
         _flags[s] = 0;
         ClearDeadSlot(s);
         _live--;

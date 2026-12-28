@@ -5,11 +5,11 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 ## 1. Node store (`NodeStore`, one per document)
 
 - A node is a slot plus generation (`NodeId`) from creation to release. Slot 0 is the document. Adopting a node into another document gives it a slot there. -1 means no node.
-- Columns are paged (`Column<T>`, 1024 slots a page; the first page grows from 16). No `ref` into a column survives the creation of a node.
-- `MutableDocument` is the DOM face of the store: its node columns move into `NodeStore` under the same names and index syntax, and it exposes `Store`. Only it writes the tree, running the DOM Standard's algorithms. `MutableNode` (document, slot, generation) stays.
-- Still to move with it: attribute rows, the character pool, the rest of the node columns. `Text`, `TryGetAttribute`, `AttributeCount`, `AttributeAt`, `ShadowRoot`, `FlatChildren` and `PseudoElement` are declared and throw until then.
-- Atoms (`AtomTable`) cover tag and attribute names, ids and classes, one table per family of documents. Today's fixed names are seeded first, so a known name is a constant. `Id(slot)` and `Classes(slot)` are written when the attribute is; in quirks mode the DOM face stores them lower-cased for matching.
-- Pseudo-elements are slots outside the child list, made by style only when a rule can match. `FlatParent` is the originating element; the owner reaches them by `PseudoElement(slot, kind)`.
+- The DOM columns are flat arrays that double (the selector view and DOM algorithms index them directly). Columns that other components register are paged. No `ref` into either survives the creation of a node.
+- `MutableDocument` is the DOM face of the store and exposes it as `Store`. Only it writes the tree, running the DOM Standard's algorithms. `MutableNode` (document, slot, generation) stays.
+- Reads: tree links, `FlatParent`, `FlatChildren`, `ShadowRoot`, `Name`, `Id`, `Classes`, `Text`, `TryGetAttribute`, `AttributeAt`. Spans are good until the next mutation.
+- Atoms (`AtomTable`) cover tag and attribute names, ids and classes, one table per document, over a shared seed of the parser's fixed names. `Id(slot)` and `Classes(slot)` are read from the attributes when first asked for; in quirks mode their atoms are lower-cased.
+- Pseudo-elements are slots outside the child list, made by style (`AddPseudoElement`) only when a rule can match. They read to the DOM as free slots; `TryGetPseudoElement` says whose they are and `FlatParent` is the owner.
 - `ElementState` is the selector-visible state not in the tree. Its owner (input, forms, navigation) calls `SetState`.
 - Other data: `CreateColumn<T>()` for what most nodes have, `CreateSideTable<T>()` for what few have (listeners, scroll offsets, isolated-world wrappers). Both clear a slot when it is released.
 
@@ -27,7 +27,7 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 | Layout, paint, accessibility | | each clears its own bits |
 
 - Readers: style, layout, paint, accessibility, resize and intersection observers, protocol DOM events, live collections. Each keeps a `long` cursor, starts at `Version`, and calls `Read` until `End`. `Lost` means redo that stage from the tree.
-- Writers report through `NodeStore`, which appends the entry and sets the bits above. DOM face: `NoteInserted` (after linking), `NoteRemoving` (before unlinking), `NoteFlatParentChanged` (slot assignment, a new shadow root), `NoteAttribute`, `NoteText`. Others: `SetState`, `NoteSheets`, `NoteResource`, `NoteEnvironment`. `Boxes` follows the flat tree: it goes on the flat parent.
+- Writers report through `NodeStore`, which appends the entry and sets the bits above. DOM face: `NoteInserted` (after linking), `NoteRemoving` (before unlinking), `NoteFlatParentChanged` (slot assignment, a new shadow root), `NoteAttribute`, `NoteText`. Others: `SetState`, `NoteSheets`, `NoteResource`, `NoteEnvironment`. `Boxes` follows the flat tree: it goes on the flat parent. A new shadow root and a slot assignment append no entry; they show in the dirt.
 - `MutationObserver` records are queued by the DOM face at mutation time, as now; they do not come from this record.
 - `Invalidate(slot, dirt)` marks the node, and "below" on flat-tree ancestors. A stage walks from the root, skips subtrees without its bit in `DirtBelow`, calls `Clean` on each node and `CleanBelow` when the subtree is done. Moving a dirty subtree carries its bits to the new ancestors (DOM face).
 - Containment is layout's: box dirty bits say how far the work spreads.
