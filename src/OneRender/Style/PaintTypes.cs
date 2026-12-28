@@ -678,51 +678,6 @@ public sealed class BorderImageSpec : IEquatable<BorderImageSpec>
     public override int GetHashCode() => HashCode.Combine(Source, Fill, RepeatX, RepeatY);
 }
 
-/// <summary>One <c>box-shadow</c> or <c>text-shadow</c> entry; lengths are px.</summary>
-public readonly record struct ShadowSpec(ColorValue Color, double OffsetX, double OffsetY, double Blur, double Spread, bool Inset);
-
-/// <summary>An immutable list of shadows, first on top.</summary>
-public sealed class ShadowList : IEquatable<ShadowList>
-{
-    internal ShadowList(ShadowSpec[] items) => Items = items;
-
-    /// <summary>The empty list (<c>none</c>).</summary>
-    public static ShadowList None { get; } = new([]);
-
-    /// <summary>The shadows, first on top.</summary>
-    public ShadowSpec[] Items { get; }
-
-    /// <summary>The list with every offset, blur and spread multiplied by <paramref name="factor"/> (an inherited text shadow under a different zoom).</summary>
-    internal ShadowList Scaled(double factor)
-    {
-        if (Items.Length == 0)
-        {
-            return this;
-        }
-
-        var scaled = new ShadowSpec[Items.Length];
-        for (int i = 0; i < scaled.Length; i++)
-        {
-            ShadowSpec s = Items[i];
-            scaled[i] = s with { OffsetX = s.OffsetX * factor, OffsetY = s.OffsetY * factor, Blur = s.Blur * factor, Spread = s.Spread * factor };
-        }
-
-        return new ShadowList(scaled);
-    }
-
-    /// <summary>The number of shadows.</summary>
-    public int Count => Items.Length;
-
-    /// <inheritdoc/>
-    public bool Equals(ShadowList? other) => other is not null && BackgroundSpec.Same(Items, other.Items);
-
-    /// <inheritdoc/>
-    public override bool Equals(object? obj) => Equals(obj as ShadowList);
-
-    /// <inheritdoc/>
-    public override int GetHashCode() => Items.Length;
-}
-
 /// <summary>The line types of <c>text-decoration-line</c>.</summary>
 [Flags]
 public enum TextDecorationLines : byte
@@ -759,26 +714,6 @@ public enum TextDecorationStyleKind : byte
     Wavy,
 }
 
-/// <summary><c>text-underline-position</c> keywords (Text Decoration 4 §3.2). The vertical part (<see cref="FromFont"/>, <see cref="Under"/>) and the side (<see cref="Left"/>, <see cref="Right"/>) combine.</summary>
-[Flags]
-public enum TextUnderlinePositionKind : byte
-{
-    /// <summary><c>auto</c> (initial).</summary>
-    Auto = 0,
-
-    /// <summary><c>from-font</c>.</summary>
-    FromFont = 1,
-
-    /// <summary><c>under</c>.</summary>
-    Under = 2,
-
-    /// <summary><c>left</c>: in vertical text the underline is on the left of the text.</summary>
-    Left = 4,
-
-    /// <summary><c>right</c>: in vertical text the underline is on the right of the text.</summary>
-    Right = 8,
-}
-
 /// <summary><c>object-fit</c> (Images 3 §5.5).</summary>
 public enum ObjectFitKind : byte
 {
@@ -796,22 +731,6 @@ public enum ObjectFitKind : byte
 
     /// <summary><c>scale-down</c>.</summary>
     ScaleDown,
-}
-
-/// <summary><c>image-rendering</c> (Images 3 §5.3).</summary>
-public enum ImageRenderingKind : byte
-{
-    /// <summary><c>auto</c> (initial): smooth.</summary>
-    Auto,
-
-    /// <summary><c>smooth</c> / <c>high-quality</c>.</summary>
-    Smooth,
-
-    /// <summary><c>crisp-edges</c>.</summary>
-    CrispEdges,
-
-    /// <summary><c>pixelated</c>.</summary>
-    Pixelated,
 }
 
 /// <summary>One candidate of an <c>image-set()</c>: the image, its resolution in image pixels per CSS px, and the <c>type()</c> text if one was written.</summary>

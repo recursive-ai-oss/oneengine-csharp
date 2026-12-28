@@ -32,7 +32,9 @@
     <AssemblyName>$(PackagePrefix)$(MSBuildProjectName)</AssemblyName>
     <RootNamespace>$(PackagePrefix)$(MSBuildProjectName)</RootNamespace>
     <PackageId>$(PackagePrefix)$(MSBuildProjectName)</PackageId>
-    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/recursive-ai-oss/oneengine-csharp</PackageProjectUrl>
+    <!-- No release yet to compare with. -->
+    <EnablePackageValidation>false</EnablePackageValidation>
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
   </PropertyGroup>
 
@@ -45,7 +47,14 @@
     <PackageTags>html;css;html-to-pdf;html-to-image;pdf;png;rendering;layout;headless-chrome;puppeteer;wkhtmltopdf;onerender</PackageTags>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(LibName)' == 'OneRender'">
+  <PropertyGroup>
+    <!-- The core is compiled from OneHtml's sources and Layout from OneRender's, so each ships that library's notices. -->
+    <NoticesName>$(LibName)</NoticesName>
+    <NoticesName Condition="'$(MSBuildProjectName)' == 'OneEngine'">OneHtml</NoticesName>
+    <NoticesName Condition="'$(MSBuildProjectName)' == 'OneEngine.Layout'">OneRender</NoticesName>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(LibName)' == 'OneRender' Or '$(MSBuildProjectName)' == 'OneEngine.Layout'">
     <Using Include="System" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.Threading" />
@@ -54,10 +63,10 @@
   <ItemGroup>
     <!-- Each package has its own short README.md beside its project file. -->
     <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" />
-    <None Include="$(MSBuildThisFileDirectory)../notices/$(LibName)/THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../notices/$(NoticesName)/THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(LibName)' == 'OneRender'">
+  <ItemGroup Condition="'$(LibName)' != 'OneHtml'">
     <None Include="$(MSBuildThisFileDirectory)../LICENSE-MIT" Pack="true" PackagePath="licenses/" />
     <None Include="$(MSBuildThisFileDirectory)../LICENSE-APACHE" Pack="true" PackagePath="licenses/" />
   </ItemGroup>

@@ -385,6 +385,11 @@ public sealed class StyleValue
     private string? _text;
     private int _usesContainerUnits;
 
+    // The parsed form the typed style computes from, kept so that a declaration is parsed once. TypedRead with a null
+    // TypedValue means the value is invalid. Written on the page thread only.
+    internal object? TypedValue;
+    internal bool TypedRead;
+
     private int _readsDifferently;
     private int _usesLineHeightUnit;
 
