@@ -102,7 +102,8 @@ internal static class UserAgentSheets
         /* None of what follows is in the rendering section; Chrome shows it. The options of a drop-down or list box, */
         option { padding: 0 2px 1px; white-space: nowrap; min-height: 1.2em; }
         optgroup option { font-weight: normal; }
-        option:disabled { color: rgb(128, 128, 128); }
+        /* Its own or its group's disabledness only: the options of a disabled select match :disabled but take the select's colour. */
+        option[disabled], optgroup[disabled] option { color: rgb(128, 128, 128); }
         /* the labels of button inputs (a button element's text stays selectable), */
         input:is([type=button i], [type=submit i], [type=reset i]) { user-select: none; }
         /* and replaced content, which is clipped to its content box. */

@@ -529,6 +529,7 @@ public sealed partial class MutableDocument
                 continue;
             }
 
+            ScPostConnected(d);
             HookReg[]? regs = HooksFor(d);
             if (regs is null)
             {

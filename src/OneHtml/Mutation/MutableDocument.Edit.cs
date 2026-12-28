@@ -725,11 +725,15 @@ public sealed partial class MutableDocument
             }
 
             deferred = false;
+            // With a microtask queue the selectedcontent update is a post-connection step, run among those of the inserted nodes.
+            _scHold = SelectedContentMicrotasks is not null && _hooks is not null;
             ScEndDefer();
+            _scHold = false;
             if (_hooks is not null)
             {
                 FireChildrenChanged(parent);
                 FirePostConnection(postStart);
+                ScFlushHeld();
             }
         }
         finally

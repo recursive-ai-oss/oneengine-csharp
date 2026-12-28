@@ -40,6 +40,23 @@ public sealed partial class MutableDocument
     private int _scParserNode = -1;
     private (int Select, int Content)? _scAppended;
 
+    // With a microtask queue: the selects whose update waits for a microtask, the ones an insertion holds for its post-connection steps,
+    // and how the running mutation treats an update.
+    private HashSet<MutableNode>? _scStale;
+    private bool _scQueued;
+    private HashSet<MutableNode>? _scHeld;
+    private bool _scHold;
+    private bool _scMoving;
+    private bool _scDetached;
+    private int _scMovedRoot = -1;
+
+    /// <summary>
+    /// The host's HTML microtask queue, for the <c>selectedcontent</c> steps that wait for a microtask (HTML 4.10.17): a removed or moved
+    /// option or a moved <c>selectedcontent</c> element updates the copies when the queued action runs, an inserted one only when it is connected,
+    /// in its post-connection steps. The action must run on the thread that uses the document. Null, the default, updates them at once.
+    /// </summary>
+    public Action<Action>? SelectedContentMicrotasks { get; set; }
+
     /// <summary>Whether the document has ever held a <c>selectedcontent</c> element. While false, no select has a copy to keep.</summary>
     public bool HasHadSelectedContent => _scEver;
 
@@ -59,9 +76,96 @@ public sealed partial class MutableDocument
             throw new ArgumentException("Only a select has selectedcontent elements.", nameof(select));
         }
 
-        if (_scEver)
+        if (!_scEver)
         {
-            ScNote(s);
+            return;
+        }
+
+        ScInvalidate(s);
+        // A host that left the first enabled option unselected wants none selected: the fallback is for an algorithm still to run.
+        ScCache cache = ScCompute(s);
+        if (cache.FirstEnabled >= 0 && cache.Selected == cache.FirstEnabled && FormFlag(Make(cache.FirstEnabled), FormStateKind.Checked) == false)
+        {
+            cache.Selected = -1;
+        }
+
+        ScUpdateSelect(s);
+    }
+
+    private void ScQueue(int select)
+    {
+        (_scStale ??= []).Add(Make(select));
+        if (!_scQueued && SelectedContentMicrotasks is { } queue)
+        {
+            _scQueued = true;
+            queue(ScRunQueued);
+        }
+    }
+
+    private void ScRunQueued()
+    {
+        _scQueued = false;
+        if (_scStale is null)
+        {
+            return;
+        }
+
+        MutableNode[] selects = [.. _scStale];
+        _scStale.Clear();
+        foreach (MutableNode select in selects)
+        {
+            if (!select.IsStale)
+            {
+                ScNote(select.Slot);
+            }
+        }
+    }
+
+    // Whether the node is the moved node or below it: a select that moves along with its options and copies keeps them as they are.
+    private bool ScMovedAlong(int node)
+    {
+        for (int a = node; a >= 0; a = _parent[a])
+        {
+            if (a == _scMovedRoot)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The post-connection steps of an inserted option or selectedcontent element, in tree order among the other nodes' steps.
+    private void ScPostConnected(int n)
+    {
+        if (_scHeld is not { Count: > 0 } || _kind[n] != (byte)NodeKind.Element || _ns[n] != (byte)ElementNamespace.Html)
+        {
+            return;
+        }
+
+        int select = _name[n] == N.Option ? ScNearestSelectFrom(_parent[n]) : _name[n] == N.Selectedcontent ? ScContentSelect(n) : -1;
+        if (select >= 0 && _scHeld.Remove(Make(select)))
+        {
+            ScUpdateSelect(select);
+        }
+    }
+
+    // What no post-connection step took.
+    private void ScFlushHeld()
+    {
+        if (_scHeld is not { Count: > 0 })
+        {
+            return;
+        }
+
+        MutableNode[] held = [.. _scHeld];
+        _scHeld.Clear();
+        foreach (MutableNode select in held)
+        {
+            if (!select.IsStale)
+            {
+                ScUpdateSelect(select.Slot);
+            }
         }
     }
 
@@ -263,8 +367,14 @@ public sealed partial class MutableDocument
     // HTML 4.10.7 "update a select's descendant selectedcontent elements": for each selectedcontent of the select, clone the selected option's children into it.
     private void ScUpdateSelect(int select)
     {
-        if (_scBusy > 0)
+        if (_scBusy > 0 || _scDetached)
         {
+            return;
+        }
+
+        if (_scMoving)
+        {
+            ScQueue(select);
             return;
         }
 
@@ -274,6 +384,7 @@ public sealed partial class MutableDocument
             return;
         }
 
+        _scStale?.Remove(Make(select));
         if (ScHasAttr(select, N.Multiple))
         {
             return;
@@ -480,6 +591,19 @@ public sealed partial class MutableDocument
             return;
         }
 
+        _scDetached = SelectedContentMicrotasks is not null && !IsConnectedSlot(node);
+        try
+        {
+            ScInserted(node);
+        }
+        finally
+        {
+            _scDetached = false;
+        }
+    }
+
+    private void ScInserted(int node)
+    {
         int single = -1;
         List<int>? several = null;
         var stack = new Stack<int>();
@@ -493,7 +617,12 @@ public sealed partial class MutableDocument
                 if (_name[n] == N.Option)
                 {
                     select = ScNearestSelectFrom(_parent[n]);
-                    if (select >= 0 && n == node && ScAppendedOption(select, n))
+                    if (_scMoving && select >= 0 && ScMovedAlong(select))
+                    {
+                        select = -1;
+                    }
+
+                    if (select >= 0 && n == node && !_scMoving && ScAppendedOption(select, n))
                     {
                         continue;
                     }
@@ -507,8 +636,13 @@ public sealed partial class MutableDocument
 
                     ScContentMoved(n, linked: true);
                     select = ScContentSelect(n);
+                    // One that comes while an update of its select is queued is left to that update.
+                    if (select >= 0 && ((_scMoving && ScMovedAlong(select)) || (!_scMoving && _scStale?.Contains(Make(select)) == true)))
+                    {
+                        select = -1;
+                    }
                 }
-                else if (_name[n] == N.Select)
+                else if (_name[n] == N.Select && !_scMoving)
                 {
                     select = n;
                 }
@@ -550,7 +684,8 @@ public sealed partial class MutableDocument
     // true when the cache has taken it in (the common case while a parser appends options one by one).
     private bool ScAppendedOption(int select, int option)
     {
-        if (_scCache is null || !_scCache.TryGetValue(KeyOf(select), out ScCache? c) || !c.Valid || _first[option] >= 0)
+        if (_scCache is null || !_scCache.TryGetValue(KeyOf(select), out ScCache? c) || !c.Valid || _first[option] >= 0
+            || _scStale?.Contains(Make(select)) == true)
         {
             return false;
         }
@@ -631,9 +766,24 @@ public sealed partial class MutableDocument
         }
 
         int select = ScNearestSelectFrom(oldParent);
-        if (select >= 0)
+        if (select < 0)
+        {
+            return;
+        }
+
+        if (SelectedContentMicrotasks is null)
         {
             ScNote(select);
+            return;
+        }
+
+        // HTML 4.10.17: a removal queues the update, when it changed the selected option. A move queues it whatever the selection, which
+        // the host's moving steps have yet to settle.
+        int before = _scCache is not null && _scCache.TryGetValue(KeyOf(select), out ScCache? old) && old.Valid ? old.Selected : -2;
+        ScInvalidate(select);
+        if (_scMoving || ScCompute(select).Selected != before)
+        {
+            ScQueue(select);
         }
     }
 
@@ -704,6 +854,12 @@ public sealed partial class MutableDocument
         {
             if ((_flags[s] & FLive) != 0)
             {
+                if (_scHold)
+                {
+                    (_scHeld ??= []).Add(Make(s));
+                    continue;
+                }
+
                 // Whatever changed the selectedness has already said so; an appended option is in the cache already.
                 ScUpdateSelect(s);
             }
