@@ -1301,6 +1301,36 @@ public sealed partial class Painter
     // pieces between the gaps.
     private GlyphColumnInk? _columnInk;
 
+    // Where a glyph's ink crosses a band, in font units. Finding it walks the glyph's outline, and every repaint of an underlined line
+    // asks again for the same glyphs. The band is taken to an eighth of a unit, so that lines at different heights share the answers.
+    private const int MaxInkEntries = 8192;
+
+    private Dictionary<(FontFace Face, int Glyph, float Bottom, float Top), float[]>? _ink;
+
+    private float[] InkOf(FontFace face, int glyph, float bottom, float top)
+    {
+        bottom = MathF.Round(bottom * 8) / 8;
+        top = MathF.Round(top * 8) / 8;
+        var key = (face, glyph, bottom, top);
+        _ink ??= [];
+        if (_ink.TryGetValue(key, out float[]? known))
+        {
+            return known;
+        }
+
+        Span<float> found = stackalloc float[32];
+        int count = face.GetGlyphIntercepts(glyph, bottom, top, found);
+        // More intervals than the buffer holds: the glyph leaves no gap.
+        float[] ink = count == 0 || count > found.Length ? [] : found[..count].ToArray();
+        if (_ink.Count >= MaxInkEntries)
+        {
+            _ink.Clear();
+        }
+
+        _ink.Add(key, ink);
+        return ink;
+    }
+
     private void DrawSkippingInk(int f, int index, in GlyphRun run, double x, double top, double w, double thick, double baseline, double scale, PaintColor color, bool all)
     {
         ReadOnlySpan<double> xs = _tree.GlyphX(in run);
@@ -1347,21 +1377,16 @@ public sealed partial class Painter
                 continue;
             }
 
-            int need = run.Face.GetGlyphIntercepts(ids[g], bandBottom, bandTop, iv);
-            if (need == 0 || need > iv.Length)
-            {
-                continue;
-            }
-
-            for (int k = 0; k + 1 < need; k += 2)
+            ReadOnlySpan<float> ink = InkOf(run.Face, ids[g], bandBottom, bandTop);
+            for (int k = 0; k + 1 < ink.Length; k += 2)
             {
                 if (n + 2 > _inkGaps.Length)
                 {
                     Array.Resize(ref _inkGaps, _inkGaps.Length * 2);
                 }
 
-                _inkGaps[n++] = ox + xs[g] + (iv[k] * scale) - margin;
-                _inkGaps[n++] = ox + xs[g] + (iv[k + 1] * scale) + margin;
+                _inkGaps[n++] = ox + xs[g] + (ink[k] * scale) - margin;
+                _inkGaps[n++] = ox + xs[g] + (ink[k + 1] * scale) + margin;
             }
         }
 

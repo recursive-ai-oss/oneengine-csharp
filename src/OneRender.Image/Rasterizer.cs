@@ -1078,6 +1078,7 @@ internal sealed partial class Rasterizer : IDisposable
 
                 byte[] mask = BlurredMask(region, sigma, white: false, path, _ctm);
                 FillMask(run.Color, mask, region, clip);
+                EffectArrays<byte>.Give(mask);
                 return;
             }
 
