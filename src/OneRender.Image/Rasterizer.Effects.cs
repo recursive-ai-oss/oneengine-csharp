@@ -240,10 +240,10 @@ internal sealed partial class Rasterizer
             return;
         }
 
-        // A view, not a snapshot: the layer is disposed after this, and its tiles go back to the pool at once.
-        Brush brush = Brush.FromImage(layer.AsImage(), OneImage.Drawing.ImageSampling.Nearest, null, region.X, region.Y, null, false);
+        Rgba32[] pixels = LayerBrush.Take(layer);
         Path area = RectPaths.Get(region.X, region.Y, region.Width, region.Height);
-        _target.Fill(brush, area, false, IntersectionRule.NonZero, opacity, blend, plus ? AlphaComposition.Plus : AlphaComposition.SrcOver, false, null, _clip.Path, IntersectionRule.NonZero);
+        _target.Fill(new LayerBrush(pixels, layer.Width, layer.Height, region.X, region.Y), area, false, IntersectionRule.NonZero, opacity, blend, plus ? AlphaComposition.Plus : AlphaComposition.SrcOver, false, null, _clip.Path, IntersectionRule.NonZero);
+        EffectArrays<Rgba32>.Give(pixels);
     }
 
     private void PushGroup(int index, in DisplayItem it)

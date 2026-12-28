@@ -739,6 +739,14 @@ internal sealed partial class StyleComputer
 
     private void Finalize(bool isRoot)
     {
+        // The user agent sheet names the root element for view transitions. The root is a stacking context, a backdrop root and painted as the
+        // canvas as it is, so the name changes nothing about it; counted as an effect it would have every change of the page's height paint the
+        // page again.
+        if (isRoot)
+        {
+            _r.HasViewTransitionName = false;
+        }
+
         // Containment 2 §3.2: what a content-visibility: hidden element holds stays laid out (so geometry queries answer) but is not shown,
         // whatever visibility the descendant declares.
         if (_hasParent && (_parent.InSkippedSubtree || _parent.SkipsContents))
