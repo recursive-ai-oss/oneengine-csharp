@@ -654,7 +654,7 @@ public sealed partial class InteractivePage
             if (ok && activation.IsNull && !target.IsNull)
             {
                 outcome |= PickerActivation(target, click, ct);
-                outcome |= SelectActivation(target, ct);
+                outcome |= SelectActivation(target, click, ct);
                 outcome |= MediaActivation(target);
             }
 
@@ -1484,27 +1484,78 @@ public sealed partial class InteractivePage
 
     private InputOutcome OpenDropdown(Node select, CancellationToken ct)
     {
-        if (_page.Form.IsOpen(select) || IsDisabledControl(select))
+        if (_page.Form.IsOpen(select) || IsDisabledControl(select) || HostTakesSelect(select, false))
         {
             return InputOutcome.None;
         }
 
-        if (HostTakesSelect(select, false))
+        return SetSelectOpen(select, true, ct);
+    }
+
+    // Whether a select's picker is open is the document's form state, which :open reads and a script runtime sets too.
+    private InputOutcome SetSelectOpen(Node select, bool open, CancellationToken ct)
+    {
+        InputOutcome outcome = SetHostFormState(select, FormStateKind.Open, open ? true : null, ct);
+        select = Renode(select);
+        if (!select.IsNull && _page.Form.IsOpen(select) != open)
         {
-            return InputOutcome.None;
+            ShowSelectPicker(select, open);
+            outcome |= Rebuild(ct) | PlaceSelectPopup(ct);
         }
 
-        _page.Form.SetOpen(select, true);
-        int sel = GetSelectedIndex(select);
-        _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
-        InputOutcome opened = Rebuild(ct);
-        if (ListNeedsFlip(select))
+        return outcome;
+    }
+
+    // Shows or hides a select's picker; the page is rebuilt by the caller.
+    private void ShowSelectPicker(Node select, bool open)
+    {
+        int other = _page.Form.OpenIndex;
+        if (open && other >= 0 && other != select.Index)
         {
-            _page.Form.PopupAbove = true;
-            opened |= Rebuild(ct);
+            // One picker shows at a time, as with auto popovers.
+            MutableNode was = _bridge.ToMutable(_page.Document.GetNode(other));
+            if (!was.IsNull)
+            {
+                _bridge.Doc.SetFormState(was, FormStateKind.Open, null);
+            }
         }
 
-        return opened;
+        if (!open && !_focused.IsNull && !_focused.Equals(select) && SelectOfTarget(_focused, out _).Equals(select))
+        {
+            _pickerFocusReturn = select;
+        }
+
+        _page.Form.SetOpen(select, open);
+        if (open)
+        {
+            _pickerFocus = select;
+            int sel = GetSelectedIndex(select);
+            _page.Form.SetHighlight(sel >= 0 ? OptionAt(select, sel) : default);
+            _placeSelectPopup = select;
+        }
+    }
+
+    private Node _placeSelectPopup;
+
+    // The drop-down of a select without a picker of its own opens above it when it does not fit below.
+    private InputOutcome PlaceSelectPopup(CancellationToken ct)
+    {
+        InputOutcome focus = MovePickerFocus(ct);
+        Node select = _placeSelectPopup;
+        _placeSelectPopup = default;
+        if (select.IsNull)
+        {
+            return focus;
+        }
+
+        select = Renode(select);
+        if (select.IsNull || !_page.Form.IsOpen(select) || !ListNeedsFlip(select))
+        {
+            return focus;
+        }
+
+        _page.Form.PopupAbove = true;
+        return focus | Rebuild(ct);
     }
 
     // The list opens below its select; when that runs past the bottom of the viewport and there is more room above, it opens above.
@@ -1532,8 +1583,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        _page.Form.SetOpen(_page.Document.GetNode(open), false);
-        return Rebuild(ct);
+        return SetSelectOpen(_page.Document.GetNode(open), false, ct);
     }
 
     // Moves the highlight inside the open popup, restyling the two options involved.
@@ -1560,7 +1610,7 @@ public sealed partial class InteractivePage
     }
 
     // After a click that no listener canceled: open or close a drop-down, or choose an option.
-    private InputOutcome SelectActivation(Node target, CancellationToken ct)
+    private InputOutcome SelectActivation(Node target, DomEvent click, CancellationToken ct)
     {
         Node select = SelectOfTarget(target, out Node option);
         if (select.IsNull || IsDisabledControl(select) || (!option.IsNull && IsDisabledControl(option)))
@@ -1580,6 +1630,11 @@ public sealed partial class InteractivePage
             {
                 o |= ChooseOption(select, IndexOfOption(select, option), ct);
             }
+            else if (IsBaseDropDown(select) && ClickedInPicker(select, target, click))
+            {
+                // A picker with base appearance holds any content: only its options pick and close it.
+                return InputOutcome.None;
+            }
 
             return o | CloseDropdown(ct);
         }
@@ -1590,7 +1645,8 @@ public sealed partial class InteractivePage
         }
 
         bool multiple = FocusRules.HasAttribute(select, "multiple");
-        if (multiple && (_lastModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) == 0 && HostTakesSelect(select, true))
+        bool baseList = FocusRules.IsBaseListBox(select, _page.Styled);
+        if (multiple && !baseList && (_lastModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) == 0 && HostTakesSelect(select, true))
         {
             return InputOutcome.None;
         }
@@ -1605,19 +1661,24 @@ public sealed partial class InteractivePage
 
         _listAnchor = clicked;
         _listAnchorSelect = select.Index;
-        bool toggle = multiple && (_lastModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        if (toggle)
-        {
-            int n = 0;
-            _page.Form.SetSelected(option, !IsOptionSelectedCore(option));
-            AddScratch(ref n, select);
-            AddScratch(ref n, option);
-            o |= ApplyFormChange(n, ct);
-            FireInputThenChange(select);
-            return o;
-        }
+        // In a list box with base appearance a plain click toggles an option of a multiple select.
+        return multiple && (baseList || (_lastModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+            ? ToggleOption(select, option, ct)
+            : ChooseOption(select, IndexOfOption(select, option), ct);
+    }
 
-        return ChooseOption(select, IndexOfOption(select, option), ct);
+    private InputOutcome PickInListBox(Node select, Node option, CancellationToken ct) =>
+        FocusRules.HasAttribute(select, "multiple") ? ToggleOption(select, option, ct) : ChooseOption(select, IndexOfOption(select, option), ct);
+
+    private InputOutcome ToggleOption(Node select, Node option, CancellationToken ct)
+    {
+        int n = 0;
+        _page.Form.SetSelected(option, !IsOptionSelectedCore(option));
+        AddScratch(ref n, select);
+        AddScratch(ref n, option);
+        InputOutcome outcome = ApplyFormChange(n, ct);
+        FireInputThenChange(select);
+        return outcome;
     }
 
     // The options from `a` to `b` (inclusive, either order) become the selection; with `keep` the options already selected stay selected.
@@ -1660,6 +1721,24 @@ public sealed partial class InteractivePage
     private bool TypeAhead(Node select, string key, bool open, CancellationToken ct, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
+        int current = open && _page.Form.HighlightIndex >= 0 ? IndexOfOption(select, _page.Document.GetNode(_page.Form.HighlightIndex)) : GetSelectedIndex(select);
+        if (!TryTypeAhead(select, key, current, out int idx))
+        {
+            return false;
+        }
+
+        if (idx >= 0)
+        {
+            outcome = open ? Highlight(select, OptionAt(select, idx), ct) : ChooseOption(select, idx, ct);
+        }
+
+        return true;
+    }
+
+    // Whether the key is type-ahead, and the option it lands on from the current one, or -1.
+    private bool TryTypeAhead(Node select, string key, int current, out int match)
+    {
+        match = -1;
         bool continuing = _lastTime - _typeAheadTime <= 1000 && _typeAheadLength > 0;
         if (key.Length != 1 || char.IsControl(key[0]) || (key[0] == ' ' && !continuing))
         {
@@ -1685,7 +1764,6 @@ public sealed partial class InteractivePage
 
         ReadOnlySpan<char> prefix = same ? _typeAhead.AsSpan(0, 1) : _typeAhead.AsSpan(0, _typeAheadLength);
         int count = OptionCount(select);
-        int current = open && _page.Form.HighlightIndex >= 0 ? IndexOfOption(select, _page.Document.GetNode(_page.Form.HighlightIndex)) : GetSelectedIndex(select);
         int start = same ? current + 1 : Math.Max(current, 0);
         for (int k = 0; k < count; k++)
         {
@@ -1696,7 +1774,7 @@ public sealed partial class InteractivePage
                 continue;
             }
 
-            outcome = open ? Highlight(select, o, ct) : ChooseOption(select, idx, ct);
+            match = idx;
             return true;
         }
 
@@ -1753,6 +1831,11 @@ public sealed partial class InteractivePage
     private bool TrySelectKey(string key, string shortcutKey, KeyModifiers mods, CancellationToken ct, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
+        if (TryBaseSelectKey(key, mods, ct, out outcome))
+        {
+            return true;
+        }
+
         Node select = _focused;
         if (!FocusRules.IsHtml(select, "select") || IsDisabledControl(select))
         {

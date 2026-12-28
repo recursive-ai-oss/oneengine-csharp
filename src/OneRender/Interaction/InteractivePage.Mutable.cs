@@ -70,6 +70,7 @@ public sealed partial class InteractivePage
         document.EventHooks ??= created._bridge;
         created.ApplyInitialScrollTargets();
         created.SyncScrollControlsAtFlush(cancellationToken);
+        created.SnapshotNewScrollContainers(cancellationToken);
         return created;
     }
 

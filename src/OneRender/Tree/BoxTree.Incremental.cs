@@ -560,7 +560,7 @@ public sealed partial class BoxTree
 
     // The part of a style that decides which boxes exist and how they are wrapped and flagged (BoxTree.Build reads exactly these).
     private static bool ReachesOtherBoxes(in ComputedValues a, in ComputedValues b) =>
-        a.MixBlendMode != b.MixBlendMode || a.Isolate != b.Isolate || a.TransformStyle != b.TransformStyle || !a.Perspective.Equals(b.Perspective)
+        a.MixBlendMode != b.MixBlendMode || a.Isolate != b.Isolate || a.HasViewTransitionName != b.HasViewTransitionName || a.TransformStyle != b.TransformStyle || !a.Perspective.Equals(b.Perspective)
         || !a.BackdropFilter.IsNone || !b.BackdropFilter.IsNone;
 
     internal static bool SameStructure(in ComputedValues a, in ComputedValues b) =>

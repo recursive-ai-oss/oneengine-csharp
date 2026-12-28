@@ -47,7 +47,7 @@ public sealed partial class InteractivePage
     public double AnimationTime => _motionNow;
 
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || _smoothCount > 0 || FramesAnimating || ImagesAnimating;
+    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating;
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -96,6 +96,7 @@ public sealed partial class InteractivePage
         _page.Scroll.PositionChoices.Record(_page.Boxes);
         _page.Scroll.RememberedScroll.Record(_page.Boxes);
         RememberSizes();
+        own |= UpdateScrollStates(cancellationToken);
         InputOutcome frames = AdvanceFrames(nowMs, cancellationToken);
         LastAdvanceMovedBoxes = _motionMoved || !ReferenceEquals(fragments, _page.Fragments) || laidOut != _page.Fragments.Version
             || scrolled != _page.Scroll.Version || (frames != InputOutcome.None && FramesMovedBoxes());
@@ -142,6 +143,16 @@ public sealed partial class InteractivePage
         InputOutcome scrolled = TickSmoothScrolls(_motionNow);
         InputOutcome caret = TickCaret(_motionNow) | scrolled;
         caret |= imageFrames;
+        if (_transition is { } document)
+        {
+            caret |= TickViewTransition(document);
+        }
+
+        foreach (ActiveTransition active in _scoped)
+        {
+            caret |= TickViewTransition(active);
+        }
+
         if (motion is null)
         {
             return caret;
@@ -332,6 +343,11 @@ public sealed partial class InteractivePage
     {
         ArgumentNullException.ThrowIfNull(painter);
         ArgumentNullException.ThrowIfNull(list);
+        if (HasViewTransitions)
+        {
+            return -1; // the pseudo-elements and the pictures in them are painted with the whole list
+        }
+
         int patched = _patchCount == 0 ? 0 : painter.PatchAnimated(list, new ReadOnlySpan<int>(_patchBoxes, 0, _patchCount), QuietBoxes());
         _unpainted &= patched < 0;
         if (patched >= 0)
@@ -484,12 +500,17 @@ public sealed partial class InteractivePage
             _repaintList = null;
         }
 
-        if (_repaintList is not null && ListIsCurrent(painter, list, in options))
+        if (!HasViewTransitions && _repaintList is not null && ListIsCurrent(painter, list, in options))
         {
             return list.Current.Count;
         }
 
         PaintOptions framed = options with { Frames = _page.NestedFrames, Form = _page.Form, Editing = options.Editing ?? _page.Form.ActiveView, HostEditing = options.HostEditing ?? _page.Form.HostView, Spelling = _page.Form.Spelling, SmallResizeHandle = !_options.HasFinePointer || _options.FormTheme == Forms.FormTheme.Android, NoResizeHandle = !_options.HandlesResize, FormTheme = _options.FormTheme };
+        if (TransitionToPaint() is { } transition)
+        {
+            framed = framed with { Transition = transition };
+        }
+
         FragmentTree fragments = _page.Fragments;
         PipelineUpdater? updater = _page.Updater;
         // A filter, clip path or mask that was edited changes what other boxes show, which no patch would find.

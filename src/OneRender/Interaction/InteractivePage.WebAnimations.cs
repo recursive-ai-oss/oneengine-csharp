@@ -312,6 +312,20 @@ public sealed partial class InteractivePage
         PrepareAnimationOperation();
         var cores = new List<TimedAnimation>();
         motion.CollectAnimations(keys, cores);
+        // The pseudo-elements of a view transition are their element's (the document element's for the document's), so its subtree holds
+        // their animations.
+        if (_transition?.Overlay is { } overlay && (keys is null || (keys.Count > 1 && keys.Contains(ViewTransitionOverlay.DocumentElement(_page.Document).Index))))
+        {
+            overlay.Motion.CollectAnimations(null, cores);
+        }
+
+        foreach (ActiveTransition active in _scoped)
+        {
+            if (active.Overlay is { } scoped && (keys is null || (keys.Count > 1 && keys.Contains(ScopeElement(active).Index))))
+            {
+                scoped.Motion.CollectAnimations(null, cores);
+            }
+        }
         foreach (TimedAnimation core in cores)
         {
             result.Add(HandleOf(core));
@@ -333,12 +347,24 @@ public sealed partial class InteractivePage
         core.Handle = h;
         core.FinishNotified = core.PlayState == PlayStateKind.Finished;
         core.PreviousCurrentTime = core.CurrentTime;
-        _page.Motion!.Register(core);
+        MotionOf(core)!.Register(core);
         return h;
     }
 
     /// <summary>The number of animation notifications waiting for <see cref="TryDequeueAnimationEvent"/>.</summary>
-    public int PendingAnimationEventCount => _page.Motion?.NotificationCount ?? 0;
+    public int PendingAnimationEventCount
+    {
+        get
+        {
+            int count = (_page.Motion?.NotificationCount ?? 0) + (_transition?.Overlay?.Motion.NotificationCount ?? 0);
+            foreach (ActiveTransition active in _scoped)
+            {
+                count += active.Overlay?.Motion.NotificationCount ?? 0;
+            }
+
+            return count;
+        }
+    }
 
     /// <summary>
     /// Takes the next animation playback notification (Web Animations 1 §4.4.18): <c>finish</c>, <c>cancel</c> and <c>remove</c> events, and
@@ -350,8 +376,13 @@ public sealed partial class InteractivePage
     /// <returns>False when none is waiting.</returns>
     public bool TryDequeueAnimationEvent(out AnimationPlaybackEvent animationEvent)
     {
-        if (_page.Motion is { } motion)
+        for (int pass = 0; pass < 2 + _scoped.Count; pass++)
         {
+            if ((pass == 0 ? _page.Motion : pass == 1 ? _transition?.Overlay?.Motion : _scoped[pass - 2].Overlay?.Motion) is not { } motion)
+            {
+                continue;
+            }
+
             while (motion.TryDequeueNotification(out PlaybackNotification n))
             {
                 if (n.Animation.Handle is { } h)
@@ -384,6 +415,7 @@ public sealed partial class InteractivePage
         else
         {
             PrepareAnimationOperation();
+            MotionOf(core)?.AdvanceClock(_motionNow);
         }
     }
 
@@ -392,7 +424,7 @@ public sealed partial class InteractivePage
     {
         if (core is AnimationInstance { IsScript: true })
         {
-            _page.Motion?.AdvanceClock(_motionNow);
+            MotionOf(core)?.AdvanceClock(_motionNow);
         }
         else
         {
@@ -404,8 +436,19 @@ public sealed partial class InteractivePage
     // a frame would. The patch boxes and outcome wait for the next Advance or Repaint, so the host paints them.
     internal void AnimationChanged(TimedAnimation core)
     {
-        if (_page.Motion is not { } motion || core is AnimationInstance { Waiting: true })
+        if (MotionOf(core) is not { } motion || core is AnimationInstance { Waiting: true })
         {
+            return;
+        }
+
+        if (OverlayOf(core) is { } overlay)
+        {
+            motion.Reconcile(core);
+            overlay.Show(_motionNow);
+            TransitionOf(core)!.Paint.Overlay = overlay.Fragments;
+            _generation++;
+            _visualEvents++;
+            _carryOutcome |= InputOutcome.Animated | InputOutcome.Relaid;
             return;
         }
 
@@ -432,7 +475,7 @@ public sealed partial class InteractivePage
 
     internal void CancelAnimation(TimedAnimation core)
     {
-        if (_page.Motion is not { } motion)
+        if (MotionOf(core) is not { } motion)
         {
             return;
         }
@@ -608,6 +651,11 @@ public sealed partial class InteractivePage
 
     internal Node TargetOfAnimation(TimedAnimation core)
     {
+        if (ViewTransitionPseudoOf(core) is not null)
+        {
+            return TransitionOf(core) is { Scope.IsNull: false } scoped ? ScopeElement(scoped) : ViewTransitionOverlay.DocumentElement(_page.Document);
+        }
+
         if (core is AnimationInstance { } a && (a.Waiting || !a.WaitingNode.IsNull))
         {
             FlushPending();

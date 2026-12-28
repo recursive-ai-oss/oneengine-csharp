@@ -773,7 +773,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         int depth = -1;
         for (int pass = 0; page.MayHaveContainers || !styles.Context.ContainerSizes.IsEmpty; pass++)
         {
-            page.MeasureContainers();
+            page.MeasureContainers(styles.Context.ContainerSizes);
             if (page.ContainersMatch(styles.Context.ContainerSizes) || !page.MaySettleContainers(pass, styles.Context.ContainerSizes, ref depth))
             {
                 break;
@@ -792,10 +792,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             }
 
             HtmlPage next = BuildOnce(document, styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
-            next._cqNode = page._cqNode;
-            next._cqW = page._cqW;
-            next._cqH = page._cqH;
-            next._cqCount = page._cqCount;
+            next.TakeMeasurement(page);
             page = next;
             page.ContainerStyles = styles;
         }
@@ -805,10 +802,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         {
             cancellationToken.ThrowIfCancellationRequested();
             HtmlPage next = BuildOnce(document, styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
-            next._cqNode = page._cqNode;
-            next._cqW = page._cqW;
-            next._cqH = page._cqH;
-            next._cqCount = page._cqCount;
+            next.TakeMeasurement(page);
             next.ContainerStyles = page.ContainerStyles;
             page = next;
         }
@@ -1242,6 +1236,9 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         public bool IsPending(string url, string? baseUrl) => pending?.Invoke(ResourceAddress.Resolve(baseUrl ?? documentBase, url)) == true;
     }
 
+    // The interactive page showing this one, once a host asked it for the page: its view transition is part of what a paint shows.
+    internal Interaction.InteractivePage? Interactive { get; set; }
+
     /// <summary>Paints the page into <paramref name="list"/>, which is cleared first.</summary>
     /// <param name="list">The list to fill.</param>
     /// <param name="painter">A painter to reuse; null makes a new one.</param>
@@ -1249,7 +1246,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
     public void Paint(DisplayList list, Painter? painter = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(list);
-        (painter ?? new Painter()).Paint(Fragments, list, new PaintOptions(Options.ViewportWidth, Options.ViewportHeight) { Scroll = Scroll, Images = Options.Images, Fonts = Options.Fonts, DevicePixelRatio = Options.DevicePixelRatio, Editing = Form.ActiveView, HostEditing = Form.HostView, Spelling = Form.Spelling, Frames = NestedFrames, SmallResizeHandle = !Options.HasFinePointer || Options.FormTheme == Forms.FormTheme.Android, NoResizeHandle = !Options.HandlesResize, FormTheme = Options.FormTheme, Form = Form }, cancellationToken);
+        (painter ?? new Painter()).Paint(Fragments, list, new PaintOptions(Options.ViewportWidth, Options.ViewportHeight) { Scroll = Scroll, Images = Options.Images, Fonts = Options.Fonts, DevicePixelRatio = Options.DevicePixelRatio, Editing = Form.ActiveView, HostEditing = Form.HostView, Spelling = Form.Spelling, Frames = NestedFrames, SmallResizeHandle = !Options.HasFinePointer || Options.FormTheme == Forms.FormTheme.Android, NoResizeHandle = !Options.HandlesResize, FormTheme = Options.FormTheme, Form = Form, Transition = Interactive?.TransitionToPaint() }, cancellationToken);
     }
 
     /// <summary>

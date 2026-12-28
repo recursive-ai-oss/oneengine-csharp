@@ -254,9 +254,6 @@ internal sealed class OneHtmlSource : DeclarationSource
     private static readonly CascadeProperty WritingMode = new("writing-mode");
     private static readonly CascadeProperty Direction = new("direction");
 
-    // What the cascade may hold a value for: the longhands read for every element and the shorthands it keeps whole.
-    private static readonly CascadeProperty[] Listable = [.. Longhands.Concat(Shorthands).Where(p => p.Id >= 0)];
-
     // The property a cascade number stands for, or -1.
     private static readonly int[] ByCascadeId = BuildByCascadeId();
 
@@ -265,8 +262,11 @@ internal sealed class OneHtmlSource : DeclarationSource
     private static readonly int[] AlwaysAsked = [.. Enumerable.Range(0, Properties.Count)
         .Where(i => (PropertyId)i is PropertyId.HostScope or PropertyId.UserSelect || Longhands[i].Id < 0)];
 
-    private static readonly int[] InheritedNumbered = [.. Enumerable.Range(0, Properties.Count)
-        .Where(i => Properties.IsInherited((PropertyId)i) && Longhands[i].Id >= 0)];
+    // Properties this engine hands down from the parent that the cascade does not: it lists them only for what they read, not for being
+    // declared, so a declaration that reads initial has to be asked about.
+    private static readonly int[] InheritedHereOnly = [.. Enumerable.Range(0, Properties.Count)
+        .Where(i => Properties.IsInherited((PropertyId)i) && Longhands[i].Id >= 0
+            && PropertyTable.TryGet(Longhands[i].Name, out PropertyInfo? info) && info.Inherited != PropertyInheritance.Yes)];
 
     private readonly int[] _set = new int[PropertyTable.Count];
     private readonly ulong[] _listed = new ulong[(PropertyTable.Count + 63) / 64];
@@ -285,24 +285,6 @@ internal sealed class OneHtmlSource : DeclarationSource
         }
 
         return by;
-    }
-
-    /// <summary>
-    /// Writes the cascade's numbers of the properties whose value is not simply the initial one: every number left out reads as initial and has
-    /// no declaration behind it. This is the one place that asks the cascade which those are.
-    /// </summary>
-    private static int ListSet(ComputedStyle style, Span<int> ids)
-    {
-        int count = 0;
-        foreach (CascadeProperty property in Listable)
-        {
-            if (property.ValueIn(style) is { } value && (!value.IsInitial || value.Source is not null))
-            {
-                ids[count++] = property.Id;
-            }
-        }
-
-        return count;
     }
 
     private bool IsListed(int cascadeId) => (_listed[cascadeId >> 6] & (1UL << cascadeId)) != 0;
@@ -339,11 +321,9 @@ internal sealed class OneHtmlSource : DeclarationSource
             }
         }
 
-        // An inherited property declared with a keyword that ends at the initial value (color: initial) is not listed, and it replaces what
-        // the parent hands down, so the declaration has to be asked about.
-        foreach (int id in InheritedNumbered)
+        foreach (int id in InheritedHereOnly)
         {
-            if ((candidates[id >> 6] & (1UL << id)) == 0 && _style.IsDeclared(Longhands[id].Id))
+            if (_style.IsDeclared(Longhands[id].Id))
             {
                 candidates[id >> 6] |= 1UL << id;
             }
@@ -368,7 +348,9 @@ internal sealed class OneHtmlSource : DeclarationSource
             return;
         }
 
-        _setCount = ListSet(style, _set);
+        // Every number the list leaves out reads as initial, with no declaration behind it, and a property that inherits is then not declared
+        // either, so the parent's value stands.
+        _setCount = style.CopySetPropertyIds(_set);
         Array.Clear(_listed);
         for (int i = 0; i < _setCount; i++)
         {

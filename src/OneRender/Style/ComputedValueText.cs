@@ -261,7 +261,7 @@ internal static partial class ComputedValueText
             case PropertyId.TableLayout: return v.TableLayout == TableLayoutKind.Fixed ? "fixed" : "auto";
             case PropertyId.Page: return v.PageName ?? "auto";
             case PropertyId.PointerEvents: return v.PointerEvents == PointerEventsKind.None ? "none" : "auto";
-            case PropertyId.Appearance: return v.Appearance == AppearanceKind.None ? "none" : v.Appearance == AppearanceKind.MenulistButton ? "menulist-button" : v.Appearance == AppearanceKind.Base ? "base" : "auto";
+            case PropertyId.Appearance: return v.Appearance == AppearanceKind.None ? "none" : v.Appearance == AppearanceKind.MenulistButton ? "menulist-button" : v.Appearance == AppearanceKind.Base ? "base" : v.Appearance == AppearanceKind.BaseSelect ? "base-select" : "auto";
             // CSS UI 4 §5.2: auto is currentColor for the caret, and that is what getComputedStyle reports.
             case PropertyId.CaretColor: return v.CaretColorAuto ? v.Color.ToCss() : v.CaretColor.Resolve(v.Color).ToCss();
             case PropertyId.HostScope: return v.HasHostScope ? v.HostScope.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
@@ -522,7 +522,8 @@ internal static partial class ComputedValueText
     /// <summary>The serialization by property name; null for a property the engine does not compute.</summary>
     public static string? Get(string property, in ComputedValues v)
     {
-        if (Properties.TryGet(property, out PropertyId id))
+        // view-transition-name is read as written: the values hold only whether there is one.
+        if (Properties.TryGet(property, out PropertyId id) && id != PropertyId.ViewTransitionName)
         {
             return Get(id, in v);
         }

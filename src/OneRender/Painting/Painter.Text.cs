@@ -2005,7 +2005,17 @@ public sealed partial class Painter
 
         ImageInfo info;
         bool hostFrame = false;
-        if (box.Node.Replaced == ReplacedKind.Canvas)
+        Picture? picture = null;
+        if (_pictures is not null && _pictures.TryGetValue(box.Node.Index, out picture))
+        {
+            if (cr.IsEmpty || picture.Box.IsEmpty)
+            {
+                return;
+            }
+
+            info = new ImageInfo(default, picture.Box.Width, picture.Box.Height);
+        }
+        else if (box.Node.Replaced == ReplacedKind.Canvas)
         {
             // HTML §4.12.5: the bitmap is as large as the width and height attributes say, which is the canvas's natural size.
             if (cr.IsEmpty || box.Node.Tree is not { } styled || !styled.TryGetCanvasHandle(box.Node.Index, out ImageHandle bitmap))
@@ -2019,10 +2029,10 @@ public sealed partial class Painter
         {
             info = new ImageInfo(frameHandle, frameWidth, frameHeight);
         }
-        else if (box.Node.Replaced == ReplacedKind.Video && !cr.IsEmpty && box.Node.Tree is { } tree && tree.TryGetCanvasHandle(box.Node.Index, out ImageHandle picture))
+        else if (box.Node.Replaced == ReplacedKind.Video && !cr.IsEmpty && box.Node.Tree is { } tree && tree.TryGetCanvasHandle(box.Node.Index, out ImageHandle videoFrame))
         {
             // The image source's frame takes the poster's place (HTML §4.8.9); it is as large as the video's natural size.
-            info = new ImageInfo(picture, box.Node.WholeNaturalWidth, box.Node.WholeNaturalHeight);
+            info = new ImageInfo(videoFrame, box.Node.WholeNaturalWidth, box.Node.WholeNaturalHeight);
             hostFrame = true;
         }
         else if (string.IsNullOrEmpty(src) || cr.IsEmpty || !(v.BrokenImage is 1 or 2
@@ -2094,6 +2104,29 @@ public sealed partial class Painter
             // CSS Images 4, object-view-box: what lies outside the view box is still drawn where the content box has room for it.
             double kx = dw / nw, ky = dh / nh;
             dest = new RectF(C(dx - (view.X * kx)), C(dy - (view.Y * ky)), C(wholeW * kx), C(wholeH * ky));
+        }
+
+        if (picture is not null)
+        {
+            // CSS View Transitions 1 section 5: a captured picture shows its ink overflow unless overflow or paint containment cuts it.
+            bool cut = (v.OverflowX != OverflowKind.Visible || v.HasPaintContainment) && _scopes < MaxScopes;
+            if (cut)
+            {
+                // Overflow 4 section 3.2: overflow: clip with a margin cuts that far outside, the corners growing with it.
+                float margin = v.OverflowX == OverflowKind.Clip && v.OverflowY == OverflowKind.Clip && !v.HasPaintContainment ? (float)v.OverflowClipMarginPx : 0;
+                RectF edge = margin == 0 ? cr : new RectF(cr.X - margin, cr.Y - margin, Math.Max(0, cr.Width + (2 * margin)), Math.Max(0, cr.Height + (2 * margin)));
+                _list.PushClipRoundedRect(Id2(f, 10, 0), edge, margin > 0 ? g.ContentRadii.Outset(margin, cr.Width, cr.Height) : g.ContentRadii);
+                _scopes++;
+            }
+
+            PaintPicture(f, picture, in dest);
+            if (cut)
+            {
+                _list.PopClip();
+                _scopes--;
+            }
+
+            return;
         }
 
         bool inside = dest.X >= cr.X - 0.001f && dest.Y >= cr.Y - 0.001f && dest.Right <= cr.Right + 0.001f && dest.Bottom <= cr.Bottom + 0.001f;
