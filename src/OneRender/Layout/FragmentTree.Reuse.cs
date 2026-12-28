@@ -192,12 +192,41 @@ public sealed partial class FragmentTree
         Array.Copy(source._f, s0, _f, d0, n);
         AnyScrollShift |= source.AnyScrollShift;
         AnyHidden |= source.AnyHidden;
-        for (int k = 0; k < n; k++)
-        {
-            CopyEdges(source, s0 + k, d0 + k);
-        }
+        _count = need;
+        _copyShifted |= delta != 0;
 
-        MoveLinks(d0, n, delta);
+        // One pass over the copied slots: each pass of its own would bring a long list's slots through the cache again.
+        bool drop = _tbCount > 0 || _grTotal > 0 || _gtTotal > 0;
+        int k = 0;
+        foreach (ref Slot f in _f.AsSpan(d0, n))
+        {
+            int i = d0 + k;
+            f.Parent = Moved(f.Parent, delta);
+            f.First = Moved(f.First, delta);
+            f.Last = Moved(f.Last, delta);
+            f.Next = Moved(f.Next, delta);
+            f.Prev = Moved(f.Prev, delta);
+            f.Src = s0 + k;
+            f.NextOfBox = -1;
+            if (f.Ex != 0 || f.Ox != 0)
+            {
+                CopyEdges(source, s0 + k, i);
+            }
+
+            if (drop)
+            {
+                DropTableBorders(i);
+                DropGapRules(i);
+                DropGridTracks(i);
+            }
+
+            if (f.Kind == (byte)FragmentKind.Box)
+            {
+                LinkBox(f.Box, i);
+            }
+
+            k++;
+        }
 
         // The top-level fragments hang off the new parent.
         for (int c = d0; c >= 0; c = _f[c].Next)
@@ -207,37 +236,18 @@ public sealed partial class FragmentTree
 
         _f[parent].First = d0;
         _f[parent].Last = source._f[sourceParent].Last + delta;
-        for (int k = d0; k < need; k++)
-        {
-            DropTableBorders(k);
-            DropGapRules(k);
-            DropGridTracks(k);
-        }
-
-        _count = need;
-        _copyShifted |= delta != 0;
 
         if (source._tbCount > 0)
         {
-            for (int k = 0; k < n; k++)
+            for (int t = 0; t < n; t++)
             {
-                CopyTableBorders(source, s0 + k, d0 + k);
+                CopyTableBorders(source, s0 + t, d0 + t);
             }
         }
 
         CopyRuns(source, s0, d0, n);
         CopyGapRules(source, s0, d0, n);
         CopyGridTracks(source, s0, d0, n);
-        for (int k = 0; k < n; k++)
-        {
-            int i = d0 + k;
-            _f[i].Src = s0 + k;
-            _f[i].NextOfBox = -1;
-            if ((FragmentKind)_f[i].Kind == FragmentKind.Box)
-            {
-                LinkBox(_f[i].Box, i);
-            }
-        }
     }
 
     private void LinkBox(int box, int i)
