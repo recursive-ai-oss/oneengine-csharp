@@ -29,6 +29,11 @@ public sealed partial class InteractivePage
 
         _disposed = true;
         DisposeMedia();
+        if (_page.Options.StylesheetBytes is { } bytes)
+        {
+            _page.Options.Fonts.Catalog.DropRequestKeys(bytes);
+        }
+
         _page.Styled.Frames?.DisposeDocuments();
         _page.Styled.Frames?.ForgetLivePages();
         _pointerFrame = null;
