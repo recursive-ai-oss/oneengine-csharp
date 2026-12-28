@@ -689,11 +689,11 @@ public sealed partial class ImageStore
 
     // What loading the bytes finds out without decoding them: the orientation loading applies (the decoder's own, or the one in the EXIF
     // block) and whether the picture can be read row by row.
-    private static (int Orientation, bool ByRows) Describe(byte[] bytes)
+    private static (int Orientation, bool ByRows, (int Width, int Height)? Preferred) Describe(byte[] bytes)
     {
         if (!OneImage.Image.TryIdentify(bytes, out OneImage.ImageInfo? info))
         {
-            return (1, false);
+            return (1, false, null);
         }
 
         int orientation = info.Metadata.Orientation > 1
@@ -703,7 +703,9 @@ public sealed partial class ImageStore
             && ((bytes[0] == 0x89 && bytes[1] == (byte)'P' && bytes[28] == 0) // IHDR: interlace method 0
                 || (bytes[0] == (byte)'B' && bytes[1] == (byte)'M')
                 || (bytes[0] == 0xFF && bytes[1] == 0xD8 && IsSequentialJpeg(bytes)));
-        return (orientation is >= 1 and <= 8 ? orientation : 1, byRows);
+        // The resolution tags describe the picture as it is stored, before it is turned.
+        (int Width, int Height)? preferred = HasLateOrientation(bytes) ? null : PreferredSize(info.Metadata.Exif.Span, info.Width, info.Height);
+        return (orientation is >= 1 and <= 8 ? orientation : 1, byRows, preferred);
     }
 
     // CSS Images 3 §5.2: orientation data that follows the image data is ignored, so that a picture does not turn over once its end
@@ -760,7 +762,11 @@ public sealed partial class ImageStore
     // A still image over the size one may take is reduced as its file stores it, so one that carries an orientation is loaded without it.
     private Source StillSource(int handle, OneImage.Image still, byte[] bytes, bool storedOrientation)
     {
-        (int orientation, bool byRows) = Describe(bytes);
+        (int orientation, bool byRows, (int Width, int Height)? preferred) = Describe(bytes);
+        if (preferred is { } size && orientation >= 5 && !storedOrientation)
+        {
+            preferred = (size.Height, size.Width);
+        }
         long pixels = (long)still.Width * still.Height;
         bool refused = !byRows && pixels > MaxWholePixels;
         int turn = 1;
@@ -774,6 +780,7 @@ public sealed partial class ImageStore
         {
             Still = turn == 1 ? still : OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false }),
             Orientation = turn,
+            Preferred = preferred,
             ByBands = storedOrientation || orientation == 1 || turn != 1,
             Refused = refused,
         };
@@ -818,6 +825,9 @@ public sealed partial class ImageStore
         public Animation? Owner { get; init; }
 
         public SvgImage? Vector { get; init; }
+
+        /// <summary>The natural size the file asks for by its resolution, where that is not its size in pixels.</summary>
+        public (int Width, int Height)? Preferred { get; init; }
 
         /// <summary>The EXIF orientation still to apply to <see cref="Still"/>, for one too large to be turned before it is reduced.</summary>
         public int Orientation { get; init; } = 1;

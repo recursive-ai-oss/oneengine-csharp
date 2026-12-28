@@ -899,8 +899,9 @@ internal sealed partial class Rasterizer : IDisposable
         RectF src = it.ImageSource;
         if (!src.IsEmpty)
         {
-            // The list counts source rectangles in the image's own pixels.
-            src = new RectF(src.X * scaleX, src.Y * scaleY, src.Width * scaleX, src.Height * scaleY);
+            // The list counts source rectangles in units of the image's natural size, which a file may set apart from its pixels.
+            (float x, float y) = _options.Images is ImageStore dense ? dense.PixelsPerNaturalUnit(h) : (1f, 1f);
+            src = new RectF(src.X * x * scaleX, src.Y * y * scaleY, src.Width * x * scaleX, src.Height * y * scaleY);
         }
 
         if (it.IsTiledImage)
