@@ -135,7 +135,7 @@ public sealed partial class HtmlFrontEnd
             return _tree.StyleOf(node);
         }
 
-        Node element = styles.Document.GetNode(_tree.SourceIndexOf(input));
+        LayoutNode element = styles.Document.GetNode(_tree.SourceIndexOf(input));
         ComputedStyle? ps = styles.GetPseudoStyle(element, kind == StyledNodeKind.SliderTrack ? PseudoElementKind.SliderTrack : PseudoElementKind.SliderThumb);
         StyleId resolved;
         if (ps is not null)

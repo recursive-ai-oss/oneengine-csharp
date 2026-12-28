@@ -4,8 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `LayoutQueries.IntersectionUnchanged`: tells an observer that nothing a target's intersection reads has changed, without computing it.
+- A change inside a block that keeps its size is laid out on that block alone when positioned boxes stand beside it.
+
 ### Changed
 
+- A change of hover, focus or form state compares the pseudo-element boxes only of the elements the rules reach, not of the whole tree.
 - Motion: keyframes that take values from elsewhere (`inherit`, `bolder`, `currentcolor`) follow them; removing an element fires `transitioncancel` and `animationcancel`; motion events are dispatched on a frame, not on a style flush; transitions of one style change are ordered by property name.
 - Columns and pages: flex and grid containers cut by a page break now fragment by their own rules, as they do in columns (where all pages have one size); an item of a row that cannot be cut moves to the next page or column alone, a column item keeps its margin after a gap is cut off, and each column of a grid-lanes container breaks on its own.
 - Interpolation: an `add` keyframe equal to the element's own value is added to it; mask positions keep their zero percentage and whole list; `clip-path` insets write a lone percentage as one.

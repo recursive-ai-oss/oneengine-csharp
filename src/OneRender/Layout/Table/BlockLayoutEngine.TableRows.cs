@@ -478,7 +478,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         _flowWhy = 0;
-        if (!ShiftChain(boxes, output, tb, out int tfCheck, out int depth, out string? chainWhy, out _, out _) || tfCheck != tf)
+        if (!ShiftChain(boxes, output, tb, out int tfCheck, out int depth, out string? chainWhy, out _, out _, out bool looseBeside) || tfCheck != tf || looseBeside)
         {
             return TableRefuse(chainWhy ?? "table: a box above the table is not in a plain block flow");
         }

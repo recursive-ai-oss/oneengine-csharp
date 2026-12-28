@@ -17,7 +17,7 @@ public sealed partial class HtmlFrontEnd
 
     // Only a margin the user agent style sheet gave counts: one an author or user declared is theirs, whatever its value. The end margin
     // is dropped for fewer elements than the start margin (measured from Chrome 156).
-    private void ApplyQuirkyMargins(Node element, int idx, string tag)
+    private void ApplyQuirkyMargins(LayoutNode element, int idx, string tag)
     {
         if (!Quirky || !HasDefaultMargins(tag) || _tree.ComputedSourceOf(idx) is not { } source)
         {

@@ -27,16 +27,19 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 | Layout, paint, accessibility | | each clears its own bits |
 
 - Readers: style, layout, paint, accessibility, resize and intersection observers, protocol DOM events, live collections. Each keeps a `long` cursor, starts at `Version`, and calls `Read` until `End`. `Lost` means redo that stage from the tree.
+- Writers report through `NodeStore`, which appends the entry and sets the bits above. DOM face: `NoteInserted` (after linking), `NoteRemoving` (before unlinking), `NoteFlatParentChanged` (slot assignment, a new shadow root), `NoteAttribute`, `NoteText`. Others: `SetState`, `NoteSheets`, `NoteResource`, `NoteEnvironment`. `Boxes` follows the flat tree: it goes on the flat parent.
 - `MutationObserver` records are queued by the DOM face at mutation time, as now; they do not come from this record.
 - `Invalidate(slot, dirt)` marks the node, and "below" on flat-tree ancestors. A stage walks from the root, skips subtrees without its bit in `DirtBelow`, calls `Clean` on each node and `CleanBelow` when the subtree is done. Moving a dirty subtree carries its bits to the new ancestors (DOM face).
 - Containment is layout's: box dirty bits say how far the work spreads.
 
 ## 3. Computed style
 
-- `Style(slot)` is a `StyleId` into `Styles`. A `ComputedStyle` is five immutable records: `InheritedStyle`, `TextStyle`, `BoxStyle`, `PaintStyle`, `RareStyle`. Each property is in exactly one, as a typed computed value. Layout and paint do no second computed-value stage.
-- An unchanged group is the same object, so comparing styles is five reference tests. `Dirt Difference(in ComputedStyle old, in ComputedStyle now)`, to add with the properties, says what a change dirties.
+- `Style(slot)` is a `StyleId` into `Styles`. A `ComputedStyle` is five immutable records: `InheritedStyle`, `TextStyle`, `BoxStyle`, `PaintStyle`, `RareStyle`. Each property is in exactly one, as a typed computed value. `InheritedStyle` and `TextStyle` hold inherited properties only: a builder starts them from the parent's records and the other three from the initial ones. Layout and paint do no second computed-value stage.
+- `StyleBuilder` makes them: `Start(parent, isRoot, environment)`, `Declare(StyleValue)` for each cascaded winner in any order (`var()` substituted, shorthands expanded), `Build()`. A value is parsed once and kept on its `StyleValue`. A record's members have internal setters, used only on a copy the builder owns (`WriteText()` and the like).
+- A property is one member of its record and one `StyleProperty` definition in the same file (`Styles/InheritedStyle.cs` is the pattern; `AddBox`, `AddPaint` and `AddRare` are the partial methods for the other files). The definition says how it is parsed, computed and written, and its `Dirt`.
+- An unchanged group is the same object within a table, so comparing styles is five reference tests. `ComputedStyle.Difference(old, now)` says what a change dirties.
 - Ids are reference-counted: nodes through `SetStyle`, anonymous boxes through `Styles.AddRef`/`Release`.
-- `getComputedStyle` strings are serialized from these values on demand.
+- `getComputedStyle` strings are serialized from these values on demand (`ComputedStyle.GetPropertyValue`). The OneHtml computed style gives its typed form as `TypedValues`.
 
 ## 4. Boxes, fragments, chunks, commit
 

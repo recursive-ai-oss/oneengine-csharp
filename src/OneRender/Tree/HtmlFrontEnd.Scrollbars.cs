@@ -14,7 +14,7 @@ public sealed partial class HtmlFrontEnd
             return sid;
         }
 
-        Node element = _current.Document.GetNode(sourceIndex);
+        LayoutNode element = _current.Document.GetNode(sourceIndex);
         CustomScrollbar? custom = ScrollbarOf(_current, element, sid);
         StyleTable table = _tree.Styles;
         if (!Equals(table[sid].CustomScrollbar, custom))
@@ -46,7 +46,7 @@ public sealed partial class HtmlFrontEnd
         return !Equals(tree.Styles[sid].CustomScrollbar, now);
     }
 
-    private CustomScrollbar? ScrollbarOf(StyleSource styles, Node element, StyleId sid)
+    private CustomScrollbar? ScrollbarOf(StyleSource styles, LayoutNode element, StyleId sid)
     {
         ref readonly ComputedValues v = ref _tree.Styles[sid];
         bool viewport = element.LocalName == "body" || element.Index == styles.Document.DocumentElement.Index;
@@ -68,7 +68,7 @@ public sealed partial class HtmlFrontEnd
         return new CustomScrollbar(width, height, vertical, horizontal, corner);
     }
 
-    private (double Size, ScrollbarLook Look) ScrollbarAxisOf(StyleSource styles, Node element, StyleId sid, ScrollbarState state)
+    private (double Size, ScrollbarLook Look) ScrollbarAxisOf(StyleSource styles, LayoutNode element, StyleId sid, ScrollbarState state)
     {
         bool vertical = state == ScrollbarState.Vertical;
         StyleTable table = _tree.Styles;

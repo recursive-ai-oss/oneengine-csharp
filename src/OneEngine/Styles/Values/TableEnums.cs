@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 namespace OneRender.Style;
 
 /// <summary>The <c>border-collapse</c> property (CSS2 §17.6).</summary>

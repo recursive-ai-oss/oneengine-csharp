@@ -7,7 +7,7 @@ namespace OneRender.Tree;
 public sealed partial class HtmlFrontEnd
 {
     private readonly List<int> _owners = [];
-    private readonly List<(int Node, int ParentOld)> _inertWalk = [];
+    private readonly List<(int LayoutNode, int ParentOld)> _inertWalk = [];
 
     internal bool HasBackdropOwners => _backdrops.Count > 0;
 
