@@ -165,9 +165,12 @@ public sealed partial class HitTester
     private int[] _effectParent = new int[64];
     private double[] _absX = new double[64];
     private double[] _absY = new double[64];
-    // Each unit's paint lists, one per phase, as runs of one array: slot = unit * PhaseCount + phase covers _items[_slotStart[slot] .. _slotStart[slot + 1]).
-    private int[] _slotStart = new int[(64 * PhaseCount) + 1];
-    private int[] _slotTree = new int[64 * PhaseCount];
+    // Each unit's paint lists, one per phase, as runs of one array: slot = SlotOf(unit, phase) covers _items[_slotStart[slot] .. _slotStart[slot + 1]).
+    // Few fragments are units, so only units are numbered: number 0, whose lists stay empty, stands for every other fragment.
+    private int[] _unitAt = new int[64];
+    private int _unitCount;
+    private int[] _slotStart = new int[PhaseCount + 1];
+    private int[] _slotTree = new int[PhaseCount];
     private int[] _items = new int[64];
     private int[] _pairSlot = new int[64];
     private int[] _pairFrag = new int[64];
@@ -178,10 +181,10 @@ public sealed partial class HitTester
 
     // Where each entry can be hit, in the layout space of the unit that lists it, or in its own when that differs (FlagForeign, see BoundOf);
     // empty for unbounded entries.
-    private double[] _bx0 = new double[64];
-    private double[] _by0 = new double[64];
-    private double[] _bx1 = new double[64];
-    private double[] _by1 = new double[64];
+    private float[] _bx0 = new float[64];
+    private float[] _by0 = new float[64];
+    private float[] _bx1 = new float[64];
+    private float[] _by1 = new float[64];
 
     // Bounding trees of the long lists: heap-ordered nodes of four doubles each, leaves holding LeafSize entries.
     private double[] _tb = Array.Empty<double>();
@@ -193,7 +196,7 @@ public sealed partial class HitTester
     private int _bigCount;
     private int[] _infPos = new int[64];
     private int _infUsed;
-    private ScrollRange[] _range = new ScrollRange[64];
+    private readonly Dictionary<int, ScrollRange> _range = []; // scroll containers only
     private long[] _sortKeys = new long[64];
     private readonly ClipEscapes _escapes = new();
     private readonly OutOfFlowOrder _outOfFlowOrder = new();
@@ -455,7 +458,7 @@ public sealed partial class HitTester
 
             for (int phase = 0; phase < PhaseCount; phase++)
             {
-                int slot = (u * PhaseCount) + phase;
+                int slot = SlotOf(u, phase);
                 if (_slotTree[slot] >= 0 && !BuildTree(slot, inPlace: true))
                 {
                     return RefreshFail();
@@ -500,7 +503,7 @@ public sealed partial class HitTester
             {
                 for (int phase = 0; phase < PhaseCount; phase++)
                 {
-                    int slot = (a * PhaseCount) + phase;
+                    int slot = SlotOf(a, phase);
                     if (_slotTree[slot] >= 0 && !BuildTree(slot, inPlace: true))
                     {
                         return RefreshFail();
@@ -559,6 +562,7 @@ public sealed partial class HitTester
                 return RefreshFail();
             }
 
+            _unitAt[i] = 0;
             Visit(i);
             if ((_flags[i] & ~FlagText) != 0 || _sortCount != sortBefore || _containing[i] != _tree.ParentOf(i))
             {
@@ -604,12 +608,13 @@ public sealed partial class HitTester
             perPhase[slot - first]++;
         }
 
-        int oldBuiltSlots = _built * PhaseCount;
-        int total = _slotStart[oldBuiltSlots];
+        first = SlotOf(root, 0);
+        int usedSlots = _unitCount * PhaseCount;
+        int total = _slotStart[usedSlots];
         int s0 = _slotStart[first], s1 = _slotStart[first + PhaseCount];
         int m = _pairCount;
         int delta = m - (s1 - s0);
-        if (total + delta > _items.Length)
+        if (total + delta > _items.Length || (first == 0 && m != 0))
         {
             return RefreshFail();
         }
@@ -630,29 +635,22 @@ public sealed partial class HitTester
         Array.Clear(_reshapeFill);
         for (int p = 0; p < _pairCount; p++)
         {
-            int phase = _pairSlot[p] - first;
+            int phase = _pairSlot[p] % PhaseCount;
             _items[_slotStart[first + phase] + _reshapeFill[phase]++] = _pairFrag[p];
         }
 
         if (delta != 0)
         {
-            for (int s = first + PhaseCount; s <= oldBuiltSlots; s++)
+            for (int s = first + PhaseCount; s <= usedSlots; s++)
             {
                 _slotStart[s] += delta;
             }
         }
 
-        // Slots of fragments the tree has beyond what was indexed are empty.
-        int newSlots = count * PhaseCount;
-        if (newSlots > oldBuiltSlots)
+        // Fragments beyond what was indexed are no unit.
+        if (count > _built)
         {
-            int end = total + delta;
-            for (int s = oldBuiltSlots + 1; s <= newSlots; s++)
-            {
-                _slotStart[s] = end;
-            }
-
-            Array.Fill(_slotTree, -1, oldBuiltSlots, newSlots - oldBuiltSlots);
+            _unitAt.AsSpan(_built, count - _built).Clear();
             _built = count;
         }
 
@@ -836,7 +834,7 @@ public sealed partial class HitTester
 
             for (int phase = 0; phase < PhaseCount; phase++)
             {
-                int slot = (u * PhaseCount) + phase;
+                int slot = SlotOf(u, phase);
                 if (reshaped && u == root)
                 {
                     // The list has another length: its tree is made again beside the old one.
@@ -994,6 +992,7 @@ public sealed partial class HitTester
         _escapes.Clear();
         _pairCount = 0;
         _orderCount = 0;
+        _range.Clear();
         ResolveViewport();
 
         int i = 0;
@@ -1042,7 +1041,7 @@ public sealed partial class HitTester
         {
             int f = _sortFrags[k];
             int z = (int)((_sortKeys[k] >> 32) - 0x80000000L);
-            int p = _tree.ParentOf(_planeRoot[f] > 0 ? _planeRoot[f] : f);
+            int p = _tree.ParentOf(PlaneRootOf(f) is var plane and > 0 ? plane : f);
             int context = p < 0 ? f : _context[p];
             if (IsTopLayer(f))
             {
@@ -1078,6 +1077,15 @@ public sealed partial class HitTester
     internal void TrimMemory()
     {
         AllocateScratch(64);
+        _slotStart = new int[PhaseCount + 1];
+        _slotTree = new int[PhaseCount];
+        _unitCount = 0;
+        _range.Clear();
+        _range.TrimExcess();
+        _sortKeys = new long[64];
+        _sortFrags = new int[64];
+        _planeRoot = [];
+        _planeDepth = [];
         _built = -1;
         _builtVersion = -1;
         _indexPending = false;
@@ -1114,22 +1122,16 @@ public sealed partial class HitTester
         _effectParent = new int[size];
         _absX = new double[size];
         _absY = new double[size];
-        _slotStart = new int[(size * PhaseCount) + 1];
-        _slotTree = new int[size * PhaseCount];
+        _unitAt = new int[size];
         _items = new int[size];
         _pairSlot = new int[size];
         _pairFrag = new int[size];
         _listOwner = new int[size];
         _order = new int[size];
-        _bx0 = new double[size];
-        _by0 = new double[size];
-        _bx1 = new double[size];
-        _by1 = new double[size];
-        _range = new ScrollRange[size];
-        _sortKeys = new long[size];
-        _sortFrags = new int[size];
-        _planeRoot = new int[size];
-        _planeDepth = new int[size];
+        _bx0 = new float[size];
+        _by0 = new float[size];
+        _bx1 = new float[size];
+        _by1 = new float[size];
     }
 
     // What the index takes from each box's style (see IndexedStyle), and whether styles were rewritten since without the tree changing.
@@ -1237,7 +1239,11 @@ public sealed partial class HitTester
             }
         }
 
-        _planeRoot[i] = 0;
+        if (i < _planeRoot.Length)
+        {
+            _planeRoot[i] = 0;
+        }
+
         _has3D |= v.TransformStyle == TransformStyleKind.Preserve3D;
         if (box.IsTransformable && (v.HasTransform || MovedByParent(i)))
         {
@@ -1431,11 +1437,11 @@ public sealed partial class HitTester
 
         // The planes of one 3D rendering context share the establishing element's place and are ordered by depth after the sort.
         uint order = (uint)_sortCount;
-        if (_planeRoot[fragment] > 0 && _planeRoot[fragment] != fragment)
+        if (PlaneRootOf(fragment) is var plane && plane > 0 && plane != fragment)
         {
             for (int k = _sortCount - 1; k >= 0; k--)
             {
-                if (_sortFrags[k] == _planeRoot[fragment])
+                if (_sortFrags[k] == plane)
                 {
                     order = (uint)_sortKeys[k];
                     break;
@@ -1730,7 +1736,7 @@ public sealed partial class HitTester
                 continue;
             }
 
-            int slot = (u * PhaseCount) + phase;
+            int slot = SlotOf(u, phase);
             int cur = _unitCur[top];
             if (cur == -2)
             {
@@ -2033,14 +2039,45 @@ public sealed partial class HitTester
         return r >= 0 ? r : TreeFind(big, node * 2, lo, mid, limit, start, count, qx, qy);
     }
 
+    private int SlotOf(int unit, int phase) => (_unitAt[unit] * PhaseCount) + phase;
+
+    private void Number(int unit)
+    {
+        if (_unitAt[unit] == 0)
+        {
+            _unitAt[unit] = _unitCount++;
+        }
+    }
+
     // Lays the entries out as runs per list, bounds each, and builds trees over the long lists.
     private void BuildIndex(int n)
     {
-        int slots = n * PhaseCount;
+        Array.Clear(_unitAt, 0, n);
+        _unitCount = 1;
+        for (int p = 0; p < _pairCount; p++)
+        {
+            Number(_pairSlot[p] / PhaseCount);
+        }
+
+        for (int k = 0; k < _orderCount; k++)
+        {
+            if ((_flags[_order[k]] & FlagAtomic) != 0)
+            {
+                Number(_order[k]);
+            }
+        }
+
+        int slots = _unitCount * PhaseCount;
+        if (_slotTree.Length < slots)
+        {
+            _slotStart = new int[slots + 1];
+            _slotTree = new int[slots];
+        }
+
         Array.Clear(_slotStart, 0, slots + 1);
         for (int p = 0; p < _pairCount; p++)
         {
-            _slotStart[_pairSlot[p]]++;
+            _slotStart[SlotOf(_pairSlot[p] / PhaseCount, _pairSlot[p] % PhaseCount)]++;
         }
 
         for (int s = 1; s < slots; s++)
@@ -2051,7 +2088,7 @@ public sealed partial class HitTester
         _slotStart[slots] = _pairCount;
         for (int p = _pairCount - 1; p >= 0; p--)
         {
-            _items[--_slotStart[_pairSlot[p]]] = _pairFrag[p];
+            _items[--_slotStart[SlotOf(_pairSlot[p] / PhaseCount, _pairSlot[p] % PhaseCount)]] = _pairFrag[p];
         }
 
         // Children come after their parents in tree order, so walking backwards bounds a unit after everything it lists.
@@ -2078,7 +2115,7 @@ public sealed partial class HitTester
 
             for (int phase = 0; phase < PhaseCount; phase++)
             {
-                int slot = (u * PhaseCount) + phase;
+                int slot = SlotOf(u, phase);
                 if (_slotStart[slot + 1] - _slotStart[slot] >= TreeThreshold)
                 {
                     BuildTree(slot);
@@ -2087,11 +2124,24 @@ public sealed partial class HitTester
         }
     }
 
+    // Bounds are kept in single precision, rounded so that they still hold what they held in double.
+    private static float Down(double value)
+    {
+        float f = (float)value;
+        return f > value ? MathF.BitDecrement(f) : f;
+    }
+
+    private static float Up(double value)
+    {
+        float f = (float)value;
+        return f < value ? MathF.BitIncrement(f) : f;
+    }
+
     private void SetUnbounded(int f)
     {
         _flags[f] |= FlagUnbounded;
-        _bx0[f] = _by0[f] = double.PositiveInfinity;
-        _bx1[f] = _by1[f] = double.NegativeInfinity;
+        _bx0[f] = _by0[f] = float.PositiveInfinity;
+        _bx1[f] = _by1[f] = float.NegativeInfinity;
     }
 
     // Where the entry, and for a unit everything it lists, can be hit. An entry that sits in another effect's space than its list (a positioned
@@ -2145,7 +2195,7 @@ public sealed partial class HitTester
         else if (unit)
         {
             int u = f;
-            for (int slot = u * PhaseCount; slot < (u + 1) * PhaseCount; slot++)
+            for (int slot = SlotOf(u, 0), past = slot + PhaseCount; slot < past; slot++)
             {
                 for (int k = _slotStart[slot]; k < _slotStart[slot + 1]; k++)
                 {
@@ -2164,16 +2214,16 @@ public sealed partial class HitTester
             }
         }
 
-        _bx0[f] = x0 - BoundSlack;
-        _by0[f] = y0 - BoundSlack;
-        _bx1[f] = x1 + BoundSlack;
-        _by1[f] = y1 + BoundSlack;
+        _bx0[f] = Down(x0 - BoundSlack);
+        _by0[f] = Down(y0 - BoundSlack);
+        _bx1[f] = Up(x1 + BoundSlack);
+        _by1[f] = Up(y1 + BoundSlack);
     }
 
     private bool Leaks(int unit)
     {
         int space = RefOf(unit);
-        for (int k = _slotStart[unit * PhaseCount], end = _slotStart[(unit + 1) * PhaseCount]; k < end; k++)
+        for (int k = _slotStart[SlotOf(unit, 0)], end = _slotStart[SlotOf(unit, 0) + PhaseCount]; k < end; k++)
         {
             int e = _items[k];
             if ((_flags[e] & FlagLeaks) != 0 || !IsWithin(e, space))
@@ -2820,14 +2870,14 @@ public sealed partial class HitTester
         // that scrolls away under it (the content box is only the first screenful).
         if (p == across && across >= 0)
         {
-            cbRectW = Math.Max(cbW, port.Width + (_range[across].MaxX - _range[across].MinX));
-            fromX = _range[across].MinX;
+            cbRectW = Math.Max(cbW, port.Width + (_range.GetValueOrDefault(across).MaxX - _range.GetValueOrDefault(across).MinX));
+            fromX = _range.GetValueOrDefault(across).MinX;
         }
 
         if (p == down && down >= 0)
         {
-            cbH = Math.Max(cbH, port.Height + (_range[down].MaxY - _range[down].MinY));
-            fromY = _range[down].MinY;
+            cbH = Math.Max(cbH, port.Height + (_range.GetValueOrDefault(down).MaxY - _range.GetValueOrDefault(down).MinY));
+            fromY = _range.GetValueOrDefault(down).MinY;
         }
 
         var cb = new Rect(_absX[p] + pBorder.Left + pPad.Left + fromX, _absY[p] + pBorder.Top + pPad.Top + fromY, cbRectW, cbH);
@@ -2907,7 +2957,7 @@ public sealed partial class HitTester
 
     private void ScrollOffset(int a, out double x, out double y)
     {
-        ScrollRange r = _range[a];
+        ScrollRange r = _range.GetValueOrDefault(a);
         int bi = _tree.BoxOf(a);
         x = r.ClampX(_scroll!.RequestedX(_tree.Boxes, bi));
         y = r.ClampY(_scroll.RequestedY(_tree.Boxes, bi));
@@ -4260,7 +4310,7 @@ public sealed partial class HitTester
     internal ScrollRange RangeOf(int fragment)
     {
         EnsureAt(fragment);
-        return _range[fragment];
+        return _range.GetValueOrDefault(fragment);
     }
 
     internal ScrollRange ViewportRange
