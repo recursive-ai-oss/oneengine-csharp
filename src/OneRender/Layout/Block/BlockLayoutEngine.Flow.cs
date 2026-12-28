@@ -1402,6 +1402,13 @@ public sealed partial class BlockLayoutEngine
             ratio = turned ? 1 / node.NaturalRatio : node.NaturalRatio;
         }
 
+        if (node.NaturalIsDefault && ratio > 0 && nw == 2 * nh)
+        {
+            // HTML §15.4: the 300 by 150 of a video or a frame with nothing loaded only stands in for a natural size. With a preferred
+            // ratio it has none, and is sized as other ratio-only replaced content (CSS2 §10.3.2).
+            nw = nh = double.NaN;
+        }
+
         if (node.Replaced == ReplacedKind.Canvas && !(double.IsFinite(ratio) && ratio > 0))
         {
             ratio = 0; // a zero side leaves no ratio to keep
