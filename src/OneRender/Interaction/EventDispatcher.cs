@@ -229,6 +229,12 @@ public sealed class EventDispatcher
         }
 
         H.EventTargetRef r = Resolve(target);
+        // An event queued for a node that was released since (an animation event of a removed element) has nothing left to go to.
+        if (r.IsNode && r.Node.IsStale)
+        {
+            return true;
+        }
+
         if (!isClick && !H.EventDispatcher.HasListeners(r, e.Type))
         {
             return true;
