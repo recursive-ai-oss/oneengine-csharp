@@ -27,6 +27,7 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 | Layout, paint, accessibility | | each clears its own bits |
 
 - Readers: style, layout, paint, accessibility, resize and intersection observers, protocol DOM events, live collections. Each keeps a `long` cursor, starts at `Version`, and calls `Read` until `End`. `Lost` means redo that stage from the tree.
+- Writers report through `NodeStore`, which appends the entry and sets the bits above. DOM face: `NoteInserted` (after linking), `NoteRemoving` (before unlinking), `NoteFlatParentChanged` (slot assignment, a new shadow root), `NoteAttribute`, `NoteText`. Others: `SetState`, `NoteSheets`, `NoteResource`, `NoteEnvironment`. `Boxes` follows the flat tree: it goes on the flat parent.
 - `MutationObserver` records are queued by the DOM face at mutation time, as now; they do not come from this record.
 - `Invalidate(slot, dirt)` marks the node, and "below" on flat-tree ancestors. A stage walks from the root, skips subtrees without its bit in `DirtBelow`, calls `Clean` on each node and `CleanBelow` when the subtree is done. Moving a dirty subtree carries its bits to the new ancestors (DOM face).
 - Containment is layout's: box dirty bits say how far the work spreads.
