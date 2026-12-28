@@ -744,6 +744,19 @@ internal static class SelectorParser
                     s = new Simple { Kind = SimpleKind.Class, Name = name, LowerName = AsciiLower(name), Specificity = new Specificity(0, 1, 0) };
                     pos += 2;
                 }
+                // CSS Nesting 1 section 3: outside a style rule & stands for :scope, at no specificity. A nested rule's & is replaced before this.
+                else if (IsDelim(c, '&') && lastPe is null)
+                {
+                    int at = 0;
+                    s = ParseColon(st, s_whereScope, ref at, s_whereScope.Length, depth, insideHas, allowPe: false, lastPe: null);
+                    if (s is null)
+                    {
+                        return null;
+                    }
+
+                    s.Name = "&";
+                    pos++;
+                }
                 else if (t.Kind == CssTokenKind.Colon)
                 {
                     s = ParseColon(st, v, ref pos, e, depth, insideHas, allowPe, lastPe);
@@ -1150,6 +1163,8 @@ internal static class SelectorParser
 
     /// <summary>The names of the argument-less pseudo-classes the parser accepts; the DOM selector APIs are tested against this table so the two cannot drift.</summary>
     internal static IEnumerable<string> SimplePseudoClassNames => s_simplePseudo.Keys;
+
+    private static readonly ComponentValue[] s_whereScope = ToArray(CssTree.ParseComponentValueList(":where(:scope)").Values);
 
     private static readonly Dictionary<string, PseudoKind> s_simplePseudo = new(StringComparer.Ordinal)
     {

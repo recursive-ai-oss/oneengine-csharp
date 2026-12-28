@@ -3135,7 +3135,7 @@ internal sealed partial class RuleGatherer
 
     /// <summary>
     /// Resolves a nested selector list against its parent (CSS Nesting 1 §3): every <c>&amp;</c> becomes <c>:is(parent)</c>
-    /// (<c>:scope</c> at the top level), and an item without <c>&amp;</c> is relative to the parent, a descendant unless it
+    /// (<c>:where(:scope)</c> at the top level), and an item without <c>&amp;</c> is relative to the parent, a descendant unless it
     /// starts with a combinator. Specificity follows because <c>:is()</c> takes its most specific argument.
     /// </summary>
     private const int MaxNestedText = 1 << 16;
@@ -3144,7 +3144,7 @@ internal sealed partial class RuleGatherer
 
     private static string? NestSelectorsOf(string text, string? parent)
     {
-        string amp = parent is null ? ":scope" : ":is(" + parent + ")";
+        string amp = parent is null ? ":where(:scope)" : ":is(" + parent + ")";
         var sb = new StringBuilder();
         foreach (string item in SplitTopLevelCommas(text))
         {
