@@ -73,7 +73,24 @@ public readonly record struct Damage(ulong Space, RectF Rect);
 /// <param name="Version">Goes up when the page moved the offset itself.</param>
 /// <param name="TakesX">Whether the user's input scrolls it sideways; false for <c>overflow: hidden</c>, which only script scrolls.</param>
 /// <param name="TakesY">The same up and down.</param>
-public readonly record struct ScrollFrame(long Key, int Space, RectF Port, Vector2 Offset, Vector2 Min, Vector2 Max, uint Version, bool TakesX, bool TakesY);
+public readonly record struct ScrollFrame(long Key, int Space, RectF Port, Vector2 Offset, Vector2 Min, Vector2 Max, uint Version, bool TakesX, bool TakesY)
+{
+    /// <summary>
+    /// Whether a sideways scroll that it cannot use stops at it (<c>overscroll-behavior-x</c> of <c>contain</c> or <c>none</c>).
+    /// </summary>
+    public bool ContainsX { get; init; }
+
+    /// <summary>The same up and down.</summary>
+    public bool ContainsY { get; init; }
+
+    /// <summary>Whether a scroll by input ends at a snap position, which only the page knows, so it has to go through the page.</summary>
+    public bool Snaps { get; init; }
+
+    /// <summary>
+    /// The <see cref="Key"/> of the scroller around this one, 0 for the viewport. It takes input only where those around it do.
+    /// </summary>
+    public long Parent { get; init; }
+}
 
 /// <summary>What scrolling does to a commit's transforms: scroll containers, the viewport, fixed and sticky boxes and scroll bar thumbs.</summary>
 public abstract class ScrollMotion

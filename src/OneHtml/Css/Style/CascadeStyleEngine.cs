@@ -69,6 +69,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         _base = document.Store.Atoms.Intern("base");
         _cascaded = document.Store.CreateColumn<OneHtml.Css.ComputedStyle?>();
         _kept = document.Store.CreateColumn<int>();
+        _matched = document.Store.CreateColumn<(RuleSel[]?, int)>();
         document.Store.Styles.AddHolder(this);
         document.Store.StyleEngine = this;
     }
@@ -150,6 +151,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         _current.Dispose();
         _cascaded.Dispose();
         _kept.Dispose();
+        _matched.Dispose();
         if (ReferenceEquals(Store.StyleEngine, this))
         {
             Store.StyleEngine = null;
