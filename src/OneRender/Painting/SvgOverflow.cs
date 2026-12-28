@@ -130,6 +130,8 @@ internal static class SvgOverflow
                     continue;
                 case "style":
                     style = value;
+                    // The nested element must not clip again: the display list clips at the edge of each axis.
+                    value = value + ";overflow:visible!important";
                     break;
                 case "viewBox":
                     hasViewBox = true;

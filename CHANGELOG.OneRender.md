@@ -83,6 +83,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Scrollable overflow: empty blocks with a width count, boxes with no area or wholly before the scroll origin do not, end padding follows the flow position of relatively positioned boxes, a clipping child counts up to its `overflow-clip-margin` edge, transformed inline-blocks count where they are drawn, and a grid with `overflow: clip` no longer counts its item margins.
 - Hit testing: table rows and row groups are no longer targets, and `elementsFromPoint` lists the SVG shapes under the point and the `svg` element.
 - Range rectangles take whole surrogate pairs and measure text of an inline `svg`.
+- Inline `svg`: each axis is clipped on its own, `overflow-clip-margin` and paint containment move or set the clip edge, and corners are rounded only when both axes clip.
 - A scroller with `perspective` is painted again after it scrolls, so its perspective origin stays with the box.
 - Animations: `unset` in an `element.animate()` keyframe stands for the property's unset value, nothing is added to `perspective: none`, an interpolated `rotate` axis is a unit vector, and the `rotate` axis takes math functions.
 - Animations: `element.animate()` keyframes in `em` or with `var()` follow the element when its font size or custom properties change; `skewX()` and `skewY()` no longer pair with each other or with `skew()`, and an extrapolated `perspective()` under 1px counts as 1px.
