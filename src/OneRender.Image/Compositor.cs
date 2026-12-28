@@ -443,7 +443,8 @@ public sealed class Compositor : ICompositor, IDisposable
         }
     }
 
-    // Rectangles that meet become one; too many become the box around them all.
+    // Rectangles that meet become one where that draws little more (a header and a scroll bar track would make the whole surface);
+    // too many become the box around them all.
     private static void Simplify(List<RectI> rects, RectI full)
     {
         static RectI Around(in RectI a, in RectI b)
@@ -452,15 +453,18 @@ public sealed class Compositor : ICompositor, IDisposable
             return new RectI(x, y, Math.Max(a.Right, b.Right) - x, Math.Max(a.Bottom, b.Bottom) - y);
         }
 
+        static long Area(in RectI a) => (long)a.Width * a.Height;
+
         var kept = new List<RectI>();
         foreach (RectI next in rects)
         {
             RectI r = next;
             for (int i = 0; i < kept.Count; i++)
             {
-                if (!Intersect(kept[i], r).IsEmpty)
+                RectI both = Around(kept[i], r);
+                if (!Intersect(kept[i], r).IsEmpty && (long)both.Width * both.Height * 4 <= (Area(kept[i]) + Area(r)) * 5)
                 {
-                    r = Around(kept[i], r);
+                    r = both;
                     kept.RemoveAt(i);
                     i = -1;
                 }

@@ -298,7 +298,8 @@ public sealed class FrameCommitter
 
                 signature = Sign(signature, i);
                 backdrop |= item.Kind is ItemKind.BackdropFilter or ItemKind.PushTransform3D;
-                images |= _owner._images.Count > 0 && _list.NamesImage(i) && _owner._images.Contains(item.Image.Value);
+                // An inline SVG or a filter names its pictures in more places: any picture that changed counts for it.
+                images |= _owner._images.Count > 0 && _list.NamesImage(i) && (item.Kind != ItemKind.Image || _owner._images.Contains(item.Image.Value));
                 if (item.MatchIndex < 0)
                 {
                     RectF b = _list.ReachOf(i);

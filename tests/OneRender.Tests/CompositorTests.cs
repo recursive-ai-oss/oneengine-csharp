@@ -130,6 +130,31 @@ public class CompositorTests
         Assert.NotEmpty(after.Damage);
     }
 
+    [Fact]
+    public void OnItsOwnThreadItScrollsWhileThePageDoesNothing()
+    {
+        var (_, painter, list, _) = ScrollCostTests.Open(ScrollCostTests.Doc(Rows(200), ""));
+        using var shown = new System.Threading.SemaphoreSlim(0);
+        byte[] last = [];
+        using var compositor = new Compositor(null, (surface, _) =>
+        {
+            last = [.. surface.Pixels];
+            shown.Release();
+        });
+        compositor.Submit(new FrameCommitter().Commit(painter, list, new Vector2(W, H)));
+        Assert.True(shown.Wait(30_000, TestContext.Current.CancellationToken));
+        byte[] top = last;
+        Assert.True(compositor.ScrollBy(new Vector2(100, 100), new Vector2(0, 48)));
+        Assert.True(shown.Wait(30_000, TestContext.Current.CancellationToken));
+        Assert.True(compositor.TryGetScroll(0, out Vector2 at));
+        Assert.Equal(48, at.Y);
+        // Left of the scroll bar, what was 48 rows down is now at the top.
+        for (int y = 0; y < 300; y++)
+        {
+            Assert.True(top.AsSpan((y + 48) * W * 4, 500 * 4).SequenceEqual(last.AsSpan(y * W * 4, 500 * 4)), $"row {y}");
+        }
+    }
+
     private static List<DisplayChunk> Chunks(FrameCommit commit) => [.. commit.Layers.SelectMany(l => l.Chunks)];
 
     private static void Same(RetainedDisplayList list, Compositor compositor, float dpr, string where) => Equal(list, compositor.Surface!.Pixels, dpr, where);
