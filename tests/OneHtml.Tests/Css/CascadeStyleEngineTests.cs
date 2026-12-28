@@ -1,6 +1,7 @@
 using System;
 using RecursiveAI.OneEngine;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -68,5 +69,54 @@ public sealed class CascadeStyleEngineTests
         using var engine = new CascadeStyleEngine(doc);
 
         Assert.False(engine.EnsureStyle(at.Slot).IsNone);
+    }
+
+    [Fact]
+    public void Sheets_are_gathered_again_when_one_is_edited_added_or_removed()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><style id=s>p { display: inline }</style><body><p id=p>x</p>");
+        using var engine = new CascadeStyleEngine(doc);
+        int p = Slot(doc, "p");
+        StyleId inline = engine.EnsureStyle(p);
+        MutableNode sheet = doc.DocumentElement.GetElementById("s");
+
+        sheet.SetTextContent("p { display: flex }");
+        StyleId flex = engine.EnsureStyle(p);
+        Assert.NotEqual(inline, flex);
+
+        MutableNode added = doc.CreateElement("style");
+        added.SetTextContent("p { display: grid }");
+        doc.DocumentElement.LastChild.AppendChild(added);
+        Assert.NotEqual(flex, engine.EnsureStyle(p));
+
+        added.Remove();
+        Assert.Equal(flex, engine.EnsureStyle(p));
+    }
+
+    [Fact]
+    public void Selectors_read_the_tree_as_it_stands()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><style>.on p:last-child { display: flex }</style><body><div id=d><p id=p>x</p></div>");
+        using var engine = new CascadeStyleEngine(doc);
+        int p = Slot(doc, "p");
+        StyleId plain = engine.EnsureStyle(p);
+        MutableNode div = doc.DocumentElement.GetElementById("d");
+
+        div.SetAttribute("class", "on");
+        Assert.NotEqual(plain, engine.EnsureStyle(p));
+
+        MutableNode sibling = doc.CreateElement("p");
+        div.AppendChild(sibling);
+        Assert.Equal(plain, engine.EnsureStyle(p));
+        Assert.NotEqual(plain, engine.EnsureStyle(sibling.Slot));
+
+        sibling.Remove();
+        Assert.True(engine.EnsureStyle(sibling.Slot).IsNone);
+
+        MutableNode shadowHost = doc.CreateElement("section");
+        div.AppendChild(shadowHost);
+        MutableNode inside = doc.CreateElement("b");
+        shadowHost.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).AppendChild(inside);
+        Assert.False(engine.EnsureStyle(inside.Slot).IsNone);
     }
 }

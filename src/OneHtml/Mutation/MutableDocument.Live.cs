@@ -376,6 +376,29 @@ public sealed partial class MutableDocument
     internal Document LiveDocument()
     {
         Arena a = _liveArena ??= new Arena();
+        FillArena(a);
+        (string livePublicId, string liveSystemId) = DocumentDoctypeIds();
+        Document d = _liveDoc ??= new Document(a, _names, s_emptySource, _mode, _kind[0] == (byte)NodeKind.DocumentFragment, -1, -1, livePublicId, liveSystemId, [])
+        {
+            ScriptingEnabled = _scripting,
+            LiveOwner = this,
+        };
+        if (_liveTreeVersion != _treeVersion || _liveCount != _count || _liveSeenEpoch != _liveEpoch)
+        {
+            d.ResetLiveTables();
+            // The state overrides are by slot and stay; what they worked out from the tree (radio group counts) does not.
+            _formOverrides?.ForgetTreeFacts();
+            d.ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null;
+            _liveTreeVersion = _treeVersion;
+            _liveCount = _count;
+            _liveSeenEpoch = _liveEpoch;
+        }
+
+        return d;
+    }
+
+    private void FillArena(Arena a)
+    {
         a.Count = _count;
         a.Kind = _kind;
         a.Ns = _ns;
@@ -407,24 +430,6 @@ public sealed partial class MutableDocument
         a.RefTargets = _refTargets;
         a.ParserForms = _parserForms;
         a.SideLen = _poolLen;
-        (string livePublicId, string liveSystemId) = DocumentDoctypeIds();
-        Document d = _liveDoc ??= new Document(a, _names, s_emptySource, _mode, _kind[0] == (byte)NodeKind.DocumentFragment, -1, -1, livePublicId, liveSystemId, [])
-        {
-            ScriptingEnabled = _scripting,
-            LiveOwner = this,
-        };
-        if (_liveTreeVersion != _treeVersion || _liveCount != _count || _liveSeenEpoch != _liveEpoch)
-        {
-            d.ResetLiveTables();
-            // The state overrides are by slot and stay; what they worked out from the tree (radio group counts) does not.
-            _formOverrides?.ForgetTreeFacts();
-            d.ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null;
-            _liveTreeVersion = _treeVersion;
-            _liveCount = _count;
-            _liveSeenEpoch = _liveEpoch;
-        }
-
-        return d;
     }
 
     private Dictionary<int, int[]> LiveManualAssignments()
