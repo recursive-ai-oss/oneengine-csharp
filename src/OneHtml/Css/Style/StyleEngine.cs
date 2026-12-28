@@ -1159,6 +1159,11 @@ internal sealed partial class StyleEngine
 
     // ---- inline style and presentational hints ----
 
+    private static volatile bool s_styleAttributesNameTargetGroup;
+
+    /// <summary>Whether any style attribute parsed in this process declared <c>scroll-target-group</c>. Never cleared: a hint that saves a walk.</summary>
+    internal static bool StyleAttributesNameTargetGroup => s_styleAttributesNameTargetGroup;
+
     private StyleRule? InlineRule(string text, DeclarationKind kind, bool strict = false)
     {
         // DeclarationKind.Sheet is a block of user-agent declarations the caller supplies.
@@ -1185,6 +1190,10 @@ internal sealed partial class StyleEngine
                 if (n.Kind == CssNodeKind.Declaration && (!strict || n.Name == "d" || DeclarationSupport.IsSupported(n.Name, n.Value)))
                 {
                     decls.Add(n);
+                    if (kind == DeclarationKind.InlineStyle && n.Name.Equals("scroll-target-group", StringComparison.OrdinalIgnoreCase))
+                    {
+                        s_styleAttributesNameTargetGroup = true;
+                    }
                 }
             }
 

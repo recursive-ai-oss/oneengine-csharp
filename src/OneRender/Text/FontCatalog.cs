@@ -1085,7 +1085,7 @@ public sealed partial class FontCatalog
                 ? host.AddressWithModifiers(rule.BaseUrl is null ? src.Value : ResourceAddress.Resolve(rule.BaseUrl, src.Value), m)
                 : src.Value;
             byte[]? file = address.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                ? DecodeDataUrl(address, Limits.MaxInputBytes)
+                ? OneRender.ResourceAddress.DecodeData(address, Limits.MaxInputBytes)
                 : Resolver?.LoadFont(address, rule.BaseUrl);
             if (file is null && !address.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && Resolver?.IsPending(address, rule.BaseUrl) == true)
             {
@@ -1146,89 +1146,5 @@ public sealed partial class FontCatalog
         return true;
     }
 
-    // RFC 2397: data:[<mediatype>][;base64],<data>. Bounded by the input limit before anything is allocated.
-    internal static byte[]? DecodeDataUrl(string url, int maxBytes)
-    {
-        int comma = url.IndexOf(',', StringComparison.Ordinal);
-        if (comma < 0)
-        {
-            return null;
-        }
 
-        bool base64 = url.AsSpan(5, comma - 5).EndsWith(";base64", StringComparison.OrdinalIgnoreCase);
-        ReadOnlySpan<char> payload = url.AsSpan(comma + 1);
-        if (base64)
-        {
-            if (payload.Length / 4L * 3 > maxBytes + 3)
-            {
-                return null;
-            }
-
-            var sb = new StringBuilder(payload.Length);
-            string text = payload.Contains('%') ? PercentDecode(url, comma + 1, maxBytes * 2)[(comma + 1)..] : payload.ToString();
-            foreach (char c in text)
-            {
-                if (c is not (' ' or '\t' or '\n' or '\r' or '\f'))
-                {
-                    sb.Append(c);
-                }
-            }
-
-            byte[] buffer = new byte[(sb.Length / 4 * 3) + 3];
-            return Convert.TryFromBase64String(sb.ToString(), buffer, out int written) && written <= maxBytes ? buffer.AsSpan(0, written).ToArray() : null;
-        }
-
-        if (payload.Length > maxBytes * 3L)
-        {
-            return null;
-        }
-
-        var bytes = new List<byte>(payload.Length);
-        for (int i = 0; i < payload.Length; i++)
-        {
-            char c = payload[i];
-            if (c == '%' && i + 2 < payload.Length && IsHex(payload[i + 1]) && IsHex(payload[i + 2]))
-            {
-                bytes.Add((byte)((CssValueTokenizer.HexValue(payload[i + 1]) << 4) | CssValueTokenizer.HexValue(payload[i + 2])));
-                i += 2;
-            }
-            else if (c < 0x80)
-            {
-                bytes.Add((byte)c);
-            }
-            else
-            {
-                return null;
-            }
-
-            if (bytes.Count > maxBytes)
-            {
-                return null;
-            }
-        }
-
-        return bytes.ToArray();
-    }
-
-    private static bool IsHex(char c) => c is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F');
-
-    private static string PercentDecode(string url, int from, int cap)
-    {
-        var sb = new StringBuilder(url.Length);
-        sb.Append(url, 0, from);
-        for (int i = from; i < url.Length && sb.Length < cap; i++)
-        {
-            if (url[i] == '%' && i + 2 < url.Length && IsHex(url[i + 1]) && IsHex(url[i + 2]))
-            {
-                sb.Append((char)((CssValueTokenizer.HexValue(url[i + 1]) << 4) | CssValueTokenizer.HexValue(url[i + 2])));
-                i += 2;
-            }
-            else
-            {
-                sb.Append(url[i]);
-            }
-        }
-
-        return sb.ToString();
-    }
 }

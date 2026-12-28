@@ -23,7 +23,8 @@ public sealed partial class NodeStore
     /// <summary>Makes the node's computed style current.</summary>
     public void EnsureStyle(int slot)
     {
-        if (IsStyleStale)
+        // A node no flush has styled has no style yet, however clean the document is.
+        if (IsStyleStale || Style(slot).IsNone)
         {
             StyleEngine?.Flush(slot);
         }

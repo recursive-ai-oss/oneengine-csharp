@@ -2,6 +2,9 @@ using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Style;
 
+// The key a host gives an address requested with modifiers.
+internal delegate string AddressKeys(string url, in UrlRequestModifiers modifiers);
+
 // Parsing of the paint properties: backgrounds, gradients, border-image, shadows, outline, text decoration, object-fit and friends.
 internal sealed partial class StyleComputer
 {
@@ -503,18 +506,18 @@ internal sealed partial class StyleComputer
     }
 
     // The hosts asked for the key of an address with request modifiers; null where there is none to ask (validation, the builder).
-    internal Painting.IImageSource? ImageKeys { get; set; }
+    internal AddressKeys? ImageKeys { get; set; }
 
-    internal Tree.IResourceResolver? FileKeys { get; set; }
+    internal AddressKeys? FileKeys { get; set; }
 
     private ImageSpec UrlImage(string url, UrlRequestModifiers? modifiers) =>
         modifiers is { } m && ImageKeys is { } host
-            ? ImageSpec.FromRequest(host.AddressWithModifiers(url, m), url, m)
+            ? ImageSpec.FromRequest(host(url, in m), url, m)
             : ImageSpec.FromUrl(url);
 
     private FilterFunction UrlFilter(string url, UrlRequestModifiers? modifiers) =>
         modifiers is { } m && FileKeys is { } host
-            ? new FilterFunction(FilterKind.Url, 0, 0, 0, default, host.AddressWithModifiers(url, m)) { Request = (url, m) }
+            ? new FilterFunction(FilterKind.Url, 0, 0, 0, default, host(url, in m)) { Request = (url, m) }
             : new FilterFunction(FilterKind.Url, 0, 0, 0, default, url);
 
     private bool TryImage(ComponentValue p, out ImageSpec image)

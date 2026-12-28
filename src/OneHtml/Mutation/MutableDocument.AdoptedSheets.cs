@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Dom;
 
 namespace RecursiveAI.OneHtml.Mutation;
 
@@ -118,6 +119,7 @@ public sealed partial class MutableDocument
 
     private void NoteAdopted(ulong key)
     {
+        _store.NoteSheets((int)(uint)key);
         if (_txnAdoptedSeen!.Add(key))
         {
             _txnAdopted!.Add(key);
@@ -218,33 +220,33 @@ public sealed partial class MutableDocument
             return o;
         }
 
+        IReadOnlyDictionary<ulong, ElementSheet> own = !_ownEver ? new Dictionary<ulong, ElementSheet>() : _ownAt!.TryGetValue(snapshot.Version, out IReadOnlyDictionary<ulong, ElementSheet>? ownAt) ? ownAt : snapshot.Version <= _sheetsFrom ? new Dictionary<ulong, ElementSheet>() : _ownNow!;
+        IReadOnlyDictionary<ulong, ConstructedStyleSheet[]> state = _adoptedAt!.TryGetValue(snapshot.Version, out IReadOnlyDictionary<ulong, ConstructedStyleSheet[]>? at) ? at : snapshot.Version <= _sheetsFrom ? new Dictionary<ulong, ConstructedStyleSheet[]>() : _adoptedNow!;
+        return BuildStyleSourceOptions(o, own, state, key => snapshot.IndexOf(key) is var i && i >= 0 ? snapshot.Document.GetNode(i) : default);
+    }
+
+    private StyleSourceOptions BuildStyleSourceOptions(StyleSourceOptions o, IReadOnlyDictionary<ulong, ElementSheet> own, IReadOnlyDictionary<ulong, ConstructedStyleSheet[]> state, Func<ulong, Node> nodeOf)
+    {
         bool ownEver = _ownEver;
         Dictionary<Node, ElementSheet>? elementSheets = null;
-        if (ownEver)
+        foreach (KeyValuePair<ulong, ElementSheet> kv in own)
         {
-            IReadOnlyDictionary<ulong, ElementSheet> own = _ownAt!.TryGetValue(snapshot.Version, out IReadOnlyDictionary<ulong, ElementSheet>? ownAt) ? ownAt : snapshot.Version <= _sheetsFrom ? new Dictionary<ulong, ElementSheet>() : _ownNow!;
-            foreach (KeyValuePair<ulong, ElementSheet> kv in own)
+            if (nodeOf(kv.Key) is { IsNull: false } element)
             {
-                int i = snapshot.IndexOf(kv.Key);
-                if (i >= 0)
-                {
-                    (elementSheets ??= new Dictionary<Node, ElementSheet>())[snapshot.Document.GetNode(i)] = kv.Value;
-                }
+                (elementSheets ??= new Dictionary<Node, ElementSheet>())[element] = kv.Value;
             }
         }
 
-        IReadOnlyDictionary<ulong, ConstructedStyleSheet[]> state = _adoptedAt!.TryGetValue(snapshot.Version, out IReadOnlyDictionary<ulong, ConstructedStyleSheet[]>? at) ? at : snapshot.Version <= _sheetsFrom ? new Dictionary<ulong, ConstructedStyleSheet[]>() : _adoptedNow!;
         IReadOnlyList<ConstructedStyleSheet>? document = null;
         var shadow = new Dictionary<Node, IReadOnlyList<ConstructedStyleSheet>>();
         foreach (KeyValuePair<ulong, ConstructedStyleSheet[]> kv in state)
         {
-            int i = snapshot.IndexOf(kv.Key);
-            if (i < 0)
+            Node n = nodeOf(kv.Key);
+            if (n.IsNull)
             {
                 continue;
             }
 
-            Node n = snapshot.Document.GetNode(i);
             if (n.IsShadowRoot)
             {
                 shadow[n] = kv.Value;

@@ -1240,8 +1240,8 @@ public sealed partial class BlockLayoutEngine
     // an ancestor) can change its width contribution without touching the box, so the basis is compared again before
     // cached content sizes are used in a later layout.
     private double[] _percentBasis = [];
+    private long[] _percentOwner = [];
     private int[] _percentBoxes = [];
-    private long[] _percentOwner = []; // by box: what the box was when noted, see OwnerOf
     private int _percentCount;
 
     private void NotePercentBasis(int box, double basis)
@@ -1251,6 +1251,7 @@ public sealed partial class BlockLayoutEngine
             int had = _percentBasis.Length;
             Array.Resize(ref _percentBasis, Math.Max(box + 1, _minContent.Length));
             Array.Fill(_percentBasis, double.NegativeInfinity, had, _percentBasis.Length - had);
+            Array.Resize(ref _percentOwner, _percentBasis.Length);
         }
 
         if (double.IsNegativeInfinity(_percentBasis[box]))
@@ -1264,16 +1265,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         _percentBasis[box] = basis;
-        if (box >= _percentOwner.Length)
-        {
-            Array.Resize(ref _percentOwner, _percentBasis.Length);
-        }
-
-        _percentOwner[box] = OwnerOf(box);
+        _percentOwner[box] = OwnerOf(_boxes.Make(box));
     }
 
-    // A box's number is given to another once it is gone.
-    private long OwnerOf(int box) => ((long)_boxes.NodeIndexOf(box) << 8) | (byte)_boxes.Make(box).Kind;
+    // What a box is the box of. An edit frees boxes and gives their numbers to new ones, whose sizes were never measured under the old note.
+    private static long OwnerOf(Box b) => ((long)b.Node.Index << 16) | ((long)b.Kind << 8) | (long)b.Context;
 
     private void ForgetPercentBases()
     {
@@ -1300,33 +1296,13 @@ public sealed partial class BlockLayoutEngine
     }
 
     // Whether a height that noted content sizes depend on changed. A relayout of the changed subtree alone would keep those sizes.
-    // Drops the boxes that were taken out of the tree, their numbers perhaps given to others since. Nothing was sized by them that the change to
-    // their parent does not lay out again, and one that stayed noted would answer "changed" at every layout from then on.
-    private void DropGonePercentBases(int boxCount)
-    {
-        int kept = 0;
-        for (int i = 0; i < _percentCount; i++)
-        {
-            int box = _percentBoxes[i];
-            if (box < boxCount && ((box != 0 && _boxes.ParentOf(box) < 0) || OwnerOf(box) != _percentOwner[box]))
-            {
-                _percentBasis[box] = double.NegativeInfinity;
-            }
-            else
-            {
-                _percentBoxes[kept++] = box;
-            }
-        }
-
-        _percentCount = kept;
-    }
-
     private bool AnyPercentSizeStale(int boxCount)
     {
-        DropGonePercentBases(boxCount);
         for (int i = 0; i < _percentCount; i++)
         {
-            if (IsPercentSizeStale(_percentBoxes[i], boxCount))
+            // A changed box is measured again, which notes its basis again if it still depends on one.
+            int box = _percentBoxes[i];
+            if (box < boxCount && !_boxes.IsDirty(box) && IsPercentSizeStale(box, boxCount))
             {
                 return true;
             }
@@ -1343,6 +1319,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         Box b = _boxes.Make(box);
+        if (OwnerOf(b) != _percentOwner[box])
+        {
+            return false;
+        }
+
         return PercentBasisChanged(b)
             || (b.Kind == BoxKind.Replaced && b.Parent is { IsNull: false, Context: FormattingContext.Grid } grid
                 && grid.Index < _percentBasis.Length && !double.IsNegativeInfinity(_percentBasis[grid.Index]) && PercentBasisChanged(grid));
@@ -1353,7 +1334,6 @@ public sealed partial class BlockLayoutEngine
 
     private void ForgetStalePercentSizes(int boxCount)
     {
-        DropGonePercentBases(boxCount);
         for (int i = 0; i < _percentCount; i++)
         {
             int box = _percentBoxes[i];

@@ -42,7 +42,7 @@ internal static partial class ComputedValueText
 
             // Rounding noise of a trigonometric function (cos 90 degrees) is not a value anyone wrote.
             double x = Math.Abs(values[i]) < 1e-6 ? 0 : values[i];
-            sb.Append(ComputedStyleSerializer.Num(x));
+            sb.Append(SerializedText.Num(x));
         }
     }
 
@@ -73,25 +73,25 @@ internal static partial class ComputedValueText
 
         TransformFunction f = spec.Functions[0];
         double degrees = f.Angle * 180 / Math.PI;
-        string angle = ComputedStyleSerializer.Num(degrees) + "deg";
+        string angle = SerializedText.Num(degrees) + "deg";
 
         // CSS Transforms 2 section 5: an axis along x, y or z is written as its letter (z not at all), a negative one turning the angle round.
         if (f.B == 0 && f.C == 0 && f.A != 0)
         {
-            return "x " + (f.A < 0 ? ComputedStyleSerializer.Num(-degrees) + "deg" : angle);
+            return "x " + (f.A < 0 ? SerializedText.Num(-degrees) + "deg" : angle);
         }
 
         if (f.A == 0 && f.C == 0 && f.B != 0)
         {
-            return "y " + (f.B < 0 ? ComputedStyleSerializer.Num(-degrees) + "deg" : angle);
+            return "y " + (f.B < 0 ? SerializedText.Num(-degrees) + "deg" : angle);
         }
 
         if (f.A == 0 && f.B == 0 && f.C != 0)
         {
-            return f.C < 0 ? ComputedStyleSerializer.Num(-degrees) + "deg" : angle;
+            return f.C < 0 ? SerializedText.Num(-degrees) + "deg" : angle;
         }
 
-        return ComputedStyleSerializer.Num(f.A) + " " + ComputedStyleSerializer.Num(f.B) + " " + ComputedStyleSerializer.Num(f.C) + " " + angle;
+        return SerializedText.Num(f.A) + " " + SerializedText.Num(f.B) + " " + SerializedText.Num(f.C) + " " + angle;
     }
 
     private static string ScaleText(TransformSpec spec)
@@ -102,10 +102,10 @@ internal static partial class ComputedValueText
         }
 
         TransformFunction f = spec.Functions[0];
-        string x = ComputedStyleSerializer.Num(f.A), y = ComputedStyleSerializer.Num(f.B);
+        string x = SerializedText.Num(f.A), y = SerializedText.Num(f.B);
         if (f.C != 1)
         {
-            return x + " " + y + " " + ComputedStyleSerializer.Num(f.C);
+            return x + " " + y + " " + SerializedText.Num(f.C);
         }
 
         return f.A == f.B ? x : x + " " + y;
