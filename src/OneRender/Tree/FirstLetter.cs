@@ -95,7 +95,7 @@ public sealed partial class HtmlFrontEnd
 
         // The block's first line: its used line height, rounded ascent and descent, half-leading and cap height.
         FontMetricsInfo om = fonts.GetMetrics(in o);
-        Layout.InlineWorker.RoundMetrics(om, dpr, out double ao, out double dO, out double gapO);
+        LineMetrics.RoundMetrics(om, dpr, out double ao, out double dO, out double gapO);
         double lineH = Layout.InlineWorker.LineHeightOf(in o, ao, dO, gapO);
         double capP = om.CapHeight > 0 ? om.CapHeight : o.FontSize * 0.7;
         double halfLeading = Math.Floor((lineH - (ao + dO)) / 2 * dpr) / dpr;
@@ -121,7 +121,7 @@ public sealed partial class HtmlFrontEnd
 
         l.FontSize = size;
         FontMetricsInfo fm = fonts.GetMetrics(in l);
-        Layout.InlineWorker.RoundMetrics(fm, dpr, out double af, out double df, out _);
+        LineMetrics.RoundMetrics(fm, dpr, out double af, out double df, out _);
         double capF = fm.CapHeight > 0 ? fm.CapHeight : size * ratio;
 
         // The letter's underline sits where the block's own font would put it, not where the enlarged font would: an automatic offset

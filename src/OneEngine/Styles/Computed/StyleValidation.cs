@@ -9,8 +9,8 @@ namespace OneRender.Style;
 /// </summary>
 /// <remarks>
 /// Pass <see cref="Validator"/> as <c>StyleSourceOptions.DeclarationValidator</c> wherever a <c>DocumentStyles</c> is
-/// created for this engine. <see cref="HtmlPage"/> does so itself. Without it an invalid value that the cascade already
-/// selected computes as <c>unset</c> and raises an <see cref="DiagnosticKind.InvalidValue"/> diagnostic.
+/// created for this engine. <c>HtmlPage</c> does so itself. Without it an invalid value that the cascade already
+/// selected computes as <c>unset</c> and raises an <c>DiagnosticKind.InvalidValue</c> diagnostic.
 /// OneHtml asks only about properties it does not type itself, and not about values that contain <c>var()</c>; those are
 /// checked at computed-value time (CSS Variables 1 §3.2) and still end up as <c>unset</c>.
 /// </remarks>

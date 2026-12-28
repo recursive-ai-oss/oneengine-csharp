@@ -1,0 +1,127 @@
+using System.Text;
+using OneRender.Text;
+
+namespace OneRender;
+
+/// <summary>Resolves the relative references of a document against its base address. No I/O: it only joins strings.</summary>
+public static class ResourceAddress
+{
+    /// <summary>Resolves <paramref name="reference"/> against <paramref name="baseAddress"/> as a URL reference (RFC 3986 §5).</summary>
+    /// <param name="baseAddress">An absolute address, or null for none.</param>
+    /// <param name="reference">The reference as written in the document.</param>
+    /// <returns>The absolute address; <paramref name="reference"/> unchanged when it is already absolute, when there is no usable base, or when it cannot be parsed.</returns>
+    public static string Resolve(string? baseAddress, string reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        if (string.IsNullOrEmpty(baseAddress) || reference.Length == 0 || reference.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return reference;
+        }
+
+        if (Uri.TryCreate(baseAddress, UriKind.Absolute, out Uri? b) && Uri.TryCreate(b, reference, out Uri? r))
+        {
+            return r.OriginalString.Length > 0 && r.IsAbsoluteUri ? r.AbsoluteUri : reference;
+        }
+
+        return reference;
+    }
+
+    /// <summary>
+    /// Decodes a <c>data:</c> address (RFC 2397, base64 or percent-encoded) into its bytes, so a host's resource resolver can answer a
+    /// document's inline images without a lookup of its own.
+    /// </summary>
+    /// <param name="address">The address as written, for example <c>data:image/png;base64,...</c>.</param>
+    /// <param name="maxBytes">The most bytes accepted; larger payloads are refused before anything is allocated. At most 256 MiB.</param>
+    /// <returns>The payload, or null when <paramref name="address"/> is not a well-formed <c>data:</c> address or is too large.</returns>
+    public static byte[]? DecodeDataUrl(string address, int maxBytes = 64 << 20)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return address.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && maxBytes > 0 ? DecodeData(address, Math.Min(maxBytes, 256 << 20)) : null;
+    }
+
+    // RFC 2397: data:[<mediatype>][;base64],<data>. Bounded by the input limit before anything is allocated.
+    internal static byte[]? DecodeData(string url, int maxBytes)
+    {
+        int comma = url.IndexOf(',', StringComparison.Ordinal);
+        if (comma < 0)
+        {
+            return null;
+        }
+
+        bool base64 = url.AsSpan(5, comma - 5).EndsWith(";base64", StringComparison.OrdinalIgnoreCase);
+        ReadOnlySpan<char> payload = url.AsSpan(comma + 1);
+        if (base64)
+        {
+            if (payload.Length / 4L * 3 > maxBytes + 3)
+            {
+                return null;
+            }
+
+            var sb = new StringBuilder(payload.Length);
+            string text = payload.Contains('%') ? PercentDecode(url, comma + 1, maxBytes * 2)[(comma + 1)..] : payload.ToString();
+            foreach (char c in text)
+            {
+                if (c is not (' ' or '\t' or '\n' or '\r' or '\f'))
+                {
+                    sb.Append(c);
+                }
+            }
+
+            byte[] buffer = new byte[(sb.Length / 4 * 3) + 3];
+            return Convert.TryFromBase64String(sb.ToString(), buffer, out int written) && written <= maxBytes ? buffer.AsSpan(0, written).ToArray() : null;
+        }
+
+        if (payload.Length > maxBytes * 3L)
+        {
+            return null;
+        }
+
+        var bytes = new List<byte>(payload.Length);
+        for (int i = 0; i < payload.Length; i++)
+        {
+            char c = payload[i];
+            if (c == '%' && i + 2 < payload.Length && IsHex(payload[i + 1]) && IsHex(payload[i + 2]))
+            {
+                bytes.Add((byte)((CssValueTokenizer.HexValue(payload[i + 1]) << 4) | CssValueTokenizer.HexValue(payload[i + 2])));
+                i += 2;
+            }
+            else if (c < 0x80)
+            {
+                bytes.Add((byte)c);
+            }
+            else
+            {
+                return null;
+            }
+
+            if (bytes.Count > maxBytes)
+            {
+                return null;
+            }
+        }
+
+        return bytes.ToArray();
+    }
+
+    private static string PercentDecode(string url, int from, int cap)
+    {
+        var sb = new StringBuilder(url.Length);
+        sb.Append(url, 0, from);
+        for (int i = from; i < url.Length && sb.Length < cap; i++)
+        {
+            if (url[i] == '%' && i + 2 < url.Length && IsHex(url[i + 1]) && IsHex(url[i + 2]))
+            {
+                sb.Append((char)((CssValueTokenizer.HexValue(url[i + 1]) << 4) | CssValueTokenizer.HexValue(url[i + 2])));
+                i += 2;
+            }
+            else
+            {
+                sb.Append(url[i]);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsHex(char c) => c is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F');
+}

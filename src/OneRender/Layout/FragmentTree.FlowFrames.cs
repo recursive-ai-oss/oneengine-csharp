@@ -31,14 +31,14 @@ public sealed partial class FragmentTree
     internal void MapFlowRoot(Fragment root, FlowFrame frame)
     {
         int r = root.Index;
-        double rw = _w[r], rh = _h[r];
+        double rw = _f[r].W, rh = _f[r].H;
         MapTableBorders(r, frame);
         MapGapRules(r, rw, rh, frame);
         int sp = 0;
         double gutterRight = 0, gutterBottom = 0;
-        if (frame is FlowFrame.VerticalRl or FlowFrame.SidewaysLr && _box[r] >= 0 && ScrollbarBits.Applies(in Boxes.Make(_box[r]).Values))
+        if (frame is FlowFrame.VerticalRl or FlowFrame.SidewaysLr && _f[r].Box >= 0 && ScrollbarBits.Applies(in Boxes.Make(_f[r].Box).Values))
         {
-            ScrollbarBits.PhysicalGuttersOf(Boxes, _box[r], in Boxes.Make(_box[r]).Values, out _, out double right, out double bottom);
+            ScrollbarBits.PhysicalGuttersOf(Boxes, _f[r].Box, in Boxes.Make(_f[r].Box).Values, out _, out double right, out double bottom);
             (gutterRight, gutterBottom) = frame == FlowFrame.VerticalRl ? (right, 0d) : (0d, bottom);
         }
 
@@ -50,11 +50,11 @@ public sealed partial class FragmentTree
             double pw = _mapW[sp], ph = _mapH[sp];
             FlowFrame pf = (FlowFrame)_mapFrame[sp];
             // Lines of vertical-lr text run with the over side to the right: what a line holds is turned like vertical-rl.
-            FlowFrame cf = frame == FlowFrame.VerticalLr && (FragmentKind)_kind[p] == FragmentKind.Line ? FlowFrame.VerticalRl : pf;
-            for (int c = _first[p]; c >= 0; c = _next[c])
+            FlowFrame cf = frame == FlowFrame.VerticalLr && (FragmentKind)_f[p].Kind == FragmentKind.Line ? FlowFrame.VerticalRl : pf;
+            for (int c = _f[p].First; c >= 0; c = _f[c].Next)
             {
-                double cw = _w[c], ch = _h[c];
-                if (!((FragmentKind)_kind[c] == FragmentKind.Box && Boxes.IsFlowRootBox(_box[c]) && !Boxes.HoldsItemsInOwnerFrame(_box[c])))
+                double cw = _f[c].W, ch = _f[c].H;
+                if (!((FragmentKind)_f[c].Kind == FragmentKind.Box && Boxes.IsFlowRootBox(_f[c].Box) && !Boxes.HoldsItemsInOwnerFrame(_f[c].Box)))
                 {
                     MapGapRules(c, cw, ch, cf);
                 }
@@ -62,13 +62,13 @@ public sealed partial class FragmentTree
                 // Blocks of vertical-rl start at the right and lines of sideways-lr at the bottom, where the page's scrollbars stand: the content
                 // starts beside them.
                 double along = p == r ? pw - gutterBottom : pw, across = p == r ? ph - gutterRight : ph;
-                Rect m = MapRect(new Rect(_x[c], _y[c], cw, ch), along, across, cf);
+                Rect m = MapRect(new Rect(_f[c].X, _f[c].Y, cw, ch), along, across, cf);
                 Insets mappedBorder = MapInsets(BorderOf(c), cf);
                 Insets mappedPadding = MapInsets(PaddingOf(c), cf);
                 Rect mappedOverflow = MapRect(OverflowOf(c), cw, ch, cf);
                 Rect cb = ContainingRectOf(c);
-                _x[c] = m.X;
-                _y[c] = m.Y;
+                _f[c].X = m.X;
+                _f[c].Y = m.Y;
                 PutSize(c, m.Width, m.Height);
                 PutBorder(c, mappedBorder);
                 PutPadding(c, mappedPadding);
@@ -80,13 +80,13 @@ public sealed partial class FragmentTree
                 }
 
                 // A subgrid in an orthogonal writing mode is turned with its owner (Grid 2 §9.1): its items sit in the owner's frame.
-                bool nestedRoot = (FragmentKind)_kind[c] == FragmentKind.Box && Boxes.IsFlowRootBox(_box[c]) && !Boxes.HoldsItemsInOwnerFrame(_box[c]);
+                bool nestedRoot = (FragmentKind)_f[c].Kind == FragmentKind.Box && Boxes.IsFlowRootBox(_f[c].Box) && !Boxes.HoldsItemsInOwnerFrame(_f[c].Box);
                 if (!nestedRoot)
                 {
                     MapTableBorders(c, cf);
                 }
 
-                if (_first[c] < 0 || nestedRoot)
+                if (_f[c].First < 0 || nestedRoot)
                 {
                     continue;
                 }
@@ -103,21 +103,21 @@ public sealed partial class FragmentTree
     internal void MergeInto(Fragment from, Fragment into)
     {
         int f = from.Index, t = into.Index;
-        int first = _first[f], last = _last[f];
-        _first[t] = first;
-        _last[t] = last;
-        for (int c = first; c >= 0; c = _next[c])
+        int first = _f[f].First, last = _f[f].Last;
+        _f[t].First = first;
+        _f[t].Last = last;
+        for (int c = first; c >= 0; c = _f[c].Next)
         {
-            _parent[c] = t;
+            _f[c].Parent = t;
         }
 
         PutBorder(t, BorderOf(f));
         PutPadding(t, PaddingOf(f));
         PutOverflow(t, OverflowOf(f));
         PutContainingRect(t, ContainingRectOf(f));
-        _baseline[t] = _baseline[f];
-        _lineEdge[t] = _lineEdge[f];
-        int b = _box[f];
+        _f[t].Baseline = _f[f].Baseline;
+        _f[t].LineEdge = _f[f].LineEdge;
+        int b = _f[f].Box;
         if (b >= 0 && _boxLast[b] == f)
         {
             // The box's chain ends with the dropped fragment.
@@ -135,12 +135,12 @@ public sealed partial class FragmentTree
             _boxLast[b] = j;
         }
 
-        _first[f] = -1;
-        _last[f] = -1;
-        _parent[f] = -1;
-        _box[f] = -1;
-        _kind[f] = (byte)FragmentKind.Line;
-        _x[f] = _y[f] = _w[f] = _h[f] = 0;
+        _f[f].First = -1;
+        _f[f].Last = -1;
+        _f[f].Parent = -1;
+        _f[f].Box = -1;
+        _f[f].Kind = (byte)FragmentKind.Line;
+        _f[f].X = _f[f].Y = _f[f].W = _f[f].H = 0;
     }
 
     private void PushMap(ref int sp, int fragment, double w, double h, FlowFrame frame)
@@ -228,15 +228,15 @@ public sealed partial class FragmentTree
     /// </summary>
     internal bool MapStaticPoint(Fragment root, int parent, FlowFrame frame, ref double x, ref double y, ref bool right, ref bool bottom)
     {
-        for (int p = parent; p != root.Index; p = _parent[p])
+        for (int p = parent; p != root.Index; p = _f[p].Parent)
         {
-            if (p < 0 || ((FragmentKind)_kind[p] == FragmentKind.Box && Boxes.IsFlowRootBox(_box[p])))
+            if (p < 0 || ((FragmentKind)_f[p].Kind == FragmentKind.Box && Boxes.IsFlowRootBox(_f[p].Box)))
             {
                 return false;
             }
         }
 
-        double pw = _w[parent], ph = _h[parent];
+        double pw = _f[parent].W, ph = _f[parent].H;
         // The one-pixel cell the box would grow into shows which way each axis runs after the turn.
         Rect cell = MapRect(new Rect(right ? x - 1 : x, bottom ? y - 1 : y, 1, 1), pw, ph, frame);
         Rect q = MapRect(new Rect(x, y, 0, 0), pw, ph, frame);
@@ -253,15 +253,15 @@ public sealed partial class FragmentTree
     /// </summary>
     internal bool MapStaticArea(Fragment root, int parent, FlowFrame frame, ref Rect area)
     {
-        for (int p = parent; p != root.Index; p = _parent[p])
+        for (int p = parent; p != root.Index; p = _f[p].Parent)
         {
-            if (p < 0 || ((FragmentKind)_kind[p] == FragmentKind.Box && Boxes.IsFlowRootBox(_box[p])))
+            if (p < 0 || ((FragmentKind)_f[p].Kind == FragmentKind.Box && Boxes.IsFlowRootBox(_f[p].Box)))
             {
                 return false;
             }
         }
 
-        area = MapRect(area, _w[parent], _h[parent], frame);
+        area = MapRect(area, _f[parent].W, _f[parent].H, frame);
         return true;
     }
 
