@@ -74,17 +74,4 @@ public sealed partial class MutableDocument
 
         had = chain;
     }
-
-    // A host's override of a state: recorded whether or not the bit moves, since "off" may differ from the element's own.
-    private void ForwardFormState(int slot, Selectors.FormStateKind kind, bool on) => _store.NoteState(slot, kind switch
-    {
-        Selectors.FormStateKind.Checked => OneEngine.ElementState.Checked,
-        Selectors.FormStateKind.Disabled => OneEngine.ElementState.Disabled,
-        Selectors.FormStateKind.Indeterminate => OneEngine.ElementState.Indeterminate,
-        Selectors.FormStateKind.PopoverOpen => OneEngine.ElementState.PopoverOpen,
-        Selectors.FormStateKind.Modal => OneEngine.ElementState.Modal,
-        Selectors.FormStateKind.Open => OneEngine.ElementState.Open,
-        Selectors.FormStateKind.Fullscreen => OneEngine.ElementState.Fullscreen,
-        _ => OneEngine.ElementState.None,
-    }, on);
 }

@@ -62,6 +62,7 @@ public sealed partial class InteractivePage
         WorkingSnapshot snap = document.Snapshot(cancellationToken);
         HtmlPage page = HtmlPage.CreateWithStyles(snap.Document, options, out DocumentStyles styles, cancellationToken, incremental: true, animate: true, startTime: interaction.AnimationStartTime, styleSources: o => document.CreateStyleSourceOptions(snap, o), target: snap.ToNode(document.TargetElement));
         var created = new InteractivePage(page, styles, options, interaction, document, snap) { _mutable = document, _snap = snap, _seenVersion = snap.Version };
+        created.FollowRecord();
         created._motionNow = interaction.AnimationStartTime;
         created.HookSvgAnimations(interaction.AnimationStartTime);
         // Joined from the start, so that an element removed before the first flush still leaves the top layer.
@@ -91,6 +92,7 @@ public sealed partial class InteractivePage
         _mutable = _bridge.Doc;
         _snap = _bridge.Snap;
         _seenVersion = _snap.Version;
+        FollowRecord();
         _ = Feed;
     }
 
@@ -678,8 +680,6 @@ public sealed partial class InteractivePage
         WorkingSnapshot to = step.To;
         DocumentChanges changes = step.Changes;
         InputOutcome outcome = InputOutcome.None;
-        bool missedMedia = _mediaBehind;
-        _mediaBehind = true;
         CaptureAnchors();
         DocumentStyles oldView = CurrentView();
         // A commit of value edits (text, attributes, classes) keeps every node's index: the map is one array shared by such commits, and
@@ -853,9 +853,8 @@ public sealed partial class InteractivePage
 
         FlushSelectionSignal();
         RefreshHostViewAfterFlush();
-        bool known = ReadTreeChanges(changes);
-        // A flush that did not get this far (cancelled, or a listener threw) leaves arrivals that no later change list names.
-        if (!known || missedMedia)
+        bool known = ReadTreeChanges(to) && !changes.IsApproximate;
+        if (!known)
         {
             SyncMedia();
         }
@@ -864,10 +863,8 @@ public sealed partial class InteractivePage
             SyncMedia(_arrived, to);
         }
 
-        _mediaBehind = false;
-
         outcome |= SettleFullscreen();
-        outcome |= ResetChangedSelects(_relisted, ct);
+        outcome |= ResetChangedSelects(known ? _relisted : changes.ChildListChanged, ct);
         return outcome | FlushStates(ct);
     }
 

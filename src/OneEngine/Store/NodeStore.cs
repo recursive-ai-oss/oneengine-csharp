@@ -157,14 +157,6 @@ public sealed partial class NodeStore
         }
     }
 
-    // Sets or clears bits and records it, moved or not: for a state the bits do not tell whole.
-    internal void NoteState(int slot, ElementState bits, bool on)
-    {
-        uint old = _state[slot];
-        _state[slot] = on ? old | (uint)bits : old & ~(uint)bits;
-        Changes.Append(new Change(ChangeKind.State, IdOf(slot), detail: (int)old));
-    }
-
     // ---- columns ----
 
     /// <summary>A new column on this store's slots.</summary>

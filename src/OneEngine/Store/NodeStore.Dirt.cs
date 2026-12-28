@@ -70,10 +70,10 @@ public sealed partial class NodeStore
     internal void NoteRemoving(int child)
     {
         Changes.Append(new Change(ChangeKind.Removed, IdOf(child), Parents[child], Prevs[child]));
-        int flatParent = FlatParent(child);
-        if (flatParent >= 0)
+        int flat = FlatParent(child);
+        if (flat >= 0)
         {
-            Invalidate(flatParent, Dirt.Boxes);
+            Invalidate(flat, Dirt.Boxes);
         }
     }
 
@@ -103,6 +103,9 @@ public sealed partial class NodeStore
         Invalidate(node, Dirt.Layout);
     }
 
+    /// <summary>For the DOM implementation, when state of an element that the bits of <see cref="ElementState"/> do not hold moves.</summary>
+    internal void NoteState(int element) => Changes.Append(new Change(ChangeKind.State, IdOf(element), detail: (int)_state[element]));
+
     /// <summary>The style sheets of the document or of a shadow root, or their rules, changed.</summary>
     public void NoteSheets(int root) => Changes.Append(new Change(ChangeKind.Sheets, IdOf(root)));
 
@@ -115,10 +118,10 @@ public sealed partial class NodeStore
     // Gives a node's flat parent new boxes to make and carries the node's own and "below" bits to the new ancestors.
     private void Attach(int node)
     {
-        int flatParent = FlatParent(node);
-        if (flatParent >= 0)
+        int flat = FlatParent(node);
+        if (flat >= 0)
         {
-            Invalidate(flatParent, Dirt.Boxes);
+            Invalidate(flat, Dirt.Boxes);
             MarkAncestors(node, (_dirty[node] | (_dirty[node] >> BelowShift)) & SelfMask);
         }
     }
