@@ -4,6 +4,7 @@ using OneRender.Animation;
 using OneRender.Painting;
 using OneRender.Style;
 using RecursiveAI.OneHtml.Css;
+using DisplayKind = RecursiveAI.OneHtml.Css.DisplayKind;
 
 namespace RecursiveAI.OneEngine;
 
@@ -17,6 +18,11 @@ public sealed partial record BoxStyle
 
     /// <summary><c>float</c>.</summary>
     public FloatKind Floating { get; internal set; }
+
+    // A flow-relative float or clear until the direction is known: 1 inline-start, 2 inline-end.
+    internal byte FloatLogical { get; set; }
+
+    internal byte ClearLogical { get; set; }
 
     /// <summary><c>clear</c>.</summary>
     public ClearKind Clear { get; internal set; }
@@ -98,28 +104,28 @@ public sealed partial record BoxStyle
     /// hidden style. Transitions of <c>border-width</c> run between these, so a width changes smoothly when the style changes with it
     /// (CSS Backgrounds and Borders 4 §4: the style does not change the computed width, only the used one).
     /// </summary>
-    internal double SpecifiedBorderTopWidth { get; set; }
+    internal double SpecifiedBorderTopWidth { get; set; } = 3;
 
     /// <summary>
     /// The four border widths as specified (top, right, bottom, left), whatever the border styles: the used widths above are 0 for a none or
     /// hidden style. Transitions of <c>border-width</c> run between these, so a width changes smoothly when the style changes with it
     /// (CSS Backgrounds and Borders 4 §4: the style does not change the computed width, only the used one).
     /// </summary>
-    internal double SpecifiedBorderRightWidth { get; set; }
+    internal double SpecifiedBorderRightWidth { get; set; } = 3;
 
     /// <summary>
     /// The four border widths as specified (top, right, bottom, left), whatever the border styles: the used widths above are 0 for a none or
     /// hidden style. Transitions of <c>border-width</c> run between these, so a width changes smoothly when the style changes with it
     /// (CSS Backgrounds and Borders 4 §4: the style does not change the computed width, only the used one).
     /// </summary>
-    internal double SpecifiedBorderBottomWidth { get; set; }
+    internal double SpecifiedBorderBottomWidth { get; set; } = 3;
 
     /// <summary>
     /// The four border widths as specified (top, right, bottom, left), whatever the border styles: the used widths above are 0 for a none or
     /// hidden style. Transitions of <c>border-width</c> run between these, so a width changes smoothly when the style changes with it
     /// (CSS Backgrounds and Borders 4 §4: the style does not change the computed width, only the used one).
     /// </summary>
-    internal double SpecifiedBorderLeftWidth { get; set; }
+    internal double SpecifiedBorderLeftWidth { get; set; } = 3;
 
     /// <summary><c>border-bottom-width</c> in px.</summary>
     public double BorderBottomWidth { get; internal set; }
@@ -338,7 +344,7 @@ public sealed partial record BoxStyle
     internal bool ScrollStateContainer { get; set; }
 }
 
-// The box model. calc-size() and the flow-relative float and clear keywords are not parsed yet.
+// The box model. calc-size() and -webkit-box are not parsed yet.
 public static partial class StyleProperties
 {
     static partial void AddBox(List<StyleProperty> to)
@@ -369,8 +375,19 @@ public static partial class StyleProperties
             g.Keyword("box-sizing", Dirt.Layout, s => s.BoxSizing, (s, v) => s.BoxSizing = v, ["content-box", "border-box"]),
             g.Value("position", Tree, s => s.Position, (s, v) => s.Position = v, ParsePosition,
                 v => v switch { PositionKind.Relative => "relative", PositionKind.Absolute => "absolute", PositionKind.Fixed => "fixed", PositionKind.Sticky => "sticky", _ => "static" }),
-            g.Keyword("float", Tree, s => s.Floating, (s, v) => s.Floating = v, ["none", "left", "right"]),
-            g.Keyword("clear", Dirt.Layout, s => s.Clear, (s, v) => s.Clear = v, ["none", "left", "right", "both"]),
+            g.Value("float", Tree, s => (s.Floating, s.FloatLogical), (s, v) => (s.Floating, s.FloatLogical) = v, ParseFloat,
+                v => v.Item1 switch { FloatKind.Left => "left", FloatKind.Right => "right", _ => "none" }),
+            g.Value("clear", Dirt.Layout, s => (s.Clear, s.ClearLogical), (s, v) => (s.Clear, s.ClearLogical) = v, ParseClear,
+                v => v.Item1 switch { ClearKind.Left => "left", ClearKind.Right => "right", ClearKind.Both => "both", _ => "none" }),
+            g.Value("display", Tree, s => s.Display, (s, v) => s.Display = v, ParseDisplay, v => v.ToCss()),
+            BorderWidth(g, "border-top-width", s => (s.SpecifiedBorderTopWidth, s.BorderTopWidth), (s, v) => (s.SpecifiedBorderTopWidth, s.BorderTopWidth) = v),
+            BorderWidth(g, "border-right-width", s => (s.SpecifiedBorderRightWidth, s.BorderRightWidth), (s, v) => (s.SpecifiedBorderRightWidth, s.BorderRightWidth) = v),
+            BorderWidth(g, "border-bottom-width", s => (s.SpecifiedBorderBottomWidth, s.BorderBottomWidth), (s, v) => (s.SpecifiedBorderBottomWidth, s.BorderBottomWidth) = v),
+            BorderWidth(g, "border-left-width", s => (s.SpecifiedBorderLeftWidth, s.BorderLeftWidth), (s, v) => (s.SpecifiedBorderLeftWidth, s.BorderLeftWidth) = v),
+            g.Value("overflow-x", Tree, s => (s.OverflowX, s.OverflowVisibleDeclared), (s, v) => (s.OverflowX, s.OverflowVisibleDeclared) = (v.OverflowX, s.OverflowVisibleDeclared | v.OverflowVisibleDeclared),
+                ParseOverflow, v => OverflowText(v.Item1)),
+            g.Value("overflow-y", Tree, s => (s.OverflowY, s.OverflowVisibleDeclared), (s, v) => (s.OverflowY, s.OverflowVisibleDeclared) = (v.OverflowY, s.OverflowVisibleDeclared | v.OverflowVisibleDeclared),
+                ParseOverflow, v => OverflowText(v.Item1)),
 
             g.Define<int?[], (bool, int)>("z-index", Dirt.Paint, s => (s.ZIndexAuto, s.ZIndex), (s, v) => (s.ZIndexAuto, s.ZIndex) = v,
                 ParseZIndex, (_, v) => v[0] is int i ? (false, i) : (true, 0), (v, _) => v.Item1 ? "auto" : StyleParsing.Invariant(v.Item2)),
@@ -519,5 +536,189 @@ public static partial class StyleProperties
         return v.Auto ? "auto " + ratio : ratio;
     }
 
+    // <line-width>: a length or thin, medium, thick; snapped to whole device pixels, at least one (CSS Backgrounds 4 section 4.2).
+    private static StyleProperty BorderWidth(GroupAccess<BoxStyle> g, string name, Func<BoxStyle, (double, double)> get, Action<BoxStyle, (double, double)> set) =>
+        g.Define<LengthSpec, (double, double)>(name, Dirt.Layout | Dirt.Paint, get, set, ParseBorderWidth,
+            static (b, s) =>
+            {
+                double px = s.Compute(b, true, new Length(LengthKind.Px, 3)).Value;
+                double dpr = b.Environment.DevicePixelRatio;
+                if (px > 0 && dpr > 0)
+                {
+                    px = Math.Max(1.0, Math.Floor((px * dpr) + 1e-6)) / dpr;
+                }
+
+                return (px, px);
+            },
+            static (v, _) => StyleParsing.Px(v.Item2));
+
+    private static bool ParseBorderWidth(ComponentValueList v, out LengthSpec spec)
+    {
+        int word = StyleParsing.Word(v, ["thin", "medium", "thick"]);
+        if (word >= 0)
+        {
+            return LengthSpec.Parse(CssTree.ParseComponentValueList(word == 0 ? "1px" : word == 1 ? "3px" : "5px").Values, null, QuantityKinds.Length, out spec);
+        }
+
+        return LengthSpec.Parse(v, null, QuantityKinds.Length | QuantityKinds.UnitlessZeroLength | QuantityKinds.NonNegative, out spec);
+    }
+
+    private static bool ParseOverflow(ComponentValueList v, out (OverflowKind OverflowX, bool OverflowVisibleDeclared) overflow) =>
+        Overflow(v, out overflow.OverflowX, out overflow.OverflowVisibleDeclared);
+
+    private static bool Overflow(ComponentValueList v, out OverflowKind kind, out bool visible)
+    {
+        // overlay is a legacy alias of auto.
+        int i = StyleParsing.Word(v, ["visible", "hidden", "clip", "scroll", "auto", "overlay"]);
+        kind = i < 0 ? OverflowKind.Visible : (OverflowKind)(i == 5 ? (int)OverflowKind.Auto : i);
+        visible = i == 0;
+        return i >= 0;
+    }
+
+    private static string OverflowText(OverflowKind k) => k switch
+    {
+        OverflowKind.Hidden => "hidden",
+        OverflowKind.Clip => "clip",
+        OverflowKind.Scroll => "scroll",
+        OverflowKind.Auto => "auto",
+        _ => "visible",
+    };
+
+    private static bool ParseFloat(ComponentValueList v, out (FloatKind, byte) value)
+    {
+        int i = StyleParsing.Word(v, ["none", "left", "right", "inline-start", "inline-end"]);
+        value = i is >= 0 and <= 2 ? ((FloatKind)i, (byte)0) : (FloatKind.None, (byte)Math.Max(0, i - 2));
+        return i >= 0;
+    }
+
+    private static bool ParseClear(ComponentValueList v, out (ClearKind, byte) value)
+    {
+        int i = StyleParsing.Word(v, ["none", "left", "right", "both", "inline-start", "inline-end"]);
+        value = i is >= 0 and <= 3 ? ((ClearKind)i, (byte)0) : (ClearKind.None, (byte)Math.Max(0, i - 3));
+        return i >= 0;
+    }
+
+    // -webkit-box is not parsed yet: it goes with line clamping.
+    private static bool ParseDisplay(ComponentValueList v, out DisplayType display)
+    {
+        display = DisplayType.None;
+        List<ComponentValue> words = StyleParsing.Parts(v);
+        if (words.Count is 1 or 2 && StyleParsing.Word(words[^1], ["grid-lanes", "inline-grid-lanes"]) is int lanes and >= 0)
+        {
+            int first = words.Count == 2 ? StyleParsing.Word(words[0], ["block", "inline"]) : lanes;
+            display = new DisplayType(first == 1 ? OuterDisplay.Inline : OuterDisplay.Block, InnerDisplay.GridLanes);
+            return first >= 0 && (words.Count == 1 || lanes == 0);
+        }
+
+        if (!DisplayValue.TryParse(v, out DisplayValue d))
+        {
+            return false;
+        }
+
+        switch (d.Kind)
+        {
+            case DisplayKind.None:
+                return true;
+            case DisplayKind.Contents:
+                display = new DisplayType(OuterDisplay.Contents, InnerDisplay.Flow);
+                return true;
+            case DisplayKind.Internal:
+                InnerDisplay part = d.InternalName switch
+                {
+                    "table-row-group" => InnerDisplay.TableRowGroup,
+                    "table-header-group" => InnerDisplay.TableHeaderGroup,
+                    "table-footer-group" => InnerDisplay.TableFooterGroup,
+                    "table-row" => InnerDisplay.TableRow,
+                    "table-cell" => InnerDisplay.TableCell,
+                    "table-column-group" => InnerDisplay.TableColumnGroup,
+                    "table-column" => InnerDisplay.TableColumn,
+                    "table-caption" => InnerDisplay.TableCaption,
+                    "ruby-base" => InnerDisplay.RubyBase,
+                    "ruby-text" => InnerDisplay.RubyText,
+                    "ruby-base-container" => InnerDisplay.RubyBaseContainer,
+                    "ruby-text-container" => InnerDisplay.RubyTextContainer,
+                    _ => InnerDisplay.Ruby,
+                };
+                display = new DisplayType(part is >= InnerDisplay.TableRowGroup and <= InnerDisplay.TableCaption && d.InternalName![0] == 't' ? OuterDisplay.TableInternal : OuterDisplay.Inline, part);
+                return true;
+        }
+
+        if (d.Inside == DisplayInside.WebkitBox)
+        {
+            return false;
+        }
+
+        if (d.Outside == DisplayOutside.RunIn)
+        {
+            display = new DisplayType(OuterDisplay.Inline, InnerDisplay.Flow, false, true);
+            return d.Inside == DisplayInside.Flow;
+        }
+
+        // A lone math is inline math.
+        OuterDisplay outer = d.Outside == DisplayOutside.Block && !(d.Inside == DisplayInside.Math && words.Count == 1) ? OuterDisplay.Block : OuterDisplay.Inline;
+        InnerDisplay inner = d.Inside switch
+        {
+            DisplayInside.FlowRoot => InnerDisplay.FlowRoot,
+            DisplayInside.Table => InnerDisplay.Table,
+            DisplayInside.Flex => InnerDisplay.Flex,
+            DisplayInside.Grid => InnerDisplay.Grid,
+            DisplayInside.Ruby => InnerDisplay.Ruby,
+            _ => InnerDisplay.Flow,
+        };
+        display = new DisplayType(outer, inner, d.IsListItem && inner is InnerDisplay.Flow or InnerDisplay.FlowRoot);
+        return true;
+    }
+
     private readonly record struct SpecifiedSize(Length? Keyword, CssQuantity Quantity, bool FitContent);
+}
+
+public sealed partial class StyleBuilder
+{
+    // What one property's computed value takes from another's (CSS 2 section 9.7, CSS Display 3 section 2.7, CSS Overflow 3).
+    private static void AdjustBox(StyleBuilder b)
+    {
+        BoxStyle box = b.Box;
+        bool rtl = b.Inherited.Direction == DirectionKind.Rtl;
+        FloatKind floating = box.FloatLogical == 0 ? box.Floating : (box.FloatLogical == 1) == rtl ? FloatKind.Right : FloatKind.Left;
+        ClearKind clear = box.ClearLogical == 0 ? box.Clear : (box.ClearLogical == 1) == rtl ? ClearKind.Right : ClearKind.Left;
+        bool positioned = box.Position is PositionKind.Absolute or PositionKind.Fixed;
+        if (positioned)
+        {
+            floating = FloatKind.None;
+        }
+
+        DisplayType display = box.Display;
+        if ((floating != FloatKind.None || positioned || b.IsRoot) && !display.IsNone && !display.IsContents)
+        {
+            display = display.Blockified();
+        }
+
+        OverflowKind x = box.OverflowX, y = box.OverflowY;
+        if (display.Outside == OuterDisplay.TableInternal && display.Inside is InnerDisplay.TableRow or InnerDisplay.TableRowGroup
+            or InnerDisplay.TableHeaderGroup or InnerDisplay.TableFooterGroup or InnerDisplay.TableColumn or InnerDisplay.TableColumnGroup)
+        {
+            x = y = OverflowKind.Visible;
+        }
+
+        bool xScrolls = x is not (OverflowKind.Visible or OverflowKind.Clip);
+        bool yScrolls = y is not (OverflowKind.Visible or OverflowKind.Clip);
+        x = !xScrolls && yScrolls && x == OverflowKind.Visible ? OverflowKind.Auto : x;
+        y = xScrolls && !yScrolls && y == OverflowKind.Visible ? OverflowKind.Auto : y;
+
+        PaintStyle paint = b.Paint;
+        double top = Visible(paint.BorderTopStyle) ? box.SpecifiedBorderTopWidth : 0;
+        double right = Visible(paint.BorderRightStyle) ? box.SpecifiedBorderRightWidth : 0;
+        double bottom = Visible(paint.BorderBottomStyle) ? box.SpecifiedBorderBottomWidth : 0;
+        double left = Visible(paint.BorderLeftStyle) ? box.SpecifiedBorderLeftWidth : 0;
+        if (floating != box.Floating || clear != box.Clear || box.FloatLogical != 0 || box.ClearLogical != 0 || display != box.Display
+            || x != box.OverflowX || y != box.OverflowY || top != box.BorderTopWidth || right != box.BorderRightWidth
+            || bottom != box.BorderBottomWidth || left != box.BorderLeftWidth)
+        {
+            BoxStyle w = b.WriteBox();
+            (w.Floating, w.Clear, w.FloatLogical, w.ClearLogical, w.Display, w.OverflowX, w.OverflowY) = (floating, clear, 0, 0, display, x, y);
+            (w.BorderTopWidth, w.BorderRightWidth, w.BorderBottomWidth, w.BorderLeftWidth) = (top, right, bottom, left);
+        }
+
+        static bool Visible(BorderStyleKind s) => s is not (BorderStyleKind.None or BorderStyleKind.Hidden);
+    }
 }
