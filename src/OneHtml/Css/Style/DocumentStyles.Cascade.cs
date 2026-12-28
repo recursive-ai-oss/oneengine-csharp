@@ -43,6 +43,47 @@ public sealed partial class DocumentStyles
     // Takes a style known to be current, so that it is not computed again.
     internal void Adopt(int element, ComputedStyle style) => _styles![element] = style;
 
+    internal bool LimitsMatching => _match.Budget is not null;
+
+    // Whether each selector of the index answers for the element as `before`, the matches of its last cascade, says it did. False
+    // also where matching the selector alone does not tell: a rule that reads state, another tree's, or a pseudo-element's.
+    internal bool MatchesAsBefore(Node el, RuleIndex index, RuleSel[] before, List<List<RuleSel>> candidates, List<RuleSel> matched)
+    {
+        StyleEngine.MatchSet(el, index, _match, candidates, matched);
+        foreach (List<RuleSel> list in candidates)
+        {
+            foreach (RuleSel rs in list)
+            {
+                SelectorList selectors = rs.Rule.Selectors!;
+                ComplexSelector selector = selectors.Items[rs.Sel];
+                Compound subject = selector.Compounds[^1];
+                if (rs.Rule.Dynamic || selectors.HasPseudoElement(rs.Sel) || selector.SubjectMentionsHost || (subject.Slotted ?? subject.Part) is not null
+                    || rs.Rule.CssScope is not null)
+                {
+                    return false;
+                }
+
+                bool did = false, does = false;
+                foreach (RuleSel m in before)
+                {
+                    did |= ReferenceEquals(m.Rule, rs.Rule) && m.Sel == rs.Sel;
+                }
+
+                foreach (RuleSel m in matched)
+                {
+                    does |= ReferenceEquals(m.Rule, rs.Rule) && m.Sel == rs.Sel;
+                }
+
+                if (did != does)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     // The elements whose dynamic rules match differently under another context over this tree.
     internal void StateDifferences(StyleContext other, HashSet<int> affected)
     {
