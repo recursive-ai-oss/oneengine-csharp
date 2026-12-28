@@ -883,7 +883,9 @@ public sealed partial class InteractivePage
         var order = new PaintOrder();
         new Painter { Observer = order }.Paint(_page.Fragments, new DisplayList(), CaptureOptions() with { Scroll = null }, cancellationToken);
         var result = new List<Captured>(rendered.Count);
-        rendered.Sort((a, b) => order.Of(a.Fragment).CompareTo(order.Of(b.Fragment)));
+        // The element the transition belongs to lies under everything in it, whether or not it is a stacking context of the page's.
+        int Below((Captured Element, int Fragment) e) => !active.Scope.IsNull && e.Element.Element.Index == root.Index ? -1 : order.Of(e.Fragment);
+        rendered.Sort((a, b) => Below(a).CompareTo(Below(b)));
         foreach ((Captured c, int fragment) in rendered)
         {
             if (!names.Add(c.Group.Name))

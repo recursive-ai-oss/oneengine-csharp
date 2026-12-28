@@ -127,6 +127,17 @@ public class ViewTransitionCaptureRulesTests
     }
 
     [Fact]
+    public void AScopeThatDoesNotHoldItsGroupsDoesNotClipThem()
+    {
+        var page = new Page("#s{width:20px;height:20px;background:blue;view-transition-group:normal}#s.after{overflow:clip}#i{view-transition-name:i;width:20px;height:20px;position:relative;top:10px;background:green}"
+            + "#s::view-transition-group(*){animation-play-state:paused}#s::view-transition-old(*){animation:none}#s::view-transition-new(*){animation:none;opacity:0}",
+            "<div id=s><div id=i></div></div>");
+        page.Run(page.Live.StartViewTransition(page.Node("s")), () => page.Node("s").SetAttribute("class", "after"));
+        Assert.Equal(Green, page.Pixel(10, 25));
+        Assert.Equal(Green, page.Pixel(10, 15));
+    }
+
+    [Fact]
     public void TheUserAgentKeyframesAreThereForThePage()
     {
         var page = new Page("#a{width:40px;height:40px;background:red;animation:-ua-view-transition-fade-out 1ms forwards}", "<div id=a></div>");
