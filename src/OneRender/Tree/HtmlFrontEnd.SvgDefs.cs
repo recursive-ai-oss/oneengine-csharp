@@ -55,7 +55,7 @@ public sealed partial class HtmlFrontEnd
             int source = tree.ReplacedOf(node) == ReplacedKind.Svg ? tree.SourceIndexOf(node) : -1;
             if (source >= 0 && HasSvgDefs(tree.ReplacedSourceOf(node)))
             {
-                Node element = styles.Document.GetNode(source);
+                LayoutNode element = styles.Document.GetNode(source);
                 ComputedValues v = tree.Styles[tree.StyleOf(node)];
                 SvgClipDefs.Collect(element, tree.ClipPaths, _svgText, tree.SvgDefs, styles, v.Color, v.DarkScheme);
                 SvgFilterDefs.Collect(element, tree.FilterDefs, _svgText, styles, v.Color, v.DarkScheme);

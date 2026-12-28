@@ -46,7 +46,7 @@ public sealed partial class HtmlFrontEnd
 
     private static ColorValue Rgba(int r, int g, int b, float a = 1f) => new(r / 255f, g / 255f, b / 255f, a);
 
-    private TemporalEditor EditorForRender(Node element, TemporalType type)
+    private TemporalEditor EditorForRender(LayoutNode element, TemporalType type)
     {
         if (Form is not null && Form.TryGetTemporal(element, out TemporalEditor? ed))
         {
@@ -79,7 +79,7 @@ public sealed partial class HtmlFrontEnd
         : Math.Max(line, (Math.Floor(v.FontSize * 64) / 64) + (2 * v.Zoom));
 
     // Sizes the input: padding 0 (the fields carry their own), the width of the widest content plus the indicator, the height of one line.
-    private void AdjustTemporal(Node element, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, TemporalType type)
+    private void AdjustTemporal(LayoutNode element, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, TemporalType type)
     {
         ComputedStyle? authored = _current.IsNull ? null : _current.GetStyle(element);
         if (FormTheme == FormTheme.Android)
@@ -171,7 +171,7 @@ public sealed partial class HtmlFrontEnd
     // Chrome for Android (measured in an API 35 emulator): a date, time, month, week or datetime-local input is a field with the style sheet's
     // padding (1 px, 2 px) and a 1 px border, 10 em wide (15 em for datetime-local) and one line plus 2 px high, whatever the value or the font.
     // It shows its value as plain text and a drop-down chevron, and a tap opens the system picker, so no editable fields are laid out.
-    private void AdjustPhoneTemporal(Node element, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, TemporalType type)
+    private void AdjustPhoneTemporal(LayoutNode element, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, TemporalType type)
     {
         ComputedStyle? authored = _current.IsNull ? null : _current.GetStyle(element);
         if (v.Cursor == CursorKind.Text && (authored is null || !AppearanceDisabling.IsAuthorDeclared(authored, "cursor")))
@@ -195,7 +195,7 @@ public sealed partial class HtmlFrontEnd
 
     // Safari on iOS (iOS simulator): a date, time, month, week or datetime-local input is a grey pill as wide as its text plus 5 px each side, with
     // the value as plain text (an empty one is as wide as a date would be) and no chevron; a tap opens the system picker.
-    private void AdjustIosTemporal(Node element, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, TemporalType type)
+    private void AdjustIosTemporal(LayoutNode element, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, TemporalType type)
     {
         ComputedStyle? authored = _current.IsNull ? null : _current.GetStyle(element);
         if (v.Cursor == CursorKind.Text && (authored is null || !AppearanceDisabling.IsAuthorDeclared(authored, "cursor")))
@@ -369,7 +369,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // An input with an open popup (a color input, a datalist's text field) is its popup's positioning context.
-    private StyleId ApplyOpenPicker(Node element, StyleId style)
+    private StyleId ApplyOpenPicker(LayoutNode element, StyleId style)
     {
         if (Form?.Picker is not { } pk || pk.Index != element.Index)
         {
@@ -414,7 +414,7 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
-    private void AddTemporalParts(Node element, int idx, TemporalType type)
+    private void AddTemporalParts(LayoutNode element, int idx, TemporalType type)
     {
         StyleTable table = _tree.Styles;
         ComputedValues owner = table[_tree.StyleOf(idx)];
@@ -545,7 +545,7 @@ public sealed partial class HtmlFrontEnd
 
     // ------------------------------------------------------------------ popups
 
-    private int PopupRoot(Node element, int idx, double width, bool full, bool bubble = false, bool calendar = false)
+    private int PopupRoot(LayoutNode element, int idx, double width, bool full, bool bubble = false, bool calendar = false)
     {
         StyleTable table = _tree.Styles;
         (StyleId b, ComputedValues v) = Start(idx, new DisplayType(OuterDisplay.Block, InnerDisplay.Flow));
@@ -627,7 +627,7 @@ public sealed partial class HtmlFrontEnd
         return Finish(idx, b, in v);
     }
 
-    private void AddPickerPopup(Node element, int idx, PickerState pk)
+    private void AddPickerPopup(LayoutNode element, int idx, PickerState pk)
     {
         switch (pk.Kind)
         {
@@ -759,7 +759,7 @@ public sealed partial class HtmlFrontEnd
 
     private static readonly string[] s_monthShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    private void AddCalendarPopup(Node element, int idx, PickerState pk)
+    private void AddCalendarPopup(LayoutNode element, int idx, PickerState pk)
     {
         TemporalType type = TemporalInputs.TypeOf(element);
         TemporalEditor ed = EditorForRender(element, type);
@@ -1038,7 +1038,7 @@ public sealed partial class HtmlFrontEnd
         return (R << 16) | (G << 8) | B;
     }
 
-    private void AddColorPopup(Node element, int idx, PickerState pk)
+    private void AddColorPopup(LayoutNode element, int idx, PickerState pk)
     {
         string current = CurrentColor(element);
         int cur = Convert.ToInt32(current.AsSpan(1).ToString(), 16);
@@ -1081,7 +1081,7 @@ public sealed partial class HtmlFrontEnd
 
     // ------------------------------------------------------------------ datalist popup
 
-    private void AddDataListPopup(Node element, int idx, PickerState pk)
+    private void AddDataListPopup(LayoutNode element, int idx, PickerState pk)
     {
         string text = Form is not null && Form.TryGetText(element, out TextEditSession? s) ? s.Editor.Text.ToString() : InitialValue(element, ControlKind.TextField);
         List<DataListItem> items = DataLists.Items(element, text);
@@ -1121,7 +1121,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The validation bubble (HTML §4.10.20.3 "report the problems"): a small box under the control with the message.
-    private void AddValidationBubble(Node element, int idx, PickerState pk)
+    private void AddValidationBubble(LayoutNode element, int idx, PickerState pk)
     {
         int root = PopupRoot(element, idx, 0, full: false, bubble: true);
         if (root >= 0)
@@ -1149,6 +1149,6 @@ public sealed partial class HtmlFrontEnd
 
     // ------------------------------------------------------------------ color input value
 
-    private string CurrentColor(Node element) =>
+    private string CurrentColor(LayoutNode element) =>
         Form is not null && Form.TryGetColor(element, out string v) ? v : ColorValues.Sanitize(element.GetAttribute("value"));
 }
