@@ -803,7 +803,7 @@ internal sealed partial class StyleComputer
             text = FoldMathNumbers(v);
         }
 
-        if (text.Length == 0 || !OneRender.Text.FontVariantParser.IsValid(kind, text))
+        if (text.Length == 0 || !OneRender.Text.FontVariantSyntax.IsValid(kind, text))
         {
             return false;
         }
