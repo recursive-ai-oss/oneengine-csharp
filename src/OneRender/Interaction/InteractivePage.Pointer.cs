@@ -247,11 +247,12 @@ public sealed partial class InteractivePage
         if (!current.Equals(target))
         {
             // A boundary listener committed: the hit belongs to the earlier numbering, so its fragment is no longer meaningful.
-            target = current;
+            // When that listener took the element out of the document, the pointer is over what is left of its ancestors, and the
+            // event goes there.
+            target = current.IsNull && _hoverDetached ? _hovered : current;
             hitFragment = -1;
             if (target.IsNull)
             {
-                // The element under the pointer left the document; the next move hits whatever is there now.
                 return outcome | FlushStates(cancellationToken);
             }
         }
@@ -744,7 +745,7 @@ public sealed partial class InteractivePage
         // HTML §4.10.18.5: a disabled form control (or anything inside a disabled button) gets no mouse events from a press; the pointer events still go.
         if (!_suppressMouse && !touchDown && !InDisabledControl(target))
         {
-            mouseCanceled = !FireMouseOnly("mousedown", true, true, target, in p, _clickCount, default);
+            mouseCanceled = !FireMouseOnly("mousedown", true, true, MouseTarget(target), in p, _clickCount, default);
         }
 
         if (mouseCanceled || pointerCanceled)
@@ -866,7 +867,7 @@ public sealed partial class InteractivePage
 
         if (!_suppressMouse && !InDisabledControl(target))
         {
-            ReleaseDefaultPrevented |= !FireMouseOnly("mouseup", true, true, target, in p, _clickCount, default);
+            ReleaseDefaultPrevented |= !FireMouseOnly("mouseup", true, true, MouseTarget(target), in p, _clickCount, default);
         }
 
         InputOutcome outcome = button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None;
@@ -1042,12 +1043,33 @@ public sealed partial class InteractivePage
 
     // ------------------------------------------------------------------ firing
 
+    // The target of a compatibility mouse event: a listener of the pointer event may have taken the element out of the document, and the
+    // mouse event then goes to its nearest ancestor still there (Pointer Events §11).
+    private Node MouseTarget(Node target)
+    {
+        if (_mutable is null)
+        {
+            return target;
+        }
+
+        for (Node n = target; !n.IsNull; n = n.FlatParent)
+        {
+            Node now = Renode(n);
+            if (!now.IsNull && _bridge.ToMutable(now).IsConnected)
+            {
+                return now;
+            }
+        }
+
+        return default;
+    }
+
     private bool FirePair(string pointerType, string mouseType, bool bubbles, bool cancelable, Node target, in PointerInput p, int detail, Node related, bool suppressible = true)
     {
         bool ok = FirePointerOnly(pointerType, bubbles, cancelable, target, in p, related, detail);
         if (!(suppressible && _suppressMouse))
         {
-            ok &= FireMouseOnly(mouseType, bubbles, cancelable, target, in p, detail, related);
+            ok &= FireMouseOnly(mouseType, bubbles, cancelable, MouseTarget(target), in p, detail, related);
         }
 
         return ok;

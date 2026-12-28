@@ -261,6 +261,7 @@ public sealed partial class InteractivePage
         }
 
         PointerInput q = p;
+        InputOutcome outcome = InputOutcome.None;
         if (slot.HasTarget)
         {
             slot.HasTarget = false;
@@ -276,11 +277,19 @@ public sealed partial class InteractivePage
             {
                 slot.HasTarget = true;
                 slot.Target = gotAt;
+                // From here the pointer counts as over the capturing element, and the boundary events that takes come before
+                // gotpointercapture (Pointer Events §9).
+                if (!q.NotPrimary)
+                {
+                    outcome |= SetHovered(gotAt, in q, slot.IsTouch ? HoverEvents.Pointer : HoverEvents.Both);
+                    gotAt = Renode(gotAt);
+                }
+
                 FirePointerOnly("gotpointercapture", true, false, gotAt, in q, default);
             }
         }
 
-        return InputOutcome.None;
+        return outcome;
     }
 
     // Pointer Events §9.5: right after pointerup or pointercancel the pending override is cleared and lostpointercapture fires; a pointer
