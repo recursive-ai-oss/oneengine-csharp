@@ -1123,11 +1123,12 @@ public sealed partial class HtmlFrontEnd
             return null;
         }
 
+        // The user agent sheet makes it fixed over the viewport; an author may place and size it, and it stays out of flow.
         v.Display = new DisplayType(OuterDisplay.Block, InnerDisplay.Flow);
-        v.Position = PositionKind.Fixed;
-        v.Left = v.Top = v.Right = v.Bottom = Length.FromPx(0);
-        v.Width = v.Height = Length.Auto;
-        v.MarginTop = v.MarginRight = v.MarginBottom = v.MarginLeft = Length.FromPx(0);
+        if (v.Position is not (PositionKind.Fixed or PositionKind.Absolute))
+        {
+            v.Position = PositionKind.Absolute;
+        }
         v.TopLayerOrder = rank - 1;
         return _tree.Styles.Derive(sid, in v);
     }

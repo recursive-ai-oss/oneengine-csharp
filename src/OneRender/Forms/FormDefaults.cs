@@ -22,7 +22,7 @@ internal static class FormDefaults
         "textarea{font-family:monospace;}" +
         // Chrome 156: the fields of a date, time, month, week or local date and time input are set in the monospace face.
         "input:is([type=date i],[type=time i],[type=datetime-local i],[type=month i],[type=week i]){font-family:monospace;}" +
-        "textarea,select{display:inline-block;}" +
+        "textarea:not([hidden],[popover]),select:not([hidden],[popover]){display:inline-block;}" +
         "input,textarea{box-sizing:content-box;}" +
         "input:is([type=radio i],[type=checkbox i],[type=reset i],[type=button i],[type=submit i],[type=color i],[type=search i]),select,button{box-sizing:border-box;}" +
         "input{padding-block:1px;padding-inline:2px;border:2px inset;border-color:light-dark(#767676,#858585);background-color:Field;}" +
