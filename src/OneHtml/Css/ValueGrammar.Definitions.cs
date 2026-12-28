@@ -30,9 +30,9 @@ internal static partial class ValueGrammar
         ["mask-layer"] = "[ none | <image> ] || <position> [ / <bg-size> ]? || <repeat-style> || <coord-box> || [ <coord-box> | no-clip ] || <compositing-operator> || <masking-mode>",
         // CSS Images 4 sections 2 and 3: <image> and the functions it lists. A prefixed legacy function takes any arguments.
         ["image"] = "<url> | <image-function>",
-        ["image-function"] = "<gradient> | image(<color>) | <image-set-fn> | cross-fade(<cf-image>#) | light-dark(<image> , <image>) | -webkit-cross-fade() | element() | -moz-element() | paint() | src()",
+        ["image-function"] = "<gradient> | image(<color>) | <image-set-fn> | cross-fade(<cf-image>#) | light-dark([ <image> | none ] , [ <image> | none ]) | -webkit-cross-fade() | element() | -moz-element() | paint() | src()",
         ["image-set-fn"] = "image-set(<image-set-option>#) | -webkit-image-set(<image-set-option>#)",
-        ["image-set-option"] = "[ <image> | <string> ] [ <resolution> || type(<string>) ]?",
+        ["image-set-option"] = "[ <image> | <string> ] [ <resolution [0,∞]> || type(<string>) ]?",
         ["cursor-image"] = "<url> | <image-set-fn> | light-dark(<cursor-leaf> , <cursor-leaf>)",
         ["cursor-leaf"] = "<url> | <image-set-fn>",
         ["cf-image"] = "[ <image> | <color> ] && <percentage [0,100]>?",

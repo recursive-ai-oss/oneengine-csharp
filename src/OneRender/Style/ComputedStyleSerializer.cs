@@ -317,6 +317,13 @@ public static class ComputedStyleSerializer
             return null;
         }
 
+        // CSSOM §9: a color resolves to the used value, so a color-mix() or relative color that uses currentcolor is evaluated.
+        if (property != "color" && property.EndsWith("-color", StringComparison.Ordinal) && value != "currentcolor"
+            && value.Contains("currentcolor", StringComparison.Ordinal) && RecursiveAI.OneHtml.Css.CssColor.TryParse(value, out RecursiveAI.OneHtml.Css.CssColor function))
+        {
+            return new ColorValue(function).Resolve(node.Values.Color).ToCss();
+        }
+
         bool box = !fragment.IsNull && fragment.Kind == FragmentKind.Box;
         switch (property)
         {

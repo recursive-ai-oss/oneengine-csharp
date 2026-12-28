@@ -235,6 +235,67 @@ internal static class CssColorParser
         }
     }
 
+    // CSS Color 5, alpha( from <color> [ / <alpha-value> | none ]? ): the origin with another alpha, which is the relative color in the
+    // origin's own space that keeps every channel.
+    private static bool TryAlpha(TokenRange r, int fi, TokenRange inner, ColorParseOptions opt, int depth, out CssColor color)
+    {
+        color = default;
+        int from = inner.SkipWs(inner.From);
+        if (depth >= MaxAlphaDepth || from >= inner.To || !inner.IsIdent(from, "from"))
+        {
+            return false;
+        }
+
+        int at = inner.SkipWs(inner.Next(from));
+        if (at >= inner.To || !TryParseAt(inner, at, opt, depth + 1, out CssColor origin, out _))
+        {
+            return false;
+        }
+
+        int slash = inner.SkipWs(inner.Next(at));
+        string given = string.Empty;
+        string shown = string.Empty;
+        if (slash < inner.To)
+        {
+            int value = inner.SkipWs(slash + 1);
+            if (!inner.IsDelim(slash, '/') || value >= inner.To || inner.SkipWs(inner.Next(value)) < inner.To)
+            {
+                return false;
+            }
+
+            given = " / " + inner.Sub(value, inner.Next(value)).RawText();
+            shown = " / " + DeferredColor.Channel(inner, value, isSpace: false);
+        }
+
+        string space = origin.IsCurrentColor ? "srgb" : origin.Space switch
+        {
+            ColorSpace.Lab => "lab",
+            ColorSpace.Lch => "lch",
+            ColorSpace.Oklab => "oklab",
+            ColorSpace.Oklch => "oklch",
+            ColorSpace.Srgb or ColorSpace.Hsl or ColorSpace.Hwb => "srgb",
+            _ => ColorMath.SpaceName(origin.Space),
+        };
+        string source = inner.Sub(at, inner.Next(at)).RawText();
+        string channels = space switch
+        {
+            "srgb" => "rgb(from " + source + " r g b",
+            "lab" or "oklab" => space + "(from " + source + " l a b",
+            "lch" or "oklch" => space + "(from " + source + " l c h",
+            _ => "color(from " + source + " " + space + (space.StartsWith("xyz", StringComparison.Ordinal) ? " x y z" : " r g b"),
+        };
+        TokenRange relative = TokenRange.Of(CssTree.ParseComponentValueList(channels + (given.Length == 0 ? " / alpha" : given) + ")").Values).Trim();
+        if (relative.IsEmpty || !TryFunction(relative, relative.From, opt, depth + 1, out CssColor made))
+        {
+            return false;
+        }
+
+        color = new CssColor(made, new DeferredColor(r, fi, opt.DarkScheme, "alpha(from " + DeferredColor.Argument(origin) + shown + ")"));
+        return true;
+    }
+
+    private const int MaxAlphaDepth = 16;
+
     private static bool TryFunction(TokenRange r, int fi, ColorParseOptions opt, int depth, out CssColor color)
     {
         color = default;
@@ -265,6 +326,9 @@ internal static class CssColorParser
 
                 return true;
             }
+
+            case "alpha":
+                return TryAlpha(r, fi, inner, opt, depth, out color);
 
             case "color-mix":
             {

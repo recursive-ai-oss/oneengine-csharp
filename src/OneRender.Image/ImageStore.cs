@@ -521,7 +521,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             try
             {
                 bool asStored = storedOrientation || HasLateOrientation(bytes);
-                OneImage.Image img = asStored ? OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false }) : OneImage.Image.Load(bytes);
+                OneImage.Image img = InSrgb(asStored ? OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false }) : OneImage.Image.Load(bytes));
                 if (img.FrameCount > 1)
                 {
                     animation = new Animation(img);

@@ -1280,6 +1280,12 @@ public sealed partial class Painter
             AvoidBleed(clipKind, f, in v, in g, ref clipRect, in clipRadii);
         }
 
+        // A border shape may draw its border outside the border box, and the border area is wherever the border is.
+        if (ringClip && g.Shape == 2)
+        {
+            clipRect = RectF.Union(clipRect, ShapedRingBounds(f, in v, in g));
+        }
+
         if (!_cellClip.IsEmpty)
         {
             clipRect = RectF.Intersect(clipRect, _cellClip);
