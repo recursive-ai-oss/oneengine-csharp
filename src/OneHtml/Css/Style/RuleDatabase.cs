@@ -30,7 +30,7 @@ internal readonly record struct RuleSel(StyleRule Rule, int Packed, Specificity 
 /// <paramref name="MaxDepth"/> bounds how many levels below the element (or below its later siblings) the rest of the selector can reach:
 /// the number of child combinators when no descendant combinator follows, otherwise unbounded.
 /// </summary>
-internal readonly record struct FocusAnchor(ComplexSelector Selector, Compound Compound, bool ReachesBelow, bool ReachesBeside, bool Within, bool ViaHas = false, bool HasSideways = false, int MaxDepth = int.MaxValue, int ScopeRoot = -1);
+internal readonly record struct FocusAnchor(ComplexSelector Selector, Compound Compound, bool ReachesBelow, bool ReachesBeside, bool Within, bool ViaHas = false, bool HasSideways = false, int MaxDepth = int.MaxValue, int ScopeRoot = -1, bool Pseudo = false);
 
 /// <summary>
 /// One change of the rules of a database, applied to copies of an earlier one's indexes: first every leaving rule, then the coming ones,
@@ -4250,6 +4250,13 @@ internal sealed partial class RuleGatherer
                         PseudoIndexOf(pn).AddSelector(new RuleSel(r, i, list.GetSpecificity(i)), list.GetKey(i));
                         facts.PseudoDynamic |= dynamicRule;
                     }
+
+                    ComplexSelector pseudo = list.Items[i];
+                    if (dynamicRule && (pseudo.Deps & StateDeps) != 0)
+                    {
+                        facts.NestedReach |= NestedStateReach(pseudo);
+                        AddAnchors(r, pseudo, true, ref facts);
+                    }
                 }
 
                 continue;
@@ -4271,56 +4278,126 @@ internal sealed partial class RuleGatherer
                         Touch(ref _nested).AddSelector(rs, key);
                     }
 
-                    for (int j = 0; j < cs.Compounds.Length; j++)
-                    {
-                        bool reads = false, within = false, viaHas = false, sideways = false;
-                        foreach (Simple part in cs.Compounds[j].Parts)
-                        {
-                            if ((part.Deps & StateDeps) != 0)
-                            {
-                                reads = true;
-
-                                // :focus-within, :hover, :active and :target-within match an element and all its ancestors, so the
-                                // compound can change at the ancestors of the element the state moved to or from.
-                                within |= (part.Deps & (SelectorDependencies.FocusWithin | SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Target)) != 0;
-                                // Focus inside a :has() is read from the ancestors (and, for a sibling combinator inside the
-                                // :has(), from the earlier siblings of the ancestors) of the focused element.
-                                if ((part.Deps & SelectorDependencies.Has) != 0)
-                                {
-                                    viaHas = true;
-                                    sideways |= (part.Deps & SelectorDependencies.SiblingCombinator) != 0;
-                                }
-                            }
-                        }
-
-                        if (reads)
-                        {
-                            bool below = false, beside = false, deep = false;
-                            int children = 0;
-                            for (int k = j; k < cs.Combs.Length; k++)
-                            {
-                                below |= cs.Combs[k] is Combinator.Descendant or Combinator.Child;
-                                beside |= cs.Combs[k] is Combinator.NextSibling or Combinator.SubsequentSibling;
-                                deep |= cs.Combs[k] is not (Combinator.Child or Combinator.NextSibling or Combinator.SubsequentSibling);
-                                children += cs.Combs[k] == Combinator.Child ? 1 : 0;
-                            }
-
-                            facts.Sideways |= sideways;
-                            int at = -1;
-                            if (_edit is not { Removing: true })
-                            {
-                                at = _anchors.Count;
-                                _anchors.Add(new FocusAnchor(cs, cs.Compounds[j], below, beside, within, viaHas, sideways, deep ? int.MaxValue : children, r.ScopeRoot >= 0 ? r.ScopeRoot : -1));
-                            }
-
-                            Touch(ref _anchorIndex).Add(new RuleSel(r, at, default), CompoundKey(cs.Compounds[j]));
-                        }
-                    }
+                    AddAnchors(r, cs, false, ref facts);
                 }
             }
         }
 
         return isScoped;
+    }
+
+    // The compounds of a selector that read state, each with how far the selector leads from an element that compound matches.
+    private void AddAnchors(StyleRule r, ComplexSelector cs, bool pseudo, ref RuleFacts facts)
+    {
+        for (int j = 0; j < cs.Compounds.Length; j++)
+        {
+            bool reads = false, within = false, viaHas = false, sideways = false;
+            foreach (Simple part in cs.Compounds[j].Parts)
+            {
+                if ((part.Deps & StateDeps) != 0)
+                {
+                    reads = true;
+
+                    // :focus-within, :hover, :active and :target-within match an element and all its ancestors, so the
+                    // compound can change at the ancestors of the element the state moved to or from.
+                    within |= (part.Deps & WithinDeps) != 0;
+                    // Focus inside a :has() is read from the ancestors (and, for a sibling combinator inside the
+                    // :has(), from the earlier siblings of the ancestors) of the focused element.
+                    if ((part.Deps & SelectorDependencies.Has) != 0)
+                    {
+                        viaHas = true;
+                        sideways |= (part.Deps & SelectorDependencies.SiblingCombinator) != 0;
+                    }
+                }
+            }
+
+            if (reads)
+            {
+                AnchorReach reach = default(AnchorReach).Along(cs, j);
+                facts.Sideways |= sideways;
+                AddAnchor(r, new FocusAnchor(cs, cs.Compounds[j], reach.Below, reach.Beside, within, viaHas, sideways, reach.MaxDepth, r.ScopeRoot >= 0 ? r.ScopeRoot : -1, pseudo));
+                AddArgumentAnchors(r, cs, cs.Compounds[j], reach, pseudo);
+            }
+        }
+    }
+
+    // 'a:hover b' inside :is(), :where() or :not(): the element that 'a:hover' matches is not the one the argument is tested on. It is an
+    // anchor of its own, which reaches along the argument's combinators and then along those around it.
+    private void AddArgumentAnchors(StyleRule r, ComplexSelector selector, Compound compound, AnchorReach around, bool pseudo)
+    {
+        foreach (Simple part in compound.Parts)
+        {
+            if (part.Sub is null || part.Kind == SimpleKind.Nth || part.Scope == ScopeKind.HostContext || (part.Kind == SimpleKind.Logical && part.Logical == LogicalKind.Has))
+            {
+                continue;
+            }
+
+            foreach (ComplexSelector item in part.Sub.Items)
+            {
+                if ((item.Deps & StateDeps) == 0)
+                {
+                    continue;
+                }
+
+                for (int j = 0; j < item.Compounds.Length; j++)
+                {
+                    bool reads = false, within = false;
+                    foreach (Simple inner in item.Compounds[j].Parts)
+                    {
+                        reads |= (inner.Deps & StateDeps) != 0;
+                        within |= (inner.Deps & WithinDeps) != 0;
+                    }
+
+                    if (!reads)
+                    {
+                        continue;
+                    }
+
+                    AnchorReach reach = around.Along(item, j);
+
+                    // The argument's subject is the element the compound around it is tested on, which has its anchor.
+                    if (j < item.Compounds.Length - 1)
+                    {
+                        AddAnchor(r, new FocusAnchor(selector, item.Compounds[j], reach.Below, reach.Beside, within, MaxDepth: reach.MaxDepth, ScopeRoot: r.ScopeRoot >= 0 ? r.ScopeRoot : -1, Pseudo: pseudo));
+                    }
+
+                    AddArgumentAnchors(r, selector, item.Compounds[j], reach, pseudo);
+                }
+            }
+        }
+    }
+
+    private void AddAnchor(StyleRule r, FocusAnchor anchor)
+    {
+        int at = -1;
+        if (_edit is not { Removing: true })
+        {
+            at = _anchors.Count;
+            _anchors.Add(anchor);
+        }
+
+        Touch(ref _anchorIndex).Add(new RuleSel(r, at, default), CompoundKey(anchor.Compound));
+    }
+
+    // Where combinators lead from an element: below it, to its later siblings, and how many levels down.
+    private readonly record struct AnchorReach(bool Below, bool Beside, bool Deep, int Children)
+    {
+        public int MaxDepth => Deep ? int.MaxValue : Children;
+
+        public AnchorReach Along(ComplexSelector selector, int from)
+        {
+            (bool below, bool beside, bool deep, int children) = this;
+            for (int k = from; k < selector.Combs.Length; k++)
+            {
+                Combinator c = selector.Combs[k];
+                below |= c is Combinator.Descendant or Combinator.Child;
+                beside |= c is Combinator.NextSibling or Combinator.SubsequentSibling;
+                deep |= c is not (Combinator.Child or Combinator.NextSibling or Combinator.SubsequentSibling);
+                children += c == Combinator.Child ? 1 : 0;
+            }
+
+            return new(below, beside, deep, children);
+        }
     }
 
     private void BuildIndexes()
@@ -4630,11 +4707,14 @@ internal sealed partial class RuleGatherer
     private const SelectorDependencies StateDeps =
         SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Focus | SelectorDependencies.FocusWithin | SelectorDependencies.Target | SelectorDependencies.ScriptFormState | SelectorDependencies.HostState;
 
-    // True when a state pseudo-class sits inside the argument of :is(), :where(), :not() or :nth-*(of) in a selector with a combinator
-    // ("a:not(.x:hover b)"), or inside the argument of :host-context(). The element where the compound is tested (for :host-context(),
-    // the host) is then not on the chain the state moved along, so the anchors cannot find it and a state change has to test every
-    // element. Arguments of :has() elsewhere are covered by the anchors (they are read from the ancestors).
-    private static bool NestedStateReach(ComplexSelector cs)
+    // The state that matches an element and its ancestors.
+    private const SelectorDependencies WithinDeps =
+        SelectorDependencies.FocusWithin | SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Target;
+
+    // True when the anchors cannot find the elements a state change moves, so that it has to test every element: state inside the argument
+    // of :host-context() (the element tested, the host, is not on the chain the state moved along), of :nth-*(of) (the positions of other
+    // siblings move), or of a logical argument inside :has() that has a combinator. Other logical arguments have anchors of their own.
+    private static bool NestedStateReach(ComplexSelector cs, bool inHas = false)
     {
         foreach (Compound c in cs.Compounds)
         {
@@ -4653,7 +4733,13 @@ internal sealed partial class RuleGatherer
                         continue;
                     }
 
-                    if ((!isHas && (item.Compounds.Length > 1 || part.Scope == ScopeKind.HostContext)) || NestedStateReach(item))
+                    if (!isHas && (part.Kind == SimpleKind.Nth || part.Scope == ScopeKind.HostContext
+                        || (item.Deps & SelectorDependencies.Has) != 0 || (inHas && item.Compounds.Length > 1)))
+                    {
+                        return true;
+                    }
+
+                    if (NestedStateReach(item, inHas || isHas))
                     {
                         return true;
                     }
