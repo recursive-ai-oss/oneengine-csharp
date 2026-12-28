@@ -67,7 +67,7 @@ public sealed partial class HtmlFrontEnd
     /// Asks the host again about a video. False when its picture has another size than the box was made with; otherwise only what is
     /// painted can differ, and <paramref name="repaint"/> says whether it may.
     /// </summary>
-    internal bool RefreshVideo(Node element, int idx, IResourceResolver resolver, out bool repaint)
+    internal bool RefreshVideo(LayoutNode element, int idx, IResourceResolver resolver, out bool repaint)
     {
         repaint = false;
         if (_tree.ReplacedOf(idx) != ReplacedKind.Video)
@@ -104,7 +104,7 @@ public sealed partial class HtmlFrontEnd
     /// Gives an img's box the picture the host now has, where the box stands: it was already replaced content, and no rule about a missing
     /// image shaped it. False when the box has to be made again. A box marked as broken still needs its style computed again.
     /// </summary>
-    internal bool TryTakeImage(Node element, int idx, IResourceResolver resolver)
+    internal bool TryTakeImage(LayoutNode element, int idx, IResourceResolver resolver)
     {
         ref readonly ComputedValues v = ref _tree.Styles[_tree.StyleOf(idx)];
         if (_tree.ReplacedOf(idx) != ReplacedKind.Image || v.BrokenImage is not (0 or 1 or 4) || v.ImageOrientationNone || ShowsNothing(element))

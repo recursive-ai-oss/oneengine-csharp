@@ -1662,6 +1662,12 @@ public sealed partial class DocumentStyles
         _engine.Db.FocusAnchorIndex!.Collect(e, scratch);
         foreach (RuleSel rs in scratch)
         {
+            // Pseudo-element rules are asked again when the pseudo-element's style is.
+            if (anchors[rs.Sel].Pseudo)
+            {
+                continue;
+            }
+
             into.Add(anchors[rs.Sel]);
         }
 

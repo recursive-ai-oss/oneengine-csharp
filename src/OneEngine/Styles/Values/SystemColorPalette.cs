@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 using OneRender.Style;
 
 namespace OneRender;
@@ -5,7 +8,7 @@ namespace OneRender;
 /// <summary>
 /// The values of the CSS system colors (CSS Color 4 §6.2: <c>Canvas</c>, <c>CanvasText</c>, <c>AccentColor</c>, <c>Highlight</c> and the rest) a host
 /// gives a page, laid over the engine's defaults (the values Chrome reports under <c>color-scheme: light</c> and <c>dark</c>). Pass one in
-/// <see cref="HtmlPageOptions.SystemColors"/> or to <see cref="Interaction.InteractivePage.SetMedia"/>.
+/// <c>SystemColors</c> or to <c>SetMedia</c>.
 /// </summary>
 /// <remarks>
 /// A palette is immutable: each <c>With</c> returns a new one. It drives the keywords wherever they are used (author styles, the user agent style
@@ -17,7 +20,6 @@ namespace OneRender;
 public sealed class SystemColorPalette : IEquatable<SystemColorPalette>
 {
     private readonly SortedDictionary<string, (ColorValue Light, ColorValue Dark)> _entries;
-    private FormPaletteCache? _forms;
 
     private SystemColorPalette(SortedDictionary<string, (ColorValue, ColorValue)> entries) => _entries = entries;
 
@@ -147,25 +149,8 @@ public sealed class SystemColorPalette : IEquatable<SystemColorPalette>
 
     internal ColorValue[] AllColors(bool dark) => dark ? _darkAll ??= SystemColors.Collect(true, this) : _lightAll ??= SystemColors.Collect(false, this);
 
-    /// <summary>The form-control colors derived from this palette for a scheme; made once per palette, scheme and forced colors mode.</summary>
-    internal Painting.FormPalette Forms(bool dark, bool forced = false)
-    {
-        _forms ??= new FormPaletteCache();
-        if (forced)
-        {
-            return dark ? _forms.ForcedDark ??= Painting.FormPalette.Derive(this, true, true) : _forms.ForcedLight ??= Painting.FormPalette.Derive(this, false, true);
-        }
-
-        return dark ? _forms.Dark ??= Painting.FormPalette.Derive(this, true) : _forms.Light ??= Painting.FormPalette.Derive(this, false);
-    }
-
-    private sealed class FormPaletteCache
-    {
-        public Painting.FormPalette? Light;
-        public Painting.FormPalette? Dark;
-        public Painting.FormPalette? ForcedLight;
-        public Painting.FormPalette? ForcedDark;
-    }
+    // What the layout engine derives from the palette (its form-control colors).
+    internal object? Derived;
 
     /// <inheritdoc/>
     public bool Equals(SystemColorPalette? other)

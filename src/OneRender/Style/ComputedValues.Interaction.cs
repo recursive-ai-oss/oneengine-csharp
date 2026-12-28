@@ -1,15 +1,5 @@
 namespace OneRender.Style;
 
-/// <summary>The <c>pointer-events</c> property as it applies to HTML content (CSS UI 4 §6.3).</summary>
-public enum PointerEventsKind : byte
-{
-    /// <summary><c>auto</c>, and the SVG-only painted/fill/stroke keywords, which behave as <c>auto</c> outside SVG.</summary>
-    Auto,
-
-    /// <summary><c>none</c>: the element is never the target of a pointer event; its descendants still can be.</summary>
-    None,
-}
-
 /// <summary>The computed value of <c>user-select</c> (CSS UI 4 §6.1), the specified keyword.</summary>
 public enum UserSelectKind : byte
 {

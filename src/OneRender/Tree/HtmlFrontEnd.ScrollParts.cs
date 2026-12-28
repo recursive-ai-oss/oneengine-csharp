@@ -49,7 +49,7 @@ public sealed partial class HtmlFrontEnd
 
     // Whether a rule styles a ::scroll-button() of the element. An object with no resource that has one is an ordinary box, since the buttons are
     // children it must be able to hold (CSS Overflow 5 section 3.2); otherwise it stays the empty replaced box of its default size.
-    private static bool HasScrollButtonRule(StyleSource styles, Node element)
+    private static bool HasScrollButtonRule(StyleSource styles, LayoutNode element)
     {
         for (PseudoElementKind k = PseudoElementKind.ScrollButtonUp; k <= PseudoElementKind.ScrollButtonNext; k++)
         {
@@ -64,7 +64,7 @@ public sealed partial class HtmlFrontEnd
 
     // CSS Overflow 5 section 3.2: a scroll button is styled and laid out as a button element, so with the user agent's border and background it
     // has the native button look, disabled or not; an author border, background or other appearance-disabling property gives the plain box.
-    private StyleId ScrollButtonLook(StyleId style, ComputedStyle cs, Node owner, PseudoElementKind kind, StyleSource styles)
+    private StyleId ScrollButtonLook(StyleId style, ComputedStyle cs, LayoutNode owner, PseudoElementKind kind, StyleSource styles)
     {
         StyleTable table = _tree.Styles;
         ComputedValues v = table[style];
@@ -108,7 +108,7 @@ public sealed partial class HtmlFrontEnd
         v.PaddingBottom = AppearanceDisabling.IsAuthorDeclared(cs, "padding-bottom") ? v.PaddingBottom : inline;
     }
 
-    private void AddScrollParts(StyleSource styles, Node owner, int ownerIdx, int depth)
+    private void AddScrollParts(StyleSource styles, LayoutNode owner, int ownerIdx, int depth)
     {
         // The buttons are made for any element whose rule gives them content, scroll container or not (css-overflow scroll-buttons-001 expects them
         // on a plain div); the draft's "scroll containers" wording is satisfied by the author asking for them.
@@ -179,11 +179,11 @@ public sealed partial class HtmlFrontEnd
     // CSS Overflow 5 section 3.3: every element the scroll container scrolls (down to, but not into, another container that has a group of its own)
     // whose ::scroll-marker has content gets a marker in the container's group, in tree order. An absolutely or fixed positioned box whose
     // containing block lies outside the container is not scrolled by it, and neither is anything inside that box.
-    private void AddScrollMarkers(StyleSource styles, Node scroller, int groupIdx, int depth)
+    private void AddScrollMarkers(StyleSource styles, LayoutNode scroller, int groupIdx, int depth)
     {
         // Per open ancestor, from the container down: whether an absolute (bit 0) or a fixed (bit 1) box below it is still scrolled by the container.
         var holds = new List<int> { _tree.FindBySource(scroller.Index) is { IsNull: false } box ? Holds(box, scroller) : 0 };
-        Node cur = scroller.FlatFirstChild;
+        LayoutNode cur = scroller.FlatFirstChild;
         while (!cur.IsNull)
         {
             bool descend = false;
@@ -208,7 +208,7 @@ public sealed partial class HtmlFrontEnd
                 }
             }
 
-            Node next = descend ? cur.FlatFirstChild : default;
+            LayoutNode next = descend ? cur.FlatFirstChild : default;
             if (!next.IsNull)
             {
                 holds.Add(below);
@@ -241,7 +241,7 @@ public sealed partial class HtmlFrontEnd
     };
 
     // What the element's box contains of the positioned boxes below it (CSS Position 3 section 2.1). The viewport scrolls everything.
-    private static int Holds(StyledNode node, Node element)
+    private static int Holds(StyledNode node, LayoutNode element)
     {
         if (!element.FlatParent.IsElement) // the root element
         {
@@ -259,7 +259,7 @@ public sealed partial class HtmlFrontEnd
 
     // The style of a column marker of the container: the one for the current column differs by what :target-current rules give it. Kept until the
     // cascade the front end reads from changes.
-    internal ComputedStyle? ColumnMarkerStyle(StyleSource styles, Node owner, bool current)
+    internal ComputedStyle? ColumnMarkerStyle(StyleSource styles, LayoutNode owner, bool current)
     {
         if (!_columnStyles.TryGetValue((owner.Index, current), out ComputedStyle? cs))
         {
@@ -273,7 +273,7 @@ public sealed partial class HtmlFrontEnd
     // CSS Multicol 2: a multicol scroll container whose ::column::scroll-marker has content gets one marker per column in the container's group,
     // after the markers of the elements inside it. How many columns there are is known only after layout, so the page lays out first with the
     // count it last measured (none the first time) and builds again when the count differs (see HtmlPage.SyncColumnMarkers).
-    private void AddColumnMarkers(StyleSource styles, Node owner, int ownerIdx, int groupIdx, int depth)
+    private void AddColumnMarkers(StyleSource styles, LayoutNode owner, int ownerIdx, int groupIdx, int depth)
     {
         ComputedValues ov = _tree.Styles[_tree.StyleOf(ownerIdx)];
         if (Columns is null || !ov.IsMulticol || styles.GetPseudoStyle(owner, PseudoElementKind.ColumnScrollMarker) is null)
