@@ -493,7 +493,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
 
             if (file is null)
             {
-                bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
+                // A data: address has no entry of its own with the fragment on: a host that decodes it would take the fragment for content.
+                bytes = (bare.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : _resources(ResourceAddress.Resolve(_baseUrl, address)))
+                    ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
             }
         }
         else
