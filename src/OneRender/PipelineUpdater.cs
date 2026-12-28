@@ -85,6 +85,8 @@ internal sealed class PipelineUpdater
     /// <summary>How the last layout differs from the one before it; valid right after <see cref="UpdateBoxesAndLayout"/> reported <see cref="FlushWork.Relaid"/>.</summary>
     internal LayoutDelta LayoutDelta => _engine.Delta;
 
+    internal LayoutHistory History { get; } = new();
+
     internal FragmentTree? ReplacedTree => _engine.ReplacedTree;
 
     /// <summary>What the last <see cref="UpdateBoxesAndLayout"/> did.</summary>
@@ -160,6 +162,7 @@ internal sealed class PipelineUpdater
     public FlushWork UpdateBoxesAndLayout(CancellationToken cancellationToken)
     {
         FlushWork work = FlushWork.Restyled;
+        int before = Fragments.Version;
         try
         {
             if (_boxesStale)
@@ -210,7 +213,17 @@ internal sealed class PipelineUpdater
         {
             // The boxes or fragments may be half built; the next flush generates them again from the styled tree.
             _boxesStale = true;
+            History.Broken();
             throw;
+        }
+
+        if ((work & FlushWork.BoxesRebuilt) != 0)
+        {
+            History.Broken();
+        }
+        else
+        {
+            History.Add(before, Fragments.Version, _engine.Delta);
         }
 
         _fontChange = null;
