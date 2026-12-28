@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `MutableDocument.SelectedContentMicrotasks`: a host that queues microtasks gets the `selectedcontent` update steps as HTML orders them, once per checkpoint, instead of at once.
+- The options of a disabled select match `:disabled`, and the button inside a select submits nothing.
 - `DocumentStyles.GetPseudoStyleToRead`: the style to read for a `::before`, `::after`, `::marker` or `::backdrop`, also when no rule styles it.
 - The `caret` shorthand expands to `caret-color`, `caret-animation` and `caret-shape`; `overscroll-behavior` and its longhands take `chain`; `shape()` takes a keyword position after `from` (CSS Shapes 2).
 - `@function` and `<dashed-function>` (CSS Mixins 1): parameters with types and defaults, return types, locals, conditional rules in the body, tree-scoped names and cycles..
