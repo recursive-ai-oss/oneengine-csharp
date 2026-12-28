@@ -299,6 +299,24 @@ public sealed class ScrollState
         _gen[node] = box.Tree.Styled.GenerationOf(node) + 1;
     }
 
+    // A position by styled node, for a copy of the state that has no boxes (the compositor's).
+    internal void SetOffsetOfNode(int node, int generation, double x, double y)
+    {
+        Version++;
+        if (node >= _x.Length)
+        {
+            int size = Math.Max(node + 1, _x.Length * 2);
+            Array.Resize(ref _x, size);
+            Array.Resize(ref _y, size);
+            Array.Resize(ref _gen, size);
+        }
+
+        Used = true;
+        _x[node] = x;
+        _y[node] = y;
+        _gen[node] = generation + 1;
+    }
+
     // An element keeps its scroll position for as long as it stays where it is in the document, also while it has no box (CSSOM View: an
     // element without a box reports 0, and browsers give it its position back with its next box). The arrays above are by styled node, so
     // a position whose element has no node waits here, by the element's index in the document.
