@@ -53,6 +53,14 @@ public sealed partial class CascadeStyleEngine
             return null;
         }
 
+        // This derivation names the elements a rule could style and has each cascaded anew. Where that means every sibling, or a
+        // search, comparing which selectors match costs far less, and the styles' own restyle does that.
+        if ((styles.Engine.UsesStructure || styles.Engine.UsesHas)
+            && changes.Inserted.Count + changes.Removed.Count + changes.Moved.Count + changes.Text.Count + changes.ChildListChanged.Count > 0)
+        {
+            return null;
+        }
+
         StyleChange change = DocumentStylesMutation.ToStyleChange(changes, from, to);
         change.EndedStates = _document.EndedStatesBetween(from, to);
         RestyleResult? result = styles.RestyleDerived(
@@ -108,17 +116,11 @@ public sealed partial class CascadeStyleEngine
 
             Derive();
 
-            if (_forms)
-            {
-                QueueForms();
-            }
-
-            if (_all)
+            // Form state, which forms share, and what lies anywhere below an element: left to the styles' own restyle.
+            if (_all || _forms || _searches.Count > 0 || _everywhere.Count > 0)
             {
                 return null;
             }
-
-            Search();
 
             var affected = new HashSet<int>(_work.Count);
             foreach (int slot in _work)

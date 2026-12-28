@@ -12,12 +12,21 @@ namespace RecursiveAI.OneHtml.Tests.Css;
 /// <summary>The engine restyles a page's snapshots as a fresh cascade would, and lists what differs.</summary>
 public sealed class CascadeSnapshotTests
 {
+    private const string Body =
+        "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3><span>2</span></p></div><div id=e4><span id=e5>3</span></div></div><div id=e6></div><p id=e7>4</p>";
+
+    // No rule reads a place among siblings, so the engine also takes what comes and goes.
+    private const string Plain =
+        "<!doctype html><style>div > p::after{content:'a'}[data-x] p{word-spacing:1px}div:not(.c) > span{text-transform:uppercase}" +
+        ".b{--w:3px;color:green}p{text-indent:var(--w, 1px)}.c::before{content:'c';color:inherit}:is(.d, [data-x]) > span::before{content:'x'}" +
+        "[dir=rtl] > span{font-weight:bold}p:empty{visibility:hidden}.a{font-size:20px}</style>" + Body;
+
+    // Sibling and structural rules: what comes and goes is left to the styles' own restyle.
     private const string Page =
         "<!doctype html><style>p:first-child{color:red}p:last-child{letter-spacing:9px}p:nth-child(2) span{text-indent:3px}.a ~ div{white-space-collapse:preserve}" +
         "p:empty{visibility:hidden}.b > p::after{content:'a'}[data-x] p{word-spacing:1px}div:not(.c) > span{text-transform:uppercase}.a + p{font-size:20px}" +
         ".b{--w:3px;color:green}p{text-indent:var(--w, 1px)}.c::before{content:'c';color:inherit}#e1 p + p{color:blue}:is(.d, [data-x]) span::before{content:'x'}" +
-        "[dir=rtl] span{font-weight:bold}p:empty + p{font-size:12px}div:nth-last-of-type(2) p{font-style:italic}</style>" +
-        "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3><span>2</span></p></div><div id=e4><span id=e5>3</span></div></div><div id=e6></div><p id=e7>4</p>";
+        "[dir=rtl] span{font-weight:bold}p:empty + p{font-size:12px}div:nth-last-of-type(2) p{font-style:italic}</style>" + Body;
 
     private static MutableNode Id(MutableDocument doc, string id) => doc.DocumentElement.GetElementById(id);
 
@@ -38,9 +47,12 @@ public sealed class CascadeSnapshotTests
     [InlineData(7, Shadow)]
     [InlineData(8, Shadow)]
     [InlineData(9, Shadow)]
-    public void Random_changes_equal_a_fresh_cascade_and_are_listed(int seed, string more)
+    [InlineData(10, null)]
+    [InlineData(11, null)]
+    [InlineData(12, null)]
+    public void Random_changes_equal_a_fresh_cascade_and_are_listed(int seed, string? more)
     {
-        MutableDocument doc = MutableDocument.Parse(Page + more);
+        MutableDocument doc = MutableDocument.Parse(more is null ? Plain : Page + more);
         using var engine = CascadeStyleEngine.ForSnapshots(doc);
         WorkingSnapshot from = doc.Snapshot();
         DocumentStyles styles = DocumentStyles.Create(from.Document);
@@ -120,9 +132,25 @@ public sealed class CascadeSnapshotTests
             AssertListed(styles, result, from, to, $"seed {seed} step {step}");
             (from, styles) = (to, result.Styles);
         }
+    }
 
-        // Moving a shadow host is left to the comparison: its tree's rules are gathered again.
-        Assert.True(engine.SnapshotRestyles > 15 && engine.SnapshotFallbacks <= (more == Shadow ? 3 : 0), $"{engine.SnapshotRestyles} restyles, {engine.SnapshotFallbacks} left to the comparison");
+    [Fact]
+    public void A_change_that_reaches_one_element_is_derived_by_the_engine()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><style>.a{color:red}p:first-child{color:blue}</style><body><p id=p>1</p><p id=q>2</p>");
+        using var engine = CascadeStyleEngine.ForSnapshots(doc);
+        WorkingSnapshot from = doc.Snapshot();
+        DocumentStyles styles = DocumentStyles.Create(from.Document);
+        styles.ComputeAll();
+
+        Id(doc, "q").SetAttribute("class", "a");
+        doc.Commit();
+        WorkingSnapshot to = doc.Snapshot();
+        RestyleResult result = engine.RestyleSnapshot(styles, doc.ChangesSince(from), from, to, default);
+
+        Assert.Equal(1, engine.SnapshotRestyles);
+        Assert.Single(result.RestyledElements);
+        AssertEqualsFresh(result, to.Document, "class");
     }
 
     private static void AssertEqualsFresh(RestyleResult result, Document document, string where)
