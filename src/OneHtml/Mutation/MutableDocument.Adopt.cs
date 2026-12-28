@@ -243,10 +243,49 @@ public sealed partial class MutableDocument
 
     // ---- adopt (DOM 4.5) ----
 
+    // HTML "target element": a document keeps its own while the element is elsewhere, and :target matches it again when it is adopted
+    // back. A node here has another handle after each move, so the document that holds it remembers whose target it is.
+    private int _targetsSet;
+    private (MutableDocument? Home, MutableNode Node, int Set) _strayTarget;
+
+    private void CarryTarget(MutableDocument src, List<(int Old, int New)> pairs)
+    {
+        MutableNode target = src._target, stray = src._strayTarget.Node;
+        int was = target.IsNull || target.IsStale ? -1 : target.Slot;
+        int away = stray.IsNull || stray.IsStale ? -1 : stray.Slot;
+        if (was < 0 && away < 0)
+        {
+            return;
+        }
+
+        foreach ((int old, int now) in pairs)
+        {
+            if (old == was)
+            {
+                src.TargetElement = default;
+                _strayTarget = (src, Make(now), src._targetsSet);
+            }
+            else if (old == away)
+            {
+                (MutableDocument? home, _, int set) = src._strayTarget;
+                src._strayTarget = default;
+                if (!ReferenceEquals(home, this))
+                {
+                    _strayTarget = (home, Make(now), set);
+                }
+                else if (_targetsSet == set)
+                {
+                    TargetElement = Make(now);
+                }
+            }
+        }
+    }
+
     // The steps after the copy exists: the old nodes are freed, the old attribute nodes die, and the hooks and custom element reactions run.
     private void FinishAdoption(MutableDocument src, int srcRoot, List<(int Old, int New)> pairs, List<(int Old, int New)> attrPairs)
     {
         TakeScriptPositions(src, pairs);
+        CarryTarget(src, pairs);
         // Keep the handles of the old nodes (their keys are what a runtime has stored) before the slots are freed.
         var oldHandles = new MutableNode[pairs.Count];
         for (int i = 0; i < pairs.Count; i++)
@@ -512,6 +551,7 @@ public sealed partial class MutableDocument
     private void FinishAdoptionOfRoots(MutableDocument src, List<(int Old, int New)> roots, List<(int Old, int New)> pairs, List<(int Old, int New)> attrPairs)
     {
         TakeScriptPositions(src, pairs);
+        CarryTarget(src, pairs);
         // One adoption for all roots: hooks see the nodes in tree order, then every old subtree is freed.
         var oldHandles = new MutableNode[pairs.Count];
         for (int i = 0; i < pairs.Count; i++)
