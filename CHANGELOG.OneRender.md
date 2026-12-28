@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 
 - A captured pointer's click goes to the capture target, a capture target that left the document loses the capture at the document even before the edit is shown, and a press that began in a page or frame is released there when the pointer has left it.

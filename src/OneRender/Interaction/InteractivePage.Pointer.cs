@@ -411,8 +411,8 @@ public sealed partial class InteractivePage
             or InnerDisplay.TableColumn or InnerDisplay.TableColumnGroup);
     }
 
-    // A contact that has moved past the touch slop in a direction its touch-action allows, over something that can scroll that way, is taken
-    // over by the browser: the page gets a pointercancel and the content scrolls with the finger from then on.
+    // A contact that has moved past the touch slop in a direction its touch-action allows is taken over
+    // by the browser: the page gets a pointercancel and the content scrolls with the finger from then on.
     private bool TryStartTouchPan(PointerSlot slot, Node target, in PointerInput input, ref InputOutcome outcome)
     {
         double dx = input.X - slot.DownX, dy = input.Y - slot.DownY;
@@ -447,7 +447,9 @@ public sealed partial class InteractivePage
         DeferScrollEvents = true;
         bool moved = ScrollChain(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0, snap: SnapKind.None);
         DeferScrollEvents = wasDeferred;
-        if (!moved)
+        // The gesture is the browser's even when there is nothing to scroll (Pointer Events 3, touch-action); in a frame, a page around it
+        // may have something.
+        if (!moved && _framed)
         {
             return false;
         }
@@ -467,7 +469,7 @@ public sealed partial class InteractivePage
             DispatchPendingScrollEvents();
         }
 
-        outcome |= InputOutcome.Scrolled;
+        outcome |= moved ? InputOutcome.Scrolled : InputOutcome.None;
         return true;
     }
 

@@ -43,6 +43,16 @@ public class TouchAndWheelTests
         Assert.True(p.Scroll.ViewportY > 0);
     }
 
+    // Pointer Events 3, touch-action: the drag is the browser's gesture even when there is nothing to scroll.
+    [Fact]
+    public void ADragOverAPageThatCannotScrollIsStillTakenFromThePage()
+    {
+        InteractivePage p = Ix.Page("<div style='height:50px'></div>", 300, 200);
+        List<string> log = Drag(p, 40, 0);
+        Assert.Contains("pointercancel", log);
+        Assert.DoesNotContain("pointerup", log);
+    }
+
     // A finger moving up scrolls down, which pan-down allows and pan-up does not.
     [Theory]
     [InlineData("pan-down", true)]
