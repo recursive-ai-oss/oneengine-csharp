@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using OneRender.Animation;
 using OneRender.Painting;
 using OneRender.Style;
+using RecursiveAI.OneHtml.Css;
 
 namespace RecursiveAI.OneEngine;
 
@@ -335,4 +336,188 @@ public sealed partial record BoxStyle
 
     /// <summary><c>container-type</c> names <c>scroll-state</c>.</summary>
     internal bool ScrollStateContainer { get; set; }
+}
+
+// The box model. calc-size() and the flow-relative float and clear keywords are not parsed yet.
+public static partial class StyleProperties
+{
+    static partial void AddBox(List<StyleProperty> to)
+    {
+        GroupAccess<BoxStyle> g = Groups.Box;
+        const Dirt Tree = Dirt.Boxes | Dirt.Layout;
+        to.AddRange(
+        [
+            Size(g, "width", s => s.Width, (s, v) => s.Width = v, "auto", Length.Auto),
+            Size(g, "height", s => s.Height, (s, v) => s.Height = v, "auto", Length.Auto),
+            Size(g, "min-width", s => s.MinWidth, (s, v) => s.MinWidth = v, "auto", Length.Auto),
+            Size(g, "min-height", s => s.MinHeight, (s, v) => s.MinHeight = v, "auto", Length.Auto),
+            Size(g, "max-width", s => s.MaxWidth, (s, v) => s.MaxWidth = v, "none", Length.None),
+            Size(g, "max-height", s => s.MaxHeight, (s, v) => s.MaxHeight = v, "none", Length.None),
+            Edge(g, "margin-top", s => s.MarginTop, (s, v) => s.MarginTop = v, "auto", false),
+            Edge(g, "margin-right", s => s.MarginRight, (s, v) => s.MarginRight = v, "auto", false),
+            Edge(g, "margin-bottom", s => s.MarginBottom, (s, v) => s.MarginBottom = v, "auto", false),
+            Edge(g, "margin-left", s => s.MarginLeft, (s, v) => s.MarginLeft = v, "auto", false),
+            Edge(g, "padding-top", s => s.PaddingTop, (s, v) => s.PaddingTop = v, null, true),
+            Edge(g, "padding-right", s => s.PaddingRight, (s, v) => s.PaddingRight = v, null, true),
+            Edge(g, "padding-bottom", s => s.PaddingBottom, (s, v) => s.PaddingBottom = v, null, true),
+            Edge(g, "padding-left", s => s.PaddingLeft, (s, v) => s.PaddingLeft = v, null, true),
+            Edge(g, "top", s => s.Top, (s, v) => s.Top = v, "auto", false),
+            Edge(g, "right", s => s.Right, (s, v) => s.Right = v, "auto", false),
+            Edge(g, "bottom", s => s.Bottom, (s, v) => s.Bottom = v, "auto", false),
+            Edge(g, "left", s => s.Left, (s, v) => s.Left = v, "auto", false),
+
+            g.Keyword("box-sizing", Dirt.Layout, s => s.BoxSizing, (s, v) => s.BoxSizing = v, ["content-box", "border-box"]),
+            g.Value("position", Tree, s => s.Position, (s, v) => s.Position = v, ParsePosition,
+                v => v switch { PositionKind.Relative => "relative", PositionKind.Absolute => "absolute", PositionKind.Fixed => "fixed", PositionKind.Sticky => "sticky", _ => "static" }),
+            g.Keyword("float", Tree, s => s.Floating, (s, v) => s.Floating = v, ["none", "left", "right"]),
+            g.Keyword("clear", Dirt.Layout, s => s.Clear, (s, v) => s.Clear = v, ["none", "left", "right", "both"]),
+
+            g.Define<int?[], (bool, int)>("z-index", Dirt.Paint, s => (s.ZIndexAuto, s.ZIndex), (s, v) => (s.ZIndexAuto, s.ZIndex) = v,
+                ParseZIndex, (_, v) => v[0] is int i ? (false, i) : (true, 0), (v, _) => v.Item1 ? "auto" : StyleParsing.Invariant(v.Item2)),
+            g.Value("aspect-ratio", Dirt.Layout, s => (s.AspectRatioAuto, s.AspectRatioWidth, s.AspectRatioHeight),
+                (s, v) => (s.AspectRatioAuto, s.AspectRatioWidth, s.AspectRatioHeight) = v, ParseAspectRatio, AspectRatioText),
+        ]);
+    }
+
+    // auto or none, an intrinsic keyword, fit-content() or a non-negative length-percentage.
+    private static StyleProperty Size(GroupAccess<BoxStyle> g, string name, Func<BoxStyle, Length> get, Action<BoxStyle, Length> set, string initial, Length keyword) =>
+        g.Define<SpecifiedSize, Length>(name, Dirt.Layout, get, set,
+            (ComponentValueList v, out SpecifiedSize s) => ParseSize(v, initial, keyword, out s),
+            (b, s) =>
+            {
+                if (s.Keyword is { } k)
+                {
+                    return k;
+                }
+
+                LengthContext context = b.Lengths;
+                Length length = StyleParsing.ToLength(s.Quantity, in context, true);
+                return s.FitContent ? new Length(length.Kind == LengthKind.Percent ? LengthKind.FitContentPercent : LengthKind.FitContentPx, length.Value) : length;
+            },
+            (v, _) => v.ToCss());
+
+    private static bool ParseSize(ComponentValueList v, string initial, Length keyword, out SpecifiedSize size)
+    {
+        size = default;
+        if (!StyleParsing.Single(v, out ComponentValue part))
+        {
+            return false;
+        }
+
+        const QuantityKinds Kinds = QuantityKinds.Length | QuantityKinds.UnitlessZeroLength | QuantityKinds.Percentage | QuantityKinds.NonNegative;
+        if (StyleParsing.IsIdent(part))
+        {
+            Length? k = StyleParsing.IsWord(v, initial) ? keyword
+                : StyleParsing.Word(part, ["min-content", "-webkit-min-content"]) >= 0 ? new Length(LengthKind.MinContent, 0)
+                : StyleParsing.Word(part, ["max-content", "-webkit-max-content"]) >= 0 ? new Length(LengthKind.MaxContent, 0)
+                : StyleParsing.Word(part, ["fit-content", "-webkit-fit-content"]) >= 0 ? new Length(LengthKind.FitContent, 0)
+                : StyleParsing.Word(part, ["stretch", "-webkit-fill-available"]) >= 0 ? new Length(LengthKind.Stretch, 0)
+                : null;
+            size = new SpecifiedSize(k, default, false);
+            return k is not null;
+        }
+
+        if (part.IsFunctionNamed("fit-content"))
+        {
+            // A calculation that holds a percentage is not allowed inside.
+            bool ok = CssQuantity.TryParse(part.Children, Kinds, out CssQuantity inner) && (inner.Calc is null || !inner.IsPercentage);
+            size = new SpecifiedSize(null, inner, true);
+            return ok;
+        }
+
+        bool parsed = StyleParsing.Quantity(v, Kinds, out CssQuantity q);
+        size = new SpecifiedSize(null, q, false);
+        return parsed;
+    }
+
+    private static StyleProperty Edge(GroupAccess<BoxStyle> g, string name, Func<BoxStyle, Length> get, Action<BoxStyle, Length> set, string? keyword, bool nonNegative) =>
+        g.Define<LengthSpec, Length>(name, Dirt.Layout, get, set,
+            (ComponentValueList v, out LengthSpec s) => LengthSpec.Parse(v, keyword,
+                QuantityKinds.Length | QuantityKinds.UnitlessZeroLength | QuantityKinds.Percentage | (nonNegative ? QuantityKinds.NonNegative : 0), out s),
+            (b, s) => s.Compute(b, nonNegative, Length.Auto),
+            (v, _) => v.ToCss());
+
+    private static bool ParsePosition(ComponentValueList v, out PositionKind position)
+    {
+        int i = StyleParsing.Word(v, ["static", "relative", "absolute", "fixed", "sticky", "-webkit-sticky"]);
+        position = i switch { 1 => PositionKind.Relative, 2 => PositionKind.Absolute, 3 => PositionKind.Fixed, 4 or 5 => PositionKind.Sticky, _ => PositionKind.Static };
+        return i >= 0;
+    }
+
+    // A one-element array, so that auto (null) is a value too.
+    private static bool ParseZIndex(ComponentValueList v, out int?[] index)
+    {
+        index = [null];
+        if (StyleParsing.IsWord(v, "auto"))
+        {
+            return true;
+        }
+
+        if (!StyleParsing.Quantity(v, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity q))
+        {
+            return false;
+        }
+
+        double n = q.Calc is not null ? q.Calc.Resolve(LengthContext.Default, 0) : q.Value;
+        index[0] = double.IsNaN(n) ? 0 : (int)Math.Clamp(Math.Floor(n + 0.5), int.MinValue, int.MaxValue);
+        return true;
+    }
+
+    // auto || <number> [ / <number> ]?
+    private static bool ParseAspectRatio(ComponentValueList v, out (bool, double, double) ratio)
+    {
+        ratio = default;
+        List<ComponentValue> parts = StyleParsing.Parts(v);
+        bool auto = false, have = false;
+        double width = 0, height = 0;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (StyleParsing.IsIdent(parts[i]))
+            {
+                if (auto || StyleParsing.Word(parts[i], ["auto"]) < 0)
+                {
+                    return false;
+                }
+
+                auto = true;
+                continue;
+            }
+
+            if (have || !Term(parts[i], out width))
+            {
+                return false;
+            }
+
+            height = 1;
+            have = true;
+            if (i + 1 < parts.Count && parts[i + 1].Raw is "/")
+            {
+                if (i + 2 >= parts.Count || !Term(parts[i + 2], out height))
+                {
+                    return false;
+                }
+
+                i += 2;
+            }
+        }
+
+        ratio = (auto, width, height);
+        return auto || have;
+
+        static bool Term(ComponentValue part, out double value) =>
+            StyleParsing.Number(StyleParsing.ListOf(part), out value) && value >= 0 && !double.IsInfinity(value);
+    }
+
+    private static string AspectRatioText((bool Auto, double Width, double Height) v)
+    {
+        if (v is { Width: 0, Height: 0 })
+        {
+            return "auto";
+        }
+
+        string ratio = StyleParsing.Number(v.Width) + " / " + StyleParsing.Number(v.Height);
+        return v.Auto ? "auto " + ratio : ratio;
+    }
+
+    private readonly record struct SpecifiedSize(Length? Keyword, CssQuantity Quantity, bool FitContent);
 }

@@ -180,6 +180,12 @@ public sealed class StyleBuilder
             }
         }
 
+        // CSS 2 section 9.7: an absolutely positioned box does not float.
+        if (_box.Floating != OneRender.Style.FloatKind.None && _box.Position is OneRender.Style.PositionKind.Absolute or OneRender.Style.PositionKind.Fixed)
+        {
+            WriteBox().Floating = OneRender.Style.FloatKind.None;
+        }
+
         _declared.Clear();
         _owned = 0; // the records are part of a style now: a further write copies
         return new ComputedStyle(_inherited, _text, _box, _paint, _rare);

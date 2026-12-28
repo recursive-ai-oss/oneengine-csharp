@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Style;
 using OneRender.Tree;
 using Xunit;
@@ -67,6 +68,38 @@ public class ComputedValueTests
             }
 
             Assert.True(differing.Count == 0, string.Join(", ", differing));
+        }
+    }
+
+    [Theory]
+    [InlineData("width: 10px; height: 50%; min-width: min-content; min-height: auto; max-width: none; max-height: calc(100% - 4px)")]
+    [InlineData("width: fit-content(20%); height: fit-content(3em); min-width: stretch; max-width: -webkit-fill-available; min-height: max-content")]
+    [InlineData("margin-top: -4px; margin-right: auto; margin-bottom: 2em; margin-left: 10%; padding-top: 1px; padding-left: 5%")]
+    [InlineData("top: 1px; right: auto; bottom: -10%; left: 2ex; position: -webkit-sticky; z-index: -3")]
+    [InlineData("position: absolute; box-sizing: border-box; float: right; clear: both; z-index: calc(1 + 2.5)")]
+    [InlineData("aspect-ratio: 16 / 9")]
+    [InlineData("aspect-ratio: auto 2")]
+    [InlineData("width: -1px; padding-top: -2px; z-index: 1.5; aspect-ratio: 1 /; float: middle")]
+    public void TheCoreComputesTheBoxModelAsLayoutDoes(string css)
+    {
+        var builder = new RecursiveAI.OneEngine.StyleBuilder();
+        builder.Start(RecursiveAI.OneEngine.ComputedStyle.Initial, false, new RecursiveAI.OneEngine.StyleEnvironment());
+        var declaration = new StyleDeclaration();
+        foreach (string part in css.Split(';', StringSplitOptions.TrimEntries))
+        {
+            string name = part[..part.IndexOf(':', StringComparison.Ordinal)];
+            string value = part[(name.Length + 1)..].Trim();
+            declaration.TrySet(name, value);
+            builder.Declare(RecursiveAI.OneEngine.StyleProperties.Find(name)!, RecursiveAI.OneHtml.Css.CssTree.ParseComponentValueList(value).Values);
+        }
+
+        var tree = new StyledTree();
+        StyledNode root = tree.AddRoot("html", new StyleDeclaration());
+        RecursiveAI.OneEngine.BoxStyle layout = tree.AddElement(root, "div", declaration).Values.ToBoxStyle();
+        RecursiveAI.OneEngine.ComputedStyle core = builder.Build();
+        foreach (RecursiveAI.OneEngine.StyleProperty p in RecursiveAI.OneEngine.StyleProperties.All.Where(p => p.Group == RecursiveAI.OneEngine.StyleGroup.Box))
+        {
+            Assert.Equal(p.Name + ": " + p.Serialize(core with { Box = layout }), p.Name + ": " + p.Serialize(in core));
         }
     }
 
