@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A finger dragging over a frame that cannot scroll that way scrolls the page around it, and the frame gets `pointercancel`.
 - A CSS animation whose `@keyframes` rule is empty runs and fires its events.
 - A radio group with nothing checked is one tab stop at its first button in both directions (the focused one while focus is in the group).
 - An `object` that shows a document and an editable open `dialog` are tab stops; a script focusing a text area scrolls its selection into view.
