@@ -2298,7 +2298,7 @@ internal sealed partial class RuleGatherer
             return false;
         }
 
-        if (e.GetAttribute("type") is { } type && type.Length > 0 && !string.Equals(type.Trim(), "text/css", StringComparison.OrdinalIgnoreCase))
+        if (e.GetAttribute("type") is { } type && type.Length > 0 && !string.Equals(type, "text/css", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
