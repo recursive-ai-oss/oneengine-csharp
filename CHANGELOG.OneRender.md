@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- An animation or transition event queued for an element that was released since is dropped instead of throwing `DomException`.
+- A set pointer capture fires its boundary events before `gotpointercapture`; when a listener removes the element under the pointer, its ancestors get the events that follow.
+- Space clicks only the element that had its keydown.
+- Select with base appearance: arrows pass over hidden options and follow vertical writing, canceling `keypress` no longer keeps a picker from picking, a hidden option stays hidden, and list boxes toggle by key and by tap.
+- A JPEG or PNG with an EXIF resolution has the natural size that resolution gives it.
 - `HandlePointer` no longer throws `ArgumentException` for a touch whose target a listener removed.
 - A button pressed or released while another is down fires `pointermove`; image map areas are hit by the pointer and can be focused.
 - `ComputeIntersection` answers for the elements an inline SVG draws, takes a table that asks to scroll as its border box, and reports nothing seen through an ancestor `clip-path` or `clip` with no area.
@@ -15,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `DisplayList.ReadsAroundRegion` is public.
 - `@starting-style`: an element with no style yet, or no box, transitions from the style those rules give it.
 
 ### Added
