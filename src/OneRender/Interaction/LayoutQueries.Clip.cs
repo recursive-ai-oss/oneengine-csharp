@@ -109,6 +109,13 @@ public sealed partial class LayoutQueries
     {
         bool empty = false;
         reachedStop = stop < 0;
+
+        // In a batch, what the ancestors leave together is worked out once for each, and applied in one step.
+        if (_remembering && stop < 0 && scrollMargin.Equals(default(IntersectionMargin)))
+        {
+            return ApplyChain(_hits.ContainingOf(fragment), effects: false, ref rect) && ApplyChain(_fragments.ParentOf(fragment), effects: true, ref rect);
+        }
+
         for (int c = _hits.ContainingOf(fragment); c >= 0; c = _hits.ContainingOf(c))
         {
             if (stop >= 0 && c == stop)
@@ -145,7 +152,50 @@ public sealed partial class LayoutQueries
         return !empty;
     }
 
-    // Clips already worked out, while a caller that changes nothing asks about many boxes. Such a caller asks without a scroll margin.
+    // What a fragment and everything above it clip to together: the overflow clips along the containing blocks, or the
+    // clip-path and clip of the boxes along the parents.
+    private readonly Dictionary<int, (bool Empty, Rect Clip)> _chainClips = [];
+    private readonly Dictionary<int, (bool Empty, Rect Clip)> _effectChainClips = [];
+    private readonly Stack<int> _unknown = new();
+
+    private bool ApplyChain(int from, bool effects, ref Rect rect)
+    {
+        if (from < 0)
+        {
+            return true;
+        }
+
+        Dictionary<int, (bool Empty, Rect Clip)> known = effects ? _effectChainClips : _chainClips;
+        (bool Empty, Rect Clip) chain = (false, new Rect(-Unbounded, -Unbounded, 2 * Unbounded, 2 * Unbounded));
+        for (int c = from; c >= 0; c = effects ? _fragments.ParentOf(c) : _hits.ContainingOf(c))
+        {
+            if (known.TryGetValue(c, out (bool Empty, Rect Clip) above))
+            {
+                chain = above;
+                break;
+            }
+
+            _unknown.Push(c);
+        }
+
+        while (_unknown.TryPop(out int c))
+        {
+            Rect own = default;
+            bool clips = effects
+                ? (FragmentKind)_fragments.KindOf(c) == FragmentKind.Box && EffectClipOf(c, out own)
+                : BoxClipOf(c, default, out own);
+            if (clips && !chain.Empty)
+            {
+                chain.Empty = !IntersectRects(chain.Clip, own, out chain.Clip);
+            }
+
+            known.Add(c, chain);
+        }
+
+        return !chain.Empty && IntersectRects(rect, chain.Clip, out rect);
+    }
+
+    // Clips already worked out, while a caller that changes nothing asks about many boxes.
     private readonly Dictionary<int, (bool Has, Rect Clip)> _clips = [];
     private bool _remembering;
 
@@ -153,11 +203,14 @@ public sealed partial class LayoutQueries
     {
         _remembering = on;
         _clips.Clear();
+        _chainClips.Clear();
+        _effectChainClips.Clear();
     }
 
     private bool AncestorClipOf(int c, in IntersectionMargin scrollMargin, out Rect clip)
     {
-        if (!_remembering)
+        // What is remembered is without a scroll margin.
+        if (!_remembering || !scrollMargin.Equals(default(IntersectionMargin)))
         {
             return BoxClipOf(c, in scrollMargin, out clip);
         }
