@@ -7,7 +7,11 @@ using Xunit;
 
 namespace OneRender.Tests;
 
-/// <summary>A region with a layer, drawn again as under scrolling, must not leave the layer's pixels to the garbage collector.</summary>
+/// <summary>
+/// A region with a layer, drawn again as under scrolling, must not leave the layer's pixels to the garbage collector.
+/// Runs alone: other tests in the process make the runtime trim the shared array pools this measurement relies on.
+/// </summary>
+[Collection("AllocationCounts")]
 public class LayerAllocationTests
 {
     [Theory]
@@ -26,6 +30,8 @@ public class LayerAllocationTests
         var strip = new RgbaImage(600, 200, new byte[600 * 200 * 4]);
 
         // The layer's tiles alone are over 300 KB; the middle of several drawings, since a pool now and then grows for another thread.
+        // The codec library pools under a process-wide cap that other tests may have filled with sizes this drawing does not use.
+        OneImage.ImageEngine.ReleaseCachedMemory();
         long[] allocated = new long[9];
         for (int i = -6; i < allocated.Length; i++)
         {

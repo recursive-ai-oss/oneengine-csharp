@@ -15,6 +15,9 @@ internal enum BoxUpdate : byte
     /// <summary>Only values that paint reads changed (colors, shadows, opacity, transforms ...): the boxes were patched, nothing is dirty for layout and the display list needs updating.</summary>
     PatchedPaintOnly,
 
+    /// <summary>Some boxes only move or are transformed differently (<see cref="BoxTree.PlacementCount"/>); layout may not be needed.</summary>
+    Placed,
+
     /// <summary>The boxes were generated again, so box indices and everything keyed by them are new.</summary>
     Rebuilt,
 }
@@ -47,6 +50,40 @@ public sealed partial class BoxTree
 
     /// <summary>True when layout of the subtree of a box with these hazards depends on nothing outside it and changes nothing outside it.</summary>
     internal static bool SelfContained(byte hazard) => (hazard & ~HazardOutOfFlow) == 0;
+
+    // Boxes whose change only places them, with the style each was laid out with.
+    private const int MaxPlacements = 64;
+    private readonly (int Box, StyleId Before)[] _placements = new (int, StyleId)[MaxPlacements];
+    private int _placementCount;
+
+    internal int PlacementCount => _placementCount;
+
+    private bool IsPlacement(int box)
+    {
+        for (int i = 0; i < _placementCount; i++)
+        {
+            if (_placements[i].Box == box)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal (int Box, StyleId Before) PlacementAt(int i) => _placements[i];
+
+    // They could not be moved in place after all: their layout is due like any other change's.
+    internal void MarkPlacements()
+    {
+        for (int i = 0; i < _placementCount; i++)
+        {
+            (int box, StyleId before) = _placements[i];
+            MarkOwn(box, SameFlowPlacement(in Styled.Styles[before], in Styled.Styles[new StyleId(_style[box])]));
+        }
+
+        _placementCount = 0;
+    }
 
     private const int MaxTouched = 4096;
     private int[] _touched = new int[64];
@@ -643,6 +680,7 @@ public sealed partial class BoxTree
         }
 
         bool layoutAny = false, paintAny = false;
+        _placementCount = 0;
         for (int k = 0; k < n; k++)
         {
             NodeChanges kinds = st.PendingKinds(k);
@@ -667,12 +705,31 @@ public sealed partial class BoxTree
                 // A box can hold another row than the node had before this change, one an animation gave it: what it was laid out with counts too.
                 layout |= _style[principal] != st.OldStyleOf(node).Index && !ComputedValues.DiffersOnlyInPaint(in st.Styles[new StyleId(_style[principal])], in st.Styles[sid]);
 
-                for (int b = principal; b >= 0; b = _nextPiece[b])
+                // A change that only places the box is not marked for layout: the engine moves its fragment, or the box is marked after all.
+                bool placing = layout && (kinds & (NodeChanges.Text | NodeChanges.Replaced)) == 0 && _nextPiece[principal] < 0
+                    && ComputedValues.DiffersOnlyInPlacement(in st.Styles[st.OldStyleOf(node)], in st.Styles[sid]);
+                if (placing && (_kind[principal] == (byte)BoxKind.Text || IsPlacement(principal)))
                 {
-                    PatchStyle(b, sid, layout);
+                    // A text box shares its element's row and reads none of this; a node listed twice is already noted.
+                    PatchStyle(principal, sid, false);
+                    paintAny = true;
+                }
+                else if (placing && _placementCount < MaxPlacements && _style[principal] == st.OldStyleOf(node).Index)
+                {
+                    _placements[_placementCount++] = (principal, st.OldStyleOf(node));
+                    PatchStyle(principal, sid, false);
+                    paintAny = true;
+                }
+                else
+                {
+                    for (int b = principal; b >= 0; b = _nextPiece[b])
+                    {
+                        PatchStyle(b, sid, layout);
+                    }
+
+                    layoutAny |= layout;
                 }
 
-                layoutAny |= layout;
                 paintAny = true;
             }
 
@@ -688,6 +745,12 @@ public sealed partial class BoxTree
             }
         }
 
+        if (_placementCount > 0 && (layoutAny || structural))
+        {
+            MarkPlacements();
+            layoutAny = true;
+        }
+
         if (structural)
         {
             if (!Restructure(cancellationToken))
@@ -699,7 +762,7 @@ public sealed partial class BoxTree
             return BoxUpdate.Patched;
         }
 
-        return layoutAny ? BoxUpdate.Patched : paintAny ? BoxUpdate.PatchedPaintOnly : BoxUpdate.None;
+        return layoutAny ? BoxUpdate.Patched : _placementCount > 0 ? BoxUpdate.Placed : paintAny ? BoxUpdate.PatchedPaintOnly : BoxUpdate.None;
     }
 
     // Whether what happened to a node can neither add a box nor take one away: it has none, nothing below it has one, and it is not rendered

@@ -508,7 +508,14 @@ public class ScrollControlsTests
 
         Run(true);
         Run(false);
-        double fast = Run(true), slow = Run(false);
+        // The best of alternating rounds: a loaded machine or a collection only ever adds time, and one pause is longer than a whole round.
+        double fast = double.MaxValue, slow = double.MaxValue;
+        for (int round = 0; round < 7; round++)
+        {
+            fast = Math.Min(fast, Run(true));
+            slow = Math.Min(slow, Run(false));
+        }
+
         if (Environment.GetEnvironmentVariable("ONERENDER_DUMP") is { Length: > 0 } dump)
         {
             File.WriteAllText(Path.Combine(dump, "sc-timing.txt"), $"40 flips: in place {fast:F2} ms, rebuilt {slow:F2} ms");

@@ -11,7 +11,9 @@ namespace OneRender.Tests;
 /// <summary>
 /// Drawing a region makes no pixel array of the region's or the surface's size. A list with a backdrop filter reads around what it draws and
 /// takes the whole surface into its canvas first, which is where such an array would show.
+/// Runs alone: other tests in the process make the runtime trim the shared array pools these measurements rely on.
 /// </summary>
+[Collection("AllocationCounts")]
 public class RasterAllocationTests
 {
     private const int W = 1200, H = 1600;
@@ -34,6 +36,8 @@ public class RasterAllocationTests
 
         var raster = new RasterOptions();
         RgbaImage surface = DisplayListRasterizer.Render(list.Current, W, H, raster);
+        // The codec library pools under a process-wide cap that other tests may have filled with sizes this drawing does not use.
+        OneImage.ImageEngine.ReleaseCachedMemory();
         byte[] full = [.. surface.Pixels];
         long least = long.MaxValue;
         for (int i = 0; i < 12; i++)
@@ -72,6 +76,8 @@ public class RasterAllocationTests
 
         var strip = new RgbaImage(800, 128, new byte[800 * 128 * 4]);
         DisplayListRasterizer.RenderWindow(list.Current, strip, 0, 64);
+        // The codec library pools under a process-wide cap that other tests may have filled with sizes this drawing does not use.
+        OneImage.ImageEngine.ReleaseCachedMemory();
         byte[] first = [.. strip.Pixels];
         long least = long.MaxValue;
         for (int i = 0; i < 12; i++)
