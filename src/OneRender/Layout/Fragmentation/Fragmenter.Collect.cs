@@ -1060,7 +1060,7 @@ internal sealed partial class Fragmenter
             return;
         }
 
-        if (isRoot && _spannersOn && (v.ColumnSpan == ColumnSpanKind.All || IsColumnedLegend(box)) && box.Level == BoxLevel.Block)
+        if (isRoot && _spannersOn && v.ColumnSpan == ColumnSpanKind.All && box.Level == BoxLevel.Block)
         {
             if (_spanTmpN == _spanTmp.Length)
             {

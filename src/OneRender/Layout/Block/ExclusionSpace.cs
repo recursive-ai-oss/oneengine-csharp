@@ -16,7 +16,7 @@ public interface IExclusionSpace
     /// <summary>
     /// The inline range a line box occupying a band can use (CSS2 §9.4.2: a line box is shortened by floats that intersect it).
     /// A float intersects the band when its margin box overlaps it by any amount; with <paramref name="height"/> 0 the band is the
-    /// single line at <paramref name="bfcTop"/>. Floats with an empty margin box never intersect.
+    /// single line at <paramref name="bfcTop"/>. A float of no width or no height still takes its place; one with neither never intersects.
     /// </summary>
     /// <param name="bfcTop">Top of the band in block-formatting-context coordinates.</param>
     /// <param name="height">Height of the band in px; 0 or more.</param>

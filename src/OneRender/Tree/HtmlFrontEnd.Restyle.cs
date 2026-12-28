@@ -103,12 +103,13 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         tree.RestyleCustom(node, cascaded);
         StyleId resolved = WithScrollbar(WithOwnContainer(Resolve(cascaded, parentStyle, parent >= 0, parent < 0, previous: new StyleId(tree.StyleOf(node).Index)), source), source);
         resolved = HideNoscript(element, resolved);
-        bool wasSplit = _fieldsetOrig.TryGetValue(node, out int splitFrom);
+        bool wasSplit = FieldsetOrig.TryGetValue(node, out int splitFrom);
         resolved = AdjustControlStyle(element, SplitFieldset(element, node, resolved), parent < 0 ? default : tree.StyleOf(parent));
         NoteFieldsetSplit(tree, node, wasSplit, splitFrom);
         // A select that takes or leaves its base appearance holds other boxes.
         _generatedStale |= element.LocalName == "select" && element.Namespace == ElementNamespace.Html
             && _baseSelects.ContainsKey(node) != (tree.Styles[resolved].Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base) && tree.FirstChildOf(node) >= 0;
+        NoteRenderedLegend(tree, element, node, parent);
         tree.SetUnvisitedStyle(node, _unvisitedStyle);
         if (tree.Styles[resolved].Control == Forms.ControlKind.Range)
         {

@@ -54,7 +54,7 @@ public sealed partial class BlockLayoutEngine
         || (v.Ext.BlockStepSize > 0 && v.Display.IsBlockLevel && c.Kind == BoxKind.Container)
         // CSS Overflow 4 section 5.3: continue: collapse makes the box an independent formatting context that is a line-clamp container.
         // HTML rendering section, the fieldset element: it is an independent formatting context.
-        || v.Control == OneRender.Forms.ControlKind.Fieldset
+        || v.Control is OneRender.Forms.ControlKind.Fieldset or OneRender.Forms.ControlKind.Legend
         || IsLineClamp(c, in v);
 
     /// <summary>CSS Box 4 section 3.3: margin-trim applies to block containers (and multi-column containers) laid out as block flow.</summary>
@@ -743,6 +743,17 @@ public sealed partial class BlockLayoutEngine
         HandUp(ti, bh, ovR, ovB, emptyClearing, cut);
     }
 
+    // HTML §15.3.13: the space of the fieldset's top border grows to the legend's margin box, and the legend is centred over the border: its
+    // border box in a wider border, else at its own margin but never ending above the border's inner edge. The result is its top from the
+    // fieldset's border edge; `end` is where the content box starts, from the fieldset's content edge.
+    private double PlaceLegend(int pi, double mt, double height, double mb, out double end)
+    {
+        double border = _boxes.Make(_frames[pi].Box).Values.BorderTopWidth;
+        double outer = mt + height + mb;
+        end = Math.Max(0, outer - border);
+        return outer > border ? mt : height < border ? (border - height) / 2 : Math.Max(mt, border - height);
+    }
+
     // The rest of closing a box: what its parent takes of it. A box whose inside is known (StandIn) comes here without having been laid out.
     private void HandUp(int ti, double bh, double ovR, double ovB, bool emptyClearing, bool cut)
     {
@@ -821,12 +832,19 @@ public sealed partial class BlockLayoutEngine
             _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x + rdx - (tv.MarginLeft.Kind == LengthKind.Px ? tv.MarginLeft.Value : 0));
         }
 
+        double legendEnd = double.NaN;
+        if (tv.Control == ControlKind.Legend && pi >= 0 && _frames[pi].Box >= 0 && _boxes.Make(_frames[pi].Box).Values.Control == ControlKind.Fieldset)
+        {
+            y2 = PlaceLegend(pi, marginTop, bh, mb, out legendEnd);
+            _out.SetBorderBox(frag, new Rect(x + rdx, y2 + rdy, wd, bh));
+            mb = 0;
+        }
+
         // HTML §15.3.13: the rendered legend sits in the fieldset's border, so the fieldset's baseline is the first line of its content, not the legend's.
         Attach(pi, x, y2, wd, bh, mb, QuirkyEnd(in tv, false), tv.Control == ControlKind.Legend ? double.NaN : baseline, ovL, ovT, ovR, ovB, clipX, clipY, rdx, rdy);
-        if (tv.LegendGap > 0)
+        if (!double.IsNaN(legendEnd))
         {
-            // HTML §15.3.13: the fieldset's padding follows its rendered legend; margins after the legend do not merge into it.
-            _frames[pi].Cursor += tv.LegendGap;
+            _frames[pi].Cursor = legendEnd;
         }
 
         if (emptyClearing)

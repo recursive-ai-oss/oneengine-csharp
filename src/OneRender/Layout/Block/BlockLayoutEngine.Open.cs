@@ -518,7 +518,21 @@ public sealed partial class BlockLayoutEngine
                 f.PercentChild = true;
             }
 
-            ResolveHeights(in v, PercentBasisFor(in f, in v), pv, smt, smb, borderW, gutterInWidth ? contentW : contentW + gutL + gutR, out specH, out minH, out maxH, out ratioH, cell: tableCell, quirks: _quirks);
+            // The content box of a fieldset is not one of the boxes a quirks-mode percentage passes through.
+            double basisH = v.IsFieldsetContent ? PercentBasisH(in f) : PercentBasisFor(in f, in v);
+            if (v.IsFieldsetContent)
+            {
+                // HTML §15.3.13: the legend's margin box that spills past the border comes out of the fieldset's block size.
+                basisH = Math.Max(0, basisH - f.Cursor) + pv;
+            }
+
+            ResolveHeights(in v, basisH, pv, smt, smb, borderW, gutterInWidth ? contentW : contentW + gutL + gutR, out specH, out minH, out maxH, out ratioH, cell: tableCell, quirks: _quirks);
+            if (v.IsFieldsetContent && double.IsNaN(basisH))
+            {
+                // A fieldset of automatic height still holds its content box to its own limits.
+                maxH = Math.Min(maxH, Math.Max(0, f.MaxH - f.Cursor));
+                minH = Math.Max(minH, f.MinH - f.Cursor);
+            }
             if (c.Index == _contentBlockRoot)
             {
                 // Sizing the root by its lines alone: the specified block size is not part of the content size.
@@ -892,9 +906,10 @@ public sealed partial class BlockLayoutEngine
             // must not seed that edge; it is put back after the padding is added.
             OvR = scrollC || v.HasLayoutOrPaintContainment ? double.NegativeInfinity : borderW,
             OvB = scrollC ? double.NegativeInfinity : 0,
-            CbFrag = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.CbFrag,
+            // In a fieldset that is a containing block, the anonymous content box takes that over, below the legend (observed in Chrome).
+            CbFrag = (v.IsFieldsetContent && f.CbFrag == f.Frag) || v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.CbFrag,
             CbInlinePlus1 = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock ? 0 : cbInline,
-            TfFrag = v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.TfFrag,
+            TfFrag = (v.IsFieldsetContent && f.TfFrag == f.Frag) || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.TfFrag,
             RelDx = relDx,
             RelDy = relDy,
             Settled = settled,
@@ -1450,6 +1465,7 @@ public sealed partial class BlockLayoutEngine
         double containing = fr.ContentWidth;
         double cbL = fr.BfcLeft, cbR = cbL + containing;
         double mlFixed = mlAuto ? 0 : mlv, mrFixed = mrAuto ? 0 : mrv;
+        double negL = Math.Min(0, mlFixed), negR = Math.Min(0, mrFixed);
         double bandLeft = cbL;
         // CSS2 §9.5: the border box may not overlap a float anywhere along its height, so a definite height widens the band that is checked.
         double bandH = 0;
@@ -1470,10 +1486,24 @@ public sealed partial class BlockLayoutEngine
             double by = fr.BfcTop + (y - fr.ContentTop);
             BandAll(ref s, by, bandH, cbL, cbR, out bandLeft, out double bandRight, out double next);
             bool intrudes = bandLeft != cbL || bandRight != cbR;
+            if (!intrudes && !s.Capped && (negL < 0 || negR < 0))
+            {
+                // A negative margin would carry the border box over a float that narrows nothing by itself: one of no width, or
+                // one outside the containing block (CSS2 §9.5).
+                BandAll(ref s, by, bandH, cbL + negL, cbR - negR, out double wideLeft, out double wideRight, out double wideNext);
+                if (wideLeft != cbL + negL || wideRight != cbR - negR)
+                {
+                    intrudes = true;
+                    next = wideNext;
+                }
+            }
+
             double fill = intrudes ? Math.Max(0, bandRight - bandLeft) : containing;
             // CSS2 §9.5: only the border box of a box that establishes a block formatting context must stay clear of a float's margin
             // box; its own margin may overlap the float, so just the part of a margin reaching beyond the float counts.
-            double mlE = mlv, mrE = mrv;
+            // Beside floats a negative margin no longer than the room between them does not widen the box, on either side.
+            double mlE = intrudes && -mlv <= fill + FitEpsilon ? Math.Max(0, mlv) : mlv;
+            double mrE = intrudes && -mrv <= fill + FitEpsilon ? Math.Max(0, mrv) : mrv;
             if (bandLeft > cbL && !mlAuto)
             {
                 mlE = Math.Max(0, mlv - (bandLeft - cbL));
