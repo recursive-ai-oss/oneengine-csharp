@@ -12,6 +12,7 @@ namespace RecursiveAI.OneHtml.Tests;
 /// the work they guard. Timing checks compare a run with one eight times its size, so a quadratic algorithm (64x)
 /// is told from a linear one (8x) even on a busy machine.
 /// </summary>
+[Collection(SerialRun.Name)]
 public class LimitsTests
 {
     private static Document Parse(string html, ParseLimits? limits = null) =>

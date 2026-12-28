@@ -54,6 +54,43 @@ public class FragmentReuseTests
         Assert.Null(fresh.FirstDifferenceByWalk(hp.Fragments));
     }
 
+    [Theory]
+    [InlineData("position:absolute;top:5px;width:40px;height:20px;left:{0}px", true)]
+    [InlineData("position:absolute;top:5px;width:40px;height:20px;right:1{0}px", true)]
+    [InlineData("position:fixed;top:5px;width:40px;height:20px;left:{0}px", true)]
+    [InlineData("position:relative;left:{0}px;height:20px;width:100px", true)]
+    [InlineData("position:relative;top:{0}px;left:3px;width:100px", true)]
+    [InlineData("position:absolute;left:100px;top:100px;width:40px;height:20px;transform:translateX({0}px)", true)]
+    [InlineData("width:100px;transform:translate({0}px,2px) rotate(1deg);margin:30px", true)]
+    // Reaching outside the box above changes what can be scrolled to, and a width that follows the room changes with the inset.
+    [InlineData("position:absolute;top:5px;width:40px;height:20px;left:{0}00px", false)]
+    [InlineData("position:absolute;top:5px;left:{0}px", false)]
+    public void ABoxThatOnlyMovesIsNotLaidOut(string style, bool moved)
+    {
+        static string At(string style, int k) => string.Format(System.Globalization.CultureInfo.InvariantCulture, style, k);
+        InteractivePage p = Make(Rows(300) + "<div id=m style='" + At(style, 8) + "'>moving <b>box</b><div style='position:relative;left:2px'>in</div></div>" + Rows(50), out MutableDocument md);
+        MutableNode m = md.Root.GetElementById("m");
+        for (int k = 9; k < 12; k++)
+        {
+            int before = p.Page.Updater!.MovedLayouts;
+            m.SetAttribute("style", At(style, k));
+            p.Flush();
+            Assert.Equal(moved ? 1 : 0, p.Page.Updater.MovedLayouts - before);
+
+            HtmlPage hp = p.Page;
+            var fresh = new FragmentTree(hp.Boxes);
+            new BlockLayoutEngine().Layout(hp.Boxes, new LayoutInput(W, H, hp.Options.Fonts) { Scrollbars = hp.Options.EffectiveScrollbars }, fresh);
+            Assert.Null(fresh.FirstDifferenceByWalk(hp.Fragments));
+        }
+
+        // What follows a move lays out from the moved state.
+        md.Root.GetElementById("m").SetTextContent("changed");
+        p.Flush();
+        var after = new FragmentTree(p.Page.Boxes);
+        new BlockLayoutEngine().Layout(p.Page.Boxes, new LayoutInput(W, H, p.Page.Options.Fonts) { Scrollbars = p.Page.Options.EffectiveScrollbars }, after);
+        Assert.Null(after.FirstDifferenceByWalk(p.Page.Fragments));
+    }
+
     [Fact]
     public void AFrameWithNothingChangedAllocatesNothing()
     {

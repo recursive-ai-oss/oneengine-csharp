@@ -85,7 +85,9 @@ public sealed class HostileInputTests
         }
 
         OneHtml.Document doc = Parse(sb.ToString());
-        FastEnough(() => RoleComputer.Compute(doc));
+        // These guard against quadratic time, which takes minutes on 200,000 cells. Linear work takes a second or two, but a
+        // loaded shared CI runner can take several times that, so the limit leaves room for it.
+        FastEnough(() => RoleComputer.Compute(doc), 20_000);
         // One very wide row of headers must not cost quadratic time.
         var wide = new StringBuilder("<table><tr>");
         for (int j = 0; j < 200_000; j++)
@@ -94,7 +96,7 @@ public sealed class HostileInputTests
         }
 
         OneHtml.Document doc2 = Parse(wide.ToString());
-        FastEnough(() => RoleComputer.Compute(doc2));
+        FastEnough(() => RoleComputer.Compute(doc2), 20_000);
     }
 
     [Fact]

@@ -41,6 +41,9 @@ internal sealed class PipelineUpdater
 
     public int ReusedSubtrees => _engine.ReusedSubtrees;
 
+    /// <summary>How many updates moved boxes without a layout.</summary>
+    internal int MovedLayouts => _engine.MovedLayouts;
+
     /// <summary>How many layouts were done on one contained subtree instead of the page.</summary>
     internal int ContainedLayouts => _engine.ContainedLayouts;
 
@@ -187,6 +190,15 @@ internal sealed class PipelineUpdater
                     case BoxUpdate.Patched:
                         work |= FlushWork.BoxesPatched | FlushWork.Relaid;
                         LayoutAll(cancellationToken);
+                        break;
+                    case BoxUpdate.Placed:
+                        work |= FlushWork.BoxesPatched | FlushWork.Relaid;
+                        if (!_engine.TryMoveInPlace(Boxes, Fragments))
+                        {
+                            Boxes.MarkPlacements();
+                            LayoutAll(cancellationToken);
+                        }
+
                         break;
                     case BoxUpdate.PatchedPaintOnly:
                         work |= FlushWork.BoxesPatched;
