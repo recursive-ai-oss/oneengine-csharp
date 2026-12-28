@@ -11,6 +11,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).
 - A `url()` with request modifiers (`cross-origin()`, `integrity()`, `referrer-policy()`): `IImageSource`, `IResourceResolver` and `IFontResourceResolver` are asked for the host's own key for it (`AddressWithModifiers`, `UrlRequestModifiers`), and computed values keep the modifiers.
 - `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
+- `LayoutQueries.IntersectionUnchanged`: tells an observer that nothing a target's intersection reads has changed, without computing it.
+- A change inside a block that keeps its size is laid out on that block alone when positioned boxes stand beside it.
 
 ### Changed
 
