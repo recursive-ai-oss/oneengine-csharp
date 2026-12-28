@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using OneRender.Style;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
@@ -17,14 +18,15 @@ namespace RecursiveAI.OneEngine;
 /// those it inherits from. After a change it computes again the elements the change record names and those the rules derive
 /// from them. Reading a style that is current allocates nothing.
 /// </remarks>
-public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
+public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
 {
     private readonly MutableDocument _document;
     private StyleContext _context;
     private readonly StyleSourceOptions? _options;
-    private readonly StyleBuilder _builder = new();
+    // Reads a cascaded style as the declarations the computed values are made from.
+    private readonly OneHtmlSource _source = new();
 
-    // One typed style for each cascaded style, which elements with the same parent and rules share. Holds a reference on each.
+    // The computed values of each cascaded style, which elements with the same parent and rules share.
     private readonly Dictionary<OneHtml.Css.ComputedStyle, StyleId> _typed = new(ReferenceEqualityComparer.Instance);
 
     private readonly List<OneHtml.Css.ComputedStyle> _chain = [];
@@ -34,7 +36,9 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
     private int _generation = 1;
 
     private readonly Atom _style, _link, _base;
-    private double _rootFontSize;
+    // What the computed values were last made under: the root's units, and the table's own generation (a new one empties it).
+    private ComputeEnvironment _root;
+    private long _tableGeneration;
 
     // Where the change record and the tree stood when the styles were last dropped.
     private long _cursor;
@@ -45,7 +49,6 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
 
     private Document? _tree;
     private DocumentStyles? _styles;
-    private StyleEnvironment _environment;
 
     /// <summary>Creates the style engine of a document.</summary>
     /// <param name="document">The document.</param>
@@ -57,7 +60,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
         _document = document;
         _context = context ?? new StyleContext();
         _options = options;
-        _environment = new StyleEnvironment();
+        document.Store.Styles.AddHolder(this);
         _current = document.Store.CreateColumn<int>();
         _style = document.Store.Atoms.Intern("style");
         _link = document.Store.Atoms.Intern("link");
@@ -246,14 +249,14 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
         }
     }
 
-    private void ForgetTyped()
+    private void ForgetTyped() => _typed.Clear();
+
+    void IStyleHolder.MarkStyles(StyleTable table)
     {
         foreach (StyleId id in _typed.Values)
         {
-            Store.Styles.Release(id);
+            table.Mark(id.Index);
         }
-
-        _typed.Clear();
     }
 
     // Converts the element's style, converting first those it inherits from that are not yet. A loop: a page sets the depth.
@@ -296,17 +299,8 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
             return held;
         }
 
-        _builder.Start(parent.IsNone ? ComputedStyle.Initial : Store.Styles[parent], parent.IsNone, _environment);
-        foreach (StyleProperty property in StyleProperties.All)
-        {
-            if (style.IsDeclared(property.Id) && style.GetValue(property.Id) is { } value)
-            {
-                _builder.Declare(value);
-            }
-        }
-
-        StyleId id = Store.Styles.Intern(_builder.Build());
-        Store.Styles.AddRef(id);
+        _source.Reset(style);
+        StyleId id = Store.Styles.Compute(style, 0, _source, parent, !parent.IsNone, parent.IsNone);
         _typed.Add(style, id);
         return id;
     }

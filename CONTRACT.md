@@ -35,12 +35,13 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 
 ## 3. Computed style
 
-- `Style(slot)` is a `StyleId` into `Styles`. A `ComputedStyle` is five immutable records: `InheritedStyle`, `TextStyle`, `BoxStyle`, `PaintStyle`, `RareStyle`. Each property is in exactly one, as a typed computed value. `InheritedStyle` and `TextStyle` hold inherited properties only: a builder starts them from the parent's records and the other three from the initial ones. Layout and paint do no second computed-value stage.
-- `StyleBuilder` makes them: `Start(parent, isRoot, environment)`, `Declare(StyleValue)` for each cascaded winner in any order (`var()` substituted, shorthands expanded), `Build()`. A value is parsed once and kept on its `StyleValue`. A record's members have internal setters, used only on a copy the builder owns (`WriteText()` and the like).
-- A property is one member of its record and one `StyleProperty` definition in the same file (`Styles/InheritedStyle.cs` is the pattern; `AddBox`, `AddPaint` and `AddRare` are the partial methods for the other files). The definition says how it is parsed, computed and written, and its `Dirt`.
-- An unchanged group is the same object within a table, so comparing styles is five reference tests. `ComputedStyle.Difference(old, now)` says what a change dirties.
-- Ids are reference-counted: nodes through `SetStyle`, anonymous boxes through `Styles.AddRef`/`Release`.
-- `getComputedStyle` strings are serialized from these values on demand (`ComputedStyle.GetPropertyValue`). The OneHtml computed style gives its typed form as `TypedValues`.
+- A computed style is one `OneRender.Style.ComputedValues`, typed values. Only `StyleComputer` makes it, from a `DeclarationSource` (the cascade's style through `OneHtmlSource`, or the C# builder's declarations) and the parent's values. Nothing computes a second representation.
+- `Styles` (`OneRender.Style.StyleTable`, one per `NodeStore`; layout's styled tree still has its own) interns them by `StyleId`; `Style(slot)` is a node's id. `Compute` returns an id, `TryGetCached` answers for a cascaded style already computed under the same parent and root.
+- `ComputedValues.Difference(old, now)` says what a change dirties.
+- Rows are not reference-counted. Whoever keeps ids registers as an `IStyleHolder` and marks them; `ReclaimIfNeeded`, called where no id is held in a local, frees the rest. A change of viewport or preferences empties the table.
+- A private row (`TryAllocatePrivate`, `MutableRow`) belongs to one animated element and is written in place.
+- What needs fonts, hosts or layout is passed in by layout (`SetFontHost`, `SetUrlKeys`, `ScrollbarRoom`).
+- `getComputedStyle` text is made from these values on demand (`ComputedValueText`, and layout's `ComputedStyleSerializer` for used values).
 
 ## 4. Boxes, fragments, chunks, commit
 
@@ -81,7 +82,7 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 | `WorkingSnapshot*`, `NodeSlots`, OneRender's flush, `MapTo`, `RemapState` | deleted | store, layout port |
 | `DocumentChanges`, `ChangeLog`, `LayoutChangeLog`, per-stage change lists | `ChangeRecord` + `Dirt` (`DocumentChanges` stays for `Commit` callers) | change record |
 | `DocumentStyles`, invalidation, `SharedStyles` | one cascade over either node source, returning `StyleId` | selectors and cascade |
-| `ComputedStyle` token graph, `StyleComputer`, `ComputedValues`, `StyleTable` | the five records and the core's `StyleTable`; OneHtml's `ComputedStyle` is a view | typed computed style |
+| `StyleComputer`, `ComputedValues`, `StyleTable` | in the core; the one computed style, over the cascaded `ComputedStyle` | typed computed style |
 | `HtmlFrontEnd`, `StyledTree`'s own columns | layout reads the store; `StyledTree` is a view | layout port |
 | `FragmentTree` | stays: the retained fragment tree | — |
 | `VisualVersion`, one display list per page | chunks, layers, `FrameCommit` | layers and compositor |
