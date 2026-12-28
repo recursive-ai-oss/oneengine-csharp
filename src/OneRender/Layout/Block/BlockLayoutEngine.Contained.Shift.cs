@@ -403,9 +403,11 @@ public sealed partial class BlockLayoutEngine
         return true;
     }
 
-    // The block's fragment and the boxes above it: one fragment each, in a plain block flow, with nothing out of flow beside the chain.
-    private static bool ShiftChain(BoxTree boxes, FragmentTree output, Box b, out int dst, out int depth, out string? why, out int chainBox, out int chainCondition)
+    // The block's fragment and the boxes above it: one fragment each, in a plain block flow. `outOfFlowBeside` says that something positioned stands beside
+    // the chain: its place depends on the boxes of the chain, so the block then has to come out the size it was.
+    private static bool ShiftChain(BoxTree boxes, FragmentTree output, Box b, out int dst, out int depth, out string? why, out int chainBox, out int chainCondition, out bool outOfFlowBeside)
     {
+        outOfFlowBeside = false;
         why = null;
         chainBox = chainCondition = 0;
         depth = 0;
@@ -455,11 +457,18 @@ public sealed partial class BlockLayoutEngine
             int cb = output.BoxOf(c);
             for (int s = boxes.FirstChildOf(pbi); s >= 0; s = boxes.NextSiblingOf(s))
             {
-                if (s != cb && !BoxTree.SelfContained(boxes.HazardOf(s)))
+                if (s == cb || BoxTree.SelfContained(boxes.HazardOf(s)))
                 {
-                    why = "outer size: something out of flow beside the chain";
+                    continue;
+                }
+
+                if ((boxes.HazardOf(s) & ~(BoxTree.HazardOutOfFlow | BoxTree.HazardLooseAbsolute | BoxTree.HazardLoose)) != 0)
+                {
+                    why = "outer size: a float, column or table beside the chain";
                     return false;
                 }
+
+                outOfFlowBeside = true;
             }
 
             c = p;
@@ -498,6 +507,7 @@ public sealed partial class BlockLayoutEngine
         _chainWhyBox = _chainWhyCondition = 0;
         int dst = -1, depth = 0;
         string? chainWhy = null;
+        bool outOfFlowBeside = false;
         int d0i = 0;
         while (d0i < boxes.OwnDirtyCount && LeftTheTree(boxes, boxes.OwnDirtyAt(d0i)))
         {
@@ -536,7 +546,7 @@ public sealed partial class BlockLayoutEngine
                 continue;
             }
 
-            if (ShiftChain(boxes, output, candidate, out dst, out depth, out chainWhy, out int cwBox, out int cwCond))
+            if (ShiftChain(boxes, output, candidate, out dst, out depth, out chainWhy, out int cwBox, out int cwCond, out outOfFlowBeside))
             {
                 b = candidate;
                 break;
@@ -635,6 +645,12 @@ public sealed partial class BlockLayoutEngine
         {
             ForgetWantedBars();
             return ShiftRefuse("outer size: a transformed block gains or loses all its content");
+        }
+
+        if (outOfFlowBeside && (newBox.Width != oldBox.Width || newBox.Height != oldBox.Height || !newOv.Equals(oldOv) || BitsDiffer(newBase, oldBase)))
+        {
+            ForgetWantedBars();
+            return ShiftRefuse("outer size: something out of flow beside the chain, and the block's size changed");
         }
 
         double dh = newBox.Height - oldBox.Height;

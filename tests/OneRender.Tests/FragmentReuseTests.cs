@@ -1,0 +1,113 @@
+using System.Text;
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Layout;
+using OneRender.TestSupport;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+/// <summary>One changed box is laid out alone, a frame with nothing changed allocates nothing, and observers are told what cannot have changed.</summary>
+[Collection("ContainedLayoutSwitch")]
+public class FragmentReuseTests
+{
+    private const int W = 600, H = 400;
+
+    private static InteractivePage Make(string body, out MutableDocument md)
+    {
+        md = MutableDocument.Parse("<!DOCTYPE html><style>body{margin:0;font:16px Liberation Sans}</style><body>" + body + "</body>");
+        return InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = W, ViewportHeight = H });
+    }
+
+    private static string Rows(int n)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < n; i++)
+        {
+            sb.Append("<div><a href=#>Row ").Append(i).Append("</a> <span>text</span></div>");
+        }
+
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void OneBoxBesidePositionedBoxesIsLaidOutAlone()
+    {
+        InteractivePage p = Make("<div style='position:absolute;left:10px;top:5px'>a</div><div style='position:fixed;right:0;top:0'>f</div>"
+            + Rows(1500) + "<div id=c style='width:100px;height:20px'>0</div>", out MutableDocument md);
+        MutableNode c = md.Root.GetElementById("c");
+        for (int k = 1; k < 4; k++)
+        {
+            int before = p.Page.Updater!.ContainedLayouts;
+            c.SetTextContent(k.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            p.Flush();
+            Assert.True(p.Page.Updater.ContainedLayouts == before + 1, p.Page.Updater.ContainedRefusal);
+            // The paint delta names the changed box's fragments and not the 1500 rows'.
+            Assert.InRange(p.Page.Updater.LayoutDelta.Count, 0, 4);
+            Assert.Equal(0, p.Page.Updater.LayoutDelta.ShiftCount);
+        }
+
+        HtmlPage hp = p.Page;
+        var fresh = new FragmentTree(hp.Boxes);
+        new BlockLayoutEngine().Layout(hp.Boxes, new LayoutInput(W, H, hp.Options.Fonts) { Scrollbars = hp.Options.EffectiveScrollbars }, fresh);
+        Assert.Null(fresh.FirstDifferenceByWalk(hp.Fragments));
+    }
+
+    [Fact]
+    public void AFrameWithNothingChangedAllocatesNothing()
+    {
+        InteractivePage p = Make(Rows(200), out _);
+        for (int k = 0; k < 10; k++)
+        {
+            p.Flush();
+            p.Advance(k * 16);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int k = 10; k < 110; k++)
+        {
+            p.Flush();
+            p.Advance(k * 16);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void AnIntersectionStampMovesOnlyWithWhatTheIntersectionReads()
+    {
+        InteractivePage p = Make("<div id=above style='height:20px'>above</div><div id=outer><div id=clip style='width:200px;height:100px;overflow:auto'>"
+            + "<div id=t style='width:50px;height:20px'>target</div><div style='height:500px'></div></div></div><div id=below style='width:90px;height:20px'>below</div>", out MutableDocument md);
+        MutableNode Id(string id) => md.Root.GetElementById(id);
+        MutableNode t = Id("t");
+        ulong stamp = 0;
+        Assert.False(p.Layout.IntersectionUnchanged(t, ref stamp));
+        Assert.True(p.Layout.IntersectionUnchanged(t, ref stamp));
+
+        void Changes(Action edit, bool expected, string what)
+        {
+            edit();
+            Assert.True(expected != p.Layout.IntersectionUnchanged(t, ref stamp), what);
+            Assert.True(p.Layout.IntersectionUnchanged(t, ref stamp), what + ", again");
+        }
+
+        Changes(() => Id("below").SetTextContent("elsewhere"), false, "text elsewhere");
+        Changes(() => Id("below").SetAttribute("style", "color:red;width:90px;height:20px"), false, "colour elsewhere");
+        Changes(() => Id("above").SetAttribute("style", "height:30px"), true, "pushed down");
+        Changes(() => Id("clip").SetAttribute("style", "width:200px;height:100px;overflow:hidden"), true, "overflow above");
+        Changes(() => Id("outer").SetAttribute("style", "clip-path:inset(5px)"), true, "clip-path above");
+        Changes(() => Id("outer").SetAttribute("style", "clip-path:inset(9px)"), true, "clip-path again");
+        Changes(() => Id("outer").SetAttribute("style", "transform:translateY(7px)"), true, "transform above");
+        Changes(() => Id("clip").SetAttribute("style", "width:200px;height:100px;overflow:auto"), true, "overflow back");
+        Changes(() => p.ScrollTo(Id("clip"), new ScrollToOptions { Top = 40 }), true, "scroll above");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int k = 0; k < 100; k++)
+        {
+            p.Layout.IntersectionUnchanged(t, ref stamp);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+}
