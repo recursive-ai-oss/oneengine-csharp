@@ -286,8 +286,9 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
         return above;
     }
 
-    // The element whose style an element inherits from: its flat-tree parent, or its parent where it is not in the flat tree.
-    private static Node ParentOf(Node element) => element.FlatParent is { IsNull: false } flat ? flat : element.Parent;
+    // The element whose style an element inherits from, as the cascade has it: its flat-tree parent. Where there are shadow
+    // trees, one outside the flat tree inherits from none.
+    private Node ParentOf(Node element) => _tree!.Shadow.HasRoots ? element.FlatParent : element.Parent;
 
     private StyleId Convert(OneHtml.Css.ComputedStyle style, StyleId parent)
     {
