@@ -61,7 +61,7 @@ public sealed partial class CascadeStyleEngine
         get
         {
             Flush();
-            return _styles!;
+            return _live?.ToSnapshot() ?? _styles!;
         }
     }
 

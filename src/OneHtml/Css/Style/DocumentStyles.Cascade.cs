@@ -37,6 +37,9 @@ public sealed partial class DocumentStyles
         return earlier;
     }
 
+    // Takes a style known to be current, so that it is not computed again.
+    internal void Adopt(int element, ComputedStyle style) => _styles![element] = style;
+
     // The elements whose dynamic rules match differently under another context over this tree.
     internal void StateDifferences(StyleContext other, HashSet<int> affected)
     {
