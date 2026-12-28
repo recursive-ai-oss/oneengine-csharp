@@ -96,6 +96,7 @@
     {"id": "printing", "set": "css", "dirs": ["css/printing"]},
     {"id": "selectors", "set": "css", "dirs": ["css/selectors"]},
     {"id": "shadow-dom", "set": "css", "dirs": ["shadow-dom"]},
-    {"id": "html-rendering", "set": "html", "dirs": ["html/rendering"]}
+    {"id": "html-rendering", "set": "html", "dirs": ["html/rendering"]},
+    {"id": "html-top-layer", "set": "html", "dirs": ["html/semantics/interactive-elements/the-dialog-element", "html/semantics/popovers"]}
   ]
 }
