@@ -142,17 +142,39 @@ internal sealed partial class SmilController
         _document = document;
         _overrides.Clear(); // by node index, which another document numbers anew
 
-        // A document without svg, the common one, is only walked: nothing is made for it.
-        int first = 0;
-        while (first < document.NodeCount && !IsSvg(document.GetNode(first)))
+        // A document without animation elements, the common one, is only walked, after every edit: a page of svg icons must not pay for
+        // their timelines. A drawing's timeline is then made when it is asked for.
+        int first = -1;
+        bool animates = false;
+        for (int i = 0; i < document.NodeCount; i++)
         {
-            first++;
+            Node n = document.GetNode(i);
+            if (IsSvg(n))
+            {
+                first = first < 0 ? i : first;
+                if (KindOf(n) != SmilKind.None)
+                {
+                    animates = true;
+                    break;
+                }
+            }
         }
 
-        if (first == document.NodeCount)
+        if (!animates)
         {
+            if (first < 0)
+            {
+                _timelines.Clear();
+            }
+
+            // Timelines already asked for stay, with their clocks.
+            foreach (SmilTimeline timeline in _timelines.Values)
+            {
+                timeline.Elements.Clear();
+                timeline.Link(new Dictionary<string, SmilElement>(), []);
+            }
+
             _elements.Clear();
-            _timelines.Clear();
             _timelineOf.Clear();
             return true;
         }
@@ -328,7 +350,19 @@ internal sealed partial class SmilController
     public SmilTimeline? TimelineOf(Node svgElement)
     {
         Node container = Container(svgElement);
-        return container.IsNull ? null : _timelines.GetValueOrDefault(_keyOf(container));
+        if (container.IsNull)
+        {
+            return null;
+        }
+
+        ulong key = _keyOf(container);
+        if (!_timelines.TryGetValue(key, out SmilTimeline? timeline) && ReferenceEquals(container.Document, _document))
+        {
+            _timelines[key] = timeline = new SmilTimeline { Origin = Start };
+            timeline.AdvanceTo(timeline.DocumentTime(Host));
+        }
+
+        return timeline;
     }
 
     public SmilElement? ElementOf(Node animation, out SmilTimeline? timeline)
