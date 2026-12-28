@@ -828,7 +828,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         var table = new StyleTable(previous?.Styles.Count ?? 0);
         table.SetUrlHosts(options.Images, options.Replaced);
         table.SetViewport(options.ViewportWidth, options.ViewportHeight);
-        table.ScrollbarsTakeSpace = options.EffectiveScrollbars == ScrollbarMode.Classic;
+        table.ScrollbarRoom = options.EffectiveScrollbars == ScrollbarMode.Classic ? StyleTableHosts.Gutters : null;
         table.PrefersDarkScheme = options.DarkScheme;
         table.SystemColors = options.EffectiveSystemColors;
         table.ForcedColors = options.ForcedColors;

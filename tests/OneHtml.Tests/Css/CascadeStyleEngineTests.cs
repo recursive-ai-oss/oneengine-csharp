@@ -1,5 +1,6 @@
 using System;
 using RecursiveAI.OneEngine;
+using OneRender.Style;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
@@ -37,6 +38,19 @@ public sealed class CascadeStyleEngineTests
 
         Assert.NotEqual(first, engine.EnsureStyle(p));
         Assert.True(engine.GetPseudoStyle(d, PseudoElementKind.Before).IsNone);
+    }
+
+    [Fact]
+    public void Styles_hold_computed_values_that_follow_the_parent_and_the_root()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><style>html { font-size: 10px } div { font-size: 2em } p { width: 3rem; margin-left: 1em }</style><div><p id=p>x</p></div>");
+        using var engine = new CascadeStyleEngine(doc);
+
+        ref readonly ComputedValues p = ref doc.Store.Styles[engine.EnsureStyle(Slot(doc, "p"))];
+
+        Assert.Equal(20, p.FontSize);
+        Assert.Equal(30, p.Width.Value);
+        Assert.Equal(20, p.MarginLeft.Value);
     }
 
     [Fact]

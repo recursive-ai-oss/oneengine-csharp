@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using OneRender.Style;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
@@ -17,14 +18,15 @@ namespace RecursiveAI.OneEngine;
 /// pending is committed (<see cref="MutableDocument.Commit"/>) by the first read that needs it. Reading a style that is
 /// already current allocates nothing.
 /// </remarks>
-public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
+public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
 {
     private readonly MutableDocument _document;
     private readonly StyleContext _context;
     private readonly StyleSourceOptions? _options;
-    private readonly StyleBuilder _builder = new();
+    // Reads a cascaded style as the declarations the computed values are made from.
+    private readonly OneHtmlSource _source = new();
 
-    // One typed style for each cascaded style, which elements with the same parent and rules share. Holds a reference on each.
+    // The computed values of each cascaded style, which elements with the same parent and rules share.
     private readonly Dictionary<OneHtml.Css.ComputedStyle, StyleId> _typed = new(ReferenceEqualityComparer.Instance);
 
     private readonly List<OneHtml.Css.ComputedStyle> _chain = [];
@@ -35,7 +37,6 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
 
     private WorkingSnapshot? _snapshot;
     private DocumentStyles? _styles;
-    private StyleEnvironment _environment;
 
     /// <summary>Creates the style engine of a document.</summary>
     /// <param name="document">The document.</param>
@@ -47,7 +48,7 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
         _document = document;
         _context = context ?? new StyleContext();
         _options = options;
-        _environment = new StyleEnvironment();
+        document.Store.Styles.AddHolder(this);
         _current = document.Store.CreateColumn<int>();
     }
 
@@ -179,22 +180,35 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
 
         _snapshot = to;
         Forget();
+
+        // No id is held here now but the nodes' own, so rows no node has any more can go.
+        Store.Styles.ReclaimIfNeeded();
+        SetEnvironment(to.Document);
     }
 
-    // A restyle may have replaced any style, and a root font or viewport change alters what the typed values resolve to.
     private void Forget()
     {
         _generation++;
+        _typed.Clear();
+    }
+
+    void IStyleHolder.MarkStyles(StyleTable table)
+    {
         foreach (StyleId id in _typed.Values)
         {
-            Store.Styles.Release(id);
+            table.Mark(id.Index);
         }
+    }
 
-        _typed.Clear();
-        if (_styles is not null)
-        {
-            _environment = new StyleEnvironment { Lengths = _styles.Engine.BaseLength };
-        }
+    // The viewport and preferences the computed values are made under. A change empties the table.
+    private void SetEnvironment(Document tree)
+    {
+        StyleTable table = Store.Styles;
+        table.SetViewport(_context.Media.Width, _context.Media.Height);
+        table.PrefersDarkScheme = _context.Media.ColorScheme == PrefersColorScheme.Dark;
+        table.ForcedColors = _context.Media.ForcedColors;
+        table.DevicePixelRatio = _context.Media.DevicePixelRatio;
+        table.QuirkyLengths = tree.Mode == QuirksMode.Quirks;
     }
 
     // Converts the element's style, converting first those it inherits from that are not yet. A loop: a page sets the depth.
@@ -231,17 +245,17 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
             return held;
         }
 
-        _builder.Start(parent.IsNone ? ComputedStyle.Initial : Store.Styles[parent], parent.IsNone, _environment);
-        foreach (StyleProperty property in StyleProperties.All)
+        StyleTable table = Store.Styles;
+        if (!table.TryGetCached(style, 0, parent, out StyleId id))
         {
-            if (style.IsDeclared(property.Id) && style.GetValue(property.Id) is { } value)
-            {
-                _builder.Declare(value);
-            }
+            _source.Reset(style);
+            id = table.Compute(style, 0, _source, parent, !parent.IsNone, parent.IsNone);
+        }
+        else if (parent.IsNone)
+        {
+            table.NoteRoot(id);
         }
 
-        StyleId id = Store.Styles.Intern(_builder.Build());
-        Store.Styles.AddRef(id);
         _typed.Add(style, id);
         return id;
     }
