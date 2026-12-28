@@ -11,7 +11,9 @@ namespace OneRender.Tests;
 /// <summary>
 /// Drawing a region makes no pixel array of the region's or the surface's size. A list with a backdrop filter reads around what it draws and
 /// takes the whole surface into its canvas first, which is where such an array would show.
+/// Runs alone: other tests in the process make the runtime trim the shared array pools these measurements rely on.
 /// </summary>
+[Collection("AllocationCounts")]
 public class RasterAllocationTests
 {
     private const int W = 1200, H = 1600;

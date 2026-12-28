@@ -7,7 +7,11 @@ using Xunit;
 
 namespace OneRender.Tests;
 
-/// <summary>A region with a layer, drawn again as under scrolling, must not leave the layer's pixels to the garbage collector.</summary>
+/// <summary>
+/// A region with a layer, drawn again as under scrolling, must not leave the layer's pixels to the garbage collector.
+/// Runs alone: other tests in the process make the runtime trim the shared array pools this measurement relies on.
+/// </summary>
+[Collection("AllocationCounts")]
 public class LayerAllocationTests
 {
     [Theory]
