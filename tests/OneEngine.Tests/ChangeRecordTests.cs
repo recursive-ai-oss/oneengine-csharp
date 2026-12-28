@@ -29,7 +29,7 @@ public class ChangeRecordTests
     public void OldValuesTellAbsentFromEmpty()
     {
         var record = new ChangeRecord();
-        long cursor = 0;
+        long cursor = record.Version;
         record.Append(new Change(ChangeKind.Attribute, default), "before", existed: true);
         record.Append(new Change(ChangeKind.Attribute, default), "", existed: true);
         record.Append(new Change(ChangeKind.Attribute, default));
@@ -47,8 +47,8 @@ public class ChangeRecordTests
     public void AReaderTooFarBehindIsToldAndOthersReadWhatWasWritten()
     {
         var record = new ChangeRecord();
-        long sleeper = 0;
-        long keeper = 0;
+        long sleeper = record.Version;
+        long keeper = record.Version;
         for (int i = 0; i < 100_000; i++)
         {
             string old = i.ToString(System.Globalization.CultureInfo.InvariantCulture);

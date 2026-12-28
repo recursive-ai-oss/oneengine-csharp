@@ -113,7 +113,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     /// <param name="slot">The originating element.</param>
     /// <param name="kind">The pseudo-element.</param>
     /// <param name="state">For a scrollbar part, the state of the box asked about.</param>
-    /// <remarks>The id is good until the next change of the document's styles; a holder that keeps it adds a reference.</remarks>
+    /// <remarks>The id is good until the next change of the document's styles; a holder that keeps it marks it when the table asks.</remarks>
     public StyleId GetPseudoStyle(int slot, PseudoElementKind kind, ScrollbarState state = ScrollbarState.None)
     {
         OneHtml.Css.ComputedStyle? style = PseudoCascade(slot, kind, state, out Node element);

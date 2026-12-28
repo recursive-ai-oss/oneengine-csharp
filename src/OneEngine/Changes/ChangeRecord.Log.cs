@@ -14,16 +14,35 @@ public sealed class ChangeRecord
 
     private Segment _current = new();
     private Segment _previous = new();
+    private bool _observed; // nobody has asked where the record stands: entries are counted, not kept
 
-    /// <summary>The number of entries ever appended: a new reader's cursor.</summary>
-    public long Version => _current.Start + _current.Count;
+    private long End => _current.Start + _current.Count;
+
+    /// <summary>
+    /// The number of entries ever appended: a new reader's cursor. What is appended before anyone has asked for it or
+    /// read is counted and not kept, so that a document with no reader yet pays nothing.
+    /// </summary>
+    public long Version
+    {
+        get
+        {
+            _observed = true;
+            return End;
+        }
+    }
 
     /// <summary>Appends an entry. For an attribute change, <paramref name="oldValue"/> and <paramref name="existed"/> describe what was there.</summary>
     public void Append(in Change change, ReadOnlySpan<char> oldValue = default, bool existed = false)
     {
+        if (!_observed)
+        {
+            _current.Start++;
+            return;
+        }
+
         if (_current.Count == MaxEntries || (_current.CharCount > 0 && _current.CharCount + oldValue.Length > MaxChars))
         {
-            long start = Version;
+            long start = End;
             (_current, _previous) = (_previous, _current);
             _current.Start = start;
             _current.Count = 0;
@@ -37,14 +56,15 @@ public sealed class ChangeRecord
     public ChangeRead Read(ref long cursor, out Change change)
     {
         change = default;
-        if (cursor >= Version)
+        _observed = true;
+        if (cursor >= End)
         {
             return ChangeRead.End;
         }
 
         if (cursor < _current.Start - _previous.Count)
         {
-            cursor = Version;
+            cursor = End;
             return ChangeRead.Lost;
         }
 

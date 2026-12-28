@@ -10,8 +10,9 @@ namespace OneRender.Interaction;
 // as the painter's.
 public sealed partial class HitTester : IBoxMatrixSource
 {
-    private int[] _planeRoot = new int[64];
-    private int[] _planeDepth = new int[64];
+    // Made when a page first has a 3D rendering context.
+    private int[] _planeRoot = [];
+    private int[] _planeDepth = [];
     private bool _has3D;
     private PlaneOrder? _planeOrder;
     private Comparison<int>? _comparePlanes;
@@ -118,6 +119,12 @@ public sealed partial class HitTester : IBoxMatrixSource
             return z;
         }
 
+        if (_planeRoot.Length < _flags.Length)
+        {
+            Array.Resize(ref _planeRoot, _flags.Length);
+            Array.Resize(ref _planeDepth, _flags.Length);
+        }
+
         if (_planeRoot[root] == 0)
         {
             _planeRoot[root] = root;
@@ -128,6 +135,8 @@ public sealed partial class HitTester : IBoxMatrixSource
         _planeDepth[f] = DepthOfPlane(f);
         return rootZ;
     }
+
+    private int PlaneRootOf(int fragment) => fragment < _planeRoot.Length ? _planeRoot[fragment] : 0;
 
     private int? _planeRootZ(int root)
     {
