@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 namespace OneRender.Style;
 
 /// <summary><c>scrollbar-width</c> (CSS Scrollbars 1 §3).</summary>

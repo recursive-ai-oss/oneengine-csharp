@@ -136,7 +136,6 @@ public sealed partial class InteractivePage
         return m;
     }
 
-    private bool _mediaBehind;
     private Stack<Node>? _mediaShadows;
 
     private void EnsureMediaSynced()

@@ -579,7 +579,7 @@ internal sealed partial class StyleComputer
                 text.Append(' ');
             }
 
-            DescribeTransform(f, text);
+            TransformSpec.DescribeTransform(f, text);
         }
 
         spec = new TransformSpec(fns, text.ToString());
@@ -772,46 +772,6 @@ internal sealed partial class StyleComputer
         }
     }
 
-    internal static void DescribeTransform(TransformFunction f, StringBuilder sb)
-    {
-        switch (f.Kind)
-        {
-            case TransformKind.Translate:
-                sb.Append("translate3d(").Append(f.X.ToCss()).Append(", ").Append(f.Y.ToCss()).Append(", ").Append(CssText.Px(f.Z)).Append(')');
-                break;
-            case TransformKind.Scale:
-                sb.Append("scale3d(").Append(Num(f.A)).Append(", ").Append(Num(f.B)).Append(", ").Append(Num(f.C)).Append(')');
-                break;
-            case TransformKind.Rotate:
-                sb.Append("rotate3d(").Append(Num(f.A)).Append(", ").Append(Num(f.B)).Append(", ").Append(Num(f.C)).Append(", ").Append(Num(f.Angle)).Append("rad)");
-                break;
-            case TransformKind.Skew:
-                sb.Append("skew(").Append(Num(f.A)).Append("rad, ").Append(Num(f.B)).Append("rad)");
-                break;
-            case TransformKind.Perspective:
-                sb.Append("perspective(").Append(f.Z > 0 ? CssText.Px(f.Z) : "none").Append(')');
-                break;
-            default:
-                {
-                    Matrix4x4 m = f.M;
-                    sb.Append("matrix3d(");
-                    Span<float> x = [m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24, m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44];
-                    for (int i = 0; i < 16; i++)
-                    {
-                        if (i > 0)
-                        {
-                            sb.Append(", ");
-                        }
-
-                        sb.Append(Num(x[i]));
-                    }
-
-                    sb.Append(')');
-                    break;
-                }
-        }
-    }
-
     private bool ParseTranslateProperty(ComponentValueList v, out TransformSpec spec)
     {
         spec = TransformSpec.None;
@@ -848,7 +808,7 @@ internal sealed partial class StyleComputer
         }
 
         var sb = new StringBuilder();
-        DescribeTransform(f, sb);
+        TransformSpec.DescribeTransform(f, sb);
         spec = new TransformSpec([f], sb.ToString());
         return true;
     }
@@ -885,7 +845,7 @@ internal sealed partial class StyleComputer
 
         var f = new TransformFunction { Kind = TransformKind.Scale, A = s[0], B = s[1], C = s[2] };
         var sb = new StringBuilder();
-        DescribeTransform(f, sb);
+        TransformSpec.DescribeTransform(f, sb);
         spec = new TransformSpec([f], sb.ToString());
         return true;
     }
@@ -954,7 +914,7 @@ internal sealed partial class StyleComputer
         }
 
         var sb = new StringBuilder();
-        DescribeTransform(f, sb);
+        TransformSpec.DescribeTransform(f, sb);
         spec = new TransformSpec([f], sb.ToString());
         return true;
     }

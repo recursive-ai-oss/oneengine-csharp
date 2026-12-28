@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 namespace OneRender.Style;
 
 /// <summary><c>content-visibility</c> (CSS Containment 2 §3).</summary>

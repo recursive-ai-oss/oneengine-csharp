@@ -134,9 +134,8 @@ public sealed partial class MutableDocument
             // A document made without a browsing context has a null custom element registry (DOM 4.5 Document).
             _ceDocMode = RegMode.Null,
         };
-        d._count = 1;
+        d._store.AllocateSlot();
         d._live = 1;
-        d._gen[0] = 1;
         d._flags[0] = FLive;
         d._kind[0] = (byte)NodeKind.Document;
         d._parent[0] = -1;

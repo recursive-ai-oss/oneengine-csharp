@@ -36,18 +36,18 @@ public sealed partial class FragmentTree
         // As large as the tree's own columns, so that it grows only when they do.
         if (_textNext.Length < _count)
         {
-            _textNext = new int[_kind.Length];
+            _textNext = new int[_f.Length];
         }
 
         Array.Fill(_textHead, -1);
         for (int i = _count - 1; i >= 0; i--)
         {
-            if (_kind[i] != (byte)FragmentKind.Text)
+            if (_f[i].Kind != (byte)FragmentKind.Text)
             {
                 continue;
             }
 
-            int box = _box[i];
+            int box = _f[i].Box;
             if ((uint)box < (uint)_textHead.Length)
             {
                 _textNext[i] = _textHead[box];
