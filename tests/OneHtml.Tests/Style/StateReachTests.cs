@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Style;
@@ -62,6 +63,43 @@ public class StateReachTests
                 Assert.True(
                     live.GetStyle(e).FirstComputedDifference(fresh.GetStyle(e)) is null,
                     $"step {step}: {e.LocalName}.{e.GetAttribute("class")} #{e.Index}");
+            }
+        }
+    }
+
+    // One walk serves every changed selector, and asks an element only about those whose subject it could be: by id, class, type
+    // (as written for foreign elements) or anything, at each depth a selector leads to, across shadow trees and in quirks mode.
+    [Theory]
+    [InlineData("<!doctype html>")]
+    [InlineData("")]
+    public void ManySelectorsOverOneWalkEqualAFreshCascade(string doctype)
+    {
+        const string Css = """
+            div:hover > i{color:red} div:hover i{margin-left:1px} .a:hover > * > .c{margin-top:1px} .a:hover #u{margin-right:1px}
+            div:hover foreignObject{margin-bottom:1px} section:hover [data-x]{padding-left:1px} .a:hover .C{padding-top:1px}
+            .a:hover::after{content:'x'} .a:hover + .b i{width:1px} .a:hover ~ i{height:1px} div:hover .c.d::before{content:'y'}
+            """;
+        const string Body = "<div class=a><div class='x c d'><i class=c id=u>1</i><svg><foreignObject><i class=c>2</i></foreignObject></svg></div></div>"
+            + "<div class=b><i data-x class=C>3</i></div><i>4</i>"
+            + "<section><div id=host class=a><template shadowrootmode=open><style>div:hover ::slotted(.s){color:blue} .w:hover::part(q){color:red}"
+            + " .w:hover slot.z::slotted(*){margin-left:2px} :host(:hover) .in{color:green}</style><div class=w><slot class=z></slot><b class=in>5</b></div></template>"
+            + "<span class=s data-x>6</span></div></section>";
+        MutableDocument mutable = MutableDocument.Parse($"{doctype}<style>{Css}</style><body>{Body}");
+        Document document = mutable.Commit().Snapshot.Document;
+        LiveDocumentStyles live = LiveDocumentStyles.Create(DocumentStyles.Create(document));
+        Node[] elements = DocumentStyles.AllElements(document).ToArray();
+        var rng = new Random(1);
+        for (int step = 0; step < 200; step++)
+        {
+            live.ApplyState(ElementStateChange.Hover(elements[rng.Next(elements.Length)]));
+            DocumentStyles fresh = DocumentStyles.Create(document, live.GetContext());
+            foreach (Node e in elements)
+            {
+                Assert.True(
+                    live.GetStyle(e).FirstComputedDifference(fresh.GetStyle(e)) is null,
+                    $"step {step}: {e.LocalName}.{e.GetAttribute("class")} #{e.Index}");
+                Assert.Equal(fresh.HasGeneratedContent(e, PseudoElementKind.After), live.HasGeneratedContent(e, PseudoElementKind.After));
+                Assert.Equal(fresh.HasGeneratedContent(e, PseudoElementKind.Before), live.HasGeneratedContent(e, PseudoElementKind.Before));
             }
         }
     }

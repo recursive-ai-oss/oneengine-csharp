@@ -1409,6 +1409,37 @@ internal static class SelectorMatcher
     }
 
     /// <summary>
+    /// Sets <paramref name="own"/> when one of the picked anchors' selectors matches the element differently under the two options, and
+    /// <paramref name="pseudo"/> when one for a pseudo-element does; a flag already set is not asked again. One match context per option
+    /// serves every selector: making one walks to the root of the element's tree.
+    /// </summary>
+    internal static void DiffersUnder(Node element, List<Css.FocusAnchor> anchors, List<int> picked, SelectorMatchOptions? from, SelectorMatchOptions? to, ref bool own, ref bool pseudo)
+    {
+        MatchCtx a = Create(element, from, false);
+        MatchCtx b = Create(element, to, false);
+        foreach (int i in picked)
+        {
+            Css.FocusAnchor anchor = anchors[i];
+            if (anchor.Pseudo ? pseudo : own)
+            {
+                continue;
+            }
+
+            if (Matches(a, anchor, element.Index) != Matches(b, anchor, element.Index))
+            {
+                (anchor.Pseudo ? ref pseudo : ref own) = true;
+            }
+        }
+
+        // The context is a copy: what one selector leaves in it does not reach the next.
+        static bool Matches(MatchCtx c, in Css.FocusAnchor anchor, int element)
+        {
+            c.IgnoreTrailingPseudo = anchor.Pseudo;
+            return (anchor.ScopeRoot < 0 || EnterScope(ref c, anchor.ScopeRoot, anchor.Selector, element)) && MatchComplex(ref c, anchor.Selector, element);
+        }
+    }
+
+    /// <summary>
     /// Appends the anchors whose compound matches the element differently under the two options. With <paramref name="onlyWithin"/> only
     /// the <c>:focus-within</c> and <c>:has()</c> compounds are tried (the element is an ancestor of the focused one, which a plain <c>:focus</c> cannot see).
     /// With <paramref name="onlySideways"/> only the compounds whose <c>:has()</c> uses a sibling combinator are tried (the element is an earlier sibling of such an ancestor).

@@ -278,7 +278,7 @@ public sealed class LiveDocumentStyles
     private int[] _pseudoReached = [];
     private int _pseudoCount;
     private bool _pseudoReachKnown;
-    // With shadow roots the two walks of TestBelow meet most elements twice; each is matched once per anchor.
+    // With shadow roots the two walks of TestBelow meet most elements twice; each is matched once per filling of a set.
     private readonly NodeSlots<int> _testedStamp;
     private int _reach;
     private int _epoch;
@@ -289,6 +289,10 @@ public sealed class LiveDocumentStyles
     private readonly PriorityQueue<int, int> _queue = new();
     private readonly List<FocusAnchor> _anchorsChanged = [];
     private readonly List<FocusAnchor> _anchorsPicked = [];
+    private readonly AnchorSet _self = new();
+    private readonly AnchorSet _below = new();
+    private readonly AnchorSet _beside = new();
+    private readonly AnchorSet _besideBelow = new();
     private readonly List<RuleSel> _candidates = [];
     private readonly List<RuleSel> _oldMatches = [];
     private readonly List<RuleSel> _newMatches = [];
@@ -1947,10 +1951,7 @@ public sealed class LiveDocumentStyles
         var p = new Node(_doc, index);
         _anchorsChanged.Clear();
         SelectorMatcher.ChangedFocusAnchors(p, Candidates(p, anchors), _prev, _cur, !full, _anchorsChanged);
-        for (int i = 0; i < _anchorsChanged.Count; i++)
-        {
-            TestReach(p, _anchorsChanged[i]);
-        }
+        TestReach(p, _anchorsChanged);
 
         // An earlier sibling of a changed element or of one of its ancestors can match a :has() with a sibling combinator.
         if (db.HasSidewaysFocus)
@@ -1964,10 +1965,7 @@ public sealed class LiveDocumentStyles
 
                 _anchorsChanged.Clear();
                 SelectorMatcher.ChangedFocusAnchors(s, Candidates(s, anchors), _prev, _cur, true, _anchorsChanged, true);
-                for (int i = 0; i < _anchorsChanged.Count; i++)
-                {
-                    TestReach(s, _anchorsChanged[i]);
-                }
+                TestReach(s, _anchorsChanged);
             }
         }
     }
@@ -1986,33 +1984,76 @@ public sealed class LiveDocumentStyles
         return _anchorsPicked;
     }
 
-    private void TestReach(Node p, FocusAnchor a)
+    // One walk over each way the changed anchors of an element lead, whatever their number.
+    private void TestReach(Node p, List<FocusAnchor> changed)
     {
-        if (_flat && ++_reach == int.MaxValue)
+        if (changed.Count == 0)
+        {
+            return;
+        }
+
+        _self.Clear();
+        _below.Clear();
+        _beside.Clear();
+        _besideBelow.Clear();
+        for (int i = 0; i < changed.Count; i++)
+        {
+            FocusAnchor a = changed[i];
+            _self.Add(a);
+            if (a.ReachesBelow)
+            {
+                _below.Add(a);
+            }
+
+            if (a.ReachesBeside)
+            {
+                _beside.Add(a);
+                if (a.ReachesBelow)
+                {
+                    _besideBelow.Add(a);
+                }
+            }
+        }
+
+        Number(_self);
+        Number(_below);
+        Number(_beside);
+        Number(_besideBelow);
+
+        // The element itself first: an anchor compound may be its selector's subject.
+        TestAt(p, _self, 0);
+        if (_below.Anchors.Count > 0)
+        {
+            TestBelow(p.Index, _below);
+        }
+
+        if (_beside.Anchors.Count > 0)
+        {
+            TestBeside(p, false);
+            if (_flat)
+            {
+                TestBeside(p, true);
+            }
+        }
+    }
+
+    private void Number(AnchorSet set)
+    {
+        if (!_flat)
+        {
+            return;
+        }
+
+        if (++_reach == int.MaxValue)
         {
             _testedStamp.Clear();
             _reach = 1;
         }
 
-        // The element itself first: the anchor compound may be the selector's subject.
-        Test(p, a);
-
-        if (a.ReachesBelow)
-        {
-            TestBelow(p, a);
-        }
-
-        if (a.ReachesBeside)
-        {
-            TestBeside(p, a, false);
-            if (_flat)
-            {
-                TestBeside(p, a, true);
-            }
-        }
+        set.Id = _reach;
     }
 
-    private void TestBeside(Node p, FocusAnchor a, bool flatTree)
+    private void TestBeside(Node p, bool flatTree)
     {
         for (Node sib = flatTree ? p.FlatNextSibling : p.NextSibling; !sib.IsNull; sib = flatTree ? sib.FlatNextSibling : sib.NextSibling)
         {
@@ -2021,40 +2062,27 @@ public sealed class LiveDocumentStyles
                 continue;
             }
 
-            TestOne(sib, a);
-            if (a.ReachesBelow)
+            TestAt(sib, _beside, 0);
+            if (_besideBelow.Anchors.Count > 0)
             {
-                TestBelow(sib, a);
+                TestBelow(sib.Index, _besideBelow);
             }
         }
     }
 
-    // The descendant elements an anchor can reach: all of them, or only as many levels as its child combinators allow. In a document with
+    // The descendant elements the anchors can reach: all of them, or only as many levels as their child combinators allow. In a document with
     // shadow roots they are walked twice. Combinators follow the node trees, into a host's shadow tree from :host, so a slotted or unslotted
     // child of a host is reached from the host there; what follows ::slotted() hangs below the anchor in the flat tree only.
-    private void TestBelow(Node root, FocusAnchor a)
+    private void TestBelow(int root, AnchorSet set)
     {
-        if (!_flat)
+        TestLevels(root, set, false);
+        if (_flat)
         {
-            if (a.MaxDepth == int.MaxValue)
-            {
-                foreach (Node d in root.DescendantElements)
-                {
-                    TestOne(d, a);
-                }
-
-                return;
-            }
-
-            TestLevels(root.Index, a, false);
-            return;
+            TestLevels(root, set, true);
         }
-
-        TestLevels(root.Index, a, false);
-        TestLevels(root.Index, a, true);
     }
 
-    private void TestLevels(int root, FocusAnchor a, bool flatTree)
+    private void TestLevels(int root, AnchorSet set, bool flatTree)
     {
         _levels.Clear();
         _levels.Push((root, 1));
@@ -2068,8 +2096,8 @@ public sealed class LiveDocumentStyles
                     continue;
                 }
 
-                TestOne(new Node(_doc, c), a);
-                if (level < a.MaxDepth)
+                TestAt(new Node(_doc, c), set, level);
+                if (level < set.MaxDepth)
                 {
                     _levels.Push((c, level + 1));
                 }
@@ -2086,8 +2114,8 @@ public sealed class LiveDocumentStyles
                         continue;
                     }
 
-                    TestOne(new Node(_doc, c), a);
-                    if (level < a.MaxDepth)
+                    TestAt(new Node(_doc, c), set, level);
+                    if (level < set.MaxDepth)
                     {
                         _levels.Push((c, level + 1));
                     }
@@ -2096,38 +2124,40 @@ public sealed class LiveDocumentStyles
         }
     }
 
-    private void TestOne(Node e, FocusAnchor a)
+    private void TestAt(Node e, AnchorSet set, int level)
     {
         if (_flat)
         {
-            if (_testedStamp[e.Index] == _reach)
+            if (_testedStamp[e.Index] == set.Id)
             {
                 return;
             }
 
-            _testedStamp[e.Index] = _reach;
+            // Only an element asked about every anchor of the set is done with: one met deeper may be met again higher up.
+            if (level <= set.MinDepth)
+            {
+                _testedStamp[e.Index] = set.Id;
+            }
         }
 
-        Test(e, a);
-    }
-
-    private void Test(Node e, FocusAnchor a)
-    {
-        if (a.Pseudo ? _pseudoStamp![e.Index] == _epoch : _affectedStamp[e.Index] == _epoch)
+        bool own = _affectedStamp[e.Index] == _epoch;
+        bool pseudo = _pseudoStamp![e.Index] == _epoch;
+        set.Collect(e, level);
+        if (set.Picked.Count == 0)
         {
             return;
         }
 
-        if (SelectorMatcher.MatchesComplex(e, a.Selector, _prev, a.ScopeRoot, a.Pseudo) != SelectorMatcher.MatchesComplex(e, a.Selector, _cur, a.ScopeRoot, a.Pseudo))
+        bool hadOwn = own, hadPseudo = pseudo;
+        SelectorMatcher.DiffersUnder(e, set.Anchors, set.Picked, _prev, _cur, ref own, ref pseudo);
+        if (own && !hadOwn)
         {
-            if (a.Pseudo)
-            {
-                AddPseudoReached(e.Index);
-            }
-            else
-            {
-                AddAffected(e.Index);
-            }
+            AddAffected(e.Index);
+        }
+
+        if (pseudo && !hadPseudo)
+        {
+            AddPseudoReached(e.Index);
         }
     }
 
