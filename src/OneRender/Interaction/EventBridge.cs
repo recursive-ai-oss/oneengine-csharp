@@ -212,7 +212,16 @@ internal sealed class EventBridge : H.EventHostHooks
         Page?.SubmitEntries(form, submitter);
     }
 
-    public override bool BeforeSubmit(MutableNode form, MutableNode submitter) => Page?.ValidateBeforeSubmit(form, submitter) ?? true;
+    public override bool BeforeSubmit(MutableNode form, MutableNode submitter)
+    {
+        if (Page is { } page && !page.ValidateBeforeSubmit(form, submitter))
+        {
+            return false;
+        }
+
+        // A host with its own hooks on the document (a script runtime, which navigates) may take the submission over.
+        return form.Document?.EventHooks is not { } host || host is EventBridge || host.BeforeSubmit(form, submitter);
+    }
 
     public override void FocusLabeledControl(MutableNode label, MutableNode control) => Page?.FocusLabeledControl(label, control);
 
