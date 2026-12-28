@@ -43,6 +43,40 @@ public class TouchAndWheelTests
         Assert.True(p.Scroll.ViewportY > 0);
     }
 
+    // A finger moving up scrolls down, which pan-down allows and pan-up does not.
+    [Theory]
+    [InlineData("pan-down", true)]
+    [InlineData("pan-up", false)]
+    public void TheDirectionOfAPanIsTheDirectionItScrolls(string value, bool scrolls)
+    {
+        InteractivePage p = Ix.Page(Tall, 300, 200, "body{touch-action:" + value + "}");
+        Drag(p, 0, -40);
+        Assert.Equal(scrolls, p.Scroll.ViewportY > 0);
+    }
+
+    [Theory]
+    [InlineData("<span style='touch-action:none;font-size:80px'>Test span</span>", true)]
+    [InlineData("<div style='touch-action:none;height:100px'>x</div>", false)]
+    [InlineData("<table style='width:200px'><tr style='touch-action:none;height:100px'><td>x</td></tr></table>", true)]
+    [InlineData("<div style='touch-action:none'><div style='overflow-y:hidden;height:100px'><div style='height:300px'></div></div></div>", false)]
+    [InlineData("<div style='touch-action:none'><div style='overflow-y:auto;height:100px'><div style='height:300px'></div></div></div>", true)]
+    public void TouchActionSkipsBoxesItDoesNotApplyToAndStopsAtAScroller(string body, bool cancels)
+    {
+        InteractivePage p = Ix.Page(body + Tall, 300, 200);
+        Assert.Equal(cancels, Drag(p, 0, -40).Contains("pointercancel"));
+    }
+
+    [Fact]
+    public void APanThatStartsAlongOneAxisStaysOnIt()
+    {
+        InteractivePage p = Ix.Page("<div style='width:1000px;height:1000px'></div>", 300, 200);
+        p.HandlePointer(Touch(PointerAction.Down, 100, 100, 0));
+        p.HandlePointer(Touch(PointerAction.Move, 102, 60, 8));
+        p.HandlePointer(Touch(PointerAction.Move, 40, 40, 16));
+        Assert.True(p.Scroll.ViewportY > 0);
+        Assert.Equal(0, p.Scroll.ViewportX);
+    }
+
     [Theory]
     [InlineData(10, 0, "mousedown mouseup click")]
     [InlineData(30, 0, "")]
@@ -129,17 +163,17 @@ public class TouchAndWheelTests
     }
 
     [Fact]
-    public void PanDownAllowsOnlyTheFingerMovingDown()
+    public void PanDownAllowsOnlyScrollingDownWhichIsTheFingerMovingUp()
     {
         InteractivePage p = Ix.Page(Tall, 300, 200, extraStyle: "body{touch-action:pan-down}");
         p.ScrollViewportTo(0, 500);
         Assert.Equal(500, p.Scroll.ViewportY);
-        List<string> up = Drag(p, 0, -60);
-        Assert.DoesNotContain("pointercancel", up);
-        Assert.Equal(500, p.Scroll.ViewportY);
         List<string> down = Drag(p, 0, 60);
-        Assert.Contains("pointercancel", down);
-        Assert.True(p.Scroll.ViewportY < 500);
+        Assert.DoesNotContain("pointercancel", down);
+        Assert.Equal(500, p.Scroll.ViewportY);
+        List<string> up = Drag(p, 0, -60);
+        Assert.Contains("pointercancel", up);
+        Assert.True(p.Scroll.ViewportY > 500);
     }
 
     [Fact]

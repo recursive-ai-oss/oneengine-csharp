@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `touch-action`: `pan-left`, `pan-right`, `pan-up` and `pan-down` name the direction of the scroll, not of the finger; it is taken per axis up to the first box that scrolls that way, skips boxes it does not apply to, is fixed when the contact goes down, and keeps a pan on its axis.
+- Asking whether an element is focusable allocates nothing again.
 - An animation or transition event queued for an element that was released since is dropped instead of throwing `DomException`.
 - A set pointer capture fires its boundary events before `gotpointercapture`; when a listener removes the element under the pointer, its ancestors get the events that follow.
 - Space clicks only the element that had its keydown.
