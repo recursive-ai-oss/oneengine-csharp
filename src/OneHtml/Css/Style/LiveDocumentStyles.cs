@@ -523,6 +523,12 @@ public sealed class LiveDocumentStyles
         return new LiveDocumentStyles(styles);
     }
 
+    internal void SetCustomElementProbe(RecursiveAI.OneHtml.Selectors.ICustomElementProbe probe)
+    {
+        _cur.Custom = probe;
+        _prev.Custom = probe;
+    }
+
     // The result of rebasing this view onto the snapshot it is already of.
     private RebaseResult? _unchanged;
 

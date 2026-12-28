@@ -33,10 +33,16 @@ internal interface ISlotAssignment
 /// </remarks>
 public sealed partial class NodeStore : IStyleHolder
 {
+    private struct StageEntry
+    {
+        public uint Dirty;
+        public uint State;
+        public int Style;
+    }
+
     private readonly List<IColumn> _columns = [];
-    private uint[] _state;
-    private uint[] _dirty;
-    private int[] _style;
+    // What the stages keep per node. In pages, so that a growing document allocates each entry once.
+    private readonly Column<StageEntry> _stage = new();
 
     // The DOM columns. The DOM implementation reads and writes them directly; a grown column is a new array.
     internal byte[] Kinds;
@@ -79,7 +85,6 @@ public sealed partial class NodeStore : IStyleHolder
     public NodeStore(AtomTable? atoms = null)
         : this(atoms ?? new OneHtml.Dom.NameTable().Atoms, 16)
     {
-        Styles.AddHolder(this);
         int root = AllocateSlot();
         Parents[root] = Firsts[root] = Lasts[root] = Nexts[root] = Prevs[root] = Auxes[root] = Owners[root] = -1;
     }
@@ -110,13 +115,7 @@ public sealed partial class NodeStore : IStyleHolder
         Gens = new int[capacity];
         Heights = new int[capacity];
         Borns = new int[capacity];
-        _state = new uint[capacity];
-        _dirty = new uint[capacity];
-        _style = new int[capacity];
-        _idAtom = new int[capacity];
-        _classStart = new int[capacity];
-        _classCount = new int[capacity];
-        _classRoom = new int[capacity];
+        Styles.AddHolder(this);
     }
 
     /// <summary>The atoms names, ids and classes are interned in.</summary>
@@ -132,33 +131,33 @@ public sealed partial class NodeStore : IStyleHolder
     public int SlotCapacity => Count;
 
     /// <summary>The selector-visible state.</summary>
-    public ElementState State(int slot) => (ElementState)_state[slot];
+    public ElementState State(int slot) => (ElementState)_stage[slot].State;
 
     /// <summary>The computed style, default if the node has none. It is current only after <see cref="EnsureStyle"/>.</summary>
-    public StyleId Style(int slot) => new(_style[slot]);
+    public StyleId Style(int slot) => new(_stage[slot].Style);
 
     // ---- writes open to other components ----
 
     /// <summary>Gives a node a style, an id of <see cref="Styles"/>. For style engines.</summary>
-    public void SetStyle(int slot, StyleId style) => _style[slot] = style.Index;
+    public void SetStyle(int slot, StyleId style) => _stage[slot].Style = style.Index;
 
     // The table frees the rows no holder marks.
     void IStyleHolder.MarkStyles(StyleTable table)
     {
         for (int slot = 0; slot < Count; slot++)
         {
-            table.Mark(_style[slot]);
+            table.Mark(_stage[slot].Style);
         }
     }
 
     /// <summary>Sets or clears state bits and records the change.</summary>
     public void SetState(int slot, ElementState bits, bool on)
     {
-        uint old = _state[slot];
+        uint old = _stage[slot].State;
         uint now = on ? old | (uint)bits : old & ~(uint)bits;
         if (now != old)
         {
-            _state[slot] = now;
+            _stage[slot].State = now;
             Changes.Append(new Change(ChangeKind.State, IdOf(slot), detail: (int)old));
         }
     }
@@ -202,6 +201,8 @@ public sealed partial class NodeStore : IStyleHolder
 
         Count = s + 1;
         Gens[s] = 1;
+        _stage.Grow(Count);
+        _names.Grow(Count);
         foreach (IColumn c in _columns)
         {
             c.Grow(Count);
@@ -220,6 +221,8 @@ public sealed partial class NodeStore : IStyleHolder
 
         Gens.AsSpan(0, count).Fill(1);
         Count = count;
+        _stage.Grow(count);
+        _names.Grow(count);
         foreach (IColumn c in _columns)
         {
             c.Grow(count);
@@ -253,13 +256,6 @@ public sealed partial class NodeStore : IStyleHolder
             Array.Resize(ref NodePrefixes, capacity);
         }
 
-        Array.Resize(ref _state, capacity);
-        Array.Resize(ref _dirty, capacity);
-        Array.Resize(ref _style, capacity);
-        Array.Resize(ref _idAtom, capacity);
-        Array.Resize(ref _classStart, capacity);
-        Array.Resize(ref _classCount, capacity);
-        Array.Resize(ref _classRoom, capacity);
     }
 
     // The node is gone: drops what the engine and other components keep on the slot. The caller bumps the generation and
@@ -267,9 +263,7 @@ public sealed partial class NodeStore : IStyleHolder
     internal void ClearSlot(int slot)
     {
         RemovePseudoElements(slot);
-        _style[slot] = 0;
-        _state[slot] = 0;
-        _dirty[slot] = 0;
+        _stage[slot] = default;
         AttributesChanged(slot);
         foreach (IColumn c in _columns)
         {

@@ -62,9 +62,6 @@ public sealed partial class CascadeStyleEngine
     // The record lost entries: what changed is unknown.
     private bool _lost;
 
-    // The form state overrides alone moved, and what they reach is queued.
-    private bool _formsFollowed;
-
     // Elements whose whole subtree is cascaded anew.
     private readonly HashSet<int> _deep = [];
 
@@ -123,6 +120,12 @@ public sealed partial class CascadeStyleEngine
         bool recorded = ReadRecord();
         // The rules lose a sheet with the element that carries it.
         bool gather = _gather || first || (_moves.Count > 0 && LostSource());
+        if (!gather && !first && !treeMoved && TryRestyleStates())
+        {
+            return;
+        }
+
+        _live = null;
         if (_nextContext is { } next)
         {
             (_context, _nextContext) = (next, null);
@@ -138,7 +141,7 @@ public sealed partial class CascadeStyleEngine
         _all |= (treeMoved && !recorded && _newHosts.Count == 0) || (treeMoved && tree.ManualSlotAssignments is not null);
         bool regathered = gather;
         gather |= _newHosts.Count > 0;
-        StyleContext plain = WithContainerSizes(tree, _document.CascadeContext(tree, _context));
+        StyleContext plain = WithHostStates(WithFedFormState(tree, WithContainerSizes(tree, _document.CascadeContext(tree, _context))));
         Holders before = _holders;
         _holders = FindHolders();
         StyleContext context = WithStates(plain, _holders);
@@ -177,13 +180,7 @@ public sealed partial class CascadeStyleEngine
         SetRootEnvironment(!first);
         if (!first)
         {
-            if (!_all && !gather && _states.Count > 0 && _attributes.Count + _moves.Count + _texts.Count == 0
-                && !ReferenceEquals(earlier!.Context.FormState, _styles.Context.FormState))
-            {
-                _formsFollowed = _styles.TryFormDifferences(earlier, _affected);
-                QueueReached();
-            }
-
+            QueueHostStates();
             if (!_all && _holders != before)
             {
                 DeriveHolders(WithStates(plain, before), before);
@@ -197,6 +194,7 @@ public sealed partial class CascadeStyleEngine
         _searches.Clear();
         _everywhere.Clear();
         _resized.Clear();
+        ForgetHostChanges();
         _attributes.Clear();
         _moves.Clear();
         _texts.Clear();
@@ -205,7 +203,7 @@ public sealed partial class CascadeStyleEngine
         _queued.Clear();
         _deepened.Clear();
         _differs.Clear();
-        _gather = _all = _forms = _convertAll = _emptied = _lost = _formsFollowed = false;
+        _gather = _all = _forms = _convertAll = _emptied = _lost = false;
         CleanStyleBits();
     }
 
@@ -532,7 +530,7 @@ public sealed partial class CascadeStyleEngine
         {
             int slot = _path[i];
             OneHtml.Css.ComputedStyle? earlier = _cascaded[slot];
-            OneHtml.Css.ComputedStyle now = _styles!.Keep(slot, earlier);
+            OneHtml.Css.ComputedStyle now = _live?.GetStyle(slot) ?? _styles!.Keep(slot, earlier);
             _cascaded[slot] = now;
             _kept[slot] = _update;
             if (earlier is not null && !ReferenceEquals(earlier, now))
@@ -594,7 +592,7 @@ public sealed partial class CascadeStyleEngine
             if (Store.IsElement(slot))
             {
                 Queue(slot);
-                _forms |= !_formsFollowed && IsFormName(Store.Atoms.NameOf(Store.Name(slot)));
+                _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(slot)));
                 ApplyState(slot);
             }
         }

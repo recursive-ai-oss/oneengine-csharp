@@ -390,11 +390,11 @@ public sealed partial class DocumentStyles
 
     // A change of the form state overrides alone (a box checked, a value typed, a control disabled by a script): matches can differ only where
     // the changed elements reach, so those are followed and not every element compared. False when the change is of another kind.
-    private bool TryFormStateAffected(DocumentStyles view, HashSet<int> affected, CancellationToken cancellationToken, bool pseudo = false)
+    private bool TryFormStateAffected(DocumentStyles view, HashSet<int> affected, CancellationToken cancellationToken)
     {
         FormStateOverrides from = _context.FormState;
         FormStateOverrides to = view._context.FormState;
-        if (from.Equals(to) || !SameInteraction(_context, view._context with { FormState = from }) || (!pseudo && _engine.Db.DynamicIndex.Count == 0))
+        if (from.Equals(to) || !SameInteraction(_context, view._context with { FormState = from }) || _engine.Db.DynamicIndex.Count == 0)
         {
             return false;
         }
@@ -418,7 +418,7 @@ public sealed partial class DocumentStyles
         }
 
         var plan = new InvalidationPlan();
-        var reach = new FormReach(this, view, null, null, _engine.Db.Invalidation.Get(FeatureKind.State, string.Empty, pseudo), plan, pseudo);
+        var reach = new FormReach(this, view, null, null, _engine.Db.Invalidation.Get(FeatureKind.State, string.Empty, false), plan, pseudo: false);
         var dependents = new List<int>();
         foreach ((int index, uint bits) in changed)
         {
@@ -442,7 +442,7 @@ public sealed partial class DocumentStyles
         }
 
         reach.Finish();
-        CompareMatches(view, plan, null, affected, TurnCause.Feature, pseudo, cancellationToken);
+        CompareMatches(view, plan, null, affected, TurnCause.Feature, pseudo: false, cancellationToken);
         return true;
     }
 }

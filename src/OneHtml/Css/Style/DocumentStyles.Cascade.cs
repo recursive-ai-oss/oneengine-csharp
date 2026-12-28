@@ -38,6 +38,9 @@ public sealed partial class DocumentStyles
         return earlier;
     }
 
+    // Takes a style known to be current, so that it is not computed again.
+    internal void Adopt(int element, ComputedStyle style) => _styles![element] = style;
+
     // The elements whose dynamic rules match differently under another context over this tree.
     internal void StateDifferences(StyleContext other, HashSet<int> affected)
     {
@@ -126,16 +129,6 @@ public sealed partial class DocumentStyles
                 }
             }
         }
-    }
-
-    // The form state overrides moved since `earlier` and nothing else did: the elements whose rules match differently. False when
-    // every form-kind element has to be looked at.
-    internal bool TryFormDifferences(DocumentStyles earlier, HashSet<int> affected)
-    {
-        DocumentStyles before = Over(_doc, _context with { FormState = earlier._context.FormState });
-        before._match.Custom = _match.Custom;
-        return before.TryFormStateAffected(this, affected, default)
-            && (_engine.Db.PseudoIndex.Count == 0 || before.TryFormStateAffected(this, affected, default, pseudo: true));
     }
 
     // This view's rules were gathered again after `earlier`'s. Adds the elements that can have another style for it to `affected`,

@@ -42,6 +42,19 @@ public sealed class CascadeStyleEngineTests
     }
 
     [Fact]
+    public void A_style_a_node_holds_survives_a_sweep_that_the_engine_does_not_mark()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><p>x</p>");
+        var engine = new CascadeStyleEngine(doc);
+        engine.EnsureStyle(doc.DocumentElement.Slot);
+        engine.Dispose();
+
+        // A row looked up since the last sweep stays for one more.
+        Assert.Equal(0, doc.Store.Styles.Reclaim());
+        Assert.Equal(0, doc.Store.Styles.Reclaim());
+    }
+
+    [Fact]
     public void Styles_hold_computed_values_that_follow_the_parent_and_the_root()
     {
         MutableDocument doc = MutableDocument.Parse("<!doctype html><style>html { font-size: 10px } div { font-size: 2em } p { width: 3rem; margin-left: 1em }</style><div><p id=p>x</p></div>");

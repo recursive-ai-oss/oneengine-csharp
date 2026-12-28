@@ -27,9 +27,12 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     private readonly OneHtmlSource _source = new();
 
     // The computed values of each cascaded style, which elements with the same parent and rules share.
-    private readonly Dictionary<OneHtml.Css.ComputedStyle, StyleId> _typed = new(ReferenceEqualityComparer.Instance);
+    // The parent is part of the key only where there are query container sizes: they are not in the cascaded style, so equal
+    // styles under containers of different sizes convert differently.
+    private readonly Dictionary<(OneHtml.Css.ComputedStyle Style, StyleId Parent), StyleId> _typed = [];
+    private readonly Dictionary<(StyleId Plain, double Width, double Height), StyleId> _containers = [];
 
-    private readonly List<OneHtml.Css.ComputedStyle> _chain = [];
+    private readonly List<(Node Element, OneHtml.Css.ComputedStyle Style)> _chain = [];
 
     // Non-zero while the slot's style is current.
     private readonly NodeColumn<int> _current;
@@ -110,7 +113,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     /// <param name="slot">The originating element.</param>
     /// <param name="kind">The pseudo-element.</param>
     /// <param name="state">For a scrollbar part, the state of the box asked about.</param>
-    /// <remarks>The id is good until the next change of the document's styles; a holder that keeps it adds a reference.</remarks>
+    /// <remarks>The id is good until the next change of the document's styles; a holder that keeps it marks it when the table asks.</remarks>
     public StyleId GetPseudoStyle(int slot, PseudoElementKind kind, ScrollbarState state = ScrollbarState.None)
     {
         OneHtml.Css.ComputedStyle? style = PseudoCascade(slot, kind, state, out Node element);
@@ -153,7 +156,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         }
     }
 
-    private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion || _resized.Count > 0;
+    private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion || _resized.Count > 0 || _hostChanged;
 
     private OneHtml.Css.ComputedStyle? PseudoCascade(int slot, PseudoElementKind kind, ScrollbarState state, out Node element)
     {
@@ -174,6 +177,16 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
 
     private OneHtml.Css.ComputedStyle? PseudoStyleOf(Node element, PseudoElementKind kind, ScrollbarState state)
     {
+        if (_live is not null)
+        {
+            if (kind is PseudoElementKind.Before or PseudoElementKind.After && !_live.HasGeneratedContent(element, kind))
+            {
+                return null;
+            }
+
+            return state == ScrollbarState.None ? _live.GetPseudoStyle(element, kind) : _live.GetPseudoStyle(element, kind, state);
+        }
+
         if (kind is PseudoElementKind.Before or PseudoElementKind.After && !_styles!.HasGeneratedContent(element, kind))
         {
             return null;
@@ -249,11 +262,20 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         }
     }
 
-    private void ForgetTyped() => _typed.Clear();
+    private void ForgetTyped()
+    {
+        _typed.Clear();
+        _containers.Clear();
+    }
 
     void IStyleHolder.MarkStyles(StyleTable table)
     {
         foreach (StyleId id in _typed.Values)
+        {
+            table.Mark(id.Index);
+        }
+
+        foreach (StyleId id in _containers.Values)
         {
             table.Mark(id.Index);
         }
@@ -274,19 +296,19 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         bool root = false;
         for (Node at = element; !at.IsNull && at.IsElement; at = ParentOf(at))
         {
-            OneHtml.Css.ComputedStyle style = _styles!.GetStyle(at);
-            if (_typed.TryGetValue(style, out above))
+            OneHtml.Css.ComputedStyle style = _live?.GetStyle(at) ?? _styles!.GetStyle(at);
+            if (_sizes.Count == 0 && _typed.TryGetValue((style, default), out above))
             {
                 break;
             }
 
-            _chain.Add(style);
+            _chain.Add((at, style));
             root = at == _tree!.DocumentElement;
         }
 
         for (int i = _chain.Count - 1; i >= 0; i--)
         {
-            above = Convert(_chain[i], above, root && i == _chain.Count - 1);
+            above = WithOwnContainer(Convert(_chain[i].Style, above, root && i == _chain.Count - 1), _chain[i].Element);
         }
 
         return above;
@@ -298,14 +320,39 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
 
     private StyleId Convert(OneHtml.Css.ComputedStyle style, StyleId parent, bool isRoot = false)
     {
-        if (_typed.TryGetValue(style, out StyleId held))
+        (OneHtml.Css.ComputedStyle, StyleId) key = (style, _sizes.Count == 0 ? default : parent);
+        if (_typed.TryGetValue(key, out StyleId held))
         {
             return held;
         }
 
         _source.Reset(style);
         StyleId id = Store.Styles.Compute(style, 0, _source, parent, !parent.IsNone, isRoot);
-        _typed.Add(style, id);
+        _typed.Add(key, id);
         return id;
+    }
+
+    // CSS Containment 3 section 4.1: what the descendants of a query container resolve cq units against is the content box the
+    // host measured for it. The cascaded style does not carry that, so it is put on the container's computed style.
+    private StyleId WithOwnContainer(StyleId id, Node element)
+    {
+        if (_sizes.Count == 0 || !_sizes.TryGetValue(Store.IdOf(element.Index), out ContainerSize size) || !Store.Styles[id].IsQueryContainer)
+        {
+            return id;
+        }
+
+        ComputedValues values = Store.Styles[id];
+        bool both = values.Ext.ContainerType == 2;
+        bool horizontal = values.WritingMode == WritingModeKind.HorizontalTb;
+        (double width, double height) = (both || horizontal ? size.Width : -1, both || !horizontal ? size.Height : -1);
+        if (!_containers.TryGetValue((id, width, height), out StyleId held))
+        {
+            values.OwnContainerW = width;
+            values.OwnContainerH = height;
+            held = Store.Styles.Derive(id, in values);
+            _containers.Add((id, width, height), held);
+        }
+
+        return held;
     }
 }
