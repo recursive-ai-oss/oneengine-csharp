@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RecursiveAI.OneEngine;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Mutation;
 using FormStateKind = RecursiveAI.OneHtml.Selectors.FormStateKind;
 using Xunit;
@@ -184,14 +185,28 @@ public sealed class CascadeInvalidationTests
         "div:hover{visibility:hidden}.a:hover .c{font-size:20px}p:focus{text-transform:uppercase}html.d{font-size:24px}.d{text-indent:2rem}p:active + p{word-spacing:1px}</style>" +
         "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3>2</p></div><div id=e4><span id=e5>3</span></div></div><div id=e6><p id=e7>4</p></div>";
 
+    // Without :has(), which answers most changes of shape by looking at everything, so that what else is derived is tested too.
+    private const string ShapePage =
+        "<!doctype html><style>p:first-child{color:red}p:last-child{letter-spacing:9px}p:nth-child(2) span{text-indent:3px}.a ~ div{white-space-collapse:preserve}" +
+        "p:empty{visibility:hidden}.b > p::after{content:'a'}[data-x] p{word-spacing:1px}input:checked ~ span{text-transform:uppercase}fieldset:disabled + p{font-size:20px}" +
+        "div:first-child:hover p{text-transform:lowercase}p:empty + p{font-size:12px}#e1 p + p{color:blue}</style>" +
+        "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3><span>2</span></p></div><div id=e4><input type=checkbox id=c><span id=e5>3</span></div></div>" +
+        "<fieldset id=f><input type=radio name=r id=e6></fieldset><p id=e7>4</p>";
+
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public void Random_changes_equal_a_fresh_cascade(int seed)
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    public void Random_changes_equal_a_fresh_cascade(int seed, bool shapes)
     {
-        MutableDocument doc = MutableDocument.Parse(Page);
+        MutableDocument doc = MutableDocument.Parse(shapes ? ShapePage : Page);
         using CascadeStyleEngine engine = Styled(doc);
         var rng = new Random(seed);
         ElementState[] states = [ElementState.Hover, ElementState.Focus, ElementState.Active];
@@ -201,7 +216,7 @@ public sealed class CascadeInvalidationTests
         for (int step = 0; step < 120; step++)
         {
             MutableNode node = rng.Next(9) == 8 ? doc.DocumentElement : Id(doc, "e" + rng.Next(8));
-            int op = rng.Next(6);
+            int op = rng.Next(shapes ? 12 : 6);
             if (node.IsNull)
             {
                 continue;
@@ -222,6 +237,47 @@ public sealed class CascadeInvalidationTests
                 set[s] = node.Slot;
                 doc.Store.SetState(node.Slot, states[s], true);
             }
+            else if (op == 6)
+            {
+                if (!node.RemoveAttribute("data-x"))
+                {
+                    node.SetAttribute("data-x", "");
+                }
+            }
+            else if (op == 7)
+            {
+                MutableNode added = doc.CreateElement("p");
+                if (rng.Next(2) == 0)
+                {
+                    added.SetTextContent("n");
+                }
+
+                node.InsertBefore(added, rng.Next(2) == 0 ? node.FirstChild : default);
+            }
+            else if (op == 8)
+            {
+                MutableNode last = node.LastChild;
+                if (!last.IsNull && last.Kind == NodeKind.Element && last.GetAttribute("id") is null)
+                {
+                    last.Remove();
+                }
+            }
+            else if (op == 9)
+            {
+                if (node.LastChild is { IsNull: false, Kind: NodeKind.Text } text)
+                {
+                    text.SetData(text.Data.Length == 0 ? "t" : "");
+                }
+            }
+            else if (op is 10 or 11)
+            {
+                (string id, string name) = op == 10 ? ("c", "checked") : ("f", "disabled");
+                MutableNode control = Id(doc, id);
+                if (!control.IsNull && !control.RemoveAttribute(name))
+                {
+                    control.SetAttribute(name, "");
+                }
+            }
             else if (node != doc.DocumentElement)
             {
                 // Out of the tree for a flush, then back somewhere else.
@@ -229,11 +285,12 @@ public sealed class CascadeInvalidationTests
                 parent.RemoveChild(node);
                 engine.Flush(0);
                 MutableNode to = Id(doc, "e" + rng.Next(8));
-                (to.IsNull ? parent : to).AppendChild(node);
+                (to.IsNull || Contains(node, to) ? parent : to).AppendChild(node);
             }
 
             engine.Flush(0);
 
+            doc.Commit();
             MutableDocument copy = MutableDocument.Create(doc.Snapshot().Document);
             using var fresh = new CascadeStyleEngine(copy);
             List<int> mine = Elements(doc), theirs = Elements(copy);
@@ -268,8 +325,22 @@ public sealed class CascadeInvalidationTests
         }
     }
 
+    private static bool Contains(MutableNode node, MutableNode other)
+    {
+        for (; !other.IsNull; other = other.Parent)
+        {
+            if (other == node)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string Html(MutableDocument doc)
     {
+        doc.Commit();
         var now = doc.Snapshot().Document;
         return "<!doctype html>" + now.SerializeNode(now.DocumentElement);
     }

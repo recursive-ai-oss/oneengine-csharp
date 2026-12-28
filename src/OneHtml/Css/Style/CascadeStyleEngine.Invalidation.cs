@@ -32,6 +32,7 @@ public sealed partial class CascadeStyleEngine
     private readonly HashSet<int> _deepened = [];
     private readonly Stack<int> _walk = new();
     private readonly List<int> _path = [];
+    private readonly HashSet<int> _affected = [];
 
     // Those whose cascaded style this update found to be another object.
     private readonly HashSet<int> _differs = [];
@@ -42,11 +43,18 @@ public sealed partial class CascadeStyleEngine
     private readonly List<int> _texts = [];
     private readonly List<int> _states = [];
 
+    // Where :hover, :active, focus and :target stood at the last update.
+    private Holders _holders;
+
+    private readonly record struct Holders(NodeId Hover, NodeId Active, NodeId Focus, NodeId Target, bool FocusVisible);
+
     private StyleContext? _nextContext;
     private bool _gather;
     private bool _all;
     private bool _forms;
     private bool _convertAll;
+
+    private const ElementState Pointed = ElementState.Hover | ElementState.Active | ElementState.Focus | ElementState.FocusVisible | ElementState.Target;
 
     private static readonly HashSet<string> s_stateAttributes = new(StringComparer.Ordinal)
     {
@@ -88,7 +96,8 @@ public sealed partial class CascadeStyleEngine
         bool first = _styles is null;
         bool treeMoved = !first && _document.TreeVersion != _treeVersion;
         bool recorded = ReadRecord();
-        bool gather = _gather || first;
+        // The rules lose a sheet with the element that carries it, and they name the trees of shadow roots.
+        bool gather = _gather || first || (_moves.Count > 0 && (_tree!.Shadow.HasRoots || _document.HasShadowRoots || LostSource()));
         // A change of the tree that the record does not name can have changed anything.
         _all |= gather || (treeMoved && !recorded);
         if (_nextContext is { } next)
@@ -99,7 +108,10 @@ public sealed partial class CascadeStyleEngine
         DocumentStyles? earlier = _styles;
         Document tree = _document.CascadeDocument();
         _tree = tree;
-        StyleContext context = WithStates(_document.CascadeContext(tree, _context));
+        StyleContext plain = _document.CascadeContext(tree, _context);
+        Holders before = _holders;
+        _holders = FindHolders();
+        StyleContext context = WithStates(plain, _holders);
         _styles = gather
             ? DocumentStyles.Gathered(tree, context, _document.CascadeSourceOptions(tree, _options ?? new StyleSourceOptions()), earlier)
             : earlier!.Over(tree, context);
@@ -117,6 +129,11 @@ public sealed partial class CascadeStyleEngine
         SetRootEnvironment();
         if (!first)
         {
+            if (!_all && _holders != before)
+            {
+                DeriveHolders(WithStates(plain, before), before);
+            }
+
             Restyle();
         }
 
@@ -168,7 +185,7 @@ public sealed partial class CascadeStyleEngine
             switch (change.Kind)
             {
                 case ChangeKind.Inserted:
-                    _gather = _gather || (alive && HasSource(node));
+                    _gather = _gather || (alive && HasSource(node)) || IsSourceParent(change.Parent);
                     if (alive)
                     {
                         _moves.Add((node, change.Parent, true));
@@ -176,6 +193,7 @@ public sealed partial class CascadeStyleEngine
 
                     break;
                 case ChangeKind.Removed:
+                    _gather = _gather || IsSourceParent(change.Parent);
                     _moves.Add((alive ? node : -1, change.Parent, false));
                     break;
                 case ChangeKind.Attribute:
@@ -199,7 +217,12 @@ public sealed partial class CascadeStyleEngine
                     if (alive)
                     {
                         NoteState(node);
-                        _states.Add(node);
+                        // Where :hover and the like stand is compared by matching; anything else is derived from the rules.
+                        ElementState was = (ElementState)change.Detail, now = Store.State(node);
+                        if (was == now || ((was ^ now) & ~Pointed) != 0)
+                        {
+                            _states.Add(node);
+                        }
                     }
 
                     break;
@@ -207,6 +230,22 @@ public sealed partial class CascadeStyleEngine
                     break;
             }
         }
+    }
+
+    // The text of a style element is its sheet.
+    private bool IsSourceParent(int parent) => parent >= 0 && _sources.Contains(Store.IdOf(parent));
+
+    private bool LostSource()
+    {
+        foreach (NodeId source in _sources)
+        {
+            if (!Store.IsAlive(source) || !_document.IsConnectedSlot(source.Slot))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void NoteState(int slot)
@@ -258,27 +297,57 @@ public sealed partial class CascadeStyleEngine
         return best;
     }
 
-    // The states given to the store, over what the document and the context already say.
-    private StyleContext WithStates(StyleContext context)
+    private Holders FindHolders()
     {
-        if (_hovered.Count + _activated.Count + _focused.Count + _targeted.Count == 0)
+        Node focus = Holder(_focused, ElementState.Focus);
+        return new Holders(
+            IdOf(Holder(_hovered, ElementState.Hover)), IdOf(Holder(_activated, ElementState.Active)), IdOf(focus), IdOf(Holder(_targeted, ElementState.Target)),
+            !focus.IsNull && (Store.State(focus.Index) & ElementState.FocusVisible) != 0);
+    }
+
+    private NodeId IdOf(Node node) => node.IsNull ? default : Store.IdOf(node.Index);
+
+    private Node Held(NodeId id) => Store.IsAlive(id) ? NodeOf(id.Slot) : default;
+
+    // The states given to the store, over what the document and the context already say.
+    private StyleContext WithStates(StyleContext context, Holders holders)
+    {
+        Node hover = Held(holders.Hover), active = Held(holders.Active), focus = Held(holders.Focus), target = Held(holders.Target);
+        if (hover.IsNull && active.IsNull && focus.IsNull && target.IsNull)
         {
             return context;
         }
 
-        Node hover = Holder(_hovered, ElementState.Hover);
-        Node active = Holder(_activated, ElementState.Active);
-        Node focus = Holder(_focused, ElementState.Focus);
-        Node target = Holder(_targeted, ElementState.Target);
-        bool visible = !focus.IsNull && (Store.State(focus.Index) & ElementState.FocusVisible) != 0;
         return context with
         {
             Hover = hover.IsNull ? context.Hover : hover,
             Active = active.IsNull ? context.Active : active,
             Focus = focus.IsNull ? context.Focus : focus,
-            FocusSource = focus.IsNull ? context.FocusSource : visible ? FocusSource.Keyboard : FocusSource.PointingDevice,
+            FocusSource = focus.IsNull ? context.FocusSource : holders.FocusVisible ? FocusSource.Keyboard : FocusSource.PointingDevice,
             Target = target.IsNull ? context.Target : target,
         };
+    }
+
+    // A state moved: the elements whose rules match differently under the old states and the new, over the tree as it is now.
+    private void DeriveHolders(StyleContext old, Holders before)
+    {
+        // A holder that has left the tree took what it matched with it, and no context can name it now.
+        foreach (NodeId id in (ReadOnlySpan<NodeId>)[before.Hover, before.Active, before.Focus, before.Target])
+        {
+            if (!id.IsNone && Held(id).IsNull)
+            {
+                _all = true;
+                return;
+            }
+        }
+
+        _styles!.StateDifferences(old, _affected);
+        foreach (int slot in _affected)
+        {
+            Queue(slot);
+        }
+
+        _affected.Clear();
     }
 
     // What the root element's font size is decides what rem means to every other element.
@@ -371,12 +440,11 @@ public sealed partial class CascadeStyleEngine
     {
         foreach (int slot in _states)
         {
-            // :hover, :active and :focus-within also answer for the ancestors.
-            for (int at = slot; at >= 0 && Store.IsElement(at); at = Store.FlatParent(at))
+            if (Store.IsElement(slot))
             {
-                Queue(at);
-                _forms |= Store.Name(at) is Atom name && IsFormName(Store.Atoms.NameOf(name));
-                ApplyState(at);
+                Queue(slot);
+                _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(slot)));
+                ApplyState(slot);
             }
         }
 
@@ -425,21 +493,6 @@ public sealed partial class CascadeStyleEngine
             }
         }
 
-        // A state holder that was moved takes what its state matched with it.
-        if (_moves.Count > 0)
-        {
-            foreach (HashSet<int> set in (ReadOnlySpan<HashSet<int>>)[_hovered, _activated, _focused, _targeted])
-            {
-                foreach (int slot in set)
-                {
-                    for (int at = slot; at >= 0 && Store.IsElement(at); at = Store.FlatParent(at))
-                    {
-                        Queue(at);
-                        ApplyState(at);
-                    }
-                }
-            }
-        }
     }
 
     private void DeriveAttribute(int slot, string name, string? old)

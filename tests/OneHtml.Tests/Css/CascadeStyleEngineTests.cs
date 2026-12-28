@@ -116,7 +116,7 @@ public sealed class CascadeStyleEngineTests
         MutableNode shadowHost = doc.CreateElement("section");
         div.AppendChild(shadowHost);
         MutableNode inside = doc.CreateElement("b");
-        shadowHost.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).AppendChild(inside);
+        shadowHost.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).AppendChild(inside);
         Assert.False(engine.EnsureStyle(inside.Slot).IsNone);
     }
 }
