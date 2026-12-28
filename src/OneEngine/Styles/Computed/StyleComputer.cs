@@ -739,6 +739,13 @@ internal sealed partial class StyleComputer
 
     private void Finalize(bool isRoot)
     {
+        // The root element is a stacking context and a backdrop root whether named or not, and the user agent sheet names it `root` (CSS View
+        // Transitions 1 section 5): counting the name would give every page an effect on its root, and no paint of it could be patched.
+        if (isRoot)
+        {
+            _r.HasViewTransitionName = false;
+        }
+
         // Containment 2 §3.2: what a content-visibility: hidden element holds stays laid out (so geometry queries answer) but is not shown,
         // whatever visibility the descendant declares.
         if (_hasParent && (_parent.InSkippedSubtree || _parent.SkipsContents))
