@@ -119,7 +119,9 @@ public sealed partial class CascadeStyleEngine
         bool treeMoved = !first && _document.TreeVersion != _treeVersion;
         bool recorded = ReadRecord();
         // The rules lose a sheet with the element that carries it.
-        bool gather = _gather || first || (_moves.Count > 0 && LostSource());
+        // The page's color schemes are read from a meta element and are part of every value.
+        bool gather = _gather || first || (_moves.Count > 0 && LostSource())
+            || (!first && (treeMoved || _attributes.Count > 0) && PageColorScheme.Of(_document.CascadeDocument()) != (byte)_styles!.PageSchemes);
         if (!gather && !first && !treeMoved && TryRestyleStates())
         {
             return;
@@ -149,10 +151,12 @@ public sealed partial class CascadeStyleEngine
             ? DocumentStyles.Gathered(tree, context, _document.CascadeSourceOptions(tree, _options ?? new StyleSourceOptions()), earlier)
             : earlier!.Over(tree, context);
         _styles.SetCustomElementProbe(_document.CascadeProbe);
+        _styles.Engine.Matched = NoteMatched;
         if (gather)
         {
             FindSources();
             ForgetTyped();
+            ForgetMatched();
         }
 
         _update++;
@@ -187,6 +191,7 @@ public sealed partial class CascadeStyleEngine
             }
 
             QueueResized();
+            _narrow = !regathered && _newHosts.Count == 0 && !_styles.LimitsMatching;
             Restyle();
         }
 
@@ -201,8 +206,12 @@ public sealed partial class CascadeStyleEngine
         _states.Clear();
         _work.Clear();
         _queued.Clear();
+        _must.Clear();
+        _through.Clear();
+        _confirmedByMatching.Clear();
         _deepened.Clear();
         _differs.Clear();
+        _narrow = false;
         _gather = _all = _forms = _convertAll = _emptied = _lost = false;
         CleanStyleBits();
     }
@@ -482,6 +491,7 @@ public sealed partial class CascadeStyleEngine
         }
 
         table.QuirkyLengths = tree.Mode == QuirksMode.Quirks;
+        table.PageSchemes = _styles!.PageSchemes;
         // A table that something else emptied says nothing about what the slots showed.
         if (table.Generation != _tableGeneration)
         {
@@ -530,7 +540,24 @@ public sealed partial class CascadeStyleEngine
         {
             int slot = _path[i];
             OneHtml.Css.ComputedStyle? earlier = _cascaded[slot];
-            OneHtml.Css.ComputedStyle now = _live?.GetStyle(slot) ?? _styles!.Keep(slot, earlier);
+            OneHtml.Css.ComputedStyle now;
+            if (earlier is not null && _live is null && Confirms(slot))
+            {
+                now = earlier;
+                _styles!.Adopt(slot, now);
+                (RuleSel[]? rules, int update) = _matched[slot];
+                _matched[slot] = (rules, update == _kept[slot] ? _update : 0);
+                if (_through.ContainsKey(slot))
+                {
+                    Confirmed++;
+                    _confirmedByMatching.Add(slot);
+                }
+            }
+            else
+            {
+                now = _live?.GetStyle(slot) ?? _styles!.Keep(slot, earlier);
+            }
+
             _cascaded[slot] = now;
             _kept[slot] = _update;
             if (earlier is not null && !ReferenceEquals(earlier, now))
@@ -546,6 +573,7 @@ public sealed partial class CascadeStyleEngine
 
     private void Queue(int slot)
     {
+        _must.Add(slot);
         if (_queued.Add(slot))
         {
             _work.Add(slot);
@@ -737,22 +765,27 @@ public sealed partial class CascadeStyleEngine
 
         if (ownChildren && element)
         {
-            Queue(parent);
+            QueueThrough(parent, Positional());
             Apply(parent, FeatureKind.Empty, string.Empty);
         }
 
         StyleEngine engine = _styles!.Engine;
-        if (engine.UsesStructure)
+        // sibling-index() and sibling-count() read the place among siblings, which no selector says.
+        if (engine.UsesStructure || engine.CountsTree)
         {
             for (int c = Store.FirstChild(parent); c >= 0; c = Store.NextSibling(c))
             {
-                if (engine.UsesStructureBelow)
+                if (engine.CountsTree)
                 {
                     QueueSubtree(c);
                 }
+                else if (engine.UsesStructureBelow)
+                {
+                    QueueMoved(c);
+                }
                 else if (Store.IsElement(c))
                 {
-                    Queue(c);
+                    QueueThrough(c, Positional());
                 }
             }
         }
@@ -980,7 +1013,7 @@ public sealed partial class CascadeStyleEngine
             {
                 if (MayBeSubject(at, set.Index))
                 {
-                    Queue(at);
+                    QueueThrough(at, set.Index);
                 }
             }
             else
@@ -1043,7 +1076,7 @@ public sealed partial class CascadeStyleEngine
         {
             for (int c = Store.FirstChild(root); c >= 0; c = childrenOnly ? Store.NextSibling(c) : NextAfter(c, root))
             {
-                if (!Store.IsElement(c) || _queued.Contains(c))
+                if (!Store.IsElement(c) || _must.Contains(c))
                 {
                     continue;
                 }
@@ -1052,8 +1085,7 @@ public sealed partial class CascadeStyleEngine
                 {
                     if (MayBeSubject(c, index))
                     {
-                        Queue(c);
-                        break;
+                        QueueThrough(c, index);
                     }
                 }
             }
@@ -1068,9 +1100,9 @@ public sealed partial class CascadeStyleEngine
                 {
                     foreach (RuleIndex index in _everywhere)
                     {
-                        if (!_queued.Contains(slot) && MayBeSubject(slot, index))
+                        if (!_must.Contains(slot) && MayBeSubject(slot, index))
                         {
-                            Queue(slot);
+                            QueueThrough(slot, index);
                         }
                     }
 
@@ -1088,6 +1120,29 @@ public sealed partial class CascadeStyleEngine
         }
 
         int NextAfter(int at, int root) => Next(at, root);
+    }
+
+    // The elements of a subtree a sibling rule reaches into.
+    private void QueueMoved(int root)
+    {
+        RuleIndex positional = Positional();
+        _walk.Push(root);
+        while (_walk.TryPop(out int slot))
+        {
+            if (Store.IsElement(slot))
+            {
+                QueueThrough(slot, positional);
+                if (Store.ShadowRoot(slot) is >= 0 and int shadow)
+                {
+                    _walk.Push(shadow);
+                }
+            }
+
+            for (int c = Store.LastChild(slot); c >= 0; c = Store.PreviousSibling(c))
+            {
+                _walk.Push(c);
+            }
+        }
     }
 
     // Everything inside an element, its shadow trees and what is slotted there.
@@ -1218,6 +1273,13 @@ public sealed partial class CascadeStyleEngine
         OneHtml.Css.ComputedStyle now = Cascaded(node);
         bool changed = !ReferenceEquals(earlier, now) || _convertAll || _differs.Contains(slot);
         StyleId old = Store.Style(slot);
+        // Matched as before: its pseudo-elements and values are as they were.
+        if (!changed && !_emptied && _confirmedByMatching.Contains(slot) && !old.IsNone && Typed(node) == old)
+        {
+            _current[slot] = _generation;
+            return;
+        }
+
         if (!old.IsNone)
         {
             StyleId id = Typed(node);

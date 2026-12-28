@@ -205,6 +205,47 @@ public sealed class CascadeInvalidationTests
         Assert.False(doc.Store.Style(a).IsNone);
     }
 
+    [Fact]
+    public void Elements_whose_selectors_answer_as_before_are_not_cascaded_again()
+    {
+        string rows = string.Concat(Enumerable.Range(0, 50).Select(i => $"<p class=x id=p{i}>x</p>"));
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><style>section.on .x{color:red} li:first-child{color:blue} .on + p{color:red}</style><body><div id=d>" + rows + "</div><ul id=u>"
+            + string.Concat(Enumerable.Range(0, 50).Select(i => $"<li id=l{i}>x</li>")));
+        using CascadeStyleEngine engine = Styled(doc);
+
+        // The first change of each kind finds no matches kept from the flush before and cascades.
+        Id(doc, "d").SetAttribute("class", "on");
+        Id(doc, "u").AppendChild(doc.CreateElement("li"));
+        engine.Flush(0);
+        int before = engine.Confirmed;
+
+        Id(doc, "d").SetAttribute("class", "");
+        Id(doc, "u").AppendChild(doc.CreateElement("li"));
+        engine.Flush(0);
+
+        Assert.InRange(engine.Confirmed - before, 100, 110);
+    }
+
+    [Fact]
+    public void A_color_scheme_named_by_the_page_computes_every_value_again()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><head></head><body><div id=a style='color:light-dark(red, blue)'>a</div>");
+        using var engine = new CascadeStyleEngine(doc, new StyleContext { Media = MediaFeatures.Default with { ColorScheme = PrefersColorScheme.Dark } });
+        int a = Id(doc, "a").Slot;
+        string Read() => doc.Store.Styles[engine.EnsureStyle(a)].GetPropertyValue("color")!;
+        string light = Read();
+
+        MutableNode meta = doc.CreateElement("meta");
+        meta.SetAttribute("name", "color-scheme");
+        meta.SetAttribute("content", "light dark");
+        doc.DocumentElement.FirstChild.AppendChild(meta);
+        string dark = Read();
+        Assert.NotEqual(light, dark);
+
+        meta.SetAttribute("content", "light");
+        Assert.Equal(light, Read());
+    }
+
     private const string Page =
         "<!doctype html><style>.a{color:red}.b .c{letter-spacing:9px}.a:has(.d) p{text-indent:3px}.b + div{white-space-collapse:preserve}.c::before{content:'c';color:inherit}" +
         "div:hover{visibility:hidden}.a:hover .c{font-size:20px}p:focus{text-transform:uppercase}html.d{font-size:24px}.d{text-indent:2rem}p:active + p{word-spacing:1px}</style>" +
