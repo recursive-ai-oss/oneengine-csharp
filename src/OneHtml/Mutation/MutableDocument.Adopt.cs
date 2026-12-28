@@ -26,6 +26,7 @@ public sealed partial class MutableDocument
             {
                 MutableDocument d = CreateHtmlDocument(null, _opt);
                 d._templateOwner = d;
+                d.ShareCustomElementReactions(this);
                 _templateOwner = d;
             }
 
@@ -283,6 +284,19 @@ public sealed partial class MutableDocument
                 nd.State = sd.State;
                 nd.Def = sd.Def;
                 nd.IsValue = sd.IsValue;
+                if (sd.Queue is { Count: > 0 })
+                {
+                    // A reaction queued before the move, such as disconnectedCallback, goes with the element: its old handle dies here.
+                    nd.Queue = sd.Queue;
+                    sd.Queue = null;
+                    CeEnqueueElement(pairs[i].New);
+                }
+
+                if (sd.Def is not null)
+                {
+                    // An element that moves here is heard of here, whether or not this document defines any.
+                    _ceHookToken ??= AddMutationHooks(new CeHooks(this));
+                }
             }
         }
 
@@ -533,6 +547,19 @@ public sealed partial class MutableDocument
                 nd.State = sd.State;
                 nd.Def = sd.Def;
                 nd.IsValue = sd.IsValue;
+                if (sd.Queue is { Count: > 0 })
+                {
+                    // A reaction queued before the move, such as disconnectedCallback, goes with the element: its old handle dies here.
+                    nd.Queue = sd.Queue;
+                    sd.Queue = null;
+                    CeEnqueueElement(pairs[i].New);
+                }
+
+                if (sd.Def is not null)
+                {
+                    // An element that moves here is heard of here, whether or not this document defines any.
+                    _ceHookToken ??= AddMutationHooks(new CeHooks(this));
+                }
             }
         }
 

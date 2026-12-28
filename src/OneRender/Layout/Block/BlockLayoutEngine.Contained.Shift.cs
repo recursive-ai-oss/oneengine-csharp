@@ -462,7 +462,8 @@ public sealed partial class BlockLayoutEngine
                     continue;
                 }
 
-                if ((boxes.HazardOf(s) & ~(BoxTree.HazardOutOfFlow | BoxTree.HazardLooseAbsolute | BoxTree.HazardLoose)) != 0)
+                // Columns keep to their own box, and what they hold is placed against it, so they move with it.
+                if ((boxes.HazardOf(s) & ~(BoxTree.HazardOutOfFlow | BoxTree.HazardLooseAbsolute | BoxTree.HazardLoose | BoxTree.HazardColumns)) != 0)
                 {
                     why = "outer size: a float, column or table beside the chain";
                     return false;

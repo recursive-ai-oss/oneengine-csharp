@@ -343,7 +343,8 @@ internal static class BuiltInActivation
 
     public static bool IsDisabled(MutableNode n)
     {
-        if (n.Kind != NodeKind.Element || n.Namespace != ElementNamespace.Html || n.LocalName is not ("button" or "input" or "select" or "textarea"))
+        if (n.Kind != NodeKind.Element || n.Namespace != ElementNamespace.Html
+            || (n.LocalName is not ("button" or "input" or "select" or "textarea") && !n.Document!.CeIsFormAssociated(n.Slot)))
         {
             return false;
         }

@@ -90,7 +90,7 @@ public sealed partial class CascadeStyleEngine
     // False when the record holds more than state changes that the live view can take.
     private bool TryRestyleStates()
     {
-        if (_all || _nextContext is not null || _states.Count == 0 || _attributes.Count + _moves.Count + _texts.Count + _resized.Count > 0)
+        if (_all || _nextContext is not null || (_states.Count == 0 && !_hostChanged) || _attributes.Count + _moves.Count + _texts.Count + _resized.Count > 0)
         {
             return false;
         }
@@ -124,11 +124,28 @@ public sealed partial class CascadeStyleEngine
         _differs.Clear();
         _cursor = Store.StyleCursor = Store.Changes.Version;
         _holders = FindHolders();
-        StyleContext context = WithStates(WithFedFormState(tree, _document.CascadeContext(tree, _context)), _holders);
+        StyleContext context = WithStates(WithHostStates(WithFedFormState(tree, _document.CascadeContext(tree, _context))), _holders);
 
-        _live.ApplyState(ElementStateChange.Hover(context.Hover).WithActive(context.Active).WithFocus(context.Focus, context.FocusSource)
-            .WithTarget(context.Target).WithTargetCurrent(context.TargetCurrent));
+        ElementStateChange change = ElementStateChange.Hover(context.Hover).WithActive(context.Active).WithFocus(context.Focus, context.FocusSource)
+            .WithTarget(context.Target).WithTargetCurrent(context.TargetCurrent);
+        _live.ApplyState(_targets is null ? change : change.WithTargetCurrentSet(context.TargetCurrentSet));
         QueueLive();
+        if (_hostChanged)
+        {
+            if (_buttons is not null)
+            {
+                _live.SetDisabledScrollButtons(context.DisabledScrollButtons);
+            }
+
+            if (_parts is not null)
+            {
+                _live.SetScrollPartStates(context.ScrollPartStates);
+            }
+
+            _live.ApplyEnvironment(context.Environment);
+            QueueLive();
+            QueueHostStates();
+        }
 
         _formChanges.Clear();
         foreach (int slot in _states)
@@ -157,6 +174,7 @@ public sealed partial class CascadeStyleEngine
         }
 
         StateUpdates++;
+        ForgetHostChanges();
         _states.Clear();
         _work.Clear();
         _queued.Clear();

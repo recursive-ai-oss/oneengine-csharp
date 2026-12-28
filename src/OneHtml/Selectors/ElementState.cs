@@ -317,7 +317,11 @@ internal static class ElementState
 
     /// <summary>Whether the element is one that <c>:enabled</c>/<c>:disabled</c> apply to.</summary>
     public static bool CanBeDisabled(Node n) =>
-        IsFormControl(n) || IsHtml(n, "fieldset") || IsHtml(n, "optgroup") || IsHtml(n, "option");
+        IsFormControl(n) || IsHtml(n, "fieldset") || IsHtml(n, "optgroup") || IsHtml(n, "option") || IsFormAssociatedCustom(n);
+
+    // HTML 4.10.18.5 and 4.13.2: a form-associated custom element is disabled by its attribute or a fieldset, as a control is.
+    private static bool IsFormAssociatedCustom(Node n) =>
+        n.IsElement && n.Namespace == ElementNamespace.Html && n.LocalName.Contains('-', StringComparison.Ordinal) && n.Document!.IsFormAssociatedCustomElement(n);
 
     public static bool IsDisabled(Node n) => IsDisabled(n, null);
 
@@ -331,7 +335,7 @@ internal static class ElementState
 
     public static bool IsDisabled(Node n, FormStateOverrides? ov)
     {
-        if (IsFormControl(n))
+        if (IsFormControl(n) || IsFormAssociatedCustom(n))
         {
             return DisabledAttribute(n, ov) || IsDisabledByFieldset(n, ov);
         }
