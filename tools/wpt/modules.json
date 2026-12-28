@@ -95,6 +95,7 @@
     {"id": "motion", "set": "css", "dirs": ["css/motion"]},
     {"id": "printing", "set": "css", "dirs": ["css/printing"]},
     {"id": "selectors", "set": "css", "dirs": ["css/selectors"]},
-    {"id": "shadow-dom", "set": "css", "dirs": ["shadow-dom"]}
+    {"id": "shadow-dom", "set": "css", "dirs": ["shadow-dom"]},
+    {"id": "html-rendering", "set": "html", "dirs": ["html/rendering"]}
   ]
 }
