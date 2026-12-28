@@ -261,7 +261,14 @@ public sealed partial class InteractivePage
                 return InputOutcome.None;
         }
 
-        return ScrollBarTo(fragment, axis.Vertical, target, ox, oy);
+        InputOutcome outcome = ScrollBarTo(fragment, axis.Vertical, target, ox, oy);
+        if (outcome != InputOutcome.None)
+        {
+            // A button or track press is a relative scroll; a thumb drag is not (CSS Conditional 5 section 6.3.5).
+            NoteRelativeScroll(fragment, axis.Vertical ? 0 : target - current, axis.Vertical ? target - current : 0);
+        }
+
+        return outcome;
     }
 
     private InputOutcome ScrollBarTo(int fragment, bool vertical, double offset, double ox, double oy)

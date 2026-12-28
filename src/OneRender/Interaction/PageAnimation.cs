@@ -63,6 +63,9 @@ public sealed class PageAnimation
     /// <summary>The generated box of <see cref="Target"/> the effect targets: <c>::before</c> or <c>::after</c>, or <see cref="PseudoElementTarget.None"/> for the element itself.</summary>
     public PseudoElementTarget PseudoElement => InteractivePage.PseudoOf(_core);
 
+    /// <summary>The view transition pseudo-element of the document element the animation is on, as a selector, or null.</summary>
+    public string? ViewTransitionPseudoElement => _page.ViewTransitionPseudoOf(_core);
+
     /// <summary>
     /// The element of the mutable document the effect targets, also while it is not in the document and <see cref="Target"/> is therefore the
     /// null node. The null node for an effect without a target, for an element that was released, and for pages of no mutable document.

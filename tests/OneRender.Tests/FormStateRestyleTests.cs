@@ -124,9 +124,11 @@ public class FormStateRestyleTests
         MutableDocument md = MutableDocument.Parse(Html);
         InteractivePage p = InteractivePage.Create(md, Options());
         WeakReference[] earlier = Change(md, p);
+        // Changes the cascade reads: after one it only compares, such as a new title, the style engine still remembers the document
+        // it read last.
         for (int i = 0; i < 3; i++)
         {
-            Find(md, "g").SetAttribute("title", "t" + i);
+            Find(md, "g").SetAttribute("class", "t" + i);
             p.Flush();
         }
 

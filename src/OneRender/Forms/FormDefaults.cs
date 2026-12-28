@@ -42,6 +42,9 @@ internal static class FormDefaults
         "select{border-radius:0;min-height:auto;min-block-size:auto;min-inline-size:auto;gap:0;block-size:auto;}" +
         "select:enabled:hover,select:enabled:active{background-color:ButtonFace;}" +
         "select:is([multiple]:not([size=\"1\"]),[size]:not([size=\"0\"],[size=\"1\"])):enabled:hover{background-color:Field;}" +
+        // HTML rendering of the select element: the button of a select takes nothing from the rules for buttons above. Declared here
+        // because those rules rank above the user agent sheet, which says the same.
+        "select>button:first-child{all:unset;display:contents;}" +
         "option{display:block;padding:0 2px 1px;white-space:nowrap;min-width:0;min-height:1.2em;align-items:normal;gap:0;}" +
         "option:enabled:hover,option:enabled:active{background-color:transparent;}" +
         "optgroup{display:block;font-weight:bold;}" +

@@ -97,6 +97,7 @@ public sealed partial class InteractivePage
         try
         {
             InputOutcome body = HandlePointerBody(in input, cancellationToken);
+            NotePointerOverParts(in input);
             SyncScrollControls(cancellationToken);
             return body | TakeControlsOutcome();
         }
