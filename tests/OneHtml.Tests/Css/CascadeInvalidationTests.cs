@@ -11,6 +11,8 @@ using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Css;
 
+#pragma warning disable CA1861 // Arrays listed where the random test picks from them.
+
 /// <summary>A flush restyles what a change reaches and leaves the dirt the difference of the styles says.</summary>
 public sealed class CascadeInvalidationTests
 {
@@ -25,6 +27,13 @@ public sealed class CascadeInvalidationTests
             if (doc.Store.IsElement(slot))
             {
                 all.Add(slot);
+                if (doc.Store.ShadowRoot(slot) is >= 0 and int shadow)
+                {
+                    for (int c = doc.Store.LastChild(shadow); c >= 0; c = doc.Store.PreviousSibling(c))
+                    {
+                        walk.Push(c);
+                    }
+                }
             }
 
             for (int c = doc.Store.LastChild(slot); c >= 0; c = doc.Store.PreviousSibling(c))
@@ -341,6 +350,390 @@ public sealed class CascadeInvalidationTests
         }
     }
 
+    private const string ScopedPage =
+        "<!doctype html><style>div:has(.a) p{color:red}section:has(> p:hover)::before{content:'h'}p:has(+ .b){letter-spacing:9px}" +
+        "p:has(~ .c) span{text-indent:3px}body:has(.d) .e{visibility:hidden}#top:has(span.a) + p{word-spacing:1px}.a .b{font-size:20px}" +
+        ".c ~ .d p{text-transform:uppercase}div:has(x-h.a) .b{white-space-collapse:preserve}x-h::part(q){color:blue}.a x-h::part(q){color:green}" +
+        "ul:has(li:first-child.a) li{color:teal}</style>" +
+        "<body><section id=top><div><p>1</p><p><span>2</span></p><x-h><template shadowrootmode=open>" +
+        "<style>:host(.a) p{color:navy}:host(.b) .e{text-indent:7px}::slotted(.c){letter-spacing:2px}.d ::slotted(p){word-spacing:4px}" +
+        ":host(:has(.e)) i{color:olive}.a p{font-size:14px}div:has(.b) i{visibility:hidden}</style>" +
+        "<div><i>i</i><slot></slot><p part=q>s</p></div></template><p class=x>l</p><span>m</span></x-h></div></section>" +
+        "<ul><li>1</li><li>2</li></ul><p class=e>4</p>";
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(20)]
+    [InlineData(87)]
+    [InlineData(105)]
+    [InlineData(135)]
+    [InlineData(166)]
+    [InlineData(239)]
+    [InlineData(259)]
+    [InlineData(282)]
+    [InlineData(369)]
+    [InlineData(393)]
+    public void Random_changes_under_has_and_shadow_trees_equal_a_fresh_cascade(int seed)
+    {
+        MutableDocument doc = MutableDocument.ParseFromString(ScopedPage, "text/html", declarativeShadowRoots: true);
+        using CascadeStyleEngine engine = Styled(doc);
+        var rng = new Random(seed);
+        string[] classes = ["", "a", "b", "c", "d", "e", "a b", "c d"];
+        int hover = -1;
+        for (int step = 0; step < 150; step++)
+        {
+            List<int> all = Elements(doc);
+            MutableNode node = Node(doc, all[rng.Next(all.Count)]);
+            if (node.LocalName is "html" or "head" or "style")
+            {
+                continue;
+            }
+
+            int op = rng.Next(9);
+            if (op < 4)
+            {
+                node.SetAttribute("class", classes[rng.Next(classes.Length)]);
+            }
+            else if (op == 4)
+            {
+                if (hover >= 0)
+                {
+                    doc.Store.SetState(hover, ElementState.Hover, false);
+                }
+
+                hover = node.Slot;
+                doc.Store.SetState(hover, ElementState.Hover, true);
+            }
+            else if (op == 5)
+            {
+                string[] names = ["p", "span", "li", "slot"];
+                MutableNode added = doc.CreateElement(names[rng.Next(names.Length)]);
+                added.SetAttribute("class", classes[rng.Next(classes.Length)]);
+                node.InsertBefore(added, rng.Next(2) == 0 ? node.FirstChild : default);
+            }
+            else if (op == 6)
+            {
+                MutableNode last = node.LastChild;
+                if (!last.IsNull && last.Kind == NodeKind.Element && last.LocalName is "p" or "span" or "li" or "slot")
+                {
+                    last.Remove();
+                    if (hover >= 0 && !doc.Store.IsElement(hover))
+                    {
+                        hover = -1;
+                    }
+                }
+            }
+            else if (op == 7)
+            {
+                if (node.LastChild is { IsNull: false, Kind: NodeKind.Text } text)
+                {
+                    text.SetData(text.Data.Length == 0 ? "t" : "");
+                }
+            }
+            else if (node.LocalName == "div" && node.ShadowRoot.IsNull && rng.Next(3) == 0)
+            {
+                node.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).SetInnerHtml("<style>:host{color:maroon}::slotted(*){text-indent:5px}</style><slot></slot>");
+            }
+
+            engine.Flush(0);
+            AssertFresh(doc, engine, hover, $"seed {seed} step {step}");
+        }
+    }
+
+    private const string MixedRules =
+        "#top{width:50vw}.a{height:10vh;margin-left:2rem}:root{--w:1px}.v{--w:3vw}.c{padding-left:var(--w)}p::before{content:'b';width:var(--w)}" +
+        "@media (max-width:600px){.b{color:red}.d p{display:inline}}@media (prefers-color-scheme:dark){.e{color:white}}" +
+        ".d{color-scheme:light dark;background-color:light-dark(white,black)}" +
+        "input:checked + label{color:red}input:checked + label::before{content:'c'}form:invalid p{letter-spacing:2px}:placeholder-shown{text-indent:1px}" +
+        "input:disabled ~ span{visibility:hidden}fieldset:disabled .a{word-spacing:3px}" +
+        ":focus{color:green}div:focus-within > p{margin-left:5px}p:focus::after{content:'f'}p:hover::after{content:'h'}.a:active .b{color:blue}" +
+        ":dir(rtl){text-transform:uppercase}:dir(rtl) > p::before{content:'r'}[data-x] + .b{letter-spacing:4px}section:has(.d) p{height:7px}x-h::part(q){color:navy}.a x-h::part(r){color:teal}";
+
+    private const string MixedPage =
+        "<!doctype html><style>" + MixedRules + "</style><body><section id=top><div><p>1</p><form><input type=checkbox><label>l</label>" +
+        "<input type=radio name=g required><input type=radio name=g><input placeholder=h required><span>s</span><p>in form</p></form></div>" +
+        "<div dir=auto><p>abc</p></div><x-h><template shadowrootmode=open><style>:host(.a) p{color:navy}::slotted(.c){letter-spacing:2px}" +
+        ".d{width:4vw}</style><div><x-i exportparts=r><template shadowrootmode=open><i part=r>r</i></template></x-i><slot></slot><p part=q>s</p></div></template>" +
+        "<p class=c>l</p><span>m</span></x-h></section><fieldset><p class=a>f</p></fieldset><ul><li>1</li><li>2</li></ul>";
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Random_changes_of_state_sheets_and_media_equal_a_fresh_cascade(int seed)
+    {
+        MutableDocument doc = MutableDocument.ParseFromString(MixedPage, "text/html", declarativeShadowRoots: true);
+        var context = new StyleContext();
+        using var engine = new CascadeStyleEngine(doc, context);
+        foreach (int slot in Elements(doc))
+        {
+            engine.EnsureStyle(slot);
+        }
+
+        var rng = new Random(seed);
+        string[] classes = ["", "a", "b", "c", "d", "e", "v", "a b", "c d"];
+        string[] texts = ["", "abc", "\u05d0\u05d1", "1"];
+        int hover = -1, active = -1, focus = -1;
+        var forms = new List<(MutableNode Node, FormStateKind Kind, bool On)>();
+        var sheets = new List<MutableNode>();
+        for (int step = 0; step < 150; step++)
+        {
+            List<int> all = Elements(doc);
+            MutableNode node = Node(doc, all[rng.Next(all.Count)]);
+            if (node.LocalName is "html" or "head" or "style")
+            {
+                continue;
+            }
+
+            string did;
+            switch (rng.Next(14))
+            {
+                case 0 or 1:
+                    did = "class";
+                    node.SetAttribute("class", classes[rng.Next(classes.Length)]);
+                    break;
+                case 2:
+                    Move(ref hover, ElementState.Hover, node.Slot);
+                    did = "hover";
+                    break;
+                case 3:
+                    Move(ref active, ElementState.Active, node.Slot);
+                    did = "active";
+                    break;
+                case 4:
+                    Move(ref focus, ElementState.Focus, node.Slot);
+                    did = "focus";
+                    break;
+                case 5:
+                    MutableNode added = doc.CreateElement(new[] { "p", "span", "li", "slot", "input" }[rng.Next(5)]);
+                    added.SetAttribute("class", classes[rng.Next(classes.Length)]);
+                    node.InsertBefore(added, rng.Next(2) == 0 ? node.FirstChild : default);
+                    did = "insert";
+                    break;
+                case 6:
+                    did = "remove";
+                    if (node.LocalName is not ("body" or "x-h" or "x-i") && rng.Next(3) == 0)
+                    {
+                        node.Remove();
+                    }
+
+                    break;
+                case 7:
+                    did = "text";
+                    if (node.FirstChild is { IsNull: false, Kind: NodeKind.Text } text)
+                    {
+                        text.SetData(texts[rng.Next(texts.Length)]);
+                    }
+
+                    break;
+                case 8:
+                    string name = new[] { "data-x", "dir", "part", "id", "disabled", "slot", "exportparts", "checked", "required" }[rng.Next(9)];
+                    did = name;
+                    if (node.HasAttribute(name))
+                    {
+                        node.RemoveAttribute(name);
+                    }
+                    else
+                    {
+                        node.SetAttribute(name, name switch { "dir" => new[] { "auto", "rtl" }[rng.Next(2)], "part" => new[] { "q", "r" }[rng.Next(2)], "exportparts" => "r", "id" => "top", _ => "" });
+                    }
+
+                    break;
+                case 9:
+                    did = "form state";
+                    if (node.LocalName == "input")
+                    {
+                        FormStateKind kind = new[] { FormStateKind.Checked, FormStateKind.Disabled }[rng.Next(2)];
+                        bool on = rng.Next(2) == 0;
+                        doc.SetFormState(node, kind, on);
+                        forms.Add((node, kind, on));
+                    }
+
+                    break;
+                case 10:
+                    did = "sheet";
+                    if (sheets.Count > 0 && rng.Next(2) == 0)
+                    {
+                        sheets[^1].Remove();
+                        sheets.RemoveAt(sheets.Count - 1);
+                    }
+                    else
+                    {
+                        MutableNode sheet = doc.CreateElement("style");
+                        sheet.AppendChild(doc.CreateTextNode(new[] { ".a p{color:olive}", ".b + span{width:3px}", "div:has(.c){margin-left:9px}", "li:hover::before{content:'z'}" }[rng.Next(4)]));
+                        doc.DocumentElement.FirstChild.AppendChild(sheet);
+                        sheets.Add(sheet);
+                    }
+
+                    break;
+                case 11:
+                    did = "media";
+                    context = context with
+                    {
+                        Media = MediaFeatures.Default with { Width = rng.Next(2) == 0 ? 500 : 900, Height = rng.Next(2) == 0 ? 400 : 700, ColorScheme = rng.Next(2) == 0 ? PrefersColorScheme.Dark : PrefersColorScheme.Light },
+                    };
+                    engine.SetContext(context);
+                    break;
+                default:
+                    did = "attach";
+                    if (node.LocalName == "div" && node.ShadowRoot.IsNull && rng.Next(3) == 0)
+                    {
+                        node.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).SetInnerHtml("<style>:host{color:maroon}::slotted(*){text-indent:5px}</style><slot></slot>");
+                    }
+
+                    break;
+            }
+
+            engine.Flush(0);
+
+            doc.Commit();
+            MutableDocument copy = MutableDocument.Create(doc.Snapshot().Document);
+            using var fresh = new CascadeStyleEngine(copy, context);
+            List<int> mine = Elements(doc), theirs = Elements(copy);
+            Assert.Equal(theirs.Count, mine.Count);
+            MutableNode Theirs(int slot) => mine.IndexOf(slot) is >= 0 and int at ? Node(copy, theirs[at]) : default;
+            foreach ((int slot, ElementState bit) in new[] { (hover, ElementState.Hover), (active, ElementState.Active), (focus, ElementState.Focus) })
+            {
+                if (slot >= 0 && !Theirs(slot).IsNull)
+                {
+                    copy.Store.SetState(Theirs(slot).Slot, bit, true);
+                }
+            }
+
+            foreach ((MutableNode input, FormStateKind kind, bool on) in forms)
+            {
+                if (doc.Store.IsElement(input.Slot) && !Theirs(input.Slot).IsNull)
+                {
+                    copy.SetFormState(Theirs(input.Slot), kind, on);
+                }
+            }
+
+            for (int i = 0; i < mine.Count; i++)
+            {
+                string where = $"seed {seed} step {step} after {did} element {i} {doc.Store.Atoms.NameOf(doc.Store.Name(mine[i]))}";
+                AssertSame(copy.Store, fresh.EnsureStyle(theirs[i]), doc.Store, engine.EnsureStyle(mine[i]), where);
+                foreach (PseudoKind kind in new[] { PseudoKind.Before, PseudoKind.After })
+                {
+                    int a = copy.Store.PseudoElement(theirs[i], kind), b = doc.Store.PseudoElement(mine[i], kind);
+                    Assert.True((a < 0) == (b < 0), where + " " + kind);
+                    if (a >= 0)
+                    {
+                        AssertSame(copy.Store, copy.Store.Style(a), doc.Store, doc.Store.Style(b), where + " " + kind);
+                    }
+                }
+            }
+        }
+
+        void Move(ref int holder, ElementState bit, int to)
+        {
+            if (holder >= 0 && doc.Store.IsElement(holder))
+            {
+                doc.Store.SetState(holder, bit, false);
+            }
+
+            holder = to;
+            doc.Store.SetState(to, bit, true);
+        }
+    }
+
+    [Fact]
+    public void A_change_in_a_page_with_has_and_shadow_trees_cascades_a_few_elements()
+    {
+        string rows = string.Concat(Enumerable.Repeat("<div class=row><span>a</span><b>b</b></div>", 500));
+        MutableDocument doc = MutableDocument.ParseFromString(
+            "<!doctype html><style>body:has(.open) .menu{color:red}.form:has(input:focus) label{color:blue}.q .hint{color:green}</style>" +
+            "<body><div class=form><label>l</label><div id=q><b class=hint>h</b></div></div><x-h><template shadowrootmode=open><p>s</p></template></x-h>" + rows,
+            "text/html", declarativeShadowRoots: true);
+        using CascadeStyleEngine engine = Styled(doc);
+        MutableNode q = Id(doc, "q");
+
+        int before = engine.Visited;
+        q.SetAttribute("class", "q");
+        engine.Flush(0);
+        Assert.InRange(engine.Visited - before, 1, 5);
+
+        before = engine.Visited;
+        q.SetAttribute("class", "open");
+        engine.Flush(0);
+        Assert.InRange(engine.Visited - before, 1, 5);
+
+        before = engine.Visited;
+        q.AppendChild(doc.CreateElement("em"));
+        engine.Flush(0);
+        Assert.InRange(engine.Visited - before, 0, 8);
+        AssertFresh(doc, engine, -1, "large");
+    }
+
+    [Fact]
+    public void A_viewport_a_sheet_a_control_and_a_wide_has_cascade_a_few_elements()
+    {
+        string rows = string.Concat(Enumerable.Repeat("<div class=row><span>a</span><b>b</b></div>", 500));
+        MutableDocument doc = MutableDocument.Parse(
+            "<!doctype html><style>#w{width:10vw} input:checked + label{color:red} body:has(:checked) .e{visibility:hidden}</style>"
+            + "<body><div id=w>w</div><input type=checkbox id=c><label id=l>l</label><p class=e>e</p><x-h><template shadowrootmode=open><i>i</i></template></x-h>" + rows);
+        var context = new StyleContext();
+        using var engine = new CascadeStyleEngine(doc, context);
+        foreach (int slot in Elements(doc))
+        {
+            engine.EnsureStyle(slot);
+        }
+
+        int Cascades(Action change)
+        {
+            engine.Flush(0);
+            int before = engine.Visited;
+            change();
+            engine.Flush(0);
+            return engine.Visited - before;
+        }
+
+        Assert.InRange(Cascades(() => engine.SetContext(context with { Media = MediaFeatures.Default with { Width = 500 } })), 1, 3);
+        Assert.Equal(50, doc.Store.Styles[engine.EnsureStyle(Id(doc, "w").Slot)].Width.Value);
+        Assert.InRange(Cascades(() => doc.SetFormState(Id(doc, "c"), FormStateKind.Checked, true)), 1, 8);
+        MutableNode sheet = doc.CreateElement("style");
+        sheet.AppendChild(doc.CreateTextNode("#l{color:blue}"));
+        Assert.InRange(Cascades(() => doc.DocumentElement.FirstChild.AppendChild(sheet)), 1, 8);
+        Assert.InRange(Cascades(() => Id(doc, "c").SetAttribute("class", "x")), 1, 8);
+    }
+
+    private static MutableNode Node(MutableDocument doc, int slot) => doc.NodeAt(slot);
+
+    private static void AssertFresh(MutableDocument doc, CascadeStyleEngine engine, int hover, string what)
+    {
+        doc.Commit();
+        MutableDocument copy = MutableDocument.Create(doc.Snapshot().Document);
+        using var fresh = new CascadeStyleEngine(copy);
+        List<int> mine = Elements(doc), theirs = Elements(copy);
+        Assert.Equal(theirs.Count, mine.Count);
+        if (mine.IndexOf(hover) is >= 0 and int at)
+        {
+            copy.Store.SetState(theirs[at], ElementState.Hover, true);
+        }
+
+        for (int i = 0; i < mine.Count; i++)
+        {
+            string where = $"{what} element {i} {doc.Store.Atoms.NameOf(doc.Store.Name(mine[i]))}";
+            AssertSame(copy.Store, fresh.EnsureStyle(theirs[i]), doc.Store, engine.EnsureStyle(mine[i]), where);
+            foreach (PseudoKind kind in new[] { PseudoKind.Before, PseudoKind.After })
+            {
+                int a = copy.Store.PseudoElement(theirs[i], kind), b = doc.Store.PseudoElement(mine[i], kind);
+                Assert.True((a < 0) == (b < 0), where + " " + kind);
+            }
+        }
+    }
+
     private static bool Contains(MutableNode node, MutableNode other)
     {
         for (; !other.IsNull; other = other.Parent)
@@ -363,11 +756,15 @@ public sealed class CascadeInvalidationTests
 
     private static void AssertSame(NodeStore expected, StyleId e, NodeStore actual, StyleId a, string where)
     {
-        foreach (string name in new[] { "color", "letter-spacing", "text-indent", "white-space-collapse", "visibility", "text-transform", "font-size", "word-spacing" })
+        ComputedValues x = expected.Styles[e], y = actual.Styles[a];
+        if (!ComputedValues.ValueEquals(in x, in y))
         {
-            Assert.NotNull(actual.Styles[a].GetPropertyValue(name));
-            Assert.True(expected.Styles[e].GetPropertyValue(name) == actual.Styles[a].GetPropertyValue(name),
-                $"{where} {name}: {actual.Styles[a].GetPropertyValue(name)} instead of {expected.Styles[e].GetPropertyValue(name)}");
+            foreach (string name in new[] { "color", "letter-spacing", "text-indent", "white-space-collapse", "visibility", "text-transform", "font-size", "word-spacing", "width", "height", "margin-left", "display", "direction", "background-color" })
+            {
+                Assert.True(x.GetPropertyValue(name) == y.GetPropertyValue(name), $"{where} {name}: {y.GetPropertyValue(name)} instead of {x.GetPropertyValue(name)}");
+            }
+
+            Assert.Fail(where + ": the values differ");
         }
     }
 }
