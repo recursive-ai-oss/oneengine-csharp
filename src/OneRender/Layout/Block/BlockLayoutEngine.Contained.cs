@@ -60,6 +60,7 @@ public sealed partial class BlockLayoutEngine
         _askOff = true;
         _lastAsk = -1;
         _aloneRun = false;
+        _laidAlone = -1;
         bool done = TryLayoutContainedCore(boxes, in input, output, cancellationToken);
         if (done && LastStops == 0)
         {
@@ -432,6 +433,7 @@ public sealed partial class BlockLayoutEngine
         _reuse = false;
         _recording = false;
         ContainedLayouts++;
+        _laidAlone = b.Index;
         ContainedRefusal = null;
         boxes.ClearDirty();
         return true;
@@ -772,7 +774,7 @@ public sealed partial class BlockLayoutEngine
         while (sp > 0)
         {
             int x = _cWalk[--sp];
-            _m[x].Valid = false;
+            _m.Invalidate(x);
             for (int c = boxes.FirstChildOf(x); c >= 0; c = boxes.NextSiblingOf(c))
             {
                 if (sp == _cWalk.Length)

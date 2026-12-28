@@ -76,6 +76,9 @@ internal sealed class PipelineUpdater
     /// <summary>Why the last layout that started at the changed boxes left the change to the page; <c>None</c> when it did not, or when none started there.</summary>
     internal BlockLayoutEngine.Why FromChangeRefusal => _engine.LastWhy;
 
+    // How many boxes the last layout from the change laid out alone; 0 after any other layout.
+    internal int LastStops => _engine.LastStops;
+
     /// <summary>The numbers that say which condition made the last attempt to lay out a block of another size give up.</summary>
     internal string ContainedRefusalDetail => _engine.ContainedRefusalDetail;
 
