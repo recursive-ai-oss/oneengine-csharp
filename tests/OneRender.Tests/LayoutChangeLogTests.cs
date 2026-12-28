@@ -53,6 +53,47 @@ public class LayoutChangeLogTests
 
     private static void Style(MutableNode n, string value) => n.SetAttribute("style", value);
 
+    // A read after changes that needed no layout looks only at what was patched, and says what a read of everything says.
+    [Fact]
+    public void AReadOfThePatchedNodesSaysWhatAReadOfEverythingSays()
+    {
+        var body = new StringBuilder("<style>.g::before{content:'x '} .red{color:red} .gone{visibility:hidden} .clear{opacity:0} .green::before{color:green}</style>");
+        body.Append("<div id=outer><div id=a class=g>one <span id=s>two</span></div><div id=b class=clear><p id=p>three</p></div></div>");
+        body.Append("<div id=c style='display:contents'><p id=d>four</p></div><div style='display:none'><p id=n>five</p></div>");
+        for (int i = 0; i < 100; i++)
+        {
+            body.Append("<p>filler</p>");
+        }
+
+        var v = new View(body.ToString());
+        InteractivePage.LayoutChangeLog full = v.Page.TrackLayoutChanges();
+        full.AlwaysWalkAll = true;
+        var moved = new List<InteractivePage.LayoutChange>();
+        var painted = new List<InteractivePage.LayoutChange>();
+        var fullMoved = new List<InteractivePage.LayoutChange>();
+        var fullPainted = new List<InteractivePage.LayoutChange>();
+
+        (string Id, string Class)[] steps =
+        [
+            ("s", "red"), ("a", "g green"), ("b", ""), ("b", "clear"), ("outer", "gone"), ("p", "red"), ("outer", ""), ("a", "g gone"),
+            ("a", "g"), ("c", "red"), ("c", "gone"), ("c", ""), ("n", "red"), ("d", "clear"), ("d", ""),
+        ];
+        int partial = 0;
+        foreach ((string id, string name) in steps)
+        {
+            v.Id(id).SetAttribute("class", name);
+            v.Page.Flush();
+            Assert.True(v.Log.Read(moved, painted));
+            Assert.True(full.Read(fullMoved, fullPainted));
+            Assert.Equal(fullMoved, moved);
+            Assert.Equal(fullPainted, painted);
+            partial += v.Log.Visited < full.Visited / 2 ? 1 : 0;
+        }
+
+        // The colour changes; visibility and opacity changes are laid out, and read everything.
+        Assert.True(partial >= 5, partial + " reads looked at a part of the page");
+    }
+
     [Fact]
     public void OneBoxThatMovesAmongThousandsIsTheOnlyOneNamed()
     {

@@ -49,8 +49,8 @@ public sealed partial class InteractivePage
     /// </summary>
     /// <remarks>
     /// <para>Positions are those of layout, in document coordinates: scrolling, sticky offsets taken from scrolling and transforms do not move a
-    /// box. A read costs one pass over the page's nodes when something changed and next to nothing when nothing did; once warm it allocates
-    /// nothing unless the page gains nodes.</para>
+    /// box. A read after a layout costs one pass over the page's nodes; after changes that needed none it looks at the changed nodes; with
+    /// nothing changed it costs next to nothing. Once warm it allocates nothing unless the page gains nodes.</para>
     /// <para>The documents shown in frames are pages of their own and are not included. An inline <c>svg</c> is one element: a change of its
     /// content names the <c>svg</c>.</para>
     /// </remarks>
@@ -119,6 +119,25 @@ public sealed partial class InteractivePage
         private int _flushes;
         private int _arrivals;
         private Rect _viewport;
+        // What the last pass stood on. While layout has written nothing since, only the boxes patched since are looked at again.
+        private FragmentTree? _fragments;
+        private int _fragmentsVersion;
+        private BoxTree? _boxes;
+        private int _epoch;
+        private int _stamp;
+        private int _scrollVersion;
+        private int _events;
+        // The pass Place last ran in: its places and text rectangles hold until the next layout.
+        private int _placedPass;
+        private bool _anyHeld;
+        // Styled nodes marked in a partial pass: above a patched one, and patched or below a patched one.
+        private int[] _chain = [];
+        private int[] _whole = [];
+
+        // For tests: compare every node, and how many the last read looked at.
+        internal bool AlwaysWalkAll { get; set; }
+
+        internal int Visited { get; private set; }
 
         internal LayoutChangeLog(InteractivePage owner)
         {
@@ -223,16 +242,30 @@ public sealed partial class InteractivePage
             if (_pass != 0 && version == _seen && _flushes == _owner.MutationFlushCount && !resized && _arrivals == _owner._imageArrivals)
             {
                 _viewport = viewport;
+                Visited = 0;
                 return;
             }
 
+            bool partial = !AlwaysWalkAll && _pass != 0 && GeometryStands(page) && viewport.Equals(_viewport) && _arrivals == _owner._imageArrivals;
             _seen = version;
             _flushes = _owner.MutationFlushCount;
             _arrivals = _owner._imageArrivals;
             _pass++;
             _order.Clear();
-            Place(page);
-            Walk(page);
+            Visited = 0;
+            if (partial)
+            {
+                WalkPatched(page);
+            }
+            else
+            {
+                _placedPass = _pass;
+                _anyHeld = false;
+                Place(page);
+                Walk(page);
+            }
+
+            Remember(page);
             foreach (int place in _order)
             {
                 ref Entry e = ref _entries[place];
@@ -252,6 +285,13 @@ public sealed partial class InteractivePage
                 }
 
                 e.Was = e.Now;
+            }
+
+            if (partial)
+            {
+                // No box was made or taken away, so none can have gone.
+                _viewport = viewport;
+                return;
             }
 
             // What this pass did not reach is gone: removed, or in a subtree that is not rendered.
@@ -274,6 +314,116 @@ public sealed partial class InteractivePage
             }
 
             _viewport = viewport;
+        }
+
+        // Whether every box still stands where the last pass saw it: no layout, no new boxes, nothing scrolled, no picture or animation
+        // moved on by the host, and no text waiting for a font. Immutable fragments will answer the first by identity.
+        private bool GeometryStands(HtmlPage page) =>
+            !_anyHeld && ReferenceEquals(page.Fragments, _fragments) && page.Fragments.Version == _fragmentsVersion
+                && ReferenceEquals(page.Boxes, _boxes) && page.Boxes.Epoch == _epoch
+                && page.Scroll.Version == _scrollVersion && _owner._visualEvents == _events;
+
+        private void Remember(HtmlPage page)
+        {
+            _fragments = page.Fragments;
+            _fragmentsVersion = page.Fragments.Version;
+            _boxes = page.Boxes;
+            _epoch = page.Boxes.Epoch;
+            _stamp = page.Boxes.ChangeStamp;
+            _scrollVersion = page.Scroll.Version;
+            _events = _owner._visualEvents;
+        }
+
+        // Whether a styled node has a record of its own: a text node or an element's own row. Every other row is part of what the
+        // node above it shows.
+        private static bool HasOwnRecord(StyledTree st, int i)
+        {
+            var kind = (StyledNodeKind)st.KindOf(i);
+            if (kind == StyledNodeKind.Text)
+            {
+                return st.TextSourceOf(i) >= 0;
+            }
+
+            int source = st.SourceIndexOf(i);
+            return kind == StyledNodeKind.Element && source >= 0 && st.FindBySource(source).Index == i;
+        }
+
+        // The subtrees of the boxes whose style or text was patched since the last pass, and the nodes above them for what they pass
+        // down, in document order. A record is made of all its rows, so a patched generated box takes its element's subtree, and a
+        // node looked at takes its generated children.
+        private void WalkPatched(HtmlPage page)
+        {
+            StyledTree st = page.Styled;
+            if (st.Count == 0 || page.Document is null)
+            {
+                return;
+            }
+
+            if (_below.Length < st.Count)
+            {
+                Array.Resize(ref _below, Math.Max(st.Count, _below.Length * 2));
+            }
+
+            if (_chain.Length < st.Count)
+            {
+                Array.Resize(ref _chain, _below.Length);
+                Array.Resize(ref _whole, _below.Length);
+            }
+
+            BoxTree boxes = page.Boxes;
+            bool any = false;
+            for (int b = 0; b < boxes.Count; b++)
+            {
+                int n = boxes.TouchStampOf(b) > _stamp ? boxes.NodeIndexOf(b) : -1;
+                if (n < 0 || n >= st.Count)
+                {
+                    continue;
+                }
+
+                while (n != 0 && !HasOwnRecord(st, n))
+                {
+                    n = st.ParentOf(n);
+                }
+
+                any = true;
+                _whole[n] = _pass;
+                while (n != 0 && _chain[n = st.ParentOf(n)] != _pass)
+                {
+                    _chain[n] = _pass;
+                }
+            }
+
+            if (!any)
+            {
+                return;
+            }
+
+            Visit(page, 0);
+            int i = 0, next = st.FirstChildOf(0);
+            while (next >= 0)
+            {
+                i = next;
+                if (_whole[st.ParentOf(i)] == _pass || !HasOwnRecord(st, i))
+                {
+                    _whole[i] = _pass;
+                }
+
+                bool wanted = _whole[i] == _pass || _chain[i] == _pass;
+                if (wanted)
+                {
+                    Visit(page, i);
+                }
+
+                next = wanted ? st.FirstChildOf(i) : -1;
+                while (next < 0 && i != 0)
+                {
+                    next = st.NextSiblingOf(i);
+                    if (next < 0)
+                    {
+                        i = st.ParentOf(i);
+                    }
+                }
+            }
         }
 
         private int Take(ulong key)
@@ -328,6 +478,7 @@ public sealed partial class InteractivePage
 
         private void Visit(HtmlPage page, int i)
         {
+            Visited++;
             StyledTree st = page.Styled;
             Below below = i == 0 ? new Below { Opaque = true } : _below[st.ParentOf(i)];
             var kind = (StyledNodeKind)st.KindOf(i);
@@ -350,7 +501,7 @@ public sealed partial class InteractivePage
             ulong boxHash = StateHash.Seed;
             Rect rect = default;
             below.Stuck |= !box.IsNull && v.Position == PositionKind.Sticky;
-            bool held = i < _held.Length && _held[i] == _pass;
+            bool held = i < _held.Length && _held[i] == _placedPass;
             bool boxed = !box.IsNull && Measure(page, box, below.Stuck, ref boxHash, ref rect);
             bool opaque = below.Opaque && (box.IsNull || v.Opacity > 0);
             bool shows = boxed && !held && !below.Skipped && v.Visibility == VisibilityKind.Visible;
@@ -528,6 +679,7 @@ public sealed partial class InteractivePage
                         }
 
                         _held[node] = _pass;
+                        _anyHeld = true;
                     }
                 }
 
@@ -567,7 +719,7 @@ public sealed partial class InteractivePage
             for (Box box = principal; !box.IsNull; box = box.NextPiece)
             {
                 // Text boxes have text fragments only, and so may list markers.
-                if (box.Index < _text.Length && _text[box.Index].Pass == _pass)
+                if (box.Index < _text.Length && _text[box.Index].Pass == _placedPass)
                 {
                     ref readonly Text text = ref _text[box.Index];
                     hash = Mix(hash, text.Hash);
