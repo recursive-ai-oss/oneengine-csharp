@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -176,6 +177,18 @@ public enum PseudoElementKind : byte
     /// its <c>opacity</c> is 0 and its <c>pointer-events</c> are none, whatever normal author declarations say.
     /// </summary>
     WebkitSearchCancelButton = 42,
+
+    /// <summary>
+    /// <c>::picker(select)</c> (CSS Forms 1 section 3.1), the box that pops out of a <c>select</c> and holds its options when the select has its base
+    /// appearance; null for any other element. It inherits from the select.
+    /// </summary>
+    Picker = 43,
+
+    /// <summary><c>::picker-icon</c> (CSS Forms 1 section 4.1), the icon of a <c>select</c> that opens a picker; null for any other element.</summary>
+    PickerIcon = 44,
+
+    /// <summary><c>::checkmark</c> (CSS Forms 1 section 4.3), the mark of a selected <c>option</c>; null for any other element.</summary>
+    Checkmark = 45,
 }
 
 /// <summary>Why a restyle recomputed every style instead of only those a change could reach.</summary>
@@ -277,6 +290,7 @@ public sealed partial class DocumentStyles
     // Pseudo-element styles that a derived view can start with (see CarryPseudoStyles), and those only this view can use.
     private PseudoStyleCache _pseudo = new();
     private PseudoStyleCache? _pseudoLocal;
+    private ConcurrentDictionary<long, ComputedStyle>? _unstyled;
 
     // Scrollbar boxes asked for with a state; the stateless ones are in _pseudo.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, ScrollbarState), ComputedStyle?> _scrollbars = new();
@@ -336,6 +350,13 @@ public sealed partial class DocumentStyles
 
     /// <summary>The winning <c>@keyframes</c> rule of every name, by name ascending (ordinal).</summary>
     public IReadOnlyList<KeyframesRule> KeyframesRules => _engine.Db.SortedKeyframes();
+
+    /// <summary>
+    /// The <c>@view-transition</c> rule that wins in the document tree (CSS View Transitions 2 section 12.3): by origin, then layer, then source
+    /// order, the whole rule replacing the others. Null when there is none. Rules inside a <c>@media</c> or <c>@supports</c> that does not apply
+    /// under the <see cref="Context"/> do not exist, and rules of shadow trees are not looked at.
+    /// </summary>
+    public ViewTransitionRule? GetViewTransitionRule() => _engine.Db.ViewTransitionWinner();
 
     /// <summary>
     /// The effective <c>@counter-style</c> rules of the tree that holds <paramref name="scope"/> (CSS Counter Styles 3 section 3), in cascade order (origin, layer, source order of the
@@ -520,7 +541,7 @@ public sealed partial class DocumentStyles
             throw new ArgumentException("The style context's container sizes name elements of another document.", nameof(context));
         }
 
-        foreach (Node n in new[] { context.Focus, context.Hover, context.Active, context.Target, context.TargetCurrent }.Concat(context.TargetCurrentSet).Concat(context.DisabledScrollButtons.Select(p => p.Element)))
+        foreach (Node n in new[] { context.Focus, context.Hover, context.Active, context.Target, context.TargetCurrent }.Concat(context.TargetCurrentSet).Concat(context.DisabledScrollButtons.Select(p => p.Element)).Concat(context.ScrollPartStates.Select(p => p.Element)))
         {
             if (!n.IsNull && (!ReferenceEquals(n.Document, document) || !n.IsElement))
             {
@@ -550,7 +571,7 @@ public sealed partial class DocumentStyles
     [
         "color", "background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
         "border-block-start-color", "border-block-end-color", "border-inline-start-color", "border-inline-end-color",
-        "outline-color", "column-rule-color", "text-decoration-color", "text-emphasis-color", "caret-color", "fill", "stroke",
+        "outline-color", "column-rule-color", "row-rule-color", "text-decoration-color", "text-emphasis-color", "caret-color", "fill", "stroke",
     ];
 
     private DocumentStyles? _visitedPass;
@@ -690,6 +711,31 @@ public sealed partial class DocumentStyles
         }
 
         return (!contextual && PseudoNames.CarriesOver(kind) ? _pseudo : LocalPseudo()).GetOrAdd(key, built);
+    }
+
+    /// <summary>
+    /// What <c>getComputedStyle()</c> reads for a pseudo-element (CSSOM section 7.2): <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>'s style, and for
+    /// <c>::before</c>, <c>::after</c>, <c>::marker</c> and <c>::backdrop</c>, which every element answers for, the style the pseudo-element would have
+    /// when that gives none: initial and user agent values over what it inherits from the element. Such a style stands for no box.
+    /// </summary>
+    /// <param name="element">An element of <see cref="Document"/>.</param>
+    /// <param name="kind">Which pseudo-element.</param>
+    /// <returns>The style, or null for another pseudo-element that has none.</returns>
+    /// <exception cref="ArgumentException">The node is not an element of this document.</exception>
+    public ComputedStyle? GetPseudoStyleToRead(Node element, PseudoElementKind kind)
+    {
+        if (GetPseudoStyle(element, kind) is { } styled)
+        {
+            return styled;
+        }
+
+        if (kind is not (PseudoElementKind.Before or PseudoElementKind.After or PseudoElementKind.Marker or PseudoElementKind.Backdrop))
+        {
+            return null;
+        }
+
+        return LazyInitializer.EnsureInitialized(ref _unstyled).GetOrAdd(PseudoNames.Key(element.Index, kind),
+            _ => _engine.ComputePseudo(element, PseudoNames.Of(kind), StyleOf(element.Index)!, _match, false, null, true, out bool _)!);
     }
 
     private PseudoStyleCache LocalPseudo() => LazyInitializer.EnsureInitialized(ref _pseudoLocal)!;
@@ -1285,8 +1331,10 @@ public sealed partial class DocumentStyles
             || !string.Equals(context.DefaultFontFamily, _context.DefaultFontFamily, StringComparison.Ordinal)
             || !SameInteraction(_context, context) || !context.FormState.Equals(_context.FormState) || context.VisitedPass != _context.VisitedPass
             || !context.DisabledScrollButtons.Equals(_context.DisabledScrollButtons)
+            || !context.ScrollPartStates.Equals(_context.ScrollPartStates)
             || (resized && (reads!.SizeEverywhere || context.RegisteredProperties.Any(static p => p.InitialValue is { } v && MediaDependencies.ReadsSize(v))))
             || (recolored && reads!.SchemeEverywhere)
+            || (_engine.ConditionsReadMedia && !context.Media.Equals(_context.Media))
             || (!sameRules && FullReason(old, db) != FullRecomputeReason.None))
         {
             return new DocumentStyles(_doc, context, _options, engine, null);
@@ -1508,7 +1556,8 @@ public sealed partial class DocumentStyles
                     continue;
                 }
 
-                bool reads = StyleOf(d.Index).UsesContainerUnits || (readers.ScopedElements && scoped!.Contains(d.Index));
+                // A function body can ask a container wherever it is called from, so with one that does every element reads them.
+                bool reads = StyleOf(d.Index).UsesContainerUnits || (readers.ScopedElements && scoped!.Contains(d.Index)) || _engine.Db.FunctionContainers.Count > 0;
                 if (!reads && readers.Elements is { } index)
                 {
                     StyleEngine.MatchSet(d, index, view._match, cand, matched);
@@ -1541,7 +1590,7 @@ public sealed partial class DocumentStyles
         // In a document with shadow trees the walk follows the flat tree, and a selector that looks sideways or reads focus through a
         // combinator inside a logical argument takes the full scan, as do the cases below.
         bool flat = _doc.Shadow.HasRoots;
-        if (anchors is null || (_engine.Db.StateNestedReach && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState))
+        if (anchors is null || (_engine.Db.StateNestedReach && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState) || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes))
         {
             return false;
         }
@@ -1732,7 +1781,7 @@ public sealed partial class DocumentStyles
 
     private static bool SameInteraction(StyleContext a, StyleContext b) =>
         a.Focus.Equals(b.Focus) && a.Hover.Equals(b.Hover) && a.Active.Equals(b.Active) && a.Target.Equals(b.Target) && a.TargetCurrent.Equals(b.TargetCurrent) && a.TargetCurrentSet.Equals(b.TargetCurrentSet)
-        && (a.Focus.IsNull || a.FocusSource == b.FocusSource) && a.FormState.Equals(b.FormState);
+        && (a.Focus.IsNull || a.FocusSource == b.FocusSource) && a.FormState.Equals(b.FormState) && ReferenceEquals(a.ActiveViewTransitionTypes, b.ActiveViewTransitionTypes);
 
     private static bool SameMatches(List<RuleSel> a, List<RuleSel> b)
     {
@@ -1953,7 +2002,8 @@ public sealed partial class DocumentStyles
         // kept and the new document's root indices are mapped to the old ones; otherwise it is gathered again, keeping each tree's number,
         // which is what a style remembers.
         bool reindexed = roots && (oldToNew is not null || !sameShape);
-        bool gather = change.SheetsChanged;
+        // A scope without a scope-start starts at its style sheet's owner node, which is looked up where the sheets were gathered.
+        bool gather = change.SheetsChanged || engine.Db.HasImplicitScopes && (oldToNew is not null || !sameShape);
         if (roots && !gather)
         {
             if (_doc.Shadow.HasRoots && newDocument.Shadow.HasRoots && TreeFrame.TryFollow(_doc, engine.FrameOf(_doc), newDocument, oldToNew, engine.Db, options, out TreeFrame? frame)
@@ -1983,7 +2033,8 @@ public sealed partial class DocumentStyles
             // Another layer order or other registrations can change any element, and nothing else that is kept from the view before: every
             // element is computed and compared, so that a renderer learns which ones differ, and where only custom properties do. Under
             // other registrations the same declarations still win where no changed rule reaches, so only those elements are matched again.
-            everyElement = reason != FullRecomputeReason.None;
+            // Old rules are matched against the new tree to find what they styled, and an implicit root is not where it was there.
+            everyElement = reason != FullRecomputeReason.None || _engine.Db.HasImplicitScopes && (oldToNew is not null || !sameShape);
             layersMoved = reason == FullRecomputeReason.LayerOrderChanged;
             registered = everyElement && !SameRegistrations(_engine.Db, newDb);
         }
@@ -2084,6 +2135,25 @@ public sealed partial class DocumentStyles
             LeaveEditedParents(newDocument, change.Elements, edit, newToOld, affected);
         }
 
+        // sibling-index() and sibling-count() read the place among siblings, which no selector says: the children of a changed element are cascaded again.
+        if (_engine.CountsTree)
+        {
+            foreach (ElementChange ch in change.Elements)
+            {
+                if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount)
+                {
+                    for (Node child = newDocument.GetNode(ch.NodeIndex).FirstChild; !child.IsNull; child = child.NextSibling)
+                    {
+                        if (child.IsElement)
+                        {
+                            affected.Add(child.Index);
+                            pseudoAffected?.Add(child.Index);
+                        }
+                    }
+                }
+            }
+        }
+
         foreach (ElementChange ch in change.Elements)
         {
             if (ch.NodeIndex >= 0 && ch.NodeIndex < newDocument.NodeCount && newDocument.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element
@@ -2092,6 +2162,8 @@ public sealed partial class DocumentStyles
                 affected.Add(ch.NodeIndex);
             }
         }
+
+        AddContainerAttributeReach(engine.Db, newDocument, change, affected, pseudoAffected);
 
         if (beside.Count > 0)
         {
@@ -2479,6 +2551,21 @@ public sealed partial class DocumentStyles
 
     private static bool SameRegistrations(RuleDatabase old, RuleDatabase now)
     {
+        // Custom functions change what values compute to as registrations do.
+        if (old.FunctionEntries.Count != now.FunctionEntries.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < old.FunctionEntries.Count; i++)
+        {
+            FunctionRule x = old.FunctionEntries[i], y = now.FunctionEntries[i];
+            if (x.ScopeRoot != y.ScopeRoot || x.Origin != y.Origin || !string.Equals(x.Text, y.Text, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
         Dictionary<string, RegisteredProperty> a = old.PropertyRules, b = now.PropertyRules;
         if (a.Count != b.Count)
         {
@@ -3061,7 +3148,7 @@ public sealed partial class DocumentStyles
             return i < 0 || i >= doc.NodeCount ? default : doc.GetNode(i);
         }
 
-        StyleContext moved = c with { Focus = Map(c.Focus), Hover = Map(c.Hover), Active = Map(c.Active), Target = Map(c.Target), TargetCurrent = Map(c.TargetCurrent), TargetCurrentSet = NodeSet.From(c.TargetCurrentSet.Select(Map)), DisabledScrollButtons = ScrollButtonSet.From(c.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind))), FormState = c.FormState.Rebind(doc, oldToNew), ContainerSizes = c.ContainerSizes.Rebind(doc, oldToNew) };
+        StyleContext moved = c with { Focus = Map(c.Focus), Hover = Map(c.Hover), Active = Map(c.Active), Target = Map(c.Target), TargetCurrent = Map(c.TargetCurrent), TargetCurrentSet = NodeSet.From(c.TargetCurrentSet.Select(Map)), DisabledScrollButtons = ScrollButtonSet.From(c.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind))), ScrollPartStates = ScrollPartStateSet.From(c.ScrollPartStates.Select(p => (Map(p.Element), p.Kind, p.States))), FormState = c.FormState.Rebind(doc, oldToNew), ContainerSizes = c.ContainerSizes.Rebind(doc, oldToNew) };
         return c.VisitedSet is { } visited ? moved.WithVisitedLinks(visited.Select(Map)) : moved;
     }
 
@@ -3807,6 +3894,37 @@ public sealed partial class DocumentStyles
         }
     }
 
+    // A style() query whose value holds attr() reads an attribute of the query container (CSS Values 5 section 8.7). The container's own
+    // style need not change with it, so what is below it, and its pseudo-elements, are cascaded again.
+    private static void AddContainerAttributeReach(RuleDatabase db, Document document, StyleChange change, HashSet<int> affected, HashSet<int>? pseudoAffected)
+    {
+        if (db.GetContainerAttributes() is { Count: 0 })
+        {
+            return;
+        }
+
+        IReadOnlySet<string>? read = db.GetContainerAttributes();
+        foreach (ElementChange ch in change.Elements)
+        {
+            // An empty list of names is a change of the children or the text, which no attr() reads.
+            if (ch.NodeIndex < 0 || ch.NodeIndex >= document.NodeCount || document.Arena.Kind[ch.NodeIndex] != (byte)NodeKind.Element
+                || ch.AttributeNames is { Count: 0 } || (read is not null && ch.AttributeNames is { } changed && !changed.Any(read.Contains)))
+            {
+                continue;
+            }
+
+            pseudoAffected?.Add(ch.NodeIndex);
+            foreach (Node below in document.GetNode(ch.NodeIndex).FlatDescendants)
+            {
+                if (below.IsElement)
+                {
+                    affected.Add(below.Index);
+                    pseudoAffected?.Add(below.Index);
+                }
+            }
+        }
+    }
+
     // Whether the cascade of an edited element reads nothing the edit changed, apart from what selectors read: a change of its children or
     // text (an empty list of names), or of attributes that no presentational hint, style attribute, slot or part comes from.
     private bool CascadesAsBefore(ElementChange change, int[]? newToOld)
@@ -4360,7 +4478,7 @@ public sealed partial class DocumentStyles
     // Whether a style that replaced another can change what a container query below answers, when no query reads custom properties: a size
     // query reads the computed values of its query container, and of the root for rem and rlh units, and of no other element.
     internal static bool MovesContainerQueries(ComputedStyle old, ComputedStyle fresh, bool root) =>
-        (root || old.ContainerTraits.Type != 0 || fresh.ContainerTraits.Type != 0) && !fresh.StandardValuesEqual(old);
+        (root || old.ContainerTraits != ContainerTraits.None || fresh.ContainerTraits != ContainerTraits.None) && !fresh.StandardValuesEqual(old);
 
     // The number of flat-tree ancestors: what orders a worklist so that every parent style is computed before its children's.
     private int FlatDepth(int index)

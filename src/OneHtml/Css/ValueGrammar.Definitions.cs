@@ -78,7 +78,7 @@ internal static partial class ValueGrammar
         ["border-radius-value"] = LpNn + "{1,4} [ / " + LpNn + "{1,4} ]?",
         ["shape-radius"] = LpNn + " | closest-side | farthest-side",
         ["fill-rule"] = "nonzero | evenodd",
-        ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from <coordinate-pair> , <shape-command>#)",
+        ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from [ <coordinate-pair> | <position> ] , <shape-command>#)",
         ["basic-shape"] = "<basic-shape-base> | path([ <fill-rule> , ]? <svg-path>)",
         // CSS Motion Path 1 section 2.1: path() inside offset-path has no fill rule.
         ["offset-shape"] = "<basic-shape-base> | path(<svg-path>)",
@@ -177,7 +177,7 @@ internal static partial class ValueGrammar
         ["filter-value-list"] = "<filter-fn>+",
         ["transform-list"] = "<transform-function>+",
         // CSS Anchor Positioning 1 sections 3, 4 and 5.
-        ["position-area"] = "none | [ [ left | center | right | span-left | span-right | x-start | x-end | span-x-start | span-x-end | x-self-start | x-self-end | span-x-self-start | span-x-self-end | span-all ] || [ top | center | bottom | span-top | span-bottom | y-start | y-end | span-y-start | span-y-end | y-self-start | y-self-end | span-y-self-start | span-y-self-end | span-all ] | [ block-start | center | block-end | span-block-start | span-block-end | span-all ] || [ inline-start | center | inline-end | span-inline-start | span-inline-end | span-all ] | [ self-block-start | center | self-block-end | span-self-block-start | span-self-block-end | span-all ] || [ self-inline-start | center | self-inline-end | span-self-inline-start | span-self-inline-end | span-all ] | [ start | center | end | span-start | span-end | span-all ]{1,2} | [ self-start | center | self-end | span-self-start | span-self-end | span-all ]{1,2} ]",
+        ["position-area"] = "none | [ [ left | center | right | span-left | span-right | x-start | x-end | span-x-start | span-x-end | x-self-start | self-x-start | x-self-end | self-x-end | span-x-self-start | span-self-x-start | span-x-self-end | span-self-x-end | span-all ] || [ top | center | bottom | span-top | span-bottom | y-start | y-end | span-y-start | span-y-end | y-self-start | self-y-start | y-self-end | self-y-end | span-y-self-start | span-self-y-start | span-y-self-end | span-self-y-end | span-all ] | [ block-start | center | block-end | span-block-start | span-block-end | span-all ] || [ inline-start | center | inline-end | span-inline-start | span-inline-end | span-all ] | [ self-block-start | center | self-block-end | span-self-block-start | span-self-block-end | span-all ] || [ self-inline-start | center | self-inline-end | span-self-inline-start | span-self-inline-end | span-all ] | [ start | center | end | span-start | span-end | span-all ]{1,2} | [ self-start | center | self-end | span-self-start | span-self-end | span-all ]{1,2} ]",
         // CSS Gap Decorations 1 section 3: comma-separated lists of values, with repeat() for runs of them.
         ["line-width-list"] = "[ <line-width> | repeat(<integer [1,\u221E]> , [ <line-width> ]#) ]#",
         ["auto-line-width-list"] = "[ [ <line-width> | repeat(<integer [1,\u221E]> , [ <line-width> ]#) ]# , ]? repeat(auto , [ <line-width> ]#) [ , [ <line-width> | repeat(<integer [1,\u221E]> , [ <line-width> ]#) ]# ]?",
@@ -348,9 +348,9 @@ internal static partial class ValueGrammar
         // CSS Shapes 1 and CSS Images 4.
         ["object-view-box"] = "none | <basic-shape-rect>",
         // CSS Overscroll Behavior 1 section 2: the shorthand takes one or two keywords.
-        ["overscroll-behavior"] = "[ contain | none | auto ]{1,2}",
-        ["overscroll-behavior-x"] = "contain | none | auto",
-        ["overscroll-behavior-y"] = "contain | none | auto",
+        ["overscroll-behavior"] = "[ contain | none | auto | chain ]{1,2}",
+        ["overscroll-behavior-x"] = "contain | none | auto | chain",
+        ["overscroll-behavior-y"] = "contain | none | auto | chain",
         // `base` is CSS Forms 1's opt-in to the base appearance; the engine lays form controls out for it.
         ["appearance"] = "none | auto | base | base-select | <compat-auto> | <compat-special>",
         // CSS Multi-column 2 section 5.1: the integer form spans that many columns and `auto` is the current draft's. A zero or negative integer is invalid.

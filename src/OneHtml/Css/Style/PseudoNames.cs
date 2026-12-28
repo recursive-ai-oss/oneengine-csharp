@@ -30,6 +30,9 @@ internal static class PseudoNames
         PseudoElementKind.WebkitInnerSpinButton => "-webkit-inner-spin-button",
         PseudoElementKind.WebkitSearchCancelButton => "-webkit-search-cancel-button",
         PseudoElementKind.Backdrop => "backdrop",
+        PseudoElementKind.Picker => "picker",
+        PseudoElementKind.PickerIcon => "picker-icon",
+        PseudoElementKind.Checkmark => "checkmark",
         PseudoElementKind.BeforeMarker => "before::marker",
         PseudoElementKind.AfterMarker => "after::marker",
         PseudoElementKind.ScrollMarker => "scroll-marker",
@@ -72,6 +75,15 @@ internal static class PseudoNames
     public static bool IsScrollButton(PseudoElementKind kind) => kind is >= PseudoElementKind.ScrollButtonUp and <= PseudoElementKind.ScrollButtonNext;
 
     /// <summary>The scroll button kind an index name (<c>scroll-button(up)</c>) stands for, or -1 for any other name.</summary>
+    public static int ScrollPartKindOf(string indexName) => indexName switch
+    {
+        "scroll-marker" => (int)PseudoElementKind.ScrollMarker,
+        "scroll-marker-group" => (int)PseudoElementKind.ScrollMarkerGroup,
+        "column::scroll-marker" => (int)PseudoElementKind.ColumnScrollMarker,
+        "column::scroll-marker-group" => (int)PseudoElementKind.ColumnScrollMarkerGroup,
+        _ => ScrollButtonKindOf(indexName),
+    };
+
     public static int ScrollButtonKindOf(string indexName)
     {
         int i = Array.IndexOf(ScrollButtonNames, indexName);
@@ -140,6 +152,9 @@ internal static class PseudoNames
         return Canonical(s.Name) is { } n ? [n] : [];
     }
 
+    /// <summary>Whether a pseudo-element of a view transition that takes a name.</summary>
+    public static bool IsNamedViewTransition(string name) => name is "view-transition-group" or "view-transition-group-children" or "view-transition-image-pair" or "view-transition-old" or "view-transition-new";
+
     /// <summary>The most distinct highlight names one style view caches; a name past that is computed without being kept.</summary>
     public const int MaxCachedHighlightNames = 4096;
 
@@ -186,8 +201,10 @@ internal static class PseudoNames
     /// </summary>
     public static string? Canonical(string? selectorName) => selectorName switch
     {
+        "picker" or "picker-icon" or "checkmark" => selectorName,
         "before" or "after" or "marker" or "selection" or "placeholder" or "slider-thumb" or "slider-track" or "slider-fill" or "first-line" or "first-letter"
-            or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "file-selector-button" or "details-content" or "backdrop" => selectorName,
+            or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "file-selector-button" or "details-content" or "backdrop" or "view-transition" or "view-transition-group" or "view-transition-group-children"
+            or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => selectorName,
         "-webkit-color-swatch-wrapper" or "-webkit-color-swatch" or "-webkit-inner-spin-button" or "-webkit-search-cancel-button" => selectorName,
         "-webkit-file-upload-button" => "file-selector-button",
         "-webkit-input-placeholder" => "placeholder",
@@ -210,8 +227,12 @@ internal static class PseudoNames
         PseudoElementKind.WebkitColorSwatchWrapper or PseudoElementKind.WebkitColorSwatch => ElementState.GetInputType(element) != InputType.Color,
         PseudoElementKind.WebkitInnerSpinButton => ElementState.GetInputType(element) != InputType.Number,
         PseudoElementKind.WebkitSearchCancelButton => ElementState.GetInputType(element) != InputType.Search,
+        PseudoElementKind.Picker or PseudoElementKind.PickerIcon => !IsHtmlElement(element, "select"),
+        PseudoElementKind.Checkmark => !IsHtmlElement(element, "option"),
         _ => false,
     };
+
+    private static bool IsHtmlElement(Node element, string name) => element.Namespace == ElementNamespace.Html && element.LocalName == name;
 
     /// <summary>Whether the element is in the top layer, as far as the state says: a popover that is showing, or a modal dialog or fullscreen element (CSS Positioned Layout 4 section 5.2).</summary>
     public static bool InTopLayer(Node element, SelectorMatchOptions? options) =>

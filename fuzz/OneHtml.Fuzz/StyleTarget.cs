@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Parsing;
@@ -40,6 +41,21 @@ internal static class StyleTarget
             Document doc = Document.Parse(html + "<link rel=stylesheet href=s.css><style>" + css + "</style>", new ParseOptions { Limits = Limits });
             DocumentStyles styles = DocumentStyles.Create(doc, null, options);
             styles.ComputeAll();
+
+            // Container conditions are evaluated only against measured containers, and read on their own by ContainerConditionText.
+            var sizes = new List<KeyValuePair<Node, ContainerSize>>();
+            foreach (Node e in doc.Root.DescendantElements)
+            {
+                if (sizes.Count == 32)
+                {
+                    break;
+                }
+
+                sizes.Add(new KeyValuePair<Node, ContainerSize>(e, new ContainerSize((flags >> 4) * 40, 100) { Scroll = (ContainerScroll)(flags * 37) }));
+            }
+
+            DocumentStyles.Create(doc, StyleContext.Default.WithContainerSizes(ContainerSizes.Create(sizes)), options).ComputeAll();
+            _ = ContainerConditionText.ParseList(CssTree.ParseComponentValueList(css).Values);
             Node pick = default;
             int want = (flags >> 2) % 7, seen = 0;
             foreach (Node e in doc.Root.DescendantElements)

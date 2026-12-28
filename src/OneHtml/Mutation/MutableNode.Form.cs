@@ -88,7 +88,7 @@ public readonly partial struct MutableNode
             int s = D.Check(this);
             if (IsHtmlNamed(s, N.Textarea))
             {
-                return D.FormValue(this) ?? ElementState.NormalizeNewlines(TextContent);
+                return D.FormValue(this) ?? ElementState.TextareaValue(D.LiveNode(this), null);
             }
 
             if (!IsHtmlNamed(s, N.Input))

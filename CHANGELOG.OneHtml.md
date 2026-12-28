@@ -6,6 +6,41 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- The `marker` shorthand sets `marker-start`, `marker-mid` and `marker-end`; `paint-order` serializes in its shortest form.
+- `dir=auto` on a slot reads what is assigned to it, a slot in the text stands for its host, and password, hidden and button inputs read their value.
+- `adoptNode` leaves a template's contents where they are.
+- A form inside a table owns the controls the parser associates with it; radio groups follow changes of name, type and form; `input`, `change`, `submit` and `reset` events are trusted.
+- Value rules of the HTML Standard for color (any CSS colour), range, date and textarea; `:optional` on any field; a readonly control is barred from validation; a radio button clicked again fires nothing; `:-webkit-autofill` parses.
+- A click on an `a` or `area` without `href` acts on what is around it.
+- `MutableDocument.SelectedContentMicrotasks`: a host that queues microtasks gets the `selectedcontent` update steps as HTML orders them, once per checkpoint, instead of at once.
+- The options of a disabled select match `:disabled`, and the button inside a select submits nothing.
+- `DocumentStyles.GetPseudoStyleToRead`: the style to read for a `::before`, `::after`, `::marker` or `::backdrop`, also when no rule styles it.
+- The `caret` shorthand expands to `caret-color`, `caret-animation` and `caret-shape`; `overscroll-behavior` and its longhands take `chain`; `shape()` takes a keyword position after `from` (CSS Shapes 2).
+- `random()` and `random-item()` (CSS Values 5), with random keys; values are a hash of the key, so a document draws the same ones every time.
+- `@function` and `<dashed-function>` (CSS Mixins 1): parameters with types and defaults, return types, locals, conditional rules in the body, tree-scoped names and cycles..
+- `<template for>` patches the range its `<?marker?>` or `<?start?>`/`<?end?>` instructions mark; with `sanitize` (not "unsafe") it is left unapplied.
+- Options wrapped in other elements inside a select are in its list of options, for selectedness and `:disabled`.
+- `MutableDocument.SetPopoverInvoker`: a host records which element showed a popover, for focus navigation and light dismiss.
+- The `cross-origin()`, `integrity()` and `referrer-policy()` URL modifiers are checked and serialized in their canonical order; a declaration or `@import` with a malformed one is dropped.
+- `if()` (CSS Values 5) with `style()`, `media()` and `supports()` conditions, substituted with `var()` at computed-value time.
+- `sibling-index()` and `sibling-count()` (CSS Values 5), and `attr()` in overrides. Once a page uses either sibling function, a change to an element restyles its children.
+- `scroll-state()` container queries (`ContainerScroll`, `ContainerSize.Scroll`), canonical container condition text (`ContainerConditionText.ParseList`), and the `@supports` rule grammar with `SupportsOptions.AllowBareDeclaration`.
+- A literal percentage opacity reads back as its number (CSS Color 4).
+- A select with `appearance: base-select` inherits the page's font and colour.
+- `::picker(select)`, `::picker-icon` and `::checkmark` (`PseudoElementKind.Picker`, `PickerIcon`, `Checkmark`), with the user agent rules of a select picker.
+- Specified values can be written in canonical form (`SpecifiedValueText.Serialize(property, value)`); products list constants first and `clamp()` with `none` writes as `min()`/`max()`.
+- A `style()` query on a registered color compares equivalent colors (CSS Color 4 section 12), and an `@supports` rule rejects `attr()` with a namespace prefix its sheet does not declare.
+- Container queries: `scroll-state()` queries (host input `ContainerSize.Scroll`), `ContainerConditionText` for the CSSOM form of `@container` preludes, container units in conditions; `@supports` rules follow their own grammar (no bare declaration, unknown terms false under `not`, `selector()` with the sheet's namespaces and no unknown `-webkit-` pseudo-element, new `SupportsOptions.AllowBareDeclaration`); `@namespace` after other rules is ignored.
+- `MutableDocument.UpdateSelectedContent(select)` and `HasHadSelectedContent`: a host that changed which option is selected can update the `selectedcontent` element; the form state decides which option is selected.
+- Per-part states of scroll markers, marker groups and scroll buttons: `LiveDocumentStyles.SetScrollPartStates` and `StyleContext.ScrollPartStates`. `:hover`, `:active`, `:focus`, `:focus-visible` and `:focus-within` written after `::scroll-marker`, `::scroll-marker-group` or `::scroll-button()` now match these states instead of the originating element. `::column` followed by a pseudo-class is an invalid selector.
+- `@scope` rules style elements (CSS Cascade 6): scoping roots and limits, the implicit root, `:scope` in scoped rules, and scope proximity in the cascade. They were reported as unsupported and skipped.
+- `DocumentStyles.GetViewTransitionRule` and `ViewTransitionRule`: the `@view-transition` rule with its `navigation` and `types` descriptors.
+- The CSS Gaps shorthands expand and serialize: `rule`, `column-rule` and `row-rule` lists with `repeat()`, `rule-width`, `rule-style`, `rule-color`, `rule-break`, `rule-visibility-items` and the `rule-inset` family. `Shorthands.SerializeGaps` writes a gap shorthand back from its longhands. Computed insets and `row-rule-width` are absolute.
+- The shorthands of CSS Gap Decorations 1 (`rule`, `column-rule` and `row-rule` with lists and `repeat()`, `rule-width`, `rule-style`, `rule-color`, `rule-break`, `rule-visibility-items` and the `rule-inset` family) expand into their longhands, computed styles write them back, computed insets and `row-rule-width` are absolute lengths; `Shorthands.SerializeGaps` writes one from longhand values.
+- `GetUnreadInput` for hosts that look ahead in the input a parser has not reached yet.
+- View transition pseudo-element styles: `GetViewTransitionStyle` on `DocumentStyles` and `LiveDocumentStyles` computes `::view-transition`, `::view-transition-group()`, `-image-pair()`, `-old()` and `-new()` from a parent style and the user-agent declarations, matching names, classes, `*` and `:only-child` (`ViewTransitionPart`, `ViewTransitionPseudoElement`).
+- `:active-view-transition` and `:active-view-transition-type()` match through `StyleContext.ActiveViewTransitionTypes`.
+- `::view-transition-group-children()` (`ViewTransitionPart.GroupChildren`), and `GetViewTransitionStyle(Node root, ...)` for the view transition pseudo-elements of any element, for scoped view transitions.
 - `DocumentStyles.CustomPropertiesOnly` names the changed elements of a view with other registered properties that differ in custom properties
   only.
 - `IncrementalParser.Encoding` gives the encoding the parser settled on, for `document.characterSet`. It is null until the encoding is decided
@@ -18,6 +53,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- `:visited` rules can set `row-rule-color`.
 - A text change, or a change away from the focused, hovered or active element, no longer makes a `:has()` with such a state inside compare
   everything below its anchor.
 - A restyle after a changed attribute or state, or after nodes are added, moved or removed, compares far fewer elements: those below and beside
@@ -77,6 +113,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A sheet whose late `@namespace` rule declares nothing no longer shares its selectors with a sheet of other namespaces.
+- A change of an attribute that a container `style()` query reads through `attr()` restyles the elements below the container.
+- A viewport or container percentage in `calc()` is multiplied out before dividing, so `calc(100svh - 80px)` is exact.
+- A `select` with base appearance pads by its writing mode and takes the hover and active tints.
+- A base-appearance select no longer keeps the native control's preserved white space or item alignment; `appearance: base` on a select is its base appearance.
+- `style()` container queries compare equivalent colours as equal (CSS Color 4 §12), and `@supports` rejects `attr()` with an undeclared namespace prefix.
+- A highlight passes on only the values its rules set, so an unset color stays the originating element's.
+- `:dir()` and `dir=auto` count U+200E, U+200F and U+061C, and read the value an input or textarea has now.
+- `align-self` and `justify-self` take `safe|unsafe anchor-center`; `ruby-overhang: none` is kept as `spaces`; `position-area` takes `self-x-start` and its relatives.
+- `contain-intrinsic-size` takes `auto` in each part.
+- The adoption agency takes a node it cannot insert from where it was.
+- Input fed while a script blocks the parser is now read; it was lost at the end of the document.
 - `AdoptNode` of a template's content, or of a copy of it, gives its elements the global custom element registry, so that they are upgraded
   when they are connected.
 - Text inside an element that a script put into a `style` element is no longer read as part of the style sheet.

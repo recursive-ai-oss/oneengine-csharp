@@ -118,6 +118,15 @@ public class ActivationTests
         Assert.False(EV.In(d, "dt").HasAttribute("open"));
     }
 
+    [Fact] // WPT the-summary-element/anchor-without-link: an a without href keeps no click to itself
+    public void An_anchor_without_href_leaves_the_click_to_its_summary()
+    {
+        MutableDocument d = EV.Doc("<details id=dt><summary><a><i id=i>s</i></a></summary>body</details>");
+        EV.In(d, "i").Parent.SetActivationBehavior(new Probe([]));
+        Click(d, "i");
+        Assert.True(EV.In(d, "dt").HasAttribute("open"));
+    }
+
     private static bool Trusted(MutableDocument d, string id, string type, Action<MutableNode> activate, string[] types, out List<string> seen)
     {
         var log = new List<string>();
@@ -133,8 +142,8 @@ public class ActivationTests
         return true;
     }
 
-    [Fact] // HTML 4.10.5.1.15/.16: input and change are trusted when the activating click was
-    public void Checkbox_and_radio_events_follow_the_trust_of_the_click()
+    [Fact] // HTML 4.10.5.1.15/.16: input and change are fired by the user agent, so trusted however the click came
+    public void Checkbox_and_radio_events_are_trusted()
     {
         MutableDocument d = EV.Doc("<input id=c type=checkbox><input id=r name=g type=radio>");
         string[] types = ["input", "change"];
@@ -144,15 +153,15 @@ public class ActivationTests
             EV.Is(seen, "input:True", "change:True");
             MutableDocument d2 = EV.Doc("<input id=c type=checkbox><input id=r name=g type=radio>");
             _ = Trusted(d2, id, "click", n => n.DispatchEvent(new MouseEvent("click", bubbles: true, cancelable: true, composed: true)), types, out seen);
-            EV.Is(seen, "input:False", "change:False");
+            EV.Is(seen, "input:True", "change:True");
             MutableDocument d3 = EV.Doc("<input id=c type=checkbox><input id=r name=g type=radio>");
             _ = Trusted(d3, id, "click", n => n.Click(), types, out seen);
-            EV.Is(seen, "input:False", "change:False");
+            EV.Is(seen, "input:True", "change:True");
         }
     }
 
-    [Fact] // label forwarding is a synthetic click: untrusted even from a trusted click, so the control's events are too
-    public void Label_forwarding_is_untrusted()
+    [Fact] // the click a label forwards is the user's when the click on the label was, as in browsers
+    public void Label_forwarding_keeps_the_trust_of_the_click()
     {
         MutableDocument d = EV.Doc("<label id=l for=c>x</label><input id=c type=checkbox>");
         var log = new List<string>();
@@ -160,11 +169,11 @@ public class ActivationTests
         EV.In(d, "c").AddEventListener("input", e => log.Add("input:" + e.IsTrusted));
         EV.In(d, "c").AddEventListener("change", e => log.Add("change:" + e.IsTrusted));
         EV.In(d, "l").DispatchEvent(new MouseEvent("click", bubbles: true, cancelable: true, composed: true) { IsTrusted = true });
-        EV.Is(log, "click:False", "input:False", "change:False");
+        EV.Is(log, "click:True", "input:True", "change:True");
     }
 
-    [Fact] // submit and reset events follow the trust of the click on the button
-    public void Submit_and_reset_events_follow_the_trust_of_the_click()
+    [Fact] // submit and reset are fired by the user agent, however the click on the button came
+    public void Submit_and_reset_events_are_trusted()
     {
         foreach (bool trusted in new[] { true, false })
         {
@@ -175,8 +184,7 @@ public class ActivationTests
             EV.In(d, "f").AddEventListener("reset", e => log.Add("reset:" + e.IsTrusted));
             EV.In(d, "s").DispatchEvent(new MouseEvent("click", bubbles: true, cancelable: true, composed: true) { IsTrusted = trusted });
             EV.In(d, "r").DispatchEvent(new MouseEvent("click", bubbles: true, cancelable: true, composed: true) { IsTrusted = trusted });
-            string t = trusted ? "True" : "False";
-            EV.Is(log, "submit:" + t, "reset:" + t);
+            EV.Is(log, "submit:True", "reset:True");
         }
     }
 

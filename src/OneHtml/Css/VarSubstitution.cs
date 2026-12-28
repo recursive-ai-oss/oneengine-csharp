@@ -151,14 +151,57 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>The value of the attribute on the element (or originating element) the style applies to, or null when it has none.</summary>
     public Func<string, string?> Get { get; } = get;
 
+    /// <summary>The element's position among its sibling elements, from 1, for <c>sibling-index()</c>; 0 leaves the tree-counting functions as written.</summary>
+    public int SiblingIndex { get; set; }
+
+    /// <summary>The number of those siblings, the element included, for <c>sibling-count()</c>.</summary>
+    public int SiblingCount { get; set; }
+
     /// <summary>The attributes being substituted into one another right now.</summary>
     public HashSet<string> Active { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The element's node index, which an element-scoped random value is keyed by.</summary>
+    public int Element { get; set; }
+
+    /// <summary>The property whose value is substituted, a shorthand by its own name; null leaves the random functions as written.</summary>
+    public string? Property { get; set; }
+
+    /// <summary>The property's name even where <see cref="Property"/> is null: a condition of an <c>if()</c> is judged where it is written.</summary>
+    public string? Owner { get; set; }
+
+    /// <summary>How many random functions of the value have been read.</summary>
+    public int RandomIndex { get; set; }
+
+    /// <summary>Which custom function calls are under way, so that each draws its own element-scoped values; empty outside one.</summary>
+    public string RandomCall { get; set; } = "";
 
     /// <summary>How many attribute values deep the substitution is.</summary>
     public int Depth { get; set; }
 
     /// <summary>Tokens visited over the whole substitution, nested attribute values included.</summary>
     public long Steps;
+
+    /// <summary>True for a custom property that leads back to the one being substituted; null outside custom property resolution.</summary>
+    public Func<string, bool>? LeadsBack { get; set; }
+
+    /// <summary>Set when a condition of an <c>if()</c> read an <c>attr()</c>-tainted value, which taints what the value becomes.</summary>
+    public bool ConditionTainted { get; set; }
+
+    /// <summary>The number of the shadow tree whose sheet holds the value being substituted, or -1: where a function's name is looked up from.</summary>
+    public int TreeScope { get; set; } = -1;
+
+    /// <summary>The calls of custom functions under way; null until the first.</summary>
+    public FunctionCalls? Functions { get; set; }
+
+    /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
+    public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, Owner = Owner, RandomCall = RandomCall };
+
+    /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
+    public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
+
+    /// <summary>The <c>@container</c> rules of function bodies that hold for the element.</summary>
+    public HashSet<ContainerCondition>? ContainersHeld { get; init; }
 
     /// <summary>The custom properties whose values were substituted, nested attribute values included.</summary>
     public List<string> Used { get; } = [];
@@ -276,7 +319,22 @@ public static class VarSubstitution
                 return false;
             }
 
+            if (r.IsFunction(i, "if") && !IfFunction.TrySplit(r.Inner(i), null))
+            {
+                return false;
+            }
+
+            if (DashedFunction.Is(r, i) && !DashedFunction.IsValidSyntax(r.Inner(i)))
+            {
+                return false;
+            }
+
             if (r.IsFunction(i, "attr") && !AttrFunction.IsValidSyntax(r.Inner(i), references ??= References(r)))
+            {
+                return false;
+            }
+
+            if (RandomFunction.Is(r, i) && !RandomFunction.IsValidSyntax(r, i))
             {
                 return false;
             }
@@ -286,7 +344,7 @@ public static class VarSubstitution
     }
 
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
-    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value);
+    internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value);
 
     // The indices of the bad strings and URLs of a range, in order.
     private static int[] BadTokens(TokenRange r)
@@ -468,7 +526,7 @@ public static class VarSubstitution
     /// property is absent and a <c>var()</c> reading it without a fallback is invalid too). A registered property's computed value, not its
     /// substituted text, is what <c>var()</c> reads (CSS Properties and Values API 1 section 2.4).
     /// </summary>
-    internal static Dictionary<string, string> ResolveCustomProperties(IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string>? inherited, VarLimits? limits, Func<string, string, string?>? typer, Func<string, AttrScope?>? attrsOf = null, HashSet<string>? tainted = null)
+    internal static Dictionary<string, string> ResolveCustomProperties(IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string>? inherited, VarLimits? limits, Func<string, string, string?>? typer, Func<string, AttrScope?>? attrsOf = null, HashSet<string>? tainted = null, Func<string, CssWideKeyword, string, string?>? onKeyword = null)
     {
         ArgumentNullException.ThrowIfNull(specified);
         limits ??= VarLimits.Default;
@@ -503,15 +561,32 @@ public static class VarSubstitution
         var edges = new List<int>?[n];
         var hard = new List<int>?[n];
         bool anyHard = false;
+        bool anyIf = false;
         for (int i = 0; i < n; i++)
         {
             TokenRange r = TokenRange.Of(specified[names[i]]);
             // +1 where an attr() fallback starts and -1 where it ends; the sum up to a token says how many hold it.
             int[]? soft = null;
             int inFallbacks = 0;
+            int ifEnd = 0;
             for (int k = r.From; k < r.To; k++)
             {
                 inFallbacks += soft is null ? 0 : soft[k - r.From];
+                if (r.IsFunction(k, "if"))
+                {
+                    soft ??= new int[r.To - r.From + 1];
+                    soft[k - r.From + 1]++;
+                    soft[Math.Min(r.Close(k), r.To) - r.From]--;
+                    ifEnd = Math.Max(ifEnd, r.Close(k));
+                    anyIf = true;
+                }
+                else if (k < ifEnd && r.Kind(k) == CssTokenKind.Ident && r.IdentString(k) is var read && read.StartsWith("--", StringComparison.Ordinal)
+                    && names.BinarySearch(read, StringComparer.Ordinal) is int q and >= 0 && q != i)
+                {
+                    // A name a style() test reads, and a var() reference of an if(), which the next branch also adds.
+                    (edges[i] ??= []).Add(q);
+                }
+
                 if (r.IsFunction(k, "attr"))
                 {
                     AttrFunction.Split(r.Inner(k), out _, out int fb, out int ft);
@@ -533,6 +608,26 @@ public static class VarSubstitution
                 }
             }
 
+            // A function reads the element's custom properties from its body too: those come first, and a way back makes a cycle.
+            if (attrsOf is not null && ElementConditions.Current.Engine is { } engine && DashedFunction.Contains(specified[names[i]]) && attrsOf(names[i]) is { } caller)
+            {
+                for (int k = r.From; k < r.To; k++)
+                {
+                    if (DashedFunction.Is(r, k) && engine.Db.FindFunction(caller.TreeScope, r.Name(k, out _).ToString()) is { } rule)
+                    {
+                        foreach (string read in DashedFunction.FreeNames(rule, (name, scope) => engine.Db.FindFunction(scope, name)))
+                        {
+                            if (names.BinarySearch(read, StringComparer.Ordinal) is int t and >= 0)
+                            {
+                                (edges[i] ??= []).Add(t);
+                                (hard[i] ??= []).Add(t);
+                                anyHard = true;
+                            }
+                        }
+                    }
+                }
+            }
+
             if (attrsOf?.Invoke(names[i]) is { } scope && AttrFunction.ContainsAttr(specified[names[i]]))
             {
                 List<int> all = edges[i] ??= [], strong = hard[i] ??= [];
@@ -542,6 +637,14 @@ public static class VarSubstitution
         }
 
         bool[]? inCycle = anyHard ? FindCycles(hard) : null;
+
+        // A condition of an if() that asks for a property leading back to the one being resolved makes a cycle, whichever branch is then taken.
+        int[]? components = null;
+        if (anyIf)
+        {
+            components = new int[n];
+            FindCycles(edges, components);
+        }
 
         // Resolve in dependency order (post-order of an iterative DFS), skipping cyclic properties.
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -582,10 +685,23 @@ public static class VarSubstitution
 
                 // A property that is declared again no longer holds what it inherited: it is tainted only if its own value is.
                 tainted?.Remove(names[node]);
-                SubstitutionResult res = Substitute(specified[names[node]], lookup, limits, attrsOf?.Invoke(names[node]), tainted, textOnly: true);
+                AttrScope? attrs = attrsOf?.Invoke(names[node]);
+                if (attrs is not null && components is not null)
+                {
+                    int current = node;
+                    attrs.LeadsBack = read => names.BinarySearch(read, StringComparer.Ordinal) is int at and >= 0 && (at == current || components[at] == components[current]);
+                }
+
+                SubstitutionResult res = Substitute(specified[names[node]], lookup, limits, attrs, tainted, textOnly: true);
                 if (res.IsValid)
                 {
-                    string? text = typer is null ? res.Text : typer(names[node], res.Text);
+                    string? text = res.Text;
+                    if (onKeyword is not null && CssWideKeywords.FromName(text.AsSpan().Trim()) is var keyword and not CssWideKeyword.None && ContainsSubstitution(specified[names[node]]))
+                    {
+                        text = onKeyword(names[node], keyword, text);
+                    }
+
+                    text = text is null || typer is null ? text : typer(names[node], text);
                     if (text is not null)
                     {
                         total += text.Length;
@@ -628,10 +744,14 @@ public static class VarSubstitution
     {
         limits ??= VarLimits.Default;
         TokenRange top = TokenRange.Of(value);
-        if (!ContainsVar(value) && !(attrs is not null && AttrFunction.ContainsAttr(value)))
+        if (!ContainsVar(value) && !(attrs is not null && (AttrFunction.ContainsAttr(value) || (attrs.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(value)) || IfFunction.Contains(value) || DashedFunction.Contains(value) || (attrs.Property is not null && RandomFunction.Contains(value)))))
         {
             string raw = top.RawText();
-            return new SubstitutionResult(SubstitutionStatus.Ok, raw, null);
+
+            // A value that waits for substitution but reads nothing here (an attr() or a tree-counting function without an element) is still given
+            // as component values: callers read them.
+            CssTree? asWritten = !textOnly && ContainsSubstitution(value) ? CssTree.ParseComponentValueList(raw) : null;
+            return new SubstitutionResult(SubstitutionStatus.Ok, raw, asWritten);
         }
 
         // Taken from the thread while it is used, so that an attr() substituted inside this one has its own.
@@ -667,7 +787,11 @@ public static class VarSubstitution
 
                 bool isEnv = r.IsFunction(i, "env");
                 bool isAttr = attrs is not null && r.IsFunction(i, "attr") && legacyUrlAttrs?.Contains(i) != true;
-                if (!isEnv && !isAttr && !r.IsFunction(i, "var"))
+                bool isCount = attrs is { SiblingIndex: > 0 } && AttrFunction.IsTreeCounting(r, i);
+                bool isIf = attrs is not null && r.IsFunction(i, "if");
+                bool isCall = attrs is not null && DashedFunction.Is(r, i);
+                bool isRandom = attrs?.Property is not null && RandomFunction.Is(r, i);
+                if (!isEnv && !isAttr && !isCount && !isIf && !isCall && !isRandom && !r.IsFunction(i, "var"))
                 {
                     i++;
                     continue;
@@ -684,7 +808,90 @@ public static class VarSubstitution
                 int fbFrom;
                 int fbTo;
                 string? text;
-                if (isAttr)
+                if (isIf)
+                {
+                    bool taintedBefore = attrs!.ConditionTainted;
+                    attrs.ConditionTainted = false;
+                    if (!TryChooseBranch(r.Inner(i), customProperties, limits, attrs!, tainted, out IfBranch? chosen, out SubstitutionStatus failed))
+                    {
+                        return Fail(failed);
+                    }
+
+                    if (attrs.ConditionTainted)
+                    {
+                        sb.TaintAll();
+                    }
+
+                    attrs.ConditionTainted |= taintedBefore;
+
+                    // An if() with no true condition is nothing; the chosen value is expanded as a fallback is.
+                    int next = close < f.End ? close + 1 : f.End;
+                    int nextText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
+                    if (chosen is not { } branch)
+                    {
+                        copyFrom = nextText;
+                        i = next;
+                        continue;
+                    }
+
+                    int from = r.SkipWs(branch.ValueFrom), to = branch.ValueTo;
+                    while (to > from && r.Kind(to - 1) == CssTokenKind.Whitespace)
+                    {
+                        to--;
+                    }
+
+                    frames.Push(new Frame(r, next, f.End, nextText));
+                    frames.Push(new Frame(r, Math.Min(from, to), to, from < to ? r.Tree.Tokens[from].Start : nextText));
+                    sb.Deepen();
+                    pushed = true;
+                    break;
+                }
+
+                if (isRandom)
+                {
+                    int ends = close < f.End ? close + 1 : f.End;
+                    int endsText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
+                    if (!TryDraw(r, i, customProperties, limits, attrs!, tainted, out double drawn, out int rest, out SubstitutionStatus refused))
+                    {
+                        return Fail(refused);
+                    }
+
+                    if (r.IsFunction(i, "random"))
+                    {
+                        // The key is rewritten and the calculations are read on, so what they hold is substituted too.
+                        if (!sb.Substituted("random(fixed " + CssUnits.FormatNumber(drawn) + (rest < close ? ", " : ""), false))
+                        {
+                            return Fail(SubstitutionStatus.LimitExceeded);
+                        }
+
+                        i = r.SkipWs(rest);
+                        copyFrom = i < r.Tree.TokenCount ? r.Tree.Tokens[i].Start : endsText;
+                        continue;
+                    }
+
+                    (int from, int to) = Item(r, rest, close, drawn);
+                    frames.Push(new Frame(r, ends, f.End, endsText));
+                    frames.Push(new Frame(r, from, to, from < to ? r.Tree.Tokens[from].Start : endsText));
+                    sb.Deepen();
+                    pushed = true;
+                    break;
+                }
+
+                bool fromCall = false;
+                if (isCall)
+                {
+                    fbFrom = fbTo = -1;
+                    if (!TryCall(r, i, customProperties, limits, attrs!, tainted, out text, out fromCall))
+                    {
+                        return Fail(SubstitutionStatus.LimitExceeded);
+                    }
+                }
+                else if (isCount)
+                {
+                    fbFrom = fbTo = -1;
+                    text = (r.IsFunction(i, "sibling-index") ? attrs!.SiblingIndex : attrs!.SiblingCount).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (isAttr)
                 {
                     if (!TryEvaluateAttr(r, i, customProperties, limits, attrs!, out text, out fbFrom, out fbTo, out SubstitutionResult attrFail))
                     {
@@ -721,10 +928,28 @@ public static class VarSubstitution
 
                 int after = close < f.End ? close + 1 : f.End;
                 int afterText = close < f.End ? r.Tree.Tokens[close].End : (f.End > f.Range.From ? r.Tree.Tokens[f.End - 1].End : 0);
+                // random() kept in an unregistered custom property, or given back by a function without a type, is drawn where it is used.
+                if (text is not null && attrs?.Property is not null && !isEnv && !isAttr && !fromCall && (name is null || tainted?.Contains(name) != true)
+                    && text.Contains("random", StringComparison.OrdinalIgnoreCase) && text.Length <= limits.MaxOutputLength
+                    && CssTree.ParseComponentValueList(text) is { } kept && RandomFunction.Contains(kept.Values))
+                {
+                    if ((steps += text.Length) > limits.MaxSteps)
+                    {
+                        return Fail(SubstitutionStatus.LimitExceeded);
+                    }
+
+                    TokenRange again = TokenRange.Of(kept.Values);
+                    frames.Push(new Frame(r, after, f.End, afterText));
+                    frames.Push(new Frame(again, again.From, again.To, again.IsEmpty ? 0 : again.Tree.Tokens[again.From].Start));
+                    sb.Deepen();
+                    pushed = true;
+                    break;
+                }
+
                 if (text is not null)
                 {
                     // The text of a custom property that holds attr()-tainted text is tainted too, however many properties it passed through.
-                    if (!sb.Substituted(text, isAttr || (!isEnv && tainted is not null && tainted.Contains(name!))))
+                    if (!sb.Substituted(text, isAttr || fromCall || (name is not null && !isEnv && tainted is not null && tainted.Contains(name))))
                     {
                         return Fail(SubstitutionStatus.LimitExceeded);
                     }
@@ -792,6 +1017,80 @@ public static class VarSubstitution
         static SubstitutionResult Fail(SubstitutionStatus s) => new(s, string.Empty, null);
     }
 
+    // The base value of the random() or random-item() at fn, and where what follows its key starts. The key may itself be substituted.
+    private static bool TryDraw(TokenRange r, int fn, IReadOnlyDictionary<string, string> customProperties, VarLimits limits, AttrScope attrs, HashSet<string>? tainted,
+        out double drawn, out int rest, out SubstitutionStatus refused)
+    {
+        drawn = 0;
+        refused = SubstitutionStatus.InvalidAtComputedValueTime;
+        TokenRange args = r.Inner(fn);
+        int comma = RandomFunction.Comma(args, args.From);
+        TokenRange first = args.Sub(args.From, comma).Trim();
+        int index = ++attrs.RandomIndex;
+        bool item = r.IsFunction(fn, "random-item");
+        rest = args.From;
+        TokenRange written = first;
+        if (ContainsVar(first.ToList()))
+        {
+            if (attrs.Depth >= IfFunction.MaxConditionDepth || (attrs.Steps += first.To - first.From) > limits.MaxSteps)
+            {
+                refused = SubstitutionStatus.LimitExceeded;
+                return false;
+            }
+
+            attrs.Depth++;
+            SubstitutionResult made = Substitute(first.ToList(), customProperties, limits, attrs, tainted);
+            attrs.Depth--;
+            if (made.Status != SubstitutionStatus.Ok)
+            {
+                refused = made.Status == SubstitutionStatus.Ok ? refused : made.Status;
+                return false;
+            }
+
+            written = TokenRange.Of(made.Value);
+        }
+
+        RandomKey key = RandomKey.Auto;
+        if (item || RandomFunction.StartsKey(written))
+        {
+            if (comma >= args.To || !RandomFunction.TryParseKey(written, out key))
+            {
+                return false;
+            }
+
+            rest = comma + 1;
+        }
+
+        drawn = RandomFunction.Base(in key, attrs.Element, attrs.Property!, index, attrs.RandomCall);
+        return true;
+    }
+
+    // The item of random-item()'s list the base value chooses, without the braces that group one holding commas.
+    private static (int From, int To) Item(TokenRange r, int from, int to, double drawn)
+    {
+        TokenRange list = r.Sub(from, to);
+        int count = 1;
+        for (int c = RandomFunction.Comma(list, from); c < to; c = RandomFunction.Comma(list, c + 1))
+        {
+            count++;
+        }
+
+        int chosen = Math.Min((int)(drawn * count), count - 1);
+        for (int k = 0; k < chosen; k++)
+        {
+            from = RandomFunction.Comma(list, from) + 1;
+        }
+
+        TokenRange part = r.Sub(from, RandomFunction.Comma(list, from)).Trim();
+        return !part.IsEmpty && part.Kind(part.From) == CssTokenKind.LeftBrace ? Trimmed(part.Inner(part.From)) : (part.From, part.To);
+
+        static (int, int) Trimmed(TokenRange inner)
+        {
+            TokenRange t = inner.Trim();
+            return (t.From, t.To);
+        }
+    }
+
     // Records the attr(<name> url) that is the first argument of the target function at fn. Only the first argument counts: the function's others are not URLs.
     private static void MarkLegacyUrlAttr(TokenRange r, int fn, ref HashSet<int>? marks)
     {
@@ -809,7 +1108,135 @@ public static class VarSubstitution
         }
     }
 
+    // CSS Mixins 1 "replace a dashed function": the arguments are substituted where the call is written, then the function is evaluated. False
+    // when a limit was reached; a null text is the guaranteed-invalid value.
+    private static bool TryCall(
+        TokenRange r, int function, IReadOnlyDictionary<string, string> props, VarLimits limits, AttrScope attrs, HashSet<string>? tainted, out string? text, out bool fromAttr)
+    {
+        text = null;
+        fromAttr = false;
+        if (ElementConditions.Current.Engine is not { } engine || engine.Db.FindFunction(attrs.TreeScope, r.Name(function, out _).ToString()) is not { } rule)
+        {
+            return true;
+        }
+
+        TokenRange inner = r.Inner(function);
+        if (attrs.Depth >= IfFunction.MaxConditionDepth || (attrs.Steps += inner.To - inner.From) > limits.MaxSteps)
+        {
+            return false;
+        }
+
+        List<TokenRange> written = DashedFunction.Arguments(inner);
+        if (written.Count > rule.Parameters.Length)
+        {
+            return true;
+        }
+
+        var arguments = new List<(string? Text, bool Tainted)>(written.Count);
+        attrs.Depth++;
+        try
+        {
+            foreach (TokenRange argument in written)
+            {
+                SubstitutionResult value = Substitute(CssTree.ParseComponentValueList(argument.RawText()).Values, props, limits, attrs, tainted, textOnly: true);
+                if (value.Status == SubstitutionStatus.LimitExceeded)
+                {
+                    return false;
+                }
+
+                arguments.Add((value.IsValid ? value.Text : null, value.Tainted is not null));
+            }
+
+            text = DashedFunction.Evaluate(rule, arguments, props, limits, attrs, tainted, out fromAttr, out bool overLimit);
+            return !overLimit;
+        }
+        finally
+        {
+            attrs.Depth--;
+        }
+    }
+
     // How many attribute values may be substituted inside one another. Each level reads a different attribute (a repeat is a cycle), so this only bounds the work.
+    // The first branch of an if() whose condition is true (CSS Values 5 "replace an if() function"). A condition is substituted before it is
+    // parsed; one that does not substitute or parse skips its branch.
+    private static bool TryChooseBranch(
+        TokenRange args, IReadOnlyDictionary<string, string> props, VarLimits limits, AttrScope attrs, HashSet<string>? tainted, out IfBranch? chosen, out SubstitutionStatus failed)
+    {
+        chosen = null;
+        failed = SubstitutionStatus.Syntax;
+        var branches = new List<IfBranch>();
+        if (!IfFunction.TrySplit(args, branches))
+        {
+            return false;
+        }
+
+        foreach (IfBranch branch in branches)
+        {
+            TokenRange condition = args.Sub(branch.ConditionFrom, branch.ConditionTo);
+            for (int i = condition.From; i < condition.To; i++)
+            {
+                if (condition.IsFunction(i, "attr"))
+                {
+                    attrs.ConditionTainted = true;
+                }
+                else if (condition.Kind(i) == CssTokenKind.Ident && condition.IdentString(i) is var read && read.StartsWith("--", StringComparison.Ordinal))
+                {
+                    if (attrs.LeadsBack is { } leadsBack && leadsBack(read))
+                    {
+                        failed = SubstitutionStatus.InvalidAtComputedValueTime;
+                        return false;
+                    }
+
+                    attrs.ConditionTainted |= tainted is not null && tainted.Contains(read);
+                }
+            }
+
+            bool waits = false;
+            for (int i = condition.From; i < condition.To && !waits; i++)
+            {
+                waits = condition.IsFunction(i, "var") || condition.IsFunction(i, "env") || condition.IsFunction(i, "attr") || condition.IsFunction(i, "if")
+                    || (attrs.SiblingIndex > 0 && AttrFunction.IsTreeCounting(condition, i)) || RandomFunction.Is(condition, i);
+            }
+
+            if (waits)
+            {
+                if (attrs.Depth >= IfFunction.MaxConditionDepth || (attrs.Steps += condition.To - condition.From) > limits.MaxSteps)
+                {
+                    failed = SubstitutionStatus.LimitExceeded;
+                    return false;
+                }
+
+                attrs.Depth++;
+                string? outer = attrs.Property;
+                attrs.Property ??= attrs.Owner;
+                SubstitutionResult text = Substitute(CssTree.ParseComponentValueList(condition.RawText()).Values, props, limits, attrs, tainted, textOnly: true);
+                attrs.Property = outer;
+                attrs.Depth--;
+                if (text.Status == SubstitutionStatus.LimitExceeded)
+                {
+                    failed = SubstitutionStatus.LimitExceeded;
+                    return false;
+                }
+
+                attrs.ConditionTainted |= text.Tainted is not null;
+                if (!text.IsValid)
+                {
+                    continue;
+                }
+
+                condition = TokenRange.Parse(text.Text);
+            }
+
+            if (IfFunction.Evaluate(condition, props, attrs) == true)
+            {
+                chosen = branch;
+                break;
+            }
+        }
+
+        return true;
+    }
+
     private const int MaxAttrDepth = 16;
 
     // Replaces one attr() (CSS Values 5 section 8.7.1). Returns false when the whole substitution fails (with the result in fail). Otherwise text is what replaces
@@ -870,7 +1297,8 @@ public static class VarSubstitution
                 {
                     string substituted = value;
                     bool failed = false;
-                    if (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Contains("var(", StringComparison.OrdinalIgnoreCase) || value.Contains("env(", StringComparison.OrdinalIgnoreCase))
+                    if (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || value.Contains("var(", StringComparison.OrdinalIgnoreCase) || value.Contains("env(", StringComparison.OrdinalIgnoreCase)
+                        || (value.Contains("--", StringComparison.Ordinal) && value.Contains('(', StringComparison.Ordinal)))
                     {
                         // The value is parsed with the arbitrary substitution functions in it substituted first.
                         attrs.Active.Add(spec.Name);
@@ -972,6 +1400,7 @@ public static class VarSubstitution
             limits = now;
             _sb.Clear();
             _tainted = null;
+            _allTainted = false;
             _afterSubstitution = false;
             _deepest = 0;
             Frames.Clear();
@@ -980,12 +1409,22 @@ public static class VarSubstitution
         public void Deepen() => _deepest = Math.Max(_deepest, Frames.Count);
         private List<(int Start, int End)>? _tainted;
 
-        public bool HasTaint => _tainted is not null;
+        public bool HasTaint => _tainted is not null || _allTainted;
         private bool _afterSubstitution;
+
+        // What a tainted condition chose taints the whole value: more than the branch itself, which only matters where the value holds a URL.
+        private bool _allTainted;
+
+        public void TaintAll() => _allTainted = true;
 
         // The ranges of the output that an attr() produced, relative to the output with its leading white space cut off and clamped to its length.
         public (int Start, int End)[]? TaintedRanges(int leading, int length)
         {
+            if (_allTainted && length > 0)
+            {
+                return [(0, length)];
+            }
+
             if (_tainted is null)
             {
                 return null;
@@ -1136,7 +1575,7 @@ public static class VarSubstitution
     }
 
     // Iterative Tarjan strongly connected components; a node is cyclic when its component has more than one node or it refers to itself.
-    private static bool[] FindCycles(List<int>?[] edges)
+    private static bool[] FindCycles(List<int>?[] edges, int[]? components = null)
     {
         int n = edges.Length;
         bool[] cyclic = new bool[n];
@@ -1190,6 +1629,7 @@ public static class VarSubstitution
                     // A component of one is no cycle (a property that names itself is marked above).
                     int w = tarjan.Pop();
                     onStack[w] = false;
+                    Note(components, w, v);
                     if (w != v)
                     {
                         cyclic[v] = true;
@@ -1198,6 +1638,7 @@ public static class VarSubstitution
                             cyclic[w] = true;
                             w = tarjan.Pop();
                             onStack[w] = false;
+                            Note(components, w, v);
                         }
                         while (w != v);
                     }
@@ -1212,6 +1653,14 @@ public static class VarSubstitution
         }
 
         return cyclic;
+
+        static void Note(int[]? components, int node, int root)
+        {
+            if (components is not null)
+            {
+                components[node] = root;
+            }
+        }
     }
 }
 

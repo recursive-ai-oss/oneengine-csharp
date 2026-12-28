@@ -104,7 +104,8 @@ internal sealed class EarlierRules
 
     public bool TryGetPrelude(CssNode rule, out ParsedPrelude parsed)
     {
-        if (_rules.TryGetValue(rule, out StyleRule? r))
+        // A rule inside @scope has a selector list that only reads that way there.
+        if (_rules.TryGetValue(rule, out StyleRule? r) && r.CssScope is null)
         {
             parsed = new ParsedPrelude(r.Selectors, null);
             return true;

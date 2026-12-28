@@ -497,6 +497,11 @@ public sealed partial class MutableDocument
             IdUnlinking(p, n);
         }
 
+        if (_parserForms is { Count: > 0 })
+        {
+            ResetParserForms(n);
+        }
+
         // A node taken out of template content is still a node of the template contents owner document until it is inserted elsewhere.
         bool fromTemplate = TracksTemplateDocument && CeInTemplateContent(n);
 
@@ -725,11 +730,15 @@ public sealed partial class MutableDocument
             }
 
             deferred = false;
+            // With a microtask queue the selectedcontent update is a post-connection step, run among those of the inserted nodes.
+            _scHold = SelectedContentMicrotasks is not null && _hooks is not null;
             ScEndDefer();
+            _scHold = false;
             if (_hooks is not null)
             {
                 FireChildrenChanged(parent);
                 FirePostConnection(postStart);
+                ScFlushHeld();
             }
         }
         finally
@@ -1502,7 +1511,7 @@ public sealed partial class MutableDocument
             OnAttributeChanged(e, atom, previous, value);
         }
 
-        if (ns == AttributeNamespace.None && (atom == _atomChecked || atom == N.Selected))
+        if (ns == AttributeNamespace.None && (atom == _atomChecked || atom == N.Selected || atom == N.Name || atom == N.Type || atom == N.Form))
         {
             THook.Changed(this, e, atom);
         }
@@ -1580,7 +1589,7 @@ public sealed partial class MutableDocument
             OnAttributeChanged(e, removedAtom, removedValue, null);
         }
 
-        if (removedNs == AttributeNamespace.None && (removedAtom == _atomChecked || removedAtom == N.Selected))
+        if (removedNs == AttributeNamespace.None && (removedAtom == _atomChecked || removedAtom == N.Selected || removedAtom == N.Name || removedAtom == N.Type || removedAtom == N.Form))
         {
             FormAttributeChanged(e, removedAtom, false);
         }

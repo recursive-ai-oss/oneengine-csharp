@@ -81,6 +81,8 @@ internal enum PseudoKind : byte
     Target,
     TargetWithin,
     TargetCurrent,
+    ActiveViewTransition,
+    ActiveViewTransitionType,
     Checked,
     Disabled,
     Enabled,
@@ -336,6 +338,56 @@ public sealed class SelectorList
     }
 
     internal ComplexSelector[] Items { get; }
+
+    /// <summary>This list with <paramref name="part"/> added to the subject compound of every selector, before its pseudo-element.</summary>
+    internal SelectorList WithSubjectPart(Simple part)
+    {
+        var items = new ComplexSelector[Items.Length];
+        for (int i = 0; i < items.Length; i++)
+        {
+            ComplexSelector s = Items[i];
+            if (s.Invalid || s.Compounds.Length == 0)
+            {
+                items[i] = s;
+                continue;
+            }
+
+            Compound last = s.Compounds[^1];
+            int at = 0;
+            while (at < last.Parts.Length && last.Parts[at].Kind != SimpleKind.PseudoElement)
+            {
+                at++;
+            }
+
+            var compounds = (Compound[])s.Compounds.Clone();
+            compounds[^1] = new Compound
+            {
+                Parts = [.. last.Parts.AsSpan(0, at), part, .. last.Parts.AsSpan(at)],
+                HasHostForm = last.HasHostForm,
+                IsFeaturelessHost = last.IsFeaturelessHost,
+                Slotted = last.Slotted,
+                Part = last.Part,
+                HasPseudoElement = last.HasPseudoElement,
+            };
+            items[i] = new ComplexSelector
+            {
+                Compounds = compounds,
+                Combs = s.Combs,
+                Leading = s.Leading,
+                IsRelative = s.IsRelative,
+                HasPseudoElement = s.HasPseudoElement,
+                HasHostForm = s.HasHostForm,
+                SubjectMentionsHost = s.SubjectMentionsHost,
+                Raw = s.Raw,
+                Specificity = s.Specificity,
+                Deps = s.Deps | part.Deps,
+                Id = s.Id,
+                Key = s.Key,
+            };
+        }
+
+        return new SelectorList(items, IsRelative);
+    }
 
     private SubjectIndex? _subjects;
 

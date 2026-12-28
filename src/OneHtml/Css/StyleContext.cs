@@ -305,6 +305,12 @@ public sealed record StyleContext
     /// </summary>
     public IReadOnlyCollection<Node> TargetCurrentSet { get => _targetCurrentSet; init => _targetCurrentSet = NodeSet.From(value); }
 
+    /// <summary>
+    /// The types of the document's active view transition (CSS View Transitions 2), an empty collection for a transition without types, or null, the
+    /// default, when no transition is active. The document element matches <c>:active-view-transition</c> and <c>:active-view-transition-type()</c> by it.
+    /// </summary>
+    public IReadOnlyCollection<string>? ActiveViewTransitionTypes { get; init; }
+
     /// <summary>The same context with exactly these elements as current scroll targets (<see cref="TargetCurrentSet"/>).</summary>
     /// <param name="elements">The elements; null or empty clears the set.</param>
     public StyleContext WithTargetCurrentSet(IEnumerable<Node>? elements) => this with { TargetCurrentSet = NodeSet.From(elements) };
@@ -326,6 +332,24 @@ public sealed record StyleContext
     /// <param name="buttons">The (element, kind) pairs; null nodes and duplicates are ignored.</param>
     /// <exception cref="ArgumentException">A kind is not one of <c>PseudoElementKind.ScrollButtonUp</c> to <c>ScrollButtonNext</c>.</exception>
     public StyleContext WithDisabledScrollButtons(IEnumerable<(Node Element, PseudoElementKind Kind)>? buttons) => this with { DisabledScrollButtons = ScrollButtonSet.From(buttons) };
+
+    private ScrollPartStateSet _scrollPartStates = ScrollPartStateSet.Empty;
+
+    /// <summary>
+    /// The interaction states of scroll buttons, scroll markers and scroll marker groups, by (scroll container or marker's element, part kind) (CSS Overflow 5
+    /// section 3). Only the host knows which part the pointer is over or has focus. <c>:hover</c>, <c>:active</c>, <c>:focus</c>, <c>:focus-visible</c> and
+    /// <c>:focus-within</c> written after <c>::scroll-marker</c>, <c>::scroll-marker-group</c> or <c>::scroll-button()</c> match the states given here and
+    /// nothing else: they do not read the originating element. Empty by default, so no part has a state. Reading gives the parts that have a state, sorted
+    /// by element index then kind. The nodes must belong to the document the context is used with. Like <see cref="DisabledScrollButtons"/>, it does not
+    /// change <see cref="HasInteractionState"/> or <see cref="WithoutInteraction"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">(Setting) a kind is not a scroll part kind.</exception>
+    public IReadOnlyCollection<(Node Element, PseudoElementKind Kind, ScrollPartStates States)> ScrollPartStates { get => _scrollPartStates; init => _scrollPartStates = ScrollPartStateSet.From(value); }
+
+    /// <summary>The same context with exactly these scroll part states (<see cref="ScrollPartStates"/>); null or empty clears them.</summary>
+    /// <param name="parts">The parts and their states; null nodes and empty states are ignored.</param>
+    /// <exception cref="ArgumentException">A kind is not a scroll part kind.</exception>
+    public StyleContext WithScrollPartStates(IEnumerable<(Node Element, PseudoElementKind Kind, ScrollPartStates States)>? parts) => this with { ScrollPartStates = ScrollPartStateSet.From(parts) };
 
     private FormStateOverrides _formState = FormStateOverrides.Empty;
 
@@ -381,7 +405,7 @@ public sealed record StyleContext
     public bool HasFormState => !_formState.IsEmpty;
 
     /// <summary>True when any of focus, hover, active, target or target-current is set.</summary>
-    public bool HasInteractionState => !Focus.IsNull || !Hover.IsNull || !Active.IsNull || !Target.IsNull || !TargetCurrent.IsNull || _targetCurrentSet.Count > 0;
+    public bool HasInteractionState => !Focus.IsNull || !Hover.IsNull || !Active.IsNull || !Target.IsNull || !TargetCurrent.IsNull || _targetCurrentSet.Count > 0 || ActiveViewTransitionTypes is not null;
 
     /// <summary>A length context for the viewport of <see cref="Media"/> with the usual 16px initial font size.</summary>
     public LengthContext CreateLengthContext() => LengthContext.Default with { ViewportWidth = Media.Width, ViewportHeight = Media.Height };
@@ -413,7 +437,7 @@ public sealed record StyleContext
     /// </summary>
     internal InteractionState? ToInteractionState()
     {
-        if (!HasInteractionState && !HasFormState && _disabledScrollButtons.Count == 0 && !VisitedPass)
+        if (!HasInteractionState && !HasFormState && _disabledScrollButtons.Count == 0 && _scrollPartStates.Count == 0 && !VisitedPass)
         {
             return null;
         }
@@ -428,6 +452,7 @@ public sealed record StyleContext
             ActiveControl = LabelControl.Of(Active),
             Target = Target,
             TargetCurrent = TargetCurrent,
+            ActiveViewTransitionTypes = ActiveViewTransitionTypes,
             TargetCurrentNodes = _targetCurrentSet.Count > 0 ? _targetCurrentSet : null,
             FormState = HasFormState ? _formState : null,
             VisitedPass = VisitedPass,
@@ -436,6 +461,11 @@ public sealed record StyleContext
         if (_disabledScrollButtons.Count > 0)
         {
             state.SetDisabledScrollButtons(_disabledScrollButtons.Keys);
+        }
+
+        if (_scrollPartStates.Count > 0)
+        {
+            state.SetScrollPartStates(_scrollPartStates.Keys);
         }
 
         return state;

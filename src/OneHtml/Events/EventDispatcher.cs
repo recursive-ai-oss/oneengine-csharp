@@ -185,7 +185,7 @@ public static class EventDispatcher
         {
             if (!e.DefaultPrevented)
             {
-                BuiltInActivation.Activate(activationTarget.Node, e, originalTargetNode, hooks, st!);
+                BuiltInActivation.Activate(activationTarget.Node, e, originalTargetNode, hooks, st!, activationState);
             }
             else
             {

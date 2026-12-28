@@ -71,7 +71,7 @@ public sealed class ShorthandExpansion
 /// box-model shorthands (<c>margin</c>, <c>padding</c>, <c>inset</c>, <c>border-*</c>, <c>overflow</c>, <c>gap</c>), <c>outline</c>,
 /// <c>border-block</c> and <c>border-inline</c>, <c>text-decoration</c>, <c>list-style</c>, <c>white-space</c>, <c>text-wrap</c>, <c>font</c>,
 /// <c>background</c> (and <c>background-position</c>), <c>transition</c> and <c>animation</c>, <c>place-content</c>, <c>place-items</c>, <c>place-self</c>,
-/// <c>columns</c>, <c>container</c>, <c>grid-area</c>, <c>grid-row</c>, <c>grid-column</c>, <c>font-variant</c>, <c>font-synthesis</c>, <c>flex</c>, <c>flex-flow</c>, <c>size</c>, <c>animation-range</c>, <c>border-image</c>, <c>text-box</c>, <c>grid-template</c>, <c>grid</c>, <c>mask</c>, <c>offset</c>, <c>page-break-after</c>, <c>page-break-before</c>, <c>page-break-inside</c>, <c>border-radius</c>, the side forms <c>border-top-radius</c> and the like, and the <c>corner-*</c> shorthands (with <c>corner-*-shape</c> as plain sides lists). Every other shorthand reports <see cref="ShorthandStatus.NotExpanded"/>.
+/// <c>columns</c>, <c>container</c>, <c>grid-area</c>, <c>grid-row</c>, <c>grid-column</c>, <c>font-variant</c>, <c>font-synthesis</c>, <c>flex</c>, <c>flex-flow</c>, <c>size</c>, <c>animation-range</c>, <c>border-image</c>, <c>text-box</c>, <c>grid-template</c>, <c>grid</c>, <c>mask</c>, <c>offset</c>, <c>page-break-after</c>, <c>page-break-before</c>, <c>page-break-inside</c>, <c>border-radius</c>, the side forms <c>border-top-radius</c> and the like, and the <c>corner-*</c> shorthands (with <c>corner-*-shape</c> as plain sides lists), and the gap decoration shorthands (<c>rule</c>, <c>column-rule</c>, <c>rule-inset</c> and the rest, CSS Gap Decorations 1). Every other shorthand reports <see cref="ShorthandStatus.NotExpanded"/>.
 /// </summary>
 public static partial class Shorthands
 {
@@ -145,6 +145,7 @@ public static partial class Shorthands
             Kind.BorderPair => BorderPair(r, info, slots),
             Kind.WhiteSpace => WhiteSpace(r, slots),
             Kind.TextWrap => TextWrap(r, slots),
+            Kind.Caret => Caret(r, slots),
             Kind.GridLanes => GridLanes(r, slots),
             Kind.Place => Place(r, info, slots),
             Kind.Columns => Columns(r, slots),
@@ -166,6 +167,8 @@ public static partial class Shorthands
             Kind.BorderRadius => BorderRadius(r, slots),
             Kind.SideRadius => SideRadius(r, info, slots),
             Kind.Corner => Corner(r, info, slots),
+            Kind.Gaps => Gaps(r, info.Name, slots),
+            Kind.Marker => Marker(r, info, slots),
             _ => false,
         };
         if (!ok)
@@ -216,6 +219,7 @@ public static partial class Shorthands
         BorderPair,
         WhiteSpace,
         TextWrap,
+        Caret,
         GridLanes,
         Place,
         Columns,
@@ -235,6 +239,8 @@ public static partial class Shorthands
         BorderRadius,
         SideRadius,
         Corner,
+        Gaps,
+        Marker,
     }
 
     private struct Slot
@@ -248,6 +254,11 @@ public static partial class Shorthands
 
     private static Kind Classify(PropertyInfo info)
     {
+        if (GapShorthand(info.Name).Form != GapForm.None)
+        {
+            return Kind.Gaps;
+        }
+
         switch (info.Name)
         {
             case "font": return Kind.Font;
@@ -260,6 +271,7 @@ public static partial class Shorthands
             case "border-block" or "border-inline": return Kind.BorderPair;
             case "white-space": return Kind.WhiteSpace;
             case "text-wrap": return Kind.TextWrap;
+            case "caret": return Kind.Caret;
             case "grid-lanes": return Kind.GridLanes;
             case "place-content" or "place-items" or "place-self": return Kind.Place;
             case "columns": return Kind.Columns;
@@ -276,6 +288,7 @@ public static partial class Shorthands
             case "grid-template": return Kind.GridTemplate;
             case "grid": return Kind.Grid;
             case "mask": return Kind.Mask;
+            case "marker": return Kind.Marker;
             case "page-break-after" or "page-break-before" or "page-break-inside": return Kind.PageBreak;
             case "offset": return Kind.Offset;
             case "border-radius": return Kind.BorderRadius;
@@ -444,6 +457,19 @@ public static partial class Shorthands
     {
         List<(int From, int To)> c = Components(r);
         int n = info.Longhands.Length;
+        if (info.Name == "contain-intrinsic-size")
+        {
+            // CSS Sizing 4 section 6.1: a part is `auto? [ none | <length> ]`, so `auto` belongs to what follows it.
+            for (int k = 0; k < c.Count - 1; k++)
+            {
+                if (r.IsIdent(c[k].From, "auto"))
+                {
+                    c[k] = (c[k].From, c[k + 1].To);
+                    c.RemoveAt(k + 1);
+                }
+            }
+        }
+
         if (c.Count is < 1 || c.Count > n)
         {
             return false;
@@ -537,6 +563,12 @@ public static partial class Shorthands
             return ValueKinds.Keyword(r, i, ValueKinds.OverflowKeywords);
         }
 
+        if (shorthand == "contain-intrinsic-size")
+        {
+            int size = r.IsIdent(i, "auto") ? r.SkipWs(end) : i;
+            return size >= r.To ? -1 : r.IsIdent(size, "none") ? r.Next(size) : ValueKinds.Length(r, size, nonNegative: true);
+        }
+
         if (shorthand is "gap" or "grid-gap")
         {
             return r.IsIdent(i, "normal") ? i + 1 : ValueKinds.LengthPercentage(r, i, nonNegative: true);
@@ -623,6 +655,8 @@ public static partial class Shorthands
     // Chrome accepts only these white-space-collapse keywords in the shorthand (discard and preserve-spaces make the declaration
     // invalid there), and no white-space-trim, so the grammar here is the same.
     private static readonly FrozenSet<string> WhiteSpaceCollapseWords = ValueKinds.Set("collapse", "preserve", "preserve-breaks", "break-spaces");
+    private static readonly FrozenSet<string> CaretShapeWords = ValueKinds.Set("bar", "block", "underscore");
+
     private static readonly FrozenSet<string> TextWrapModeWords = ValueKinds.Set("wrap", "nowrap");
     private static readonly FrozenSet<string> TextWrapStyleWords = ValueKinds.Set("auto", "balance", "stable", "pretty");
 
@@ -662,6 +696,69 @@ public static partial class Shorthands
             ("text-wrap-style", (rr, k) => ValueKinds.Keyword(rr, k, TextWrapStyleWords)),
         };
         return Unordered(r, parts, slots);
+    }
+
+    // --- caret (CSS UI 4 section 5.3) ------------------------------------------------------------------------------------------
+
+    // <'caret-color'> || <'caret-animation'> || <'caret-shape'>. Each of the three takes "auto", its initial value, so an "auto"
+    // only has to have a longhand left to stand for. caret-color takes a second, adjacent color for the text under a block caret.
+    private static bool Caret(TokenRange r, Dictionary<string, Slot> slots)
+    {
+        int colors = 0, autos = 0, total = 0;
+        bool adjacent = false;
+        for (int i = r.SkipWs(r.From); i < r.To; total++)
+        {
+            int end = ValueKinds.Keyword(r, i, CaretShapeWords);
+            bool color = false;
+            if (end >= 0)
+            {
+                if (!slots.TryAdd("caret-shape", new Slot { From = i, To = end }))
+                {
+                    return false;
+                }
+            }
+            else if (r.IsIdent(i, "manual"))
+            {
+                end = i + 1;
+                if (!slots.TryAdd("caret-animation", new Slot { From = i, To = end }))
+                {
+                    return false;
+                }
+            }
+            else if (r.IsIdent(i, "auto"))
+            {
+                end = i + 1;
+                autos++;
+            }
+            else if ((end = ValueKinds.Color(r, i)) > i)
+            {
+                color = true;
+                if (colors == 0)
+                {
+                    slots["caret-color"] = new Slot { From = i, To = end };
+                }
+                else if (colors == 1 && adjacent)
+                {
+                    slots["caret-color"] = new Slot { From = slots["caret-color"].From, To = end };
+                }
+                else
+                {
+                    return false;
+                }
+
+                colors++;
+            }
+            else
+            {
+                return false;
+            }
+
+            adjacent = color;
+            i = r.SkipWs(end);
+        }
+
+        int room = (slots.ContainsKey("caret-animation") ? 0 : 1) + (slots.ContainsKey("caret-shape") ? 0 : 1) + (colors < 2 ? 1 : 0);
+        return total > 0 && autos <= room;
     }
 
     // --- grid-lanes (CSS Grid Layout 3; the grammar is the one the web-platform-tests tentative parsing tests exercise) ---------------

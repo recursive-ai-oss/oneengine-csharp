@@ -22,6 +22,9 @@ internal struct Cand
     /// <summary>Specificity packed as A, B, C of 20 bits each.</summary>
     public long K2;
 
+    /// <summary>Scope proximity, negated so that the nearer root wins; a rule without a scoping root is infinitely far (CSS Cascade 6 section 3.5).</summary>
+    public int Near;
+
     /// <summary>Order of appearance: rule order, then position in the rule.</summary>
     public long K3;
 
@@ -44,6 +47,11 @@ internal struct Cand
         if (a.K2 != b.K2)
         {
             return a.K2 < b.K2 ? -1 : 1;
+        }
+
+        if (a.Near != b.Near)
+        {
+            return a.Near < b.Near ? -1 : 1;
         }
 
         return a.K3 < b.K3 ? -1 : a.K3 > b.K3 ? 1 : 0;
@@ -78,6 +86,12 @@ internal sealed class CascadeScratch
     public readonly List<(StyleRule Rule, long Spec)> Sources = [];
     public int[] RuleStamp = [];
     public int[] RuleSlot = [];
+
+    /// <summary>By rule id, the distance to the scoping root of a matched rule inside <c>@scope</c>.</summary>
+    public int[] RuleHops = [];
+
+    /// <summary>A matched rule is inside <c>@scope</c>, so equal sources can still differ in what wins.</summary>
+    public bool Scoped;
 
     /// <summary>The context ranks of the matched rules of shadow trees' sheets, by rule id: the lowest and the highest.</summary>
     public int[] RankLo = [], RankHi = [];
@@ -374,6 +388,7 @@ internal sealed partial class StyleEngine
                 s.RankLo = new int[rules];
                 s.RankHi = new int[rules];
                 s.RuleSlot = new int[rules];
+                s.RuleHops = new int[rules];
                 s.RuleEpoch = 0;
             }
 
@@ -426,6 +441,7 @@ internal sealed partial class StyleEngine
         Doc = doc;
         Context = context;
         Db = db;
+        ConditionsReadMedia = earlier?.ConditionsReadMedia ?? false;
         _parse = options.ParseOptions ?? CssParseOptions.Default;
         _validator = options.DeclarationValidator;
         LengthContext baseLength = context.CreateLengthContext();
@@ -664,6 +680,9 @@ internal sealed partial class StyleEngine
 
     public StyleContext Context { get; }
 
+    // Set once an if() has asked for a media feature; several threads can only set it.
+    internal bool ConditionsReadMedia;
+
     public RuleDatabase Db { get; }
 
     /// <summary>What a computed style needs to read its values, apart from the engine: a style kept across a change of rules must not keep the old rules alive.</summary>
@@ -727,6 +746,7 @@ internal sealed partial class StyleEngine
         s.Matched.Clear();
         s.CrossRanks.Clear();
         s.MixedRanks = false;
+        s.Scoped = false;
         bool userAgentOnly = s.Meter is { UserAgentOnly: true };
         bool scoped = !userAgentOnly && Db.HasScopedRules && el.Document!.Shadow.HasRoots;
         if (staticMatches is not null && !userAgentOnly)
@@ -770,7 +790,13 @@ internal sealed partial class StyleEngine
             if (s.RuleStamp[rid] == s.RuleEpoch)
             {
                 int slot = s.RuleSlot[rid];
-                if (spec > s.Sources[slot].Spec)
+                long held = s.Sources[slot].Spec;
+                if (m.Rule.CssScope is not null && (spec > held || spec == held && m.Hops < s.RuleHops[rid]))
+                {
+                    s.RuleHops[rid] = m.Hops;
+                }
+
+                if (spec > held)
                 {
                     s.Sources[slot] = (m.Rule, spec);
                 }
@@ -780,6 +806,11 @@ internal sealed partial class StyleEngine
                 s.RuleStamp[rid] = s.RuleEpoch;
                 s.RuleSlot[rid] = s.Sources.Count;
                 s.Sources.Add((m.Rule, spec));
+                if (m.Rule.CssScope is not null)
+                {
+                    s.RuleHops[rid] = m.Hops;
+                    s.Scoped = true;
+                }
             }
         }
     }
@@ -1114,8 +1145,9 @@ internal sealed partial class StyleEngine
     {
         V = v,
         Rule = rule,
-        K1 = KeyOne(rule, d.Important, s),
+        K1 = spec >= BaseSelectSpecificity && !d.Important ? AboveUserSheets(KeyOne(rule, false, s)) : KeyOne(rule, d.Important, s),
         K2 = spec,
+        Near = rule.CssScope is null ? int.MinValue : -s.RuleHops[rule.Id],
         K3 = (Db.OrderOf(rule) << 24) | (long)Math.Min(d.Index, 0xFFFFFF),
     };
 
@@ -1129,7 +1161,9 @@ internal sealed partial class StyleEngine
 
     private StyleRule? InlineRule(string text, DeclarationKind kind, bool strict = false)
     {
-        string key = (kind == DeclarationKind.InlineStyle ? "s" : strict ? "v" : "h") + text;
+        // DeclarationKind.Sheet is a block of user-agent declarations the caller supplies.
+        bool userAgent = kind == DeclarationKind.Sheet;
+        string key = (userAgent ? "u" : kind == DeclarationKind.InlineStyle ? "s" : strict ? "v" : "h") + text;
         if (_inlineRules.TryGet(key, out StyleRule cached))
         {
             return cached;
@@ -1160,10 +1194,10 @@ internal sealed partial class StyleEngine
                 {
                     Id = -1,
                     Kind = kind,
-                    Origin = StyleOrigin.Author,
+                    Origin = userAgent ? StyleOrigin.UserAgent : StyleOrigin.Author,
                     DeclNodes = decls,
                     DeclTree = tree,
-                    Layer = LayerTree.RootOf(StyleOrigin.Author),
+                    Layer = LayerTree.RootOf(userAgent ? StyleOrigin.UserAgent : StyleOrigin.Author),
                     Layers = null,
                     Order = kind == DeclarationKind.InlineStyle ? int.MaxValue >> 8 : 0,
                     Validator = _validator,
@@ -1328,6 +1362,12 @@ internal sealed partial class StyleEngine
     // knownMode is the element's writing mode when a first pass had to work it out from var(), else -1.
     private ComputedStyle CascadeElement(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode)
     {
+        ComputedStyle style = CascadeRules(el, parent, options, staticMatches, overrides, knownMode, false);
+        return HasBaseSelectAppearance(el, style) ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, true) : style;
+    }
+
+    private ComputedStyle CascadeRules(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode, bool baseSelect)
+    {
         CascadeScratch s = GetScratch();
         if (++s.Epoch == int.MaxValue)
         {
@@ -1361,6 +1401,11 @@ internal sealed partial class StyleEngine
             s.Sources.Add((ir, 0));
         }
 
+        if (baseSelect)
+        {
+            AddBaseSelectRules(el, options, s.Sources);
+        }
+
         if (s.Meter is { UserAgentOnly: false } meter)
         {
             foreach ((StyleRule rule, long _) in s.Sources)
@@ -1374,7 +1419,7 @@ internal sealed partial class StyleEngine
 
         // An element whose parent style and rules are those of one cascaded before has its style. Not where the answer reads the element or
         // its tree, such as for a rule that counts for another tree (see Remember for the rest). The root is one of a kind.
-        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !s.MixedRanks;
+        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !baseSelect && !s.MixedRanks && !s.Scoped;
         int flags = 0, hash = 0;
         if (shares)
         {
@@ -1390,7 +1435,7 @@ internal sealed partial class StyleEngine
 
         // 1. Offer every declaration to its property. The custom ones are left out when the rules that declare them have been cascaded before.
         // Remembered winners are found again by the rules alone, so not where one rule counts for another tree than the element's.
-        FindWinners(s, overrides is null && !s.MixedRanks);
+        FindWinners(s, overrides is null && !baseSelect && !s.MixedRanks && !s.Scoped);
         bool known = s.Winners is not null;
         int offered = 0;
         foreach ((StyleRule rule, long spec) in s.Sources)
@@ -1437,7 +1482,7 @@ internal sealed partial class StyleEngine
         {
             // The logical declarations were merged under the wrong mode: cascade the element again.
             int before = _styles.Published;
-            ComputedStyle again = CascadeElement(el, parent, options, staticMatches, overrides, substituted);
+            ComputedStyle again = CascadeRules(el, parent, options, staticMatches, overrides, substituted, baseSelect);
             if (shares && _styles.Published != before)
             {
                 Remember(hash, parent!, s, flags, again);
@@ -1530,10 +1575,10 @@ internal sealed partial class StyleEngine
     // that is completely gathered, and nothing writes PseudoIndex or ScopedPseudoRules afterwards, so the table is built once.
     private sealed class KindRules
     {
-        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.WebkitSearchCancelButton + 1];
+        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.Checkmark + 1];
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
-        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.WebkitSearchCancelButton + 1];
+        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.Checkmark + 1];
     }
 
     private KindRules? _kindRules;
@@ -1589,6 +1634,29 @@ internal sealed partial class StyleEngine
     public ComputedStyle? ComputePseudo(Node el, string pseudo, ComputedStyle elementStyle, SelectorMatchOptions? options, bool highlight = false, ComputedStyle? highlightParent = null, bool force = false) =>
         ComputePseudo(el, pseudo, elementStyle, options, highlight, highlightParent, force, out _);
 
+    // Apart, so that the closure is made for view transitions only.
+    private static void KeepSelecting(List<RuleSel> matched, ViewTransitionPseudoElement pseudo) => matched.RemoveAll(m => !pseudo.Selects(m.Rule.Selectors!.Items[m.Sel]));
+
+    /// <summary>The style of a view transition's pseudo-element: the author rules that select it over <paramref name="userAgentDeclarations"/>.</summary>
+    public ComputedStyle ComputeViewTransition(Node root, ViewTransitionPseudoElement pseudo, ComputedStyle parent, SelectorMatchOptions? options, string userAgentDeclarations)
+    {
+        StyleRule? userAgent = userAgentDeclarations.Length > 0 ? InlineRule(userAgentDeclarations, DeclarationKind.Sheet) : null;
+        return CascadePseudo(root, pseudo.IndexName, parent, options, false, null, true, false, -1, out _, out _, (pseudo, userAgent))!;
+    }
+
+    public static Node DocumentElementOf(Document document)
+    {
+        for (Node n = document.Root.FirstChild; !n.IsNull; n = n.NextSibling)
+        {
+            if (n.IsElement)
+            {
+                return n;
+            }
+        }
+
+        throw new ArgumentException("The document has no document element.");
+    }
+
     // What makes a pseudo-element's style depend on more than the rules, the document and the element's own style.
     private const SelectorDependencies ContextDeps = SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Focus | SelectorDependencies.FocusWithin
         | SelectorDependencies.Target | SelectorDependencies.ScriptFormState | SelectorDependencies.HostState | SelectorDependencies.CustomState | SelectorDependencies.LangOrDir;
@@ -1632,7 +1700,8 @@ internal sealed partial class StyleEngine
         return made.Style;
     }
 
-    private ComputedStyle? CascadePseudo(Node el, string pseudo, ComputedStyle elementStyle, SelectorMatchOptions? options, bool highlight, ComputedStyle? highlightParent, bool force, bool boxOnly, int knownMode, out bool contextual, out bool boxless)
+    private ComputedStyle? CascadePseudo(Node el, string pseudo, ComputedStyle elementStyle, SelectorMatchOptions? options, bool highlight, ComputedStyle? highlightParent, bool force, bool boxOnly, int knownMode, out bool contextual, out bool boxless,
+        (ViewTransitionPseudoElement Pseudo, StyleRule? UserAgent)? transition = null)
     {
         contextual = false;
         boxless = false;
@@ -1655,19 +1724,25 @@ internal sealed partial class StyleEngine
         (userAgentOnly ? index?.Shared ?? index : index)?.Collect(el, s.Buckets);
         bool scopedPseudo = !userAgentOnly && Db.HasScopedRules && el.Document!.Shadow.HasRoots;
         contextual = PseudoNames.InShadowScope(el.Document!, el.Index) || ReadsContext(el, s.Buckets, options, PseudoNames.ScrollButtonKindOf(pseudo) >= 0);
-        if (s.Buckets.Count == 0 && !inherits && !scopedPseudo)
+        if (s.Buckets.Count == 0 && !inherits && !force && !scopedPseudo && transition is null)
         {
             return null;
         }
 
         s.CrossRanks.Clear();
         s.MixedRanks = false;
+        s.Scoped = false;
         s.ElCtx = ContextOf(el);
 
         RestyleWork.PseudoMatched++;
         using (var lease = new MatchLease(options))
         {
-            SelectorMatcher.FilterMatchingPseudo(el, s.Buckets, lease.Options, s.Matched, PseudoNames.ScrollButtonKindOf(pseudo), s.Meter);
+            SelectorMatcher.FilterMatchingPseudo(el, s.Buckets, lease.Options, s.Matched, PseudoNames.ScrollPartKindOf(pseudo), s.Meter);
+        }
+
+        if (transition is not null)
+        {
+            KeepSelecting(s.Matched, transition.Value.Pseudo);
         }
 
         if (scopedPseudo)
@@ -1683,7 +1758,7 @@ internal sealed partial class StyleEngine
             }
         }
 
-        if (s.Matched.Count == 0 && !inherits)
+        if (s.Matched.Count == 0 && !inherits && !force && transition is null)
         {
             return null;
         }
@@ -1729,7 +1804,13 @@ internal sealed partial class StyleEngine
             if (s.RuleStamp[rid] == s.RuleEpoch)
             {
                 int slot = s.RuleSlot[rid];
-                if (spec > s.Sources[slot].Spec)
+                long held = s.Sources[slot].Spec;
+                if (m.Rule.CssScope is not null && (spec > held || spec == held && m.Hops < s.RuleHops[rid]))
+                {
+                    s.RuleHops[rid] = m.Hops;
+                }
+
+                if (spec > held)
                 {
                     s.Sources[slot] = (m.Rule, spec);
                 }
@@ -1739,7 +1820,17 @@ internal sealed partial class StyleEngine
                 s.RuleStamp[rid] = s.RuleEpoch;
                 s.RuleSlot[rid] = s.Sources.Count;
                 s.Sources.Add((m.Rule, spec));
+                if (m.Rule.CssScope is not null)
+                {
+                    s.RuleHops[rid] = m.Hops;
+                    s.Scoped = true;
+                }
             }
+        }
+
+        if (transition is { UserAgent: { } userAgent })
+        {
+            s.Sources.Add((userAgent, 0));
         }
 
         s.Options = options;
@@ -1747,7 +1838,7 @@ internal sealed partial class StyleEngine
         if (Db.HasContainerRules)
         {
             FilterContainers(el, options, s, true);
-            if (s.Sources.Count == 0 && !inherits)
+            if (s.Sources.Count == 0 && !inherits && !force && transition is null)
             {
                 s.Options = null;
                 return null;
@@ -1755,7 +1846,7 @@ internal sealed partial class StyleEngine
         }
 
         // Highlights and formatted parts drop declarations of their own, so they are not looked up by rules.
-        FindWinners(s, !highlight && formatted == 0);
+        FindWinners(s, !highlight && formatted == 0 && !s.Scoped);
         bool known = s.Winners is not null;
         int offered = 0;
         foreach ((StyleRule rule, long spec) in s.Sources)
@@ -1787,10 +1878,11 @@ internal sealed partial class StyleEngine
         if (inherits)
         {
             // Highlight inheritance (CSS Pseudo-Elements 4 section 3.2): what no rule sets comes from the parent's highlight style, even for
-            // properties that do not inherit (background-color, text-decoration-line), at the lowest priority.
+            // properties that do not inherit (background-color, text-decoration-line), at the lowest priority. A value the parent's highlight
+            // only took from its own element is not passed on: color stays the originating element's (currentColor).
             foreach (int id in HighlightProperties.Ids)
             {
-                if (highlightParent is not null && s.Stamp[id] != s.Epoch && highlightParent.Get(id) is { IsInitial: false } inheritedValue)
+                if (highlightParent is not null && s.Stamp[id] != s.Epoch && highlightParent.IsDeclared(id) && highlightParent.Get(id) is { IsInitial: false } inheritedValue)
                 {
                     Offer(s, new Cand { V = FromHighlightParent(highlightParent, id, inheritedValue) });
                 }
@@ -1804,7 +1896,7 @@ internal sealed partial class StyleEngine
         s.Touched.Sort();
         if (knownMode < 0 && SubstitutedMode(el, s, elementStyle, mode) is var substituted && substituted != mode)
         {
-            return CascadePseudo(el, pseudo, elementStyle, options, highlight, highlightParent, force, boxOnly, substituted, out contextual, out boxless);
+            return CascadePseudo(el, pseudo, elementStyle, options, highlight, highlightParent, force, boxOnly, substituted, out contextual, out boxless, transition);
         }
 
         ComputedStyle built = Finish(el, s, elementStyle, mode);
@@ -1959,9 +2051,14 @@ internal sealed partial class StyleEngine
             return null;
         }
 
+        return ContainerBoxAbove(s.ContainerInclusive ? el.Index : env.ParentElement(el.Index), env);
+    }
+
+    /// <summary>The query containers of each physical axis for container units, searched from <paramref name="a"/> upward.</summary>
+    internal static ContainerBox? ContainerBoxAbove(int a, ContainerEnv env)
+    {
         var box = new ContainerBox();
         bool doneW = false, doneH = false;
-        int a = s.ContainerInclusive ? el.Index : env.ParentElement(el.Index);
         for (int guard = 0; a >= 0 && !(doneW && doneH) && guard < (1 << 20); a = env.ParentElement(a), guard++)
         {
             ComputedStyle? style = env.StyleOf(a);
@@ -2053,7 +2150,7 @@ internal sealed partial class StyleEngine
         {
             s.KeyIds[i] = s.Touched[i];
             StyleValue v = s.Best[s.KeyIds[i]].V!;
-            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), v) : v;
+            s.KeyVals[i] = v.NeedsAttrs && v.AttrElement.IsNull ? BindAttrs(el, AttrOwner(el, s, s.Best[s.KeyIds[i]].Rule), s.Best[s.KeyIds[i]].Rule, s, v) : v;
         }
 
         int[] ids = s.KeyIds.AsSpan(0, n).ToArray();
@@ -2062,6 +2159,7 @@ internal sealed partial class StyleEngine
         string[] names = winners?.Names ?? s.KeyCNames.AsSpan(0, s.Custom.Count).ToArray();
         StyleValue[] values = winners?.Values ?? s.KeyCVals.AsSpan(0, s.Custom.Count).ToArray();
         EnvironmentValues? previous = EnvironmentVariables.Enter(s.Options?.Environment);
+        ElementConditions.Element outer = ElementConditions.Enter(this, parent, ids, vals);
         try
         {
             CustomProps custom = CustomFor(parent, ids, vals, names, values, winners?.ValuesHash ?? HashOfCustom(values));
@@ -2081,6 +2179,7 @@ internal sealed partial class StyleEngine
         finally
         {
             EnvironmentVariables.Leave(previous);
+            ElementConditions.Leave(outer);
         }
     }
 
@@ -2360,9 +2459,69 @@ internal sealed partial class StyleEngine
     // Weak in the value too: one from a style attribute goes with its rule.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<StyleValue, SingleAttrBinds> _attrBoundSingle = [];
 
-    private StyleValue BindAttrs(Node el, StyleValue v)
+    /// <summary>
+    /// True once a style read <c>sibling-index()</c> or <c>sibling-count()</c>: from then on a change of an element's children restyles the children.
+    /// </summary>
+    internal bool CountsTree => Volatile.Read(ref _countsTree);
+
+    private bool _countsTree;
+
+    private bool _keepsRandom;
+
+    // Each parent's element children are numbered once per document, so a long list costs one walk and not one for every child.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, System.Collections.Concurrent.ConcurrentDictionary<int, (int Index, int Count)>> _positions = [];
+
+    private (int Index, int Count) PositionOf(Node el)
     {
-        if (v.AttrNames is { Length: 1 } one)
+        System.Collections.Concurrent.ConcurrentDictionary<int, (int Index, int Count)> known = _positions.GetValue(el.Document!, static _ => new());
+        if (known.TryGetValue(el.Index, out (int Index, int Count) position))
+        {
+            return position;
+        }
+
+        Node parent = el.Parent;
+        if (parent.IsNull)
+        {
+            return (1, 1);
+        }
+
+        var children = new List<int>();
+        for (Node child = parent.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            if (child.IsElement)
+            {
+                children.Add(child.Index);
+            }
+        }
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            known[children[i]] = (i + 1, children.Count);
+        }
+
+        return known.TryGetValue(el.Index, out position) ? position : (1, 1);
+    }
+
+    // el is the element styled, owner the one whose attributes are read.
+    private StyleValue BindAttrs(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
+    {
+        if (v.CallsFunction)
+        {
+            return BindCall(el, owner, rule, s, v);
+        }
+
+        if (v.CountsTree)
+        {
+            Volatile.Write(ref _countsTree, true);
+
+            // A rule of an outer tree reaching in through ::part() learns nothing of the shadow tree's shape: both functions give 1.
+            (int index, int count) = owner == el ? PositionOf(el) : (1, 1);
+            (StyleValue, string) counted = (v, AttrSignature(owner, v) + "#" + index + "/" + count);
+            return _attrBound.TryGet(counted, out StyleValue made) ? made : _attrBound.GetOrAdd(counted, v.ForElement(owner, index, count));
+        }
+
+        el = owner;
+        if (v.AttrNames is { Length: 1 } one && !v.DrawsRandom)
         {
             SingleAttrBinds binds = _attrBoundSingle.GetValue(v, static _ => new SingleAttrBinds());
             if (!el.TryGetAttributeValue(one[0], out ReadOnlySpan<char> text))
@@ -2385,11 +2544,71 @@ internal sealed partial class StyleEngine
         return _attrBound.TryGet(key, out StyleValue bound) ? bound : _attrBound.GetOrAdd(key, v.ForElement(el));
     }
 
+    // A custom function's name is looked up from the tree of the rule that writes the call, and its body may read the element itself, so
+    // what such a value is made for is the tree, and the element too where some function reads one.
+    private StyleValue BindCall(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
+    {
+        int tree = rule is not null
+            ? Math.Max(rule.ScopeRoot, -1)
+            : TreeScopeOf(owner);
+        int index = 0, count = 0;
+        string read = string.Empty;
+        if (Db.FunctionsReadElement || v.CountsTree)
+        {
+            Volatile.Write(ref _countsTree, true);
+            (index, count) = owner == el ? PositionOf(el) : (1, 1);
+            var sb = new StringBuilder().Append(owner.Index).Append('#').Append(index).Append('/').Append(count);
+
+            // A body names its attributes where the value does not, so all of them are part of what the value is made for.
+            foreach (Attr a in owner.Attributes)
+            {
+                ReadOnlySpan<char> text = a.Value;
+                sb.Append(a.LocalName.Length).Append(':').Append(a.LocalName).Append(text.Length).Append(':').Append(text);
+            }
+
+            read = sb.ToString();
+        }
+
+        // The @container rules of function bodies are asked here, and which of them hold is part of what the value is made for.
+        HashSet<ContainerCondition>? held = null;
+        string answers = string.Empty;
+        if (Db.FunctionContainers.Count > 0 && s.Options?.Containers is { } env)
+        {
+            held = [];
+            var memo = new Dictionary<ContainerCondition, bool>(ReferenceEqualityComparer.Instance);
+            foreach (ContainerCondition condition in Db.FunctionContainers)
+            {
+                if (ContainerEvaluator.Holds(condition, el.Index, s.ContainerInclusive, env, memo, s.Meter))
+                {
+                    held.Add(condition);
+                    answers += condition.Id + ",";
+                }
+            }
+        }
+
+        (StyleValue, string) key = (v, "@" + tree + "/" + read + "|" + answers + "|" + AttrSignature(owner, v));
+        return _attrBound.TryGet(key, out StyleValue made) ? made : _attrBound.GetOrAdd(key, v.ForElement(owner, index, count, tree, held));
+    }
+
+    // The scope number of the tree an element is in: -1 for the document.
+    private int TreeScopeOf(Node el)
+    {
+        Arena a = el.Document!.Arena;
+        int root = Node.RootIndex(a, el.Index);
+        return a.Kind[root] == (byte)NodeKind.ShadowRoot && KeyOf(el.Document!, root) is int tree ? Db.ScopeOf(tree) : -1;
+    }
+
     // The attribute values an attr() in the value can read, as one string: the named attributes (the lengths keep one value from running into the next), or
     // every attribute when the names are not known from the tokens or an attribute value holds an attr() of its own, which can name any other.
     private static string AttrSignature(Node el, StyleValue v)
     {
         var sb = new StringBuilder();
+        if (v.DrawsRandom)
+        {
+            // An element-scoped value is the element's own.
+            sb.Append("#r").Append(el.Index).Append(';');
+        }
+
         string[]? names = v.AttrNames;
         if (names is not null)
         {
@@ -2521,13 +2740,33 @@ internal sealed partial class StyleEngine
         bool svgChild = el.Namespace == ElementNamespace.Svg && !IsOutermostSvg(el);
         bool blockify = false;
         int displayAt = -1;
+
+        // A random() kept in an unregistered custom property is drawn where var() puts it, so once a page has one, every var() value is the element's own.
+        bool kept = Volatile.Read(ref _keepsRandom);
+        if (!kept && s.Custom.Count > 0)
+        {
+            foreach (KeyValuePair<string, Cand> custom in s.Custom)
+            {
+                if (custom.Value.V!.DrawsRandom)
+                {
+                    Volatile.Write(ref _keepsRandom, kept = true);
+                    break;
+                }
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             ids[i] = s.Touched[i];
             vals[i] = s.Best[ids[i]].V!;
             if (vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
             {
-                vals[i] = BindAttrs(AttrOwner(el, s, s.Best[ids[i]].Rule), vals[i]);
+                vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), s.Best[ids[i]].Rule, s, vals[i]);
+            }
+            else if (kept && vals[i].Pending && !vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
+            {
+                (StyleValue, string) drawn = (vals[i], "#v" + el.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                vals[i] = _attrBound.TryGet(drawn, out StyleValue made) ? made : _attrBound.GetOrAdd(drawn, vals[i].ForDraws(el));
             }
 
             if (svgChild && ids[i] == PositionId)
@@ -2807,6 +3046,7 @@ internal sealed partial class StyleEngine
     {
         EnvironmentValues? previous = EnvironmentVariables.Enter(options?.Environment);
         int reads = EnvironmentVariables.Reads;
+        ElementConditions.Element outer = ElementConditions.Enter(this, parent, ids, vals);
         ComputedStyle built;
         try
         {
@@ -2817,6 +3057,7 @@ internal sealed partial class StyleEngine
         finally
         {
             EnvironmentVariables.Leave(previous);
+            ElementConditions.Leave(outer);
         }
 
         if (EnvironmentVariables.Reads != reads)
@@ -3203,7 +3444,8 @@ internal sealed partial class StyleEngine
         }
 
         HashSet<string>? tainted = NeedsTaintSet(inherited, winners);
-        Dictionary<string, string> resolved = winners.Count == 0 ? [] : VarSubstitution.ResolveCustomProperties(new WinnerTokens(winners), inherited.Values, null, null, needsAttrs ? AttrScopes(winners) : null, tainted);
+        Dictionary<string, string> resolved = winners.Count == 0 ? [] : VarSubstitution.ResolveCustomProperties(
+            new WinnerTokens(winners), inherited.Values, null, null, needsAttrs ? AttrScopes(winners) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null);
         var edits = new Dictionary<string, string?>(removed.Count + winners.Count, StringComparer.Ordinal);
         foreach (string r in removed)
         {
@@ -3219,9 +3461,26 @@ internal sealed partial class StyleEngine
         return new CustomProps(inherited.Values.With(edits), winners.Count == 0 ? null : winners, tainted is { Count: > 0 } ? tainted : null);
     }
 
+    // A CSS-wide keyword that a custom function returned acts as written in the declaration.
+    private static Func<string, CssWideKeyword, string, string?> CallKeywords(Dictionary<string, StyleValue> winners, CustomProps inherited) =>
+        (name, keyword, text) => !winners.TryGetValue(name, out StyleValue? v) || !v.CallsFunction ? text
+            : keyword == CssWideKeyword.Initial ? null
+            : inherited.Values.TryGetValue(name, out string? value) ? value : null;
+
     // Where attr() in a winning value reads, by the property's name. Made apart, so that a set without attr() makes no closure.
-    private static Func<string, AttrScope?> AttrScopes(Dictionary<string, StyleValue> winners) =>
-        name => winners.TryGetValue(name, out StyleValue? w) ? w.NewAttrScope() : null;
+    // The tree-counting functions are computed only in a registered property: an unregistered one keeps them for where it is used.
+    private static Func<string, AttrScope?> AttrScopes(Dictionary<string, StyleValue> winners, PropertyRegistry? registry = null) =>
+        name =>
+        {
+            AttrScope? scope = winners.TryGetValue(name, out StyleValue? w) ? w.NewAttrScope() : null;
+            if (scope is not null && (registry is null || !registry.TryGet(name, out _)))
+            {
+                scope.SiblingIndex = 0;
+                scope.Property = null;
+            }
+
+            return scope;
+        };
 
     // Custom properties when some are registered (CSS Properties and Values API 1 sections 2 to 5): a registered property that does not inherit
     // starts from its initial value in every element, one that is set takes the typed computed form of its value, and a value that does not match the
@@ -3317,7 +3576,7 @@ internal sealed partial class StyleEngine
 
                 LengthContext lc = ctx ??= RegisteredContext(parent, ids, vals);
                 return registry.Compute(r, text, in lc);
-            }, needsAttrs ? AttrScopes(winners) : null, tainted);
+            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null);
             usedContext = ctx;
             foreach (string name in winners.Keys)
             {

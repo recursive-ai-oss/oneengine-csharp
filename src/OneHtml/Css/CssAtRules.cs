@@ -240,7 +240,8 @@ public readonly struct ImportRule
             if (first)
             {
                 first = false;
-                _url = CssAtRules.UrlOrString(v);
+                // An address with a malformed request modifier names nothing (CSS Values 5 "Request URL Modifiers").
+                _url = UrlModifiers.AreValid(TokenRange.Of(node.Prelude)) ? CssAtRules.UrlOrString(v) : null;
                 continue;
             }
 

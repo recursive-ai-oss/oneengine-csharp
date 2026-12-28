@@ -22,6 +22,7 @@ internal sealed class CalcParser
     private readonly List<int> _args = [];
     private readonly Dictionary<string, double>? _symbols;
     private readonly LengthContext? _lengths;
+    private bool _keepPercentLists;
     private bool _failed;
 
     private CalcParser(Dictionary<string, double>? symbols, LengthContext? lengths)
@@ -38,7 +39,8 @@ internal sealed class CalcParser
     /// that of a computed value: each relative length is made absolute before the simplification (CSS Values 4 §10.10), so a constant length is in px.
     /// Without it, terms that share a relative unit fold in that unit.
     /// </summary>
-    public static bool TryParse(TokenRange range, int functionIndex, Dictionary<string, double>? symbols, out Result result, LengthContext? lengths = null)
+    public static bool TryParse(TokenRange range, int functionIndex, Dictionary<string, double>? symbols, out Result result, LengthContext? lengths = null,
+        bool keepPercentLists = false)
     {
         result = default;
         string name = range.IdentString(functionIndex);
@@ -47,7 +49,7 @@ internal sealed class CalcParser
             return false;
         }
 
-        var p = new CalcParser(symbols, lengths);
+        var p = new CalcParser(symbols, lengths) { _keepPercentLists = keepPercentLists };
         int root = p.Run(range, functionIndex);
         if (root < 0 || p._failed)
         {
@@ -94,6 +96,7 @@ internal sealed class CalcParser
             case "exp": op = CalcOp.Exp; return true;
             case "abs": op = CalcOp.Abs; return true;
             case "sign": op = CalcOp.Sign; return true;
+            case "random": op = CalcOp.Random; return true;
             default: return false;
         }
     }
@@ -112,6 +115,8 @@ internal sealed class CalcParser
         public byte Strategy;
         public bool StrategyDone;
         public bool SawComma;
+        public double Base;
+        public bool NoBase;
     }
 
     private int Run(TokenRange r, int fn)
@@ -122,6 +127,11 @@ internal sealed class CalcParser
         while (stack.Count > 0 && !_failed)
         {
             Frame f = stack.Peek();
+            if (f.NoBase)
+            {
+                return Fail();
+            }
+
             if (f.Pos >= f.End)
             {
                 int res = Finish(f);
@@ -295,9 +305,29 @@ internal sealed class CalcParser
         {
             FunctionOp(r.Name(opener, out _), out CalcOp op);
             f.Op = op;
+            if (op == CalcOp.Random)
+            {
+                ReadBase(r, f);
+            }
         }
 
         return f;
+    }
+
+    // random() is a calculation only once its key is "fixed": substitution writes the others that way for the element the value is for.
+    private static void ReadBase(TokenRange r, Frame f)
+    {
+        TokenRange args = r.Sub(f.Pos, f.End);
+        int comma = RandomFunction.Comma(args, args.From);
+        TokenRange first = args.Sub(args.From, comma);
+        if (comma >= args.To || !RandomFunction.StartsKey(first) || !RandomFunction.TryParseKey(first, out RandomKey key) || key.Fixed is not { } value)
+        {
+            f.NoBase = true;
+            return;
+        }
+
+        f.Base = value;
+        f.Pos = comma + 1;
     }
 
     private static bool TryStrategy(string s, out byte strategy)
@@ -794,12 +824,13 @@ internal sealed class CalcParser
         {
             CalcOp.Clamp => 3,
             CalcOp.Round => 1,
+            CalcOp.Random => 2,
             CalcOp.Mod or CalcOp.Rem or CalcOp.Atan2 or CalcOp.Pow => 2,
             _ => 1,
         };
         int maxArgs = op switch
         {
-            CalcOp.Clamp => 3,
+            CalcOp.Clamp or CalcOp.Random => 3,
             CalcOp.Round => 2,
             CalcOp.Mod or CalcOp.Rem or CalcOp.Atan2 or CalcOp.Pow => 2,
             CalcOp.Min or CalcOp.Max or CalcOp.Hypot => int.MaxValue,
@@ -823,6 +854,7 @@ internal sealed class CalcParser
             case CalcOp.Rem:
             case CalcOp.Atan2:
             case CalcOp.Round:
+            case CalcOp.Random:
             {
                 CalcType? t = null;
                 foreach (int x in a)
@@ -931,6 +963,21 @@ internal sealed class CalcParser
             allConst &= _nodes[x].Op == CalcOp.Const;
         }
 
+        if (op == CalcOp.Random)
+        {
+            if (allConst && !rel)
+            {
+                double drawn = RandomFunction.Value(f.Base, _nodes[a[0]].Value, _nodes[a[1]].Value, a.Count > 2 ? _nodes[a[2]].Value : 0);
+                return AddConstNode(drawn, result.Dimension is { } unitOf ? CssUnits.GetCanonicalUnit(unitOf) : CssUnit.None, false, result);
+            }
+
+            int made = AddNary(op, a, result, rel);
+            CalcNode drawnLater = _nodes[made];
+            drawnLater.Value = f.Base;
+            _nodes[made] = drawnLater;
+            return made;
+        }
+
         // Fold when every argument is a constant that can be computed without context.
         CssDimension? dim = result.Dimension;
         bool sameUnit = true;
@@ -954,7 +1001,10 @@ internal sealed class CalcParser
             }
         }
 
-        if (allConst && (!rel || (sameUnit && (firstUnit != CssUnit.Percent || op is CalcOp.Min or CalcOp.Max or CalcOp.Clamp) && op is not (CalcOp.Sin or CalcOp.Cos or CalcOp.Tan or CalcOp.Asin or CalcOp.Acos or CalcOp.Atan or CalcOp.Atan2 or CalcOp.Hypot or CalcOp.Pow or CalcOp.Sqrt or CalcOp.Log or CalcOp.Exp or CalcOp.Sign))))
+        // A percentage may resolve against a negative value, so which of two is smaller is not known until it does: a specified value keeps
+        // the list (CSS Values 4 §10.10).
+        bool openList = _keepPercentLists && sameUnit && firstUnit == CssUnit.Percent && a.Count > 1 && op is CalcOp.Min or CalcOp.Max;
+        if (allConst && !openList && (!rel || (sameUnit && (firstUnit != CssUnit.Percent || op is CalcOp.Min or CalcOp.Max or CalcOp.Clamp) && op is not (CalcOp.Sin or CalcOp.Cos or CalcOp.Tan or CalcOp.Asin or CalcOp.Acos or CalcOp.Atan or CalcOp.Atan2 or CalcOp.Hypot or CalcOp.Pow or CalcOp.Sqrt or CalcOp.Log or CalcOp.Exp or CalcOp.Sign))))
         {
             double[] vals = new double[a.Count];
             int[] idx = new int[a.Count];
@@ -988,7 +1038,7 @@ internal sealed class CalcParser
             }
         }
 
-        if (op is CalcOp.Min or CalcOp.Max)
+        if (op is CalcOp.Min or CalcOp.Max && !openList)
         {
             // Combine same-unit constants (§10.10 partial simplification of Min/Max).
             var kept = new List<int>();
@@ -1127,9 +1177,10 @@ internal static class CalcSerializer
                 case CalcOp.Product:
                 {
                     var sb = new StringBuilder("(");
-                    for (int k = 0; k < n.ArgCount; k++)
+                    int[] order = ProductOrder(n, nodes, args);
+                    for (int k = 0; k < order.Length; k++)
                     {
-                        int c = args[n.ArgStart + k];
+                        int c = order[k];
                         CalcNode cn = nodes[c];
                         if (k == 0)
                         {
@@ -1170,6 +1221,26 @@ internal static class CalcSerializer
         return body;
     }
 
+    // §10.13 sorts a product as it does a sum: the constants come before everything else.
+    private static int[] ProductOrder(CalcNode n, CalcNode[] nodes, int[] args)
+    {
+        var order = new int[n.ArgCount];
+        int at = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int k = 0; k < n.ArgCount; k++)
+            {
+                int c = args[n.ArgStart + k];
+                if ((nodes[c].Op == CalcOp.Const) == (pass == 0))
+                {
+                    order[at++] = c;
+                }
+            }
+        }
+
+        return order;
+    }
+
     internal static string InfinityText(CalcNode n)
     {
         string k = double.IsNaN(n.Value) ? "NaN" : n.Value > 0 ? "infinity" : "-infinity";
@@ -1197,8 +1268,24 @@ internal static class CalcSerializer
 
     private static string Function(CalcNode n, CalcNode[] nodes, int[] args, string[] text)
     {
+        // CSS Values 4 §10.6: a clamp() with a bound of none is the min() or max() of the other two.
+        if (n.Op == CalcOp.Clamp && n.ArgCount == 3)
+        {
+            bool noMin = nodes[args[n.ArgStart]].Strategy == 255, noMax = nodes[args[n.ArgStart + 2]].Strategy == 255;
+            if (noMin != noMax)
+            {
+                int first = args[n.ArgStart + (noMin ? 1 : 0)], second = args[n.ArgStart + (noMin ? 2 : 1)];
+                return (noMin ? "min(" : "max(") + Strip(text[first]) + ", " + Strip(text[second]) + ")";
+            }
+        }
+
         var sb = new StringBuilder(FunctionName(n.Op)).Append('(');
         int start = 0;
+        if (n.Op == CalcOp.Random)
+        {
+            sb.Append("fixed ").Append(CssUnits.FormatNumber(n.Value)).Append(", ");
+        }
+
         if (n.Op == CalcOp.Round && n.Strategy != 0)
         {
             sb.Append(n.Strategy switch { 1 => "up", 2 => "down", _ => "to-zero" }).Append(", ");

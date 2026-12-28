@@ -506,11 +506,70 @@ public sealed class StyleValue
     /// <summary>True when the value has an <c>attr()</c>, which reads an attribute of the element the style is for.</summary>
     internal bool NeedsAttrs { get; init; }
 
+    /// <summary>The number of the shadow tree whose sheet holds the declaration, or -1; set once the value is made for an element.</summary>
+    internal int TreeScope { get; init; } = -1;
+
+    /// <summary>The <c>@container</c> rules of custom functions that hold for that element.</summary>
+    internal System.Collections.Generic.HashSet<ContainerCondition>? ContainersHeld { get; init; }
+
     /// <summary>True for the keyword an <c>attr()</c> substituted to.</summary>
     internal bool FromAttr { get; init; }
 
     /// <summary>The element whose attributes an <c>attr()</c> in this value reads, once the value is made for it; the null node before that.</summary>
     internal Node AttrElement { get; init; }
+
+    /// <summary>The position <c>sibling-index()</c> and <c>sibling-count()</c> in this value read, once the value is made for an element; 0 before that.</summary>
+    internal int SiblingIndex { get; init; }
+
+    internal int SiblingCount { get; init; }
+
+    private int _countsTree;
+
+    /// <summary>True when the value has a tree-counting function.</summary>
+    internal bool CountsTree
+    {
+        get
+        {
+            if (_countsTree == 0)
+            {
+                _countsTree = AttrFunction.ContainsTreeCounting(Tokens) ? 2 : 1;
+            }
+
+            return _countsTree == 2;
+        }
+    }
+
+    private int _draws;
+
+    /// <summary>True when the value has a <c>random()</c> or <c>random-item()</c>.</summary>
+    internal bool DrawsRandom
+    {
+        get
+        {
+            if (_draws == 0)
+            {
+                _draws = RandomFunction.Contains(Tokens) ? 2 : 1;
+            }
+
+            return _draws == 2;
+        }
+    }
+
+    private int _callsFunction;
+
+    /// <summary>True when the value calls a custom function.</summary>
+    internal bool CallsFunction
+    {
+        get
+        {
+            if (_callsFunction == 0)
+            {
+                _callsFunction = DashedFunction.Contains(Tokens) ? 2 : 1;
+            }
+
+            return _callsFunction == 2;
+        }
+    }
 
     private sealed class NameList(string[]? names)
     {
@@ -537,10 +596,27 @@ public sealed class StyleValue
     }
 
     /// <summary>The attribute reader for substitution, or null when the value has no <c>attr()</c> or is not yet made for an element.</summary>
-    internal AttrScope? NewAttrScope() => NeedsAttrs && !AttrElement.IsNull ? new AttrScope(AttrElement.GetAttribute) : null;
+    internal AttrScope? NewAttrScope() =>
+        NeedsAttrs && !AttrElement.IsNull
+            ? new AttrScope(AttrElement.GetAttribute)
+            {
+                TreeScope = TreeScope,
+                ContainersHeld = ContainersHeld,
+                SiblingIndex = SiblingIndex,
+                SiblingCount = SiblingCount,
+                Element = AttrElement.Index,
+                Property = Declaration?.ShorthandName ?? CustomName ?? PropertyIds.Info[PropertyId].Name,
+                Owner = Declaration?.ShorthandName ?? CustomName ?? PropertyIds.Info[PropertyId].Name,
+            }
+            : null;
 
     /// <summary>This value made for an element, so substitution can read its attributes. Styles are shared by value, so the caller interns the result per attribute signature.</summary>
-    internal StyleValue ForElement(Node element) => new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, AttrElement = element, RolledBackFrom = RolledBackFrom };
+    internal StyleValue ForElement(Node element, int siblingIndex = 0, int siblingCount = 0, int treeScope = -1, System.Collections.Generic.HashSet<ContainerCondition>? containers = null) =>
+        new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = treeScope, ContainersHeld = containers, AttrElement = element, SiblingIndex = siblingIndex, SiblingCount = siblingCount, RolledBackFrom = RolledBackFrom };
+
+    /// <summary>This var() value made for an element, so that a random() its custom property kept is drawn there.</summary>
+    internal StyleValue ForDraws(Node element) =>
+        new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = true, AttrElement = element, RolledBackFrom = RolledBackFrom };
 
     /// <summary>For a value a rollback keyword (<c>revert</c>, <c>revert-layer</c>, <c>revert-rule</c>) chose: the declaration's value that held the keyword. The value itself is the declaration the rollback fell back to.</summary>
     internal StyleValue? RolledBackFrom { get; init; }
@@ -551,7 +627,7 @@ public sealed class StyleValue
     /// </summary>
     internal StyleValue RolledBack(StyleValue from) => ReferenceEquals(this, from)
         ? new StyleValue(PropertyId, CustomName, Tokens, CssWideKeyword.Unset, Declaration, false, _text) { RolledBackFrom = from }
-        : new StyleValue(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, AttrElement = AttrElement, RolledBackFrom = from };
+        : new StyleValue(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = TreeScope, ContainersHeld = ContainersHeld, AttrElement = AttrElement, SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, RolledBackFrom = from };
 
     /// <summary>This value with another keyword, for an <c>attr()</c> that substituted to a CSS-wide keyword.</summary>
     internal StyleValue WithKeyword(CssWideKeyword keyword) => new(PropertyId, CustomName, Tokens, keyword, Declaration, false, _text) { NeedsAttrs = false, FromAttr = true };

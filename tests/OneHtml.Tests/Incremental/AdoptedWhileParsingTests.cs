@@ -145,10 +145,10 @@ public class AdoptedWhileParsingTests
         // The adoption agency would move the div into the body, which is now inside it.
         Write("</b>2");
 
-        // The div stays where the script put it; its children, the body among them, go into the new b as the algorithm says.
+        // The div is taken from where the script put it and goes nowhere, as browsers do; its children, the body among them, go into the new b.
         Assert.Equal("b", body.Parent.LocalName);
         Assert.Equal(div, body.Parent.Parent);
-        Assert.Equal(_doc.DocumentElement, div.Parent);
+        Assert.True(div.Parent.IsNull);
     }
 
     private static readonly string[] Pieces =

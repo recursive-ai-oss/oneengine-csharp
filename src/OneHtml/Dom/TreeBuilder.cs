@@ -946,7 +946,12 @@ internal sealed partial class TreeBuilder
             }
         }
 
-        if (_a.Kind[target] == (byte)NodeKind.Element && _a.Ns[target] == Html && _a.Name[target] == N.Template && _a.Aux[target] >= 0)
+        if (TryRedirectToPatch(target, out int patchTarget, out int patchBefore))
+        {
+            target = patchTarget;
+            before = patchBefore;
+        }
+        else if (_a.Kind[target] == (byte)NodeKind.Element && _a.Ns[target] == Html && _a.Name[target] == N.Template && _a.Aux[target] >= 0)
         {
             target = _a.Aux[target];
             before = -1;
@@ -1025,6 +1030,11 @@ internal sealed partial class TreeBuilder
             InsertNode(parent, before, e, fostered);
         }
 
+        if (_doc is not null && _form >= 0 && ns == Html && !ParsingTemplateContents && IsFormPointerAssociated(name))
+        {
+            AssociateWithForm(e);
+        }
+
         Push(e);
         if (ns == Html && _doc is null)
         {
@@ -1040,6 +1050,8 @@ internal sealed partial class TreeBuilder
 
         return e;
     }
+
+    private static bool IsFormPointerAssociated(int name) => name is N.Button or N.Fieldset or N.Input or N.Object or N.Select or N.Textarea or N.Img;
 
     private int InsertHtmlElement(ref Tok t) => InsertElement(ref t, Html, t.Name, Adjust.None);
 

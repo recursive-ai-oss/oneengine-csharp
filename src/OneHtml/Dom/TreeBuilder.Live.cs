@@ -292,6 +292,17 @@ internal sealed partial class TreeBuilder
         doc.ParserInsert(RealOf(parent), ns, before < 0 || !ReferenceEquals(DocOf(before), doc) ? -1 : RealOf(before));
     }
 
+    // HTML 13.2.6.1 "create an element for a token": a control made while the form element pointer is set belongs to that form.
+    private void AssociateWithForm(int control)
+    {
+        MutableDocument doc = DocOf(control);
+        if (control < _liveKeys.Length && _form < _liveKeys.Length && ReferenceEquals(doc, DocOf(_form))
+            && doc.ParserAlive(_liveKeys[control]) && doc.ParserAlive(_liveKeys[_form]))
+        {
+            doc.AssociateWithParserForm((int)(uint)_liveKeys[control], (int)(uint)_liveKeys[_form]);
+        }
+    }
+
     private void RealizeFor(int parent, int node)
     {
         _intendedParent = parent;

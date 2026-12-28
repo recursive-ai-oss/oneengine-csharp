@@ -60,7 +60,7 @@ public static class Focus
         ArgumentNullException.ThrowIfNull(into);
         hooks ??= root.Document!.EventHooks ?? s_defaults;
         into.Clear();
-        FocusAlgo<MutableNode, MutableNav>.SequentialOrder(root, hooks.IsFocusable, into, maxItems, PopoverTest(root.Document!));
+        FocusAlgo<MutableNode, MutableNav>.SequentialOrder(root, hooks.IsFocusable, into, maxItems, PopoverTest(root.Document!), root.Document!.ShowingPopoverInvokers());
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public static class Focus
     public static MutableNode NextSequential(MutableNode root, MutableNode start, bool forward = true, EventHostHooks? hooks = null)
     {
         hooks ??= root.Document!.EventHooks ?? s_defaults;
-        return FocusAlgo<MutableNode, MutableNav>.NextSequential(root, start, forward, hooks.IsFocusable, PopoverTest(root.Document!));
+        return FocusAlgo<MutableNode, MutableNav>.NextSequential(root, start, forward, hooks.IsFocusable, PopoverTest(root.Document!), root.Document!.ShowingPopoverInvokers());
     }
 
     /// <summary>The element that has focus in the document, or the null node; a focused element that was released or left the document is not reported.</summary>

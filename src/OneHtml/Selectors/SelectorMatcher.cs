@@ -413,11 +413,217 @@ internal static class SelectorMatcher
                 continue;
             }
 
-            if (MatchComplex(ref c, sel, el))
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (MatchScoped(ref c, block, sel, el, false, out int hops))
+                {
+                    matched.Add(rs.WithHops(hops));
+                }
+            }
+            else if (MatchComplex(ref c, sel, el))
             {
                 matched.Add(rs);
             }
         }
+    }
+
+    // CSS Cascade 6 section 3.5: the subject is in the scope of a root that is one of its inclusive ancestors when no limit stands between
+    // them. Roots are tried from the nearest, so the first that matches gives the scope proximity.
+    private static bool MatchScoped(ref MatchCtx c, Css.ScopeBlock block, ComplexSelector sel, int el, bool pseudo, out int hops)
+    {
+        // :scope means something else under each root, so nothing remembered under another may answer.
+        (int scope, LogicalMemo? memo, MatchScratch? scratch, bool bulk) = (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk);
+        bool readsScope = (sel.Deps & SelectorDependencies.Scope) != 0;
+        hops = 0;
+        bool found = false;
+        Dictionary<(Css.ScopeBlock, int), bool>? known = null;
+        for (int x = el, d = 0; x >= 0 && !found; x = ScopeParent(ref c, block, x), d++)
+        {
+            c.Steps++;
+            if (c.Meter is { } meter && GiveUp(ref c, meter))
+            {
+                break;
+            }
+
+            // A limit that does not ask about the root cuts off every root further up, so the walk is one pass.
+            if (block.End is { } end && (end.Dependencies & SelectorDependencies.Scope) == 0 && MatchUnder(ref c, end, x, x))
+            {
+                break;
+            }
+
+            if (!IsScopingRoot(ref c, block, x, ref known) || LimitBetween(ref c, block, el, x))
+            {
+                continue;
+            }
+
+            if (readsScope)
+            {
+                (c.LogicalMemo, c.Scratch, c.Bulk) = (null, null, false);
+            }
+
+            c.Scope = x;
+            found = pseudo ? MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched : MatchComplex(ref c, sel, el);
+            (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk) = (scope, readsScope ? memo : c.LogicalMemo, scratch, bulk);
+            hops = d;
+        }
+
+        return found;
+    }
+
+    // The parent element; from the top of a shadow tree its host, which only a scope without a scope-start can name.
+    private static int ScopeParent(ref MatchCtx c, Css.ScopeBlock block, int el)
+    {
+        Arena a = c.A;
+        int p = a.Parent[el];
+        if (p < 0)
+        {
+            return -1;
+        }
+
+        return a.Kind[p] == (byte)NodeKind.Element ? p : a.Kind[p] == (byte)NodeKind.ShadowRoot && (block.Start is null || a.Aux[p] == c.HostEl) ? a.Aux[p] : -1;
+    }
+
+    private static bool MatchUnder(ref MatchCtx c, SelectorList list, int el, int root)
+    {
+        (int scope, LogicalMemo? memo, MatchScratch? scratch, bool bulk) = (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk);
+        bool readsScope = (list.Dependencies & SelectorDependencies.Scope) != 0;
+        if (readsScope)
+        {
+            (c.LogicalMemo, c.Scratch, c.Bulk) = (null, null, false);
+        }
+
+        c.Scope = root;
+        bool matched = false;
+        foreach (ComplexSelector s in list.Items)
+        {
+            if (MatchComplex(ref c, s, el))
+            {
+                matched = true;
+                break;
+            }
+        }
+
+        (c.Scope, c.LogicalMemo, c.Scratch, c.Bulk) = (scope, readsScope ? memo : c.LogicalMemo, scratch, bulk);
+        return matched;
+    }
+
+    private static bool LimitBetween(ref MatchCtx c, Css.ScopeBlock block, int el, int root)
+    {
+        if (block.End is not { } end || (end.Dependencies & SelectorDependencies.Scope) == 0)
+        {
+            return false;
+        }
+
+        for (int x = el; x >= 0; x = ScopeParent(ref c, block, x))
+        {
+            c.Steps++;
+            if (MatchUnder(ref c, end, x, root))
+            {
+                return true;
+            }
+
+            if (x == root || c.Meter is { } meter && GiveUp(ref c, meter))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    // Recursion goes one level for each enclosing @scope, which the gatherer bounds.
+    // Nested scopes ask about the same elements from every level below, so each answer is kept for the match.
+    private static bool IsScopingRoot(ref MatchCtx c, Css.ScopeBlock block, int el, ref Dictionary<(Css.ScopeBlock, int), bool>? known)
+    {
+        if (block.Outer is null)
+        {
+            return IsRoot(ref c, block, el, ref known);
+        }
+
+        known ??= [];
+        if (!known.TryGetValue((block, el), out bool answer))
+        {
+            known[(block, el)] = answer = IsRoot(ref c, block, el, ref known);
+        }
+
+        return answer;
+    }
+
+    private static bool IsRoot(ref MatchCtx c, Css.ScopeBlock block, int el, ref Dictionary<(Css.ScopeBlock, int), bool>? known)
+    {
+        if (block.Start is null ? el != ImplicitRoot(ref c, block.Owner) : block.Outer is null && !MatchUnder(ref c, block.Start, el, c.Doc.DocumentElementIndex))
+        {
+            return false;
+        }
+
+        if (block.Outer is not { } outer)
+        {
+            return true;
+        }
+
+        // A nested scope's root is in the outer scope, and its scope-start reads that scope's root as :scope.
+        for (int o = el; o >= 0; o = ScopeParent(ref c, outer, o))
+        {
+            c.Steps++;
+            if (IsScopingRoot(ref c, outer, o, ref known)
+                && (block.Start is null || MatchUnder(ref c, block.Start, el, o))
+                && !AnyLimit(ref c, outer, el, o))
+            {
+                return true;
+            }
+
+            if (c.Meter is { } meter && GiveUp(ref c, meter))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AnyLimit(ref MatchCtx c, Css.ScopeBlock block, int el, int root)
+    {
+        if (block.End is not { } end)
+        {
+            return false;
+        }
+
+        for (int x = el; x >= 0; x = ScopeParent(ref c, block, x))
+        {
+            c.Steps++;
+            if (MatchUnder(ref c, end, x, root))
+            {
+                return true;
+            }
+
+            if (x == root)
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    // Section 3.5.4: the parent element of the style sheet's owner node, else the shadow host, else the root element.
+    private static int ImplicitRoot(ref MatchCtx c, Node owner)
+    {
+        Arena a = c.A;
+        if (owner.Document is not null && owner.Index >= 0 && owner.Index < c.Doc.NodeCount)
+        {
+            int p = a.Kind[owner.Index] == (byte)NodeKind.ShadowRoot ? owner.Index : a.Parent[owner.Index];
+            if (p >= 0 && a.Kind[p] == (byte)NodeKind.Element)
+            {
+                return p;
+            }
+
+            if (p >= 0 && a.Kind[p] == (byte)NodeKind.ShadowRoot)
+            {
+                return a.Aux[p];
+            }
+        }
+
+        return c.Doc.DocumentElementIndex;
     }
 
     // True when the selector needs a name on an ancestor that no ancestor of the subject has. A live tree changes under the
@@ -453,7 +659,14 @@ internal static class SelectorMatcher
         {
             ComplexSelector sel = rs.Rule.Selectors!.Items[rs.Sel];
             c.Steps++;
-            if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, slot) == Outcome.Matched)
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (MatchScoped(ref c, block, sel, slot, true, out int hops))
+                {
+                    matched.Add(rs.WithHops(hops));
+                }
+            }
+            else if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, slot) == Outcome.Matched)
             {
                 matched.Add(rs);
             }
@@ -491,7 +704,14 @@ internal static class SelectorMatcher
             }
 
             c.Steps++;
-            if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, host) == Outcome.Matched)
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (MatchScoped(ref c, block, sel, host, true, out int hops))
+                {
+                    matched.Add(rs.WithHops(hops));
+                }
+            }
+            else if (MatchFrom(ref c, sel, sel.Compounds.Length - 1, host) == Outcome.Matched)
             {
                 matched.Add(rs);
             }
@@ -583,12 +803,28 @@ internal static class SelectorMatcher
 
     }
 
+    private static bool OnScrollPart(ref MatchCtx c, int el, Css.ScrollPartStates state) =>
+        c.State is not null && c.ButtonKindPlusOne != 0 && c.State.ScrollPartHas(Css.PseudoNames.Key(el, (Css.PseudoElementKind)(c.ButtonKindPlusOne - 1)), state);
+
     private static MatchCtx CreateForPseudo(Node element, SelectorMatchOptions? options, int buttonKind)
     {
         MatchCtx c = Create(element, options, false);
         c.IgnoreTrailingPseudo = true;
         c.ButtonKindPlusOne = buttonKind + 1;
         return c;
+    }
+
+    private static bool SharesOne(string[] named, IReadOnlyCollection<string> active)
+    {
+        foreach (string type in active)
+        {
+            if (Array.IndexOf(named, type) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void FilterPseudo(ref MatchCtx c, int el, List<Css.RuleSel> candidates, List<Css.RuleSel> matched, ref AncestorFilter? ancestors, bool pseudoOnly = false)
@@ -618,7 +854,14 @@ internal static class SelectorMatcher
                 continue;
             }
 
-            if (!sel.Invalid && MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched)
+            if (rs.Rule.CssScope is { } block)
+            {
+                if (!sel.Invalid && MatchScoped(ref c, block, sel, el, true, out int hops))
+                {
+                    matched.Add(rs.WithHops(hops));
+                }
+            }
+            else if (!sel.Invalid && MatchFrom(ref c, sel, sel.Compounds.Length - 1, el) == Outcome.Matched)
             {
                 matched.Add(rs);
             }
@@ -1229,7 +1472,7 @@ internal static class SelectorMatcher
         {
             if (s.Kind == SimpleKind.PseudoElement)
             {
-                afterButton |= s.Name == "scroll-button";
+                afterButton |= s.Name is "scroll-button" or "scroll-marker" or "scroll-marker-group";
                 // ::-webkit-meter-*-value is the meter's fill in one region only, and the ::-webkit-meter-* names style only a meter.
                 if (s.Name.StartsWith("-webkit-meter-", StringComparison.Ordinal))
                 {
@@ -1275,7 +1518,7 @@ internal static class SelectorMatcher
 
             if (afterButton && c.ButtonKindPlusOne != 0)
             {
-                // CSS Overflow 5 section 3.4: :enabled and :disabled written after ::scroll-button() describe the button, not its originating element.
+                // CSS Overflow 5 section 3: the pseudo-classes written after a scroll button, marker or group describe the part, not its originating element.
                 c.OnButton = true;
                 bool matched = MatchSimple(ref c, s, el);
                 c.OnButton = false;
@@ -1294,7 +1537,7 @@ internal static class SelectorMatcher
                     return false;
                 }
 
-                mentionsHost |= s.MentionsHost;
+                mentionsHost |= s.MentionsHost || c.Scope == el && (s.Deps & SelectorDependencies.Scope) != 0;
             }
             else if (!MatchSimple(ref c, s, el))
             {
@@ -1373,9 +1616,16 @@ internal static class SelectorMatcher
             }
         }
 
+        // A host that is a scoping root is what :scope names (CSS Cascade 6 section 3.5).
+        bool root = c.Scope == el && (s.Deps & SelectorDependencies.Scope) != 0;
+        if (s.Kind == SimpleKind.PseudoClass && s.Pseudo == PseudoKind.Scope)
+        {
+            return root;
+        }
+
         if (s.Kind == SimpleKind.Logical && s.Logical != LogicalKind.Has)
         {
-            return s.MentionsHost && MatchIsOrNot(ref c, s, el);
+            return (s.MentionsHost || root) && MatchIsOrNot(ref c, s, el);
         }
 
         if (s.Kind == SimpleKind.Logical && c.ScopeRoot >= 0)
@@ -1480,7 +1730,7 @@ internal static class SelectorMatcher
             }
 
             case SimpleKind.Dir:
-                return ElementState.IsRtl(new Node(c.Doc, el), ref c.Steps) == (s.Value == "rtl");
+                return ElementState.IsRtl(new Node(c.Doc, el), ref c.Steps, c.State?.FormState) == (s.Value == "rtl");
 
             case SimpleKind.Heading:
             {
@@ -1800,23 +2050,48 @@ internal static class SelectorMatcher
 
             case PseudoKind.Hover:
             {
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.Hover);
+                }
+
                 InteractionState? st = c.State;
                 return st is not null && (InChain(ref c, st.Hover, el, false, true) || InChain(ref c, st.HoverControl, el, false, true));
             }
 
             case PseudoKind.Active:
             {
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.Active);
+                }
+
                 InteractionState? st = c.State;
                 return st is not null && (InChain(ref c, st.Active, el, false, true) || InChain(ref c, st.ActiveControl, el, false, true));
             }
 
             case PseudoKind.Focus:
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.Focus);
+                }
+
                 return c.State is not null && (InChain(ref c, c.State.Focus, el, true) || DelegatedFocus(ref c, c.State!.Focus, el));
             case PseudoKind.FocusVisible:
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.FocusVisible);
+                }
+
                 // Only the focused element itself. Selectors 4 leaves the choice to the user agent, and browsers do not give a shadow host the
                 // state its tree's focused element has here, though it matches :focus: the host would get a second focus ring.
                 return c.State is { FocusVisible: true } && InChain(ref c, c.State.Focus, el, true);
             case PseudoKind.FocusWithin:
+                if (c.OnButton)
+                {
+                    return OnScrollPart(ref c, el, Css.ScrollPartStates.FocusWithin);
+                }
+
                 return c.State is not null && InChain(ref c, c.State.Focus, el, false);
             case PseudoKind.Target:
                 return c.State is not null && InChain(ref c, c.State.Target, el, true);
@@ -1825,6 +2100,12 @@ internal static class SelectorMatcher
             case PseudoKind.TargetCurrent:
                 // CSS Overflow 5 section 3.3.1: only the scroll target itself (and its scroll marker), no ancestors.
                 return c.State is { } tc && (InChain(ref c, tc.TargetCurrent, el, true) || tc.InTargetCurrentSets(el));
+
+            // CSS View Transitions 2 section 9: the document element, while a transition is active.
+            case PseudoKind.ActiveViewTransition:
+                return c.State?.ActiveViewTransitionTypes is not null && c.A.Parent[el] is >= 0 and var top && c.A.Kind[top] == (byte)NodeKind.Document;
+            case PseudoKind.ActiveViewTransitionType:
+                return c.State?.ActiveViewTransitionTypes is { } active && c.A.Parent[el] is >= 0 and var parent && c.A.Kind[parent] == (byte)NodeKind.Document && SharesOne(s.Strings!, active);
 
             case PseudoKind.ScrollbarState:
                 return (c.Scrollbar & s.ScrollbarFlag) != 0;
@@ -1850,7 +2131,7 @@ internal static class SelectorMatcher
             case PseudoKind.Required:
                 return ElementState.RequiredOrOptionalApplies(n) && ElementState.Has(n, "required");
             case PseudoKind.Optional:
-                return ElementState.RequiredOrOptionalApplies(n) && !ElementState.Has(n, "required");
+                return ElementState.IsOptional(n);
             case PseudoKind.ReadOnly:
                 return a.Ns[el] == (byte)ElementNamespace.Html && !ElementState.IsReadWrite(n, c.State?.FormState);
             case PseudoKind.ReadWrite:

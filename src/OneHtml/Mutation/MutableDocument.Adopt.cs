@@ -378,7 +378,7 @@ public sealed partial class MutableDocument
     /// get their <c>adoptedCallback</c>. Observers registered on the old nodes and event listeners are not carried over.
     /// </summary>
     /// <param name="node">A node of this document or of another <see cref="MutableDocument"/>.</param>
-    /// <returns>The adopted node: <paramref name="node"/> itself when it already belonged to this document.</returns>
+    /// <returns>The adopted node: <paramref name="node"/> itself when it already belonged to this document, and for a template's contents, which do not move.</returns>
     /// <exception cref="DomException"><see cref="DomExceptionKind.NotSupportedError"/> for a document; <see cref="DomExceptionKind.HierarchyRequestError"/> for a shadow root; <see cref="DomExceptionKind.StaleNode"/>; <see cref="DomExceptionKind.LimitExceeded"/>. Nothing changes when one is thrown.</exception>
     public MutableNode AdoptNode(MutableNode node)
     {
@@ -393,6 +393,12 @@ public sealed partial class MutableDocument
         try
         {
             int s = node.Slot;
+            // DOM 4.5 adoptNode: a fragment with a host, such as a template's contents, stays where it is.
+            if (src._kind[s] == (byte)NodeKind.DocumentFragment && src._owner[s] >= 0)
+            {
+                return node;
+            }
+
             if (ReferenceEquals(src, this))
             {
                 if (_parent[s] >= 0)

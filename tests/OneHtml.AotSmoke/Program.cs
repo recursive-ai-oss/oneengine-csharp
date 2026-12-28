@@ -1017,6 +1017,13 @@ Console.WriteLine($"move={moveOk}");
 var scripted = RecursiveAI.OneHtml.Document.Parse("<!doctype html><noscript id=n>x</noscript>");
 bool scriptingOk = RecursiveAI.OneHtml.Css.DocumentStyles.Create(scripted, RecursiveAI.OneHtml.Css.StyleContext.Default.WithMedia(RecursiveAI.OneHtml.Css.MediaFeatures.Default with { Scripting = "enabled" })).GetStyle(scripted.GetElementById("n")).GetPropertyValue("display") == "none";
 Console.WriteLine($"scripting={scriptingOk}");
+var lookParser = new RecursiveAI.OneHtml.Parsing.IncrementalParser();
+lookParser.Feed("<script></script><img>".AsSpan());
+if (lookParser.GetUnreadInput(out int lookWritten, out long lookOffset).ToString() != "<img>" || lookWritten != 0 || lookOffset != 17)
+{
+    throw new InvalidOperationException("unread input");
+}
+
 var positionParser = new RecursiveAI.OneHtml.Parsing.IncrementalParser();
 RecursiveAI.OneHtml.Parsing.ParserResult positioned = positionParser.Feed("<body>\r\n  <script>x</script>".AsSpan());
 bool scriptPositionOk = positioned.Script.ScriptTextPosition == new RecursiveAI.OneHtml.Mutation.SourcePosition(2, 11);

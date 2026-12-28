@@ -11,7 +11,19 @@ using System.Threading;
 namespace RecursiveAI.OneHtml.Css;
 
 /// <summary>A complex selector of a rule, as stored in the rule index.</summary>
-internal readonly record struct RuleSel(StyleRule Rule, int Sel, Specificity Spec);
+// A sheet holds tens of thousands of these, so what a rule inside @scope adds shares the word of the selector's index.
+internal readonly record struct RuleSel(StyleRule Rule, int Packed, Specificity Spec)
+{
+    private const int SelBits = 24;
+
+    /// <summary>The index of the selector in the rule's list.</summary>
+    public int Sel => Packed & ((1 << SelBits) - 1);
+
+    /// <summary>The distance from the subject up to its scoping root, at most 255; further roots count as equally near.</summary>
+    public int Hops => Packed >>> SelBits;
+
+    public RuleSel WithHops(int hops) => this with { Packed = Sel | Math.Min(hops, byte.MaxValue) << SelBits };
+}
 
 /// <summary>
 /// A compound of a selector that reads keyboard focus, and whether what follows it in the selector reaches below or beside the element it matches.
@@ -874,11 +886,70 @@ internal sealed class RuleDatabase
 
     public bool HasScopedRules;
 
+    /// <summary>True when a rule's scoping root is found from its style sheet's owner node (<c>@scope</c> without a scope-start).</summary>
+    public bool HasImplicitScopes;
+
+    /// <summary>The selector lists of rules inside <c>@scope</c>, by what each was made from, for the next gather to take over.</summary>
+    public readonly Dictionary<string, SelectorList> ScopedPreludes = new(StringComparer.Ordinal);
+
     /// <summary>True when an <c>@container</c> rule holds style rules, so every element's rules are checked against its query containers.</summary>
     public bool HasContainerRules;
 
     /// <summary>True when an <c>@container</c> condition reads custom properties of the container: a <c>style()</c> query, or a size compared with a function.</summary>
     public bool HasContainerCustomReaders;
+
+    private ContainerAttributes? _containerAttributes;
+
+    /// <summary>
+    /// The attributes the <c>attr()</c> functions of <c>@container</c> conditions read from the query container, which no selector names:
+    /// empty when none does, null when the text does not tell, so that any attribute may be read. Made on first use.
+    /// </summary>
+    public IReadOnlySet<string>? GetContainerAttributes() =>
+        (Volatile.Read(ref _containerAttributes) ?? Interlocked.CompareExchange(ref _containerAttributes, ReadContainerAttributes(), null) ?? _containerAttributes).Names;
+
+    private sealed record ContainerAttributes(IReadOnlySet<string>? Names);
+
+    private ContainerAttributes ReadContainerAttributes()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!HasContainerCustomReaders)
+        {
+            return new ContainerAttributes(names);
+        }
+
+        var seen = new HashSet<ContainerCondition>();
+        foreach (StyleRule rule in Rules)
+        {
+            for (ContainerCondition? c = rule.Container; c is not null && seen.Add(c); c = c.Outer)
+            {
+                string text = c.Text;
+                for (int i = text.IndexOf("attr(", StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf("attr(", i + 1, StringComparison.OrdinalIgnoreCase))
+                {
+                    int start = i + 5;
+                    while (start < text.Length && text[start] is ' ' or '\t' or '\r' or '\n' or '\f')
+                    {
+                        start++;
+                    }
+
+                    int end = start;
+                    while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '-' or '_' || text[end] >= 0x80))
+                    {
+                        end++;
+                    }
+
+                    // An escape, a namespace or a substitution can spell any name.
+                    if (end == start || (end < text.Length && text[end] is '\\' or '(' or '|'))
+                    {
+                        return new ContainerAttributes(null);
+                    }
+
+                    names.Add(text[start..end]);
+                }
+            }
+        }
+
+        return new ContainerAttributes(names);
+    }
 
     private ContainerReaders? _containerReaders;
 
@@ -988,6 +1059,52 @@ internal sealed class RuleDatabase
     /// <summary>The registrations of valid <c>@property</c> rules by name; of several rules for one name, the last.</summary>
     public readonly Dictionary<string, RegisteredProperty> PropertyRules = new(StringComparer.Ordinal);
 
+    /// <summary>The valid <c>@function</c> rules in the order met.</summary>
+    public readonly List<FunctionRule> FunctionEntries = [];
+
+    // The winning function by tree (-1: the document, user and user-agent sheets) and name.
+    private readonly Dictionary<(int Tree, string Name), FunctionRule> _functions = [];
+
+    /// <summary>The <c>@container</c> rules inside function bodies.</summary>
+    public readonly List<ContainerCondition> FunctionContainers = [];
+
+    /// <summary>Whether some function's body reads its element with <c>attr()</c> or a tree-counting function.</summary>
+    public bool FunctionsReadElement;
+
+    // Of several rules for one name in a tree: the later origin, then the later layer, then the later rule (CSS Mixins 1 "The @function Rule").
+    public void BuildFunctionWinners()
+    {
+        foreach (FunctionRule f in FunctionEntries)
+        {
+            (int, string) key = (f.ScopeRoot, f.Name);
+            if (!_functions.TryGetValue(key, out FunctionRule? best)
+                || (f.Origin != best.Origin ? f.Origin > best.Origin : Layers.RankOf(f.Layer) >= Layers.RankOf(best.Layer)))
+            {
+                _functions[key] = f;
+                FunctionsReadElement |= DashedFunction.ReadsElement(f);
+            }
+        }
+    }
+
+    /// <summary>The function a name written in tree <paramref name="scope"/> refers to (names are tree-scoped), or null.</summary>
+    public FunctionRule? FindFunction(int scope, string name)
+    {
+        if (FunctionEntries.Count == 0)
+        {
+            return null;
+        }
+
+        for (int s = scope, guard = 0; s >= 0 && guard < 4096; s = OuterScope(s), guard++)
+        {
+            if (_functions.TryGetValue((ScopeOf(s), name), out FunctionRule? rule))
+            {
+                return rule;
+            }
+        }
+
+        return _functions.GetValueOrDefault((-1, name));
+    }
+
     /// <summary>The winning rule for each name (see <see cref="KeyframesRule"/>).</summary>
     public readonly Dictionary<string, KeyframesRule> KeyframeWinners = new(StringComparer.Ordinal);
 
@@ -1051,6 +1168,29 @@ internal sealed class RuleDatabase
 
     /// <summary>Every <c>@counter-style</c> rule that defines a counter style, in document order.</summary>
     public readonly List<CounterStyleEntry> CounterStyleEntries = [];
+
+    // The @view-transition rules of the document tree, in the order met.
+    public readonly List<(StyleOrigin Origin, int Layer, CssNode Node)> ViewTransitionEntries = [];
+
+    // Rules cascade whole: the later origin wins, then the later layer, then the later rule (CSS View Transitions 2 section 12.3).
+    public ViewTransitionRule? ViewTransitionWinner()
+    {
+        if (ViewTransitionEntries.Count == 0)
+        {
+            return null;
+        }
+
+        (StyleOrigin Origin, int Layer, CssNode Node) best = ViewTransitionEntries[0];
+        foreach ((StyleOrigin Origin, int Layer, CssNode Node) e in ViewTransitionEntries)
+        {
+            if (e.Origin != best.Origin ? e.Origin > best.Origin : Layers.RankOf(e.Layer) >= Layers.RankOf(best.Layer))
+            {
+                best = e;
+            }
+        }
+
+        return ViewTransitionRule.Read(best.Node);
+    }
 
     private readonly Dictionary<string, CounterStyleRule> _counterWinners = new(StringComparer.Ordinal);
 
@@ -1377,8 +1517,11 @@ internal sealed partial class RuleGatherer
         _opts = opts;
         _ct = ct;
         _parse = opts.ParseOptions ?? CssParseOptions.Default;
-        _supports = new SupportsOptions { SelectorSupported = SelectorSupported, Quirks = doc.Mode == QuirksMode.Quirks };
+        _supports = new SupportsOptions { SelectorSupported = SelectorSupported, PrefixDeclared = prefix => _supportsSelectors?.Namespaces?.ContainsKey(prefix) == true, AllowBareDeclaration = false, Quirks = doc.Mode == QuirksMode.Quirks };
     }
+
+    // The namespaces of the sheet whose condition is being read.
+    private SelectorParseOptions? _supportsSelectors;
 
     // selector() in @supports (CSS Conditional 4 §2.3; CSS Nesting 1 §3): "&" is valid; a leading combinator is not.
     private bool SelectorSupported(string text)
@@ -1386,7 +1529,7 @@ internal sealed partial class RuleGatherer
         var sb = new StringBuilder();
         AppendReplacingAmpersand(sb, text, ":scope", MaxNestedText);
         string t = sb.ToString();
-        return SelectorList.IsValidComplexSelector(t);
+        return SelectorList.IsValidComplexSelector(t, _supportsSelectors);
     }
 
     private sealed class SheetCtx
@@ -1418,7 +1561,18 @@ internal sealed partial class RuleGatherer
         public int Layer;
 
         /// <summary>The enclosing style rule's selector (canonical text) while inside a style rule, else null.</summary>
-        public string? ParentText => ParentList?.ToString();
+        public string? ParentText => ParentSource ?? ParentList?.ToString();
+
+        /// <summary>The selector text of the enclosing rule where <see cref="ParentList"/> says more than was written (inside <c>@scope</c>).</summary>
+        public string? ParentSource;
+
+        /// <summary>The innermost enclosing <c>@scope</c> rule.</summary>
+        public ScopeBlock? Scope;
+
+        /// <summary>Directly in an <c>@scope</c> rule or a group rule of one: rules here are not nested in a style rule.</summary>
+        public bool ScopeBody;
+
+        public bool InStyleRule => ParentList is not null && !ScopeBody;
         public SelectorList? ParentList;
         public CssNode ParentRule;
         public List<CssNode>? Run;
@@ -1443,6 +1597,9 @@ internal sealed partial class RuleGatherer
             OwnRun = false;
             SawNonImport = false;
             Container = null;
+            ParentSource = null;
+            Scope = null;
+            ScopeBody = false;
         }
     }
 
@@ -1549,6 +1706,7 @@ internal sealed partial class RuleGatherer
         _db.Layers.Rank();
         _db.Frame = _db.TreeRoots.Count > 0 ? TreeFrame.Of(_db.TreeRoots) : null;
         _db.BuildKeyframeWinners();
+        _db.BuildFunctionWinners();
         _db.BuildCounterStyleWinners();
         BuildOrder();
         BuildIndexes();
@@ -1602,6 +1760,7 @@ internal sealed partial class RuleGatherer
         RunUserAgent(new Stack<Frame>());
         _db.Layers.Rank();
         _db.BuildKeyframeWinners();
+        _db.BuildFunctionWinners();
         BuildIndexes();
         _db.OrderCount = (int)_order;
         _db.Summary = StyleEngine.Summarize(_db.Rules, 0, new StyleEngine.RuleSummary());
@@ -2485,7 +2644,7 @@ internal sealed partial class RuleGatherer
         for (int i = _cursor; i < rules.Length && i <= _cursor + 2; i++)
         {
             StyleRule rule = rules[i];
-            if (rule.RuleNode.Prelude.Trimmed().Raw.SequenceEqual(prelude) && SameNamespaces(rule.Sheet!, f.Sheet.Sheet))
+            if (rule.CssScope is null && rule.RuleNode.Prelude.Trimmed().Raw.SequenceEqual(prelude) && SameNamespaces(rule.Sheet!, f.Sheet.Sheet))
             {
                 _cursor = i + 1;
                 parsed = new ParsedPrelude(rule.Selectors, null);
@@ -2653,6 +2812,11 @@ internal sealed partial class RuleGatherer
             {
                 (ns ??= new Dictionary<string, string>(StringComparer.Ordinal))[nr.Prefix ?? string.Empty] = nr.Uri;
             }
+            else if (Stylesheet.EndsPrelude(n))
+            {
+                // CSS Namespaces 3 §3: @namespace after any other rule than @charset, @import and layer statements is invalid.
+                break;
+            }
         }
 
         if (ns is not null || origin == StyleOrigin.UserAgent)
@@ -2721,10 +2885,17 @@ internal sealed partial class RuleGatherer
             f.OwnRun = false;
             bool counted = own || ChargeNested(f.Sheet, f.ParentText!.Length);
             List<CssNode>? earlier = EarlierFor(f.Sheet.Sheet)?.SameDeclarations(f.ParentRule, run);
+            SelectorList? selectors = f.ParentList;
+            if (f.ScopeBody)
+            {
+                selectors = counted ? MarkScoped(f, f.Scope!, ":where(:scope)", ScopingRoot) : null;
+                counted = selectors is not null;
+            }
+
             if (counted)
             {
                 // A copy of the run at its size: the rule keeps it for as long as the sheet, and the list gathers the next run.
-                AddRule(f.Sheet, f.ParentRule, f.ParentList, f.Layer, earlier ?? new List<CssNode>(run), f.Container);
+                AddRule(f.Sheet, f.ParentRule, selectors!, f.Layer, earlier ?? new List<CssNode>(run), f.Container, f.Scope, f.ParentSource);
             }
 
             run.Clear();
@@ -2734,7 +2905,7 @@ internal sealed partial class RuleGatherer
         f.Run = null;
     }
 
-    private void AddRule(SheetCtx sc, CssNode ruleNode, SelectorList list, int layer, List<CssNode> decls, ContainerCondition? container)
+    private void AddRule(SheetCtx sc, CssNode ruleNode, SelectorList list, int layer, List<CssNode> decls, ContainerCondition? container, ScopeBlock? scope, string? authored)
     {
         if (RulesSoFar >= _opts.MaxRules)
         {
@@ -2766,11 +2937,17 @@ internal sealed partial class RuleGatherer
             Dynamic = IsDynamic(list),
             Quirks = _db.Quirks && sc.Origin != StyleOrigin.UserAgent,
             Container = container,
+            CssScope = scope,
+            AuthoredSelectors = authored,
             Validator = _opts.DeclarationValidator,
             ScopeRoot = sc.Origin == StyleOrigin.Author ? _scopeTree : StyleRule.EveryTree,
         };
         CopyTaken();
         _db.Rules.Add(rule);
+        for (ScopeBlock? b = scope; b is not null; b = b.Outer)
+        {
+            _db.HasImplicitScopes |= b.Start is null;
+        }
     }
 
     private static bool IsDynamic(SelectorList list) =>
@@ -2784,7 +2961,12 @@ internal sealed partial class RuleGatherer
         }
 
         ParsedPrelude parsed = default;
-        if ((EarlierFor(f.Sheet.Sheet) is not { } before || !before.TryGetPrelude(n, out parsed)) && !TryNextPrelude(f, n, out parsed))
+        string? authored = null;
+        if (f.Scope is not null)
+        {
+            parsed = ParseScopedPrelude(f, n, out authored);
+        }
+        else if ((EarlierFor(f.Sheet.Sheet) is not { } before || !before.TryGetPrelude(n, out parsed)) && !TryNextPrelude(f, n, out parsed))
         {
             if (PreludesOfPredecessor() is not { } preludes || !preludes.TryGet(f.Sheet.Sheet, f.ParentText, n, out parsed))
             {
@@ -2796,12 +2978,16 @@ internal sealed partial class RuleGatherer
         SelectorList? list = parsed.List;
         if (list is null)
         {
-            _segment?.Unlisted.Add((n, parsed));
+            if (f.Scope is null)
+            {
+                _segment?.Unlisted.Add((n, parsed));
+            }
+
             Report(StyleDiagnosticKind.InvalidSelector, parsed.Error!);
             return false;
         }
 
-        if (!HasDeclaration(n))
+        if (!HasDeclaration(n) && f.Scope is null)
         {
             _segment?.Unlisted.Add((n, parsed));
         }
@@ -2815,6 +3001,8 @@ internal sealed partial class RuleGatherer
         body.ParentList = list;
         body.ParentRule = n;
         body.Container = f.Container;
+        body.Scope = f.Scope;
+        body.ParentSource = authored;
         frames.Push(body);
         return true;
     }
@@ -2918,9 +3106,10 @@ internal sealed partial class RuleGatherer
     /// </summary>
     private const int MaxNestedText = 1 << 16;
 
-    private static string? NestSelectors(ComponentValueList prelude, string? parent)
+    private static string? NestSelectors(ComponentValueList prelude, string? parent) => NestSelectorsOf(prelude.Raw.ToString(), parent);
+
+    private static string? NestSelectorsOf(string text, string? parent)
     {
-        string text = prelude.Raw.ToString();
         string amp = parent is null ? ":scope" : ":is(" + parent + ")";
         var sb = new StringBuilder();
         foreach (string item in SplitTopLevelCommas(text))
@@ -3093,6 +3282,7 @@ internal sealed partial class RuleGatherer
                 break;
             case AtRuleKind.Supports:
                 f.SawNonImport |= n.HasBlock;
+                _supportsSelectors = f.Sheet.Selectors;
                 if (n.HasBlock && SupportsCondition.Parse(n.Prelude.Trimmed(), _supports).Evaluate())
                 {
                     PushGroup(frames, f, n, f.Layer);
@@ -3101,7 +3291,7 @@ internal sealed partial class RuleGatherer
                 break;
             case AtRuleKind.Keyframes:
                 f.SawNonImport |= n.HasBlock;
-                if (f.ParentList is null && n.HasBlock)
+                if (!f.InStyleRule && n.HasBlock)
                 {
                     AddKeyframes(f, n);
                 }
@@ -3118,13 +3308,21 @@ internal sealed partial class RuleGatherer
                 {
                     AddPropertyRule(f, n);
                 }
+                else if (string.Equals(n.Name, "function", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddFunctionRule(f, n);
+                }
                 else if (string.Equals(n.Name, "counter-style", StringComparison.OrdinalIgnoreCase))
                 {
                     AddCounterStyle(f, n);
                 }
+                else if (string.Equals(n.Name, "view-transition", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddViewTransitionRule(f, n);
+                }
                 else if (string.Equals(n.Name, "scope", StringComparison.OrdinalIgnoreCase))
                 {
-                    Report(StyleDiagnosticKind.UnsupportedRule, "@scope rules are not evaluated and are skipped.");
+                    ScopeRule(frames, f, n);
                 }
 
                 break;
@@ -3136,7 +3334,7 @@ internal sealed partial class RuleGatherer
     // the syntax is `*`). Of several rules for one name the last wins. A rule inside another rule is not a top-level rule and is ignored.
     private void AddPropertyRule(Frame f, CssNode n)
     {
-        if (f.ParentList is not null || !n.HasBlock)
+        if (f.InStyleRule || !n.HasBlock)
         {
             return;
         }
@@ -3187,11 +3385,74 @@ internal sealed partial class RuleGatherer
         }
     }
 
+    // CSS Mixins 1 "The @function Rule": like @keyframes, a rule inside a style rule is not one.
+    private void AddFunctionRule(Frame f, CssNode n)
+    {
+        if (f.InStyleRule || !n.HasBlock)
+        {
+            return;
+        }
+
+        // Too rare to keep with a sheet's segment: a sheet that has one is walked at every gather.
+        NotReusable();
+        if (_db.FunctionEntries.Count < _opts.MaxRules
+            && DashedFunction.TryParsePrelude(TokenRange.Of(n.Prelude), out string name, out FunctionParameter[] parameters, out RegisteredProperty? returns))
+        {
+            _db.FunctionEntries.Add(new FunctionRule
+            {
+                Name = name,
+                Parameters = parameters,
+                Returns = returns,
+                Node = n,
+                Sheet = f.Sheet.Sheet,
+                Origin = f.Sheet.Origin,
+                Layer = f.Layer,
+                ScopeRoot = f.Sheet.Origin == StyleOrigin.Author ? _scopeTree : -1,
+                Containers = FunctionContainerRules(n),
+            });
+        }
+    }
+
+    private Dictionary<int, ContainerCondition>? FunctionContainerRules(CssNode function)
+    {
+        Dictionary<int, ContainerCondition>? found = null;
+        var nodes = new Stack<CssNode>();
+        nodes.Push(function);
+        while (nodes.Count > 0)
+        {
+            foreach (CssNode child in nodes.Pop().Children)
+            {
+                if (child.Kind != CssNodeKind.AtRule || !child.HasBlock)
+                {
+                    continue;
+                }
+
+                nodes.Push(child);
+                if (child.AtRuleKind != AtRuleKind.Container || _db.FunctionContainers.Count >= FunctionCalls.MaxCalls
+                    || ContainerQueryParser.Parse(TokenRange.Of(child.Prelude)) is not { } queries)
+                {
+                    continue;
+                }
+
+                var condition = new ContainerCondition { Id = _db.NextConditionId(), Queries = queries, Text = child.Prelude.Trimmed().Raw.ToString() };
+                (found ??= [])[child.PreludeRange.Start] = condition;
+                _db.FunctionContainers.Add(condition);
+                _db.HasContainerRules = true;
+                foreach (ContainerQuery q in queries)
+                {
+                    _db.HasContainerCustomReaders |= (q.Need & (ContainerNeed.Style | ContainerNeed.Function)) != 0;
+                }
+            }
+        }
+
+        return found;
+    }
+
     // CSS Counter Styles 3 section 3: `@counter-style <counter-style-name> { <declaration-list> }`. A rule inside another rule is not a top-level
     // rule; one with an invalid name is ignored; one whose descriptors do not give a counter style is valid but does not take part.
     private void AddCounterStyle(Frame f, CssNode n)
     {
-        if (f.ParentList is not null || !n.HasBlock || _db.CounterStyleEntries.Count >= _opts.MaxRules)
+        if (f.InStyleRule || !n.HasBlock || _db.CounterStyleEntries.Count >= _opts.MaxRules)
         {
             NotReusable(_db.CounterStyleEntries.Count >= _opts.MaxRules);
             return;
@@ -3214,6 +3475,24 @@ internal sealed partial class RuleGatherer
             ScopeRoot = f.Sheet.Origin == StyleOrigin.Author ? _scopeTree : -1,
             Descriptors = descriptors,
         });
+    }
+
+    // CSS View Transitions 2 section 8.3. A rule inside a style rule or with a prelude is not one, and a shadow tree's has no say in
+    // how its document is left or shown.
+    private void AddViewTransitionRule(Frame f, CssNode n)
+    {
+        if (f.InStyleRule || !n.HasBlock || !TokenRange.Of(n.Prelude).Trim().IsEmpty
+            || (f.Sheet.Origin == StyleOrigin.Author && _scopeTree >= 0))
+        {
+            return;
+        }
+
+        // Too rare to keep with a sheet's segment: a sheet that has one is walked at every gather.
+        NotReusable();
+        if (_db.ViewTransitionEntries.Count < _opts.MaxRules)
+        {
+            _db.ViewTransitionEntries.Add((f.Sheet.Origin, f.Layer, n));
+        }
     }
 
     // CSS Animations 1 section 3: `@keyframes <keyframes-name> { ... }`, where the name is a custom identifier other than `none` (which also
@@ -3272,6 +3551,9 @@ internal sealed partial class RuleGatherer
         group.ParentList = f.ParentList;
         group.ParentRule = f.ParentRule;
         group.Container = container ?? f.Container;
+        group.ParentSource = f.ParentSource;
+        group.Scope = f.Scope;
+        group.ScopeBody = f.ScopeBody;
         frames.Push(group);
     }
 
@@ -3309,8 +3591,8 @@ internal sealed partial class RuleGatherer
         PushGroup(frames, f, n, f.Layer, cond);
     }
 
-    private static bool KnownBlockAtRule(string name) =>
-        name.Equals("property", StringComparison.OrdinalIgnoreCase) || name.Equals("counter-style", StringComparison.OrdinalIgnoreCase)
+    internal static bool KnownBlockAtRule(string name) =>
+        name.Equals("property", StringComparison.OrdinalIgnoreCase) || name.Equals("counter-style", StringComparison.OrdinalIgnoreCase) || name.Equals("function", StringComparison.OrdinalIgnoreCase)
         || name.Equals("starting-style", StringComparison.OrdinalIgnoreCase) || name.Equals("font-feature-values", StringComparison.OrdinalIgnoreCase)
         || name.Equals("font-palette-values", StringComparison.OrdinalIgnoreCase) || name.Equals("position-try", StringComparison.OrdinalIgnoreCase)
         || name.Equals("view-transition", StringComparison.OrdinalIgnoreCase);
@@ -3322,7 +3604,7 @@ internal sealed partial class RuleGatherer
         if (lr.IsStatement)
         {
             // A layer statement is not a valid nested rule (CSS Nesting 1 §3.2: only rules that contain style rules nest).
-            if (names.Count == 0 || f.ParentList is not null)
+            if (names.Count == 0 || f.InStyleRule)
             {
                 return;
             }
@@ -3375,6 +3657,7 @@ internal sealed partial class RuleGatherer
         {
             string cond = n.Tree.Text.Substring(ir.SupportsRange.Start, ir.SupportsRange.Length).Trim();
             bool functionLike = cond.StartsWith('(') || cond.StartsWith("not", StringComparison.OrdinalIgnoreCase) || cond.StartsWith("selector(", StringComparison.OrdinalIgnoreCase);
+            _supportsSelectors = f.Sheet.Selectors;
             if (!SupportsCondition.Parse(functionLike ? cond : "(" + cond + ")", _supports).Evaluate())
             {
                 return;
@@ -3677,6 +3960,11 @@ internal sealed partial class RuleGatherer
             }
         }
 
+        foreach ((string key, SelectorList list) in s.ScopedPreludes ?? [])
+        {
+            _db.ScopedPreludes[key] = list;
+        }
+
         _db.HasContainerRules |= s.HasContainerRules;
         _db.HasContainerCustomReaders |= s.HasContainerCustomReaders;
         _importedLength += s.ImportedLength;
@@ -3936,7 +4224,7 @@ internal sealed partial class RuleGatherer
                 // as the last simple selector gets a style here.
                 Simple[] parts = list.Items[i].Compounds[^1].Parts;
 
-                // ::scroll-marker takes pseudo-classes after it (::scroll-marker:target-current, CSS Overflow 5 section 3.3.1); they are matched against the
+                // ::scroll-marker and ::scroll-marker-group take pseudo-classes after them (::scroll-marker:target-current, CSS Overflow 5 section 3.3.1); they are matched against the part or its
                 // originating element, so the rule is filed under the pseudo-element before them.
                 int end = parts.Length;
                 while (end > 1 && parts[end - 1].Kind is SimpleKind.PseudoClass or SimpleKind.Logical)
@@ -3947,7 +4235,7 @@ internal sealed partial class RuleGatherer
                 // The scrollbar pseudo-classes read the state given with the box, and the rule is filed under the pseudo-element too.
                 bool dynamicRule = r.Dynamic;
                 if (end < parts.Length && parts[end - 1] is { Kind: SimpleKind.PseudoElement } trailed
-                    && (trailed.Name is "scroll-marker" or "scroll-button" || PseudoNames.IsScrollbarName(trailed.Name)))
+                    && (trailed.Name is "scroll-marker" or "scroll-marker-group" or "scroll-button" or "view-transition" || PseudoNames.IsNamedViewTransition(trailed.Name) || PseudoNames.IsScrollbarName(trailed.Name)))
                 {
                     // The :enabled and :disabled after ::scroll-button() read the host's disabled set, which the live path keeps per button. They
                     // need no restyle pass, so a rule that reads nothing else (the user-agent rule for a disabled button) is not interaction-dependent.

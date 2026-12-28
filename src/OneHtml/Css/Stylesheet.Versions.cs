@@ -34,6 +34,7 @@ public sealed partial class Stylesheet
             return false;
         }
 
+        _lateNamespace = other._lateNamespace;
         _namespaceKey ??= other.NamespaceKey;
         return true;
     }
@@ -112,8 +113,13 @@ public sealed partial class Stylesheet
             }
         }
 
-        // Only style rules changed, so the sheet declares the namespaces it did.
-        _namespaceKey ??= earlier.NamespaceKey;
+        // Only style rules changed, so the sheet declares the namespaces it did, unless one of them stood before a late @namespace.
+        string declared = earlier.NamespaceKey;
+        if (!earlier._lateNamespace)
+        {
+            _namespaceKey ??= declared;
+        }
+
         return changes;
 
         static bool SameRule(Part x, Part y) => ReferenceEquals(x, y) || (x.Item == y.Item && ReferenceEquals(x.Source, y.Source) && ReferenceEquals(x.Inner, y.Inner));

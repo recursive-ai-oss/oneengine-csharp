@@ -130,33 +130,34 @@ public readonly record struct LengthContext
             CssUnit.Ric => rfs * (RootIcRatio != 0 ? RootIcRatio : IcRatio),
             CssUnit.Lh => LineHeight != 0 ? LineHeight : fs * 1.2,
             CssUnit.Rlh => RootLineHeight != 0 ? RootLineHeight : rfs * 1.2,
-            CssUnit.Vw or CssUnit.Svw => vw / 100,
-            CssUnit.Vh or CssUnit.Svh => vh / 100,
-            CssUnit.Vi or CssUnit.Svi => (vert ? vh : vw) / 100,
-            CssUnit.Vb or CssUnit.Svb => (vert ? vw : vh) / 100,
-            CssUnit.Vmin or CssUnit.Svmin => Math.Min(vw, vh) / 100,
-            CssUnit.Vmax or CssUnit.Svmax => Math.Max(vw, vh) / 100,
-            CssUnit.Lvw => lvw / 100,
-            CssUnit.Lvh => lvh / 100,
-            CssUnit.Lvi => (vert ? lvh : lvw) / 100,
-            CssUnit.Lvb => (vert ? lvw : lvh) / 100,
-            CssUnit.Lvmin => Math.Min(lvw, lvh) / 100,
-            CssUnit.Lvmax => Math.Max(lvw, lvh) / 100,
-            CssUnit.Dvw => dvw / 100,
-            CssUnit.Dvh => dvh / 100,
-            CssUnit.Dvi => (vert ? dvh : dvw) / 100,
-            CssUnit.Dvb => (vert ? dvw : dvh) / 100,
-            CssUnit.Dvmin => Math.Min(dvw, dvh) / 100,
-            CssUnit.Dvmax => Math.Max(dvw, dvh) / 100,
-            CssUnit.Cqw => cw / 100,
-            CssUnit.Cqh => ch / 100,
-            CssUnit.Cqi => (vert ? ch : cw) / 100,
-            CssUnit.Cqb => (vert ? cw : ch) / 100,
-            CssUnit.Cqmin => Math.Min(cw, ch) / 100,
-            CssUnit.Cqmax => Math.Max(cw, ch) / 100,
+            CssUnit.Vw or CssUnit.Svw => vw,
+            CssUnit.Vh or CssUnit.Svh => vh,
+            CssUnit.Vi or CssUnit.Svi => (vert ? vh : vw),
+            CssUnit.Vb or CssUnit.Svb => (vert ? vw : vh),
+            CssUnit.Vmin or CssUnit.Svmin => Math.Min(vw, vh),
+            CssUnit.Vmax or CssUnit.Svmax => Math.Max(vw, vh),
+            CssUnit.Lvw => lvw,
+            CssUnit.Lvh => lvh,
+            CssUnit.Lvi => (vert ? lvh : lvw),
+            CssUnit.Lvb => (vert ? lvw : lvh),
+            CssUnit.Lvmin => Math.Min(lvw, lvh),
+            CssUnit.Lvmax => Math.Max(lvw, lvh),
+            CssUnit.Dvw => dvw,
+            CssUnit.Dvh => dvh,
+            CssUnit.Dvi => (vert ? dvh : dvw),
+            CssUnit.Dvb => (vert ? dvw : dvh),
+            CssUnit.Dvmin => Math.Min(dvw, dvh),
+            CssUnit.Dvmax => Math.Max(dvw, dvh),
+            CssUnit.Cqw => cw,
+            CssUnit.Cqh => ch,
+            CssUnit.Cqi => (vert ? ch : cw),
+            CssUnit.Cqb => (vert ? cw : ch),
+            CssUnit.Cqmin => Math.Min(cw, ch),
+            CssUnit.Cqmax => Math.Max(cw, ch),
             _ => double.NaN,
         };
-        return value * basis;
+        // A percentage of the viewport or container is multiplied out before it is divided: 100 * (937 / 100) is not 937.
+        return unit is >= CssUnit.Vw and <= CssUnit.Cqmax ? value * basis / 100 : value * basis;
     }
 }
 
@@ -359,6 +360,7 @@ internal enum CalcOp : byte
     Exp,
     Abs,
     Sign,
+    Random,     // Value holds the base value; the arguments are the minimum, the maximum and an optional step
 }
 
 /// <summary>One node of a flat expression. Children always have smaller indexes, so evaluation is a single forward pass.</summary>
@@ -476,6 +478,8 @@ public sealed class CalcExpression
                 return -v[Args[n.ArgStart]];
             case CalcOp.Invert:
                 return 1 / v[Args[n.ArgStart]];
+            case CalcOp.Random:
+                return RandomFunction.Value(n.Value, v[Args[n.ArgStart]], v[Args[n.ArgStart + 1]], n.ArgCount > 2 ? v[Args[n.ArgStart + 2]] : 0);
             default:
                 return CalcMath.Apply(n.Op, n.Strategy, v, Args, n.ArgStart, n.ArgCount);
         }

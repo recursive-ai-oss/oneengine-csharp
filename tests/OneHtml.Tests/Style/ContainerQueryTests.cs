@@ -339,4 +339,29 @@ public class ContainerQueryTests
         // Asking all 400 conditions again for every element would allocate far more than this.
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
     }
+
+    [Theory]
+    [InlineData("oklch(50% 0 40)", "oklch(50% 0 200)", true)]
+    [InlineData("lch(50% 0.0015 30)", "lch(50% 0.0015 200)", true)]
+    [InlineData("lch(50% 0.0016 30)", "lch(50% 0.0016 200)", false)]
+    [InlineData("red", "color(srgb 1 0 0)", true)]
+    [InlineData("red", "color(srgb-linear 1 0 0)", true)]
+    [InlineData("rgb(none 128 0)", "rgb(0 128 0)", false)]
+    [InlineData("hsl(none 0% 0%)", "black", false)]
+    public void A_style_query_on_a_registered_color_compares_colors(string value, string queried, bool equivalent)
+    {
+        Document d = Document.Parse("<style>@property --c{syntax:'<color>';inherits:true;initial-value:transparent}#c{--c:" + value
+            + "}#t{color:black} @container style(--c:" + queried + "){#t{color:red}}</style><div id=c><p id=t>x</p></div>");
+        Assert.Equal(equivalent ? "red" : "black", Color(Styles(d), d, "t"));
+    }
+
+    [Theory]
+    [InlineData("attr(x|href)", true)]
+    [InlineData("attr(y|href)", false)]
+    public void Supports_takes_an_attr_prefix_only_where_it_is_declared(string value, bool supported)
+    {
+        Document d = Document.Parse("<style>@namespace x 'u'; #t{color:black} @supports (content:" + value + "){#t{color:red}}</style><p id=t>x</p>");
+        Assert.Equal(supported ? "red" : "black", Color(Styles(d), d, "t"));
+        Assert.False(SupportsCondition.Parse("(content:" + value + ")").Evaluate());
+    }
 }

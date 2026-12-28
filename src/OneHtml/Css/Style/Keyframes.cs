@@ -748,6 +748,10 @@ internal static class KeyframeResolver
         return phys >= 0 ? phys : id;
     }
 
+    // Keyframes are resolved for a style, which elements share, so a random() in one is drawn once for all of them.
+    private static AttrScope? Drawing(ComponentValueList value, string property) =>
+        RandomFunction.Contains(value) ? new AttrScope(static _ => null) { Property = property } : null;
+
     private static void Apply(StyleValue v, ComputedStyle style, int mode, Dictionary<int, KeyframeValue> into, Dictionary<ParsedDeclaration, ShorthandExpansion?> expansions)
     {
         ParsedDeclaration d = v.Declaration!;
@@ -766,7 +770,7 @@ internal static class KeyframeResolver
         {
             if (!expansions.TryGetValue(d, out ShorthandExpansion? ex))
             {
-                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, style.Custom.Values);
+                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, style.Custom.Values, null, Drawing(d.FullValue, shorthand));
                 ComponentValueList whole = sub.Value;
                 if (d.Rule.Quirks && sub.IsValid)
                 {
@@ -801,7 +805,7 @@ internal static class KeyframeResolver
             return;
         }
 
-        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, style.Custom.Values);
+        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, style.Custom.Values, null, Drawing(v.Tokens, name));
         if (!r.IsValid)
         {
             into[slot] = unset;
@@ -818,7 +822,8 @@ internal static class KeyframeResolver
         }
 
         // Chrome 156 shows what var() gave a length property as it is (`width: red`), so only a declaration as written is judged in full.
-        if (!ValueGrammar.IsJudgedForQuirks(name) && !ParsedDeclaration.IsValidLonghand(name, value))
+        // A tree-counting function stays as written: the elements an animation runs on share the rule, so the host computes it for each.
+        if (!ValueGrammar.IsJudgedForQuirks(name) && !AttrFunction.ContainsTreeCounting(value) && !ParsedDeclaration.IsValidLonghand(name, value))
         {
             into[slot] = unset;
             return;

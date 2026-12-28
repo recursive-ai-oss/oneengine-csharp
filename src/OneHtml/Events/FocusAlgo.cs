@@ -249,9 +249,9 @@ internal static class FocusAlgo<T, TNav>
     private static bool IsScopeOwner(T n) =>
         TNav.Kind(n) == NodeKind.Element && (!TNav.IsNull(TNav.ShadowRootOf(n)) || TNav.IsHtml(n, "slot") || (s_invokers is not null && s_invokers.Contains(n)));
 
-    public static void SequentialOrder(T root, Func<T, bool> isFocusable, List<T> output, int maxItems, Func<T, bool>? isShowingPopover = null)
+    public static void SequentialOrder(T root, Func<T, bool> isFocusable, List<T> output, int maxItems, Func<T, bool>? isShowingPopover = null, List<(T Popover, T Invoker)>? stored = null)
     {
-        Dictionary<T, T>? invokers = FindInvokers(root, isShowingPopover);
+        Dictionary<T, T>? invokers = Invokers(root, isShowingPopover, stored);
         s_invokers = invokers is null ? null : [.. invokers.Values];
         try
         {
@@ -265,9 +265,71 @@ internal static class FocusAlgo<T, TNav>
         }
     }
 
-    // HTML 6.6.2: a popover that is showing belongs to the scope of its invoker, the button whose popovertarget names it, so that Tab goes from the
-    // invoker into the popover and on to what follows the invoker. The invoker is taken as the first such button in tree order, in the popover's own
-    // tree, that is not inside the popover and does not ask to hide it. Returns null when nothing is showing.
+    // HTML 6.6.2: a popover that is showing belongs to the scope of its invoker, so that Tab goes from the invoker into the popover and on to what
+    // follows the invoker. A host that keeps each popover's invoker (the source it was shown with) gives the showing pairs; otherwise the invoker is
+    // found from the markup. Pairs whose invoker is inside the popover, directly or through other popovers, are left out, so no scope owns itself.
+    private static Dictionary<T, T>? Invokers(T root, Func<T, bool>? isShowingPopover, List<(T Popover, T Invoker)>? stored)
+    {
+        Dictionary<T, T>? result;
+        if (stored is null)
+        {
+            result = FindInvokers(root, isShowingPopover);
+        }
+        else
+        {
+            result = [];
+            foreach ((T popover, T invoker) in stored)
+            {
+                result[popover] = invoker;
+            }
+        }
+
+        if (result is null)
+        {
+            return null;
+        }
+
+        foreach (T popover in new List<T>(result.Keys))
+        {
+            if (LeadsBack(popover, result))
+            {
+                result.Remove(popover);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool LeadsBack(T popover, Dictionary<T, T> invokers)
+    {
+        int jumps = 0;
+        for (T a = invokers[popover]; !TNav.IsNull(a);)
+        {
+            if (a.Equals(popover))
+            {
+                return true;
+            }
+
+            if (invokers.TryGetValue(a, out T next))
+            {
+                if (++jumps > invokers.Count)
+                {
+                    return true;
+                }
+
+                a = next;
+            }
+            else
+            {
+                a = TNav.IsShadowRoot(a) ? TNav.Host(a) : TNav.Parent(a);
+            }
+        }
+
+        return false;
+    }
+
+    // The invoker from the markup: the first button in tree order whose popovertarget names the popover, in the popover's own tree, that does not
+    // ask to hide it. Returns null when nothing is showing.
     private static Dictionary<T, T>? FindInvokers(T root, Func<T, bool>? isShowingPopover)
     {
         if (isShowingPopover is null)
@@ -318,20 +380,7 @@ internal static class FocusAlgo<T, TNav>
                     continue;
                 }
 
-                bool inside = false;
-                for (T a = button; !TNav.IsNull(a); a = TNav.Parent(a))
-                {
-                    if (a.Equals(popover))
-                    {
-                        inside = true;
-                        break;
-                    }
-                }
-
-                if (!inside)
-                {
-                    (result ??= [])[popover] = button;
-                }
+                (result ??= [])[popover] = button;
             }
         }
 
@@ -401,9 +450,9 @@ internal static class FocusAlgo<T, TNav>
     /// placed by tree order within its own scope, then within the scope of the owner it climbs to, as browsers do: from the end of a
     /// shadow tree focus goes on to what follows the host. Null when nothing is left in that direction.
     /// </summary>
-    public static T NextSequential(T root, T start, bool forward, Func<T, bool> isFocusable, Func<T, bool>? isShowingPopover = null)
+    public static T NextSequential(T root, T start, bool forward, Func<T, bool> isFocusable, Func<T, bool>? isShowingPopover = null, List<(T Popover, T Invoker)>? stored = null)
     {
-        Dictionary<T, T>? invokers = FindInvokers(root, isShowingPopover);
+        Dictionary<T, T>? invokers = Invokers(root, isShowingPopover, stored);
         s_invokers = invokers is null ? null : [.. invokers.Values];
         try
         {

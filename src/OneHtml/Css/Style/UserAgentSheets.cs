@@ -8,7 +8,7 @@ namespace RecursiveAI.OneHtml.Css;
 /// <summary>The user-agent sheets, parsed once: the CSS of the HTML Standard's Rendering section (see <c>docs/cascade.md</c>).</summary>
 internal static class UserAgentSheets
 {
-    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules + ViewTransitionRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<Stylesheet> QuirksSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Quirks, "about:user-agent-quirks", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // What Chrome's computed style of a form control shows beyond the HTML Standard's rendering section (black-box, Chrome for Testing 156 on Linux with light colours):
@@ -22,6 +22,12 @@ internal static class UserAgentSheets
     private const string ChromeDifferences = """
 
         li { text-align: inherit; }
+        """;
+
+    // CSS View Transitions 1 section 5: the document element takes part in a view transition under the name "root".
+    private const string ViewTransitionRules = """
+
+        :root { view-transition-name: root; }
         """;
 
     // Fullscreen Standard, rendering section (Chrome for Testing 156 has the same declarations). In this sheet, and only here, :fullscreen means an
@@ -96,7 +102,8 @@ internal static class UserAgentSheets
         /* None of what follows is in the rendering section; Chrome shows it. The options of a drop-down or list box, */
         option { padding: 0 2px 1px; white-space: nowrap; min-height: 1.2em; }
         optgroup option { font-weight: normal; }
-        option:disabled { color: rgb(128, 128, 128); }
+        /* Its own or its group's disabledness only: the options of a disabled select match :disabled but take the select's colour. */
+        option[disabled], optgroup[disabled] option { color: rgb(128, 128, 128); }
         /* the labels of button inputs (a button element's text stays selectable), */
         input:is([type=button i], [type=submit i], [type=reset i]) { user-select: none; }
         /* and replaced content, which is clipped to its content box. */
@@ -152,6 +159,21 @@ internal static class UserAgentSheets
           font: 13.3333px Arial; cursor: default; color: buttontext; background-color: rgb(239, 239, 239); border: 2px outset rgb(0, 0, 0); padding: 1px 6px;
         }
         ::scroll-button(*):disabled { color: rgba(16, 16, 16, 0.3); background-color: rgba(239, 239, 239, 0.3); border-color: rgba(118, 118, 118, 0.3); }
+
+        /* A select with its base appearance (CSS Forms 1 appendix A, HTML rendering of the select element). The picker is a popover anchored to its
+           select; what depends on the computed appearance of the select itself is the renderer's to apply. */
+        ::picker(select) {
+          display: block; position: fixed; width: fit-content; height: fit-content; box-sizing: border-box; border: 1px solid; padding: 0; margin: 0;
+          inset: auto; color: canvastext; background-color: canvas; overflow: auto; min-inline-size: anchor-size(self-inline); min-block-size: 1lh;
+          max-block-size: stretch; position-area: self-block-end span-self-inline-end; position-try-order: most-block-size;
+          position-try-fallbacks: self-block-start span-self-inline-end, self-block-end span-self-inline-start, self-block-start span-self-inline-start;
+        }
+        select::picker-icon { content: counter(fake-counter-name, disclosure-open); display: block; margin-inline-start: auto; }
+        select option::checkmark { content: "\2713" / ""; }
+        select option:not(:checked)::checkmark { visibility: hidden; }
+        select > button:first-child { all: unset; display: contents; }
+        select optgroup > legend { padding-inline: 0.5em; min-block-size: 1lh; }
+        select selectedcontent > option:not(:checked) { display: none; }
 
         meter::slider-track, meter::slider-fill { display: block; box-sizing: border-box; }
         meter::slider-track { block-size: 1em; inline-size: 100%; border: 1px solid currentColor; background-color: light-dark(transparent, rgb(255 255 255 / 4%)); }

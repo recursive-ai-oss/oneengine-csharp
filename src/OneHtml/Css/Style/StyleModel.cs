@@ -152,6 +152,7 @@ internal static class PropertyIds
     public static readonly int BorderLeftStyle = Get("border-left-style");
     public static readonly int ColumnRuleWidth = Get("column-rule-width");
     public static readonly int ColumnRuleStyle = Get("column-rule-style");
+    public static readonly int RowRuleWidth = Get("row-rule-width");
     public static readonly int Float = Get("float");
 
     /// <summary>The id of a property name (any ASCII case, aliases resolved to their target), or -1 for an unknown name.</summary>
@@ -680,7 +681,7 @@ internal sealed class StyleRule
     public CssTree? DeclTree;
     public SelectorList? Selectors;
     /// <summary>The canonical text of <see cref="Selectors"/>, empty for a rule that has none.</summary>
-    public string SelectorText => Selectors?.ToString() ?? string.Empty;
+    public string SelectorText => AuthoredSelectors ?? Selectors?.ToString() ?? string.Empty;
     public int Layer;
     /// <summary>The segment the rule came from (see <see cref="RuleDatabase.OrderOf"/>), or -1.</summary>
     public int Slot = -1;
@@ -695,6 +696,12 @@ internal sealed class StyleRule
 
     /// <summary>The condition of the innermost <c>@container</c> rule around this rule, or null; the rule applies to an element only when every condition in the chain is true for it.</summary>
     public ContainerCondition? Container;
+
+    /// <summary>The innermost <c>@scope</c> rule around this rule, or null.</summary>
+    public ScopeBlock? CssScope;
+
+    /// <summary>The selectors of a rule inside <c>@scope</c> as they read, without what restyling is told about them.</summary>
+    public string? AuthoredSelectors;
 
     /// <summary>For <see cref="ScopeRoot"/>: the rule applies in every tree (user-agent and user sheets).</summary>
     public const int EveryTree = -2;
@@ -721,6 +728,7 @@ internal sealed class StyleRule
         if (a.Origin != b.Origin || a.DeclNodes.Count != b.DeclNodes.Count || (!ReferenceEquals(a.Selectors, b.Selectors) && (a.Selectors?.ShapeHash != b.Selectors?.ShapeHash || !string.Equals(a.SelectorText, b.SelectorText, StringComparison.Ordinal)))
             || !LayerTree.SamePath(a.Layers!, a.Layer, b.Layers!, b.Layer)
             || !ContainerCondition.SameAs(a.Container, b.Container)
+            || !ScopeBlock.SameAs(a.CssScope, b.CssScope)
             || (!ReferenceEquals(a.Sheet, b.Sheet) && !string.Equals(a.Sheet?.NamespaceKey, b.Sheet?.NamespaceKey, StringComparison.Ordinal)))
         {
             return false;
@@ -882,7 +890,7 @@ internal sealed class ParsedDeclaration
         {
             string name = node.Name;
             CssWideKeyword kw = CssWideKeywords.Detect(value);
-            d.Values = [new StyleValue(-1, name, value, kw, d, false, null) { NeedsAttrs = kw == CssWideKeyword.None && AttrFunction.ContainsAttr(value) }];
+            d.Values = [new StyleValue(-1, name, value, kw, d, false, null) { NeedsAttrs = kw == CssWideKeyword.None && (AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value)) }];
             return d;
         }
 
@@ -931,10 +939,34 @@ internal sealed class ParsedDeclaration
         }
 
         bool hasVar = VarSubstitution.ContainsSubstitution(value);
-        bool hasAttr = hasVar && AttrFunction.ContainsAttr(value);
+        bool hasAttr = hasVar && (AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value));
         if (hasVar && !VarSubstitution.IsValidSyntax(value))
         {
             return null;
+        }
+
+        // A value whose only substitution is random() has a type that is known now.
+        if (hasVar && RandomFunction.Contains(value) && RandomFunction.TypeProbe(value) is { } probe)
+        {
+            ComponentValueList typed = CssTree.ParseComponentValueList(probe).Values;
+            if (info.IsShorthand ? Shorthands.Expand(judged, typed).Status == ShorthandStatus.Invalid : !IsValidLonghand(info.Name, typed))
+            {
+                return null;
+            }
+        }
+
+        if (!hasVar)
+        {
+            TokenRange written = TokenRange.Of(value);
+            if (!UrlModifiers.AreValid(written))
+            {
+                return null;
+            }
+
+            if (UrlModifiers.Reorder(written) is { } ordered)
+            {
+                value = CssTree.ParseComponentValueList(ordered).Values;
+            }
         }
 
         // The caller's grammar sees only what the author or user wrote; the UA sheet and presentational hints are ours.

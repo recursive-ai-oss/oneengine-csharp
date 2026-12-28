@@ -65,6 +65,8 @@ public sealed partial class MutableDocument
 
         // A select's selectedcontent update rewrites children, so it waits until the node is in its new place.
         ScBeginDefer();
+        _scMoving = SelectedContentMicrotasks is not null;
+        _scMovedRoot = node;
         try
         {
             // Runs the live range and NodeIterator pre-remove steps and the slot steps for the old place.
@@ -88,6 +90,8 @@ public sealed partial class MutableDocument
         }
         finally
         {
+            _scMoving = false;
+            _scMovedRoot = -1;
             ScEndDefer();
         }
 

@@ -244,7 +244,8 @@ internal static class ElementState
         if (IsHtml(n, "button"))
         {
             ReadOnlySpan<char> t = AttrSpan(n, "type");
-            return !(LowerEquals(t, "reset") || LowerEquals(t, "button"));
+            // HTML: a button with no type of its own that is a child of a select opens its picker and submits nothing.
+            return !(LowerEquals(t, "reset") || LowerEquals(t, "button")) && (LowerEquals(t, "submit") || !(Parent(n) is { IsNull: false } p && IsHtml(p, "select")));
         }
 
         InputType it = GetInputType(n);
@@ -262,6 +263,11 @@ internal static class ElementState
             // The id is looked up in the control's own tree scope; a host found there stands for the form its root's reference target names.
             Node target = n.ReferencedElementOf(n.AttrValue(f));
             return IsHtml(target, "form") ? target.Index : -1;
+        }
+
+        if (n.Document!.Arena.ParserForms is { } associated && associated.TryGetValue(n.Index, out int owner))
+        {
+            return owner;
         }
 
         for (Node p = Parent(n); !p.IsNull; p = Parent(p))
@@ -337,7 +343,7 @@ internal static class ElementState
 
         if (IsHtml(n, "optgroup"))
         {
-            return DisabledAttribute(n, ov);
+            return DisabledAttribute(n, ov) || InDisabledSelect(n, ov);
         }
 
         if (IsHtml(n, "option"))
@@ -347,8 +353,27 @@ internal static class ElementState
                 return true;
             }
 
-            Node p = Parent(n);
-            return IsHtml(p, "optgroup") && DisabledAttribute(p, ov);
+            (Node select, Node group) = SelectAncestry(n);
+            return (!group.IsNull && DisabledAttribute(group, ov)) || (!select.IsNull && IsDisabled(select, ov));
+        }
+
+        return false;
+    }
+
+    // HTML: an optgroup of a disabled select is disabled; an option, optgroup, hr or datalist between them cuts it off.
+    private static bool InDisabledSelect(Node optgroup, FormStateOverrides? ov)
+    {
+        for (Node p = Parent(optgroup); !p.IsNull; p = Parent(p))
+        {
+            if (IsHtml(p, "select"))
+            {
+                return IsDisabled(p, ov);
+            }
+
+            if (IsHtml(p, "optgroup") || IsHtml(p, "option") || IsHtml(p, "hr") || IsHtml(p, "datalist") || IsHtml(p, "selectedcontent"))
+            {
+                break;
+            }
         }
 
         return false;
@@ -375,15 +400,91 @@ internal static class ElementState
         return ov is not null && FormStateOverrides.CheckedOf(ov.Get(n.Index)) is { } v ? v : IsSelectedOption(n);
     }
 
-    private static Node SelectOf(Node option)
+    // HTML 4.10.7 "get the nearest ancestor select" and "nearest ancestor optgroup": other elements may wrap options; a datalist, hr, option or
+    // selectedcontent ancestor, or a second optgroup, cuts an option off from any select.
+    private static (Node Select, Node Optgroup) SelectAncestry(Node option)
     {
-        Node p = Parent(option);
-        if (IsHtml(p, "optgroup"))
+        Node optgroup = default;
+        for (Node p = Parent(option); !p.IsNull; p = Parent(p))
         {
-            p = Parent(p);
+            if (IsHtml(p, "datalist") || IsHtml(p, "hr") || IsHtml(p, "option") || IsHtml(p, "selectedcontent"))
+            {
+                break;
+            }
+
+            if (IsHtml(p, "optgroup"))
+            {
+                if (!optgroup.IsNull)
+                {
+                    break;
+                }
+
+                optgroup = p;
+            }
+            else if (IsHtml(p, "select"))
+            {
+                return (p, optgroup);
+            }
         }
 
-        return IsHtml(p, "select") ? p : default;
+        return (default, optgroup);
+    }
+
+    private static Node SelectOf(Node option) => SelectAncestry(option).Select;
+
+    // The next option in the select's list of options (HTML 4.10.7) after `from`, which is the select or one of its options; null at the end.
+    private static Node NextOption(Node select, Node from)
+    {
+        for (Node n = from; ;)
+        {
+            Node next = Cuts(select, n) ? default : n.FirstChild;
+            while (next.IsNull)
+            {
+                if (n == select)
+                {
+                    return default;
+                }
+
+                next = n.NextSibling;
+                if (next.IsNull)
+                {
+                    n = n.Parent;
+                }
+            }
+
+            n = next;
+            if (IsHtml(n, "option"))
+            {
+                return n;
+            }
+        }
+
+        // Whether nothing below n is in the list.
+        static bool Cuts(Node select, Node n)
+        {
+            if (n == select || !n.IsElement)
+            {
+                return false;
+            }
+
+            if (IsHtml(n, "option") || IsHtml(n, "select") || IsHtml(n, "datalist") || IsHtml(n, "hr") || IsHtml(n, "selectedcontent"))
+            {
+                return true;
+            }
+
+            if (IsHtml(n, "optgroup"))
+            {
+                for (Node p = Parent(n); !p.IsNull && p != select; p = Parent(p))
+                {
+                    if (IsHtml(p, "optgroup"))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>The option's selectedness after the HTML "selectedness setting algorithm" and "ask for a reset", from content attributes.</summary>
@@ -404,23 +505,10 @@ internal static class ElementState
         // Single-select: the last option with the attribute wins; with none, a one-row select selects the first enabled option.
         Node lastSelected = default;
         Node firstEnabled = default;
-        foreach (Node c in select.Children)
+        for (Node o = NextOption(select, select); !o.IsNull; o = NextOption(select, o))
         {
-            if (IsHtml(c, "option"))
-            {
-                Note(c, false, ref lastSelected, ref firstEnabled);
-            }
-            else if (IsHtml(c, "optgroup"))
-            {
-                bool groupDisabled = Has(c, "disabled");
-                foreach (Node o in c.Children)
-                {
-                    if (IsHtml(o, "option"))
-                    {
-                        Note(o, groupDisabled, ref lastSelected, ref firstEnabled);
-                    }
-                }
-            }
+            Node group = SelectAncestry(o).Optgroup;
+            Note(o, !group.IsNull && Has(group, "disabled"), ref lastSelected, ref firstEnabled);
         }
 
         if (!lastSelected.IsNull)
@@ -457,22 +545,9 @@ internal static class ElementState
 
     private static void ForEachOption(Node select, Action<Node> action)
     {
-        foreach (Node c in select.Children)
+        for (Node o = NextOption(select, select); !o.IsNull; o = NextOption(select, o))
         {
-            if (IsHtml(c, "option"))
-            {
-                action(c);
-            }
-            else if (IsHtml(c, "optgroup"))
-            {
-                foreach (Node o in c.Children)
-                {
-                    if (IsHtml(o, "option"))
-                    {
-                        action(o);
-                    }
-                }
-            }
+            action(o);
         }
     }
 
@@ -483,6 +558,10 @@ internal static class ElementState
         InputType t = GetInputType(n);
         return t != InputType.NotInput ? RequiredApplies(t) : IsHtml(n, "select") || IsHtml(n, "textarea");
     }
+
+    // Every input, select and textarea that is not :required is :optional, as in browsers: also a hidden input, to which required does not apply.
+    public static bool IsOptional(Node n) =>
+        (IsHtml(n, "input") || IsHtml(n, "select") || IsHtml(n, "textarea")) && !(RequiredOrOptionalApplies(n) && Has(n, "required"));
 
     // ---- :read-write / :read-only ----
 
@@ -701,7 +780,31 @@ internal static class ElementState
 
     /// <summary>The value a <c>textarea</c> has: what a user or script set, else its text with newlines normalized (HTML 4.10.11 API value).</summary>
     internal static string TextareaValue(Node n, FormStateOverrides? ov) =>
-        ov?.GetValue(n) is { } set ? set : NormalizeNewlines(n.TextContent ?? string.Empty);
+        ov?.GetValue(n) is { } set ? set : NormalizeNewlines(ChildText(n));
+
+    // The child text content: a textarea's default value is its own text, not what elements inside it hold.
+    private static string ChildText(Node n)
+    {
+        string? one = null;
+        System.Text.StringBuilder? more = null;
+        foreach (Node c in n.ChildNodes)
+        {
+            if (c.Kind == NodeKind.Text)
+            {
+                string text = c.TextContent ?? string.Empty;
+                if (one is null)
+                {
+                    one = text;
+                }
+                else
+                {
+                    (more ??= new System.Text.StringBuilder(one)).Append(text);
+                }
+            }
+        }
+
+        return more?.ToString() ?? one ?? string.Empty;
+    }
 
     internal static string NormalizeNewlines(string s) =>
         s.Contains('\r', StringComparison.Ordinal) ? s.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : s;
@@ -776,6 +879,8 @@ internal static class ElementState
                 return string.Join(',', parts);
             }
 
+            case InputType.Color when !(v.Length == 7 && v[0] == '#' && IsAllHex(v.AsSpan(1))):
+                return SimpleColor(v);
             case InputType.Color:
                 return v.Length == 7 && v[0] == '#' && IsAllHex(v.AsSpan(1)) ? v.ToLowerInvariant() : "#000000";
             case InputType.DatetimeLocal:
@@ -818,6 +923,18 @@ internal static class ElementState
         return date + "T" + time;
     }
 
+    // HTML 4.10.5.1.14: any CSS color becomes its lower-case #rrggbb in sRGB, without its alpha; anything else is black.
+    private static string SimpleColor(string v)
+    {
+        if (v.Length > 1024 || !Css.CssColor.TryParse(v, out Css.CssColor color) || color.DependsOnCurrentColor)
+        {
+            return "#000000";
+        }
+
+        (byte r, byte g, byte b, _) = color.ToRgba8();
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#{r:x2}{g:x2}{b:x2}");
+    }
+
     // HTML 4.10.5.1.13: an invalid value becomes the default (the middle of the range), then the value is clamped and moved to the nearest step.
     private static string SanitizeRange(Node n, string v)
     {
@@ -858,6 +975,8 @@ internal static class ElementState
             value = Math.Clamp(snapped, min, max);
         }
 
+        // Fifteen digits: the noise of the step arithmetic (0.6000000000000001) is not part of the value.
+        value = double.Parse(value.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
         return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
@@ -939,7 +1058,8 @@ internal static class ElementState
         InputType t = GetInputType(n);
         if (t != InputType.NotInput)
         {
-            return t is InputType.Hidden or InputType.Reset or InputType.Button || (ReadonlyApplies(t) && Has(n, "readonly"));
+            // The readonly attribute bars every input, also the types it does not make read-only.
+            return t is InputType.Hidden or InputType.Reset or InputType.Button || Has(n, "readonly");
         }
 
         if (IsHtml(n, "textarea"))
@@ -1180,7 +1300,7 @@ internal static class ElementState
             if (IsChecked(o, ov))
             {
                 any = true;
-                if (!multiple && o == first && IsHtml(Parent(o), "select") && OptionValue(o).Length == 0 && DisplaySize(select) == 1)
+                if (!multiple && o == first && SelectAncestry(o).Optgroup.IsNull && OptionValue(o).Length == 0 && DisplaySize(select) == 1)
                 {
                     onlyPlaceholder = true;
                 }
@@ -1500,12 +1620,14 @@ internal static class ElementState
             return false;
         }
 
-        if (y < 1 || y > 9999 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(y, m))
+        // A year of more than four digits is a year too; the calendar repeats every 400, so DateTime stands in for any of them.
+        int near = 2001 + ((((y - 2001) % 400) + 400) % 400);
+        if (y < 1 || y > 275760 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(near, m))
         {
             return false;
         }
 
-        v = (new DateTime(y, m, d) - DateTime.UnixEpoch).TotalDays * 86400000d;
+        v = ((new DateTime(near, m, d) - DateTime.UnixEpoch).TotalDays + ((y - near) / 400 * 146097d)) * 86400000d;
         return true;
     }
 
@@ -1732,10 +1854,11 @@ internal static class ElementState
     }
 
     // As above, adding the elements walked and the text read to the steps.
-    internal static bool IsRtl(Node el, ref long steps)
+    internal static bool IsRtl(Node el, ref long steps, FormStateOverrides? ov = null)
     {
         for (Node n = el; !n.IsNull; n = ParentAcrossRoot(n))
         {
+        Next:
             steps++;
             if (n.Namespace != ElementNamespace.Html)
             {
@@ -1756,7 +1879,16 @@ internal static class ElementState
             bool auto = LowerEquals(d, "auto") || (IsHtml(n, "bdi") && !(LowerEquals(d, "ltr") || LowerEquals(d, "rtl")));
             if (auto)
             {
-                return AutoIsRtl(n, ref steps);
+                Node host = default;
+                int found = AutoDirection(n, ref host, ref steps, ov);
+                if (host.IsNull)
+                {
+                    return found == 2;
+                }
+
+                // A slot in the text asks for its host's directionality: go on there (no recursion, however deep the shadow trees nest).
+                n = host;
+                goto Next;
             }
 
             if (GetInputType(n) == InputType.Tel)
@@ -1768,14 +1900,64 @@ internal static class ElementState
         return false;
     }
 
-    private static bool AutoIsRtl(Node n, ref long steps)
+    // HTML "auto directionality": 0 none, 1 left-to-right, 2 right-to-left; or the shadow host whose directionality it takes.
+    private static int AutoDirection(Node n, ref Node host, ref long steps, FormStateOverrides? ov)
     {
         InputType t = GetInputType(n);
-        if (IsHtml(n, "textarea") || t is InputType.Text or InputType.Search or InputType.Tel or InputType.Url or InputType.Email)
+        if (IsHtml(n, "textarea") || t is InputType.Text or InputType.Hidden or InputType.Search or InputType.Tel or InputType.Url or InputType.Email
+            or InputType.Password or InputType.Submit or InputType.Reset or InputType.Button)
         {
-            string text = IsHtml(n, "textarea") ? n.TextContent ?? string.Empty : AttrString(n, "value");
+            string text = IsHtml(n, "textarea") ? TextareaValue(n, ov) : InputValue(n, t, ov);
             steps += text.Length / 64;
-            return FirstStrong(text.AsSpan()) == 2;
+            return FirstStrong(text.AsSpan());
+        }
+
+        if (IsHtml(n, "slot") && !n.ContainingShadowRoot.IsNull)
+        {
+            bool assigned = false;
+            foreach (Node child in n.AssignedNodes())
+            {
+                assigned = true;
+                steps++;
+                int s = child.IsElement ? ContainedTextDirection(child, excludeRoot: true, ref host, ref steps) : FirstStrong(child.Data);
+                if (s != 0 || !host.IsNull)
+                {
+                    return s;
+                }
+            }
+
+            if (assigned)
+            {
+                return 0;
+            }
+        }
+
+        return ContainedTextDirection(n, excludeRoot: false, ref host, ref steps);
+    }
+
+    // Whether the text of an element and its subtree is left out of an ancestor's auto directionality.
+    private static bool HasOwnDirection(Node d)
+    {
+        if (d.Namespace != ElementNamespace.Html)
+        {
+            return false;
+        }
+
+        if (IsHtml(d, "bdi") || IsHtml(d, "script") || IsHtml(d, "style") || IsHtml(d, "textarea"))
+        {
+            return true;
+        }
+
+        ReadOnlySpan<char> dir = AttrSpan(d, "dir");
+        return LowerEquals(dir, "ltr") || LowerEquals(dir, "rtl") || LowerEquals(dir, "auto");
+    }
+
+    // HTML "contained text auto directionality".
+    private static int ContainedTextDirection(Node n, bool excludeRoot, ref Node host, ref long steps)
+    {
+        if (excludeRoot && HasOwnDirection(n))
+        {
+            return 0;
         }
 
         Arena a = n.Document!.Arena;
@@ -1784,18 +1966,15 @@ internal static class ElementState
         while (i >= 0)
         {
             var d = new Node(n.Document, i);
+            steps++;
             bool skip = false;
             if (a.Kind[i] == (byte)NodeKind.Element)
             {
-                if (d.Namespace == ElementNamespace.Html
-                    && (IsHtml(d, "bdi") || IsHtml(d, "script") || IsHtml(d, "style") || IsHtml(d, "textarea")))
+                skip = HasOwnDirection(d);
+                if (!skip && IsHtml(d, "slot") && d.ContainingShadowRoot is { IsNull: false } root)
                 {
-                    skip = true;
-                }
-                else
-                {
-                    ReadOnlySpan<char> dv = AttrSpan(d, "dir");
-                    skip = d.Namespace == ElementNamespace.Html && (LowerEquals(dv, "ltr") || LowerEquals(dv, "rtl") || LowerEquals(dv, "auto"));
+                    host = root.Host;
+                    return 0;
                 }
             }
             else if (a.Kind[i] == (byte)NodeKind.Text)
@@ -1803,7 +1982,7 @@ internal static class ElementState
                 int s = FirstStrong(d.Data);
                 if (s != 0)
                 {
-                    return s == 2;
+                    return s;
                 }
             }
 
@@ -1831,7 +2010,7 @@ internal static class ElementState
             }
         }
 
-        return false;
+        return 0;
     }
 
     /// <summary>0 none, 1 left-to-right, 2 right-to-left (a simplified Unicode bidi class: letters in the right-to-left scripts are R/AL).</summary>
@@ -1842,12 +2021,23 @@ internal static class ElementState
         {
             Rune.DecodeFromUtf16(text[i..], out Rune r, out int used);
             i += used;
+            int v = r.Value;
+            // The directional marks are formatting characters with a strong class of their own (UAX #9: LRM is L, RLM is R, ALM is AL).
+            if (v is 0x200F or 0x061C)
+            {
+                return 2;
+            }
+
+            if (v == 0x200E)
+            {
+                return 1;
+            }
+
             if (!Rune.IsLetter(r))
             {
                 continue;
             }
 
-            int v = r.Value;
             bool rtl = v is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFF) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF);
             return rtl ? 2 : 1;
         }

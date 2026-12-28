@@ -45,6 +45,18 @@ public class HighlightStyleTests
     }
 
     [Fact]
+    public void A_color_no_rule_sets_is_the_originating_elements_whatever_the_parents_highlight_took()
+    {
+        (Document doc, DocumentStyles st) = Make("<style>#a{color:red} #b{color:lime} #a::highlight(x){background-color:yellow} #c::highlight(x){color:blue}</style><div id=a><p id=b><i id=c>t</i></p></div>");
+
+        ComputedStyle b = st.GetHighlightStyle(doc.GetElementById("b"), "x");
+        Assert.Equal("lime", b.GetPropertyValue("color"));
+        Assert.False(b.IsDeclared("color"));
+        Assert.True(b.IsDeclared("background-color"));
+        Assert.True(st.GetHighlightStyle(doc.GetElementById("c"), "x").IsDeclared("color"));
+    }
+
+    [Fact]
     public void Only_the_highlight_properties_apply()
     {
         (Document doc, DocumentStyles st) = Make();
