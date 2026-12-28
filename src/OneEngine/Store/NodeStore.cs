@@ -76,7 +76,7 @@ public sealed partial class NodeStore
 
     /// <summary>Creates a store holding the document node.</summary>
     public NodeStore(AtomTable? atoms = null)
-        : this(atoms ?? new AtomTable(), 16)
+        : this(atoms ?? new OneHtml.Dom.NameTable().Atoms, 16)
     {
         int root = AllocateSlot();
         Parents[root] = Firsts[root] = Lasts[root] = Nexts[root] = Prevs[root] = Auxes[root] = Owners[root] = -1;

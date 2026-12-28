@@ -7,6 +7,12 @@
     <Compile Include="../OneHtml/**/*.cs" Exclude="../OneHtml/Facade/**;../OneHtml/bin/**;../OneHtml/obj/**" LinkBase="OneHtml" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The computed style sources use the same global usings as layout. -->
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Threading" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OneEngine.Tests" />
     <!-- Layout and the packages over it share the computed value types. -->
     <InternalsVisibleTo Include="$(PackagePrefix)OneEngine.Layout" />

@@ -646,16 +646,15 @@ internal sealed partial class RuleIndex
             int i = 0;
             while (i < cls.Length)
             {
-                while (i < cls.Length && IsSpace(cls[i]))
+                int skip = cls[i..].IndexOfAnyExcept(s_spaces);
+                if (skip < 0)
                 {
-                    i++;
+                    break;
                 }
 
-                int s = i;
-                while (i < cls.Length && !IsSpace(cls[i]))
-                {
-                    i++;
-                }
+                int s = i + skip;
+                int length = cls[s..].IndexOfAny(s_spaces);
+                i = length < 0 ? cls.Length : s + length;
 
                 if (i > s && TryBucket(_byClass, cls.Slice(s, i - s), out List<RuleSel>? l2)
                     && (given?.Add(l2) ?? !Repeats(cls[..s], cls.Slice(s, i - s))))
@@ -774,6 +773,8 @@ internal sealed partial class RuleIndex
     }
 
     private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+
+    private static readonly System.Buffers.SearchValues<char> s_spaces = System.Buffers.SearchValues.Create(" \t\n\r\f");
 }
 
 /// <summary>
@@ -1438,7 +1439,10 @@ internal sealed class RuleDatabase
     private Invalidation? _hasSlotted;
 
     // Read from the parsed selector: asking for its text would write out every selector of every sheet. The parser bounds the nesting.
-    private static bool NamesHasSlotted(SelectorList list)
+    // Kept on the list, which outlives the databases made of it: a page that changes a sheet asks every rule again.
+    private static bool NamesHasSlotted(SelectorList list) => list.NamesHasSlotted ??= FindHasSlotted(list);
+
+    private static bool FindHasSlotted(SelectorList list)
     {
         foreach (ComplexSelector s in list.Items)
         {

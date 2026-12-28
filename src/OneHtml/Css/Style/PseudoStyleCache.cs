@@ -127,6 +127,8 @@ internal sealed class PseudoStyleCache
                     continue;
                 }
 
+                // Written directly: nothing else sees the new cache yet, and a restyle carries thousands of bits.
+                long[] target = new long[words.Length];
                 for (int w = 0; w < words.Length; w++)
                 {
                     for (ulong bits = (ulong)Volatile.Read(ref words[w]); bits != 0; bits &= bits - 1)
@@ -134,10 +136,18 @@ internal sealed class PseudoStyleCache
                         long element = ((long)w << 6) + BitOperations.TrailingZeroCount(bits);
                         if (Stays(ref element))
                         {
-                            Set(to, (element << 6) | (uint)kind);
+                            int at = (int)(element >> 6);
+                            if (at >= target.Length)
+                            {
+                                Array.Resize(ref target, Math.Max(at + 1, target.Length * 2));
+                            }
+
+                            target[at] |= 1L << (int)(element & 63);
                         }
                     }
                 }
+
+                to[kind] = target;
             }
         }
     }

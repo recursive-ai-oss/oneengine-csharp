@@ -14,9 +14,9 @@ public sealed partial class FragmentTree
     /// <summary>Moves fragment <paramref name="first"/> and every sibling after it by <paramref name="dy"/> along the parent's block axis.</summary>
     internal void ShiftSiblingsFrom(int first, double dy)
     {
-        for (int s = first; s >= 0; s = _next[s])
+        for (int s = first; s >= 0; s = _f[s].Next)
         {
-            _y[s] += dy;
+            _f[s].Y += dy;
         }
 
         // The runs are kept for what indexes the tree (hit testing, the retained paint): they offset what they hold by range instead of reading the tree again.
@@ -54,10 +54,10 @@ public sealed partial class FragmentTree
     /// <summary>Gives the fragment another size, scrollable overflow and baseline; its position, edges and children are not touched.</summary>
     internal void SetOuterResult(int i, double w, double h, Rect overflow, double baseline)
     {
-        _w[i] = w;
-        _h[i] = h;
-        _baseline[i] = baseline;
-        if (_ox[i] == 0 && overflow.Equals(new Rect(0, 0, w, h)))
+        _f[i].W = w;
+        _f[i].H = h;
+        _f[i].Baseline = baseline;
+        if (_f[i].Ox == 0 && overflow.Equals(new Rect(0, 0, w, h)))
         {
             return;
         }
@@ -65,11 +65,11 @@ public sealed partial class FragmentTree
         OverflowSlotOf(i) = overflow;
     }
 
-    internal double XOf(int i) => _x[i];
+    internal double XOf(int i) => _f[i].X;
 
-    internal double YOf(int i) => _y[i];
+    internal double YOf(int i) => _f[i].Y;
 
-    internal double WidthOf(int i) => _w[i];
+    internal double WidthOf(int i) => _f[i].W;
 
-    internal double HeightOf(int i) => _h[i];
+    internal double HeightOf(int i) => _f[i].H;
 }
