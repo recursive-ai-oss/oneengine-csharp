@@ -42,7 +42,7 @@ public sealed partial class HtmlFrontEnd
 
     // The parts of a progress or meter: in the base appearance always, and otherwise when the author styles ::slider-track or ::slider-fill
     // (CSS Forms 1), so that the rule has a box to apply to.
-    private void AddBaseBarParts(Node element, int idx, ControlKind kind)
+    private void AddBaseBarParts(LayoutNode element, int idx, ControlKind kind)
     {
         StyleId owner = _tree.StyleOf(idx);
         bool baseAppearance = _tree.Styles[owner].Appearance == AppearanceKind.Base;
