@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A disposed page’s host is no longer kept alive by the font catalog it shared.
+
 - A change to a page’s style sheets reads the `@keyframes`, `@counter-style` and font rules of each parsed sheet once, not every sheet again.
 
 - Motion: keyframes that take values from elsewhere (`inherit`, `bolder`, `currentcolor`) follow them; removing an element fires `transitioncancel` and `animationcancel`; motion events are dispatched on a frame, not on a style flush; transitions of one style change are ordered by property name.

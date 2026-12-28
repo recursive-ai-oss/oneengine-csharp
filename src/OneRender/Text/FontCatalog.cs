@@ -70,6 +70,15 @@ public sealed partial class FontCatalog
 
     internal void SetRequestKeys(IFontResourceResolver? keys) => _keys = keys;
 
+    // A page that goes away takes what names its files with it: that holds the page's host, and the catalog may outlive both.
+    internal void DropRequestKeys(Func<string, byte[]?> bytes)
+    {
+        if (_keys is HtmlPage.PageFontResolver keys && keys.Reads(bytes))
+        {
+            _keys = null;
+        }
+    }
+
     // Set by the public members that change how text comes out, so that a shared catalog knows it is no longer as it was made.
     internal volatile bool HostChanged;
 
