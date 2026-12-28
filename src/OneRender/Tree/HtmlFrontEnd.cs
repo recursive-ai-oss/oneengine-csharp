@@ -2042,18 +2042,18 @@ public sealed partial class HtmlFrontEnd
             // The first attribute that exists decides; a value that does not parse leaves the 8px default.
             if ((marginWidth ?? leftMargin ?? ContainerMarginWidth) is { } mw && v.MarginLeft.Kind == LengthKind.Px && v.MarginLeft.Value == 8 && v.MarginRight.Kind == LengthKind.Px && v.MarginRight.Value == 8)
             {
-                if (TryParseHintDimension(mw, out Length l) && l.Kind == LengthKind.Px)
+                if (ParseNonNegative(mw, -1) is int l and >= 0)
                 {
-                    v.MarginLeft = v.MarginRight = l;
+                    v.MarginLeft = v.MarginRight = new Length(LengthKind.Px, l);
                     changed = true;
                 }
             }
 
             if ((marginHeight ?? topMargin ?? ContainerMarginHeight) is { } mh && v.MarginTop.Kind == LengthKind.Px && v.MarginTop.Value == 8 && v.MarginBottom.Kind == LengthKind.Px && v.MarginBottom.Value == 8)
             {
-                if (TryParseHintDimension(mh, out Length t) && t.Kind == LengthKind.Px)
+                if (ParseNonNegative(mh, -1) is int t and >= 0)
                 {
-                    v.MarginTop = v.MarginBottom = t;
+                    v.MarginTop = v.MarginBottom = new Length(LengthKind.Px, t);
                     changed = true;
                 }
             }
