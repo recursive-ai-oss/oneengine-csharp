@@ -838,6 +838,9 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
+    // A script set the selection of a text field during this press.
+    private bool _fieldSelectionSet;
+
     // Default action of mousedown (HTML §6.6): focus the nearest focusable ancestor or take focus away, then place the caret.
     private InputOutcome PressDefault(ref Node target, in PointerInput p)
     {
@@ -852,6 +855,8 @@ public sealed partial class InteractivePage
         Node focusable = !onMarker ? FocusableAncestorOrSelf(target) : markerFocus ? markerContainer : default;
         _navigationStart = _scrollStart = onMarker ? markerOwner : target;
         _pressMayBeCancelled = !mayDrag && BeforeSelectionStart is not null;
+        _fieldSelectionSet = false;
+        Node had = _editElement;
         outcome |= SetFocus(focusable, FocusReason.PointingDevice, scroll: false);
         _pressMayBeCancelled = false;
         if (markerFocus)
@@ -876,7 +881,12 @@ public sealed partial class InteractivePage
         }
         else if (!mayDrag)
         {
-            outcome |= EditPointerDown(target, in p, default);
+            // A field that a focus listener selected in (select() in onfocus) keeps that selection.
+            if (!_fieldSelectionSet || _editElement.Equals(had))
+            {
+                outcome |= EditPointerDown(target, in p, default);
+            }
+
             outcome |= HostPointerDown(target, in p);
             outcome |= PagePointerDown(target, in p);
         }

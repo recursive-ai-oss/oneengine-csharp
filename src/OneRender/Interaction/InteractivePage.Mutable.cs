@@ -800,6 +800,11 @@ public sealed partial class InteractivePage
 
         // New rules can restyle what only painting reads (::selection, spelling marks), which no box that was touched shows.
         _imagePaint |= newRules;
+        if (applied && ChangesInert(changes))
+        {
+            _page.RefreshInert(source);
+        }
+
         if (applied)
         {
             if (!everyStyle && !newRules && _page.Fragments.Version == laidOut)
@@ -891,6 +896,22 @@ public sealed partial class InteractivePage
     // A component brings its style sheet with it: a sheet in the shadow tree of a host that is itself new reaches only that host and what it holds
     // (CSS Scoping 2.1), all of which is styled as it is inserted. The elements that were there keep their rules, and the cascade has named those
     // whose styles moved. False whenever an edit could have changed any other sheet.
+    private static bool ChangesInert(DocumentChanges changes)
+    {
+        foreach (AttributeChange a in changes.Attributes)
+        {
+            foreach (AttributeDelta d in a.Deltas)
+            {
+                if (d.LocalName == "inert")
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool SheetsOnlyInNewShadowTrees(DocumentChanges changes, WorkingSnapshot to)
     {
         if (changes.IsApproximate || changes.ShadowRootsAttached.Count == 0 || changes.AdoptedStyleSheetsChanged.Count > 0 || changes.Removed.Count > 0 || changes.Moved.Count > 0)
