@@ -633,12 +633,49 @@ internal sealed class GeneratedContent
         return t.Length == 0 || t.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : t;
     }
 
+    // The list with each math function that stands for an integer written as that integer (CSS Values 4 section 10.9).
+    private static string ResolveMath(string list)
+    {
+        int open = list.IndexOf('(', StringComparison.Ordinal);
+        if (open < 0)
+        {
+            return list;
+        }
+
+        TokenRange r = TokenRange.Of(CssTree.ParseComponentValueList(list).Values);
+        var words = new System.Text.StringBuilder(list.Length);
+        for (int k = r.From; k < r.To; k = r.Next(k))
+        {
+            if (r.Kind(k) == CssTokenKind.Whitespace)
+            {
+                continue;
+            }
+
+            if (words.Length > 0)
+            {
+                words.Append(' ');
+            }
+
+            if (CssQuantity.TryParse(r, k, QuantityKinds.Number | QuantityKinds.IntegerOnly, null, out CssQuantity q, out _) && q.Calc is not null)
+            {
+                double n = q.Calc.Resolve(LengthContext.Default, 0);
+                words.Append((double.IsNaN(n) ? 0 : (long)Math.Clamp(Math.Floor(n + 0.5), -MaxCounter, MaxCounter)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                words.Append(r.Sub(k, r.Next(k)).RawText());
+            }
+        }
+
+        return words.ToString();
+    }
+
     // counter-reset / counter-increment / counter-set: [ <name> <integer>? ]+ . mode 0 reset, 1 increment, 2 set.
     private void ForEachCounter(string list, int defaultValue, int depth, int mode, Node owner)
     {
         Uses++;
         int i = 0;
-        string[] words = list.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] words = ResolveMath(list).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         while (i < words.Length)
         {
             string name = words[i++];

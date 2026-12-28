@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 
@@ -526,6 +527,9 @@ public sealed partial class ComputedStyle
             "text-shadow" => ShadowText(text, false),
             "aspect-ratio" => AspectRatioText(text),
             "text-decoration-line" => DecorationLineText(text),
+            // CSS Values 4 section 10.9: a math function for an integer rounds to the nearest one, halves towards positive infinity.
+            "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
+                && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
             _ when HoldsColors(pname) => NormalizeColors(text),
             _ => text,
         };
