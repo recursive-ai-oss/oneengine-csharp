@@ -16,8 +16,18 @@ public sealed partial class DisplayList
     internal ImageHandle? SvgImageAt(int k) => _handles[k] == NoPicture ? null : new ImageHandle(_handles[k]);
 
     // Whether the item at i shows a picture of the host's: an image, or an inline svg that names one.
-    internal bool NamesImage(int i) => _items[i].Kind == ItemKind.Image || (_items[i].Kind == ItemKind.SvgImage && _items[i].E > 0)
-        || FilterPictures(i, null, 0);
+    // Asked of every item of every frame: only the filter items cost a call.
+    internal bool NamesImage(int i)
+    {
+        ref ItemRecord r = ref _items[i];
+        return r.Kind switch
+        {
+            ItemKind.Image => true,
+            ItemKind.SvgImage => r.E > 0,
+            ItemKind.PushFilter or ItemKind.BackdropFilter => FilterPictures(i, null, 0),
+            _ => false,
+        };
+    }
 
     internal static ImageHandle? PictureOf(float high, float low)
     {
