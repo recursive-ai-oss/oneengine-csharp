@@ -1405,6 +1405,9 @@ internal sealed partial class StyleEngine
         }
     }
 
+    // Told the selectors that matched each element it cascades.
+    internal Action<Node, List<RuleSel>>? Matched;
+
     // knownMode is the element's writing mode when a first pass had to work it out from var(), else -1.
     private ComputedStyle CascadeElement(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode)
     {
@@ -1437,6 +1440,11 @@ internal sealed partial class StyleEngine
         }
 
         MatchRules(el, options, s, staticMatches);
+        if (overrides is null && !baseSelect)
+        {
+            Matched?.Invoke(el, s.Matched);
+        }
+
         if (Db.HasContainerRules)
         {
             FilterContainers(el, options, s, false);
