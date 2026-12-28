@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A radio group with nothing checked is one tab stop at its first button in both directions (the focused one while focus is in the group).
+- An `object` that shows a document and an editable open `dialog` are tab stops; a script focusing a text area scrolls its selection into view.
+- A canceled `keydown` of Space cancels the click, and Space on a button or summary no longer scrolls the page.
 - `touch-action`: `pan-left`, `pan-right`, `pan-up` and `pan-down` name the direction of the scroll, not of the finger; it is taken per axis up to the first box that scrolls that way, skips boxes it does not apply to, is fixed when the contact goes down, and keeps a pan on its axis.
 - Asking whether an element is focusable allocates nothing again.
 - An animation or transition event queued for an element that was released since is dropped instead of throwing `DomException`.

@@ -486,6 +486,12 @@ public sealed partial class InteractivePage
         if (scroll && !target.IsNull)
         {
             o |= ScrollIntoViewCore(target);
+
+            // A script's focus of a text area also shows its selection, which can lie outside the part of a tall one that is in view.
+            if (reason == FocusReason.Script && _editElement.Equals(target) && _edit is { Multiline: true } && TryEditRect(composition: false, out Rect caret))
+            {
+                o |= ScrollIntoViewCore(target, caret);
+            }
         }
 
         return o;
@@ -504,7 +510,7 @@ public sealed partial class InteractivePage
         // (An edited parsed page keeps its edits in a second snapshot with the same node numbering; the order reads that one.)
         H.ShadowDom.SequentialFocusOrder(Snapshot.Root, _tabScratch, _isFocusableFn ??= IsFocusableNode);
         ApplyReadingFlow(_tabScratch);
-        _tabScratch.RemoveAll(static n => FocusRules.IsHtml(n, "dialog") && !FocusRules.TryGetTabIndex(n, out _));
+        _tabScratch.RemoveAll(static n => FocusRules.IsHtml(n, "dialog") && !FocusRules.TryGetTabIndex(n, out _) && !FocusRules.IsEditingHost(n));
         int count = _tabScratch.Count;
         if (_order.Length < count)
         {
@@ -523,7 +529,7 @@ public sealed partial class InteractivePage
         }
 
         _tabScratch.Clear();
-        count = CollapseRadioGroups(count, forward);
+        count = CollapseRadioGroups(count, startPoint);
         count = CollapseListBoxes(count, startPoint);
         _orderCount = count;
         int positive = 0;
@@ -572,11 +578,11 @@ public sealed partial class InteractivePage
     }
 
     // HTML "radio button group" and sequential focus navigation: a radio button group is one tab stop. When one of its buttons is checked
-    // only that one is a stop; with none checked, the stop is the first button in the direction of travel. Checkedness is read live
+    // only that one is a stop; with none checked, the stop is the button focus is on, else the first one in either direction. Checkedness is read live
     // (IsChecked), so it holds for state set after creation. Radio buttons without a name are their own group (HTML §4.10.5.1.17).
-    private int CollapseRadioGroups(int count, bool forward)
+    private int CollapseRadioGroups(int count, Node from)
     {
-        Dictionary<(int Owner, string Name), (int First, int Last, int Checked)>? groups = null;
+        Dictionary<(int Owner, string Name), (int Stop, int Checked)>? groups = null;
         for (int i = 0; i < count; i++)
         {
             if (!IsRadio(_order[i]) || !TryRadioKey(_order[i], out var key))
@@ -587,10 +593,14 @@ public sealed partial class InteractivePage
             groups ??= [];
             if (!groups.TryGetValue(key, out var g))
             {
-                g = (i, i, -1);
+                g = (i, -1);
             }
 
-            g.Last = i;
+            if (_order[i].Equals(from))
+            {
+                g.Stop = i;
+            }
+
             if (g.Checked < 0 && IsChecked(_order[i]))
             {
                 g.Checked = i;
@@ -610,7 +620,7 @@ public sealed partial class InteractivePage
             if (IsRadio(_order[i]) && TryRadioKey(_order[i], out var key))
             {
                 var g = groups[key];
-                int keep = g.Checked >= 0 ? g.Checked : (forward ? g.First : g.Last);
+                int keep = g.Checked >= 0 ? g.Checked : g.Stop;
                 if (keep != i)
                 {
                     continue;

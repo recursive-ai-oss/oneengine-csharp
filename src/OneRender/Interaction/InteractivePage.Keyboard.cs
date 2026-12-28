@@ -142,6 +142,12 @@ public sealed partial class InteractivePage
         InputOutcome outcome = InputOutcome.None;
         if (!notCanceled)
         {
+            // A canceled keydown of Space cancels the click its keyup would make, as in Chrome.
+            if (input.Down && key == " ")
+            {
+                _spacePressedOn = default;
+            }
+
             _suppressText = textFollows;
             return outcome | InputOutcome.DefaultPrevented | FlushStates(cancellationToken);
         }
@@ -158,6 +164,11 @@ public sealed partial class InteractivePage
             int charCode = key.Length == 1 ? key[0] : key == "Enter" ? 13 : 0;
             if (charCode != 0 && !FireKeyPress(target, in input, key, charCode) && !(key is "Enter" or " " && PicksOnKeyDown()))
             {
+                if (key == " ")
+                {
+                    _spacePressedOn = default;
+                }
+
                 _suppressText = textFollows;
                 return outcome | InputOutcome.DefaultPrevented | FlushStates(cancellationToken);
             }
@@ -254,7 +265,8 @@ public sealed partial class InteractivePage
         {
             outcome |= PressDefaultButton(_focused, input.Time, input.Modifiers);
         }
-        else if (input.Down && plain && !(!_focused.IsNull && FocusRules.IsTextEntry(_focused)))
+        // Space that will click the focused control does not scroll the page.
+        else if (input.Down && plain && !(!_focused.IsNull && FocusRules.IsTextEntry(_focused)) && !(key == " " && ActivationKey(key, down: false, repeat: false, _focused)))
         {
             outcome |= ScrollByKey(key, shift);
         }
