@@ -112,7 +112,7 @@ public sealed partial class CascadeStyleEngine
         DocumentStyles? earlier = _styles;
         Document tree = _document.CascadeDocument();
         _tree = tree;
-        StyleContext plain = _document.CascadeContext(tree, _context);
+        StyleContext plain = WithContainerSizes(tree, _document.CascadeContext(tree, _context));
         Holders before = _holders;
         _holders = FindHolders();
         StyleContext context = WithStates(plain, _holders);
@@ -141,9 +141,11 @@ public sealed partial class CascadeStyleEngine
                 DeriveHolders(WithStates(plain, before), before);
             }
 
+            QueueResized();
             Restyle();
         }
 
+        _resized.Clear();
         _attributes.Clear();
         _moves.Clear();
         _texts.Clear();
@@ -419,6 +421,7 @@ public sealed partial class CascadeStyleEngine
             {
                 _differs.Add(slot);
                 Queue(slot);
+                _previous?.TryAdd(slot, earlier);
             }
         }
 
@@ -773,6 +776,7 @@ public sealed partial class CascadeStyleEngine
             return;
         }
 
+        _reached?.Add(slot);
         OneHtml.Css.ComputedStyle? earlier = _cascaded[slot];
         OneHtml.Css.ComputedStyle now = Cascaded(node);
         bool changed = !ReferenceEquals(earlier, now) || _convertAll || _differs.Contains(slot);

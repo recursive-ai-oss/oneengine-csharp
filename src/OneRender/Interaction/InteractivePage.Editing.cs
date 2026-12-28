@@ -1027,7 +1027,7 @@ public sealed partial class InteractivePage
         _dcOutcome = InputOutcome.None;
         _dcToken = ct;
         InputOutcome outcome = InputOutcome.None;
-        if (ValidateBeforeSubmit(target, default))
+        if (_bridge.BeforeSubmit(target, default) && !target.IsStale)
         {
             var submit = new SubmitEvent(default) { IsTrusted = true, TimeStamp = time };
             if (!_events.Dispatch(submit, TargetOf(_bridge.ToNode(target))))
