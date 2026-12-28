@@ -39,4 +39,17 @@ public class BoxAlignmentWritingModeTests
         // The reversed row's endmost item is its first, whose box sits at the right of the 30px wide line.
         Assert.Equal(p.Layout.OffsetLeft(Ix.Id(p, "b")) + 40, p.Layout.OffsetLeft(Ix.Id(p, "a")) + 10);
     }
+
+    [Theory]
+    [InlineData("flex-flow:balance wrap-reverse row-reverse", "row-reverse", "wrap-reverse balance", "1")]
+    [InlineData("flex-flow:column wrap balance", "column", "balance", "1")]
+    [InlineData("flex-wrap:balance wrap;flex-line-count:round(up, calc(7/2))", "row", "balance", "4")]
+    [InlineData("flex-line-count:2;flex-line-count:0", "row", "nowrap", "2")]
+    public void BalanceParsesInFlexFlowAndTheLineCountTakesMath(string style, string direction, string wrap, string lines)
+    {
+        InteractivePage p = Ix.Page($"<div id=t style='display:flex;{style}'></div>");
+        Assert.Equal(direction, p.GetResolvedValue(Ix.Id(p, "t"), "flex-direction"));
+        Assert.Equal(wrap, p.GetResolvedValue(Ix.Id(p, "t"), "flex-wrap"));
+        Assert.Equal(lines, p.GetResolvedValue(Ix.Id(p, "t"), "flex-line-count"));
+    }
 }

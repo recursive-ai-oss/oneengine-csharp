@@ -709,12 +709,8 @@ internal static partial class ShorthandFallbacks
             }
             else
             {
-                if (wrap is not null)
-                {
-                    return false;
-                }
-
-                wrap = word;
+                // flex-wrap takes up to two words; its own parser judges the pair.
+                wrap = wrap is null ? word : wrap + " " + word;
             }
         }
 
