@@ -60,6 +60,8 @@ internal sealed partial class StyleComputer
 
             case PropertyId.ObjectViewBox: // appended after the range below, so it must be matched first
                 return ParseViewBox(v);
+            case PropertyId.ViewTransitionName: // as above
+                return ParseViewTransitionName(v);
             case PropertyId.OverscrollBehaviorX: // appended too
             case PropertyId.OverscrollBehaviorY:
             {
@@ -111,7 +113,8 @@ internal sealed partial class StyleComputer
                     return false;
                 }
 
-                _r.Appearance = AppearanceWords[kw] == "menulist-button" ? AppearanceKind.MenulistButton : AppearanceWords[kw] == "base" ? AppearanceKind.Base : AppearanceKind.Auto;
+                _r.Appearance = AppearanceWords[kw] == "menulist-button" ? AppearanceKind.MenulistButton : AppearanceWords[kw] == "base" ? AppearanceKind.Base
+                    : AppearanceWords[kw] == "base-select" ? AppearanceKind.BaseSelect : AppearanceKind.Auto;
                 return true;
             }
 
@@ -593,6 +596,18 @@ internal sealed partial class StyleComputer
     }
 
     // CSS Overflow 4 §3: auto | stable && both-edges?
+    // none | match-element | auto | <custom-ident>: which name it is matters to the transition, not to layout or paint.
+    private bool ParseViewTransitionName(ComponentValueList v)
+    {
+        if (!SinglePart(v, out ComponentValue part) || !IsIdentPart(part, out ReadOnlySpan<char> word))
+        {
+            return false;
+        }
+
+        _r.HasViewTransitionName = !word.Equals("none", StringComparison.OrdinalIgnoreCase);
+        return true;
+    }
+
     // none | inset() | rect() | xywh(), without `round`.
     private bool ParseViewBox(ComponentValueList v)
     {
@@ -912,6 +927,7 @@ internal sealed partial class StyleComputer
             case PropertyId.ScrollPaddingLeft: d.ScrollPaddingLeft = s.ScrollPaddingLeft; break;
             case PropertyId.Contain: d.Contain = s.Contain; break;
             case PropertyId.ObjectViewBox: d.ObjectViewBox = s.ObjectViewBox; break;
+            case PropertyId.ViewTransitionName: d.HasViewTransitionName = s.HasViewTransitionName; break;
             case PropertyId.ScrollInitialTarget: d.ScrollInitialTarget = s.ScrollInitialTarget; break;
             case PropertyId.HostScope: d.HostScope = s.HostScope; d.HasHostScope = s.HasHostScope; break;
             case PropertyId.Appearance: d.Appearance = s.Appearance; break;

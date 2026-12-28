@@ -210,7 +210,7 @@ public sealed partial class StyledTree
         }
     }
 
-    private void MarkSvgDirty(int owner)
+    internal void MarkSvgDirty(int owner)
     {
         if (_svgDirtySet.Add(owner))
         {

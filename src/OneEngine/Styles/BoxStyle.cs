@@ -332,4 +332,7 @@ public sealed partial record BoxStyle
 
     /// <summary><c>-webkit-box-align</c> (Compatibility Standard section 3.4): 0 stretch (initial), 1 start, 2 center, 3 end, 4 baseline.</summary>
     internal byte BoxAlign { get; set; }
+
+    /// <summary><c>container-type</c> names <c>scroll-state</c>.</summary>
+    internal bool ScrollStateContainer { get; set; }
 }

@@ -111,6 +111,7 @@ public partial struct ComputedValues
         BoxOrientVertical = Ext.BoxOrientVertical,
         MarginTrim = Ext.MarginTrim,
         BoxAlign = Ext.BoxAlign,
+        ScrollStateContainer = Ext.ScrollStateContainer,
     };
 
     internal readonly RecursiveAI.OneEngine.PaintStyle ToPaintStyle() => new()
@@ -182,6 +183,7 @@ public partial struct ComputedValues
         CornerBottomLeftK1 = Ext.CornerBottomLeftK1,
         BorderShapeOuter = Ext.BorderShapeOuter,
         BorderShapeInner = Ext.BorderShapeInner,
+        HasViewTransitionName = HasViewTransitionName,
     };
 
     internal readonly RecursiveAI.OneEngine.RareStyle ToRareStyle() => new()

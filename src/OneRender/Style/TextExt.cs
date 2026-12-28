@@ -65,6 +65,9 @@ internal struct TextExt
     /// <summary><c>container-type</c> (CSS Containment 3 section 3.1): 0 normal, 1 inline-size, 2 size.</summary>
     public byte ContainerType;
 
+    /// <summary>Whether <c>container-type</c> names <c>scroll-state</c> (CSS Conditional 5 section 5): the element answers <c>scroll-state()</c> queries.</summary>
+    public bool ScrollStateContainer;
+
     /// <summary><c>block-step-size</c> (CSS Rhythm 1 section 2.1): the step unit in px; 0 is <c>none</c> (a zero length changes nothing either).</summary>
     public double BlockStepSize;
 
@@ -335,7 +338,7 @@ internal struct TextExt
         && EmphasisShape == o.EmphasisShape && EmphasisOpen == o.EmphasisOpen && string.Equals(EmphasisString, o.EmphasisString, StringComparison.Ordinal)
         && MaxLines == o.MaxLines && MaxLinesAuto == o.MaxLinesAuto && BlockEllipsisKind == o.BlockEllipsisKind && string.Equals(BlockEllipsisString, o.BlockEllipsisString, StringComparison.Ordinal)
         && Continue == o.Continue && BoxOrientVertical == o.BoxOrientVertical
-        && EmphasisColor.Equals(o.EmphasisColor) && FillColor.Equals(o.FillColor) && EmphasisPosition == o.EmphasisPosition && ScrollMarkerGroup == o.ScrollMarkerGroup && ContainerType == o.ContainerType
+        && EmphasisColor.Equals(o.EmphasisColor) && FillColor.Equals(o.FillColor) && EmphasisPosition == o.EmphasisPosition && ScrollMarkerGroup == o.ScrollMarkerGroup && ContainerType == o.ContainerType && ScrollStateContainer == o.ScrollStateContainer
         && FontSizeAdjust.Equals(o.FontSizeAdjust) && FontSizeAdjustMetric == o.FontSizeAdjustMetric && Equals(Features, o.Features) && NoPositionSynthesis == o.NoPositionSynthesis && TextWrapStyle == o.TextWrapStyle && TextBoxTrim == o.TextBoxTrim && TextBoxOver == o.TextBoxOver && TextBoxUnder == o.TextBoxUnder && InitialLetterSize.Equals(o.InitialLetterSize) && InitialLetterSink == o.InitialLetterSink && InitialLetterShift.Equals(o.InitialLetterShift) && InitialLetterOwner == o.InitialLetterOwner && string.Equals(LanguageOverride, o.LanguageOverride, StringComparison.Ordinal) && string.Equals(FontPalette, o.FontPalette, StringComparison.Ordinal) && string.Equals(HyphenString, o.HyphenString, StringComparison.Ordinal) && MathDepth == o.MathDepth && MathCompact == o.MathCompact && OwnZoom.Equals(o.OwnZoom) && EffZoom.Equals(o.EffZoom) && OutlineWidthDeclared.Equals(o.OutlineWidthDeclared) && Autospace == o.Autospace && SpacingTrim == o.SpacingTrim && TextFit == o.TextFit && LetterSpacingRelative == o.LetterSpacingRelative && TextFitLimit.Equals(o.TextFitLimit) && HangPunct == o.HangPunct && FlexLineCountM1 == o.FlexLineCountM1 && BoxAlign == o.BoxAlign && LegacyBox == o.LegacyBox
         && CornerTopLeftK1.Equals(o.CornerTopLeftK1) && CornerTopRightK1.Equals(o.CornerTopRightK1) && CornerBottomRightK1.Equals(o.CornerBottomRightK1) && CornerBottomLeftK1.Equals(o.CornerBottomLeftK1)
         && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && AppRegion == o.AppRegion && Resize == o.Resize;
@@ -376,6 +379,7 @@ internal struct TextExt
         h.Add(ShapeImage);
         h.Add(ScrollMarkerGroup);
         h.Add(ContainerType);
+        h.Add(ScrollStateContainer);
         h.Add(FontSizeAdjust);
         h.Add(FontSizeAdjustMetric);
         h.Add(Features);
@@ -448,7 +452,7 @@ internal struct TextExt
             case PropertyId.ShapeMargin: d.ShapeMargin = s.ShapeMargin; break;
             case PropertyId.ShapeImageThreshold: d.ShapeImageThreshold = s.ShapeImageThreshold; break;
             case PropertyId.ScrollMarkerGroup: d.ScrollMarkerGroup = s.ScrollMarkerGroup; break;
-            case PropertyId.ContainerType: d.ContainerType = s.ContainerType; break;
+            case PropertyId.ContainerType: d.ContainerType = s.ContainerType; d.ScrollStateContainer = s.ScrollStateContainer; break;
             case PropertyId.MarginTrim: d.MarginTrim = s.MarginTrim; break;
             case PropertyId.UserSelect: d.UserSelect = s.UserSelect; break;
             case PropertyId.ForcedColorAdjust: d.ForcedColorAdjust = s.ForcedColorAdjust; break;
@@ -618,7 +622,9 @@ internal struct TextExt
             case PropertyId.UserSelect:
                 return UserSelectWords[Math.Min((int)v.Ext.UserSelect, UserSelectWords.Length - 1)];
             case PropertyId.ContainerType:
-                return v.Ext.ContainerType == 2 ? "size" : (v.Ext.ContainerType == 1 ? "inline-size" : "normal");
+                return v.Ext.ContainerType == 2 ? (v.Ext.ScrollStateContainer ? "size scroll-state" : "size")
+                    : v.Ext.ContainerType == 1 ? (v.Ext.ScrollStateContainer ? "inline-size scroll-state" : "inline-size")
+                    : v.Ext.ScrollStateContainer ? "scroll-state" : "normal";
             case PropertyId.ScrollMarkerGroup:
             {
                 int g = v.Ext.ScrollMarkerGroup;

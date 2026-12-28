@@ -104,6 +104,10 @@ The object model of Web Animations 1 over the engine's own animation controller,
 
 Checked by `WebAnimationsTests`, with expectations taken from the sections cited above, by the replay floors of `wpt-motion`, and by the 0 B check of the script transform animation.
 
+## View transitions (`InteractivePage`)
+
+See [view-transitions.md](view-transitions.md) for what a script runtime calls for `document.startViewTransition`.
+
 ## Font faces (`InteractivePage`)
 
 What a script runtime needs for `document.fonts` and `FontFaceSet` (CSS Font Loading 3 §2 to §4).

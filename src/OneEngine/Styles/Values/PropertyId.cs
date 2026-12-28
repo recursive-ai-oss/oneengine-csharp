@@ -333,6 +333,8 @@ internal enum PropertyId : ushort
 
     /// <summary><c>scroll-initial-target</c> (CSS Scroll Snap 2 §3.1).</summary>
     ScrollInitialTarget,
+    /// <summary><c>view-transition-name</c> (CSS View Transitions 1 section 2.1): read for whether there is a name, which alone changes painting.</summary>
+    ViewTransitionName,
 
     /// <summary><c>interactivity</c> (CSS UI 4 §6.3).</summary>
     Interactivity,
@@ -407,7 +409,7 @@ internal static class Properties
         "user-select", "forced-color-adjust", "app-region", "resize",
         "flex-line-count",
         "-webkit-box-align",
-        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay",
+        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

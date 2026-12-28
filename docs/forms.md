@@ -150,6 +150,28 @@ A field or button whose border or background the author set keeps the author's v
 - **Reading the state.** `InteractivePage.IsCaretVisible` says whether the caret of the focused text control is drawn at the current host time (on after focus, a move or an edit; off in the second half of each 1 s blink period; false with no focus or a non-collapsed selection). `InteractivePage.IsOptionSelected(option)` reports an option's selectedness (HTML §4.10.10: the user's choice if there is one, else the `selected` attribute); `selectedIndex` of a `select` is the first selected option's index. `GetResolvedValue` also answers for `::placeholder`, `::selection` and `::marker` (`PseudoElementTarget`), with the cascaded computed value.
 - **Submission.** Pressing a submit button, or Enter in a single-line field (a cancelable `beforeinput` of `insertLineBreak` comes first; canceling it stops the submission), validates the form before any `submit` event: each invalid control gets an `invalid` event in tree order, the first one whose event was not canceled takes focus, and no `submit` event follows (HTML §4.10.21.3).
 
+## Base appearance select (`appearance: base-select`)
+
+CSS Forms 1 and the HTML rendering section on the select element. A select whose `appearance` is `base-select` (or `base`) is no widget. A drop-down select
+holds its first child when that is a button (else the text of the selected option), then `::after`, then `::picker-icon`; its other children go
+into the box of `::picker(select)`, built only while the select is open. The picker is used when the pseudo-element also computes to
+`appearance: base-select`; otherwise the options are listed by the drop-down of an ordinary select. The picker is in the top layer, and the select
+is its implicit anchor. A list box keeps its options as its children.
+
+Rules that depend on the select's computed appearance (its border, background, inherited font and colour, padding, corners and gap,
+`inline-flex`, its minimum size) come from OneHtml's cascade, which applies them to a select that computes to base appearance. The rules of an
+option are applied where the author declares nothing: a flex row of at least 24 px by `max(24px, 1lh)` with `0.5em` at the sides and
+`::checkmark` first; a disabled one takes half the color around it. The user agent sheet of OneHtml carries the rest (the popover box of the
+picker, the icon, the check mark).
+
+Whether the picker is open is the document's form state (`FormStateKind.Open`), which `:open` reads. Clicks and keys set and clear it, and a
+script runtime may set it for `showPicker()`.
+
+**Keyboard and focus** (HTML leaves the keys to the user agent; these are the reference browser's). On a closed select, Space, Enter and the
+arrows open the picker and leave the value alone. Opening it focuses the selected option. In it, Up, Down, Home, End, Page Up, Page Down and
+type-ahead move the focus, Left and Right do nothing, Enter and Space choose the focused option, Escape and Tab close. Closing returns the
+focus to the select. The button child of a select is inert.
+
 ## Text editing
 
 Text-like inputs (text, password, email, number, search, url, tel) and `textarea` are editable. A control's content is a value text node (always present, possibly empty) plus a placeholder node that shows text only while the value is empty. `InteractivePage` owns one editing session per control; the builder path uses `LiveTextEditor` with the same engine and no DOM events.

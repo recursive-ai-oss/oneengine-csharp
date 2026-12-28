@@ -224,6 +224,51 @@ public class EditingFollowUpTests
     }
 
     [Fact]
+    public void ADisposedPagesHostIsNotKeptAliveByTheFontCatalog()
+    {
+        var fonts = FontProviders.CreateDefault();
+        (WeakReference page, WeakReference host) = Create(fonts);
+        for (int i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(page.IsAlive);
+        Assert.False(host.IsAlive);
+        GC.KeepAlive(fonts);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static (WeakReference, WeakReference) Create(OneRender.Text.TextFontProvider fonts)
+        {
+            var host = new FontHost();
+            InteractivePage p = InteractivePage.Create("<!DOCTYPE html><p>x</p>", new HtmlPageOptions(fonts)
+            {
+                ViewportWidth = 400,
+                ViewportHeight = 300,
+                StylesheetBytes = host.Read,
+                Replaced = host,
+            });
+            p.Flush();
+            p.Dispose();
+            return (new WeakReference(p), new WeakReference(host));
+        }
+    }
+
+    private sealed class FontHost : OneRender.Tree.IResourceResolver
+    {
+        private int _reads;
+
+        public byte[]? Read(string address) => _reads++ < 0 ? [] : null;
+
+        public bool TryGetNaturalSize(OneRender.Style.ReplacedKind kind, ReadOnlySpan<char> source, out double width, out double height)
+        {
+            width = height = 0;
+            return false;
+        }
+    }
+
+    [Fact]
     public void ADisposedPageIsNotKeptAliveByTheDocument()
     {
         MutableDocument md = MutableDocument.Parse(Two);

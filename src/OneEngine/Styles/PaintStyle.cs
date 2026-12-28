@@ -220,4 +220,7 @@ public sealed partial record PaintStyle
 
     /// <summary>The second (inner) shape of <c>border-shape</c>, or null when the property names one shape or none.</summary>
     internal ClipPathSpec? BorderShapeInner { get; set; }
+
+    /// <summary><c>view-transition-name</c> is not <c>none</c>.</summary>
+    internal bool HasViewTransitionName { get; set; }
 }

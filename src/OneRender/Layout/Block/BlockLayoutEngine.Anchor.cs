@@ -489,6 +489,13 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
+        if (_boxes.Styled.PseudoOf(node.Index) == RecursiveAI.OneHtml.Css.PseudoElementKind.Picker && node.SourceIndex < 0)
+        {
+            // HTML: the select is the implicit anchor of its picker.
+            Box select = _boxes.PrincipalBox(node.Parent);
+            return !select.IsNull && AcceptableAnchor(select.Index, query, null) ? select.Index : -1;
+        }
+
         if (kind == StyledNodeKind.Element && _boxes.Styled.SourceDocument is { } doc)
         {
             return PopoverInvokerOf(doc, node, query);
