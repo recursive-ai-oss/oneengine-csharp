@@ -33,10 +33,12 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 
 ## 3. Computed style
 
-- `Style(slot)` is a `StyleId` into `Styles`. A `ComputedStyle` is five immutable records: `InheritedStyle`, `TextStyle`, `BoxStyle`, `PaintStyle`, `RareStyle`. Each property is in exactly one, as a typed computed value. Layout and paint do no second computed-value stage.
-- An unchanged group is the same object, so comparing styles is five reference tests. `Dirt Difference(in ComputedStyle old, in ComputedStyle now)`, to add with the properties, says what a change dirties.
+- `Style(slot)` is a `StyleId` into `Styles`. A `ComputedStyle` is five immutable records: `InheritedStyle`, `TextStyle`, `BoxStyle`, `PaintStyle`, `RareStyle`. Each property is in exactly one, as a typed computed value. `InheritedStyle` and `TextStyle` hold inherited properties only: a builder starts them from the parent's records and the other three from the initial ones. Layout and paint do no second computed-value stage.
+- `StyleBuilder` makes them: `Start(parent, isRoot, environment)`, `Declare(StyleValue)` for each cascaded winner in any order (`var()` substituted, shorthands expanded), `Build()`. A value is parsed once and kept on its `StyleValue`. A record's members have internal setters, used only on a copy the builder owns (`WriteText()` and the like).
+- A property is one member of its record and one `StyleProperty` definition in the same file (`Styles/InheritedStyle.cs` is the pattern; `AddBox`, `AddPaint` and `AddRare` are the partial methods for the other files). The definition says how it is parsed, computed and written, and its `Dirt`.
+- An unchanged group is the same object within a table, so comparing styles is five reference tests. `ComputedStyle.Difference(old, now)` says what a change dirties.
 - Ids are reference-counted: nodes through `SetStyle`, anonymous boxes through `Styles.AddRef`/`Release`.
-- `getComputedStyle` strings are serialized from these values on demand.
+- `getComputedStyle` strings are serialized from these values on demand (`ComputedStyle.GetPropertyValue`). The OneHtml computed style gives its typed form as `TypedValues`.
 
 ## 4. Boxes, fragments, chunks, commit
 
