@@ -401,7 +401,9 @@ public sealed partial class InteractivePage
         }
 
         bool inside = input.Action != PointerAction.Leave && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
-        if (!inside && _pointerFrame is not null && input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel)
+        // The release has no button down any more, and is the frame's all the same.
+        if (!inside && _pointerFrame is not null && (input.Action is PointerAction.Up or PointerAction.Cancel && _pressInFrame
+            || input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel))
         {
             // A press that began in a frame keeps its pointer until release, as a captured pointer does.
             frame = _pointerFrame;
@@ -427,6 +429,7 @@ public sealed partial class InteractivePage
         }
 
         _pointerFrame = frame;
+        _pressInFrame = input.Action == PointerAction.Down || _pressInFrame && input.Buttons != MouseButtons.None;
         if (!holder.IsNull)
         {
             _pointerHolder = holder;
@@ -610,6 +613,9 @@ public sealed partial class InteractivePage
     }
 
     private FramePan _framePan;
+
+    // A button went down in the frame the pointer is in, and is not yet up.
+    private bool _pressInFrame;
 
     // The slot of a contact in the frame that hears it, or null when a document between here and there already scrolls with it or keeps it.
     private PointerSlot? PannableSlot(int id)

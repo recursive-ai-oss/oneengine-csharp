@@ -247,7 +247,8 @@ public sealed partial class InteractivePage
         }
 
         Node current = slot.HasTarget ? Renode(slot.Target) : default;
-        bool currentGone = slot.HasTarget && current.IsNull;
+        // A listener may have taken it out of the document with the edit not yet shown.
+        bool currentGone = slot.HasTarget && (current.IsNull || _mutable is not null && !_bridge.ToMutable(current).IsConnected);
         if (slot.HasPending && Renode(slot.Pending).IsNull)
         {
             slot.HasPending = false;

@@ -224,6 +224,12 @@ public sealed partial class InteractivePage
             }
         }
 
+        // A press that began here is released at the root element when the pointer has left the viewport since.
+        if (target.IsNull && input.Action == PointerAction.Up && input.Button is >= 0 and < 5 && !_downTarget[input.Button].IsNull)
+        {
+            target = _page.Document.DocumentElement;
+        }
+
         if (target.IsNull)
         {
             // Outside the viewport (or nothing to hit): the pointer is no longer over any element.
@@ -897,6 +903,9 @@ public sealed partial class InteractivePage
         Node down = _downTarget[button];
         _downTarget[button] = default;
 
+        // Pointer Events 3, click: a captured pointer's click goes where its pointerup went.
+        Node captured = !chorded && !touch && slot is { HasTarget: true } ? target : default;
+
         // Pointer Events §9.5: capture ends with the pointerup, and a pointer that can hover is then over what is really under it. One that
         // cannot (touch) leaves the element: pointerout and pointerleave come before the click (§11.3).
         if (!chorded)
@@ -969,7 +978,7 @@ public sealed partial class InteractivePage
         // Click goes to the nearest common inclusive ancestor of the press and release targets (UI Events, click).
         if (!down.IsNull && !touchEndCanceled && !dragged && !(touch && slot is { TouchCanceled: true }))
         {
-            Node clickTarget = CommonAncestor(down, target);
+            Node clickTarget = captured.IsNull ? CommonAncestor(down, target) : Renode(captured);
             if (!clickTarget.IsNull && !InDisabledControl(clickTarget))
             {
                 if (button == 0)
