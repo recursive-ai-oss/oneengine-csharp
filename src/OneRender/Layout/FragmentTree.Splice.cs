@@ -50,17 +50,17 @@ public sealed partial class FragmentTree
         {
             int s = _spliceStack[--sp];
             int d = _spliceStack[--sp];
-            if (_kind[d] != src._kind[s] || _box[d] != src._box[s] || HasSideData(d, tracks) || src.HasSideData(s, tracks))
+            if (_f[d].Kind != src._f[s].Kind || _f[d].Box != src._f[s].Box || HasSideData(d, tracks) || src.HasSideData(s, tracks))
             {
                 return false;
             }
 
-            int cd = _first[d], cs = src._first[s];
+            int cd = _f[d].First, cs = src._f[s].First;
             while (cd >= 0 && cs >= 0)
             {
                 PushPair(ref sp, cd, cs);
-                cd = _next[cd];
-                cs = src._next[cs];
+                cd = _f[cd].Next;
+                cs = src._f[cs].Next;
             }
 
             if (cd >= 0 || cs >= 0)
@@ -97,12 +97,12 @@ public sealed partial class FragmentTree
                 Overwrite(src, s, d, delta);
             }
 
-            int cd = _first[d], cs = src._first[s];
+            int cd = _f[d].First, cs = src._f[s].First;
             while (cd >= 0 && cs >= 0)
             {
                 PushPair(ref sp, cd, cs);
-                cd = _next[cd];
-                cs = src._next[cs];
+                cd = _f[cd].Next;
+                cs = src._f[cs].Next;
             }
         }
 
@@ -112,9 +112,9 @@ public sealed partial class FragmentTree
         {
             // The box clips, so only its own scrollable area changed (a field's text growing past its edge).
             Rect ov = src.OverflowOf(0);
-            if (_ox[dst] != 0)
+            if (_f[dst].Ox != 0)
             {
-                _ov[_ox[dst] - 1] = ov;
+                _ov[_f[dst].Ox - 1] = ov;
             }
             else
             {
@@ -140,9 +140,9 @@ public sealed partial class FragmentTree
     // The box's own baseline may differ when nothing reads it (a field that gained its first line).
     private void TakeBaseline(FragmentTree src, int dst, LayoutDelta delta)
     {
-        if (BitsDiffer(_baseline[dst], src._baseline[0]))
+        if (BitsDiffer(_f[dst].Baseline, src._f[0].Baseline))
         {
-            _baseline[dst] = src._baseline[0];
+            _f[dst].Baseline = src._f[0].Baseline;
             delta.Add(dst, LayoutDelta.Changed | LayoutDelta.Moved);
         }
     }
@@ -150,7 +150,7 @@ public sealed partial class FragmentTree
     private void Overwrite(FragmentTree src, int s, int d, LayoutDelta delta)
     {
         byte flags = 0;
-        if (_x[d] != src._x[s] || _y[d] != src._y[s] || BitsDiffer(_baseline[d], src._baseline[s]))
+        if (_f[d].X != src._f[s].X || _f[d].Y != src._f[s].Y || BitsDiffer(_f[d].Baseline, src._f[s].Baseline))
         {
             flags = LayoutDelta.Changed | LayoutDelta.Moved;
         }
@@ -164,32 +164,32 @@ public sealed partial class FragmentTree
             delta.Add(d, flags);
         }
 
-        _traits[d] = src._traits[s];
-        _anchorBox[d] = src._anchorBox[s];
-        _anchorAxes[d] = src._anchorAxes[s];
-        _anchorDx[d] = src._anchorDx[s];
-        _anchorDy[d] = src._anchorDy[s];
-        _textStart[d] = src._textStart[s];
-        _textLength[d] = src._textLength[s];
-        _fragmentainer[d] = src._fragmentainer[s];
-        _x[d] = src._x[s];
-        _y[d] = src._y[s];
-        _w[d] = src._w[s];
-        _h[d] = src._h[s];
-        _baseline[d] = src._baseline[s];
-        _lineEdge[d] = src._lineEdge[s];
-        _srcOf[d] = -1;
+        _f[d].Traits = src._f[s].Traits;
+        _f[d].AnchorBox = src._f[s].AnchorBox;
+        _f[d].AnchorAxes = src._f[s].AnchorAxes;
+        _f[d].AnchorDx = src._f[s].AnchorDx;
+        _f[d].AnchorDy = src._f[s].AnchorDy;
+        _f[d].TextStart = src._f[s].TextStart;
+        _f[d].TextLength = src._f[s].TextLength;
+        _f[d].Fragmentainer = src._f[s].Fragmentainer;
+        _f[d].X = src._f[s].X;
+        _f[d].Y = src._f[s].Y;
+        _f[d].W = src._f[s].W;
+        _f[d].H = src._f[s].H;
+        _f[d].Baseline = src._f[s].Baseline;
+        _f[d].LineEdge = src._f[s].LineEdge;
+        _src[d] = -1;
         OverwriteEdges(src, s, d);
         OverwriteGridTracks(src, s, d);
 
-        int rs = src._run[s], rd = _run[d];
+        int rs = src._f[s].Run, rd = _f[d].Run;
         if (rs < 0)
         {
             if (rd >= 0)
             {
                 _garbageRuns++;
                 _garbageGlyphs += _runs[rd].GlyphCount;
-                _run[d] = -1;
+                _f[d].Run = -1;
             }
 
             return;
@@ -213,39 +213,39 @@ public sealed partial class FragmentTree
             _garbageGlyphs += _runs[rd].GlyphCount;
         }
 
-        _run[d] = id.Index;
+        _f[d].Run = id.Index;
     }
 
     // Gives fragment d the border, padding, containing block and overflow of fragment s of source, reusing d's slots.
     private void OverwriteEdges(FragmentTree source, int s, int d)
     {
-        int slot = source._ex[s];
+        int slot = source._f[s].Ex;
         if (slot == 0)
         {
-            if (_ex[d] != 0)
+            if (_f[d].Ex != 0)
             {
-                _ed[_ex[d] - 1] = new EdgeData { ContainingRect = NoContainingRect };
+                _ed[_f[d].Ex - 1] = new EdgeData { ContainingRect = NoContainingRect };
             }
         }
         else
         {
             EdgeData data = source._ed[slot - 1];
-            if (_ex[d] == 0)
+            if (_f[d].Ex == 0)
             {
                 SlotOf(d) = data;
             }
             else
             {
-                _ed[_ex[d] - 1] = data;
+                _ed[_f[d].Ex - 1] = data;
             }
         }
 
         Rect ov = source.OverflowOf(s);
-        if (_ox[d] != 0)
+        if (_f[d].Ox != 0)
         {
-            _ov[_ox[d] - 1] = ov;
+            _ov[_f[d].Ox - 1] = ov;
         }
-        else if (!ov.Equals(new Rect(0, 0, _w[d], _h[d])))
+        else if (!ov.Equals(new Rect(0, 0, _f[d].W, _f[d].H)))
         {
             OverflowSlotOf(d) = ov;
         }
@@ -253,7 +253,7 @@ public sealed partial class FragmentTree
 
     /// <summary>True when fragment <paramref name="i"/> has the border, padding and traits fragment <paramref name="j"/> of <paramref name="o"/> has.</summary>
     internal bool SameEdgesAs(int i, FragmentTree o, int j) =>
-        _traits[i] == o._traits[j] && _anchorBox[i] == o._anchorBox[j] && _anchorAxes[i] == o._anchorAxes[j] && _anchorDx[i] == o._anchorDx[j] && _anchorDy[i] == o._anchorDy[j] && _fragmentainer[i] == o._fragmentainer[j]
+        _f[i].Traits == o._f[j].Traits && _f[i].AnchorBox == o._f[j].AnchorBox && _f[i].AnchorAxes == o._f[j].AnchorAxes && _f[i].AnchorDx == o._f[j].AnchorDx && _f[i].AnchorDy == o._f[j].AnchorDy && _f[i].Fragmentainer == o._f[j].Fragmentainer
         && BorderOf(i).Equals(o.BorderOf(j)) && PaddingOf(i).Equals(o.PaddingOf(j));
 
     internal bool SameOverflowAs(int i, FragmentTree o, int j) => OverflowOf(i).Equals(o.OverflowOf(j));
@@ -261,8 +261,8 @@ public sealed partial class FragmentTree
     private bool SameValuesAt(int i, FragmentTree o, int j, out bool overflowOnly)
     {
         overflowOnly = false;
-        if (_w[i] != o._w[j] || _h[i] != o._h[j] || _traits[i] != o._traits[j] || _anchorBox[i] != o._anchorBox[j] || _anchorAxes[i] != o._anchorAxes[j] || _anchorDx[i] != o._anchorDx[j] || _anchorDy[i] != o._anchorDy[j] || _fragmentainer[i] != o._fragmentainer[j]
-            || _textStart[i] != o._textStart[j] || _textLength[i] != o._textLength[j]
+        if (_f[i].W != o._f[j].W || _f[i].H != o._f[j].H || _f[i].Traits != o._f[j].Traits || _f[i].AnchorBox != o._f[j].AnchorBox || _f[i].AnchorAxes != o._f[j].AnchorAxes || _f[i].AnchorDx != o._f[j].AnchorDx || _f[i].AnchorDy != o._f[j].AnchorDy || _f[i].Fragmentainer != o._f[j].Fragmentainer
+            || _f[i].TextStart != o._f[j].TextStart || _f[i].TextLength != o._f[j].TextLength
             || !BorderOf(i).Equals(o.BorderOf(j)) || !PaddingOf(i).Equals(o.PaddingOf(j)))
         {
             return false;
@@ -284,7 +284,7 @@ public sealed partial class FragmentTree
 
     private bool SameRunAt(int i, FragmentTree o, int j)
     {
-        int ra = _run[i], rb = o._run[j];
+        int ra = _f[i].Run, rb = o._f[j].Run;
         if ((ra < 0) != (rb < 0))
         {
             return false;
@@ -323,7 +323,7 @@ public sealed partial class FragmentTree
         int liveRuns = 0, liveGlyphs = 0;
         for (int i = 0; i < _count; i++)
         {
-            int r = _run[i];
+            int r = _f[i].Run;
             if (r >= 0 && map[r] < 0)
             {
                 map[r] = liveRuns++;
@@ -359,7 +359,7 @@ public sealed partial class FragmentTree
         int at = 0;
         for (int i = 0; i < _count; i++)
         {
-            int r = _run[i];
+            int r = _f[i].Run;
             if (r < 0)
             {
                 continue;
@@ -378,7 +378,7 @@ public sealed partial class FragmentTree
                 at += g.GlyphCount;
             }
 
-            _run[i] = m;
+            _f[i].Run = m;
         }
 
         (_spareRuns, _runs) = (_runs, runs);
@@ -406,22 +406,22 @@ public sealed partial class FragmentTree
         for (int i = 0; i < _count; i++)
         {
             string? what = null;
-            if (_kind[i] != o._kind[i] || _box[i] != o._box[i] || _parent[i] != o._parent[i] || _first[i] != o._first[i] || _next[i] != o._next[i])
+            if (_f[i].Kind != o._f[i].Kind || _f[i].Box != o._f[i].Box || _f[i].Parent != o._f[i].Parent || _f[i].First != o._f[i].First || _f[i].Next != o._f[i].Next)
             {
                 what = "structure";
             }
-            else if (BitsDiffer(_x[i], o._x[i]) || BitsDiffer(_y[i], o._y[i]) || BitsDiffer(_w[i], o._w[i]) || BitsDiffer(_h[i], o._h[i]) || BitsDiffer(_baseline[i], o._baseline[i]))
+            else if (BitsDiffer(_f[i].X, o._f[i].X) || BitsDiffer(_f[i].Y, o._f[i].Y) || BitsDiffer(_f[i].W, o._f[i].W) || BitsDiffer(_f[i].H, o._f[i].H) || BitsDiffer(_f[i].Baseline, o._f[i].Baseline))
             {
                 what = "rectangle or baseline";
             }
-            else if (!SameValuesAt(i, o, i, out _) || !OverflowOf(i).Equals(o.OverflowOf(i)) || !_lineEdge[i].Equals(o._lineEdge[i]))
+            else if (!SameValuesAt(i, o, i, out _) || !OverflowOf(i).Equals(o.OverflowOf(i)) || !_f[i].LineEdge.Equals(o._f[i].LineEdge))
             {
                 what = "values";
             }
 
             if (what is not null)
             {
-                return what + " of fragment " + i + " (" + (FragmentKind)_kind[i] + " of box " + _box[i] + ")";
+                return what + " of fragment " + i + " (" + (FragmentKind)_f[i].Kind + " of box " + _f[i].Box + ")";
             }
         }
 

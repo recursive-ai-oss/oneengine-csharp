@@ -1240,6 +1240,7 @@ public sealed partial class BlockLayoutEngine
     // an ancestor) can change its width contribution without touching the box, so the basis is compared again before
     // cached content sizes are used in a later layout.
     private double[] _percentBasis = [];
+    private long[] _percentOwner = [];
     private int[] _percentBoxes = [];
     private int _percentCount;
 
@@ -1250,6 +1251,7 @@ public sealed partial class BlockLayoutEngine
             int had = _percentBasis.Length;
             Array.Resize(ref _percentBasis, Math.Max(box + 1, _minContent.Length));
             Array.Fill(_percentBasis, double.NegativeInfinity, had, _percentBasis.Length - had);
+            Array.Resize(ref _percentOwner, _percentBasis.Length);
         }
 
         if (double.IsNegativeInfinity(_percentBasis[box]))
@@ -1263,7 +1265,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         _percentBasis[box] = basis;
+        _percentOwner[box] = OwnerOf(_boxes.Make(box));
     }
+
+    // What a box is the box of. An edit frees boxes and gives their numbers to new ones, whose sizes were never measured under the old note.
+    private static long OwnerOf(Box b) => ((long)b.Node.Index << 16) | ((long)b.Kind << 8) | (long)b.Context;
 
     private void ForgetPercentBases()
     {
@@ -1294,7 +1300,9 @@ public sealed partial class BlockLayoutEngine
     {
         for (int i = 0; i < _percentCount; i++)
         {
-            if (IsPercentSizeStale(_percentBoxes[i], boxCount))
+            // A changed box is measured again, which notes its basis again if it still depends on one.
+            int box = _percentBoxes[i];
+            if (box < boxCount && !_boxes.IsDirty(box) && IsPercentSizeStale(box, boxCount))
             {
                 return true;
             }
@@ -1311,6 +1319,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         Box b = _boxes.Make(box);
+        if (OwnerOf(b) != _percentOwner[box])
+        {
+            return false;
+        }
+
         return PercentBasisChanged(b)
             || (b.Kind == BoxKind.Replaced && b.Parent is { IsNull: false, Context: FormattingContext.Grid } grid
                 && grid.Index < _percentBasis.Length && !double.IsNegativeInfinity(_percentBasis[grid.Index]) && PercentBasisChanged(grid));

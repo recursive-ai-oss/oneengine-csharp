@@ -57,7 +57,11 @@ public sealed partial class MutableDocument
     public MutableNode HoverElement
     {
         get => _hover;
-        set => _hover = CheckOwn(value);
+        set
+        {
+            _hover = CheckOwn(value);
+            ForwardChain(ref _hoverChain, _hover, OneEngine.ElementState.Hover);
+        }
     }
 
     /// <summary>The element being activated; it and its ancestors match <c>:active</c>. Default the null node. Set by the host.</summary>
@@ -65,7 +69,11 @@ public sealed partial class MutableDocument
     public MutableNode ActiveElement
     {
         get => _active;
-        set => _active = CheckOwn(value);
+        set
+        {
+            _active = CheckOwn(value);
+            ForwardChain(ref _activeChain, _active, OneEngine.ElementState.Active);
+        }
     }
 
     /// <summary>The element the URL fragment names; it matches <c>:target</c> and its ancestors <c>:target-within</c>. Default the null node. Set by the host.</summary>
@@ -73,7 +81,11 @@ public sealed partial class MutableDocument
     public MutableNode TargetElement
     {
         get => _target;
-        set => _target = CheckOwn(value);
+        set
+        {
+            _target = CheckOwn(value);
+            ForwardTarget();
+        }
     }
 
     /// <summary>
@@ -146,7 +158,11 @@ public sealed partial class MutableDocument
     public bool FocusVisible
     {
         get => _focusVisible;
-        set => _focusVisible = value;
+        set
+        {
+            _focusVisible = value;
+            ForwardFocus();
+        }
     }
 
     /// <summary>
@@ -360,6 +376,29 @@ public sealed partial class MutableDocument
     internal Document LiveDocument()
     {
         Arena a = _liveArena ??= new Arena();
+        FillArena(a);
+        (string livePublicId, string liveSystemId) = DocumentDoctypeIds();
+        Document d = _liveDoc ??= new Document(a, _names, s_emptySource, _mode, _kind[0] == (byte)NodeKind.DocumentFragment, -1, -1, livePublicId, liveSystemId, [])
+        {
+            ScriptingEnabled = _scripting,
+            LiveOwner = this,
+        };
+        if (_liveTreeVersion != _treeVersion || _liveCount != _count || _liveSeenEpoch != _liveEpoch)
+        {
+            d.ResetLiveTables();
+            // The state overrides are by slot and stay; what they worked out from the tree (radio group counts) does not.
+            _formOverrides?.ForgetTreeFacts();
+            d.ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null;
+            _liveTreeVersion = _treeVersion;
+            _liveCount = _count;
+            _liveSeenEpoch = _liveEpoch;
+        }
+
+        return d;
+    }
+
+    private void FillArena(Arena a)
+    {
         a.Count = _count;
         a.Kind = _kind;
         a.Ns = _ns;
@@ -391,24 +430,6 @@ public sealed partial class MutableDocument
         a.RefTargets = _refTargets;
         a.ParserForms = _parserForms;
         a.SideLen = _poolLen;
-        (string livePublicId, string liveSystemId) = DocumentDoctypeIds();
-        Document d = _liveDoc ??= new Document(a, _names, s_emptySource, _mode, _kind[0] == (byte)NodeKind.DocumentFragment, -1, -1, livePublicId, liveSystemId, [])
-        {
-            ScriptingEnabled = _scripting,
-            LiveOwner = this,
-        };
-        if (_liveTreeVersion != _treeVersion || _liveCount != _count || _liveSeenEpoch != _liveEpoch)
-        {
-            d.ResetLiveTables();
-            // The state overrides are by slot and stay; what they worked out from the tree (radio group counts) does not.
-            _formOverrides?.ForgetTreeFacts();
-            d.ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null;
-            _liveTreeVersion = _treeVersion;
-            _liveCount = _count;
-            _liveSeenEpoch = _liveEpoch;
-        }
-
-        return d;
     }
 
     private Dictionary<int, int[]> LiveManualAssignments()

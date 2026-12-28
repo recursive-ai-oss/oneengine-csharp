@@ -413,7 +413,8 @@ public sealed partial class MutableDocument
             return;
         }
 
-        _txnAssignedBase.TryAdd(slot, before is null ? [] : before.ToArray());
+        int[] previous = before is null ? [] : before.ToArray();
+        _txnAssignedBase.TryAdd(slot, previous);
         SignalSlot(slot);
         _assignedOf ??= [];
         _assignedLists ??= [];
@@ -440,6 +441,31 @@ public sealed partial class MutableDocument
                 _assignedOf[n] = slot;
             }
         }
+
+        NoteAssignment(slot, previous, now);
+    }
+
+    // The flat tree moved: a node the slot gave up is under its host again (or gone), one it took is under the slot.
+    private void NoteAssignment(int slot, int[] previous, List<int> now)
+    {
+        foreach (int n in previous)
+        {
+            if (!now.Contains(n))
+            {
+                _store.NoteFlatParentChanged(n, slot);
+            }
+        }
+
+        foreach (int n in now)
+        {
+            if (Array.IndexOf(previous, n) < 0)
+            {
+                _store.NoteFlatParentChanged(n, _parent[n]);
+            }
+        }
+
+        // The same nodes in another order, or the slot's fallback content coming or going.
+        _store.Invalidate(slot, OneEngine.Dirt.Boxes);
     }
 
     /// <summary>DOM "assign slottables for a tree".</summary>
@@ -748,6 +774,8 @@ public sealed partial class MutableDocument
         _txnFlat.Add(e);
         _height[e] = Math.Max(_height[e], 1);
         _dirty = true;
+
+        _store.NoteFlatParentChanged(root, -1);
 
         // A host's light children now have a root to be slotted into (named mode); the new root has no slots yet, so there is nothing to assign.
         return Make(root);

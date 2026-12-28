@@ -15,37 +15,14 @@ public sealed partial class FragmentTree
     {
         _version++;
         other._version++;
-        (_kind, other._kind) = (other._kind, _kind);
-        (_srcOf, other._srcOf) = (other._srcOf, _srcOf);
+        (_f, other._f) = (other._f, _f);
+        (_nextOfBox, other._nextOfBox) = (other._nextOfBox, _nextOfBox);
+        (_src, other._src) = (other._src, _src);
         (_copyShifted, other._copyShifted) = (other._copyShifted, _copyShifted);
-        (_traits, other._traits) = (other._traits, _traits);
-        (_anchorBox, other._anchorBox) = (other._anchorBox, _anchorBox);
-        (_anchorAxes, other._anchorAxes) = (other._anchorAxes, _anchorAxes);
-        (_anchorDx, other._anchorDx) = (other._anchorDx, _anchorDx);
-        (_anchorDy, other._anchorDy) = (other._anchorDy, _anchorDy);
         (AnyScrollShift, other.AnyScrollShift) = (other.AnyScrollShift, AnyScrollShift);
         (AnyHidden, other.AnyHidden) = (other.AnyHidden, AnyHidden);
-        (_box, other._box) = (other._box, _box);
-        (_parent, other._parent) = (other._parent, _parent);
-        (_first, other._first) = (other._first, _first);
-        (_last, other._last) = (other._last, _last);
-        (_next, other._next) = (other._next, _next);
-        (_prev, other._prev) = (other._prev, _prev);
-        (_nextOfBox, other._nextOfBox) = (other._nextOfBox, _nextOfBox);
-        (_textStart, other._textStart) = (other._textStart, _textStart);
-        (_textLength, other._textLength) = (other._textLength, _textLength);
-        (_run, other._run) = (other._run, _run);
-        (_fragmentainer, other._fragmentainer) = (other._fragmentainer, _fragmentainer);
-        (_x, other._x) = (other._x, _x);
-        (_y, other._y) = (other._y, _y);
-        (_w, other._w) = (other._w, _w);
-        (_h, other._h) = (other._h, _h);
-        (_baseline, other._baseline) = (other._baseline, _baseline);
-        (_lineEdge, other._lineEdge) = (other._lineEdge, _lineEdge);
-        (_ex, other._ex) = (other._ex, _ex);
         (_ed, other._ed) = (other._ed, _ed);
         (_edCount, other._edCount) = (other._edCount, _edCount);
-        (_ox, other._ox) = (other._ox, _ox);
         (_ov, other._ov) = (other._ov, _ov);
         (_ovCount, other._ovCount) = (other._ovCount, _ovCount);
         (_boxFirst, other._boxFirst) = (other._boxFirst, _boxFirst);
@@ -78,7 +55,7 @@ public sealed partial class FragmentTree
         (_gtTotal, other._gtTotal) = (other._gtTotal, _gtTotal);
     }
 
-    internal int BoxColumnOf(int fragment) => _box[fragment];
+    internal int BoxColumnOf(int fragment) => _f[fragment].Box;
 
     internal int FirstFragmentOfBox(int box) => box < _boxFirst.Length ? _boxFirst[box] : -1;
 
@@ -98,12 +75,12 @@ public sealed partial class FragmentTree
     /// </remarks>
     internal void CopyDescendants(FragmentTree source, int sourceParent, int parent)
     {
-        if (source._first[sourceParent] < 0)
+        if (source._f[sourceParent].First < 0)
         {
             return;
         }
 
-        int n = _first[parent] < 0 ? ContiguousSubtree(source, sourceParent) : -1;
+        int n = _f[parent].First < 0 ? ContiguousSubtree(source, sourceParent) : -1;
         if (n > 0)
         {
             CopyRange(source, sourceParent, n, parent);
@@ -118,7 +95,7 @@ public sealed partial class FragmentTree
     // of a positioned box.
     internal void CopyDescendantsLeavingOut(FragmentTree source, int sourceParent, int parent, int[] leaveOut, int stamp)
     {
-        if (source._first[sourceParent] < 0)
+        if (source._f[sourceParent].First < 0)
         {
             return;
         }
@@ -144,7 +121,11 @@ public sealed partial class FragmentTree
         int from = _count;
         bool shifted = _copyShifted;
         CopyDescendants(source, sourceParent, parent);
-        Array.Fill(_srcOf, -1, from, _count - from);
+        for (int i = from; i < _count; i++)
+        {
+            _src[i] = -1;
+        }
+
         _copyShifted = shifted;
     }
 
@@ -152,7 +133,7 @@ public sealed partial class FragmentTree
     private static int ContiguousSubtree(FragmentTree source, int sourceParent)
     {
         int n = 0;
-        int cur = source._first[sourceParent];
+        int cur = source._f[sourceParent].First;
         while (true)
         {
             if (cur != sourceParent + 1 + n)
@@ -161,7 +142,7 @@ public sealed partial class FragmentTree
             }
 
             n++;
-            int child = source._first[cur];
+            int child = source._f[cur].First;
             if (child >= 0)
             {
                 cur = child;
@@ -171,14 +152,14 @@ public sealed partial class FragmentTree
             int c = cur;
             while (true)
             {
-                int next = source._next[c];
+                int next = source._f[c].Next;
                 if (next >= 0)
                 {
                     cur = next;
                     break;
                 }
 
-                c = source._parent[c];
+                c = source._f[c].Parent;
                 if (c == sourceParent)
                 {
                     return n;
@@ -204,80 +185,81 @@ public sealed partial class FragmentTree
         int s0 = sourceParent + 1;
         int d0 = _count;
         int need = d0 + n;
-        while (_kind.Length < need)
+        while (_f.Length < need)
         {
             Grow();
         }
 
         int delta = d0 - s0;
-        Array.Copy(source._kind, s0, _kind, d0, n);
-        Array.Copy(source._traits, s0, _traits, d0, n);
-        Array.Copy(source._anchorBox, s0, _anchorBox, d0, n);
-        Array.Copy(source._anchorAxes, s0, _anchorAxes, d0, n);
-        Array.Copy(source._anchorDx, s0, _anchorDx, d0, n);
-        Array.Copy(source._anchorDy, s0, _anchorDy, d0, n);
+        Array.Copy(source._f, s0, _f, d0, n);
         AnyScrollShift |= source.AnyScrollShift;
         AnyHidden |= source.AnyHidden;
-        Array.Copy(source._box, s0, _box, d0, n);
-        Array.Copy(source._textStart, s0, _textStart, d0, n);
-        Array.Copy(source._textLength, s0, _textLength, d0, n);
-        Array.Copy(source._fragmentainer, s0, _fragmentainer, d0, n);
-        Array.Copy(source._x, s0, _x, d0, n);
-        Array.Copy(source._y, s0, _y, d0, n);
-        Array.Copy(source._w, s0, _w, d0, n);
-        Array.Copy(source._h, s0, _h, d0, n);
-        Array.Copy(source._baseline, s0, _baseline, d0, n);
-        Array.Copy(source._lineEdge, s0, _lineEdge, d0, n);
-        for (int k = 0; k < n; k++)
-        {
-            CopyEdges(source, s0 + k, d0 + k);
-        }
-
-        Shift(source._parent, s0, _parent, d0, n, delta);
-        Shift(source._first, s0, _first, d0, n, delta);
-        Shift(source._last, s0, _last, d0, n, delta);
-        Shift(source._next, s0, _next, d0, n, delta);
-        Shift(source._prev, s0, _prev, d0, n, delta);
-
-        // The top-level fragments hang off the new parent.
-        for (int c = d0; c >= 0; c = _next[c])
-        {
-            _parent[c] = parent;
-        }
-
-        _first[parent] = d0;
-        _last[parent] = source._last[sourceParent] + delta;
-        for (int k = d0; k < need; k++)
-        {
-            DropTableBorders(k);
-            DropGapRules(k);
-            DropGridTracks(k);
-        }
-
         _count = need;
         _copyShifted |= delta != 0;
 
+        _nextOfBox.AsSpan(d0, n).Fill(-1);
+        for (int k = 0; k < n; k++)
+        {
+            _src[d0 + k] = s0 + k;
+        }
+
+        // One pass over the copied slots: each pass of its own would bring a long list's slots through the cache again. It writes only what the copy
+        // got wrong, so a subtree that stays at its indices is not written a second time.
+        bool drop = _tbCount > 0 || _grTotal > 0 || _gtTotal > 0;
+        int i = d0;
+        var runs = new RunRange();
+        foreach (ref Slot f in _f.AsSpan(d0, n))
+        {
+            if (delta != 0)
+            {
+                f.Parent = Moved(f.Parent, delta);
+                f.First = Moved(f.First, delta);
+                f.Last = Moved(f.Last, delta);
+                f.Next = Moved(f.Next, delta);
+                f.Prev = Moved(f.Prev, delta);
+            }
+
+            if ((f.Ex | f.Ox) != 0)
+            {
+                CopyEdges(source, i - delta, i);
+            }
+
+            if (drop)
+            {
+                DropTableBorders(i);
+                DropGapRules(i);
+                DropGridTracks(i);
+            }
+
+            if (f.Kind == (byte)FragmentKind.Box)
+            {
+                LinkBox(f.Box, i);
+            }
+
+            runs.Add(f.Run);
+            i++;
+        }
+
+        // The top-level fragments hang off the new parent.
+        for (int c = d0; c >= 0; c = _f[c].Next)
+        {
+            _f[c].Parent = parent;
+        }
+
+        _f[parent].First = d0;
+        _f[parent].Last = source._f[sourceParent].Last + delta;
+
         if (source._tbCount > 0)
         {
-            for (int k = 0; k < n; k++)
+            for (int t = 0; t < n; t++)
             {
-                CopyTableBorders(source, s0 + k, d0 + k);
+                CopyTableBorders(source, s0 + t, d0 + t);
             }
         }
 
-        CopyRuns(source, s0, d0, n);
+        CopyRuns(source, s0, d0, n, in runs);
         CopyGapRules(source, s0, d0, n);
         CopyGridTracks(source, s0, d0, n);
-        for (int k = 0; k < n; k++)
-        {
-            int i = d0 + k;
-            _srcOf[i] = s0 + k;
-            _nextOfBox[i] = -1;
-            if ((FragmentKind)_kind[i] == FragmentKind.Box)
-            {
-                LinkBox(_box[i], i);
-            }
-        }
     }
 
     private void LinkBox(int box, int i)
@@ -304,61 +286,71 @@ public sealed partial class FragmentTree
         _boxLast[box] = i;
     }
 
-    // Copies a column of fragment indices, moving every non-negative value by delta.
-    private static void Shift(int[] source, int s0, int[] target, int d0, int n, int delta)
+    // Moves the links of copied slots, which still name the source's indices, by delta.
+    private void MoveLinks(int d0, int n, int delta)
     {
-        int k = 0;
-        if (System.Numerics.Vector.IsHardwareAccelerated && n >= System.Numerics.Vector<int>.Count)
+        foreach (ref Slot f in _f.AsSpan(d0, n))
         {
-            var add = new System.Numerics.Vector<int>(delta);
-            int width = System.Numerics.Vector<int>.Count;
-            for (; k <= n - width; k += width)
-            {
-                var v = new System.Numerics.Vector<int>(source, s0 + k);
-                var moved = System.Numerics.Vector.ConditionalSelect(System.Numerics.Vector.GreaterThanOrEqual(v, System.Numerics.Vector<int>.Zero), v + add, v);
-                moved.CopyTo(target, d0 + k);
-            }
-        }
-
-        for (; k < n; k++)
-        {
-            int v = source[s0 + k];
-            target[d0 + k] = v >= 0 ? v + delta : v;
+            f.Parent = Moved(f.Parent, delta);
+            f.First = Moved(f.First, delta);
+            f.Last = Moved(f.Last, delta);
+            f.Next = Moved(f.Next, delta);
+            f.Prev = Moved(f.Prev, delta);
         }
     }
 
+    private static int Moved(int index, int delta) => index >= 0 ? index + delta : index;
+
     // Gives the copied fragments glyph runs of their own. Runs that layout wrote one after the other (the usual case) move as a block.
-    private void CopyRuns(FragmentTree source, int s0, int d0, int n)
+    // The glyph runs a range of fragments names: first to last, and whether they rise by one from each fragment with a run to the next.
+    private struct RunRange
     {
-        int first = -1, last = -1;
-        bool block = true;
-        for (int k = 0; k < n; k++)
+        public int First;
+        public int Last;
+        public bool Gap;
+
+        public RunRange() => First = Last = -1;
+
+        public void Add(int run)
         {
-            int r = source._run[s0 + k];
-            if (r < 0)
+            if (run < 0)
             {
-                continue;
+                return;
             }
 
-            if (first < 0)
+            if (First < 0)
             {
-                first = r;
-                last = r;
+                First = Last = run;
             }
-            else if (r == last + 1)
+            else if (run == Last + 1)
             {
-                last = r;
+                Last = run;
             }
-            else if (r != last)
+            else if (run != Last)
             {
-                block = false;
-                break;
+                Gap = true;
             }
         }
+    }
 
+    private void CopyRuns(FragmentTree source, int s0, int d0, int n)
+    {
+        var range = new RunRange();
+        for (int k = 0; k < n; k++)
+        {
+            range.Add(source._f[s0 + k].Run);
+        }
+
+        CopyRuns(source, s0, d0, n, in range);
+    }
+
+    // The fragments at d0 still name the source's runs: copied value by value, with -1 where there is none.
+    private void CopyRuns(FragmentTree source, int s0, int d0, int n, in RunRange range)
+    {
+        int first = range.First, last = range.Last;
+        bool block = !range.Gap;
         if (first < 0)
         {
-            Array.Fill(_run, -1, d0, n);
             return;
         }
 
@@ -397,7 +389,13 @@ public sealed partial class FragmentTree
                 Array.Copy(source._glyphY, glyphStart, _glyphY, _glyphCount, glyphs);
                 Array.Copy(source._glyphCluster, glyphStart, _glyphCluster, _glyphCount, glyphs);
                 int shift = _glyphCount - glyphStart;
-                for (int r = 0; r < runs; r++)
+                // Runs whose glyphs stay where they were are the same values, and fragments whose runs keep their indices already name them.
+                if (shift == 0)
+                {
+                    Array.Copy(source._runs, first, _runs, runBase, runs);
+                }
+
+                for (int r = 0; shift != 0 && r < runs; r++)
                 {
                     GlyphRun g = source._runs[first + r];
                     _runs[_runCount + r] = new GlyphRun(g.Face, g.FontSize, g.GlyphStart + shift, g.GlyphCount, g.TextStart, g.TextLength, g.RightToLeft) { SyntheticBold = g.SyntheticBold, SyntheticSlant = g.SyntheticSlant, Upright = g.Upright, Wait = g.Wait };
@@ -406,10 +404,10 @@ public sealed partial class FragmentTree
                 _runCount += runs;
                 _glyphCount += glyphs;
                 int delta = runBase - first;
-                for (int k = 0; k < n; k++)
+                for (int k = 0; delta != 0 && k < n; k++)
                 {
-                    int r = source._run[s0 + k];
-                    _run[d0 + k] = r < 0 ? -1 : r + delta;
+                    int r = source._f[s0 + k].Run;
+                    _f[d0 + k].Run = r < 0 ? -1 : r + delta;
                 }
 
                 return;
@@ -431,10 +429,10 @@ public sealed partial class FragmentTree
 
         for (int k = 0; k < n; k++)
         {
-            int run = source._run[s0 + k];
+            int run = source._f[s0 + k].Run;
             if (run < 0)
             {
-                _run[d0 + k] = -1;
+                _f[d0 + k].Run = -1;
                 continue;
             }
 
@@ -451,7 +449,7 @@ public sealed partial class FragmentTree
                 _runMapStamp[run] = _runMapCall;
             }
 
-            _run[d0 + k] = _runMap[run];
+            _f[d0 + k].Run = _runMap[run];
         }
     }
 
@@ -469,20 +467,20 @@ public sealed partial class FragmentTree
         int depth = 0;
         _copyStackDst[0] = parent;
         int s = sourceParent;
-        int cur = source._first[s];
+        int cur = source._f[s].First;
         while (true)
         {
             if (cur >= 0)
             {
-                if (_leaveOut is { } marked && (FragmentKind)source._kind[cur] == FragmentKind.Box && source._box[cur] >= 0 && marked[source._box[cur]] == _leaveOutStamp)
+                if (_leaveOut is { } marked && (FragmentKind)source._f[cur].Kind == FragmentKind.Box && source._f[cur].Box >= 0 && marked[source._f[cur].Box] == _leaveOutStamp)
                 {
-                    AddBox(new Fragment(this, _copyStackDst[depth]), Boxes.Make(source._box[cur]), default);
-                    cur = source._next[cur];
+                    AddBox(new Fragment(this, _copyStackDst[depth]), Boxes.Make(source._f[cur].Box), default);
+                    cur = source._f[cur].Next;
                     continue;
                 }
 
                 int n = CopyOne(source, cur, _copyStackDst[depth]);
-                if (source._first[cur] >= 0)
+                if (source._f[cur].First >= 0)
                 {
                     depth++;
                     if (depth == _copyStackDst.Length)
@@ -492,11 +490,11 @@ public sealed partial class FragmentTree
 
                     _copyStackDst[depth] = n;
                     s = cur;
-                    cur = source._first[cur];
+                    cur = source._f[cur].First;
                 }
                 else
                 {
-                    cur = source._next[cur];
+                    cur = source._f[cur].Next;
                 }
             }
             else
@@ -506,8 +504,8 @@ public sealed partial class FragmentTree
                     break;
                 }
 
-                cur = source._next[s];
-                s = source._parent[s];
+                cur = source._f[s].Next;
+                s = source._f[s].Parent;
                 depth--;
             }
         }
@@ -515,26 +513,26 @@ public sealed partial class FragmentTree
 
     private int CopyOne(FragmentTree source, int c, int parent)
     {
-        var kind = (FragmentKind)source._kind[c];
-        var rect = new Rect(source._x[c], source._y[c], source._w[c], source._h[c]);
-        int i = Append(kind, new Fragment(this, parent), source._box[c], rect);
-        _srcOf[i] = c;
+        var kind = (FragmentKind)source._f[c].Kind;
+        var rect = new Rect(source._f[c].X, source._f[c].Y, source._f[c].W, source._f[c].H);
+        int i = Append(kind, new Fragment(this, parent), source._f[c].Box, rect);
+        _src[i] = c;
         _copyShifted |= i != c;
-        _traits[i] = source._traits[c];
-        _anchorBox[i] = source._anchorBox[c];
-        _anchorAxes[i] = source._anchorAxes[c];
-        _anchorDx[i] = source._anchorDx[c];
-        _anchorDy[i] = source._anchorDy[c];
+        _f[i].Traits = source._f[c].Traits;
+        _f[i].AnchorBox = source._f[c].AnchorBox;
+        _f[i].AnchorAxes = source._f[c].AnchorAxes;
+        _f[i].AnchorDx = source._f[c].AnchorDx;
+        _f[i].AnchorDy = source._f[c].AnchorDy;
         AnyScrollShift |= source.AnyScrollShift;
         AnyHidden |= source.AnyHidden;
-        _textStart[i] = source._textStart[c];
-        _textLength[i] = source._textLength[c];
-        _fragmentainer[i] = source._fragmentainer[c];
-        _baseline[i] = source._baseline[c];
-        _lineEdge[i] = source._lineEdge[c];
+        _f[i].TextStart = source._f[c].TextStart;
+        _f[i].TextLength = source._f[c].TextLength;
+        _f[i].Fragmentainer = source._f[c].Fragmentainer;
+        _f[i].Baseline = source._f[c].Baseline;
+        _f[i].LineEdge = source._f[c].LineEdge;
         CopyEdges(source, c, i);
         CopyTableBorders(source, c, i);
-        int run = source._run[c];
+        int run = source._f[c].Run;
         if (run >= 0)
         {
             if (_runMapStamp[run] != _runMapCall)
@@ -550,12 +548,12 @@ public sealed partial class FragmentTree
                 _runMapStamp[run] = _runMapCall;
             }
 
-            _run[i] = _runMap[run];
+            _f[i].Run = _runMap[run];
         }
 
         if (kind == FragmentKind.Box)
         {
-            int box = source._box[c];
+            int box = source._f[c].Box;
             if (_boxFirst.Length <= box)
             {
                 int old = _boxFirst.Length;

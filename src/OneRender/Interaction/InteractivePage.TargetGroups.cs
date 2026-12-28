@@ -1,4 +1,5 @@
 using OneRender.Layout;
+using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Mutation;
@@ -26,11 +27,18 @@ public sealed partial class InteractivePage
 
         _groupAnchorsPage = _page;
         _groupAnchorsDocument = _page.Document;
+
+        // Most pages never write the property. That is answered from the sheets and the parsed style attributes, not by walking the page after
+        // every edit.
+        if (!WritesTargetGroup())
+        {
+            return _groupAnchors = [];
+        }
+
         List<(Node, Node)>? found = null; // made only for a page that has such links, since every edit asks
         Document doc = _page.Document;
         DocumentStyles view = CurrentView();
         var styles = new StyleSource(view);
-        bool? declared = null;
         for (int i = 0; i < doc.NodeCount; i++)
         {
             Node a = doc.GetNode(i);
@@ -41,7 +49,7 @@ public sealed partial class InteractivePage
 
             string? href = a.GetAttribute("href");
             // InAutoGroup reads the styles of every ancestor, so it is asked only where the property is written at all.
-            if (href is not { Length: > 1 } || href[0] != '#' || !(declared ??= Declares(view, "scroll-target-group")) || !InAutoGroup(a, styles))
+            if (href is not { Length: > 1 } || href[0] != '#' || !InAutoGroup(a, styles))
             {
                 continue;
             }
@@ -57,19 +65,16 @@ public sealed partial class InteractivePage
         return _groupAnchors;
     }
 
-    // Whether a style sheet or a style attribute names a property.
-    private static bool Declares(DocumentStyles view, string property)
+    private bool WritesTargetGroup()
     {
-        if (Mentions(view, property))
+        if (StyleEngine.StyleAttributesNameTargetGroup)
         {
             return true;
         }
 
-        Document doc = view.Document;
-        for (int i = 0; i < doc.NodeCount; i++)
+        foreach (StyleSheetInfo info in _live?.Engine.Db.Sheets ?? _view.Sheets)
         {
-            Node node = doc.GetNode(i);
-            if (node.IsElement && node.GetAttribute("style") is { } style && style.Contains(property, StringComparison.OrdinalIgnoreCase))
+            if (info.Sheet.Mentions("scroll-target-group"))
             {
                 return true;
             }

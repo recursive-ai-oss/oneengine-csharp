@@ -23,7 +23,8 @@ public sealed partial class NodeStore
     /// <summary>Makes the node's computed style current.</summary>
     public void EnsureStyle(int slot)
     {
-        if (IsStyleStale)
+        // A node no flush has styled has no style yet, however clean the document is.
+        if (IsStyleStale || Style(slot).IsNone)
         {
             StyleEngine?.Flush(slot);
         }
@@ -61,7 +62,7 @@ public sealed partial class NodeStore
     /// <summary>For the DOM implementation, after it has linked <paramref name="child"/> into the tree and the flat tree.</summary>
     internal void NoteInserted(int child)
     {
-        Changes.Append(new Change(ChangeKind.Inserted, IdOf(child), _parent[child], _prev[child]));
+        Changes.Append(new Change(ChangeKind.Inserted, IdOf(child), Parents[child], Prevs[child]));
         _dirty[child] |= (uint)Dirt.StyleSubtree;
         Attach(child);
     }
@@ -69,10 +70,11 @@ public sealed partial class NodeStore
     /// <summary>For the DOM implementation, before it unlinks <paramref name="child"/>. A move is this and then <see cref="NoteInserted"/>.</summary>
     internal void NoteRemoving(int child)
     {
-        Changes.Append(new Change(ChangeKind.Removed, IdOf(child), _parent[child], _prev[child]));
-        if (_flatParent[child] >= 0)
+        Changes.Append(new Change(ChangeKind.Removed, IdOf(child), Parents[child], Prevs[child]));
+        int flat = FlatParent(child);
+        if (flat >= 0)
         {
-            Invalidate(_flatParent[child], Dirt.Boxes);
+            Invalidate(flat, Dirt.Boxes);
         }
     }
 
@@ -102,6 +104,9 @@ public sealed partial class NodeStore
         Invalidate(node, Dirt.Layout);
     }
 
+    /// <summary>For the DOM implementation, when state of an element that the bits of <see cref="ElementState"/> do not hold moves.</summary>
+    internal void NoteState(int element) => Changes.Append(new Change(ChangeKind.State, IdOf(element), detail: (int)_state[element]));
+
     /// <summary>The style sheets of the document or of a shadow root, or their rules, changed.</summary>
     public void NoteSheets(int root) => Changes.Append(new Change(ChangeKind.Sheets, IdOf(root)));
 
@@ -114,9 +119,10 @@ public sealed partial class NodeStore
     // Gives a node's flat parent new boxes to make and carries the node's own and "below" bits to the new ancestors.
     private void Attach(int node)
     {
-        if (_flatParent[node] >= 0)
+        int flat = FlatParent(node);
+        if (flat >= 0)
         {
-            Invalidate(_flatParent[node], Dirt.Boxes);
+            Invalidate(flat, Dirt.Boxes);
             MarkAncestors(node, (_dirty[node] | (_dirty[node] >> BelowShift)) & SelfMask);
         }
     }
@@ -124,7 +130,7 @@ public sealed partial class NodeStore
     private void MarkAncestors(int slot, uint bits)
     {
         uint below = bits << BelowShift;
-        for (int p = _flatParent[slot]; p >= 0 && (_dirty[p] & below) != below; p = _flatParent[p])
+        for (int p = FlatParent(slot); p >= 0 && (_dirty[p] & below) != below; p = FlatParent(p))
         {
             _dirty[p] |= below;
         }
