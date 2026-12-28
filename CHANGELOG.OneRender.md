@@ -4,8 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
+
 ### Fixed
 
+- A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
+- `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
+
+- A captured pointer's click goes to the capture target, a capture target that left the document loses the capture at the document even before the edit is shown, and a press that began in a page or frame is released there when the pointer has left it.
+- The selection's text leaves out what is not rendered, is invisible or has `user-select: none`; `IsInSelectionText` answers it for one text node.
+- A click on the default summary of a `details` without a `summary` toggles it.
+- Tab goes on from where an element lost the focus by `blur()`, by becoming unfocusable or by being removed.
 - A finger dragging over a frame that cannot scroll that way scrolls the page around it, and the frame gets `pointercancel`.
 - A CSS animation whose `@keyframes` rule is empty runs and fires its events.
 - A radio group with nothing checked is one tab stop at its first button in both directions (the focused one while focus is in the group).

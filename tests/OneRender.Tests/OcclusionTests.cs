@@ -28,6 +28,12 @@ public class OcclusionTests
     [InlineData("<div>Target: <input id=t></div>", true)]
     [InlineData("<iframe id=t></iframe>", true)]
     [InlineData("<div id=t style='width:100px;height:100px'>text</div>", true)]
+    [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'></svg>", true)]
+    [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect width='10' height='10'/></svg>", true)]
+    [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect x='-100' y='-100' width='10' height='10'/></svg>", false)]
+    [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect width='10' height='10' style='filter:drop-shadow(-140px -140px red)'/></svg>", false)]
+    [InlineData("<style>body{transform-style:preserve-3d}div{position:absolute;width:100px;height:100px;background:red}</style><div style='transform:translateZ(-10px) rotateY(30deg)'></div><div id=t></div>", false)]
+    [InlineData("<style>body{transform-style:preserve-3d}div{position:absolute;width:100px;height:100px;background:red}</style><div style='transform:translateZ(-10px) rotateY(10deg)'></div><div id=t></div>", true)]
     public void ElementIsUnobstructed(string body, bool expected)
     {
         InteractivePage p = Ix.Page(body);

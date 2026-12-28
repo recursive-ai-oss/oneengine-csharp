@@ -231,6 +231,15 @@ public sealed class HtmlPageOptions
     /// </summary>
     public double? AnimationTime { get; init; }
 
+    /// <summary>
+    /// For a page shown in a <c>frame</c> or <c>iframe</c>: that element's <c>marginwidth</c> attribute, or null when it has none. It gives the
+    /// body's left and right margins when the body names none itself (HTML §15.3.2, The page).
+    /// </summary>
+    public string? ContainerMarginWidth { get; init; }
+
+    /// <summary>The frame element's <c>marginheight</c> attribute: the body's top and bottom margins, as <see cref="ContainerMarginWidth"/>.</summary>
+    public string? ContainerMarginHeight { get; init; }
+
     // Tests lower it: reaching the real limit takes hundreds of megabytes.
     internal int KeyframeBlockLimit { get; init; } = Animation.AnimationController.MaxKeyframeBlocksHeld;
 
@@ -266,6 +275,8 @@ public sealed class HtmlPageOptions
         FrameDepth = FrameDepth,
         FrameHost = FrameHost,
         HostRunsFrames = HostRunsFrames,
+        ContainerMarginWidth = ContainerMarginWidth,
+        ContainerMarginHeight = ContainerMarginHeight,
         VisitedLinks = VisitedLinks,
         ScriptingEnabled = ScriptingEnabled,
         HostRunsScripts = HostRunsScripts,
@@ -308,12 +319,14 @@ public sealed class HtmlPageOptions
         FrameDepth = FrameDepth,
         FrameHost = FrameHost,
         HostRunsFrames = HostRunsFrames,
+        ContainerMarginWidth = ContainerMarginWidth,
+        ContainerMarginHeight = ContainerMarginHeight,
         VisitedLinks = VisitedLinks,
     };
 
     // The same options for another viewport and device pixel ratio; every other setting is carried over.
     // With `replaceEnvironment`, `media` and `colors` (either may be null) replace the host's environment.
-    internal HtmlPageOptions WithViewport(double width, double height, double devicePixelRatio, MediaFeatures? media = null, SystemColorPalette? colors = null, bool replaceEnvironment = false) => new(Fonts)
+    internal HtmlPageOptions WithViewport(double width, double height, double devicePixelRatio, MediaFeatures? media = null, SystemColorPalette? colors = null, bool replaceEnvironment = false, (string? Width, string? Height)? margins = null) => new(Fonts)
     {
         ViewportWidth = width,
         ViewportHeight = height,
@@ -344,6 +357,8 @@ public sealed class HtmlPageOptions
         FrameDepth = FrameDepth,
         FrameHost = FrameHost,
         HostRunsFrames = HostRunsFrames,
+        ContainerMarginWidth = margins is { } w ? w.Width : ContainerMarginWidth,
+        ContainerMarginHeight = margins is { } h ? h.Height : ContainerMarginHeight,
         VisitedLinks = VisitedLinks,
     };
 }
@@ -783,7 +798,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         table.DevicePixelRatio = options.DevicePixelRatio;
         table.Fonts = options.Fonts;
         var styled = new StyledTree(table) { Resolver = options.Replaced, DocumentBaseUrl = DocumentBase(document, options.BaseUrl), DocumentAddress = options.BaseUrl, HostRunsFrames = options.HostRunsFrames, PositionTryRules = PositionTryRules.Scan(styles, styles.Context.Media, cancellationToken) };
-        var front = new HtmlFrontEnd(styled) { Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme };
+        var front = new HtmlFrontEnd(styled) { Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme, ContainerMarginWidth = options.ContainerMarginWidth, ContainerMarginHeight = options.ContainerMarginHeight };
         front.Smil = motion?.Smil;
         front.BuildFor(styles, document, cancellationToken);
 

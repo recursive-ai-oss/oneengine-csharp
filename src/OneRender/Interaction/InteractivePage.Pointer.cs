@@ -224,6 +224,12 @@ public sealed partial class InteractivePage
             }
         }
 
+        // A press that began here is released at the root element when the pointer has left the viewport since.
+        if (target.IsNull && input.Action == PointerAction.Up && input.Button is >= 0 and < 5 && !_downTarget[input.Button].IsNull)
+        {
+            target = _page.Document.DocumentElement;
+        }
+
         if (target.IsNull)
         {
             // Outside the viewport (or nothing to hit): the pointer is no longer over any element.
@@ -405,8 +411,8 @@ public sealed partial class InteractivePage
             or InnerDisplay.TableColumn or InnerDisplay.TableColumnGroup);
     }
 
-    // A contact that has moved past the touch slop in a direction its touch-action allows, over something that can scroll that way, is taken
-    // over by the browser: the page gets a pointercancel and the content scrolls with the finger from then on.
+    // A contact that has moved past the touch slop in a direction its touch-action allows is taken over
+    // by the browser: the page gets a pointercancel and the content scrolls with the finger from then on.
     private bool TryStartTouchPan(PointerSlot slot, Node target, in PointerInput input, ref InputOutcome outcome)
     {
         double dx = input.X - slot.DownX, dy = input.Y - slot.DownY;
@@ -441,7 +447,9 @@ public sealed partial class InteractivePage
         DeferScrollEvents = true;
         bool moved = ScrollChain(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0, snap: SnapKind.None);
         DeferScrollEvents = wasDeferred;
-        if (!moved)
+        // The gesture is the browser's even when there is nothing to scroll (Pointer Events 3, touch-action); in a frame, a page around it
+        // may have something.
+        if (!moved && _framed)
         {
             return false;
         }
@@ -461,7 +469,7 @@ public sealed partial class InteractivePage
             DispatchPendingScrollEvents();
         }
 
-        outcome |= InputOutcome.Scrolled;
+        outcome |= moved ? InputOutcome.Scrolled : InputOutcome.None;
         return true;
     }
 
@@ -897,6 +905,9 @@ public sealed partial class InteractivePage
         Node down = _downTarget[button];
         _downTarget[button] = default;
 
+        // Pointer Events 3, click: a captured pointer's click goes where its pointerup went.
+        Node captured = !chorded && !touch && slot is { HasTarget: true } ? target : default;
+
         // Pointer Events §9.5: capture ends with the pointerup, and a pointer that can hover is then over what is really under it. One that
         // cannot (touch) leaves the element: pointerout and pointerleave come before the click (§11.3).
         if (!chorded)
@@ -969,12 +980,17 @@ public sealed partial class InteractivePage
         // Click goes to the nearest common inclusive ancestor of the press and release targets (UI Events, click).
         if (!down.IsNull && !touchEndCanceled && !dragged && !(touch && slot is { TouchCanceled: true }))
         {
-            Node clickTarget = CommonAncestor(down, target);
+            Node clickTarget = captured.IsNull ? CommonAncestor(down, target) : Renode(captured);
             if (!clickTarget.IsNull && !InDisabledControl(clickTarget))
             {
                 if (button == 0)
                 {
-                    FirePointerClick(clickTarget, in p, _clickCount, ref outcome);
+                    bool clicked = FirePointerClick(clickTarget, in p, _clickCount, ref outcome);
+                    if (clicked)
+                    {
+                        ToggleByDefaultSummary(Renode(clickTarget), p.Y);
+                    }
+
                     if (_clickCount == 2)
                     {
                         clickTarget = Renode(clickTarget);
@@ -1186,6 +1202,55 @@ public sealed partial class InteractivePage
         }
 
         return notCanceled;
+    }
+
+    // HTML rendering, the details element: a details with no summary of its own shows a default one, which toggles it. That line is no element,
+    // so a click on it has the details itself as its target; the line is the first of the details' content box.
+    private void ToggleByDefaultSummary(Node target, double y)
+    {
+        if (target.IsNull || !FocusRules.IsHtml(target, "details") || HasSummaryChild(target))
+        {
+            return;
+        }
+
+        StyledNode styled = _page.Styled.FindBySource(target.Index);
+        if (styled.IsNull)
+        {
+            return;
+        }
+
+        ref readonly ComputedValues v = ref styled.Values;
+        double top = _queries.GetBoundingClientRect(target).Y + v.BorderTopWidth + (v.PaddingTop.Kind == LengthKind.Px ? v.PaddingTop.Value : 0);
+        if (y < top || y >= top + Forms.FormMetrics.UsedLineHeight(_page.Styled.Styles.Fonts, in v))
+        {
+            return;
+        }
+
+        EnsureMutableLayer();
+        RecursiveAI.OneHtml.Mutation.MutableNode details = _bridge.ToMutable(target);
+        if (details.HasAttribute("open"))
+        {
+            details.RemoveAttribute("open");
+        }
+        else
+        {
+            details.SetAttribute("open", string.Empty);
+        }
+
+        FlushPending();
+    }
+
+    private static bool HasSummaryChild(Node details)
+    {
+        for (Node c = details.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (c.IsElement && FocusRules.IsHtml(c, "summary"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool FireMouseOnly(string type, bool bubbles, bool cancelable, Node target, in PointerInput p, int detail, Node related)

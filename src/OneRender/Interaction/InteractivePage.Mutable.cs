@@ -1037,6 +1037,33 @@ public sealed partial class InteractivePage
             return default;
         }
 
+        // The node that now stands before where a removed one was: the end of what precedes its removed subtree, else that subtree's parent.
+        Node PlaceOf(Node n)
+        {
+            while (!n.Parent.IsNull && Gone(n.Parent))
+            {
+                n = n.Parent;
+            }
+
+            Node before = n.PreviousSibling;
+            while (!before.IsNull && Gone(before))
+            {
+                before = before.PreviousSibling;
+            }
+
+            if (before.IsNull)
+            {
+                return Survivor(n.Parent);
+            }
+
+            for (Node last = before.LastChild; !last.IsNull && !Gone(last); last = last.LastChild)
+            {
+                before = last;
+            }
+
+            return before;
+        }
+
         if (Gone(_focused))
         {
             // HTML focus fixup: the element no longer renders, so the document has no focused element; blur and focusout fire at it.
@@ -1077,7 +1104,7 @@ public sealed partial class InteractivePage
 
         if (Gone(_navigationStart))
         {
-            _navigationStart = default;
+            _navigationStart = PlaceOf(_navigationStart);
         }
 
         int open = _page.Form.OpenIndex;

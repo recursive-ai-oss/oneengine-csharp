@@ -1,0 +1,101 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.TestSupport;
+using OneRender.Text;
+using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Events;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+// Pointer Events 3, capture: where the events go when the capture target differs or leaves.
+public class PointerCaptureWptTests
+{
+    private sealed class Host(InteractivePage inner) : IFrameHost
+    {
+        public bool TryGetFrame(Node element, double width, double height, out InteractivePage page)
+        {
+            page = inner;
+            return true;
+        }
+    }
+
+    private static InteractivePage Make(string body) =>
+        InteractivePage.Create(MutableDocument.Parse("<!DOCTYPE html><body style=margin:0>" + body), new HtmlPageOptions(FontProviders.CreateDefault()));
+
+    private static void On(InteractivePage p, MutableNode n, string label, List<string> log, params string[] types)
+    {
+        foreach (string type in types)
+        {
+            p.Events.AddEventListener(EventTarget.Of(p.NodeOf(n)), type, e => log.Add(e.Type + "@" + label));
+        }
+    }
+
+    [Fact]
+    public void TheClickOfACapturedPointerGoesToTheCaptureTarget()
+    {
+        InteractivePage p = Make("<div id=a style=height:50px></div><div id=b style=height:50px></div>");
+        MutableDocument doc = p.MutableDocument!;
+        MutableNode a = doc.GetElementById("a"), b = doc.GetElementById("b");
+        var log = new List<string>();
+        On(p, a, "a", log, "pointerup", "mouseup", "click");
+        On(p, b, "b", log, "pointerup", "mouseup", "click");
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(a)), "pointerdown", e => p.SetPointerCapture(1, p.NodeOf(b)));
+        p.HandlePointer(Ix.Down(10, 10));
+        p.HandlePointer(Ix.Up(10, 10));
+        Assert.Equal(["pointerup@b", "mouseup@b", "click@b"], log);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARemovedCaptureTargetsLossGoesToTheDocument(bool shadow)
+    {
+        InteractivePage p = Make("<div id=host></div><button id=b>go</button>");
+        MutableDocument doc = p.MutableDocument!;
+        MutableNode host = doc.GetElementById("host");
+        MutableNode target = doc.CreateElement("div");
+        target.SetAttribute("style", "height:50px");
+        if (shadow)
+        {
+            host.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).AppendChild(target);
+        }
+        else
+        {
+            host.AppendChild(target);
+        }
+
+        p.Flush();
+        var log = new List<string>();
+        On(p, target, "target", log, "lostpointercapture");
+        p.Events.AddEventListener(p.DocumentTarget, "lostpointercapture", e => log.Add("lost@document"));
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(target)), "gotpointercapture", e => host.Remove());
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(doc.GetElementById("b"))), "pointerdown", e => p.SetPointerCapture(1, p.NodeOf(target)));
+        double y = p.GetBoundingClientRect(doc.GetElementById("b")).Y + 5;
+        p.HandlePointer(Ix.Down(10, y));
+        p.HandlePointer(Ix.Up(10, y));
+        Assert.Equal(["lost@document"], log);
+    }
+
+    [Theory]
+    [InlineData(10, 250)]
+    [InlineData(10, 50)]
+    public void APressThatBeganInAFrameIsReleasedThere(double x, double y)
+    {
+        InteractivePage inner = InteractivePage.Create("<!DOCTYPE html><body>x", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
+        InteractivePage outer = InteractivePage.Create("<!DOCTYPE html><body style=margin:0><iframe style='display:block;border:0;width:200px;height:100px'></iframe>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 300, FrameHost = new Host(inner) });
+        var log = new List<string>();
+        foreach (string type in new[] { "pointerup", "mouseup" })
+        {
+            inner.Events.AddEventListener(EventTarget.Window, type, e => log.Add(e.Type + "@inner"));
+            outer.Events.AddEventListener(EventTarget.Window, type, e => log.Add(e.Type + "@outer"));
+        }
+
+        outer.HandlePointer(Ix.Down(10, 20));
+        outer.HandlePointer(Ix.Move(x, y, b: MouseButtons.Primary));
+        outer.HandlePointer(Ix.Up(x, y));
+        Assert.Equal(["pointerup@inner", "mouseup@inner"], log);
+    }
+}

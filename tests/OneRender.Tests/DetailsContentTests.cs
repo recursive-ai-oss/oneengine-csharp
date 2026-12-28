@@ -2,6 +2,8 @@ using System.Linq;
 using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Style;
+using OneRender.Image;
+using OneRender.Text;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using Xunit;
@@ -130,5 +132,25 @@ public class DetailsContentTests
         string[] closed = [.. GeometryProbe.LayOut(Page(""), null, null, 400, 300, fonts).Select(b => b.Tag)];
         Assert.Equal(["html", "body", "details", "summary"], closed);
         Assert.Contains("p", GeometryProbe.LayOut(Page(" open"), null, null, 400, 300, fonts).Select(b => b.Tag));
+    }
+
+    [Fact]
+    public void AClickOnTheDefaultSummaryTogglesTheDetails()
+    {
+        InteractivePage p = InteractivePage.Create("<!DOCTYPE html><details id=d style='margin:0;padding:4px'><div style='height:100px'>x</div></details>", new HtmlPageOptions(FontProviders.CreateDefault()));
+        double Height() => p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById("d")).Height;
+        void Click(double y)
+        {
+            p.HandlePointer(new PointerInput { Action = PointerAction.Down, X = 300, Y = y, Button = 0, Buttons = MouseButtons.Primary });
+            p.HandlePointer(new PointerInput { Action = PointerAction.Up, X = 300, Y = y, Button = 0 });
+        }
+
+        double closed = Height();
+        Click(12);
+        Assert.Equal(closed + 100, Height());
+        Click(60);
+        Assert.Equal(closed + 100, Height());
+        Click(12);
+        Assert.Equal(closed, Height());
     }
 }

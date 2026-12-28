@@ -210,7 +210,8 @@ public class ScopedRegistryTests
         MutableDocument other = Page("");
         ThrowsKind(DomExceptionKind.NotSupportedError, () => d.CreateElement("a-b", ElementNamespace.Html, "x-y", d.CustomElements));
         ThrowsKind(DomExceptionKind.NotSupportedError, () => d.CreateElement("a-b", ElementNamespace.Html, null, other.CustomElements));
-        ThrowsKind(DomExceptionKind.NotSupportedError, () => d.CreateElement("a-b", ElementNamespace.Html, null, other.CreateScopedCustomElementRegistry()));
+        CustomElementRegistry shared = other.CreateScopedCustomElementRegistry(); // DOM: a scoped registry serves any document
+        Same(shared, d.CreateElement("a-b", ElementNamespace.Html, null, shared));
     }
 
     // ---- Element-customElementRegistry.html ----
@@ -350,7 +351,8 @@ public class ScopedRegistryTests
         Assert.Null(d.CreateElement("div").AttachShadow(Open(null)).CustomElementRegistry); // builtin
         Assert.Null(d.CreateElement("c-d").AttachShadow(Open(null)).CustomElementRegistry); // custom element candidate
         Assert.Null(d.CreateElement("a-b").AttachShadow(Open(null)).CustomElementRegistry); // custom element
-        ThrowsKind(DomExceptionKind.NotSupportedError, () => d.CreateElement("div").AttachShadow(Open(Page("").CreateScopedCustomElementRegistry())));
+        CustomElementRegistry foreign = Page("").CreateScopedCustomElementRegistry();
+        Same(foreign, d.CreateElement("div").AttachShadow(Open(foreign)));
     }
 
     [Fact]

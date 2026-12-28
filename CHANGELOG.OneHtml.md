@@ -6,10 +6,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `adoptNode` visits shadow trees before light children.
+- A scoped custom element registry can be used by other documents: `Initialize`, `CreateElement`, `AttachShadow` and `ImportNode` take it, and `Define` upgrades the elements of every document that uses it.
 - `MutableDocument.ShareCustomElementReactions`: the documents of one agent share a reactions stack; pending reactions move with an adopted element, and the adopting document hears connected and disconnected.
 
 ### Fixed
 
+- A `style` element whose `type` has spaces around `text/css` does not apply.
 - `meta name=color-scheme` gives the page its color schemes: elements whose `color-scheme` is `normal` use them, and adding, changing or removing the `meta` restyles the document.
 - `touch-action` serializes in canonical order, and both axes with `pinch-zoom` read as `manipulation`.
 - Text before any doctype puts a live document in quirks mode too.

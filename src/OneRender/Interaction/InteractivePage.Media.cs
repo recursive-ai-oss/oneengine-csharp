@@ -128,6 +128,28 @@ public sealed partial class InteractivePage
     }
 
     /// <summary>
+    /// Sets the margin attributes of the frame element that shows this page (<see cref="HtmlPageOptions.ContainerMarginWidth"/>), when the
+    /// element's <c>marginwidth</c> or <c>marginheight</c> changes.
+    /// </summary>
+    /// <param name="width">The <c>marginwidth</c> attribute, or null.</param>
+    /// <param name="height">The <c>marginheight</c> attribute, or null.</param>
+    /// <param name="cancellationToken">Cancels the relayout.</param>
+    /// <returns>What changed on the page.</returns>
+    public InputOutcome SetContainerMargins(string? width, string? height, CancellationToken cancellationToken = default)
+    {
+        FlushPending();
+        if (width == _options.ContainerMarginWidth && height == _options.ContainerMarginHeight)
+        {
+            return InputOutcome.None;
+        }
+
+        InputOutcome outcome = FlushStates(cancellationToken);
+        _options = _options.WithViewport(_options.ViewportWidth, _options.ViewportHeight, _options.DevicePixelRatio, margins: (width, height));
+        _page.Options = _options;
+        return outcome | Rebuild(cancellationToken);
+    }
+
+    /// <summary>
     /// Gives the page a new media environment, in place: the object, its listeners, focus, hover and active state, form state (values, checkedness, selection,
     /// caret and any IME composition), scroll positions, node identity and running animations carry over, as with <see cref="SetViewport"/>.
     /// </summary>

@@ -401,7 +401,9 @@ public sealed partial class InteractivePage
         }
 
         bool inside = input.Action != PointerAction.Leave && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
-        if (!inside && _pointerFrame is not null && input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel)
+        // The release has no button down any more, and is the frame's all the same.
+        if (!inside && _pointerFrame is not null && (input.Action is PointerAction.Up or PointerAction.Cancel && _pressInFrame
+            || input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel))
         {
             // A press that began in a frame keeps its pointer until release, as a captured pointer does.
             frame = _pointerFrame;
@@ -427,6 +429,7 @@ public sealed partial class InteractivePage
         }
 
         _pointerFrame = frame;
+        _pressInFrame = input.Action == PointerAction.Down || _pressInFrame && input.Buttons != MouseButtons.None;
         if (!holder.IsNull)
         {
             _pointerHolder = holder;
@@ -456,7 +459,8 @@ public sealed partial class InteractivePage
         // A mouse or a pen gives the frame the focus with its press, a finger with the release that makes a tap. The frame's page takes it after
         // its mousedown listeners ran, unless one of them cancelled the press.
         bool takesFocus = IsTouch(in input) ? input.Action == PointerAction.Up && frame!.TapPending(in inner) : input.Action == PointerAction.Down;
-        frame!._pressEmbedder = takesFocus ? this : null;
+        frame!._framed = true;
+        frame._pressEmbedder = takesFocus ? this : null;
         try
         {
             outcome |= FromFrame(frame.HandlePointer(in inner, ct));
@@ -486,6 +490,9 @@ public sealed partial class InteractivePage
 
     // The page that routed a press here, until this page (or a frame inside it) knows whether the press is cancelled.
     private InteractivePage? _pressEmbedder;
+
+    // A page around this one has routed input here: what this one cannot scroll may scroll that one.
+    private bool _framed;
     private InputOutcome _enterOutcome;
 
     // The press was not cancelled: the documents around this one, outermost first, give it the focus.
@@ -611,6 +618,9 @@ public sealed partial class InteractivePage
 
     private FramePan _framePan;
 
+    // A button went down in the frame the pointer is in, and is not yet up.
+    private bool _pressInFrame;
+
     // The slot of a contact in the frame that hears it, or null when a document between here and there already scrolls with it or keeps it.
     private PointerSlot? PannableSlot(int id)
     {
@@ -643,7 +653,7 @@ public sealed partial class InteractivePage
         _framePan.LastX = _framePan.DownX;
         _framePan.LastY = _framePan.DownY;
         InputOutcome outcome = ContinueFramePan(in input);
-        if ((outcome & InputOutcome.Scrolled) == 0)
+        if ((outcome & InputOutcome.Scrolled) == 0 && (_framed || !(x || y)))
         {
             return outcome;
         }

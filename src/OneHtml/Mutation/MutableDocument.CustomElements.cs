@@ -8,7 +8,6 @@ namespace RecursiveAI.OneHtml.Mutation;
 
 public sealed partial class MutableDocument
 {
-    private const int CeMarker = int.MinValue;
 
     private enum CeKind : byte
     {
@@ -93,6 +92,12 @@ public sealed partial class MutableDocument
     // Makes a document a null-registry one (the documents DOM creates without a browsing context). Only before anything refers to its registry.
     private void CeUseNullDocumentRegistry() => _ceDocMode = RegMode.Null;
     private int _ceDefCount;
+    // The scoped registries something in this document has had, and whether one of them is another document's.
+    private ConditionalWeakTable<CustomElementRegistry, object>? _ceAssociated;
+    private bool _ceForeign;
+    private static readonly object CeSeen = new();
+    // Where reactions go while another document's registry reaches into this one inside that document's reactions scope.
+    private MutableDocument? _ceRedirect;
     private List<CustomElementRegistry>? _ceScopedRegistries;
     private Dictionary<object, CustomElementRegistry>? _ceActiveConstructors;
     private Dictionary<int, CeData>? _ceData;
@@ -129,7 +134,7 @@ public sealed partial class MutableDocument
         }
     }
 
-    private bool CeActive => _ceDefCount > 0;
+    private bool CeActive => _ceDefCount > 0 || _ceForeign;
 
     internal void CeDefinitionAdded() => _ceDefCount++;
 
@@ -319,11 +324,9 @@ public sealed partial class MutableDocument
     // ---- definition lookup and creation ----
 
     // HTML 4.13.3 "look up a custom element definition".
-    // A scoped registry that came along with an element adopted from another document is not consulted: its definitions construct elements of its own
-    // document, and this library keeps one set of reaction queues per document.
     private CustomElementDefinition? CeLookup(CustomElementRegistry? reg, ElementNamespace ns, string localName, string? isValue)
     {
-        if (reg is not { Count: > 0 } || ns != ElementNamespace.Html || !ReferenceEquals(reg.Document, this))
+        if (reg is not { Count: > 0 } || ns != ElementNamespace.Html || (!reg.IsScoped && !ReferenceEquals(reg.Document, this)))
         {
             return null;
         }
@@ -386,7 +389,8 @@ public sealed partial class MutableDocument
             return;
         }
 
-        if (!ReferenceEquals(registry.Document, this))
+        // DOM "create an element", "attach a shadow root" and "clone a node": a scoped registry serves any document, a global one only its own.
+        if (!registry.IsScoped && !ReferenceEquals(registry.Document, this))
         {
             throw new DomException(DomExceptionKind.NotSupportedError, "The registry belongs to another document.");
         }
@@ -502,6 +506,49 @@ public sealed partial class MutableDocument
         CeData d = CeEnsure(s);
         d.Mode = sel.Mode;
         d.Scoped = sel.Scoped;
+        if (sel.Scoped is { } scoped)
+        {
+            CeAssociate(scoped);
+        }
+    }
+
+    // HTML 4.13.4 "scoped document set": a document joins the set of a scoped registry when something in it first gets that registry, in that order.
+    // A document that uses another document's registry needs what definitions would have given it: a registry for its reactions and the mutation hooks.
+    private void CeAssociate(CustomElementRegistry registry)
+    {
+        // Weakly: once no node here has the registry, this document must not keep it, or the document it was made for, alive.
+        if (!(_ceAssociated ??= []).TryAdd(registry, CeSeen))
+        {
+            return;
+        }
+
+        registry.AddDocument(this);
+        if (!ReferenceEquals(registry.Document, this))
+        {
+            _ceForeign = true;
+            _ = CustomElements;
+            _ceHookToken ??= AddMutationHooks(new CeHooks(this));
+        }
+    }
+
+    // Runs steps of another document's registry on this one: their reactions join that document's current element queue when it has one.
+    internal void CeForRegistry(CustomElementRegistry registry, Action steps)
+    {
+        MutableDocument home = registry.Document._ceHome ?? registry.Document;
+        MutableDocument? previous = _ceRedirect;
+        if (!ReferenceEquals(home, _ceHome ?? this) && home._ceStack is { Count: > 0 })
+        {
+            _ceRedirect = home;
+        }
+
+        try
+        {
+            steps();
+        }
+        finally
+        {
+            _ceRedirect = previous;
+        }
     }
 
     // DOM 4.5 "create an element", HTML 4.13.3 steps for custom elements. The name is already checked and case-folded.
@@ -545,9 +592,9 @@ public sealed partial class MutableDocument
 
         CeEnterDepth();
         object identity = def.CapturedIdentity;
-        _ceActiveConstructors ??= new(ReferenceEqualityComparer.Instance);
-        _ceActiveConstructors.TryGetValue(identity, out CustomElementRegistry? previous);
-        _ceActiveConstructors[identity] = registry!;
+        Dictionary<object, CustomElementRegistry> constructors = CeActiveConstructors(registry!);
+        constructors.TryGetValue(identity, out CustomElementRegistry? previous);
+        constructors[identity] = registry!;
         try
         {
             MutableNode result = def.Construct(this);
@@ -609,11 +656,11 @@ public sealed partial class MutableDocument
             _ceDepth--;
             if (previous is null)
             {
-                _ceActiveConstructors.Remove(identity);
+                constructors.Remove(identity);
             }
             else
             {
-                _ceActiveConstructors[identity] = previous;
+                constructors[identity] = previous;
             }
         }
     }
@@ -779,12 +826,12 @@ public sealed partial class MutableDocument
 
     internal MutableNode CeConstructHtmlElement(CustomElementDefinition definition)
     {
-        if (definition.Registry is null || !ReferenceEquals(definition.Registry.Document, this))
+        if (definition.Registry is null || (!definition.Registry.IsScoped && !ReferenceEquals(definition.Registry.Document, this)))
         {
             throw new DomException(DomExceptionKind.TypeError, "Illegal constructor: the definition is not defined in this registry.");
         }
 
-        List<int> stack = definition.ConstructionStack;
+        List<MutableNode> stack = definition.ConstructionStack;
         if (stack.Count == 0)
         {
             int s = CeNewElement(definition.LocalName, ElementNamespace.Html);
@@ -801,7 +848,7 @@ public sealed partial class MutableDocument
 
             // The registry of the new element is the one the constructor is being run for (HTML 3.2.8.1), else the definition's own.
             CustomElementRegistry? active = null;
-            _ceActiveConstructors?.TryGetValue(definition.CapturedIdentity, out active);
+            (_ceHome ?? this)._ceActiveConstructors?.TryGetValue(definition.CapturedIdentity, out active);
             CeSetSel(s, RegSel.Of(active ?? definition.Registry));
             if (definition.CapturedFormAssociated)
             {
@@ -812,26 +859,33 @@ public sealed partial class MutableDocument
             return Make(s);
         }
 
-        int last = stack[^1];
-        if (last == CeMarker)
+        MutableNode last = stack[^1];
+        if (last.IsNull)
         {
             throw new DomException(DomExceptionKind.TypeError, "The element was already constructed.");
         }
 
-        stack[^1] = CeMarker;
-        return Make(last);
+        stack[^1] = default;
+        return last;
     }
 
     // HTML 3.2.8.1 "HTML element constructors" steps 1-3, for the host: which definition a constructor stands for. A constructor being run for a
     // registry (an upgrade or a createElement) resolves there; any other call, such as `new C()` from author code, resolves in the global registry.
     internal CustomElementDefinition? CeResolveConstructor(object identity)
     {
-        if (_ceActiveConstructors is not null && _ceActiveConstructors.TryGetValue(identity, out CustomElementRegistry? active) && active.GetByIdentity(identity) is { } found)
+        if ((_ceHome ?? this)._ceActiveConstructors is { } constructors && constructors.TryGetValue(identity, out CustomElementRegistry? active) && active.GetByIdentity(identity) is { } found)
         {
             return found;
         }
 
         return _ceRegistry?.GetByIdentity(identity);
+    }
+
+    // The "active custom element constructor map" (HTML 3.2.8.1) of the agent a registry belongs to.
+    private static Dictionary<object, CustomElementRegistry> CeActiveConstructors(CustomElementRegistry registry)
+    {
+        MutableDocument home = registry.Document._ceHome ?? registry.Document;
+        return home._ceActiveConstructors ??= new(ReferenceEqualityComparer.Instance);
     }
 
     internal CustomElementRegistry CeCreateScoped()
@@ -845,11 +899,6 @@ public sealed partial class MutableDocument
     // HTML 4.13.4 initialize(root).
     internal void CeInitialize(CustomElementRegistry reg, MutableNode rootNode)
     {
-        if (!rootNode.IsNull && !ReferenceEquals(rootNode.Document, this))
-        {
-            throw new DomException(DomExceptionKind.NotSupportedError, "A registry initializes nodes of its own document only.");
-        }
-
         int root = Check(rootNode);
         _ = CustomElements;
         bool own = CeBegin(true);
@@ -857,7 +906,7 @@ public sealed partial class MutableDocument
         {
             // HTML 4.13.4 initialize(root): a global registry initializes only trees of the document whose registry it is; a document made without a
             // browsing context has a null registry, so no global registry initializes anything in it.
-            if (!reg.IsScoped && (_kind[root] == (byte)NodeKind.Document || _ceDocMode != RegMode.Global || CeInTemplateContent(root)))
+            if (!reg.IsScoped && (!ReferenceEquals(reg.Document, this) || _kind[root] == (byte)NodeKind.Document || _ceDocMode != RegMode.Global || CeInTemplateContent(root)))
             {
                 throw new DomException(DomExceptionKind.NotSupportedError, "A global registry cannot initialize a document or a subtree of a document that has another registry.");
             }
@@ -867,6 +916,7 @@ public sealed partial class MutableDocument
                 CeMaterializeNullRegistries();
                 _ceDocMode = RegMode.Scoped;
                 _ceDocScoped = reg;
+                CeAssociate(reg);
             }
             else if (_kind[root] == (byte)NodeKind.ShadowRoot && CeSelOf(root).Mode == RegMode.Null)
             {
@@ -1013,8 +1063,8 @@ public sealed partial class MutableDocument
     }
 
     /// <summary>
-    /// A scoped registry (<c>new CustomElementRegistry()</c> of the HTML Standard). It belongs to this document: it can be given to the elements and shadow
-    /// roots of this document, and cannot be used with another.
+    /// A scoped registry (<c>new CustomElementRegistry()</c> of the HTML Standard). It can be given to the elements and shadow roots of this document and of others;
+    /// its definitions upgrade elements in each of them.
     /// </summary>
     /// <returns>A new registry with <see cref="CustomElementRegistry.IsScoped"/> true and no definitions.</returns>
     public CustomElementRegistry CreateScopedCustomElementRegistry() => CeCreateScoped();
@@ -1079,25 +1129,17 @@ public sealed partial class MutableDocument
             reg.Add(def);
             _ceHookToken ??= AddMutationHooks(new CeHooks(this));
 
-            foreach (int s in Subtree(0))
+            if (!reg.IsScoped)
             {
-                if (_kind[s] != (byte)NodeKind.Element || _ns[s] != (byte)ElementNamespace.Html || _names.NameOf(_name[s]) != def.LocalName)
+                CeUpgradeParticular(reg, def);
+            }
+            else
+            {
+                // HTML 4.13.4 define step 22: each document of the scoped document set, in the order the documents joined it.
+                foreach (MutableDocument document in reg.ScopedDocuments())
                 {
-                    continue;
+                    document.CeForRegistry(reg, () => document.CeUpgradeParticular(reg, def));
                 }
-
-                if (def.Extends is not null && CeGet(s)?.IsValue != def.Name)
-                {
-                    continue;
-                }
-
-                // Only elements that belong to this registry (HTML 4.13.4 "upgrade particular elements within a document").
-                if (!ReferenceEquals(CeRegOf(s), reg))
-                {
-                    continue;
-                }
-
-                CeEnqueueUpgrade(s, def);
             }
 
             reg.Defined?.Invoke(def);
@@ -1105,6 +1147,31 @@ public sealed partial class MutableDocument
         finally
         {
             CeEnd(own);
+        }
+    }
+
+    // HTML 4.13.4 "upgrade particular elements within a document".
+    private void CeUpgradeParticular(CustomElementRegistry reg, CustomElementDefinition def)
+    {
+        foreach (int s in Subtree(0))
+        {
+            if (_kind[s] != (byte)NodeKind.Element || _ns[s] != (byte)ElementNamespace.Html || _names.NameOf(_name[s]) != def.LocalName)
+            {
+                continue;
+            }
+
+            if (def.Extends is not null && CeGet(s)?.IsValue != def.Name)
+            {
+                continue;
+            }
+
+            // Only elements that belong to this registry (HTML 4.13.4 "upgrade particular elements within a document").
+            if (!ReferenceEquals(CeRegOf(s), reg))
+            {
+                continue;
+            }
+
+            CeEnqueueUpgrade(s, def);
         }
     }
 
@@ -1203,11 +1270,11 @@ public sealed partial class MutableDocument
             throw;
         }
 
-        def.ConstructionStack.Add(s);
+        def.ConstructionStack.Add(self);
         object identity = def.CapturedIdentity;
-        _ceActiveConstructors ??= new(ReferenceEqualityComparer.Instance);
-        _ceActiveConstructors.TryGetValue(identity, out CustomElementRegistry? previous);
-        _ceActiveConstructors[identity] = def.Registry!;
+        Dictionary<object, CustomElementRegistry> constructors = CeActiveConstructors(def.Registry!);
+        constructors.TryGetValue(identity, out CustomElementRegistry? previous);
+        constructors[identity] = def.Registry!;
         try
         {
             if (def.CapturedDisableShadow && RootOfHost(s) >= 0)
@@ -1236,11 +1303,11 @@ public sealed partial class MutableDocument
             def.ConstructionStack.RemoveAt(def.ConstructionStack.Count - 1);
             if (previous is null)
             {
-                _ceActiveConstructors.Remove(identity);
+                constructors.Remove(identity);
             }
             else
             {
-                _ceActiveConstructors[identity] = previous;
+                constructors[identity] = previous;
             }
         }
 
@@ -1323,7 +1390,7 @@ public sealed partial class MutableDocument
     // HTML 4.13.6 "enqueue an element on the appropriate element queue".
     private void CeEnqueueElement(int s)
     {
-        (_ceHome ?? this).CeAppendElement(Make(s));
+        (_ceRedirect ?? _ceHome ?? this).CeAppendElement(Make(s));
     }
 
     private void CeAppendElement(MutableNode el)
