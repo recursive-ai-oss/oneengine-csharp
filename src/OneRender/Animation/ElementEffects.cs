@@ -192,6 +192,9 @@ internal sealed class AnimationInstance : TimedAnimation
     /// <summary>True for an animation made through the script API; false for a CSS animation.</summary>
     public bool IsScript;
 
+    // Waiting for the page's pending changes to be shown before an operation on it is.
+    public bool ShowDeferred;
+
     /// <summary>True while the animation is in its element's effect list (script animations only).</summary>
     public bool Attached;
 

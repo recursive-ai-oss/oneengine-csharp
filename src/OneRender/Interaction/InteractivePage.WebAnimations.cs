@@ -14,6 +14,9 @@ public sealed partial class InteractivePage
     private InputOutcome _carryOutcome;
     private bool _carryPatch;
 
+    // Script animations changed while the page had changes pending, which show after its next update.
+    private readonly List<AnimationInstance> _changedPending = [];
+
     // Script animations made since the last update, which have not been given to their elements yet.
     private readonly List<AnimationInstance> _waiting = [];
 
@@ -153,14 +156,22 @@ public sealed partial class InteractivePage
     private void StartWaitingAnimations()
     {
         bool look = _anyUnplaced && _placedVersion != _seenVersion;
-        if ((_waiting.Count == 0 && !look) || _flushing || _disposed || HasPendingChanges || _page.Motion is not { } motion)
+        if ((_waiting.Count == 0 && _changedPending.Count == 0 && !look) || _flushing || _disposed || HasPendingChanges || _page.Motion is not { } motion)
         {
             return;
         }
 
         motion.AdvanceClock(_motionNow);
         _placedVersion = _seenVersion;
-        bool changed = _waiting.Count > 0;
+        bool changed = _waiting.Count > 0 || _changedPending.Count > 0;
+        foreach (AnimationInstance a in _changedPending)
+        {
+            a.ShowDeferred = false;
+            PlaceAnimation(a);
+            motion.Reconcile(a);
+        }
+
+        _changedPending.Clear();
         if (look)
         {
             _anyUnplaced = false;
@@ -408,9 +419,10 @@ public sealed partial class InteractivePage
     // An operation on an animation that has not reached its element yet touches nothing of the page.
     internal void PrepareAnimationOperation(TimedAnimation core)
     {
-        if (core is AnimationInstance { Waiting: true })
+        // Web Animations 1: operations on a script animation make no style change event, so changes the page has pending stay pending.
+        if (core is AnimationInstance { Waiting: true } or AnimationInstance { IsScript: true })
         {
-            _page.Motion?.AdvanceClock(_motionNow);
+            MotionOf(core)?.AdvanceClock(_motionNow);
         }
         else
         {
@@ -449,6 +461,17 @@ public sealed partial class InteractivePage
             _generation++;
             _visualEvents++;
             _carryOutcome |= InputOutcome.Animated | InputOutcome.Relaid;
+            return;
+        }
+
+        if (core is AnimationInstance { IsScript: true } script && HasPendingChanges && !_flushing)
+        {
+            if (!script.ShowDeferred)
+            {
+                script.ShowDeferred = true;
+                _changedPending.Add(script);
+            }
+
             return;
         }
 
