@@ -19,6 +19,9 @@ internal interface IBoxMatrixSource
 
     /// <summary>The matrix of the perspective the fragment applies to its children, in root coordinates.</summary>
     bool ChildPerspective(int fragment, out Matrix4x4 m);
+
+    /// <summary>The fragment whose picture is being taken for a view transition, which is flat in 3D for as long as it is captured; else -1.</summary>
+    int CapturedRoot => -1;
 }
 
 /// <summary>
@@ -120,7 +123,7 @@ internal static class ThreeDimensional
     private static bool Preserves(IBoxMatrixSource source, int fragment)
     {
         Box box = source.Boxes.Make(source.Fragments.BoxOf(fragment));
-        return box.IsTransformable && box.Values.UsesPreserve3D;
+        return fragment != source.CapturedRoot && box.IsTransformable && box.Values.UsesPreserve3D;
     }
 
     /// <summary>

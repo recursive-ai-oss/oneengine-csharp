@@ -228,7 +228,10 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         StyleId root = Resolve(rootStyle, default, false, true);
         // The plain root takes what the document element hands down, its writing mode among it, so the pseudo-elements are laid out
         // in the same frame as the boxes they are contained in.
-        _tree.ReplaceStyle(0, _table.GetAnonymous(root, DisplayType.Block));
+        StyleId plain = _table.GetAnonymous(root, DisplayType.Block);
+        ComputedValues sized = _table[plain];
+        sized.Height = Length.FromPx(_height);
+        _tree.ReplaceStyle(0, _table.Derive(plain, in sized));
         var computed = new ComputedStyle[_boxes.Count];
         var ids = new StyleId[_boxes.Count];
         for (int i = 0; i < _boxes.Count; i++)
@@ -283,9 +286,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     // The keyframes of section 5, and each group's from section 7.3.3.
     private void SetKeyframes(IReadOnlyList<ViewTransitionGroup> groups)
     {
-        var css = new System.Text.StringBuilder("<style>@keyframes -ua-view-transition-fade-out { to { opacity: 0 } }"
-            + "@keyframes -ua-view-transition-fade-in { from { opacity: 0 } }"
-            + "@keyframes -ua-mix-blend-mode-plus-lighter { from { mix-blend-mode: plus-lighter } to { mix-blend-mode: plus-lighter } }");
+        var css = new System.Text.StringBuilder("<style>" + ViewTransitionKeyframes.UserAgent);
         foreach (ViewTransitionGroup g in groups)
         {
             if (g.Old is not null && g.New is not null)
@@ -322,6 +323,7 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
             case ViewTransitionPart.GroupChildren:
                 return "display: block; position: absolute; inset: 0; border-style: solid; border-color: transparent; " + Inherited
                     + (g is null ? "border-width: 0" : (g.New is not null ? g.NewGeometry : g.OldGeometry).BorderDeclarations)
+                    + (g is { ClipsX: true } ? "overflow-x: clip; " : string.Empty) + (g is { ClipsY: true } ? "overflow-y: clip; " : string.Empty)
                     + (both ? "animation-name: " + CssNames.Escape(ChildrenKeyframes(g!)) : string.Empty);
             case ViewTransitionPart.ImagePair:
                 return "display: block; position: absolute; inset: 0; " + Inherited + (both ? "isolation: isolate" : string.Empty);

@@ -2112,7 +2112,10 @@ public sealed partial class Painter
             bool cut = (v.OverflowX != OverflowKind.Visible || v.HasPaintContainment) && _scopes < MaxScopes;
             if (cut)
             {
-                _list.PushClipRoundedRect(Id2(f, 10, 0), cr, g.ContentRadii);
+                // Overflow 4 section 3.2: overflow: clip with a margin cuts that far outside, the corners growing with it.
+                float margin = v.OverflowX == OverflowKind.Clip && v.OverflowY == OverflowKind.Clip && !v.HasPaintContainment ? (float)v.OverflowClipMarginPx : 0;
+                RectF edge = margin == 0 ? cr : new RectF(cr.X - margin, cr.Y - margin, Math.Max(0, cr.Width + (2 * margin)), Math.Max(0, cr.Height + (2 * margin)));
+                _list.PushClipRoundedRect(Id2(f, 10, 0), edge, margin > 0 ? g.ContentRadii.Outset(margin, cr.Width, cr.Height) : g.ContentRadii);
                 _scopes++;
             }
 

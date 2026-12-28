@@ -144,6 +144,11 @@ public sealed partial class InteractivePage
             }
 
             g.OldGeometry = GeometryOf(active, c, g.Old);
+            if (g.OldGeometry.IsDegenerate)
+            {
+                g.Old.List.Clear();
+            }
+
             g.OldContainer = c.Container;
             active.Groups.Add(g);
         }

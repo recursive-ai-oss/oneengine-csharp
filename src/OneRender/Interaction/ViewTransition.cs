@@ -176,6 +176,9 @@ public sealed class ViewTransition
 internal readonly record struct ViewTransitionGeometry(float Width, float Height, Matrix3x2 Transform, string Properties,
     string BorderDeclarations, Vector2 BorderStart)
 {
+    // An element scaled to nothing has no picture of itself.
+    public bool IsDegenerate => Transform.GetDeterminant() == 0;
+
     // The declarations of a group, inside the group of the container where one holds it.
     public string Declarations(ViewTransitionGeometry? container = null)
     {
@@ -224,4 +227,8 @@ internal sealed class ViewTransitionGroup(string name)
     public string? OldContainer;
     public string? NewContainer;
     public string? Container => New is null ? OldContainer : NewContainer;
+
+    // For the element of a scoped transition: the axes it clips, which its nested groups are clipped on too (section 12.5.4.4).
+    public bool ClipsX;
+    public bool ClipsY;
 }
