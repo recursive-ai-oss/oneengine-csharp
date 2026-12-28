@@ -1695,6 +1695,9 @@ internal static class ElementState
 
     public static bool IsLink(Node n) => n.Namespace == ElementNamespace.Html && (IsHtml(n, "a") || IsHtml(n, "area")) && Has(n, "href");
 
+    public static bool IsListBoxSelect(Node n) =>
+        IsHtml(n, "select") && (Has(n, "multiple") || (n.GetAttribute("size") is { } size && int.TryParse(size, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) && rows > 1));
+
     public static bool IsOpen(Node n) => (IsHtml(n, "details") || IsHtml(n, "dialog")) && Has(n, "open");
 
     public static int HeadingLevel(Node n)

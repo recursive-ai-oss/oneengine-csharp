@@ -46,6 +46,7 @@ internal static class FormDefaults
         // because those rules rank above the user agent sheet, which says the same.
         "select>button:first-child{all:unset;display:contents;}" +
         "option{display:block;padding:0 2px 1px;white-space:nowrap;min-width:0;min-height:1.2em;align-items:normal;gap:0;}" +
+        "option[hidden]{display:none;}" +
         "option:enabled:hover,option:enabled:active{background-color:transparent;}" +
         "optgroup{display:block;font-weight:bold;}" +
         // HTML §15.5.14: the optgroup's label is a row of its own above its options, which are indented under it (probe: a list box row is

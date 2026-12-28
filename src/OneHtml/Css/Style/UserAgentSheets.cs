@@ -165,8 +165,8 @@ internal static class UserAgentSheets
         ::picker(select) {
           display: block; position: fixed; width: fit-content; height: fit-content; box-sizing: border-box; border: 1px solid; padding: 0; margin: 0;
           inset: auto; color: canvastext; background-color: canvas; overflow: auto; min-inline-size: anchor-size(self-inline); min-block-size: 1lh;
-          max-block-size: stretch; position-area: self-block-end span-self-inline-end; position-try-order: most-block-size;
-          position-try-fallbacks: self-block-start span-self-inline-end, self-block-end span-self-inline-start, self-block-start span-self-inline-start;
+          max-block-size: stretch; position-area: self-end span-self-end; position-try-order: most-block-size;
+          position-try-fallbacks: self-start span-self-end, self-end span-self-start, self-start span-self-start;
         }
         select::picker-icon { content: counter(fake-counter-name, disclosure-open); display: block; margin-inline-start: auto; }
         select option::checkmark { content: "\2713" / ""; }

@@ -92,6 +92,23 @@ public sealed partial class InteractivePage
             ? CloseDropdown(ct)
             : InputOutcome.None;
 
+    // As NextEnabledOption, passing over options the picker does not show (hidden ones, and those with display: none).
+    private int NextShownOption(Node select, int from, int step)
+    {
+        int next = NextEnabledOption(select, from, step);
+        while (next >= 0 && OptionAt(select, next) is { IsNull: false } option && (_page.Styled.FindBySource(option.Index) is not { IsNull: false } s || s.Values.Display.IsNone))
+        {
+            next = NextEnabledOption(select, next, step);
+        }
+
+        return next;
+    }
+
+    // Whether a key picks the focused option of a picker on keydown, so that canceling its keypress does not keep it from doing so.
+    private bool PicksOnKeyDown() =>
+        !_focused.IsNull && SelectOfTarget(_focused, out Node option) is { IsNull: false } select && !option.IsNull
+        && (FocusRules.IsBaseListBox(select, _page.Styled) || (_page.Form.IsOpen(select) && IsBaseDropDown(select)));
+
     private bool TryBaseSelectKey(string key, KeyModifiers mods, CancellationToken ct, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
@@ -123,19 +140,27 @@ public sealed partial class InteractivePage
 
         int current = IndexOfOption(select, focused);
         int next;
+        // In vertical writing the options of a picker stack across the page, and the arrows along that axis step through them.
+        WritingModeKind mode = _page.Styled.FindBySource(focused.Index) is { IsNull: false } box ? box.Values.WritingMode : WritingModeKind.HorizontalTb;
+        key = (mode, key) switch
+        {
+            (WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl, "ArrowLeft") or (WritingModeKind.VerticalLr or WritingModeKind.SidewaysLr, "ArrowRight") => "ArrowDown",
+            (WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl, "ArrowRight") or (WritingModeKind.VerticalLr or WritingModeKind.SidewaysLr, "ArrowLeft") => "ArrowUp",
+            _ => key,
+        };
         switch (key)
         {
             case "ArrowDown":
-                next = NextEnabledOption(select, current, 1);
+                next = NextShownOption(select, current, 1);
                 break;
             case "ArrowUp":
-                next = NextEnabledOption(select, current, -1);
+                next = NextShownOption(select, current, -1);
                 break;
             case "Home":
-                next = NextEnabledOption(select, -1, 1);
+                next = NextShownOption(select, -1, 1);
                 break;
             case "End":
-                next = NextEnabledOption(select, OptionCount(select), -1);
+                next = NextShownOption(select, OptionCount(select), -1);
                 break;
             case "PageDown":
             case "PageUp":
@@ -148,7 +173,7 @@ public sealed partial class InteractivePage
                 return true;
             case "Enter":
             case " " when _typeAheadLength == 0 || _lastTime - _typeAheadTime > 1000:
-                outcome = list ? PickInListBox(select, focused, ct) : ChooseOption(select, current, ct) | CloseDropdown(ct);
+                outcome = list ? PickInListBox(select, focused, ct) : ChooseInPicker(select, current, ct) | CloseDropdown(ct);
                 return true;
             case "Escape" when !list:
                 outcome = CloseDropdown(ct);

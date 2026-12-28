@@ -47,6 +47,75 @@ public class SelectPickerTests
     }
 
     [Fact]
+    public void ArrowsPassOverHiddenOptionsAndFollowVerticalWriting()
+    {
+        InteractivePage p = Page("<select id=s><option id=a>One</option><option hidden>No</option><option id=c>Three</option><option style='display:none'>No</option></select>");
+        p.Focus(Ix.Id(p, "s"));
+        void Press(string key) => p.HandleKey(Ix.Key(key));
+        string Focused() => p.FocusedElement.GetAttribute("id") ?? string.Empty;
+        Press("ArrowDown");
+        Press("ArrowDown");
+        Assert.Equal("c", Focused());
+        Press("ArrowDown");
+        Assert.Equal("c", Focused());
+        Press("ArrowUp");
+        Assert.Equal("a", Focused());
+
+        InteractivePage v = Page("<select id=s><option id=a>One</option><option id=b>Two</option></select>", "select{writing-mode:vertical-rl}");
+        v.Focus(Ix.Id(v, "s"));
+        v.HandleKey(Ix.Key("ArrowDown"));
+        v.HandleKey(Ix.Key("ArrowLeft"));
+        Assert.Equal("b", v.FocusedElement.GetAttribute("id"));
+        v.HandleKey(Ix.Key("ArrowRight"));
+        Assert.Equal("a", v.FocusedElement.GetAttribute("id"));
+    }
+
+    [Fact]
+    public void CancelingKeypressDoesNotKeepAPickerFromPicking()
+    {
+        InteractivePage p = Page("<select id=s><option>One</option><option id=b>Two</option></select>");
+        p.Focus(Ix.Id(p, "s"));
+        p.HandleKey(Ix.Key("ArrowDown"));
+        p.HandleKey(Ix.Key("ArrowDown"));
+        p.Events.AddEventListener(EventTarget.Of(Ix.Id(p, "b")), "keypress", e => e.PreventDefault());
+        p.HandleKey(Ix.Key("Enter"));
+        Assert.False(p.IsDropdownOpen(Ix.Id(p, "s")));
+        Assert.Equal(1, p.GetSelectedIndex(Ix.Id(p, "s")));
+    }
+
+    [Fact]
+    public void TheKeyThatPicksInAListBoxTakesTheChoiceBackAndTypeAheadStartsAfreshInEachSelect()
+    {
+        InteractivePage p = Page("<select id=s size=3><option id=a>one</option><option id=b>two</option></select><select id=t multiple size=3><option id=c>one</option><option id=d>two</option></select>");
+        void Press(string key) => p.HandleKey(Ix.Key(key));
+        p.Focus(Ix.Id(p, "a"));
+        Press(" ");
+        Assert.True(p.IsOptionSelected(Ix.Id(p, "a")));
+        Press(" ");
+        Assert.False(p.IsOptionSelected(Ix.Id(p, "a")));
+        Press("t");
+        Assert.Equal("b", p.FocusedElement.GetAttribute("id"));
+        p.Focus(Ix.Id(p, "c"));
+        Press("t");
+        Assert.Equal("d", p.FocusedElement.GetAttribute("id"));
+    }
+
+    [Fact]
+    public void ASelectThatBecomesAListBoxNoLongerMatchesOpen()
+    {
+        var doc = MutableDocument.Parse("<!DOCTYPE html><style>" + Base + "</style><select id=s><option>One</option><option>Two</option></select>");
+        InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
+        MutableNode s = doc.GetElementById("s");
+        doc.SetFormState(s, FormStateKind.Open, true);
+        p.Flush();
+        Assert.True(s.Matches(":open"));
+        s.SetAttribute("size", "2");
+        Assert.False(s.Matches(":open"));
+        s.RemoveAttribute("size");
+        Assert.True(s.Matches(":open"));
+    }
+
+    [Fact]
     public void TheButtonOfASelectIsInert()
     {
         InteractivePage p = Page("<select id=s disabled><button id=b>x</button><option>One</option></select><input id=i>");

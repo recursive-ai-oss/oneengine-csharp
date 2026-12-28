@@ -151,7 +151,7 @@ public sealed partial class InteractivePage
         if (input.Down && (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
         {
             int charCode = key.Length == 1 ? key[0] : key == "Enter" ? 13 : 0;
-            if (charCode != 0 && !FireKeyPress(target, in input, key, charCode))
+            if (charCode != 0 && !FireKeyPress(target, in input, key, charCode) && !(key is "Enter" or " " && PicksOnKeyDown()))
             {
                 _suppressText = textFollows;
                 return outcome | InputOutcome.DefaultPrevented | FlushStates(cancellationToken);

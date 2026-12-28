@@ -123,6 +123,7 @@ public sealed partial class InteractivePage
         _lastY = input.Y;
         _lastButtons = input.Buttons;
         _lastModifiers = input.Modifiers;
+        _lastPointerTouch = IsTouch(in input);
         _lastTime = input.Time;
         _havePointer = input.Action != PointerAction.Leave;
         _lastInputWasPointer = true;
@@ -463,6 +464,8 @@ public sealed partial class InteractivePage
         slot.Buttons = MouseButtons.None;
         return outcome;
     }
+
+    private bool _lastPointerTouch;
 
     private static bool IsTouch(in PointerInput p) => p.PointerType is { } t && t.Equals("touch", StringComparison.Ordinal);
 

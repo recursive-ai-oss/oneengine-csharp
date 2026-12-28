@@ -1569,7 +1569,7 @@ public sealed partial class InteractivePage
 
             if (!option.IsNull)
             {
-                o |= ChooseOption(select, IndexOfOption(select, option), ct);
+                o |= ChooseInPicker(select, IndexOfOption(select, option), ct);
             }
             else if (IsBaseDropDown(select) && ClickedInPicker(select, target, click))
             {
@@ -1603,13 +1603,30 @@ public sealed partial class InteractivePage
         _listAnchor = clicked;
         _listAnchorSelect = select.Index;
         // In a list box with base appearance a plain click toggles an option of a multiple select.
-        return multiple && (baseList || (_lastModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        // A tap has no modifier key to hold, so it toggles too.
+        return multiple && (baseList || _lastPointerTouch || (_lastModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
             ? ToggleOption(select, option, ct)
             : ChooseOption(select, IndexOfOption(select, option), ct);
     }
 
+    // The key that picks the focused option of a list box also takes the choice back.
     private InputOutcome PickInListBox(Node select, Node option, CancellationToken ct) =>
-        FocusRules.HasAttribute(select, "multiple") ? ToggleOption(select, option, ct) : ChooseOption(select, IndexOfOption(select, option), ct);
+        FocusRules.HasAttribute(select, "multiple") || IsOptionSelectedCore(option) ? ToggleOption(select, option, ct) : ChooseOption(select, IndexOfOption(select, option), ct);
+
+    // Picking from a picker with base appearance tells the page only of a change of value.
+    private InputOutcome ChooseInPicker(Node select, int index, CancellationToken ct)
+    {
+        int was = GetSelectedIndex(select);
+        bool same = was >= 0 && index >= 0 && IsBaseDropDown(select)
+            && string.Equals(OptionValue(OptionAt(select, was)), OptionValue(OptionAt(select, index)), StringComparison.Ordinal);
+        int n = 0;
+        if (!same)
+        {
+            return ChooseOption(select, index, ct);
+        }
+
+        return SelectCore(select, index, ref n) ? ApplyFormChange(n, ct) : InputOutcome.None;
+    }
 
     private InputOutcome ToggleOption(Node select, Node option, CancellationToken ct)
     {
@@ -1655,6 +1672,7 @@ public sealed partial class InteractivePage
     private readonly char[] _typeAhead = new char[32];
     private int _typeAheadLength;
     private double _typeAheadTime = double.NegativeInfinity;
+    private int _typeAheadSelect = -1;
 
     // Type-ahead (HTML §4.10.7 and what Chrome does): printable keys typed within a second of each other form a prefix; the first enabled
     // option whose label starts with it (ignoring case) is chosen, starting from the current one. Typing one letter repeatedly cycles
@@ -1680,7 +1698,8 @@ public sealed partial class InteractivePage
     private bool TryTypeAhead(Node select, string key, int current, out int match)
     {
         match = -1;
-        bool continuing = _lastTime - _typeAheadTime <= 1000 && _typeAheadLength > 0;
+        bool continuing = _lastTime - _typeAheadTime <= 1000 && _typeAheadLength > 0 && _typeAheadSelect == select.Index;
+        _typeAheadSelect = select.Index;
         if (key.Length != 1 || char.IsControl(key[0]) || (key[0] == ' ' && !continuing))
         {
             return false;
