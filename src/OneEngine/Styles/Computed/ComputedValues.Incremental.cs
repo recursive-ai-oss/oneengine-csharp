@@ -1,7 +1,32 @@
+using RecursiveAI.OneEngine;
+
 namespace OneRender.Style;
 
 public partial struct ComputedValues
 {
+    /// <summary>The computed value of a longhand as <c>getComputedStyle</c> writes it, or null for a property that has no text here.</summary>
+    /// <param name="property">The property's name.</param>
+    public readonly string? GetPropertyValue(string property) => ComputedValueText.Get(property, in this);
+
+    // What changing an element's style from a to b leaves to do.
+    internal static Dirt Difference(in ComputedValues a, in ComputedValues b)
+    {
+        if (ValueEquals(in a, in b))
+        {
+            return Dirt.None;
+        }
+
+        Dirt dirt = a.Visibility != b.Visibility || a.Inert != b.Inert ? Dirt.Accessibility : Dirt.None;
+        if (!a.Display.Equals(b.Display) || a.Position != b.Position || a.Floating != b.Floating || a.OverflowX != b.OverflowX || a.OverflowY != b.OverflowY
+            || a.WritingMode != b.WritingMode || a.WhiteSpaceCollapse != b.WhiteSpaceCollapse || a.ListStylePosition != b.ListStylePosition
+            || !string.Equals(a.ListStyleType, b.ListStyleType, System.StringComparison.Ordinal) || a.Content != b.Content)
+        {
+            return dirt | Dirt.Boxes | Dirt.Layout | Dirt.Paint;
+        }
+
+        return dirt | (DiffersOnlyInPaint(in a, in b) ? Dirt.Paint : Dirt.Layout | Dirt.Paint);
+    }
+
     /// <summary>
     /// True when two styles differ at most in values that only paint reads (colors, backgrounds, shadows, outlines, text decoration,
     /// and opacity that stays on one side of 1; transforms, filters and masks can make containing blocks or ink overflow, so they take the layout path), so a change from one to the other needs a repaint and no layout. Layout reads none of these; anything

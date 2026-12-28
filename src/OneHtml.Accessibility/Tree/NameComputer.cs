@@ -153,6 +153,10 @@ internal sealed class NameComputer
         public bool Descendant;
         public bool FigureTried;
         public bool ForceContents;
+
+        // The elements the aria-actions of this node or of one above it in the computation names: left out of names from content.
+        public List<Node>? Actions;
+        public bool ActionsRead;
         public Stage Stage;
         public Stage AfterRefs;
         public int OutStart;
@@ -184,6 +188,8 @@ internal sealed class NameComputer
             FigureTried = false;
             SkipSelf = false;
             ForceContents = false;
+            Actions = null;
+            ActionsRead = false;
             AfterRefs = default;
             Refs = null;
             RefIdx = 0;
@@ -634,6 +640,7 @@ internal sealed class NameComputer
         f.OutStart = _sb.Length;
         f.BaseMask = baseMask;
         f.Descendant = descendant;
+        f.Actions = parent.Actions;
         _stack.Add(f);
     }
 
@@ -866,7 +873,8 @@ internal sealed class NameComputer
             embedded = false;
         }
 
-        if (label is not null && TreeText.Trim(label).Length > 0 && !embedded)
+        // The aria-label of a slot in a shadow tree names nothing its contents are read into: it has no node of its own.
+        if (label is not null && TreeText.Trim(label).Length > 0 && !embedded && !(!f.Top && IsShadowSlot(n)))
         {
             // Step 2C.
             Emit(f, label);
@@ -875,6 +883,21 @@ internal sealed class NameComputer
         }
 
         f.Stage = Stage.Embedded;
+    }
+
+    private static bool IsShadowSlot(Node n)
+    {
+        if (n.Namespace != ElementNamespace.Html || n.LocalName != "slot")
+        {
+            return false;
+        }
+
+        while (!n.Parent.IsNull)
+        {
+            n = n.Parent;
+        }
+
+        return n.IsShadowRoot;
     }
 
     private void DoEmbedded(Frame f)
@@ -1071,6 +1094,10 @@ internal sealed class NameComputer
                     }
 
                     break;
+                case StepKind.Const when TreeText.Trim(st.Text!).Length > 0:
+                    Emit(f, st.Text);
+                    Finish(f, AxTextSource.NativeAttribute, st.Name);
+                    return;
                 default:
                     break;
             }
@@ -1092,6 +1119,12 @@ internal sealed class NameComputer
                     (steps ??= []).Add(new NativeStep(StepKind.Elements, null, null, [c]));
                     break;
                 }
+            }
+
+            // SVG-AAM "a": xlink:title names a link that has no title element.
+            if (n.LocalName == "a" && n.GetAttribute(AttributeNamespace.XLink, "title") is { } linkTitle)
+            {
+                (steps ??= []).Add(new NativeStep(StepKind.Const, "xlink:title", linkTitle, null));
             }
 
             return steps ?? NoSteps;
@@ -1260,6 +1293,15 @@ internal sealed class NameComputer
         }
 
         Node el = f.Node;
+        if (!f.ActionsRead)
+        {
+            // ARIA aria-actions (https://github.com/w3c/aria/pull/1805): what an element offers as actions is no part of its name.
+            f.ActionsRead = true;
+            if (el.HasAttribute("aria-actions"))
+            {
+                f.Actions = f.Actions is null ? ResolveRefs(el, "aria-actions") : [.. f.Actions, .. ResolveRefs(el, "aria-actions")];
+            }
+        }
         while (true)
         {
             switch (f.Phase)
@@ -1363,7 +1405,7 @@ internal sealed class NameComputer
             return false;
         }
 
-        if (!c.IsElement)
+        if (!c.IsElement || f.Actions?.Contains(c) == true)
         {
             return false;
         }

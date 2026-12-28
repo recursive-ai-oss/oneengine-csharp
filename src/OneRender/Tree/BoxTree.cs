@@ -251,6 +251,17 @@ public sealed partial class BoxTree : IStyleHolder
             _created[_createdCount++] = i;
         }
 
+        // Nothing a box that had this number left behind is true of the new one.
+        if (_splitOrigin.Count > 0)
+        {
+            _splitOrigin.Remove(i);
+        }
+
+        if (_pieceOrigin.Count > 0)
+        {
+            _pieceOrigin.Remove(i);
+        }
+
         _oldStamp[i] = 0;
         _bars[i] = 0;
         _kind[i] = (byte)kind;

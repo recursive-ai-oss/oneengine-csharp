@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading;
+using OneRender.Text;
 using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Style;
@@ -35,6 +36,8 @@ public readonly struct StyleId : IEquatable<StyleId>
 }
 
 /// <summary>An object that keeps <see cref="StyleId"/>s and reports them to <see cref="StyleTable.Reclaim"/> so their rows survive.</summary>
+internal delegate (double Width, double Height) ScrollbarRoom(in ComputedValues root);
+
 internal interface IStyleHolder
 {
     /// <summary>Calls <see cref="StyleTable.Mark"/> for every row the holder will still read.</summary>
@@ -66,10 +69,11 @@ public sealed class StyleTable
 
     private readonly StyleComputer _computer = new();
 
-    internal void SetUrlHosts(Painting.IImageSource? images, Tree.IResourceResolver? files)
+    // The keys a host gives addresses requested with modifiers, for images and for filter files.
+    internal void SetUrlKeys(AddressKeys? images, AddressKeys? files)
     {
-        _computer.ImageKeys = images is null ? null : images.AddressWithModifiers;
-        _computer.FileKeys = files is null ? null : files.AddressWithModifiers;
+        _computer.ImageKeys = images;
+        _computer.FileKeys = files;
     }
 
     // Whether the document the styles are computed for is in quirks mode (CSS Values 4 appendix C).
@@ -157,7 +161,7 @@ public sealed class StyleTable
     /// <summary>How many times <see cref="Reclaim"/> freed rows.</summary>
     public int ReclaimCount => _reclaims;
 
-    /// <summary>Problems met while computing styles; cleared by <see cref="Tree.StyledTree.Clear"/>.</summary>
+    /// <summary>Problems met while computing styles; cleared by <c>StyledTree.Clear</c>.</summary>
     public DiagnosticBag Diagnostics { get; } = new();
 
     /// <summary>The viewport width in px that <c>vw</c> units compute against. Default 800.</summary>
@@ -287,19 +291,18 @@ public sealed class StyleTable
         _rootEnv = new(0, 0, 16, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors);
     }
 
-    /// <summary>The text service whose metrics resolve <c>ex</c>, <c>ch</c> and <c>ic</c>; set before building, since cached styles keep the numbers they were computed with.</summary>
-    internal Layout.IFontProvider? Fonts
+    // The layout engine's font provider, and the metrics it gives the computed units that depend on a font.
+    internal object? FontHost { get; private set; }
+
+    internal void SetFontHost(object? host, FontMetricsSource? metrics)
     {
-        get;
-        set
-        {
-            field = value;
-            _computer.Fonts = value is null ? null : value.GetMetrics;
-        }
+        FontHost = host;
+        _computer.Fonts = metrics;
     }
 
-    /// <summary>Records which style is the root's, so <c>rem</c> units in later styles resolve against its font size.</summary>
-    /// <summary>The font size that <c>rem</c> units currently resolve against.</summary>
+    // The room the root's scrollbars take, which the layout engine measures; null where there is no layout.
+    internal ScrollbarRoom? ScrollbarRoom { get; set; }
+
     internal double RootFontSizeValue => _rootFontSize;
 
     /// <summary>The root font facts that <c>rem</c>, <c>rex</c>, <c>rcap</c>, <c>rch</c> and <c>ric</c> resolve against; it changes with the root's font size, family, weight or style.</summary>
@@ -466,8 +469,6 @@ public sealed class StyleTable
     }
 
     /// <summary>Whether scrollbars narrow what is beside them: classic scrollbars do, overlay ones and printed pages do not.</summary>
-    internal bool ScrollbarsTakeSpace { get; set; }
-
     /// <summary>Takes the root's final style, with the scrollbars the cascade gave it, for the viewport-percentage lengths of its descendants.</summary>
     internal void SetRootGutters(StyleId root) => SetRootGutters(in _rows[root.Index].Values);
 
@@ -477,51 +478,8 @@ public sealed class StyleTable
         _rootEnv = _rootEnv with { RootGutterWidth = width, RootGutterHeight = height };
     }
 
-    // The room the root's scrollbars take whether or not the page overflows: overflow: scroll, or a stable gutter. A root with scrollbars of
-    // its own (::-webkit-scrollbar) takes nothing off the viewport-percentage lengths, as in Chrome.
-    private (double Width, double Height) RootGutters(in ComputedValues root)
-    {
-        if (!ScrollbarsTakeSpace || root.CustomScrollbar is not null
-            || (root.OverflowX != OverflowKind.Scroll && root.OverflowY != OverflowKind.Scroll && root.ScrollbarGutter == ScrollbarGutterKind.Auto))
-        {
-            return (0, 0);
-        }
+    private (double Width, double Height) RootGutters(in ComputedValues root) => ScrollbarRoom is { } room ? room(in root) : (0, 0);
 
-        // The viewport treats visible as auto (CSS Overflow 3 §3.3), and a stable gutter applies to it.
-        ComputedValues viewport = root;
-        if (viewport.OverflowY == OverflowKind.Visible)
-        {
-            viewport.OverflowY = OverflowKind.Auto;
-        }
-
-        byte bars = 0;
-        if (root.OverflowY == OverflowKind.Scroll)
-        {
-            bars |= Layout.ScrollbarBits.Vertical;
-        }
-
-        if (root.OverflowX == OverflowKind.Scroll)
-        {
-            bars |= Layout.ScrollbarBits.Horizontal;
-        }
-
-        // In a vertical writing mode the stable gutter is the bottom one (CSS Overflow 4 §3, the inline edges).
-        bool vertical = root.WritingMode != WritingModeKind.HorizontalTb;
-        if (vertical)
-        {
-            viewport.ScrollbarGutter = ScrollbarGutterKind.Auto;
-        }
-
-        Layout.ScrollbarBits.Gutters(in viewport, bars, out double left, out double right, out double bottom);
-        if (vertical && root.ScrollbarGutter != ScrollbarGutterKind.Auto && root.OverflowX != OverflowKind.Clip)
-        {
-            bottom = Layout.ScrollbarBits.Height(in viewport);
-        }
-
-        return (left + right, bottom);
-    }
-
-    /// <summary>A copy of a style with some values changed (presentational hints), shared with any equal style.</summary>
     internal StyleId Derive(StyleId id, in ComputedValues changed) => TryAdd(in changed, out StyleId derived) ? derived : id;
 
     /// <summary>The style of an anonymous box under <paramref name="parent"/> (CSS2 §9.2.1.1): inherited values, everything else initial.</summary>
