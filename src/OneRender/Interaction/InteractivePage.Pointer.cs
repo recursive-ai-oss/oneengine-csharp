@@ -295,6 +295,12 @@ public sealed partial class InteractivePage
             case PointerAction.Down:
                 outcome |= CloseDropdownOnOutsidePress(target, cancellationToken);
                 outcome |= ClosePickerOnOutsidePress(target, in input, cancellationToken);
+                if (touch && slot is not null)
+                {
+                    // Decided before the listeners run: what they change applies to the next contact.
+                    slot.Allowed = EffectiveTouchAction(target);
+                }
+
                 outcome |= PointerDown(target, in input);
                 if (touch && slot is not null)
                 {
@@ -309,7 +315,6 @@ public sealed partial class InteractivePage
                     slot.DownX = slot.LastX = input.X;
                     slot.DownY = slot.LastY = input.Y;
                     slot.Panning = false;
-                    slot.Allowed = EffectiveTouchAction(target);
                 }
 
                 if (input.Button == 0 && (outcome & InputOutcome.DefaultPrevented) == 0 && hitFragment >= 0)
@@ -351,20 +356,22 @@ public sealed partial class InteractivePage
 
     // Pointer Events 3, touch-action: the touch-action values from the target up to its nearest scroll container (the element that has a default
     // touch behavior), each intersected with the one below it. The page itself is the last stop when no container scrolls.
+    // Pointer Events 3 ("determining supported direct manipulation behavior"): the values of the element touched and its ancestors, up to
+    // the first one that the user can scroll along the axis in question, taken for each axis on its own.
     private TouchActionKinds EffectiveTouchAction(Node target)
     {
+        const TouchActionKinds Horizontal = TouchActionKinds.PanLeft | TouchActionKinds.PanRight, Vertical = TouchActionKinds.PanUp | TouchActionKinds.PanDown;
         TouchActionKinds allowed = TouchActionKinds.Auto;
 
         // A slider keeps the finger along its own axis: only a drag across it scrolls the page, as in Chrome.
         if (IsRange(target))
         {
             StyledNode slider = _page.Styled.FindBySource(target.Index);
-            allowed = !slider.IsNull && slider.Values.WritingMode != Style.WritingModeKind.HorizontalTb
-                ? TouchActionKinds.PanLeft | TouchActionKinds.PanRight
-                : TouchActionKinds.PanUp | TouchActionKinds.PanDown;
+            allowed = !slider.IsNull && slider.Values.WritingMode != Style.WritingModeKind.HorizontalTb ? Horizontal : Vertical;
         }
 
-        for (Node n = target; !n.IsNull && n.IsElement; n = n.FlatParent)
+        TouchActionKinds open = Horizontal | Vertical;
+        for (Node n = target; !n.IsNull && n.IsElement && open != TouchActionKinds.None; n = n.FlatParent)
         {
             StyledNode s = _page.Styled.FindBySource(n.Index);
             if (s.IsNull)
@@ -373,19 +380,29 @@ public sealed partial class InteractivePage
             }
 
             Box box = _page.Boxes.PrincipalBox(s);
-            if (!box.IsNull)
+            if (!box.IsNull && TakesTouchAction(s))
             {
-                allowed &= box.Values.TouchAction;
+                allowed &= box.Values.TouchAction | ~open;
             }
 
             int f = FragmentIndexOf(n);
-            if (f >= 0 && _hits.IsScrollContainer(f))
+            if (f >= 0 && !box.IsNull && _hits.IsScrollContainer(f))
             {
-                break;
+                open &= (box.Values.OverflowX is OverflowKind.Auto or OverflowKind.Scroll ? ~Horizontal : ~TouchActionKinds.None)
+                    & (box.Values.OverflowY is OverflowKind.Auto or OverflowKind.Scroll ? ~Vertical : ~TouchActionKinds.None);
             }
         }
 
         return allowed & TouchActionKinds.Auto;
+    }
+
+    // Pointer Events 3: touch-action does not apply to non-replaced inline boxes, table rows, row groups, columns and column groups.
+    private static bool TakesTouchAction(StyledNode s)
+    {
+        DisplayType d = s.Values.Display;
+        bool inline = d.Outside == OuterDisplay.Inline && d.Inside == InnerDisplay.Flow && s.Replaced == ReplacedKind.None;
+        return !inline && d.Inside is not (InnerDisplay.TableRow or InnerDisplay.TableRowGroup or InnerDisplay.TableHeaderGroup or InnerDisplay.TableFooterGroup
+            or InnerDisplay.TableColumn or InnerDisplay.TableColumnGroup);
     }
 
     // A contact that has moved past the touch slop in a direction its touch-action allows, over something that can scroll that way, is taken
@@ -399,8 +416,8 @@ public sealed partial class InteractivePage
         }
 
         TouchActionKinds direction = Math.Abs(dx) >= Math.Abs(dy)
-            ? (dx < 0 ? TouchActionKinds.PanLeft : TouchActionKinds.PanRight)
-            : (dy < 0 ? TouchActionKinds.PanUp : TouchActionKinds.PanDown);
+            ? (dx < 0 ? TouchActionKinds.PanRight : TouchActionKinds.PanLeft)
+            : (dy < 0 ? TouchActionKinds.PanDown : TouchActionKinds.PanUp);
         if ((slot.Allowed & direction) == 0)
         {
             // The direction a gesture starts in decides it: a slider dragged along keeps the finger wherever it goes next, as in Chrome.
@@ -413,10 +430,16 @@ public sealed partial class InteractivePage
             return false;
         }
 
+        // An axis touch-action does not allow stays put, and a gesture that starts well along one axis stays on it.
+        bool horizontal = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(dy) <= 2 * Math.Abs(dx);
+        bool vertical = (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(dx) <= 2 * Math.Abs(dy);
+        slot.PanX = horizontal;
+        slot.PanY = vertical;
+
         // The content moves against the finger.
         bool wasDeferred = DeferScrollEvents;
         DeferScrollEvents = true;
-        bool moved = ScrollChain(down.Fragment.Index, -dx, -dy, snap: SnapKind.None);
+        bool moved = ScrollChain(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0, snap: SnapKind.None);
         DeferScrollEvents = wasDeferred;
         if (!moved)
         {
@@ -447,7 +470,7 @@ public sealed partial class InteractivePage
         InputOutcome outcome = InputOutcome.None;
         if (input.Action == PointerAction.Move)
         {
-            double dx = input.X - slot.LastX, dy = input.Y - slot.LastY;
+            double dx = slot.PanX ? input.X - slot.LastX : 0, dy = slot.PanY ? input.Y - slot.LastY : 0;
             slot.LastX = input.X;
             slot.LastY = input.Y;
             if ((dx != 0 || dy != 0) && _hits.HitTest(slot.DownX, slot.DownY, out HitResult down) && !down.Fragment.IsNull

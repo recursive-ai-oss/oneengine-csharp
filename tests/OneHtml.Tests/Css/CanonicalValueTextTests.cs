@@ -11,6 +11,10 @@ public class CanonicalValueTextTests
 
     [Theory]
     [InlineData("paint-order", "fill stroke", "fill")]
+    [InlineData("touch-action", "pan-y pan-x", "pan-x pan-y")]
+    [InlineData("touch-action", "pinch-zoom pan-down pan-left", "pan-left pan-down pinch-zoom")]
+    [InlineData("touch-action", "pan-x pan-y pinch-zoom", "manipulation")]
+    [InlineData("touch-action", "pinch-zoom pan-y pan-x", "manipulation")]
     [InlineData("paint-order", "stroke fill markers", "stroke")]
     [InlineData("paint-order", "fill markers stroke", "fill markers")]
     [InlineData("paint-order", "markers stroke", "markers stroke")]

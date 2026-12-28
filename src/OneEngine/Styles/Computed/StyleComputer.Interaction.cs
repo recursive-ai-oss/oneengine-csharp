@@ -445,7 +445,8 @@ internal sealed partial class StyleComputer
             return false;
         }
 
-        _r.TouchAction = x | y | pinch;
+        // The three together are what manipulation says, not auto, which also has the double tap zoom.
+        _r.TouchAction = (x | y | pinch) == TouchActionKinds.Auto ? TouchActionKinds.Manipulation : x | y | pinch;
         return true;
     }
 

@@ -7,6 +7,7 @@ namespace RecursiveAI.OneHtml.Css;
 // The canonical order and shortest form of each property's grammar.
 internal static partial class CanonicalValueText
 {
+    private static readonly string[][] s_touchAction = [["pan-x", "pan-left", "pan-right"], ["pan-y", "pan-up", "pan-down"], ["pinch-zoom"]];
     private static readonly string[][] s_decorationLines = [["underline"], ["overline"], ["line-through"], ["blink"]];
     private static readonly string[][] s_eastAsian =
         [["jis78", "jis83", "jis90", "jis04", "simplified", "traditional"], ["full-width", "proportional-width"], ["ruby"]];
@@ -42,6 +43,10 @@ internal static partial class CanonicalValueText
         switch (property)
         {
             case "text-decoration-line": return Ordered(items, s_decorationLines);
+            // Pointer Events 3: both axes and pinch-zoom together say what manipulation says.
+            case "touch-action":
+                string? pans = Ordered(items, s_touchAction);
+                return (pans ?? Join(items)) == "pan-x pan-y pinch-zoom" ? "manipulation" : pans;
             case "font-variant-east-asian": return Ordered(items, s_eastAsian);
             case "font-synthesis": return Ordered(items, s_synthesis);
             case "contain": return Ordered(items, s_contain);
