@@ -17,7 +17,7 @@ namespace RecursiveAI.OneEngine;
 /// pending is committed (<see cref="MutableDocument.Commit"/>) by the first read that needs it. Reading a style that is
 /// already current allocates nothing.
 /// </remarks>
-public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
+public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
 {
     private readonly MutableDocument _document;
     private readonly StyleContext _context;
@@ -54,9 +54,6 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
     /// <summary>The store whose <see cref="NodeStore.Style"/> this engine writes.</summary>
     public NodeStore Store => _document.Store;
 
-    /// <inheritdoc/>
-    public void Flush(int slot) => EnsureStyle(slot);
-
     /// <summary>
     /// The current style of an element, computing it and what it inherits from if needed. No style for a slot that is not an
     /// element of the document's tree.
@@ -82,6 +79,7 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
         StyleId id = Typed(node);
         Store.SetStyle(slot, id);
         _current[slot] = _generation;
+        SyncPseudo(slot, node, id, mark: false);
         return id;
     }
 
@@ -119,7 +117,7 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
         }
 
         Node node = NodeOf(slot);
-        return !node.IsNull && node.IsElement && _styles!.GetStyle(node).IsDeclared(propertyId);
+        return !node.IsNull && node.IsElement && StyleOf(node).IsDeclared(propertyId);
     }
 
     /// <summary>Releases the styles the engine holds.</summary>
@@ -128,8 +126,6 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
         Forget();
         _current.Dispose();
     }
-
-    private bool IsStale => _styles is null || _document.HasPendingChanges || _snapshot!.Version != _document.Version;
 
     private OneHtml.Css.ComputedStyle? PseudoCascade(int slot, PseudoElementKind kind, ScrollbarState state, out Node element)
     {
@@ -144,42 +140,28 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
             return null;
         }
 
-        if (kind is PseudoElementKind.Before or PseudoElementKind.After && !_styles!.HasGeneratedContent(element, kind))
+        return PseudoStyleOf(element, kind, state);
+    }
+
+    // The cascade's answers, from the live view once an element has had a state.
+    private OneHtml.Css.ComputedStyle StyleOf(Node element) => _live?.GetStyle(element) ?? _styles!.GetStyle(element);
+
+    private OneHtml.Css.ComputedStyle? PseudoStyleOf(Node element, PseudoElementKind kind, ScrollbarState state)
+    {
+        if (kind is PseudoElementKind.Before or PseudoElementKind.After && !(_live?.HasGeneratedContent(element, kind) ?? _styles!.HasGeneratedContent(element, kind)))
         {
             return null;
         }
 
-        return state == ScrollbarState.None ? _styles!.GetPseudoStyle(element, kind) : _styles!.GetPseudoStyle(element, kind, state);
+        if (state == ScrollbarState.None)
+        {
+            return _live is not null ? _live.GetPseudoStyle(element, kind) : _styles!.GetPseudoStyle(element, kind);
+        }
+
+        return _live is not null ? _live.GetPseudoStyle(element, kind, state) : _styles!.GetPseudoStyle(element, kind, state);
     }
 
     private Node NodeOf(int slot) => _snapshot!.ToNode(_document.Make(slot));
-
-    private void Update()
-    {
-        if (_document.HasPendingChanges)
-        {
-            _document.Commit();
-        }
-
-        WorkingSnapshot? from = _snapshot;
-        if (_styles is not null && from!.Version == _document.Version)
-        {
-            return;
-        }
-
-        WorkingSnapshot to = _document.Snapshot();
-        if (_styles is null)
-        {
-            _styles = DocumentStyles.Create(to.Document, _context, to.Source.CreateStyleSourceOptions(to, _options));
-        }
-        else
-        {
-            _styles = _styles.Restyle(_document.ChangesSince(from!), from!, to).Styles;
-        }
-
-        _snapshot = to;
-        Forget();
-    }
 
     // A restyle may have replaced any style, and a root font or viewport change alters what the typed values resolve to.
     private void Forget()
@@ -191,10 +173,25 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
         }
 
         _typed.Clear();
+        SetEnvironment();
+    }
+
+    private void SetEnvironment()
+    {
         if (_styles is not null)
         {
             _environment = new StyleEnvironment { Lengths = _styles.Engine.BaseLength };
         }
+    }
+
+    private void ReleaseTyped()
+    {
+        foreach (StyleId id in _typed.Values)
+        {
+            Store.Styles.Release(id);
+        }
+
+        _typed.Clear();
     }
 
     // Converts the element's style, converting first those it inherits from that are not yet. A loop: a page sets the depth.
@@ -204,7 +201,15 @@ public sealed class CascadeStyleEngine : IStyleEngine, IDisposable
         StyleId above = default;
         for (Node at = element; !at.IsNull && at.IsElement; at = ParentOf(at))
         {
-            OneHtml.Css.ComputedStyle style = _styles!.GetStyle(at);
+            // An element above whose style is current gives it: converting stops there.
+            int slot = at.Equals(element) ? -1 : _snapshot!.ToMutable(at).Slot;
+            if (slot >= 0 && _current[slot] == _generation && !Store.Style(slot).IsNone)
+            {
+                above = Store.Style(slot);
+                break;
+            }
+
+            OneHtml.Css.ComputedStyle style = StyleOf(at);
             if (_typed.TryGetValue(style, out above))
             {
                 break;
