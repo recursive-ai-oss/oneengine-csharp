@@ -1296,7 +1296,7 @@ internal sealed partial class AnimationController : IStyleHolder
 
     // ------------------------------------------------------------------------------------------------------------ events
 
-    private void Emit(MotionEventKind kind, int key, string name, double elapsedMs, double scheduled, int order)
+    private void Emit(MotionEventKind kind, int key, string name, double elapsedMs, double scheduled, int order, TimedAnimation source)
     {
         if (_eventCount >= MaxPendingEvents)
         {
@@ -1308,7 +1308,7 @@ internal sealed partial class AnimationController : IStyleHolder
             Array.Resize(ref _events, _events.Length * 2);
         }
 
-        _events[_eventCount++] = new PendingMotionEvent { Kind = kind, Key = key, Name = name, ElapsedSeconds = elapsedMs / 1000, ScheduledTime = scheduled, Order = order };
+        _events[_eventCount++] = new PendingMotionEvent { Kind = kind, Key = key, Name = name, ElapsedSeconds = elapsedMs / 1000, ScheduledTime = scheduled, Order = order, Source = source };
     }
 
     // Events are dispatched in the order of the time they were scheduled for, ties by the composite order of the effect, then kind and

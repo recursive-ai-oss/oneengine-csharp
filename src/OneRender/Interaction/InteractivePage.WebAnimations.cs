@@ -345,7 +345,7 @@ public sealed partial class InteractivePage
         return result;
     }
 
-    private PageAnimation HandleOf(TimedAnimation core)
+    internal PageAnimation HandleOf(TimedAnimation core)
     {
         if (core.Handle is { } h)
         {
@@ -358,7 +358,11 @@ public sealed partial class InteractivePage
         core.Handle = h;
         core.FinishNotified = core.PlayState == PlayStateKind.Finished;
         core.PreviousCurrentTime = core.CurrentTime;
-        MotionOf(core)!.Register(core);
+        // One that was cancelled before script first asked for it has nothing left to watch.
+        if (core.PlayState != PlayStateKind.Idle)
+        {
+            MotionOf(core)?.Register(core);
+        }
         return h;
     }
 

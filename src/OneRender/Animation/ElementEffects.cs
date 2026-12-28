@@ -46,6 +46,9 @@ internal struct PendingMotionEvent
 
     /// <summary>Set when the element has left the document: the node the event is for, which its key no longer names.</summary>
     public Node Target;
+
+    // The CSSAnimation or CSSTransition the event is about.
+    public TimedAnimation? Source;
 }
 
 /// <summary>A running or delayed CSS transition on one property of one element (CSS Transitions 1 §3).</summary>

@@ -660,6 +660,7 @@ public sealed partial class InteractivePage
                 _transitionEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
                 e.PropertyName = p.Name;
+                (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
                 e.ElapsedTime = p.ElapsedSeconds;
                 _events.Dispatch(e, TargetOf(target));
@@ -670,6 +671,7 @@ public sealed partial class InteractivePage
                 _animationEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
                 e.AnimationName = p.Name;
+                (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
                 e.ElapsedTime = p.ElapsedSeconds;
                 _events.Dispatch(e, TargetOf(target));

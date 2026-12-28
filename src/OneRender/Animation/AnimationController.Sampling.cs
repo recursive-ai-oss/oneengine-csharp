@@ -474,13 +474,13 @@ internal sealed partial class AnimationController
         if (!t.RunSent)
         {
             t.RunSent = true;
-            Emit(MotionEventKind.TransitionRun, e.Key, t.Name, Math.Max(Math.Min(-t.Delay, activeMs), 0), t.StartTime, t.Order);
+            Emit(MotionEventKind.TransitionRun, e.Key, t.Name, Math.Max(Math.Min(-t.Delay, activeMs), 0), t.StartTime, t.Order, t);
         }
 
         if (s.Phase != EffectPhase.Before && !t.StartSent)
         {
             t.StartSent = true;
-            Emit(MotionEventKind.TransitionStart, e.Key, t.Name, Math.Max(Math.Min(-t.Delay, activeMs), 0), t.StartTime + Math.Max(t.Delay, 0), t.Order);
+            Emit(MotionEventKind.TransitionStart, e.Key, t.Name, Math.Max(Math.Min(-t.Delay, activeMs), 0), t.StartTime + Math.Max(t.Delay, 0), t.Order, t);
         }
 
         double eased;
@@ -490,7 +490,7 @@ internal sealed partial class AnimationController
             if (!t.EndSent)
             {
                 t.EndSent = true;
-                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, activeMs, t.StartTime + t.Delay + activeMs, t.Order);
+                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, activeMs, t.StartTime + t.Delay + activeMs, t.Order, t);
             }
 
             done = true;
@@ -614,13 +614,13 @@ internal sealed partial class AnimationController
         if (s.Phase != EffectPhase.Before && s.Phase != EffectPhase.Idle && !a.StartSent)
         {
             a.StartSent = true;
-            Emit(MotionEventKind.AnimationStart, e.Key, a.Name, Math.Max(Math.Min(-a.Delay, active), 0), startAt, a.Order);
+            Emit(MotionEventKind.AnimationStart, e.Key, a.Name, Math.Max(Math.Min(-a.Delay, active), 0), startAt, a.Order, a);
             a.LastIteration = s.Phase == EffectPhase.Active ? s.Iteration : double.NaN;
         }
         else if (s.Phase == EffectPhase.Active && a.StartSent && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration)
         {
             // CSS Animations 1 §4.2: animationiteration when the current iteration changes while active; elapsed time is the iteration boundary.
-            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, startAt + (s.Iteration * a.Duration), a.Order);
+            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, startAt + (s.Iteration * a.Duration), a.Order, a);
             a.LastIteration = s.Iteration;
         }
         else if (s.Phase == EffectPhase.Active && double.IsNaN(a.LastIteration))
@@ -631,7 +631,7 @@ internal sealed partial class AnimationController
         if (s.Phase == EffectPhase.After && !a.EndSent)
         {
             a.EndSent = true;
-            Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, startAt + active, a.Order);
+            Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, startAt + active, a.Order, a);
         }
 
         a.Finished = s.Phase is EffectPhase.After or EffectPhase.Idle;
@@ -745,7 +745,7 @@ internal sealed partial class AnimationController
         if (t.RunSent && !t.EndSent)
         {
             double local = t.LocalTime(now);
-            Emit(MotionEventKind.TransitionCancel, e.Key, t.Name, Math.Max(Math.Min(local - t.Delay, t.Duration), 0), now, t.Order);
+            Emit(MotionEventKind.TransitionCancel, e.Key, t.Name, Math.Max(Math.Min(local - t.Delay, t.Duration), 0), now, t.Order, t);
         }
 
         if (t.Handle is not null && t.PlayState != PlayStateKind.Idle)
@@ -764,7 +764,7 @@ internal sealed partial class AnimationController
         {
             double local = a.CurrentTimeAt(now);
             double active = EffectTiming.ActiveDuration(a.Duration, a.Iterations);
-            Emit(MotionEventKind.AnimationCancel, e.Key, a.Name, Math.Max(Math.Min((double.IsNaN(local) ? 0 : local) - a.Delay, active), 0), now, a.Order);
+            Emit(MotionEventKind.AnimationCancel, e.Key, a.Name, Math.Max(Math.Min((double.IsNaN(local) ? 0 : local) - a.Delay, active), 0), now, a.Order, a);
         }
 
         if (a.Handle is not null && !a.IsScript)
