@@ -58,7 +58,7 @@ internal sealed partial class AnimationController
 
                 ComputedStyle? cascade = e.Animations.Count >= MaxAnimationsPerElement ? null : CascadeStyleOf(tree, node);
                 IReadOnlyList<ResolvedKeyframes?>? lists = cascade is null ? null : KeyframesOf(cascade);
-                if (lists is null || i >= lists.Count || lists[i] is not { Keyframes.Count: > 0 } resolved)
+                if (lists is null || i >= lists.Count || lists[i] is not { } resolved)
                 {
                     continue;
                 }
@@ -91,7 +91,7 @@ internal sealed partial class AnimationController
             }
             else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)
                 && inst.ScriptFrames.Length == 0 && CascadeStyleOf(tree, node) is { } current
-                && KeyframesOf(current) is { } again && i < again.Count && again[i] is { Keyframes.Count: > 0 } substituted)
+                && KeyframesOf(current) is { } again && i < again.Count && again[i] is { } substituted)
             {
                 // The values the keyframes were computed from may have changed; times and play state are the animation's own and stay.
                 // The same rule with other values: the count may differ only when the style now names another set of keyframes.

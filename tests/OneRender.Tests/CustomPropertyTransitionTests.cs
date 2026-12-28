@@ -162,6 +162,23 @@ public class CustomPropertyTransitionTests
     }
 
     [Fact]
+    public void AnAnimationWithAnEmptyKeyframesRuleFiresItsEvents()
+    {
+        InteractivePage p = Page("@keyframes k{}#a{width:50px;height:50px;animation:k 1s 2}");
+        var log = new List<string>();
+        Node a = Ix.Id(p, "a");
+        foreach (string t in new[] { "animationstart", "animationiteration", "animationend" })
+        {
+            p.Events.AddEventListener(EventTarget.Of(a), t, e => log.Add(e.Type));
+        }
+
+        p.Advance(0);
+        p.Advance(1100);
+        p.Advance(2100);
+        Assert.Equal(["animationstart", "animationiteration", "animationend"], log);
+    }
+
+    [Fact]
     public void ADiscreteKeyframeAnimationSwapsAtHalfAndFiresItsEvents()
     {
         InteractivePage p = Page("@property --p{syntax:'<custom-ident>';inherits:false;initial-value:a}@keyframes k{from{--p:a}to{--p:b}}#a{width:50px;height:50px;animation:k 1s linear both}");
