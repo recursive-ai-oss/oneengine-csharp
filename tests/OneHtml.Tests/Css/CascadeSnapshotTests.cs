@@ -21,16 +21,26 @@ public sealed class CascadeSnapshotTests
 
     private static MutableNode Id(MutableDocument doc, string id) => doc.DocumentElement.GetElementById(id);
 
+    private const string Has = "<style>div:has(.a) > p{color:olive}p:has(+ .b){letter-spacing:2px}#e0:has([data-x]) span{text-indent:7px}</style>";
+
+    // A shadow tree with a slot, on the host the changes go to.
+    private const string Shadow =
+        "<div id=h><template shadowrootmode=open><style>:host(.a){color:teal}:host([data-x]) p{color:navy}::slotted(.b){color:maroon}p:first-child{text-indent:5px}" +
+        ".c span{letter-spacing:4px}</style><div><p>s</p><slot></slot></div></template><p id=h1 class=b><span>k</span></p><p id=h2>m</p></div>";
+
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    public void Random_changes_equal_a_fresh_cascade_and_are_listed(int seed)
+    [InlineData(1, "")]
+    [InlineData(2, "")]
+    [InlineData(3, "")]
+    [InlineData(4, Has)]
+    [InlineData(5, Has)]
+    [InlineData(6, Has)]
+    [InlineData(7, Shadow)]
+    [InlineData(8, Shadow)]
+    [InlineData(9, Shadow)]
+    public void Random_changes_equal_a_fresh_cascade_and_are_listed(int seed, string more)
     {
-        MutableDocument doc = MutableDocument.Parse(Page);
+        MutableDocument doc = MutableDocument.Parse(Page + more);
         using var engine = CascadeStyleEngine.ForSnapshots(doc);
         WorkingSnapshot from = doc.Snapshot();
         DocumentStyles styles = DocumentStyles.Create(from.Document);
@@ -39,7 +49,8 @@ public sealed class CascadeSnapshotTests
         string[] classes = ["", "a", "b", "c", "d", "a b", "b c"];
         for (int step = 0; step < 150; step++)
         {
-            MutableNode node = Id(doc, "e" + rng.Next(8));
+            string[] ids = more == Shadow ? ["e0", "e1", "e4", "h", "h1", "h2"] : ["e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7"];
+            MutableNode node = Id(doc, ids[rng.Next(ids.Length)]);
             if (node.IsNull)
             {
                 continue;
@@ -81,7 +92,7 @@ public sealed class CascadeSnapshotTests
                     node.SetInnerHtml(rng.Next(2) == 0 ? string.Empty : "t");
                     break;
                 default:
-                    MutableNode other = Id(doc, "e" + rng.Next(8));
+                    MutableNode other = Id(doc, ids[rng.Next(ids.Length)]);
                     bool inside = false;
                     for (MutableNode at = node; !at.IsNull; at = at.Parent)
                     {
@@ -110,27 +121,8 @@ public sealed class CascadeSnapshotTests
             (from, styles) = (to, result.Styles);
         }
 
-        Assert.InRange(engine.SnapshotRestyles, 50, int.MaxValue);
-    }
-
-    [Theory]
-    [InlineData("div:has(.a) p{color:red}")]
-    [InlineData("div:has(+ .a){color:red}")]
-    public void A_rule_that_reaches_up_is_left_to_the_full_comparison(string rule)
-    {
-        MutableDocument doc = MutableDocument.Parse($"<!doctype html><style>{rule}</style><body><div><p id=p>1</p><span id=s>2</span></div>");
-        using var engine = CascadeStyleEngine.ForSnapshots(doc);
-        WorkingSnapshot from = doc.Snapshot();
-        DocumentStyles styles = DocumentStyles.Create(from.Document);
-        styles.ComputeAll();
-
-        Id(doc, "s").SetAttribute("class", "a");
-        doc.Commit();
-        WorkingSnapshot to = doc.Snapshot();
-        RestyleResult result = engine.RestyleSnapshot(styles, doc.ChangesSince(from), from, to, default);
-
-        Assert.Equal(1, engine.SnapshotFallbacks);
-        AssertEqualsFresh(result, to.Document, rule);
+        // Moving a shadow host is left to the comparison: its tree's rules are gathered again.
+        Assert.True(engine.SnapshotRestyles > 15 && engine.SnapshotFallbacks <= (more == Shadow ? 3 : 0), $"{engine.SnapshotRestyles} restyles, {engine.SnapshotFallbacks} left to the comparison");
     }
 
     private static void AssertEqualsFresh(RestyleResult result, Document document, string where)

@@ -22,17 +22,7 @@ public sealed partial class CascadeStyleEngine
     internal int SnapshotFallbacks { get; private set; }
 
     /// <summary>An engine for <see cref="RestyleSnapshot"/> alone: it does not become the store's style engine.</summary>
-    internal static CascadeStyleEngine ForSnapshots(MutableDocument document) => new(document, forSnapshots: true);
-
-    private CascadeStyleEngine(MutableDocument document, bool forSnapshots)
-    {
-        _ = forSnapshots;
-        _document = document;
-        _context = new StyleContext();
-        _current = document.Store.CreateColumn<int>();
-        _cascaded = document.Store.CreateColumn<OneHtml.Css.ComputedStyle?>();
-        _kept = document.Store.CreateColumn<int>();
-    }
+    internal static CascadeStyleEngine ForSnapshots(MutableDocument document) => new(document, null, null, ownsStore: false);
 
     /// <summary>
     /// The styles of the snapshot <paramref name="to"/>, from those of <paramref name="from"/>: what
@@ -57,7 +47,7 @@ public sealed partial class CascadeStyleEngine
         // The derivation reads the shape of the working tree, so the snapshot has to be of the tree as it stands. Custom element
         // states and ignored style attributes are not in the changes it takes.
         if (ReferenceEquals(from, to) || changes.IsApproximate || _document.HasPendingChanges || to.Version != _document.Version
-            || changes.CustomElementsChanged.Count > 0 || changes.StyleAttributeIgnoredChanged.Count > 0
+            || changes.ShadowRootsAttached.Count > 0 || changes.CustomElementsChanged.Count > 0 || changes.StyleAttributeIgnoredChanged.Count > 0
             || !ReferenceEquals(styles.Document, from.Document) || !ReferenceEquals(from.Source, _document) || !ReferenceEquals(to.Source, _document))
         {
             return null;
@@ -118,11 +108,17 @@ public sealed partial class CascadeStyleEngine
 
             Derive();
 
-            // State that forms share reaches further than the elements it names: the styles' own comparison follows it.
-            if (_all || _forms)
+            if (_forms)
+            {
+                QueueForms();
+            }
+
+            if (_all)
             {
                 return null;
             }
+
+            Search();
 
             var affected = new HashSet<int>(_work.Count);
             foreach (int slot in _work)
@@ -140,6 +136,8 @@ public sealed partial class CascadeStyleEngine
             _attributes.Clear();
             _moves.Clear();
             _texts.Clear();
+            _searches.Clear();
+            _everywhere.Clear();
             _work.Clear();
             _queued.Clear();
             _deepened.Clear();

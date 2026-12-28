@@ -58,19 +58,28 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     /// <param name="context">The media environment and element states.</param>
     /// <param name="options">Where style sheets come from.</param>
     public CascadeStyleEngine(MutableDocument document, StyleContext? context = null, StyleSourceOptions? options = null)
+        : this(document, context, options, ownsStore: true)
+    {
+    }
+
+    // Only the engine that owns the store's styles writes them and is told to keep them.
+    private CascadeStyleEngine(MutableDocument document, StyleContext? context, StyleSourceOptions? options, bool ownsStore)
     {
         ArgumentNullException.ThrowIfNull(document);
         _document = document;
         _context = context ?? new StyleContext();
         _options = options;
-        document.Store.Styles.AddHolder(this);
         _current = document.Store.CreateColumn<int>();
         _style = document.Store.Atoms.Intern("style");
         _link = document.Store.Atoms.Intern("link");
         _base = document.Store.Atoms.Intern("base");
         _cascaded = document.Store.CreateColumn<OneHtml.Css.ComputedStyle?>();
         _kept = document.Store.CreateColumn<int>();
-        document.Store.StyleEngine = this;
+        if (ownsStore)
+        {
+            document.Store.Styles.AddHolder(this);
+            document.Store.StyleEngine = this;
+        }
     }
 
     /// <summary>The store whose <see cref="NodeStore.Style"/> this engine writes.</summary>
@@ -301,6 +310,8 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
 
         _chain.Clear();
         StyleId above = default;
+        // Only the document element is computed as the root. One outside the flat tree has no parent style and is not one.
+        bool root = false;
         for (Node at = element; !at.IsNull && at.IsElement; at = ParentOf(at))
         {
             OneHtml.Css.ComputedStyle style = _live?.GetStyle(at) ?? _styles!.GetStyle(at);
@@ -310,20 +321,22 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
             }
 
             _chain.Add((at, style));
+            root = at == _tree!.DocumentElement;
         }
 
         for (int i = _chain.Count - 1; i >= 0; i--)
         {
-            above = WithOwnContainer(Convert(_chain[i].Style, above), _chain[i].Element);
+            above = WithOwnContainer(Convert(_chain[i].Style, above, root && i == _chain.Count - 1), _chain[i].Element);
         }
 
         return above;
     }
 
-    // The element whose style an element inherits from: its flat-tree parent, or its parent where it is not in the flat tree.
-    private static Node ParentOf(Node element) => element.FlatParent is { IsNull: false } flat ? flat : element.Parent;
+    // The element whose style an element inherits from, as the cascade has it: its flat-tree parent. Where there are shadow
+    // trees, one outside the flat tree inherits from none.
+    private Node ParentOf(Node element) => _tree!.Shadow.HasRoots ? element.FlatParent : element.Parent;
 
-    private StyleId Convert(OneHtml.Css.ComputedStyle style, StyleId parent)
+    private StyleId Convert(OneHtml.Css.ComputedStyle style, StyleId parent, bool isRoot = false)
     {
         (OneHtml.Css.ComputedStyle, StyleId) key = (style, _sizes.Count == 0 ? default : parent);
         if (_typed.TryGetValue(key, out StyleId held))
@@ -332,7 +345,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         }
 
         _source.Reset(style);
-        StyleId id = Store.Styles.Compute(style, 0, _source, parent, !parent.IsNone, parent.IsNone);
+        StyleId id = Store.Styles.Compute(style, 0, _source, parent, !parent.IsNone, isRoot);
         _typed.Add(key, id);
         return id;
     }

@@ -24,7 +24,7 @@ internal sealed partial class Rasterizer : IDisposable
     private const long MaxSvgTileBytes = 128L << 20;
     private const int DecodeWorkPerLimit = 8;
 
-    private readonly DisplayList _list;
+    private DisplayList _list;
     private readonly RasterOptions _options;
     private readonly CancellationToken _ct;
     private readonly SvgWork _svgWork;
@@ -79,7 +79,7 @@ internal sealed partial class Rasterizer : IDisposable
     private int _groups;
     private long _layerPixels;
     private RectF _visible;
-    private readonly TransformOverrides? _overrides;
+    private TransformOverrides? _overrides;
 
     private struct Frame
     {
@@ -281,6 +281,20 @@ internal sealed partial class Rasterizer : IDisposable
             _visible = new RectF(region.X / _dpr, region.Y / _dpr, region.Width / _dpr, region.Height / _dpr);
         }
 
+        DrawList();
+    }
+
+    /// <summary>Draws another list over what <see cref="Run"/> drew, within the same region.</summary>
+    public void RunAlso(DisplayList list, TransformOverrides? overrides)
+    {
+        _list = list;
+        _overrides = overrides;
+        _blendPrefix = null;
+        DrawList();
+    }
+
+    private void DrawList()
+    {
         int n = _list.Count;
         for (int i = 0; i < n; i++)
         {
