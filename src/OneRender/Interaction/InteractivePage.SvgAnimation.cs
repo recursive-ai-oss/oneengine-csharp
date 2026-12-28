@@ -324,7 +324,7 @@ public sealed partial class InteractivePage
         string name = property.ToLowerInvariant();
         if (name == "d" && element.LocalName == "path" && motion.Smil.Of(element)?.Attributes?.GetValueOrDefault("d") is { } path)
         {
-            return SvgPresentationAttributes.CanonicalPath(path) ?? "none";
+            return SvgPresentationAttributes.CanonicalPath(path) is { } canonical ? "\"" + canonical + "\"" : "none";
         }
 
         if (!SmilController.IsProperty(name))

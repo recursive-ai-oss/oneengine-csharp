@@ -44,9 +44,13 @@ internal sealed class SmilTimeline
     // Set by a seek: the next advance raises no events for what it skips over, only for what differs where it lands.
     private bool _sought;
 
+    // The document time of the last seek, or -1: the document begins there when it was sought before it began.
+    private double _seekedTo = -1;
+
     public void Seek(double seconds, double host)
     {
         _sought = true;
+        _seekedTo = seconds;
         if (Paused)
         {
             PausedAt = seconds;
@@ -233,7 +237,11 @@ internal sealed class SmilTimeline
     public void Restart()
     {
         Events.Clear();
-        _sought = false;
+        _sought = _seekedTo >= 0;
+        if (_sought && !Paused)
+        {
+            Origin -= _seekedTo;
+        }
 
         // Times script gave before the document began are offsets from its beginning.
         foreach (SmilElement e in Elements)
@@ -250,6 +258,7 @@ internal sealed class SmilTimeline
         }
 
         Time = 0;
+        _seekedTo = -1;
         Rerun();
     }
 

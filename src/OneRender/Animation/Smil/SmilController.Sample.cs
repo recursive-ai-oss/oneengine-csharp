@@ -50,16 +50,11 @@ internal sealed partial class SmilController
                 name = "href";
             }
 
-            // Scripts cannot see an animation of `class`, and no browser applies one to the selectors.
-            if (name is "class" or "id")
-            {
-                continue;
-            }
-
-            // SVG Animations 2 "the attributeType attribute": `CSS` names a property, so it does nothing to another attribute. A
+            // SVG Animations 2 "the attributeType attribute": `CSS` names a property, the geometry ones of SVG 2 among them, so it
+            // does nothing to another attribute. A
             // presentation attribute animated as `XML` shows in its property too.
             bool css = e.Kind is SmilKind.Animate or SmilKind.Set && IsProperty(name);
-            if (!css && name != "d" && e.Kind is SmilKind.Animate or SmilKind.Set && e.Node.GetAttribute("attributeType")?.Trim() == "CSS")
+            if (!css && name is not ("d" or "x" or "y" or "width" or "height" or "rx" or "ry" or "cx" or "cy" or "r") && e.Kind is SmilKind.Animate or SmilKind.Set && e.Node.GetAttribute("attributeType")?.Trim() == "CSS")
             {
                 continue;
             }
@@ -719,6 +714,12 @@ internal sealed partial class SmilController
 
         if (!mixes)
         {
+            // Without calcMode=discrete two such values change once the middle is passed, as browsers do.
+            if (mode != "discrete" && count == 2 && !n.HasAttribute("keyTimes"))
+            {
+                return values[progress > 0.5 ? 1 : 0];
+            }
+
             mode = "discrete";
         }
 
@@ -1084,6 +1085,7 @@ internal sealed partial class SmilController
         }
 
         double distance;
+        (double X, double Y)? vertex = null;
         if (keyPoints is not null)
         {
             if (!TryKeys(n, keyPoints.Length, mode == "paced" ? "linear" : mode, out double[]? times, out double[][]? splines) || times is null)
@@ -1118,6 +1120,7 @@ internal sealed partial class SmilController
             if (mode == "discrete")
             {
                 s = Step(times, points.Count, layer.Progress);
+                vertex = points[s]; // the chords below are not the lengths of curves
             }
             else
             {
@@ -1135,6 +1138,10 @@ internal sealed partial class SmilController
         }
 
         OffsetMotion.Sample(buffer, distance, out double x, out double y, out double dx, out double dy);
+        if (vertex is { } corner)
+        {
+            (x, y) = corner;
+        }
         if (layer.Iteration > 0 && n.GetAttribute("accumulate")?.Trim() == "sum")
         {
             OffsetMotion.Sample(buffer, total, out double ex, out double ey, out _, out _);

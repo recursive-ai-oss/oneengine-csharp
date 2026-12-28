@@ -487,11 +487,11 @@ internal static class SvgPresentationAttributes
     /// SVG 2 §9.3 path data as the string the <c>d</c> property takes (<c>none | &lt;string&gt;</c> in the property table). Path data with a grammar
     /// error makes the declaration invalid (the property takes no partial path), so it is checked here against the grammar of §9.3.9.
     /// </summary>
-    private static string? PathData(string raw) => CanonicalPath(raw);
+    private static string? PathData(string raw) => CanonicalPath(raw) is { } path ? "\"" + path + "\"" : null;
 
     /// <summary>
-    /// Path data as the computed value of <c>d</c> serializes it, <c>path("M 0 0 l 1 1 Z")</c>: one command letter before every set of
-    /// arguments, relative commands kept relative (CSS Values 4 and SVG 2 section 9.3). Null when the data is not a valid path.
+    /// Path data as the computed value of <c>d</c> writes it, <c>M 0 0 l 1 1 Z</c>: one command letter before every set of
+    /// arguments, relative commands kept relative (SVG 2 section 9.3). Null when the data is not a valid path.
     /// </summary>
     internal static string? CanonicalPath(string d)
     {
@@ -500,7 +500,7 @@ internal static class SvgPresentationAttributes
             return null;
         }
 
-        var sb = new StringBuilder(d.Length + 16).Append("path(\"");
+        var sb = new StringBuilder(d.Length + 16);
         int i = 0;
         char command = 'M';
         bool written = false;
@@ -509,7 +509,7 @@ internal static class SvgPresentationAttributes
             SkipPathSeparators(d, ref i);
             if (i >= d.Length)
             {
-                return sb.Append("\")").ToString();
+                return sb.ToString();
             }
 
             if (PathArity(d[i]) >= 0 && d[i] is not ('e' or 'E'))
