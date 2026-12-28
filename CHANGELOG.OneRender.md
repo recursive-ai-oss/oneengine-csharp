@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- A click or Enter that submits a form asks the document's own `EventHooks.BeforeSubmit`, so a host that submits forms itself now does so for real input.
+
 ### Added
 
 - `@starting-style`: an element with no style yet, or no box, transitions from the style those rules give it.

@@ -42,10 +42,12 @@ public class EventHostHooks
     /// A form is about to be submitted by a submit button (HTML 4.10.21.3 "submit", before the <c>submit</c> event). The host runs interactive constraint
     /// validation here, and returns false to stop the submission: then no <c>submit</c> event is dispatched and <see cref="SubmitForm"/> is not called.
     /// The default returns true. A form that is not connected is not submitted at all, so this is not called for it, and
-    /// <see cref="SubmitForm"/> is not called for a form a <c>submit</c> listener disconnected.
+    /// <see cref="SubmitForm"/> is not called for a form a <c>submit</c> listener disconnected. A renderer that handles input also asks the hooks set
+    /// as <see cref="MutableDocument.EventHooks"/> before it submits for a person's click or key press, so such a host can take the submission
+    /// over by returning false.
     /// </summary>
     /// <param name="form">The form element.</param>
-    /// <param name="submitter">The button that caused it.</param>
+    /// <param name="submitter">The button that caused it, or the null node for implicit submission of a form that has none.</param>
     public virtual bool BeforeSubmit(MutableNode form, MutableNode submitter) => true;
 
     /// <summary>
