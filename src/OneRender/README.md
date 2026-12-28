@@ -11,6 +11,6 @@ var list = new DisplayList();
 page.Paint(list);
 ```
 
-The engine has no networking, no clock and no file access: the host supplies resources and time. For HTML to PNG or PDF in one call, start with the README: <https://github.com/recursive-ai-oss/onerender-csharp/blob/main/README.md>. The display list format is specified in <https://github.com/recursive-ai-oss/onerender-csharp/blob/main/docs/display-list.md>.
+The engine has no networking, no clock and no file access: the host supplies resources and time. For HTML to PNG or PDF in one call, start with the README: <https://github.com/recursive-ai-oss/oneengine-csharp/blob/main/README.md>. The display list format is specified in <https://github.com/recursive-ai-oss/oneengine-csharp/blob/main/docs/display-list.md>.
 
-Part of OneRender, a pure .NET HTML and CSS rendering engine that turns HTML into images, PDFs and interactive native UI without a browser: <https://github.com/recursive-ai-oss/onerender-csharp>. Licence `MIT OR Apache-2.0`; see `THIRD-PARTY-NOTICES.md` in the package for bundled third-party material.
+Part of OneRender, a pure .NET HTML and CSS rendering engine that turns HTML into images, PDFs and interactive native UI without a browser: <https://github.com/recursive-ai-oss/oneengine-csharp>. Licence `MIT OR Apache-2.0`; see `THIRD-PARTY-NOTICES.md` in the package for bundled third-party material.

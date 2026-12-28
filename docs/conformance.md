@@ -1,6 +1,6 @@
 # Conformance
 
-Every number below comes from a test or a gate run in this repository; the document named in the last column holds the method, the pinned versions and every known failure with its reason. The test data is vendored under `testdata/` with its licence (see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)); crawled pages are never redistributed.
+Every number below comes from a test or a gate run in this repository; the document named in the last column holds the method, the pinned versions and every known failure with its reason. The test data is vendored under `testdata/` with its licence (see [THIRD-PARTY-NOTICES.md](../notices/OneHtml/THIRD-PARTY-NOTICES.md)); crawled pages are never redistributed.
 
 | What | Result | Where |
 |---|---|---|

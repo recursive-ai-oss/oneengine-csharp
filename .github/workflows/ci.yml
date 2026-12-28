@@ -42,16 +42,16 @@ jobs:
           persist-credentials: false
       - name: Artifacts directory
         shell: bash
-        run: echo "ONERENDER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+        run: echo "ONEENGINE_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Restore
-        run: dotnet restore OneRender.slnx
+        run: dotnet restore OneEngine.slnx
       - name: Build (warnings are errors)
-        run: dotnet build --no-restore -c Release OneRender.slnx
+        run: dotnet build --no-restore -c Release OneEngine.slnx
       - name: Test
-        run: dotnet test --no-build -c Release --solution OneRender.slnx
+        run: dotnet test --no-build -c Release --solution OneEngine.slnx
       - name: Native AOT toolchain (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
@@ -62,6 +62,15 @@ jobs:
         shell: bash
         run: |
           exe="$RUNNER_TEMP/smoke/OneRender.AotSmoke"
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          "$exe"
+      - name: Publish the OneHtml AOT smoke app (trim and AOT warnings are errors)
+        shell: bash
+        run: dotnet publish tests/OneHtml.AotSmoke -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/smoke-html" -warnaserror
+      - name: Run it
+        shell: bash
+        run: |
+          exe="$RUNNER_TEMP/smoke-html/OneHtml.AotSmoke"
           if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
           "$exe"
 
@@ -75,7 +84,7 @@ jobs:
           persist-credentials: false
       - name: Artifacts directory
         shell: bash
-        run: echo "ONERENDER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+        run: echo "ONEENGINE_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
@@ -98,14 +107,16 @@ jobs:
           persist-credentials: false
       - name: Artifacts directory
         shell: bash
-        run: echo "ONERENDER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+        run: echo "ONEENGINE_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Pack every library (nothing is pushed anywhere)
-        run: dotnet pack OneRender.slnx -c Release -o "${{ runner.temp }}/packages"
+        run: dotnet pack OneEngine.slnx -c Release -o "${{ runner.temp }}/packages"
       - name: Check metadata, contents and symbols of every package
         run: python3 tools/ci/check-packages.py "${{ runner.temp }}/packages"
+      - name: Check the OneHtml packages
+        run: python3 tools/ci/check-packages-onehtml.py "${{ runner.temp }}/packages"
       - name: Check that every third-party item has a notice
         run: bash tools/ci/check-notices.sh
       - name: Check the public text

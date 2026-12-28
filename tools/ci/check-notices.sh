@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks that every piece of third-party material committed to the repository has a notice in THIRD-PARTY-NOTICES.md.
+# Checks that every piece of third-party material in OneRender's files has a notice in notices/OneRender/THIRD-PARTY-NOTICES.md.
+# OneHtml's files (their folders are listed in html_owned below) are covered by notices/OneHtml/THIRD-PARTY-NOTICES.md.
 #
 #   tools/ci/check-notices.sh
 #
@@ -13,7 +14,9 @@
 #   - every other image, font or PDF outside results/ is in a folder the notices name, or in the list of files we wrote below.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-notices=THIRD-PARTY-NOTICES.md
+notices=notices/OneRender/THIRD-PARTY-NOTICES.md
+html_owned='^testdata/(act|axe|chrome|css|edit|html5lib-tests|reading-view|rendered|replay|sarif|shadow-ax|shadow|whatwg|wpt|xml)/|OneHtml'
+files() { git ls-files | grep -vE "$html_owned"; }
 problems=0
 fail() { echo "MISSING: $*"; problems=$((problems + 1)); }
 named() { grep -qF -- "$1" "$notices"; }
@@ -48,12 +51,12 @@ while IFS= read -r font; do
   dir=$(dirname "$font")
   named "$dir" || fail "$font: folder $dir is not named in $notices"
   [[ -f $dir/OFL.txt ]] || fail "$font: $dir has no OFL.txt"
-done < <(git ls-files | grep -iE '\.(ttf|otf|ttc|woff2?)$' || true)
+done < <(files | grep -iE '\.(ttf|otf|ttc|woff2?)$' || true)
 
 # 3. web-platform-tests copies (results/ holds our own result files, which name tests but contain none).
 while IFS= read -r d; do
   named "$d" || fail "$d holds web-platform-tests files and is not named in $notices"
-done < <(git ls-files | grep -vE '^results/' | grep -E '(^|/)wpt-[^/]+/' | sed -E 's|(.*/wpt-[^/]+)/.*|\1|' | sort -u)
+done < <(files | grep -vE '^results/' | grep -E '(^|/)wpt-[^/]+/' | sed -E 's|(.*/wpt-[^/]+)/.*|\1|' | sort -u)
 named "web-platform-tests" || fail "no web-platform-tests section"
 grep -qF "Redistributions of source code must retain the above copyright notice" "$notices" || fail "the BSD-3-Clause text for web-platform-tests is missing"
 
@@ -72,7 +75,7 @@ while IFS= read -r f; do
   is_own "$f" && continue
   case $f in results/*|src/OneRender.Fonts*/fonts/*|testdata/fonts/*) continue ;; esac
   named "$f" || named "$(dirname "$f")" || fail "$f: an image, font or PDF whose folder is not named in $notices and is not listed as our own work"
-done < <(git ls-files | grep -iE '\.(png|jpe?g|gif|webp|svg|pdf|ico|bmp)$' || true)
+done < <(files | grep -iE '\.(png|jpe?g|gif|webp|svg|pdf|ico|bmp)$' || true)
 
 if [[ $problems -gt 0 ]]; then
   echo "$problems problem(s)."

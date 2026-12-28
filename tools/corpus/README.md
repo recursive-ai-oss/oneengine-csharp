@@ -20,7 +20,7 @@ Compiled by hand from public knowledge, not copied from a dataset: well-known US
 
 - **robots.txt (RFC 9309).** Fetched once per origin before anything else. The group for the crawler's own product token (`OneHtmlCorpusBot`) applies if present, otherwise `*`; the longest matching rule wins, `Allow` wins a tie, `*` and `$` work. A 4xx robots.txt means everything is allowed; a 5xx or network failure means nothing is (the RFC's "unreachable" rule). A disallowed URL is recorded as refused and never requested.
 - **Delay.** One request at a time per host, and at least 5 s between the end of one request and the start of the next. A larger `Crawl-delay` is honoured. A site asking for more than 60 s is skipped and recorded. Different hosts run in parallel (24 sites at once by default). Stylesheets on another host (a CDN) obey that host's robots.txt and delay.
-- **Identity.** `OneHtmlCorpusBot/1.0 (+https://github.com/recursive-ai-oss/onehtml-csharp)`.
+- **Identity.** `OneHtmlCorpusBot/1.0 (+https://github.com/recursive-ai-oss/oneengine-csharp)`.
 - **Redirects** are followed by hand (at most 5), so each hop meets robots.txt and the delay.
 - **Bounds.** Home page plus up to 14 same-site HTML pages found through links (shallowest paths first, no files that are obviously not pages), and every stylesheet those pages link, including `@import`s up to 3 deep, to 60 stylesheets per site. Bodies over 8 MiB are not stored.
 - **No retry storms.** A failure (timeout, 4xx, 5xx, refusal) is recorded once and not retried on later runs.

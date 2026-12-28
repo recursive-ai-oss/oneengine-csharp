@@ -27,8 +27,8 @@ No layout without `RenderedFacts`, no script, no screen-reader emulation. Name c
 
 ## More
 
-- Family overview, conformance numbers and benchmarks: [README](https://github.com/recursive-ai-oss/onehtml-csharp/blob/main/README.md).
-- Behaviour documents: [docs/](https://github.com/recursive-ai-oss/onehtml-csharp/blob/main/docs).
-- Third-party material and licences: [THIRD-PARTY-NOTICES.md](https://github.com/recursive-ai-oss/onehtml-csharp/blob/main/THIRD-PARTY-NOTICES.md).
+- Family overview, conformance numbers and benchmarks: [README](https://github.com/recursive-ai-oss/oneengine-csharp/blob/main/README.OneHtml.md).
+- Behaviour documents: [docs/](https://github.com/recursive-ai-oss/oneengine-csharp/blob/main/docs).
+- Third-party material and licences: [THIRD-PARTY-NOTICES.md](https://github.com/recursive-ai-oss/oneengine-csharp/blob/main/notices/OneHtml/THIRD-PARTY-NOTICES.md).
 
 Licensed under either of MIT or Apache-2.0 at your option. Copyright Recursive AI, LLC.

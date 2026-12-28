@@ -27,15 +27,13 @@ jobs:
           persist-credentials: false
       - name: Artifacts directory
         shell: bash
-        run: echo "ONERENDER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+        run: echo "ONEENGINE_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Restore
-        run: dotnet restore OneRender.slnx
+        run: dotnet restore OneEngine.slnx
       - name: Build (warnings are errors)
-        run: dotnet build --no-restore -c Release OneRender.slnx
+        run: dotnet build --no-restore -c Release OneEngine.slnx
       - name: Test
-        run: dotnet test --no-build -c Release --solution OneRender.slnx
-      - name: Pack the code packages (package validation)
-        run: for p in OneRender OneRender.Image OneRender.Pdf OneRender.Accessibility OneRender.Razor; do dotnet pack --no-build -c Release "src/$p" -o "$RUNNER_TEMP/pack" || exit 1; done
+        run: dotnet test --no-build -c Release --solution OneEngine.slnx

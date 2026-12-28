@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 
 BOT_TOKEN = "OneHtmlCorpusBot"
-USER_AGENT = f"{BOT_TOKEN}/1.0 (+https://github.com/recursive-ai-oss/onehtml-csharp)"
+USER_AGENT = f"{BOT_TOKEN}/1.0 (+https://github.com/recursive-ai-oss/oneengine-csharp)"
 
 # Floor for the gap between two requests to one host. The environment override
 # exists only so the local unit test can talk to 127.0.0.1 without sleeping.

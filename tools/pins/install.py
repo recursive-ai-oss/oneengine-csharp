@@ -25,7 +25,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "pins.json")
 ROOT = os.path.expanduser(os.environ.get("ONEHTML_PINS_DIR", "~/onehtml/pins"))
-UA = "OneHtmlPins/1.0 (+https://github.com/recursive-ai-oss/onehtml-csharp)"
+UA = "OneHtmlPins/1.0 (+https://github.com/recursive-ai-oss/oneengine-csharp)"
 
 
 def get(url):

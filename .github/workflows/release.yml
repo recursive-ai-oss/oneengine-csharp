@@ -1,6 +1,7 @@
 name: release
 
-# Publishes the NuGet packages when a version tag is pushed. nuget.org trusts this
+# Publishes one library's NuGet packages when its version tag is pushed: onehtml-v1.2.3 or onerender-v1.2.3.
+# nuget.org trusts this
 # workflow through Trusted Publishing: the job exchanges its GitHub identity token for
 # a short-lived API key, so no key is stored in the repository or its secrets.
 #
@@ -10,7 +11,7 @@ name: release
 #   release  create the GitHub release with the changelog section as notes and the packages attached
 on:
   push:
-    tags: ['v*']
+    tags: ['onehtml-v*', 'onerender-v*']
 
 permissions: {}
 
@@ -38,7 +39,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::$TAG is not a version tag such as v1.2.3 or v1.2.3-preview.1"; exit 1; }
+          [[ "$TAG" =~ ^one(html|render)-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::$TAG is not a version tag such as onehtml-v1.2.3 or onerender-v1.2.3-preview.1"; exit 1; }
       - name: Tag is on main
         run: |
           # Only commits that are already on main are published.
@@ -58,9 +59,10 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          version=${TAG#v}
-          awk -v heading="## [$version]" 'index($0, heading) == 1 { found = 1 } END { exit !found }' CHANGELOG.md \
-            || { echo "::error::CHANGELOG.md has no \"## [$version]\" section"; exit 1; }
+          case "$TAG" in onehtml-*) name=OneHtml ;; *) name=OneRender ;; esac
+          version=${TAG#*-v}
+          awk -v heading="## [$version]" 'index($0, heading) == 1 { found = 1 } END { exit !found }' "CHANGELOG.$name.md" \
+            || { echo "::error::CHANGELOG.$name.md has no \"## [$version]\" section"; exit 1; }
 
   publish:
     needs: verify
@@ -76,37 +78,42 @@ jobs:
         with:
           persist-credentials: false
       - name: Keep build output out of the checkout
-        run: echo "ONERENDER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+        run: echo "ONEENGINE_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore OneRender.slnx
+        run: dotnet restore OneEngine.slnx
 
       - name: Tag matches the package version
         env:
           TAG: ${{ github.ref_name }}
         run: |
           # The version is whatever the project builds; the tag has to say the same.
-          version=$(dotnet msbuild src/OneRender -getProperty:PackageVersion | tr -d '[:space:]')
-          if [ "v$version" != "$TAG" ]; then
+          case "$TAG" in onehtml-*) name=OneHtml ;; *) name=OneRender ;; esac
+          version=$(dotnet msbuild "src/$name" -getProperty:PackageVersion | tr -d '[:space:]')
+          if [ "v$version" != "v${TAG#*-v}" ]; then
             echo "::error::tag $TAG does not match the package version $version"
             exit 1
           fi
 
       # A tag that does not build and pass its tests never publishes.
       - name: Build
-        run: dotnet build OneRender.slnx -c Release --no-restore
+        run: dotnet build OneEngine.slnx -c Release --no-restore
       - name: Test
-        run: dotnet test --solution OneRender.slnx -c Release --no-build
+        run: dotnet test --solution OneEngine.slnx -c Release --no-build
 
       - name: Pack
-        # Every packable project in the solution, from the binaries the tests ran on, with symbols as .snupkg files.
-        # The check is the one CI runs on every push.
+        # The tagged library's packable projects, from the binaries the tests ran on, with symbols as .snupkg files.
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          dotnet pack OneRender.slnx -c Release --no-build -o "$RUNNER_TEMP/packages"
-          python3 tools/ci/check-packages.py "$RUNNER_TEMP/packages"
+          case "$TAG" in onehtml-*) name=OneHtml check=tools/ci/check-packages-onehtml.py ;; *) name=OneRender check=tools/ci/check-packages.py ;; esac
+          for project in src/$name src/$name.*; do
+            dotnet pack "$project" -c Release --no-build -o "$RUNNER_TEMP/packages"
+          done
+          python3 "$check" "$RUNNER_TEMP/packages"
           ls -l "$RUNNER_TEMP/packages"
 
       - name: Attest build provenance
@@ -160,14 +167,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          version=${TAG#v}
+          case "$TAG" in onehtml-*) name=OneHtml ;; *) name=OneRender ;; esac
+          version=${TAG#*-v}
           # The notes are the changelog section of this version: from its heading up to the
           # next version heading or the link definitions at the end of the file.
           awk -v heading="## [$version]" '
             index($0, heading) == 1 { on = 1; next }
             on && (index($0, "## [") == 1 || $0 ~ /^\[[^]]+\]: /) { exit }
             on { print }
-          ' CHANGELOG.md > notes.md
+          ' "CHANGELOG.$name.md" > notes.md
           if [ ! -s notes.md ]; then echo "::error::the changelog section for $version is empty"; exit 1; fi
           flags=()
           case "$version" in *-*) flags+=(--prerelease) ;; esac

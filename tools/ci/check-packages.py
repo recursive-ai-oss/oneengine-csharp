@@ -17,7 +17,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 PREFIX = "RecursiveAI."
-REPO = "https://github.com/recursive-ai-oss/onerender-csharp"
+REPO = "https://github.com/recursive-ai-oss/oneengine-csharp"
 PROJECT = "https://recursiveai.org/onerender/"
 CODE_LICENSE = "MIT OR Apache-2.0"
 FONT_LICENSE = "(MIT OR Apache-2.0) AND OFL-1.1"
@@ -138,7 +138,7 @@ def check(path: Path):
 
 def main():
     d = Path(sys.argv[1])
-    packages = sorted(d.glob("*.nupkg"))
+    packages = sorted(d.glob("RecursiveAI.OneRender*.nupkg"))  # OneHtml has check-packages-onehtml.py
     if not packages:
         print("no packages found")
         return 1

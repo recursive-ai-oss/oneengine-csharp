@@ -18,7 +18,7 @@ PACKAGES = {
     f"{PREFIX}.OneHtml.Accessibility": {f"{PREFIX}.OneHtml"},
     f"{PREFIX}.OneHtml.Accessibility.Validation": {f"{PREFIX}.OneHtml.Accessibility"},
 }
-REPO = "https://github.com/recursive-ai-oss/onehtml-csharp"
+REPO = "https://github.com/recursive-ai-oss/oneengine-csharp"
 # The package page links the library's site; the repository URL stays the GitHub repository.
 PROJECT_URL = "https://recursiveai.org/onehtml/"
 
