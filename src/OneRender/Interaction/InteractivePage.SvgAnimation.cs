@@ -21,10 +21,9 @@ public sealed partial class InteractivePage
         }
 
         motion.Smil.Restart(startMs / 1000);
-        if (_mutable is not null)
-        {
-            motion.NodeIdentity = document => _snap is { } snap && ReferenceEquals(document, snap.Document) ? n => snap.ToMutable(n).Key : null;
-        }
+        // A page made from HTML follows a mutable document only from its first edit on, so this looks each time.
+        motion.NodeIdentity = document => _mutable is null ? static n => (ulong)n.Index
+            : _snap is { } snap && ReferenceEquals(document, snap.Document) ? n => snap.ToMutable(n).Key : null;
 
         motion.Smil.Forget();
         motion.SampleSmil(startMs);

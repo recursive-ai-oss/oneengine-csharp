@@ -33,17 +33,22 @@ internal sealed partial class AnimationController
         }
 
         Document document = _styles.Document;
-        Func<Node, ulong>? identity = null;
-        if (NodeIdentity is { } identities)
+        // Asked for only when the document is another one: making it allocates, and a frame must not.
+        if (Smil.IsStale(document))
         {
-            identity = identities(document);
-            if (identity is null)
+            Func<Node, ulong>? identity = null;
+            if (NodeIdentity is { } identities)
             {
-                return false;
+                identity = identities(document);
+                if (identity is null)
+                {
+                    return false;
+                }
             }
+
+            Smil.Sync(document, identity);
         }
 
-        Smil.Sync(document, identity);
         if (!Smil.HasTimelines)
         {
             return false;

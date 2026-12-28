@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.TestSupport;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
@@ -162,12 +163,28 @@ public class SvgAnimationTests
         added.SetAttribute("attributeName", "height");
         added.SetAttribute("to", "7");
         Get("r").AppendChild(added);
+        // Nodes before the svg number every later one anew.
+        MutableNode svg = Get("s");
+        svg.Parent.InsertBefore(md.CreateElement("div"), svg);
         p.Flush();
         p.Advance(3000);
         Assert.Equal("20", p.GetSvgAnimatedAttribute(Get("r"), "width"));
         Assert.Equal("7", p.GetSvgAnimatedAttribute(Get("r"), "height"));
         added.Remove();
         Assert.Null(p.GetSvgAnimatedAttribute(Get("r"), "height"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFrameOfADrawingWithoutAnimationElementsAllocatesNothing(bool mutable)
+    {
+        string html = Ix.Head + "<style>@keyframes k{to{opacity:.5}}div{width:9px;height:9px;animation:k 100s linear}</style><div></div><svg width=50 height=50><rect width=10 height=10 /></svg></body></html>";
+        var options = new HtmlPageOptions(FontProviders.CreateDefault());
+        InteractivePage p = mutable ? InteractivePage.Create(MutableDocument.Parse(html), options) : InteractivePage.Create(html, options);
+        double now = 0;
+        Action frame = () => p.Advance(now += 16);
+        Allocation.AssertZero(frame, "a frame of a page with a drawing", warmup: 40);
     }
 
     // Intervals that chain on each other, or repeat every microsecond, are walked a bounded number of steps.
