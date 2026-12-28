@@ -19,7 +19,7 @@ public sealed partial class FragmentTree
     internal bool SlotsOutOfTreeOrder { get; private set; }
 
     /// <summary>True when fragment <paramref name="i"/> was removed by a splice and not yet reused.</summary>
-    internal bool IsDead(int i) => _kind[i] == DeadKind;
+    internal bool IsDead(int i) => _f[i].Kind == DeadKind;
 
     /// <summary>How many slots wait for reuse.</summary>
     internal int DeadCount => _freeCount;
@@ -34,7 +34,7 @@ public sealed partial class FragmentTree
             // Out of free slots: the columns are extended by a stretch of them in one step, so a field that keeps gaining lines changes the size of the tree
             // once in a long while, not with every line (what is indexed by fragment count has to be built again each time it changes).
             int reserve = 64 + (_count / 64);
-            while (_count + reserve > _kind.Length)
+            while (_count + reserve > _f.Length)
             {
                 Grow();
             }
@@ -66,7 +66,7 @@ public sealed partial class FragmentTree
     /// </summary>
     internal bool CanSpliceReshaped(FragmentTree src, int dst, bool tracks = false)
     {
-        if (src._count == 0 || (uint)dst >= (uint)_count || _kind[dst] != src._kind[0] || _box[dst] != src._box[0])
+        if (src._count == 0 || (uint)dst >= (uint)_count || _f[dst].Kind != src._f[0].Kind || _f[dst].Box != src._f[0].Box)
         {
             return false;
         }
@@ -81,12 +81,12 @@ public sealed partial class FragmentTree
         while (sp > 0)
         {
             int f = t._spliceStack[--sp];
-            if (!SpliceKind(t._kind[f]) || t.HasSideData(f, tracks))
+            if (!SpliceKind(t._f[f].Kind) || t.HasSideData(f, tracks))
             {
                 return false;
             }
 
-            for (int c = t._first[f]; c >= 0; c = t._next[c])
+            for (int c = t._f[f].First; c >= 0; c = t._f[c].Next)
             {
                 t.PushOne(ref sp, c);
             }
@@ -129,15 +129,15 @@ public sealed partial class FragmentTree
                 Overwrite(src, s, d, delta);
             }
 
-            int cd = _first[d], cs = src._first[s];
+            int cd = _f[d].First, cs = src._f[s].First;
             int lastMatched = -1;
             // Children are paired in order while they stand for the same box.
-            while (cd >= 0 && cs >= 0 && _kind[cd] == src._kind[cs] && _box[cd] == src._box[cs])
+            while (cd >= 0 && cs >= 0 && _f[cd].Kind == src._f[cs].Kind && _f[cd].Box == src._f[cs].Box)
             {
                 PushPair(ref sp, cd, cs);
                 lastMatched = cd;
-                cd = _next[cd];
-                cs = src._next[cs];
+                cd = _f[cd].Next;
+                cs = src._f[cs].Next;
             }
 
             if (cd >= 0)
@@ -145,21 +145,21 @@ public sealed partial class FragmentTree
                 // The rest of the old children go.
                 if (lastMatched >= 0)
                 {
-                    _next[lastMatched] = -1;
-                    _last[d] = lastMatched;
+                    _f[lastMatched].Next = -1;
+                    _f[d].Last = lastMatched;
                 }
                 else
                 {
-                    _first[d] = -1;
-                    _last[d] = -1;
+                    _f[d].First = -1;
+                    _f[d].Last = -1;
                 }
 
                 while (cd >= 0)
                 {
-                    int next = _next[cd];
-                    _prev[cd] = -1;
-                    _next[cd] = -1;
-                    _parent[cd] = -1;
+                    int next = _f[cd].Next;
+                    _f[cd].Prev = -1;
+                    _f[cd].Next = -1;
+                    _f[cd].Parent = -1;
                     KillSubtree(cd, delta, ref sp);
                     cd = next;
                 }
@@ -169,7 +169,7 @@ public sealed partial class FragmentTree
             while (cs >= 0)
             {
                 CreateSubtree(src, cs, d, delta, ref sp);
-                cs = src._next[cs];
+                cs = src._f[cs].Next;
             }
         }
 
@@ -180,9 +180,9 @@ public sealed partial class FragmentTree
         if (!SameOverflowAs(dst, src, 0))
         {
             Rect ov = src.OverflowOf(0);
-            if (_ox[dst] != 0)
+            if (_f[dst].Ox != 0)
             {
-                _ov[_ox[dst] - 1] = ov;
+                _ov[_f[dst].Ox - 1] = ov;
             }
             else
             {
@@ -211,30 +211,30 @@ public sealed partial class FragmentTree
         while (sp > top)
         {
             int f = _spliceStack[--sp];
-            for (int c = _first[f]; c >= 0; c = _next[c])
+            for (int c = _f[f].First; c >= 0; c = _f[c].Next)
             {
                 PushOne(ref sp, c);
             }
 
-            int r = _run[f];
+            int r = _f[f].Run;
             if (r >= 0)
             {
                 _garbageRuns++;
                 _garbageGlyphs += _runs[r].GlyphCount;
             }
 
-            _run[f] = -1;
-            _kind[f] = DeadKind;
-            _box[f] = -1;
-            _parent[f] = -1;
-            _first[f] = -1;
-            _last[f] = -1;
-            _next[f] = -1;
-            _prev[f] = -1;
-            _nextOfBox[f] = -1;
-            _srcOf[f] = -1;
-            _ex[f] = 0;
-            _ox[f] = 0;
+            _f[f].Run = -1;
+            _f[f].Kind = DeadKind;
+            _f[f].Box = -1;
+            _f[f].Parent = -1;
+            _f[f].First = -1;
+            _f[f].Last = -1;
+            _f[f].Next = -1;
+            _f[f].Prev = -1;
+            _f[f].NextOfBox = -1;
+            _f[f].Src = -1;
+            _f[f].Ex = 0;
+            _f[f].Ox = 0;
             DropGridTracks(f);
             if (_freeCount == _free.Length)
             {
@@ -256,10 +256,10 @@ public sealed partial class FragmentTree
             int s = _spliceStack[--sp];
             int dp = _spliceStack[--sp];
             int d = TakeSlot();
-            InitFragment(d, src._kind[s], dp, src._box[s], 0, 0, 0, 0);
+            InitFragment(d, src._f[s].Kind, dp, src._f[s].Box, 0, 0, 0, 0);
             Overwrite(src, s, d, delta);
             delta.AddAdded(d);
-            for (int c = src._last[s]; c >= 0; c = src._prev[c])
+            for (int c = src._f[s].Last; c >= 0; c = src._f[c].Prev)
             {
                 PushPair(ref sp, d, c);
             }
@@ -270,7 +270,7 @@ public sealed partial class FragmentTree
     private void ForgetChainsBelow(int dst)
     {
         int sp = 0;
-        for (int c = _first[dst]; c >= 0; c = _next[c])
+        for (int c = _f[dst].First; c >= 0; c = _f[c].Next)
         {
             PushOne(ref sp, c);
         }
@@ -278,14 +278,14 @@ public sealed partial class FragmentTree
         while (sp > 0)
         {
             int f = _spliceStack[--sp];
-            if (_kind[f] == (byte)FragmentKind.Box && (uint)_box[f] < (uint)_boxFirst.Length)
+            if (_f[f].Kind == (byte)FragmentKind.Box && (uint)_f[f].Box < (uint)_boxFirst.Length)
             {
-                _boxFirst[_box[f]] = -1;
-                _boxLast[_box[f]] = -1;
+                _boxFirst[_f[f].Box] = -1;
+                _boxLast[_f[f].Box] = -1;
             }
 
-            _nextOfBox[f] = -1;
-            for (int c = _first[f]; c >= 0; c = _next[c])
+            _f[f].NextOfBox = -1;
+            for (int c = _f[f].First; c >= 0; c = _f[c].Next)
             {
                 PushOne(ref sp, c);
             }
@@ -295,7 +295,7 @@ public sealed partial class FragmentTree
     // Chains the box fragments below dst per box, in tree order.
     private void LinkChainsBelow(int dst)
     {
-        int f = _first[dst];
+        int f = _f[dst].First;
         if (f < 0)
         {
             return;
@@ -303,23 +303,23 @@ public sealed partial class FragmentTree
 
         while (true)
         {
-            if (_kind[f] == (byte)FragmentKind.Box)
+            if (_f[f].Kind == (byte)FragmentKind.Box)
             {
                 // A box the change added to the box tree may be past the ends of the chain columns.
-                _nextOfBox[f] = -1;
-                LinkBox(_box[f], f);
+                _f[f].NextOfBox = -1;
+                LinkBox(_f[f].Box, f);
             }
 
-            int c = _first[f];
+            int c = _f[f].First;
             if (c >= 0)
             {
                 f = c;
                 continue;
             }
 
-            while (f != dst && _next[f] < 0)
+            while (f != dst && _f[f].Next < 0)
             {
-                f = _parent[f];
+                f = _f[f].Parent;
             }
 
             if (f == dst)
@@ -327,7 +327,7 @@ public sealed partial class FragmentTree
                 return;
             }
 
-            f = _next[f];
+            f = _f[f].Next;
         }
     }
 
@@ -349,33 +349,33 @@ public sealed partial class FragmentTree
             int j = _spliceStack[--sp];
             int i = _spliceStack[--sp];
             string? what = null;
-            if (_kind[i] != o._kind[j] || _box[i] != o._box[j])
+            if (_f[i].Kind != o._f[j].Kind || _f[i].Box != o._f[j].Box)
             {
                 what = "structure";
             }
-            else if (BitsDiffer(_x[i], o._x[j]) || BitsDiffer(_y[i], o._y[j]) || BitsDiffer(_w[i], o._w[j]) || BitsDiffer(_h[i], o._h[j]) || BitsDiffer(_baseline[i], o._baseline[j]))
+            else if (BitsDiffer(_f[i].X, o._f[j].X) || BitsDiffer(_f[i].Y, o._f[j].Y) || BitsDiffer(_f[i].W, o._f[j].W) || BitsDiffer(_f[i].H, o._f[j].H) || BitsDiffer(_f[i].Baseline, o._f[j].Baseline))
             {
                 what = "rectangle or baseline";
             }
-            else if (!SameValuesAt(i, o, j, out _) || !OverflowOf(i).Equals(o.OverflowOf(j)) || !_lineEdge[i].Equals(o._lineEdge[j]))
+            else if (!SameValuesAt(i, o, j, out _) || !OverflowOf(i).Equals(o.OverflowOf(j)) || !_f[i].LineEdge.Equals(o._f[j].LineEdge))
             {
                 what = "values";
             }
 
             if (what is not null)
             {
-                return what + " of fragment " + i + " (" + (FragmentKind)_kind[i] + " of box " + _box[i] + ")";
+                return what + " of fragment " + i + " (" + (FragmentKind)_f[i].Kind + " of box " + _f[i].Box + ")";
             }
 
-            int ci = _first[i], cj = o._first[j];
+            int ci = _f[i].First, cj = o._f[j].First;
             var mine = new List<int>();
             var theirs = new List<int>();
-            for (; ci >= 0; ci = _next[ci])
+            for (; ci >= 0; ci = _f[ci].Next)
             {
                 mine.Add(ci);
             }
 
-            for (; cj >= 0; cj = o._next[cj])
+            for (; cj >= 0; cj = o._f[cj].Next)
             {
                 theirs.Add(cj);
             }
@@ -404,12 +404,12 @@ public sealed partial class FragmentTree
         while (sp > 0)
         {
             int f = _spliceStack[--sp];
-            if (_kind[f] == (byte)FragmentKind.Box)
+            if (_f[f].Kind == (byte)FragmentKind.Box)
             {
                 order.Add(f);
             }
 
-            for (int c = _last[f]; c >= 0; c = _prev[c])
+            for (int c = _f[f].Last; c >= 0; c = _f[c].Prev)
             {
                 PushOne(ref sp, c);
             }
@@ -417,8 +417,8 @@ public sealed partial class FragmentTree
 
         foreach (int f in order)
         {
-            int b = _box[f];
-            int expected = seen.TryGetValue(b, out int prev) ? _nextOfBox[prev] : _boxFirst[b];
+            int b = _f[f].Box;
+            int expected = seen.TryGetValue(b, out int prev) ? _f[prev].NextOfBox : _boxFirst[b];
             if (expected != f)
             {
                 return false;
@@ -429,7 +429,7 @@ public sealed partial class FragmentTree
 
         foreach ((int b, int last) in seen)
         {
-            if (_boxLast[b] != last || _nextOfBox[last] >= 0)
+            if (_boxLast[b] != last || _f[last].NextOfBox >= 0)
             {
                 return false;
             }

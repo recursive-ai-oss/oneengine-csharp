@@ -36,23 +36,23 @@ public sealed partial class FragmentTree
     /// <summary>Takes fragment <paramref name="f"/> and everything below it out of its parent's children. Their slots are free for the next fragment that is added.</summary>
     internal void RemoveChildSubtree(int f)
     {
-        int p = _parent[f], prev = _prev[f], next = _next[f];
+        int p = _f[f].Parent, prev = _f[f].Prev, next = _f[f].Next;
         if (prev >= 0)
         {
-            _next[prev] = next;
+            _f[prev].Next = next;
         }
         else if (p >= 0)
         {
-            _first[p] = next;
+            _f[p].First = next;
         }
 
         if (next >= 0)
         {
-            _prev[next] = prev;
+            _f[next].Prev = prev;
         }
         else if (p >= 0)
         {
-            _last[p] = prev;
+            _f[p].Last = prev;
         }
 
         int sp = 0;
@@ -60,36 +60,36 @@ public sealed partial class FragmentTree
         while (sp > 0)
         {
             int g = _spliceStack[--sp];
-            for (int c = _first[g]; c >= 0; c = _next[c])
+            for (int c = _f[g].First; c >= 0; c = _f[c].Next)
             {
                 PushOne(ref sp, c);
             }
 
-            if (_kind[g] == (byte)FragmentKind.Box && (uint)_box[g] < (uint)_boxFirst.Length)
+            if (_f[g].Kind == (byte)FragmentKind.Box && (uint)_f[g].Box < (uint)_boxFirst.Length)
             {
-                _boxFirst[_box[g]] = -1;
-                _boxLast[_box[g]] = -1;
+                _boxFirst[_f[g].Box] = -1;
+                _boxLast[_f[g].Box] = -1;
             }
 
-            int r = _run[g];
+            int r = _f[g].Run;
             if (r >= 0)
             {
                 _garbageRuns++;
                 _garbageGlyphs += _runs[r].GlyphCount;
             }
 
-            _run[g] = -1;
-            _kind[g] = DeadKind;
-            _box[g] = -1;
-            _parent[g] = -1;
-            _first[g] = -1;
-            _last[g] = -1;
-            _next[g] = -1;
-            _prev[g] = -1;
-            _nextOfBox[g] = -1;
-            _srcOf[g] = -1;
-            _ex[g] = 0;
-            _ox[g] = 0;
+            _f[g].Run = -1;
+            _f[g].Kind = DeadKind;
+            _f[g].Box = -1;
+            _f[g].Parent = -1;
+            _f[g].First = -1;
+            _f[g].Last = -1;
+            _f[g].Next = -1;
+            _f[g].Prev = -1;
+            _f[g].NextOfBox = -1;
+            _f[g].Src = -1;
+            _f[g].Ex = 0;
+            _f[g].Ox = 0;
             if (_freeCount == _free.Length)
             {
                 Array.Resize(ref _free, _freeCount * 2);
@@ -122,14 +122,14 @@ public sealed partial class FragmentTree
             int s = _spliceStack[--sp];
             int dp = _spliceStack[--sp];
             int d = TakeSlot();
-            InitFragment(d, src._kind[s], dp, src._box[s], 0, 0, 0, 0);
+            InitFragment(d, src._f[s].Kind, dp, src._f[s].Box, 0, 0, 0, 0);
             _structScratch.Reset(false);
             Overwrite(src, s, d, _structScratch);
             if (root < 0)
             {
                 root = d;
-                _x[d] = x;
-                _y[d] = y;
+                _f[d].X = x;
+                _f[d].Y = y;
             }
 
             if (_structAddedTotal == _structAddedList.Length)
@@ -138,9 +138,9 @@ public sealed partial class FragmentTree
             }
 
             _structAddedList[_structAddedTotal++] = d;
-            if (src._kind[s] == (byte)FragmentKind.Box)
+            if (src._f[s].Kind == (byte)FragmentKind.Box)
             {
-                int b = _box[d];
+                int b = _f[d].Box;
                 if ((uint)b < (uint)_boxFirst.Length)
                 {
                     _boxFirst[b] = -1;
@@ -150,7 +150,7 @@ public sealed partial class FragmentTree
                 LinkBox(b, d);
             }
 
-            for (int c = src._last[s]; c >= 0; c = src._prev[c])
+            for (int c = src._f[s].Last; c >= 0; c = src._f[c].Prev)
             {
                 PushPair(ref sp, d, c);
             }

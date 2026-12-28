@@ -19,29 +19,39 @@ namespace OneRender.Layout;
 /// </remarks>
 public sealed partial class FragmentTree
 {
-    private byte[] _kind = new byte[64];
-    private byte[] _traits = new byte[64];
-    private int[] _anchorBox = new int[64]; // 1 + the box a positioned fragment follows when that box's scroll container scrolls (default scroll shift); 0 for none
-    private byte[] _anchorAxes = new byte[64]; // bit 0: the horizontal axis compensates, bit 1: the vertical one
-    private double[] _anchorDx = new double[64]; // the scroll and sticky displacement of that box which layout used
-    private double[] _anchorDy = new double[64];
-    private int[] _box = new int[64];
-    private int[] _parent = new int[64];
-    private int[] _first = new int[64];
-    private int[] _last = new int[64];
-    private int[] _next = new int[64];
-    private int[] _prev = new int[64];
-    private int[] _nextOfBox = new int[64];
-    private int[] _textStart = new int[64];
-    private int[] _textLength = new int[64];
-    private int[] _run = new int[64];
-    private int[] _fragmentainer = new int[64];
-    private double[] _x = new double[64];
-    private double[] _y = new double[64];
-    private double[] _w = new double[64];
-    private double[] _h = new double[64];
-    private double[] _baseline = new double[64];
-    private (double Over, double Under)[] _lineEdge = new (double, double)[64];
+    // One fragment's values. Kept together, not in a column each: reusing a subtree moves a few fragments at a time, and with a column per value every
+    // one of them is a memory access of its own on both sides.
+    private struct Slot
+    {
+        public double X;
+        public double Y;
+        public double W;
+        public double H;
+        public double Baseline;
+        public (double Over, double Under) LineEdge;
+        public double AnchorDx; // the scroll and sticky displacement of the anchor box which layout used
+        public double AnchorDy;
+        public int Box;
+        public int Parent;
+        public int First;
+        public int Last;
+        public int Next;
+        public int Prev;
+        public int NextOfBox;
+        public int TextStart;
+        public int TextLength;
+        public int Run;
+        public int Fragmentainer;
+        public int AnchorBox; // 1 + the box a positioned fragment follows when that box's scroll container scrolls (default scroll shift); 0 for none
+        public int Ex; // 1 + the slot in the edge table, or 0
+        public int Ox; // 1 + the slot in the overflow table, or 0
+        public int Src; // where layout copied the fragment from in the tree it reused, or -1
+        public byte Kind;
+        public byte Traits;
+        public byte AnchorAxes; // bit 0: the horizontal axis compensates, bit 1: the vertical one
+    }
+
+    private Slot[] _f = new Slot[64];
     private int[] _boxFirst = [];
     private int[] _boxLast = [];
     private GlyphRun[] _runs = new GlyphRun[16];
@@ -137,7 +147,7 @@ public sealed partial class FragmentTree
 
         if (_boxLast[box.Index] >= 0)
         {
-            _nextOfBox[_boxLast[box.Index]] = i;
+            _f[_boxLast[box.Index]].NextOfBox = i;
         }
         else
         {
@@ -156,7 +166,7 @@ public sealed partial class FragmentTree
     public Fragment AddLine(Fragment parent, Rect lineBox, double baseline)
     {
         int i = Append(FragmentKind.Line, parent, -1, lineBox);
-        _baseline[i] = baseline;
+        _f[i].Baseline = baseline;
         return new Fragment(this, i);
     }
 
@@ -176,9 +186,9 @@ public sealed partial class FragmentTree
         }
 
         int i = Append(FragmentKind.Text, parent, textBox.Index, borderBox);
-        _textStart[i] = textStart;
-        _textLength[i] = textLength;
-        _run[i] = run.Index;
+        _f[i].TextStart = textStart;
+        _f[i].TextLength = textLength;
+        _f[i].Run = run.Index;
         return new Fragment(this, i);
     }
 
@@ -235,7 +245,7 @@ public sealed partial class FragmentTree
     public void SetEdges(Fragment fragment, Insets border, Insets padding)
     {
         Check(fragment);
-        _srcOf[fragment.Index] = -1;
+        _f[fragment.Index].Src = -1;
         PutBorder(fragment.Index, border);
         PutPadding(fragment.Index, padding);
     }
@@ -247,9 +257,9 @@ public sealed partial class FragmentTree
     {
         Check(fragment);
         int i = fragment.Index;
-        _srcOf[i] = -1;
-        _x[i] = borderBox.X;
-        _y[i] = borderBox.Y;
+        _f[i].Src = -1;
+        _f[i].X = borderBox.X;
+        _f[i].Y = borderBox.Y;
         PutSize(i, borderBox.Width, borderBox.Height);
     }
 
@@ -259,7 +269,7 @@ public sealed partial class FragmentTree
     public void SetScrollableOverflow(Fragment fragment, Rect overflow)
     {
         Check(fragment);
-        _srcOf[fragment.Index] = -1;
+        _f[fragment.Index].Src = -1;
         PutOverflow(fragment.Index, overflow);
     }
 
@@ -269,8 +279,8 @@ public sealed partial class FragmentTree
     public void SetBaseline(Fragment fragment, double baseline)
     {
         Check(fragment);
-        _srcOf[fragment.Index] = -1;
-        _baseline[fragment.Index] = baseline;
+        _f[fragment.Index].Src = -1;
+        _f[fragment.Index].Baseline = baseline;
     }
 
     /// <summary>
@@ -286,94 +296,94 @@ public sealed partial class FragmentTree
         Check(fragment);
         Check(newParent);
         int i = fragment.Index;
-        int old = _parent[i];
+        int old = _f[i].Parent;
         if (old < 0)
         {
             throw new ArgumentException("The root fragment cannot be moved.", nameof(fragment));
         }
 
-        int prev = _prev[i];
-        int next = _next[i];
+        int prev = _f[i].Prev;
+        int next = _f[i].Next;
         if (prev >= 0)
         {
-            _next[prev] = next;
+            _f[prev].Next = next;
         }
         else
         {
-            _first[old] = next;
+            _f[old].First = next;
         }
 
         if (next >= 0)
         {
-            _prev[next] = prev;
+            _f[next].Prev = prev;
         }
         else
         {
-            _last[old] = prev;
+            _f[old].Last = prev;
         }
 
         int p = newParent.Index;
-        _srcOf[i] = -1;
-        _parent[i] = p;
-        _next[i] = -1;
-        _prev[i] = _last[p];
-        if (_last[p] >= 0)
+        _f[i].Src = -1;
+        _f[i].Parent = p;
+        _f[i].Next = -1;
+        _f[i].Prev = _f[p].Last;
+        if (_f[p].Last >= 0)
         {
-            _next[_last[p]] = i;
+            _f[_f[p].Last].Next = i;
         }
         else
         {
-            _first[p] = i;
+            _f[p].First = i;
         }
 
-        _last[p] = i;
+        _f[p].Last = i;
     }
 
     /// <summary>Moves the last child of a fragment to stand just before another of its children, so paint order follows document order.</summary>
     internal void MoveLastBefore(int parent, int before)
     {
-        int i = _last[parent];
-        if (i < 0 || i == before || _parent[before] != parent)
+        int i = _f[parent].Last;
+        if (i < 0 || i == before || _f[before].Parent != parent)
         {
             return;
         }
 
-        int prev = _prev[i];
-        _last[parent] = prev;
+        int prev = _f[i].Prev;
+        _f[parent].Last = prev;
         if (prev >= 0)
         {
-            _next[prev] = -1;
+            _f[prev].Next = -1;
         }
         else
         {
-            _first[parent] = -1;
+            _f[parent].First = -1;
         }
 
-        int bp = _prev[before];
-        _prev[i] = bp;
-        _next[i] = before;
-        _prev[before] = i;
+        int bp = _f[before].Prev;
+        _f[i].Prev = bp;
+        _f[i].Next = before;
+        _f[before].Prev = i;
         if (bp >= 0)
         {
-            _next[bp] = i;
+            _f[bp].Next = i;
         }
         else
         {
-            _first[parent] = i;
+            _f[parent].First = i;
         }
     }
 
     /// <summary>Moves the child fragment <paramref name="frag"/> to sit just after its sibling <paramref name="after"/>.</summary>
     internal void MoveAfter(int frag, int after)
     {
-        if (frag == after || _parent[frag] != _parent[after] || _next[after] == frag)
+        if (frag == after || _f[frag].Parent != _f[after].Parent || _f[after].Next == frag)
         {
             return;
         }
 
-        if (_next[after] >= 0)
+        if (_f[after].Next >= 0)
         {
-            MoveBefore(frag, _next[after]);
+            MoveBefore(frag, _f[after].Next);
             return;
         }
 
@@ -391,54 +401,54 @@ public sealed partial class FragmentTree
     {
         Check(fragment);
         int i = fragment.Index;
-        int old = _parent[i];
+        int old = _f[i].Parent;
         if (old < 0)
         {
             return;
         }
 
-        int prev = _prev[i];
-        int next = _next[i];
+        int prev = _f[i].Prev;
+        int next = _f[i].Next;
         if (prev >= 0)
         {
-            _next[prev] = next;
+            _f[prev].Next = next;
         }
         else
         {
-            _first[old] = next;
+            _f[old].First = next;
         }
 
         if (next >= 0)
         {
-            _prev[next] = prev;
+            _f[next].Prev = prev;
         }
         else
         {
-            _last[old] = prev;
+            _f[old].Last = prev;
         }
 
-        _srcOf[i] = -1;
-        _parent[i] = -1;
-        _next[i] = -1;
-        _prev[i] = -1;
+        _f[i].Src = -1;
+        _f[i].Parent = -1;
+        _f[i].Next = -1;
+        _f[i].Prev = -1;
         // Forget the box fragments of the subtree: walk it without a stack, going down by first child and up by parent.
         int cur = i;
         while (true)
         {
-            if ((FragmentKind)_kind[cur] == FragmentKind.Box)
+            if ((FragmentKind)_f[cur].Kind == FragmentKind.Box)
             {
                 ForgetBoxFragment(cur);
             }
 
-            if (_first[cur] >= 0)
+            if (_f[cur].First >= 0)
             {
-                cur = _first[cur];
+                cur = _f[cur].First;
                 continue;
             }
 
-            while (cur != i && _next[cur] < 0)
+            while (cur != i && _f[cur].Next < 0)
             {
-                cur = _parent[cur];
+                cur = _f[cur].Parent;
             }
 
             if (cur == i)
@@ -446,13 +456,13 @@ public sealed partial class FragmentTree
                 break;
             }
 
-            cur = _next[cur];
+            cur = _f[cur].Next;
         }
     }
 
     private void ForgetBoxFragment(int j)
     {
-        int b = _box[j];
+        int b = _f[j].Box;
         if ((uint)b >= (uint)_boxFirst.Length || _boxFirst[b] < 0)
         {
             return;
@@ -460,7 +470,7 @@ public sealed partial class FragmentTree
 
         if (_boxFirst[b] == j)
         {
-            _boxFirst[b] = _nextOfBox[j];
+            _boxFirst[b] = _f[j].NextOfBox;
             if (_boxLast[b] == j)
             {
                 _boxLast[b] = -1;
@@ -470,14 +480,14 @@ public sealed partial class FragmentTree
         }
 
         int c = _boxFirst[b];
-        while (_nextOfBox[c] >= 0 && _nextOfBox[c] != j)
+        while (_f[c].NextOfBox >= 0 && _f[c].NextOfBox != j)
         {
-            c = _nextOfBox[c];
+            c = _f[c].NextOfBox;
         }
 
-        if (_nextOfBox[c] == j)
+        if (_f[c].NextOfBox == j)
         {
-            _nextOfBox[c] = _nextOfBox[j];
+            _f[c].NextOfBox = _f[j].NextOfBox;
             if (_boxLast[b] == j)
             {
                 _boxLast[b] = c;
@@ -496,8 +506,8 @@ public sealed partial class FragmentTree
             AnyHidden = true;
         }
 
-        _srcOf[fragment.Index] = -1;
-        _traits[fragment.Index] = (byte)traits;
+        _f[fragment.Index].Src = -1;
+        _f[fragment.Index].Traits = (byte)traits;
     }
 
     /// <summary>
@@ -508,7 +518,7 @@ public sealed partial class FragmentTree
     public FragmentMark Mark(Fragment parent)
     {
         Check(parent);
-        return new FragmentMark(_count, _runCount, _glyphCount, parent.Index, _last[parent.Index], _copyShifted);
+        return new FragmentMark(_count, _runCount, _glyphCount, parent.Index, _f[parent.Index].Last, _copyShifted);
     }
 
     /// <summary>Like <see cref="Mark"/> for a trial that adds the root fragment (nothing is its parent yet).</summary>
@@ -520,12 +530,12 @@ public sealed partial class FragmentTree
     {
         for (int i = _count - 1; i >= mark.Count; i--)
         {
-            if ((FragmentKind)_kind[i] != FragmentKind.Box)
+            if ((FragmentKind)_f[i].Kind != FragmentKind.Box)
             {
                 continue;
             }
 
-            int b = _box[i];
+            int b = _f[i].Box;
             if (_boxFirst[b] >= mark.Count)
             {
                 _boxFirst[b] = -1;
@@ -534,12 +544,12 @@ public sealed partial class FragmentTree
             else if (_boxLast[b] >= mark.Count)
             {
                 int j = _boxFirst[b];
-                while (_nextOfBox[j] >= 0 && _nextOfBox[j] < mark.Count)
+                while (_f[j].NextOfBox >= 0 && _f[j].NextOfBox < mark.Count)
                 {
-                    j = _nextOfBox[j];
+                    j = _f[j].NextOfBox;
                 }
 
-                _nextOfBox[j] = -1;
+                _f[j].NextOfBox = -1;
                 _boxLast[b] = j;
             }
         }
@@ -554,14 +564,14 @@ public sealed partial class FragmentTree
             return;
         }
 
-        _last[p] = mark.ParentLast;
+        _f[p].Last = mark.ParentLast;
         if (mark.ParentLast >= 0)
         {
-            _next[mark.ParentLast] = -1;
+            _f[mark.ParentLast].Next = -1;
         }
         else
         {
-            _first[p] = -1;
+            _f[p].First = -1;
         }
     }
 
@@ -598,10 +608,10 @@ public sealed partial class FragmentTree
     {
         Check(fragment);
         double x = 0, y = 0;
-        for (int i = fragment.Index; i >= 0; i = _parent[i])
+        for (int i = fragment.Index; i >= 0; i = _f[i].Parent)
         {
-            x += _x[i];
-            y += _y[i];
+            x += _f[i].X;
+            y += _f[i].Y;
         }
 
         return (x, y);
@@ -612,7 +622,7 @@ public sealed partial class FragmentTree
     public Rect AbsoluteBorderBox(Fragment fragment)
     {
         (double x, double y) = AbsoluteOrigin(fragment);
-        return new Rect(x, y, _w[fragment.Index], _h[fragment.Index]);
+        return new Rect(x, y, _f[fragment.Index].W, _f[fragment.Index].H);
     }
 
     /// <summary>
@@ -779,22 +789,22 @@ public sealed partial class FragmentTree
             sb.Append(' ', depth * 2);
             DumpFragment(sb, f);
             sb.Append('\n');
-            if (_first[f] >= 0)
+            if (_f[f].First >= 0)
             {
-                f = _first[f];
+                f = _f[f].First;
                 depth++;
                 continue;
             }
 
-            while (f >= 0 && _next[f] < 0)
+            while (f >= 0 && _f[f].Next < 0)
             {
-                f = _parent[f];
+                f = _f[f].Parent;
                 depth--;
             }
 
             if (f >= 0)
             {
-                f = _next[f];
+                f = _f[f].Next;
             }
         }
 
@@ -803,26 +813,26 @@ public sealed partial class FragmentTree
 
     private void DumpFragment(StringBuilder sb, int i)
     {
-        var rect = new Rect(_x[i], _y[i], _w[i], _h[i]);
-        switch ((FragmentKind)_kind[i])
+        var rect = new Rect(_f[i].X, _f[i].Y, _f[i].W, _f[i].H);
+        switch ((FragmentKind)_f[i].Kind)
         {
             case FragmentKind.Line:
-                sb.Append("line ").Append(rect.ToString()).Append(" baseline=").Append(_baseline[i].ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                sb.Append("line ").Append(rect.ToString()).Append(" baseline=").Append(_f[i].Baseline.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
                 break;
             case FragmentKind.Column:
-                sb.Append("column ").Append(_fragmentainer[i]).Append(' ').Append(rect.ToString());
+                sb.Append("column ").Append(_f[i].Fragmentainer).Append(' ').Append(rect.ToString());
                 break;
             case FragmentKind.Text:
-                sb.Append("text [").Append(_textStart[i]).Append("..").Append(_textStart[i] + _textLength[i]).Append("] ").Append(rect.ToString());
-                if (_run[i] >= 0)
+                sb.Append("text [").Append(_f[i].TextStart).Append("..").Append(_f[i].TextStart + _f[i].TextLength).Append("] ").Append(rect.ToString());
+                if (_f[i].Run >= 0)
                 {
-                    sb.Append(" glyphs=").Append(_runs[_run[i]].GlyphCount);
+                    sb.Append(" glyphs=").Append(_runs[_f[i].Run].GlyphCount);
                 }
 
                 break;
             default:
             {
-                Box box = Boxes.Make(_box[i]);
+                Box box = Boxes.Make(_f[i].Box);
                 StyledNode node = box.Node;
                 sb.Append("box ").Append(node.IsNull ? "anon" : node.Kind == StyledNodeKind.Element ? node.TagName : node.Kind.ToString().ToLowerInvariant()).Append(' ').Append(rect.ToString());
                 break;
@@ -834,28 +844,28 @@ public sealed partial class FragmentTree
 
     internal Fragment Make(int index) => index < 0 ? default : new Fragment(this, index);
 
-    internal byte KindOf(int i) => _kind[i];
+    internal byte KindOf(int i) => _f[i].Kind;
 
-    internal byte TraitsOf(int i) => _traits[i];
+    internal byte TraitsOf(int i) => _f[i].Traits;
 
     /// <summary>The box whose scrolling a positioned fragment follows (Anchor Positioning 1 §3.5, default scroll shift), or -1.</summary>
-    internal int ScrollShiftBoxOf(int i) => _anchorBox[i] - 1;
+    internal int ScrollShiftBoxOf(int i) => _f[i].AnchorBox - 1;
 
     /// <summary>The axes the shift applies to: bit 0 horizontal, bit 1 vertical.</summary>
-    internal int ScrollShiftAxesOf(int i) => _anchorAxes[i];
+    internal int ScrollShiftAxesOf(int i) => _f[i].AnchorAxes;
 
     /// <summary>True once a fragment of this tree was given a default scroll shift; it stays set (a cheap guard for the paint and hit-test walks).</summary>
     internal bool AnyScrollShift { get; private set; }
 
     /// <summary>The scroll and sticky displacement of the followed box that this fragment was placed with.</summary>
-    internal (double X, double Y) ScrollShiftUsedOf(int i) => (_anchorDx[i], _anchorDy[i]);
+    internal (double X, double Y) ScrollShiftUsedOf(int i) => (_f[i].AnchorDx, _f[i].AnchorDy);
 
     internal void SetScrollShift(int i, int box, int axes, double usedX, double usedY)
     {
-        _anchorDx[i] = usedX;
-        _anchorDy[i] = usedY;
-        _anchorBox[i] = box + 1;
-        _anchorAxes[i] = (byte)axes;
+        _f[i].AnchorDx = usedX;
+        _f[i].AnchorDy = usedY;
+        _f[i].AnchorBox = box + 1;
+        _f[i].AnchorAxes = (byte)axes;
         AnyScrollShift = true;
     }
 
@@ -870,9 +880,9 @@ public sealed partial class FragmentTree
             return false;
         }
 
-        for (; i >= 0; i = _parent[i])
+        for (; i >= 0; i = _f[i].Parent)
         {
-            if ((_traits[i] & (byte)FragmentTraits.Hidden) != 0)
+            if ((_f[i].Traits & (byte)FragmentTraits.Hidden) != 0)
             {
                 return true;
             }
@@ -881,24 +891,24 @@ public sealed partial class FragmentTree
         return false;
     }
 
-    internal int BoxOf(int i) => _box[i];
+    internal int BoxOf(int i) => _f[i].Box;
 
-    internal int ParentOf(int i) => _parent[i];
+    internal int ParentOf(int i) => _f[i].Parent;
 
-    internal int FirstChildOf(int i) => _first[i];
+    internal int FirstChildOf(int i) => _f[i].First;
 
-    internal int LastChildOf(int i) => _last[i];
+    internal int LastChildOf(int i) => _f[i].Last;
 
-    internal int NextSiblingOf(int i) => _next[i];
+    internal int NextSiblingOf(int i) => _f[i].Next;
 
-    internal int PreviousSiblingOf(int i) => _prev[i];
+    internal int PreviousSiblingOf(int i) => _f[i].Prev;
 
-    internal int NextOfBoxOf(int i) => _nextOfBox[i];
+    internal int NextOfBoxOf(int i) => _f[i].NextOfBox;
 
     /// <summary>The index of the last fragment of a box, or -1 when it has none.</summary>
     internal int LastOfBox(int box) => (uint)box < (uint)_boxLast.Length ? _boxLast[box] : -1;
 
-    internal Rect BorderBoxOf(int i) => new(_x[i], _y[i], _w[i], _h[i]);
+    internal Rect BorderBoxOf(int i) => new(_f[i].X, _f[i].Y, _f[i].W, _f[i].H);
 
     /// <summary>Records the containing block an out-of-flow box was resolved against, relative to its parent fragment's border box origin.</summary>
     internal void SetContainingRect(Fragment fragment, Rect rect)
@@ -907,29 +917,29 @@ public sealed partial class FragmentTree
         PutContainingRect(fragment.Index, rect);
     }
 
-    internal double BaselineOf(int i) => _baseline[i];
+    internal double BaselineOf(int i) => _f[i].Baseline;
 
     /// <summary>
     /// For a line fragment: how far its root inline box's text-box-edge metrics lie inside it (CSS Inline 3 section 6.3). Over is the distance
     /// from the top of the line to the over edge and Under the distance from the under edge to the bottom of the line, both measured
     /// with the font the line's root inline box uses (::first-line included).
     /// </summary>
-    internal (double Over, double Under) LineEdgeOf(int i) => _lineEdge[i];
+    internal (double Over, double Under) LineEdgeOf(int i) => _f[i].LineEdge;
 
     internal void SetLineEdge(Fragment line, double over, double under)
     {
         Check(line);
-        _srcOf[line.Index] = -1;
-        _lineEdge[line.Index] = (over, under);
+        _f[line.Index].Src = -1;
+        _f[line.Index].LineEdge = (over, under);
     }
 
-    internal int TextStartOf(int i) => _textStart[i];
+    internal int TextStartOf(int i) => _f[i].TextStart;
 
-    internal int TextLengthOf(int i) => _textLength[i];
+    internal int TextLengthOf(int i) => _f[i].TextLength;
 
-    internal GlyphRunId GlyphRunOf(int i) => new(_run[i]);
+    internal GlyphRunId GlyphRunOf(int i) => new(_f[i].Run);
 
-    internal int FragmentainerOf(int i) => _fragmentainer[i];
+    internal int FragmentainerOf(int i) => _f[i].Fragmentainer;
 
     private void Check(Fragment f)
     {
@@ -945,45 +955,45 @@ public sealed partial class FragmentTree
         DropTableBorders(i);
         DropGapRules(i);
         DropGridTracks(i);
-        _kind[i] = kind;
-        _srcOf[i] = -1;
-        _traits[i] = 0;
-        _anchorBox[i] = 0;
-        _anchorAxes[i] = 0;
-        _anchorDx[i] = 0;
-        _anchorDy[i] = 0;
-        _box[i] = box;
-        _parent[i] = p;
-        _first[i] = -1;
-        _last[i] = -1;
-        _next[i] = -1;
-        _prev[i] = -1;
-        _nextOfBox[i] = -1;
-        _textStart[i] = 0;
-        _textLength[i] = 0;
-        _run[i] = -1;
-        _fragmentainer[i] = 0;
-        _x[i] = x;
-        _y[i] = y;
-        _w[i] = w;
-        _h[i] = h;
-        _baseline[i] = 0;
-        _lineEdge[i] = default;
-        _ex[i] = 0;
-        _ox[i] = 0;
+        _f[i].Kind = kind;
+        _f[i].Src = -1;
+        _f[i].Traits = 0;
+        _f[i].AnchorBox = 0;
+        _f[i].AnchorAxes = 0;
+        _f[i].AnchorDx = 0;
+        _f[i].AnchorDy = 0;
+        _f[i].Box = box;
+        _f[i].Parent = p;
+        _f[i].First = -1;
+        _f[i].Last = -1;
+        _f[i].Next = -1;
+        _f[i].Prev = -1;
+        _f[i].NextOfBox = -1;
+        _f[i].TextStart = 0;
+        _f[i].TextLength = 0;
+        _f[i].Run = -1;
+        _f[i].Fragmentainer = 0;
+        _f[i].X = x;
+        _f[i].Y = y;
+        _f[i].W = w;
+        _f[i].H = h;
+        _f[i].Baseline = 0;
+        _f[i].LineEdge = default;
+        _f[i].Ex = 0;
+        _f[i].Ox = 0;
         if (p >= 0)
         {
-            if (_last[p] >= 0)
+            if (_f[p].Last >= 0)
             {
-                _next[_last[p]] = i;
-                _prev[i] = _last[p];
+                _f[_f[p].Last].Next = i;
+                _f[i].Prev = _f[p].Last;
             }
             else
             {
-                _first[p] = i;
+                _f[p].First = i;
             }
 
-            _last[p] = i;
+            _f[p].Last = i;
         }
     }
 
@@ -1003,7 +1013,7 @@ public sealed partial class FragmentTree
             p = parent.Index;
         }
 
-        if (_count == _kind.Length)
+        if (_count == _f.Length)
         {
             Grow();
         }
@@ -1019,42 +1029,42 @@ public sealed partial class FragmentTree
     /// </summary>
     internal void MoveBefore(int frag, int before)
     {
-        int p = _parent[frag];
-        if (frag == before || p < 0 || _parent[before] != p)
+        int p = _f[frag].Parent;
+        if (frag == before || p < 0 || _f[before].Parent != p)
         {
             return;
         }
 
-        int pr = _prev[frag], nx = _next[frag];
+        int pr = _f[frag].Prev, nx = _f[frag].Next;
         if (pr >= 0)
         {
-            _next[pr] = nx;
+            _f[pr].Next = nx;
         }
         else
         {
-            _first[p] = nx;
+            _f[p].First = nx;
         }
 
         if (nx >= 0)
         {
-            _prev[nx] = pr;
+            _f[nx].Prev = pr;
         }
         else
         {
-            _last[p] = pr;
+            _f[p].Last = pr;
         }
 
-        int bp = _prev[before];
-        _prev[frag] = bp;
-        _next[frag] = before;
-        _prev[before] = frag;
+        int bp = _f[before].Prev;
+        _f[frag].Prev = bp;
+        _f[frag].Next = before;
+        _f[before].Prev = frag;
         if (bp >= 0)
         {
-            _next[bp] = frag;
+            _f[bp].Next = frag;
         }
         else
         {
-            _first[p] = frag;
+            _f[p].First = frag;
         }
     }
 
@@ -1062,43 +1072,15 @@ public sealed partial class FragmentTree
     // some more, so the columns of a big page are allocated once instead of doubled up to that size.
     internal void Reserve(int boxes)
     {
-        if (boxes >= ColumnCapacity.Large && _kind.Length < boxes)
+        if (boxes >= ColumnCapacity.Large && _f.Length < boxes)
         {
             Grow(boxes + (boxes / 8 * 3));
         }
     }
 
-    private void Grow() => Grow(_kind.Length * 2);
+    private void Grow() => Grow(_f.Length * 2);
 
-    private void Grow(int n)
-    {
-        Array.Resize(ref _kind, n);
-        Array.Resize(ref _srcOf, n);
-        Array.Resize(ref _traits, n);
-        Array.Resize(ref _anchorBox, n);
-        Array.Resize(ref _anchorAxes, n);
-        Array.Resize(ref _anchorDx, n);
-        Array.Resize(ref _anchorDy, n);
-        Array.Resize(ref _box, n);
-        Array.Resize(ref _parent, n);
-        Array.Resize(ref _first, n);
-        Array.Resize(ref _last, n);
-        Array.Resize(ref _next, n);
-        Array.Resize(ref _prev, n);
-        Array.Resize(ref _nextOfBox, n);
-        Array.Resize(ref _textStart, n);
-        Array.Resize(ref _textLength, n);
-        Array.Resize(ref _run, n);
-        Array.Resize(ref _fragmentainer, n);
-        Array.Resize(ref _x, n);
-        Array.Resize(ref _y, n);
-        Array.Resize(ref _w, n);
-        Array.Resize(ref _h, n);
-        Array.Resize(ref _baseline, n);
-        Array.Resize(ref _lineEdge, n);
-        Array.Resize(ref _ex, n);
-        Array.Resize(ref _ox, n);
-    }
+    private void Grow(int n) => Array.Resize(ref _f, n);
 }
 
 /// <summary>A position in a <see cref="FragmentTree"/> to cut back to; see <see cref="FragmentTree.Mark"/>.</summary>
