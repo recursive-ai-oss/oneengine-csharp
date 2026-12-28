@@ -18,7 +18,7 @@ public sealed partial class NodeStore
 
     /// <summary>True when a style flush would have something to look at. Two compares: cheap enough for every read.</summary>
     public bool IsStyleStale =>
-        Changes.Version != StyleCursor || ((_dirty[0] | (_dirty[0] >> BelowShift)) & (uint)(Dirt.Style | Dirt.StyleSubtree)) != 0;
+        Changes.Version != StyleCursor || ((_stage[0].Dirty | (_stage[0].Dirty >> BelowShift)) & (uint)(Dirt.Style | Dirt.StyleSubtree)) != 0;
 
     /// <summary>Makes the node's computed style current.</summary>
     public void EnsureStyle(int slot)
@@ -30,29 +30,29 @@ public sealed partial class NodeStore
     }
 
     /// <summary>The node's own dirty bits.</summary>
-    public Dirt DirtOf(int slot) => (Dirt)(_dirty[slot] & SelfMask);
+    public Dirt DirtOf(int slot) => (Dirt)(_stage[slot].Dirty & SelfMask);
 
     /// <summary>The bits set on any flat-tree descendant: a stage that finds none of its bits here skips the subtree.</summary>
-    public Dirt DirtBelow(int slot) => (Dirt)(_dirty[slot] >> BelowShift);
+    public Dirt DirtBelow(int slot) => (Dirt)(_stage[slot].Dirty >> BelowShift);
 
     /// <summary>Marks a node, and "below" on its flat-tree ancestors up to the first that has it already.</summary>
     public void Invalidate(int slot, Dirt dirt)
     {
         uint bits = (uint)dirt;
-        if ((_dirty[slot] & bits) == bits)
+        if ((_stage[slot].Dirty & bits) == bits)
         {
             return;
         }
 
-        _dirty[slot] |= bits;
+        _stage[slot].Dirty |= bits;
         MarkAncestors(slot, bits);
     }
 
     /// <summary>Clears the node's own bits of a stage.</summary>
-    public void Clean(int slot, Dirt dirt) => _dirty[slot] &= ~(uint)dirt;
+    public void Clean(int slot, Dirt dirt) => _stage[slot].Dirty &= ~(uint)dirt;
 
     /// <summary>Clears the "below" bits of a stage, after the stage has visited and cleaned every marked descendant.</summary>
-    public void CleanBelow(int slot, Dirt dirt) => _dirty[slot] &= ~((uint)dirt << BelowShift);
+    public void CleanBelow(int slot, Dirt dirt) => _stage[slot].Dirty &= ~((uint)dirt << BelowShift);
 
     // ---- what writers report ----
     // Each appends one entry to Changes and sets the dirt that follows from the tree itself. What follows from style rules
@@ -62,7 +62,7 @@ public sealed partial class NodeStore
     internal void NoteInserted(int child)
     {
         Changes.Append(new Change(ChangeKind.Inserted, IdOf(child), Parents[child], Prevs[child]));
-        _dirty[child] |= (uint)Dirt.StyleSubtree;
+        _stage[child].Dirty |= (uint)Dirt.StyleSubtree;
         Attach(child);
     }
 
@@ -88,7 +88,7 @@ public sealed partial class NodeStore
             Invalidate(oldFlatParent, Dirt.Boxes);
         }
 
-        _dirty[node] |= (uint)Dirt.StyleSubtree;
+        _stage[node].Dirty |= (uint)Dirt.StyleSubtree;
         Attach(node);
     }
 
@@ -104,7 +104,7 @@ public sealed partial class NodeStore
     }
 
     /// <summary>For the DOM implementation, when state of an element that the bits of <see cref="ElementState"/> do not hold moves.</summary>
-    internal void NoteState(int element) => Changes.Append(new Change(ChangeKind.State, IdOf(element), detail: (int)_state[element]));
+    internal void NoteState(int element) => Changes.Append(new Change(ChangeKind.State, IdOf(element), detail: (int)_stage[element].State));
 
     /// <summary>The style sheets of the document or of a shadow root, or their rules, changed.</summary>
     public void NoteSheets(int root) => Changes.Append(new Change(ChangeKind.Sheets, IdOf(root)));
@@ -122,16 +122,16 @@ public sealed partial class NodeStore
         if (flat >= 0)
         {
             Invalidate(flat, Dirt.Boxes);
-            MarkAncestors(node, (_dirty[node] | (_dirty[node] >> BelowShift)) & SelfMask);
+            MarkAncestors(node, (_stage[node].Dirty | (_stage[node].Dirty >> BelowShift)) & SelfMask);
         }
     }
 
     private void MarkAncestors(int slot, uint bits)
     {
         uint below = bits << BelowShift;
-        for (int p = FlatParent(slot); p >= 0 && (_dirty[p] & below) != below; p = FlatParent(p))
+        for (int p = FlatParent(slot); p >= 0 && (_stage[p].Dirty & below) != below; p = FlatParent(p))
         {
-            _dirty[p] |= below;
+            _stage[p].Dirty |= below;
         }
     }
 }

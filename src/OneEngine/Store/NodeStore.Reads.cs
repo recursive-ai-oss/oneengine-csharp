@@ -210,6 +210,15 @@ public struct FlatChildEnumerator
 
 public sealed partial class NodeStore
 {
+    // An element's id and class list, as last read from its attributes.
+    private struct NameEntry
+    {
+        public int Id;
+        public int Start;
+        public int Count; // one more than the number of classes; 0 until read
+        public int Room;
+    }
+
     // The values of OneHtml.Dom.NodeKind, and the bits of an attribute row that hold its namespace.
     private const byte KindDocumentType = 2;
     private const byte KindElement = 3;
@@ -221,10 +230,7 @@ public sealed partial class NodeStore
 
     private readonly int _idName;
     private readonly int _className;
-    private int[] _idAtom;
-    private int[] _classStart;
-    private int[] _classCount; // one more than the number of classes; 0 until read
-    private int[] _classRoom;
+    private readonly Column<NameEntry> _names = new();
     private Atom[] _classes = new Atom[16];
     private int _classLength;
     private Dictionary<long, int>? _pseudoSlots; // by owner and kind
@@ -349,14 +355,15 @@ public sealed partial class NodeStore
     public Atom Id(int slot)
     {
         ReadNames(slot);
-        return new Atom(_idAtom[slot]);
+        return new Atom(_names[slot].Id);
     }
 
     /// <summary>The class list, split and without duplicates.</summary>
     public ReadOnlySpan<Atom> Classes(int slot)
     {
         ReadNames(slot);
-        return _classes.AsSpan(_classStart[slot], _classCount[slot] - 1);
+        ref NameEntry e = ref _names[slot];
+        return _classes.AsSpan(e.Start, e.Count - 1);
     }
 
     // ---- pseudo-elements ----
@@ -436,7 +443,7 @@ public sealed partial class NodeStore
     // ---- ids and classes ----
 
     // Every write of an element's attributes calls this.
-    internal void AttributesChanged(int slot) => _classCount[slot] = 0;
+    internal void AttributesChanged(int slot) => _names[slot].Count = 0;
 
     private int FindRow(int slot, int name)
     {
@@ -456,21 +463,22 @@ public sealed partial class NodeStore
 
     private void ReadNames(int slot)
     {
-        if (_classCount[slot] != 0)
+        ref NameEntry e = ref _names[slot];
+        if (e.Count != 0)
         {
             return;
         }
 
         int row = FindRow(slot, _idName);
-        _idAtom[slot] = row < 0 || AttrValueLens[row] == 0 ? 0 : InternName(Pool.AsSpan(AttrValueOffs[row], AttrValueLens[row])).Value;
+        e.Id = row < 0 || AttrValueLens[row] == 0 ? 0 : InternName(Pool.AsSpan(AttrValueOffs[row], AttrValueLens[row])).Value;
         row = FindRow(slot, _className);
         ReadOnlySpan<char> rest = row < 0 ? default : Pool.AsSpan(AttrValueOffs[row], AttrValueLens[row]);
-        if (_classRoom[slot] == 0)
+        if (e.Room == 0)
         {
-            _classStart[slot] = _classLength;
+            e.Start = _classLength;
         }
 
-        int start = _classStart[slot];
+        int start = e.Start;
         int count = 0;
         while (true)
         {
@@ -488,7 +496,7 @@ public sealed partial class NodeStore
                 continue;
             }
 
-            if (count == _classRoom[slot])
+            if (count == e.Room)
             {
                 // No room where the list is: move it to the end, with some to spare when it has grown before.
                 int room = Math.Max(count + 1, count * 2);
@@ -498,15 +506,15 @@ public sealed partial class NodeStore
                 }
 
                 _classes.AsSpan(start, count).CopyTo(_classes.AsSpan(_classLength));
-                start = _classStart[slot] = _classLength;
-                _classRoom[slot] = room;
+                start = e.Start = _classLength;
+                e.Room = room;
                 _classLength += room;
             }
 
             _classes[start + count++] = atom;
         }
 
-        _classCount[slot] = count + 1;
+        e.Count = count + 1;
     }
 
     private Atom InternName(ReadOnlySpan<char> name)
