@@ -46,6 +46,40 @@ public class SvgAnimationTests
     [InlineData("<animate attributeName=width from=0 to=10 dur=2s repeatDur=5s fill=freeze />", 9, "5")]
     public void AValueFollowsTheDocumentTime(string animation, double time, string? expected) => Assert.Equal(expected, At(Rect(animation), time));
 
+    [Theory]
+    [InlineData("<animate attributeName=width by='calc(4% + 8px)' dur=4s />", 2, "18")]
+    [InlineData("<animate attributeName=width from=100 to=200px dur=4s />", 1, "125")]
+    [InlineData("<animate attributeName=width from=100 to=200px dur=4s />", 3, "175px")]
+    public void SumsAndUnitsOfLengths(string animation, double time, string expected) => Assert.Equal(expected, At(Rect(animation), time));
+
+    [Theory]
+    [InlineData(1, "M 12.5 12.5 l 30 0 Z")]
+    [InlineData(5, "M20,20 l60,0 z")]
+    public void PathCommandsAreMixedInTheFormOfTheOneApproached(double time, string expected)
+    {
+        InteractivePage p = Page("<path id=r d='M 0 0'><animate attributeName=d from='M 10 10 L 30 10 Z' to='M20,20 l60,0 z' dur=4s fill=freeze /></path>");
+        Assert.Equal(expected, At(p, time, attribute: "d"));
+    }
+
+    [Fact]
+    public void SeekingSendsNoEventsForWhatItPassesOver()
+    {
+        InteractivePage p = Rect("<set id=a attributeName=width to=1 begin=1s dur=1s /><set id=b attributeName=width to=2 begin=5s dur=9s />");
+        var seen = new List<string>();
+        foreach (string id in (string[])["a", "b"])
+        {
+            p.Events.AddEventListener(Ix.Id(p, id), "beginEvent", _ => seen.Add("begin " + id));
+            p.Events.AddEventListener(Ix.Id(p, id), "endEvent", _ => seen.Add("end " + id));
+        }
+
+        At(p, 7);
+        p.Advance(1);
+        Assert.Equal(["begin b"], seen);
+        At(p, 1.5);
+        p.Advance(2);
+        Assert.Equal(["begin b", "begin a", "end b"], seen);
+    }
+
     [Fact]
     public void LaterBeginsWinAndSumOnEarlierOnes()
     {
@@ -129,7 +163,7 @@ public class SvgAnimationTests
     public void PathsOfRelativeAndAbsoluteCommandsInterpolate()
     {
         InteractivePage p = Page("<path id=r><animate attributeName=d from='M 0 0 L 10 10' to='m 10 10 l 10 10' dur=2s /></path>");
-        Assert.Equal("M 5 5 L 15 15", At(p, 1, attribute: "d"));
+        Assert.Equal("M 5 5 l 10 10", At(p, 1, attribute: "d"));
     }
 
     [Fact]

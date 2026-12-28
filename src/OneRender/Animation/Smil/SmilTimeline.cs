@@ -41,8 +41,12 @@ internal sealed class SmilTimeline
 
     public double DocumentTime(double host) => Paused ? PausedAt : Math.Max(0, host - Origin);
 
+    // Set by a seek: the next advance raises no events for what it skips over, only for what differs where it lands.
+    private bool _sought;
+
     public void Seek(double seconds, double host)
     {
+        _sought = true;
         if (Paused)
         {
             PausedAt = seconds;
@@ -225,22 +229,93 @@ internal sealed class SmilTimeline
 
     private static long Identity(SmilElement source, int serial) => unchecked(((long)source.Key * 1_000_003) + serial);
 
-    /// <summary>Runs the intervals up to <paramref name="time"/>; a time before the last one starts over.</summary>
+    /// <summary>Forgets what has run, and the events not yet taken: the next advance starts from the beginning.</summary>
+    public void Restart()
+    {
+        Events.Clear();
+        _sought = false;
+
+        // Times script gave before the document began are offsets from its beginning.
+        foreach (SmilElement e in Elements)
+        {
+            for (int i = 0; i < e.BeginTimes.Count; i++)
+            {
+                e.BeginTimes[i] = Math.Max(0, e.BeginTimes[i] - Time);
+            }
+
+            for (int i = 0; i < e.EndTimes.Count; i++)
+            {
+                e.EndTimes[i] = Math.Max(0, e.EndTimes[i] - Time);
+            }
+        }
+
+        Time = 0;
+        Rerun();
+    }
+
+    private void Rerun()
+    {
+        foreach (SmilElement e in Elements)
+        {
+            e.Reset();
+        }
+
+        foreach (SmilElement e in Elements)
+        {
+            _changed.Enqueue(e);
+        }
+
+        Settle();
+    }
+
+    /// <summary>
+    /// Runs the intervals up to <paramref name="time"/>; a time before the last one starts over. After a seek the events are those of
+    /// the difference between the two times (SMIL Animation 3.6.6, "hyperlinks and seeking"): an end for an interval that is no longer
+    /// running and a begin for one that now is, nothing for those passed over.
+    /// </summary>
     public void AdvanceTo(double time)
+    {
+        if (!_sought)
+        {
+            Run(time);
+            return;
+        }
+
+        _sought = false;
+        var running = new double?[Elements.Count];
+        for (int i = 0; i < running.Length; i++)
+        {
+            running[i] = Elements[i] is { Active: true, Current: { } now } ? now.Begin : null;
+        }
+
+        int kept = Events.Count;
+        Run(time);
+        Events.RemoveRange(kept, Events.Count - kept);
+        for (int i = 0; i < running.Length; i++)
+        {
+            double? begin = Elements[i] is { Active: true, Current: { } now } ? now.Begin : null;
+            if (begin == running[i])
+            {
+                continue;
+            }
+
+            if (running[i] is not null)
+            {
+                Events.Add(new SmilEvent(Elements[i], SmilEventKind.End, 0));
+            }
+
+            if (begin is not null)
+            {
+                Events.Add(new SmilEvent(Elements[i], SmilEventKind.Begin, 0));
+            }
+        }
+    }
+
+    private void Run(double time)
     {
         if (time < Time)
         {
-            foreach (SmilElement e in Elements)
-            {
-                e.Reset();
-            }
-
-            foreach (SmilElement e in Elements)
-            {
-                _changed.Enqueue(e);
-            }
-
-            Settle();
+            Rerun();
         }
 
         Time = time;

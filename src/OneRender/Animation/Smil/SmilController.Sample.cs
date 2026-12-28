@@ -50,7 +50,19 @@ internal sealed partial class SmilController
                 name = "href";
             }
 
-            bool css = e.Kind is SmilKind.Animate or SmilKind.Set && e.Node.GetAttribute("attributeType")?.Trim() != "XML" && IsProperty(name);
+            // Scripts cannot see an animation of `class`, and no browser applies one to the selectors.
+            if (name is "class" or "id")
+            {
+                continue;
+            }
+
+            // SVG Animations 2 "the attributeType attribute": `CSS` names a property, so it does nothing to another attribute. A
+            // presentation attribute animated as `XML` shows in its property too.
+            bool css = e.Kind is SmilKind.Animate or SmilKind.Set && IsProperty(name);
+            if (!css && name != "d" && e.Kind is SmilKind.Animate or SmilKind.Set && e.Node.GetAttribute("attributeType")?.Trim() == "CSS")
+            {
+                continue;
+            }
             var key = (e.Target.Index, name, css);
             if (!_layers.TryGetValue(key, out List<Layer>? layers))
             {
@@ -216,7 +228,8 @@ internal sealed partial class SmilController
 
         if (IsColor(name))
         {
-            if (text.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+            if (text.Equals("currentcolor", StringComparison.OrdinalIgnoreCase)
+                || (text.Contains('\\') && text.Length <= 256 && CssColor.TryParse(CssTree.ParseComponentValueList(text).Values, out CssColor escaped, ColorParseOptions.Default) && escaped.IsCurrentColor))
             {
                 text = name == "color" ? Underlying(context.Target.Parent, "color")
                     : _next.TryGetValue(context.Target.Index, out SmilOverride? own) && own.Properties?.GetValueOrDefault("color") is { } color ? color : Underlying(context.Target, "color");
@@ -238,19 +251,46 @@ internal sealed partial class SmilController
 
         if (name == "d")
         {
+            if (text == "inherit")
+            {
+                text = Underlying(context.Target.Parent, name).Trim();
+            }
+
+            // The property writes path data as a function of a string.
+            if (text.Length >= 8 && text.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && text[^1] == ')')
+            {
+                text = text[5..^1].Trim().Trim('"', '\'');
+            }
+
             return PathValue(text);
         }
 
         if (IsNumeric(name))
         {
-            // CSS Values 4: a calculation of one term is that term.
+            // CSS Values 4: a calculation of one term is that term, and a sum of lengths is their length here.
             if (text.StartsWith("calc(", StringComparison.OrdinalIgnoreCase) && text[^1] == ')')
             {
                 text = text[5..^1].Trim();
+                if (Sum(text, context) is { } total)
+                {
+                    return total;
+                }
             }
 
             if (SmilValueMath.TryNumbers(text, out double[] numbers, out string[] units))
             {
+                // Opacities are numbers or percentages (CSS Color 4 section 13): a length leaves the animation without effect.
+                if (name.EndsWith("opacity", StringComparison.Ordinal) && Array.Exists(units, static u => u is not ("" or "%")))
+                {
+                    return null;
+                }
+
+                // SVG 2 and Filter Effects 1 "number-optional-number": one number stands for both.
+                if (numbers.Length == 1 && name is "stdDeviation" or "order" or "kernelUnitLength" or "radius" or "baseFrequency")
+                {
+                    (numbers, units) = ([numbers[0], numbers[0]], [units[0], units[0]]);
+                }
+
                 return SmilValueMath.Numbers(numbers, units);
             }
 
@@ -258,6 +298,30 @@ internal sealed partial class SmilController
         }
 
         return SmilValue.Keyword(text);
+    }
+
+    // Terms joined by + or -, which calc() requires white space around.
+    private SmilValue? Sum(string text, in ValueContext context)
+    {
+        string[] parts = text.Split((char[]?)null, 64, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || parts.Length % 2 == 0)
+        {
+            return null;
+        }
+
+        double total = 0;
+        for (int i = 0; i < parts.Length; i += 2)
+        {
+            if ((i > 0 && parts[i - 1] is not ("+" or "-")) || !SmilValueMath.TryNumbers(parts[i], out double[] v, out string[] u) || v.Length != 1)
+            {
+                return null;
+            }
+
+            double term = v[0] * Scale(u[0], context.Target, context.Name);
+            total += i > 0 && parts[i - 1] == "-" ? -term : term;
+        }
+
+        return SmilValueMath.Numbers([total], [string.Empty]);
     }
 
     private static SmilValue? PathValue(string text)
@@ -280,7 +344,15 @@ internal sealed partial class SmilController
             numbers.AddRange(arguments);
         }
 
-        return SmilValueMath.Path([.. numbers], [.. letters]);
+        List<PathInterpolation.Command> written = PathInterpolation.Written(text);
+        var relative = new bool[letters.Count];
+        for (int i = 0; i < relative.Length && i < written.Count; i++)
+        {
+            relative[i] = char.IsAsciiLetterLower(written[i].Letter);
+        }
+
+        // The text stays as written: a value that is shown and not mixed is shown verbatim.
+        return new SmilValue { Numbers = [.. numbers], Units = [.. letters], Relative = relative, Type = SmilType.Path, Text = text };
     }
 
     // Lengths in different units are compared as user units (SVG 2 section 4 "units").
@@ -437,7 +509,9 @@ internal sealed partial class SmilController
                     continue;
                 }
 
-                if (e.Node.GetAttribute("additive")?.Trim() != "sum")
+                // SMIL Animation 3.3 "by animation": with neither values, from nor to it is additive by itself.
+                bool byOnly = e.Node.HasAttribute("by") && !e.Node.HasAttribute("from") && !e.Node.HasAttribute("to") && !e.Node.HasAttribute("values");
+                if (e.Node.GetAttribute("additive")?.Trim() != "sum" && !byOnly)
                 {
                     transforms = [];
                 }
@@ -500,6 +574,7 @@ internal sealed partial class SmilController
         "x" or "y" or "cx" or "cy" or "r" or "width" or "height" or "x1" or "y1" or "x2" or "y2" or "refX" or "refY" or "dx" or "dy" or "offset"
             or "startOffset" or "fr" or "orient" => "0",
         "markerWidth" or "markerHeight" => "3",
+        "preserveAlpha" => "false",
         _ => null,
     };
 
@@ -998,7 +1073,8 @@ internal sealed partial class SmilController
         string? given = n.GetAttribute("calcMode")?.Trim();
         string mode = given is "discrete" or "linear" or "spline" ? given : "paced";
         double[]? keyPoints = null;
-        if (n.GetAttribute("keyPoints") is { } kp && mode != "paced" && n.HasAttribute("keyTimes"))
+        // keyPoints with keyTimes place the object in every mode, `paced` (the default) included, as browsers do.
+        if (n.GetAttribute("keyPoints") is { } kp && n.HasAttribute("keyTimes"))
         {
             keyPoints = SmilSyntax.Fractions(kp);
             if (keyPoints is null)
@@ -1010,7 +1086,7 @@ internal sealed partial class SmilController
         double distance;
         if (keyPoints is not null)
         {
-            if (!TryKeys(n, keyPoints.Length, mode, out double[]? times, out double[][]? splines) || times is null)
+            if (!TryKeys(n, keyPoints.Length, mode == "paced" ? "linear" : mode, out double[]? times, out double[][]? splines) || times is null)
             {
                 return null;
             }

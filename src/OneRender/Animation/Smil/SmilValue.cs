@@ -32,6 +32,9 @@ internal sealed class SmilValue
 
     public SmilType Type { get; init; }
 
+    /// <summary>For a path: which commands are written relative. <see cref="Numbers"/> are absolute for every command.</summary>
+    public bool[]? Relative { get; init; }
+
     public static SmilValue Keyword(string text) => new() { Text = text, Type = SmilType.Discrete };
 }
 
@@ -49,32 +52,60 @@ internal static class SmilValueMath
 
     private static float Channel(double v) => (float)(Math.Clamp(v, 0, 255) / 255);
 
-    public static SmilValue Path(double[] numbers, string[] letters)
+    // Numbers are absolute; a command marked relative is written as the offsets from where the one before it ended.
+    public static SmilValue Path(double[] numbers, string[] letters, bool[] relative)
     {
         var sb = new StringBuilder();
         int at = 0;
-        foreach (string letter in letters)
+        double x = 0, y = 0, startX = 0, startY = 0;
+        for (int c = 0; c < letters.Length; c++)
         {
+            char letter = letters[c][0];
             if (sb.Length > 0)
             {
                 sb.Append(' ');
             }
 
-            sb.Append(letter);
-            int count = Arguments(letter[0]);
-            for (int k = 0; k < count && at < numbers.Length; k++, at++)
+            sb.Append(relative[c] ? char.ToLowerInvariant(letter) : letter);
+            int count = Math.Min(Arguments(letter), numbers.Length - at);
+            double endX = x, endY = y;
+            for (int k = 0; k < count; k++)
             {
-                double v = numbers[at];
-                if (letter[0] == 'A' && k is 3 or 4)
+                double v = numbers[at + k], origin = 0;
+                if (letter == 'A' && k is 3 or 4)
                 {
                     v = v >= 0.5 ? 1 : 0; // the arc flags are zero or one
                 }
 
-                sb.Append(' ').Append(Format(v));
+                bool isX = letter == 'H' || (letter == 'A' ? k == 5 : letter != 'V' && k % 2 == 0);
+                bool isY = letter == 'V' || (letter == 'A' ? k == 6 : letter != 'H' && k % 2 == 1);
+                if (relative[c])
+                {
+                    origin = isX ? x : isY ? y : 0;
+                }
+
+                // The last pair (or the one number of h and v) is where the command ends.
+                if (isX && k >= count - 2)
+                {
+                    endX = v;
+                }
+                else if (isY && k >= count - 2)
+                {
+                    endY = v;
+                }
+
+                sb.Append(' ').Append(Format(v - origin));
+            }
+
+            at += count;
+            (x, y) = letter == 'Z' ? (startX, startY) : (endX, endY);
+            if (letter == 'M')
+            {
+                (startX, startY) = (x, y);
             }
         }
 
-        return new SmilValue { Numbers = numbers, Units = letters, Type = SmilType.Path, Text = sb.ToString() };
+        return new SmilValue { Numbers = numbers, Units = letters, Relative = relative, Type = SmilType.Path, Text = sb.ToString() };
     }
 
     private static int Arguments(char letter) => letter switch
@@ -257,14 +288,15 @@ internal static class SmilValueMath
             case SmilType.Color:
                 return Color(r[0], r[1], r[2], r[3]);
             case SmilType.Path:
-                return Path(r, a.Units!);
+                return Path(r, a.Units!, b.Relative!);
             case SmilType.Transform:
                 return Transform(a.Units![0], r);
             default:
                 var units = new string[r.Length];
                 for (int i = 0; i < r.Length; i++)
                 {
-                    units[i] = a.Units![i].Length > 0 ? a.Units[i] : b.Units![i];
+                    // A number and a length in px mix; the unit is that of the value the result is nearer to.
+                    units[i] = x > y ? a.Units![i] : y > x ? b.Units![i] : a.Units![i].Length > 0 ? a.Units[i] : b.Units![i];
                 }
 
                 return Numbers(r, units);

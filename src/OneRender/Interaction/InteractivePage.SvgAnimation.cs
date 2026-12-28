@@ -1,6 +1,7 @@
 using OneRender.Animation;
 using OneRender.Animation.Smil;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Interaction;
@@ -50,11 +51,26 @@ public sealed partial class InteractivePage
         }
     }
 
+    private bool _showingSvgEvent;
+
     private void OnSvgAwaited(DomEvent e)
     {
         if (_page.Motion is { } motion)
         {
-            motion.Smil.OnEvent(e.Type, e.Target.Node, e.Bubbles, (e as KeyboardEvent)?.Key, _motionNow / 1000);
+            // The host asks for no frame after a script's event, so what it began shows now. An event raised by doing so only records
+            // its instance time, which keeps an animation that waits on its own events from going round.
+            if (motion.Smil.OnEvent(e.Type, e.Target.Node, e.Bubbles, (e as KeyboardEvent)?.Key, _motionNow / 1000) && !_showingSvgEvent && !_flushing)
+            {
+                _showingSvgEvent = true;
+                try
+                {
+                    ShowSvgAnimations();
+                }
+                finally
+                {
+                    _showingSvgEvent = false;
+                }
+            }
         }
     }
 
@@ -218,7 +234,9 @@ public sealed partial class InteractivePage
 
     private InputOutcome AddSvgInstance(Node animation, bool begin, double offset)
     {
-        if (SvgAnimationOf(animation, out SmilTimeline? timeline) is { } element && double.IsFinite(offset))
+        // Ending an element that is not running and names no end times of its own leaves nothing to remember.
+        if (SvgAnimationOf(animation, out SmilTimeline? timeline) is { } element && double.IsFinite(offset)
+            && (begin || element.Ends is not null || element.Current is not null))
         {
             double now = timeline!.DocumentTime(_motionNow / 1000);
             timeline.AdvanceTo(now);
@@ -304,6 +322,11 @@ public sealed partial class InteractivePage
         }
 
         string name = property.ToLowerInvariant();
+        if (name == "d" && element.LocalName == "path" && motion.Smil.Of(element)?.Attributes?.GetValueOrDefault("d") is { } path)
+        {
+            return SvgPresentationAttributes.CanonicalPath(path) ?? "none";
+        }
+
         if (!SmilController.IsProperty(name))
         {
             return null;
@@ -318,7 +341,8 @@ public sealed partial class InteractivePage
                 break;
             }
 
-            if (!SmilController.IsInherited(name) || CascadeOf(n).IsDeclared(name) || n.HasAttribute(name))
+            // On an animation element `fill` is timing, not the paint.
+            if (!SmilController.IsInherited(name) || CascadeOf(n).IsDeclared(name) || (n.HasAttribute(name) && !(name == "fill" && n.LocalName is "animate" or "set" or "animateTransform" or "animateMotion")))
             {
                 break;
             }
