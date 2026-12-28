@@ -503,6 +503,12 @@ public sealed partial class InteractivePage
     {
         if (core is not AnimationInstance { IsScript: true } a)
         {
+            // A CSS animation or transition keeps its element. Script takes its effect away by giving it no keyframes and no time.
+            if (target.IsNull || KeyOfTarget(target, pseudo) == core.Key)
+            {
+                return;
+            }
+
             throw new ArgumentException("Only the effect of a script animation can change its target.", nameof(target));
         }
 
@@ -563,6 +569,11 @@ public sealed partial class InteractivePage
         CheckPseudo(pseudo);
         if (core is not AnimationInstance { IsScript: true } a)
         {
+            if (target.IsNull || (target.Kind == NodeKind.Element && target == TargetElementOf(core) && pseudo == PseudoOf(core)))
+            {
+                return;
+            }
+
             throw new ArgumentException("Only the effect of a script animation can change its target.", nameof(target));
         }
 
@@ -708,8 +719,15 @@ public sealed partial class InteractivePage
         switch (core)
         {
             case AnimationInstance a:
+                (double delay, double duration, double iterations, AnimationDirectionKind direction, AnimationFillKind fill) = (a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill);
                 ScriptEffects.ApplyTiming(a, timing);
-                a.TimingOverridden = !a.IsScript;
+                if (!a.IsScript)
+                {
+                    a.TimingOverridden |= (a.Delay != delay ? TimingMembers.Delay : 0) | (a.Duration != duration ? TimingMembers.Duration : 0) |
+                        (a.Iterations != iterations ? TimingMembers.Iterations : 0) | (a.Direction != direction ? TimingMembers.Direction : 0) |
+                        (a.Fill != fill ? TimingMembers.Fill : 0);
+                }
+
                 break;
             case TransitionInstance t:
                 if (!double.IsFinite(timing.Delay) || (!double.IsNaN(timing.Duration) && timing.Duration < 0))
@@ -768,7 +786,9 @@ public sealed partial class InteractivePage
         var result = new List<AnimationKeyframe>();
         switch (core)
         {
-            case AnimationInstance { IsScript: true } a:
+            case TransitionInstance { Override: { } replaced }:
+                return KeyframesOf(replaced);
+            case AnimationInstance a when a.IsScript || a.KeyframesOverridden:
                 foreach (AnimationKeyframe k in a.Keyframes)
                 {
                     result.Add(k.Clone());
@@ -778,7 +798,8 @@ public sealed partial class InteractivePage
             case AnimationInstance { CssKeyframes: { } css }:
                 foreach (ResolvedKeyframe frame in css.Keyframes)
                 {
-                    if (frame.IsImplicit)
+                    // A block with nothing to animate is no keyframe; the 0% and 100% frames the rule leaves out are (CSS Animations 2 section 4).
+                    if (frame.Values.Count == 0 && frame.CustomValues.Count == 0)
                     {
                         continue;
                     }
@@ -789,8 +810,14 @@ public sealed partial class InteractivePage
                         Offset = frame.Offset,
                         ComputedOffset = frame.Offset,
                         Easing = StyleComputer.ParseEasing(frame.TimingFunction)?.Text ?? frame.TimingFunction,
+                        Composite = frame.Composition is null ? null : AnimationController.ParseComposite(frame.Composition),
                     };
                     foreach (KeyframeValue v in frame.Values)
+                    {
+                        k.Set(v.Property, v.Value);
+                    }
+
+                    foreach (KeyframeValue v in frame.CustomValues)
                     {
                         k.Set(v.Property, v.Value);
                     }
@@ -818,12 +845,14 @@ public sealed partial class InteractivePage
         return result;
     }
 
-    internal void SetScriptKeyframes(AnimationInstance a, IReadOnlyList<AnimationKeyframe> keyframes)
+    internal void SetScriptKeyframes(TimedAnimation core, IReadOnlyList<AnimationKeyframe> keyframes)
     {
         ScriptKeyframe[] frames = ScriptEffects.Prepare(keyframes, out AnimationKeyframe[] clones);
-        a.ScriptFrames = frames;
-        a.Keyframes = clones;
-        RebuildScriptEffect(a);
+        if (MotionOf(core) is { } motion)
+        {
+            motion.ReplaceKeyframes(core, frames, clones);
+            AnimationChanged(core);
+        }
     }
 
     internal void RebuildScriptEffect(AnimationInstance a)

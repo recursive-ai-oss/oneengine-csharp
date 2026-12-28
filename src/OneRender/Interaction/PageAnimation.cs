@@ -276,11 +276,15 @@ public sealed class PageAnimation
         get => Instance?.Composite ?? AnimationComposite.Replace;
         set
         {
-            if (Instance is { IsScript: true } a && a.Composite != value)
+            if (Instance is { } a && a.Composite != value)
             {
                 _page.PrepareAnimationOperation(_core);
                 a.Composite = value;
-                _page.RebuildScriptEffect(a);
+                // The keyframes of a CSS animation carry the style sheet's own composite operations until script replaces them.
+                if (a.IsScript || a.KeyframesOverridden)
+                {
+                    _page.RebuildScriptEffect(a);
+                }
             }
         }
     }
@@ -319,18 +323,16 @@ public sealed class PageAnimation
     /// <summary>The effect's keyframes with their computed offsets (<c>getKeyframes()</c>); for a CSS transition the two keyframes it runs between.</summary>
     public IReadOnlyList<AnimationKeyframe> GetKeyframes() => InteractivePage.KeyframesOf(_core);
 
-    /// <summary>Replaces the effect's keyframes (<c>setKeyframes()</c>); script animations only.</summary>
+    /// <summary>
+    /// Replaces the effect's keyframes (<c>setKeyframes()</c>). A CSS animation then ignores later changes to its <c>@keyframes</c> rule and
+    /// <c>animation-timing-function</c>; a CSS transition keeps its times and property name and shows the new keyframes.
+    /// </summary>
     /// <param name="keyframes">The new keyframes.</param>
-    /// <exception cref="ArgumentException">Offsets or easings are invalid, or this is a CSS animation or transition.</exception>
+    /// <exception cref="ArgumentException">Offsets or easings are invalid.</exception>
     public void SetKeyframes(IReadOnlyList<AnimationKeyframe> keyframes)
     {
         ArgumentNullException.ThrowIfNull(keyframes);
-        if (Instance is not { IsScript: true } a)
-        {
-            throw new ArgumentException("The keyframes of a CSS animation or transition belong to the style sheet.", nameof(keyframes));
-        }
-
         _page.PrepareAnimationOperation(_core);
-        _page.SetScriptKeyframes(a, keyframes);
+        _page.SetScriptKeyframes(_core, keyframes);
     }
 }

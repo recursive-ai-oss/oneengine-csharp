@@ -25,6 +25,7 @@ internal sealed partial class AnimationController
         e.FollowerOriginals = [];
         e.FollowerResolved = [];
         e.PassesUninherited = false;
+        e.FontDependent = Array.IndexOf(e.Touched, PropertyId.FontSize) >= 0 && ReadsFontSize(tree, node);
         CollectCustomNames(e);
         StyleTable table = tree.Styles;
         var list = new List<PropertyId>();
@@ -351,6 +352,11 @@ internal sealed partial class AnimationController
             BuildFollowers(tree, e, e.NodeIndex);
             PropagateToFollowers(tree, tree.Styles, e);
             ResolveCustomFollowers(tree, e);
+            if (e.FontDependent && !e.CustomApplied)
+            {
+                // Sampled before it was known that styles read the animated font size.
+                ApplyCustomDependents(tree.Styles, e, ref tree.Styles.MutableRow(e.Row));
+            }
         }
 
         _refollow.Clear();
@@ -417,6 +423,37 @@ internal sealed partial class AnimationController
     }
 
     // The custom properties a running effect of the element drives (CSS Properties and Values 1 section 5, CSS Animations 1 section 3), by name.
+    // Whether the element or one below it declares a value in a unit of the font size, which an animation of font-size then changes. Only
+    // such pages pay for computing those styles again at each tick.
+    private bool ReadsFontSize(StyledTree tree, int top)
+    {
+        var ids = new int[PropertyTable.Count];
+        var walk = new Stack<int>();
+        walk.Push(top);
+        for (int visited = 0; walk.Count > 0 && visited <= MaxFollowers; visited++)
+        {
+            int d = walk.Pop();
+            if (tree.KindOf(d) == (byte)StyledNodeKind.Element && CascadeStyleOf(tree, d) is { } style)
+            {
+                int count = style.CopySetPropertyIds(ids);
+                for (int i = 0; i < count; i++)
+                {
+                    if (ids[i] != PropertyIds.FontSize && style.GetValue(ids[i]) is { } value && value.ReadsDifferentlyOnAChild(ids[i]))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            for (int child = tree.FirstChildOf(d); child >= 0; child = tree.NextSiblingOf(child))
+            {
+                walk.Push(child);
+            }
+        }
+
+        return false;
+    }
+
     private void CollectCustomNames(ElementEffects e)
     {
         var names = new List<string>();
@@ -440,7 +477,7 @@ internal sealed partial class AnimationController
         }
 
         e.CustomNames = names.ToArray();
-        e.CustomDriven = names.Count > 0;
+        e.CustomDriven = names.Count > 0 || e.FontDependent;
         _customDriven |= e.CustomDriven;
     }
 

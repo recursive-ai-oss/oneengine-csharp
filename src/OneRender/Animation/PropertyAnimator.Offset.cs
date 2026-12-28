@@ -47,6 +47,44 @@ internal static partial class PropertyAnimator
         }
     }
 
+    // CSS Motion Path 1: angles add when both or neither have auto, positions add axis by axis, and rays of one size add their angles.
+    private static bool AddOffset(PropertyId id, in ComputedValues under, in ComputedValues effect, ref ComputedValues result)
+    {
+        switch (id)
+        {
+            case PropertyId.OffsetRotate when under.OffsetRotate.Auto == effect.OffsetRotate.Auto:
+                result.OffsetRotate = new OffsetRotateSpec(effect.OffsetRotate.Auto, under.OffsetRotate.Degrees + effect.OffsetRotate.Degrees);
+                return true;
+            case PropertyId.OffsetPosition when OffsetInterpolable(id, in under, in effect):
+                result.OffsetPosition = new OffsetPositionSpec(OffsetPositionKind.Position, AddPosition(under.OffsetPosition.Position, effect.OffsetPosition.Position));
+                return true;
+            case PropertyId.OffsetAnchor when OffsetInterpolable(id, in under, in effect):
+                result.OffsetAnchor = new OffsetAnchorSpec(false, AddPosition(under.OffsetAnchor.Position, effect.OffsetAnchor.Position));
+                return true;
+            case PropertyId.OffsetPath when under.OffsetPath.Kind == OffsetPathKind.Ray && PathsInterpolable(under.OffsetPath, effect.OffsetPath):
+                {
+                    OffsetPathSpec a = under.OffsetPath, b = effect.OffsetPath;
+                    var sum = new OffsetPathSpec(OffsetPathKind.Ray, b.Text)
+                    {
+                        Box = b.Box,
+                        RayDegrees = a.RayDegrees + b.RayDegrees,
+                        RaySize = b.RaySize,
+                        RayContain = b.RayContain,
+                        At = b.At,
+                    };
+                    result.OffsetPath = LerpPaths(sum, sum, 0);
+                    return true;
+                }
+
+            default:
+                return false;
+        }
+    }
+
+    private static PositionSpec AddPosition(PositionSpec a, PositionSpec b) => new(
+        new PositionAxis(AddLengths(a.X.Offset, b.X.Offset, false), a.X.FromEnd),
+        new PositionAxis(AddLengths(a.Y.Offset, b.Y.Offset, false), a.Y.FromEnd));
+
     private static PositionSpec LerpPosition(PositionSpec a, PositionSpec b, double t) => new(
         new PositionAxis(LerpLength(a.X.Offset, b.X.Offset, t, false), a.X.FromEnd),
         new PositionAxis(LerpLength(a.Y.Offset, b.Y.Offset, t, false), a.Y.FromEnd));

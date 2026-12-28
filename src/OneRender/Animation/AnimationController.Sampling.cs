@@ -96,6 +96,14 @@ internal sealed partial class AnimationController
             {
                 Add(t.Property);
             }
+
+            if (t.Override is { } replaced)
+            {
+                foreach (PropertyTrack track in replaced.Tracks)
+                {
+                    Add(track.Property);
+                }
+            }
         }
 
         foreach (AnimationInstance a in e.Animations)
@@ -223,13 +231,15 @@ internal sealed partial class AnimationController
     // A tick whose animated values equal the last one's changes nothing and does no work.
     private MotionLevel ApplyCustomDependents(StyleTable table, ElementEffects e, ref ComputedValues row)
     {
-        bool running = e.CustomNow is { Count: > 0 } && HasCustomName(e.CustomNow);
+        // CSS Values 4 section 6.1.1: em and the other font-relative units follow an animated font-size, so the declarations are computed again.
+        double font = e.FontDependent && !row.FontSize.Equals(e.Base.FontSize) ? row.FontSize : 0;
+        bool running = font > 0 || (e.CustomNow is { Count: > 0 } && HasCustomName(e.CustomNow));
         if (!running && !e.CustomApplied)
         {
             return MotionLevel.None;
         }
 
-        if (running && e.CustomApplied && SameCustomValues(e))
+        if (running && e.CustomApplied && font.Equals(e.FontApplied) && SameCustomValues(e))
         {
             return MotionLevel.None;
         }
@@ -251,10 +261,17 @@ internal sealed partial class AnimationController
             int parent = tree.ParentOf(e.NodeIndex);
             var declarations = new OneHtmlSource();
             declarations.Reset(_styles.GetStyle(node, overrides), inheritUndeclared: true); // inherits what its parent shows
+            if (font > 0)
+            {
+                declarations.ForceFontSize(font / e.Base.Zoom);
+            }
+
             source = table.ComputeDetached(declarations, parent < 0 ? default : tree.StyleOf(parent), parent >= 0);
+            table.ResolveAnimatedWidths(ref source);
         }
 
         e.CustomApplied = running;
+        e.FontApplied = font;
         RememberCustomValues(e, running);
         MotionLevel level = MotionLevel.None;
         ComputedValues was = row;
@@ -275,14 +292,21 @@ internal sealed partial class AnimationController
         }
 
         NoteStructure(in was, in row);
+        // rem in the descendants of an animated root element follows it too.
+        double rootFont = font > 0 && _tree!.ParentOf(e.NodeIndex) < 0 ? table.SwapRootFontSize(font) : 0;
         MotionLevel below = ApplyCustomFollowers(table, e, overrides, running);
+        if (rootFont > 0)
+        {
+            table.SwapRootFontSize(rootFont);
+        }
+
         return below > level ? below : level;
     }
 
     private static RecursiveAI.OneHtml.Css.CustomPropertyOverrides CustomOverridesOf(ElementEffects e, RecursiveAI.OneHtml.Node node)
     {
         var overrides = new RecursiveAI.OneHtml.Css.CustomPropertyOverrides();
-        foreach (KeyValuePair<string, string> kv in e.CustomNow!)
+        foreach (KeyValuePair<string, string> kv in e.CustomNow ?? [])
         {
             bool transition = false;
             for (int i = 0; i < e.Transitions.Count && !transition; i++)
@@ -300,7 +324,7 @@ internal sealed partial class AnimationController
     // they take the running values of the last sample here.
     private void ResolveCustomFollowers(StyledTree tree, ElementEffects e)
     {
-        if (!e.CustomApplied || e.CustomNow is not { Count: > 0 })
+        if (!e.CustomApplied || (e.FontApplied == 0 && e.CustomNow is not { Count: > 0 }))
         {
             return;
         }
@@ -316,14 +340,14 @@ internal sealed partial class AnimationController
     private static bool SameCustomValues(ElementEffects e)
     {
         Dictionary<string, string>? now = e.CustomNow, last = e.CustomLast;
-        if (now is null || last is null || now.Count != last.Count)
+        if ((now?.Count ?? 0) != (last?.Count ?? 0))
         {
             return false;
         }
 
-        foreach (KeyValuePair<string, string> kv in now)
+        foreach (KeyValuePair<string, string> kv in now ?? [])
         {
-            if (!last.TryGetValue(kv.Key, out string? v) || !string.Equals(v, kv.Value, StringComparison.Ordinal))
+            if (!last!.TryGetValue(kv.Key, out string? v) || !string.Equals(v, kv.Value, StringComparison.Ordinal))
             {
                 return false;
             }
@@ -342,7 +366,7 @@ internal sealed partial class AnimationController
 
         Dictionary<string, string> last = e.CustomLast ??= new Dictionary<string, string>(StringComparer.Ordinal);
         last.Clear();
-        foreach (KeyValuePair<string, string> kv in e.CustomNow!)
+        foreach (KeyValuePair<string, string> kv in e.CustomNow ?? [])
         {
             last[kv.Key] = kv.Value;
         }
@@ -482,7 +506,26 @@ internal sealed partial class AnimationController
         t.LastPhase = s.Phase;
         if (progressChanged)
         {
-            level = t.CustomName is null ? LevelOf(t.Property) : MotionLevel.None;
+            level = t.Override is { } o ? o.Level : t.CustomName is null ? LevelOf(t.Property) : MotionLevel.None;
+        }
+
+        if (t.Override is { } replaced)
+        {
+            if (!done)
+            {
+                var sample = new EffectSample(s.Phase, true, eased, 0, false);
+                for (int i = 0; i < replaced.Tracks.Length; i++)
+                {
+                    SampleTrack(table, e, replaced, replaced.Tracks[i], in sample, ref row, in ctx);
+                }
+
+                for (int i = 0; i < replaced.CustomTracks.Length; i++)
+                {
+                    SampleCustomTrack(e, replaced, replaced.CustomTracks[i], in sample);
+                }
+            }
+
+            return level;
         }
 
         if (t.CustomName is not null)

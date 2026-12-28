@@ -49,6 +49,17 @@ internal struct PendingMotionEvent
 }
 
 /// <summary>A running or delayed CSS transition on one property of one element (CSS Transitions 1 §3).</summary>
+[Flags]
+internal enum TimingMembers : byte
+{
+    None = 0,
+    Delay = 1,
+    Duration = 2,
+    Iterations = 4,
+    Direction = 8,
+    Fill = 16,
+}
+
 internal sealed class TransitionInstance : TimedAnimation
 {
     public PropertyId Property;
@@ -68,6 +79,9 @@ internal sealed class TransitionInstance : TimedAnimation
     public EffectPhase LastPhase = EffectPhase.Before;
     public int Order;
     public InterpolationScratch Scratch = new();
+
+    // The keyframes script put in place of the two the transition started with; the times and the easing stay the transition's.
+    public AnimationInstance? Override;
 
     /// <summary>The custom property this transition drives (CSS Properties and Values API 1 §5), or null for a standard property. <see cref="Property"/> means nothing then.</summary>
     public string? CustomName;
@@ -188,7 +202,11 @@ internal sealed class AnimationInstance : TimedAnimation
     public bool PlayStateOverridden;
 
     /// <summary>True after a script updated the timing of a CSS animation: later changes to the animation properties are not reflected in it (CSS Animations 2 §2).</summary>
-    public bool TimingOverridden;
+    // CSS Animations 2 §2: the members of the timing that script set, which the style no longer changes.
+    public TimingMembers TimingOverridden;
+
+    // CSS Animations 2 §2: script replaced the keyframes, so @keyframes and animation-timing-function no longer change them.
+    public bool KeyframesOverridden;
 
     /// <summary>The easing of the whole iteration (script effects); null for CSS animations, whose easing applies between keyframes.</summary>
     public EasingFunction? EffectEasing;
@@ -295,6 +313,10 @@ internal sealed class ElementEffects
 
     /// <summary>True while the row holds values that standard properties took from a running custom property.</summary>
     public bool CustomApplied;
+
+    // Whether styles read units of an animated font-size, and the size they were last computed with.
+    public bool FontDependent;
+    public double FontApplied;
 
     /// <summary>The custom property values the standard properties of the element and its followers were last resolved with; a tick that finds the same values skips the work.</summary>
     public Dictionary<string, string>? CustomLast;

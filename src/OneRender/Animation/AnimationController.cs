@@ -973,6 +973,14 @@ internal sealed partial class AnimationController : IStyleHolder
         // A page built again may have new rules, which nothing on the element shows.
         bool keyframesMayDiffer = KeyframesMayHaveChanged || previous is not null || (hasBefore && (before.FontSize != baseValues.FontSize || before.Zoom != baseValues.Zoom || !ReferenceEquals(beforeCustom, tree.CustomOf(i))));
         UpdateAnimations(tree, e, i, in baseValues, now, keyframesMayDiffer);
+        foreach (TransitionInstance t in e.Transitions)
+        {
+            if (t.Override is { } replaced && (keyframesMayDiffer || replaced.ContextBound))
+            {
+                ResolveScriptTracks(tree, e, i, replaced);
+            }
+        }
+
         foreach (AnimationInstance script in e.Animations)
         {
             // Script keyframes are computed values too: font-relative units and var() follow the element (Web Animations 1 section 5.3.3),

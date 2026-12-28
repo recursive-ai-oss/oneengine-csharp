@@ -496,6 +496,42 @@ internal sealed partial class AnimationController
         }
     }
 
+    /// <summary>
+    /// Puts <paramref name="frames"/> in place of an animation's keyframes. A CSS animation then no longer follows its @keyframes rule, and a
+    /// transition keeps its times while it shows the new keyframes (CSS Animations 2 section 2, CSS Transitions 2 section 3).
+    /// </summary>
+    internal void ReplaceKeyframes(TimedAnimation t, ScriptKeyframe[] frames, AnimationKeyframe[] clones)
+    {
+        AnimationInstance a;
+        if (t is TransitionInstance transition)
+        {
+            a = transition.Override ??= new AnimationInstance { IsScript = true, Owner = this, Key = t.Key, Easing = EasingFunction.Linear };
+        }
+        else
+        {
+            a = (AnimationInstance)t;
+        }
+
+        a.ScriptFrames = frames;
+        a.Keyframes = clones;
+        if (t is AnimationInstance { IsScript: true })
+        {
+            RebuildScript(a);
+            return;
+        }
+
+        a.KeyframesOverridden = true;
+        a.CssKeyframes = null;
+        a.Easing = EasingFunction.Linear;
+        EffectsMayChange();
+        int node = NodeOfKey(t.Key);
+        if (node >= 0 && _tree is not null && _effects.TryGetValue(t.Key, out ElementEffects? e) && e.HasRow)
+        {
+            ResolveScriptTracks(_tree, e, node, a);
+            RefreshElement(e, node);
+        }
+    }
+
     /// <summary>Takes a script animation out of its element's effect list (it keeps its state and may attach again).</summary>
     internal void DetachScript(AnimationInstance a)
     {

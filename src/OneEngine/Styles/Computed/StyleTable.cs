@@ -338,6 +338,14 @@ public sealed class StyleTable
 
     internal double RootFontSizeValue => _rootFontSize;
 
+    // For computing under an animated root font size; returns the one to put back.
+    internal double SwapRootFontSize(double size)
+    {
+        double was = _rootFontSize;
+        _rootFontSize = size;
+        return was;
+    }
+
     /// <summary>The root font facts that <c>rem</c>, <c>rex</c>, <c>rcap</c>, <c>rch</c> and <c>ric</c> resolve against; it changes with the root's font size, family, weight or style.</summary>
     internal ComputeEnvironment RootEnvironment => _rootEnv;
 
