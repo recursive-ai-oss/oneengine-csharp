@@ -1237,6 +1237,8 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
 
         public bool CanBlock => blocking is not null;
 
+        public bool Reads(Func<string, byte[]?> read) => bytes == read;
+
         public bool IsBlocking(string url, string? baseUrl, FontDisplay display) => blocking?.Invoke(ResourceAddress.Resolve(baseUrl ?? documentBase, url), display) == true;
 
         public byte[]? LoadFont(string url, string? baseUrl) => bytes(ResourceAddress.Resolve(baseUrl ?? documentBase, url));

@@ -390,6 +390,21 @@ public class FormBehaviourTests
         Assert.DoesNotContain("Reader", GlyphText(retained.Current));
     }
 
+    [Fact]
+    public void ADropDownWhoseOptionsComeAndGoSelectsOneAgain()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><select id=s><option>a<option selected>b</select><select id=t><optgroup label=g></optgroup></select>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 200 });
+        MutableNode s = md.GetElementById("s"), t = md.GetElementById("t");
+
+        s.LastChild.Remove();
+        t.FirstChild.SetInnerHtml("<option>c");
+        p.Flush();
+
+        Assert.Equal(0, p.GetSelectedIndex(p.NodeOf(s)));
+        Assert.Equal(0, p.GetSelectedIndex(p.NodeOf(t)));
+    }
+
     private static int DarkPixels(RgbaImage img, int x0, int y0, int x1, int y1)
     {
         int n = 0;

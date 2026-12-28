@@ -229,10 +229,6 @@ public sealed partial class NodeStore
         }
 
         _last[parent] = child;
-        Changes.Append(new Change(ChangeKind.Inserted, IdOf(child), parent, last));
-        uint carried = (_dirty[child] | (_dirty[child] >> 16)) & SelfMask;
-        Invalidate(parent, Dirt.Boxes);
-        MarkAncestors(child, carried | (uint)Dirt.StyleSubtree);
-        _dirty[child] |= (uint)Dirt.StyleSubtree;
+        NoteInserted(child);
     }
 }

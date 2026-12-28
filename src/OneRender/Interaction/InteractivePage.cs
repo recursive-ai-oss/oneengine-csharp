@@ -566,7 +566,6 @@ public sealed partial class InteractivePage : IDisposable
         return default;
     }
 
-    private int[] _stateRoots = [];
 
     private InputOutcome FlushStatesCore(CancellationToken ct)
     {
@@ -643,26 +642,9 @@ public sealed partial class InteractivePage : IDisposable
             return outcome;
         }
 
-        if (live.ChangedElementCount > 0 || live.HasInteractivePseudoElementRules)
+        if (live.ChangedElementCount > 0 || MayMovePseudoElements(live))
         {
-            // Rules for ::before and the like that read a state can move boxes the cascade does not list: they are looked for around these elements.
-            ReadOnlySpan<int> roots = default;
-            if (live.HasInteractivePseudoElementRules)
-            {
-                if (_stateRoots.Length < _changeCount)
-                {
-                    _stateRoots = new int[_changes.Length];
-                }
-
-                for (int i = 0; i < _changeCount; i++)
-                {
-                    _stateRoots[i] = _changes[i].Element.Index;
-                }
-
-                roots = new ReadOnlySpan<int>(_stateRoots, 0, _changeCount);
-            }
-
-            outcome |= ShowStyles(new StyleSource(live), live.ChangedElementIndices, false, false, -1, null, ct, stateRoots: roots);
+            outcome |= ShowStyles(new StyleSource(live), live.ChangedElementIndices, false, false, -1, null, ct);
         }
 
         return outcome;
@@ -670,13 +652,17 @@ public sealed partial class InteractivePage : IDisposable
 
     // Brings the page up to date with a new view of the cascade, in place when the change allows it, else by building the page again.
     // `textElement` (a node index, or -1) names an element whose single text child takes `text` in the same pass.
+    // Whether rules for ::before and the like that read a state can have moved boxes of elements whose own style stayed.
+    private static bool MayMovePseudoElements(LiveDocumentStyles live) =>
+        live.HasInteractivePseudoElementRules && (!live.TryGetPseudoElementReach(out ReadOnlySpan<int> reach) || reach.Length > 0);
+
     private InputOutcome ShowStyles(DocumentStyles styles, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false) =>
         ShowStyles(new StyleSource(styles), all ? [] : [.. styles.ChangedElements], all, edit, textElement, text, ct, rebuild);
 
-    private InputOutcome ShowStyles(StyleSource styles, ReadOnlySpan<int> changed, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false, ReadOnlySpan<int> stateRoots = default, IReadOnlySet<int>? customOnly = null)
+    private InputOutcome ShowStyles(StyleSource styles, ReadOnlySpan<int> changed, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false, IReadOnlySet<int>? customOnly = null)
     {
         _motionNow = Math.Max(_motionNow, _lastTime);
-        if (!rebuild && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyle(styles, changed, all, ct, _motionNow, edit, textElement, text, stateRoots: stateRoots, customOnly: customOnly))
+        if (!rebuild && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyle(styles, changed, all, ct, _motionNow, edit, textElement, text, customOnly: customOnly))
         {
             // The page object stays; its trees were updated in place, so the hit tester reads the new fragments. A restyle that changed only what
             // paint reads (a background on :hover) left every fragment where it was, and the index with it, unless the stacking order moved.

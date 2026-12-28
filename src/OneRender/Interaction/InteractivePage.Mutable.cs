@@ -853,20 +853,21 @@ public sealed partial class InteractivePage
 
         FlushSelectionSignal();
         RefreshHostViewAfterFlush();
+        bool known = ReadTreeChanges(changes);
         // A flush that did not get this far (cancelled, or a listener threw) leaves arrivals that no later change list names.
-        if (changes.IsApproximate || missedMedia)
+        if (!known || missedMedia)
         {
             SyncMedia();
         }
-        else if (changes.Inserted.Count + changes.Attributes.Count + changes.ChildListChanged.Count > 0)
+        else
         {
-            SyncMedia(changes, to);
+            SyncMedia(_arrived, to);
         }
 
         _mediaBehind = false;
 
         outcome |= SettleFullscreen();
-        outcome |= ResetChangedSelects(changes, ct);
+        outcome |= ResetChangedSelects(_relisted, ct);
         return outcome | FlushStates(ct);
     }
 

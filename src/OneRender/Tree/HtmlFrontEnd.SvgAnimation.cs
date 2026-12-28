@@ -9,7 +9,7 @@ namespace OneRender.Tree;
 // effects show.
 public sealed partial class HtmlFrontEnd
 {
-    private readonly List<Node> _svgMoving = [];
+    private readonly List<LayoutNode> _svgMoving = [];
     private Func<Node, Animation.Smil.SmilOverride?>? _svgTimed;
 
     /// <summary>The page's SVG animations; drawings are written with what they show.</summary>
@@ -46,7 +46,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The markup of an inline svg; with `sync`, the nodes of the elements that can move are brought up to date from what it was made of.
-    private string? SvgMarkup(StyledTree tree, int node, Node element, StyleSource styles, StyleId style, Func<Node, ComputedStyle, string?>? motion, bool sync)
+    private string? SvgMarkup(StyledTree tree, int node, LayoutNode element, StyleSource styles, StyleId style, Func<Node, ComputedStyle, string?>? motion, bool sync)
     {
         _svgMoving.Clear();
         Action<Node, ComputedStyle>? visit = null;
@@ -78,12 +78,12 @@ public sealed partial class HtmlFrontEnd
     }
 
     // Gives each element that can move, and each element between it and the svg, its node, with the computed style it has now.
-    private void SyncSvgMotion(StyledTree tree, int owner, Node root, StyleSource styles, StyleId rootStyle)
+    private void SyncSvgMotion(StyledTree tree, int owner, LayoutNode root, StyleSource styles, StyleId rootStyle)
     {
         var needed = new HashSet<int>();
-        var ordered = new List<Node>();
+        var ordered = new List<LayoutNode>();
         bool rootMoves = false;
-        foreach (Node moving in _svgMoving)
+        foreach (LayoutNode moving in _svgMoving)
         {
             if (moving.Index == root.Index)
             {
@@ -91,7 +91,7 @@ public sealed partial class HtmlFrontEnd
                 continue;
             }
 
-            for (Node n = moving; !n.IsNull && n.Index != root.Index && needed.Add(n.Index); n = n.Parent)
+            for (LayoutNode n = moving; !n.IsNull && n.Index != root.Index && needed.Add(n.Index); n = n.Parent)
             {
                 ordered.Add(n);
             }
@@ -115,7 +115,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         var parents = new Dictionary<int, (StyleId Style, Dictionary<string, string> Values)> { [root.Index] = (rootStyle, rootValues) };
-        foreach (Node n in ordered)
+        foreach (LayoutNode n in ordered)
         {
             if (!parents.TryGetValue(n.Parent.Index, out (StyleId Style, Dictionary<string, string> Values) parent))
             {
@@ -196,7 +196,7 @@ public sealed partial class HtmlFrontEnd
 
     // The custom properties and the computed SVG properties of one element: the cascade, then the presentation attribute, then (for the
     // inherited ones) the parent's value (SVG 2 section 6).
-    private static Dictionary<string, string> SvgValuesOf(StyledTree tree, Node element, ComputedStyle cascaded, StyleId style, Dictionary<string, string>? parent, bool isRoot, out SvgLengthEnv lengths)
+    private static Dictionary<string, string> SvgValuesOf(StyledTree tree, LayoutNode element, ComputedStyle cascaded, StyleId style, Dictionary<string, string>? parent, bool isRoot, out SvgLengthEnv lengths)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         if (cascaded.CustomProperties is { } custom)
@@ -265,7 +265,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             tree.SvgRemakes++;
-            Node element = styles.Document.GetNode(source);
+            LayoutNode element = styles.Document.GetNode(source);
             StyleId style = tree.StyleOf(node);
             Func<Node, ComputedStyle, string?>? motion = null;
             SvgSerializer.ReadSize(element, out double w, out double h, out _);

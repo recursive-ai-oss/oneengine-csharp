@@ -16,7 +16,7 @@ public sealed partial class HtmlFrontEnd
 
     private StyleId _unvisitedStyle;
 
-    private StyleId ApplyLinkColors(Node element, StyleId style, StyleId parentStyle)
+    private StyleId ApplyLinkColors(LayoutNode element, StyleId style, StyleId parentStyle)
     {
         _unvisitedStyle = default;
         if (_current.IsNull || element.Namespace != ElementNamespace.Html)
@@ -38,7 +38,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private StyleId LinkStyle(Node element, StyleId style, StyleId parentStyle, bool visited, bool link)
+    private StyleId LinkStyle(LayoutNode element, StyleId style, StyleId parentStyle, bool visited, bool link)
     {
         StyleTable table = _tree.Styles;
         bool forced = table.ForcedColors && link;
@@ -112,21 +112,21 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The visited cascade for the shapes of an inline svg inside a visited link, for fill and stroke; null when no link around it is visited.
-    private Func<Node, ComputedStyle?>? VisitedSvgStyles(Node svg, StyleSource styles) =>
+    private Func<Node, ComputedStyle?>? VisitedSvgStyles(LayoutNode svg, StyleSource styles) =>
         VisitedLinks is { } visited && !styles.IsNull && InVisitedLink(svg, visited) ? n => styles.GetVisitedStyle(n) : null;
 
-    private bool AuthorSystemColor(Node element)
+    private bool AuthorSystemColor(LayoutNode element)
     {
         SpecifiedValue color = _current.GetStyle(element).GetSpecified("color");
         return color.Kind == SpecifiedKind.SystemColor && color.Origin != StyleOrigin.UserAgent;
     }
 
-    private static bool IsLinkElement(Node element) =>
+    private static bool IsLinkElement(LayoutNode element) =>
         (element.LocalName.Equals("a", StringComparison.Ordinal) || element.LocalName.Equals("area", StringComparison.Ordinal)) && element.HasAttribute("href");
 
-    private static bool InVisitedLink(Node element, Func<Node, bool> visitedLinks)
+    private static bool InVisitedLink(LayoutNode element, Func<Node, bool> visitedLinks)
     {
-        for (Node n = element; n.IsElement; n = n.Parent)
+        for (LayoutNode n = element; n.IsElement; n = n.Parent)
         {
             if (IsLinkElement(n) && visitedLinks(n))
             {

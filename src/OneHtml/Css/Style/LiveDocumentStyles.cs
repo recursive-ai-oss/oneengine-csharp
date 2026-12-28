@@ -272,6 +272,10 @@ public sealed class LiveDocumentStyles
 
     // Under container rules: the elements below which a container query can answer differently, by the style replaced there or above.
     private NodeSlots<int>? _queriesStamp;
+    private NodeSlots<int>? _pseudoStamp;
+    private int[] _pseudoReached = [];
+    private int _pseudoCount;
+    private bool _pseudoReachKnown;
     // With shadow roots the two walks of TestBelow meet most elements twice; each is matched once per anchor.
     private readonly NodeSlots<int> _testedStamp;
     private int _reach;
@@ -1442,6 +1446,7 @@ public sealed class LiveDocumentStyles
     private void ApplyStateCore(in ElementStateChange change)
     {
         _changedCount = 0;
+        ForgetPseudoReach();
         Node hover = change.SetsHover ? change.HoverNode : _hover;
         Node active = change.SetsActive ? change.ActiveNode : _active;
         Node focus = change.SetsFocus ? change.FocusNode : _focus;
@@ -1501,6 +1506,7 @@ public sealed class LiveDocumentStyles
 
         if (hover.Equals(_hover) && active.Equals(_active) && focus.Equals(_focus) && target.Equals(_target) && targetCurrent.Equals(_targetCurrent) && source == _focusSource && !setChanged)
         {
+            _pseudoReachKnown = true;
             return;
         }
 
@@ -1516,13 +1522,16 @@ public sealed class LiveDocumentStyles
         _bulk?.InvalidateInteraction();
         _stateVersion++;
         RuleDatabase db = _engine.Db;
-        if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped)
+        if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
         {
+            _pseudoReachKnown = true;
             return;
         }
 
         BeginEpoch();
         _affectedCount = 0;
+        _pseudoStamp ??= new NodeSlots<int>(_queuedStamp.Length);
+        _pseudoReachKnown = db.FocusAnchors is not null && !db.StateNestedReach;
         if (db.FocusAnchors is null)
         {
             ScanAll(db.DynamicIndex);
@@ -1537,6 +1546,7 @@ public sealed class LiveDocumentStyles
         }
 
         AddScopedAffected();
+        AddScopedPseudoReached();
         Restyle();
     }
 
@@ -1552,6 +1562,7 @@ public sealed class LiveDocumentStyles
     {
         ArgumentNullException.ThrowIfNull(environment);
         _changedCount = 0;
+        ForgetPseudoReach();
         if (environment.Equals(_env))
         {
             return;
@@ -1594,6 +1605,7 @@ public sealed class LiveDocumentStyles
     public void ApplyFormState(ReadOnlySpan<FormStateChange> changes)
     {
         _changedCount = 0;
+        ForgetPseudoReach();
         foreach (FormStateChange c in changes)
         {
             if (c.Element.IsNull || !ReferenceEquals(c.Element.Document, _doc) || !c.Element.IsElement)
@@ -1616,6 +1628,7 @@ public sealed class LiveDocumentStyles
 
         if (_formTouchedIndex.Count == 0)
         {
+            _pseudoReachKnown = true;
             return;
         }
 
@@ -1629,10 +1642,14 @@ public sealed class LiveDocumentStyles
             _bulk?.InvalidateInteraction();
             RuleDatabase db = _engine.Db;
             _stateVersion++;
-            if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped)
+            if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
             {
+                _pseudoReachKnown = true;
                 return;
             }
+
+            _pseudoStamp ??= new NodeSlots<int>(_queuedStamp.Length);
+            _pseudoReachKnown = db.FocusAnchors is not null && !db.StateNestedReach;
 
             BeginEpoch();
             _affectedCount = 0;
@@ -1691,6 +1708,7 @@ public sealed class LiveDocumentStyles
                 AddScopedFormAffected();
             }
 
+            AddScopedPseudoReached();
             Restyle();
         }
         finally
@@ -1723,6 +1741,12 @@ public sealed class LiveDocumentStyles
     private static void SetState(InteractionState s, Node focus, FocusSource source, Node hover, Node active, Node target, Node targetCurrent) =>
         s.Set(focus, !focus.IsNull && (source == FocusSource.Keyboard || ElementState.IsTextEntryOrEditingHost(focus)), hover, LabelControl.Of(hover), active, LabelControl.Of(active), target, targetCurrent);
 
+    private void ForgetPseudoReach()
+    {
+        _pseudoCount = 0;
+        _pseudoReachKnown = false;
+    }
+
     private void BeginEpoch()
     {
         if (++_epoch == int.MaxValue)
@@ -1730,6 +1754,7 @@ public sealed class LiveDocumentStyles
             _fullStamp.Clear();
             _withinStamp.Clear();
             _affectedStamp.Clear();
+            _pseudoStamp?.Clear();
             _queuedStamp.Clear();
             _markStamp?.Clear();
             _besideStamp?.Clear();
@@ -1935,10 +1960,7 @@ public sealed class LiveDocumentStyles
         }
 
         // The element itself first: the anchor compound may be the selector's subject.
-        if (SelectorMatcher.MatchesComplex(p, a.Selector, _prev, a.ScopeRoot) != SelectorMatcher.MatchesComplex(p, a.Selector, _cur, a.ScopeRoot))
-        {
-            AddAffected(p.Index);
-        }
+        Test(p, a);
 
         if (a.ReachesBelow)
         {
@@ -2051,10 +2073,69 @@ public sealed class LiveDocumentStyles
             _testedStamp[e.Index] = _reach;
         }
 
-        if (_affectedStamp[e.Index] != _epoch && SelectorMatcher.MatchesComplex(e, a.Selector, _prev, a.ScopeRoot) != SelectorMatcher.MatchesComplex(e, a.Selector, _cur, a.ScopeRoot))
+        Test(e, a);
+    }
+
+    private void Test(Node e, FocusAnchor a)
+    {
+        if (a.Pseudo ? _pseudoStamp![e.Index] == _epoch : _affectedStamp[e.Index] == _epoch)
         {
-            AddAffected(e.Index);
+            return;
         }
+
+        if (SelectorMatcher.MatchesComplex(e, a.Selector, _prev, a.ScopeRoot, a.Pseudo) != SelectorMatcher.MatchesComplex(e, a.Selector, _cur, a.ScopeRoot, a.Pseudo))
+        {
+            if (a.Pseudo)
+            {
+                AddPseudoReached(e.Index);
+            }
+            else
+            {
+                AddAffected(e.Index);
+            }
+        }
+    }
+
+    private void AddPseudoReached(int index)
+    {
+        if (_pseudoStamp![index] == _epoch)
+        {
+            return;
+        }
+
+        _pseudoStamp[index] = _epoch;
+        if (_pseudoCount == _pseudoReached.Length)
+        {
+            Array.Resize(ref _pseudoReached, Math.Max(8, _pseudoReached.Length * 2));
+        }
+
+        _pseudoReached[_pseudoCount++] = index;
+    }
+
+    // What the rules of :host, ::slotted() and ::part() pseudo-elements can style is not followed rule by rule: all of it is named.
+    private void AddScopedPseudoReached()
+    {
+        if (_flat && _engine.Db.HasDynamicScoped && _engine.Db.PseudoAnyDynamic)
+        {
+            foreach (int i in ScopedCandidates())
+            {
+                AddPseudoReached(i);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The elements whose <c>::before</c>, <c>::after</c>, <c>::marker</c> and other pseudo-element rules that read state may match otherwise
+    /// after the last <see cref="ApplyState"/> or <see cref="ApplyFormState"/>. A pseudo-element's style can also change with its element's own
+    /// style: look at these elements and at <see cref="ChangedElementIndices"/>. No other element's pseudo-elements changed.
+    /// </summary>
+    /// <param name="elements">The elements, in no order. Valid until the next change.</param>
+    /// <returns>False when the rules cannot name them (state inside <c>:host-context()</c> or <c>:nth-child(of)</c>, or the last change was not
+    /// of state): then any element's pseudo-elements may have changed.</returns>
+    public bool TryGetPseudoElementReach(out ReadOnlySpan<int> elements)
+    {
+        elements = _pseudoReached.AsSpan(0, _pseudoCount);
+        return _pseudoReachKnown;
     }
 
     // The slow case: a state pseudo-class inside a logical argument with a combinator ('a:not(.x:hover b)'): the element that matches is
@@ -2476,6 +2557,7 @@ public sealed class LiveDocumentStyles
             RuleDatabase db = _engine.Db;
             bool queries = db.HasContainerRules && (db.HasContainerCustomReaders || (_queriesStamp is not null && p >= 0 && _queriesStamp[p] == _epoch));
             ComputedStyle? old = _styles[idx];
+            RestyleWork.Cascaded++;
             ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null ? _engine.Reparent(old, parent, _cur) : null;
             if (fresh is null)
             {
@@ -2503,6 +2585,7 @@ public sealed class LiveDocumentStyles
             if (db.HasContainerRules && old is not null && !old.ContainerTraits.SameAs(fresh.ContainerTraits))
             {
                 QueueSubtree(idx, depth);
+                AddSubtreePseudoReached(idx);
             }
 
             _styles[idx] = fresh;
@@ -2526,6 +2609,23 @@ public sealed class LiveDocumentStyles
         }
 
         _changed.AsSpan(0, _changedCount).Sort();
+    }
+
+    // A query of a pseudo-element rule finds another container from anywhere below, whether or not the element's own style moves.
+    private void AddSubtreePseudoReached(int root)
+    {
+        if (_pseudoStamp is null)
+        {
+            return;
+        }
+
+        foreach (Node e in new Node(_doc, root).DescendantElements)
+        {
+            AddPseudoReached(e.Index);
+        }
+
+        // Shadow trees are no descendants: a host below leaves the elements unnamed.
+        _pseudoReachKnown &= !_flat;
     }
 
     // Queues every element below one for a new match, each after its ancestors. A loop, not recursion: the tree can be deep.

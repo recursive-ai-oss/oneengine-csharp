@@ -13,17 +13,17 @@ public sealed partial class HtmlFrontEnd
     private const int MaxForeignObjects = 512;
 
     // The foreignObject elements AddSvg found for the svg it just made, waiting for the caller to give them a frame.
-    private List<Node>? _pendingForeign;
+    private List<LayoutNode>? _pendingForeign;
 
-    private static bool IsForeignObject(Node n) =>
+    private static bool IsForeignObject(LayoutNode n) =>
         n.Kind == NodeKind.Element && n.Namespace == ElementNamespace.Svg && n.LocalName.Equals("foreignObject", StringComparison.Ordinal);
 
     // The rendered foreignObject elements of an svg in document order. Elements that are only definitions (defs, symbol, clipPath, mask, pattern,
     // marker) or that have display: none are skipped, and the walk does not enter an HTML subtree: an svg inside a foreignObject makes its own.
-    private static List<Node>? CollectForeignObjects(StyleSource styles, Node svg)
+    private static List<LayoutNode>? CollectForeignObjects(StyleSource styles, LayoutNode svg)
     {
-        List<Node>? found = null;
-        Node n = svg.FirstChild;
+        List<LayoutNode>? found = null;
+        LayoutNode n = svg.FirstChild;
         int guard = 0;
         while (!n.IsNull && guard++ < SvgSerializer.MaxNodes)
         {
@@ -51,7 +51,7 @@ public sealed partial class HtmlFrontEnd
 
             while (!n.IsNull)
             {
-                Node next = n.NextSibling;
+                LayoutNode next = n.NextSibling;
                 if (!next.IsNull)
                 {
                     n = next;
@@ -72,7 +72,7 @@ public sealed partial class HtmlFrontEnd
     // The drawing in document order: an svg that holds foreignObject elements is drawn in pieces cut after the root child that holds each object, so an
     // object covers what came before it and is covered by what comes after (SVG 2 §13.5). Definitions go in every piece. Within a group the shapes
     // are drawn together with the group, so an object nested in one sits above the group's other shapes.
-    private void SetForeignSegments(StyleSource styles, Node svg, int idx, StyleId style, List<Node>? foreign, Func<Node, ComputedStyle, string?>? motion)
+    private void SetForeignSegments(StyleSource styles, LayoutNode svg, int idx, StyleId style, List<LayoutNode>? foreign, Func<Node, ComputedStyle, string?>? motion)
     {
         if (foreign is null || foreign.Count == 0)
         {
@@ -82,7 +82,7 @@ public sealed partial class HtmlFrontEnd
 
         var order = new Dictionary<int, int>();
         int count = 0;
-        for (Node c = svg.FirstChild; !c.IsNull; c = c.NextSibling)
+        for (LayoutNode c = svg.FirstChild; !c.IsNull; c = c.NextSibling)
         {
             if (c.Kind == NodeKind.Element)
             {
@@ -93,7 +93,7 @@ public sealed partial class HtmlFrontEnd
         var tops = new int[foreign.Count];
         for (int i = 0; i < tops.Length; i++)
         {
-            Node a = foreign[i];
+            LayoutNode a = foreign[i];
             while (!a.Parent.IsNull && a.Parent.Index != svg.Index)
             {
                 a = a.Parent;
@@ -117,7 +117,7 @@ public sealed partial class HtmlFrontEnd
     private static bool IsSvgDefinition(string name) =>
         name is "defs" or "symbol" or "clipPath" or "mask" or "pattern" or "marker" or "filter" or "title" or "desc" or "metadata" or "style" or "script" or "linearGradient" or "radialGradient";
 
-    private static bool IsHiddenSvgElement(StyleSource styles, Node n)
+    private static bool IsHiddenSvgElement(StyleSource styles, LayoutNode n)
     {
         if (styles.IsNull)
         {
@@ -197,7 +197,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The foreignObject's style again with its presentation attributes in the cascade; the given one when it has none.
-    private StyleId WithForeignHints(Node element, ComputedStyle cs, StyleId id, StyleId parentStyle)
+    private StyleId WithForeignHints(LayoutNode element, ComputedStyle cs, StyleId id, StyleId parentStyle)
     {
         bool any = false;
         foreach ((string attribute, _) in ForeignHints)
@@ -237,7 +237,7 @@ public sealed partial class HtmlFrontEnd
 
     // The style a foreignObject box starts from; layout settles its position and size once the svg's viewport is known. SVG 2 §13.5: the
     // object's content is a block formatting context root; the UA sheet's overflow clips it to its viewport unless the author says otherwise.
-    private StyleId ForeignObjectStyle(Node element, ComputedStyle cs, StyleId id, StyleId parentStyle)
+    private StyleId ForeignObjectStyle(LayoutNode element, ComputedStyle cs, StyleId id, StyleId parentStyle)
     {
         id = WithForeignHints(element, cs, id, parentStyle);
         ComputedValues v = _tree.Styles[id];

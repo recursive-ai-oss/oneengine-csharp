@@ -57,6 +57,28 @@ public class ManySheetRulesTests
     }
 
     [Fact]
+    public void ASheetIsWalkedOnceHoweverOftenTheSheetsChange()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><head></head><body><b>x</b></body>");
+        AddSheet(md, "@keyframes walked-once{to{opacity:0}}");
+        AddSheet(md, "@media screen{@counter-style walked-once{system:cyclic;symbols:'a'}}");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.Flush();
+        for (int i = 0; i < 5; i++)
+        {
+            AddSheet(md, $"b{{margin-left:{i}px}}");
+            p.Flush();
+        }
+
+        // Two sheets with such rules, the five others with none.
+        Assert.Equal(2, p.Page.SheetRuleWalks);
+
+        AddSheet(md, "@keyframes walked-once{to{opacity:1}}");
+        p.Flush();
+        Assert.Equal(3, p.Page.SheetRuleWalks);
+    }
+
+    [Fact]
     public void AnAnimationNameIsSearchedOnceForAllItsElements()
     {
         var html = new StringBuilder("<!DOCTYPE html><head><style>@property --w{syntax:'<length>';inherits:false;initial-value:0px}"

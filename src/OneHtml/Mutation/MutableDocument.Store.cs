@@ -356,6 +356,12 @@ public sealed partial class MutableDocument
         }
     }
 
+    /// <summary>The node a change record entry names, or the null node when it has been released since.</summary>
+    public MutableNode NodeAt(OneEngine.NodeId id) => IsLiveSlot(id.Slot, id.Generation) ? Make(id.Slot) : default;
+
+    /// <summary>The node in a slot now, such as an entry's parent, or the null node.</summary>
+    public MutableNode NodeAt(int slot) => (uint)slot < (uint)_count && IsLiveSlot(slot, _gen[slot]) ? Make(slot) : default;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal MutableNode Make(int slot) => slot < 0 ? default : new MutableNode(this, slot, _gen[slot]);
 

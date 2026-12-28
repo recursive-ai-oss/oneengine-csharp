@@ -1,3 +1,4 @@
+using System;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 
@@ -41,6 +42,13 @@ internal readonly struct StyleSource
     /// <summary>The style of an element when the caller supplies values for some custom properties (animation and transition origins).</summary>
     public ComputedStyle GetStyle(Node element, CustomPropertyOverrides overrides) =>
         _live is not null ? _live.GetStyle(element, overrides) : _snapshot!.GetStyle(element, overrides);
+
+    /// <summary>The elements whose state pseudo-element rules may answer otherwise since the last change, when the cascade can name them.</summary>
+    public bool TryGetPseudoElementReach(out ReadOnlySpan<int> elements)
+    {
+        elements = default;
+        return _live is not null && _live.TryGetPseudoElementReach(out elements);
+    }
 
     public ComputedStyle? GetPseudoStyle(Node element, PseudoElementKind kind) =>
         _live is not null ? _live.GetPseudoStyle(element, kind) : _snapshot!.GetPseudoStyle(element, kind);

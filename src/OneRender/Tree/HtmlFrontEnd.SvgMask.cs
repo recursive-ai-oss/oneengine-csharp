@@ -17,7 +17,7 @@ public sealed partial class HtmlFrontEnd
     private Func<Node, ComputedStyle, int, (string Defs, string Url)?> SvgCssMaskOf(StyleSource styles, StyleId rootStyle) =>
         (element, cascaded, serial) => SvgCssMask(element, cascaded, serial, styles, rootStyle);
 
-    private (string Defs, string Url)? SvgCssMask(Node element, ComputedStyle cascaded, int serial, StyleSource styles, StyleId rootStyle)
+    private (string Defs, string Url)? SvgCssMask(LayoutNode element, ComputedStyle cascaded, int serial, StyleSource styles, StyleId rootStyle)
     {
         if (element.LocalName is not ("rect" or "circle" or "ellipse" or "line" or "polyline" or "polygon" or "path" or "g" or "image"))
         {
@@ -153,7 +153,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The <mask> element of an inline svg that a url(#id) layer names.
-    private static (Node Node, string Id)? MaskElementOf(Node element, ImageSpec image)
+    private static (LayoutNode Node, string Id)? MaskElementOf(LayoutNode element, ImageSpec image)
     {
         if (image.Kind != ImageSourceKind.Url || image.Url is not ['#', ..] url)
         {
@@ -161,12 +161,12 @@ public sealed partial class HtmlFrontEnd
         }
 
         string id = url[1..];
-        Node scope = element.ContainingShadowRoot;
-        Node target = scope.IsNull ? element.Document!.GetElementById(id) : scope.GetElementById(id);
+        LayoutNode scope = element.ContainingShadowRoot;
+        LayoutNode target = scope.IsNull ? element.Document!.GetElementById(id) : scope.GetElementById(id);
         return !target.IsNull && target.LocalName == "mask" && target.Namespace == ElementNamespace.Svg ? (target, id) : null;
     }
 
-    private static string MaskReferenceLayer((Node Node, string Id) referenced, MaskModeKind mode, string id, RectF fill, StyleSource styles, in ComputedValues v, StringBuilder defs)
+    private static string MaskReferenceLayer((LayoutNode Node, string Id) referenced, MaskModeKind mode, string id, RectF fill, StyleSource styles, in ComputedValues v, StringBuilder defs)
     {
         string target = referenced.Id;
 
@@ -401,7 +401,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The fill, stroke and view boxes of the element (SVG 2 §8.11), in its own user units; CSS geometry properties beat attributes.
-    private static bool TrySvgBoxes(Node e, ComputedStyle cascaded, out SvgBoxes boxes)
+    private static bool TrySvgBoxes(LayoutNode e, ComputedStyle cascaded, out SvgBoxes boxes)
     {
         double x, y, w, h;
         double Geometry(string name)

@@ -151,7 +151,7 @@ public sealed partial class HtmlFrontEnd
         _current = styles;
         _columnStyles.Clear();
         _tree.Styler = this;
-        Node rootElement = doc.DocumentElement;
+        LayoutNode rootElement = doc.DocumentElement;
         if (rootElement.IsNull)
         {
             return;
@@ -217,7 +217,7 @@ public sealed partial class HtmlFrontEnd
                     continue;
                 }
 
-                Node fo = foreign[f.ForeignNext++];
+                LayoutNode fo = foreign[f.ForeignNext++];
                 int svgIdx = f.StyledParent;
                 int foDepth = ChildDepth(top, svgIdx);
                 int fi = AddElement(styles, fo, svgIdx, foDepth);
@@ -240,7 +240,7 @@ public sealed partial class HtmlFrontEnd
                 continue;
             }
 
-            Node child = f.Cursor;
+            LayoutNode child = f.Cursor;
             if (child.IsNull && f.Details >= 0 && !f.PastSummary)
             {
                 // No summary, or it is done: the rest of the children are the details content.
@@ -396,7 +396,7 @@ public sealed partial class HtmlFrontEnd
     /// <see cref="Build"/> would have made them: used when an element is inserted into a page that is kept. Returns the element's styled
     /// index, or -1 when it made no node (a limit was hit).
     /// </summary>
-    internal int BuildSubtree(StyleSource styles, Node element, int parentIdx, CancellationToken cancellationToken)
+    internal int BuildSubtree(StyleSource styles, LayoutNode element, int parentIdx, CancellationToken cancellationToken)
     {
         _styles = styles;
         _current = styles;
@@ -455,7 +455,7 @@ public sealed partial class HtmlFrontEnd
     /// children are not part of the tree (the element is <c>display: none</c>), -1 the element's content is built specially (a control, replaced
     /// content, a fieldset, a table part) so the page must be built again. A <c>button</c> takes its children like any element.
     /// </summary>
-    internal int ChildPlacement(int styledIdx, Node element, bool splitAllowed = false)
+    internal int ChildPlacement(int styledIdx, LayoutNode element, bool splitAllowed = false)
     {
         ControlKind control = element.Namespace == ElementNamespace.Html ? Classify(element) : ControlKind.None;
         if ((_tree.HasSplitText && !splitAllowed && !CascadedDisplayIsNone(styledIdx)) || element.Namespace != ElementNamespace.Html || (control != ControlKind.None && !HoldsOrdinaryContent(element, control)) || _tree.ReplacedOf(styledIdx) != ReplacedKind.None || _fieldsetOrig.ContainsKey(styledIdx))
@@ -481,7 +481,7 @@ public sealed partial class HtmlFrontEnd
             : _tree.Styles[_tree.StyleOf(styledIdx)].Display.IsNone;
 
     // A button's children are laid out as any element's are (HTML rendering section 15.5.2); one inside a select is part of the control.
-    internal static bool HoldsOrdinaryContent(Node element, ControlKind control) =>
+    internal static bool HoldsOrdinaryContent(LayoutNode element, ControlKind control) =>
         control == ControlKind.Button && !(element.Parent is { IsNull: false, IsElement: true } parent && parent.LocalName == "select");
 
     /// <summary>True when generated-content counters are in use, so a subtree cannot be built apart from the rest.</summary>
@@ -505,7 +505,7 @@ public sealed partial class HtmlFrontEnd
     /// True when an img element's box has to be made again for what the host now answers. A new address whose picture has the size of the
     /// old one is taken into the box as it stands, and only painting changes.
     /// </summary>
-    internal bool ImageChanged(Node element, int idx, IResourceResolver resolver)
+    internal bool ImageChanged(LayoutNode element, int idx, IResourceResolver resolver)
     {
         if (ShowsNothing(element))
         {
@@ -556,7 +556,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>True when the host's chosen source of an img element is not the one its box was made with.</summary>
-    internal bool ImageChoiceMoved(Node element, int idx, IResourceResolver resolver)
+    internal bool ImageChoiceMoved(LayoutNode element, int idx, IResourceResolver resolver)
     {
         if (Images is null || ShowsNothing(element) || !Images.TryGetElementSource(element, out string chosen))
         {
@@ -570,7 +570,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>Asks the host again for the bitmap of a canvas; only what is painted changes. True when it is another one.</summary>
-    internal bool RefreshCanvas(Node element, int idx) =>
+    internal bool RefreshCanvas(LayoutNode element, int idx) =>
         TakeHandle(idx, Images is not null && Images.TryGetCanvas(element, out Painting.ImageInfo canvas) ? canvas.Handle : null);
 
     private bool TakeHandle(int idx, Painting.ImageHandle? now)
@@ -612,7 +612,7 @@ public sealed partial class HtmlFrontEnd
 
     // Inline svg is replaced content: the subtree is serialized for the SVG renderer, and its size comes from width, height and viewBox.
     // HTML section 15.3.1: where scripts run, noscript is display: none !important. Without them its content is the page's fallback.
-    private StyleId HideNoscript(Node element, StyleId style)
+    private StyleId HideNoscript(LayoutNode element, StyleId style)
     {
         if (!HostRunsScripts || element.Namespace != ElementNamespace.Html || !element.LocalName.Equals("noscript", StringComparison.Ordinal) || _tree.Styles[style].Display.IsNone)
         {
@@ -632,7 +632,7 @@ public sealed partial class HtmlFrontEnd
         return _tree.Styles.Derive(style, in v);
     }
 
-    private void AddSvg(StyleSource styles, Node element, int idx)
+    private void AddSvg(StyleSource styles, LayoutNode element, int idx)
     {
         SvgSerializer.ReadSize(element, out double w, out double h, out double ratio);
         ApplySvgSizeHints(element, idx);
@@ -665,7 +665,7 @@ public sealed partial class HtmlFrontEnd
 
     // SVG 2 §8.2: the width and height attributes of the outermost svg are presentational hints, so they set the CSS size wherever the
     // author declares none, also when the other side is styled (the box then does not follow the viewBox's ratio from that side).
-    private void ApplySvgSizeHints(Node element, int idx)
+    private void ApplySvgSizeHints(LayoutNode element, int idx)
     {
         ComputedValues v = _tree.Styles[_tree.StyleOf(idx)];
         bool changed = false;
@@ -736,7 +736,7 @@ public sealed partial class HtmlFrontEnd
     private bool ShouldDescend(int idx) =>
         _tree.ReplacedOf(idx) == ReplacedKind.None && !_tree.Styles[_tree.StyleOf(idx)].Display.IsNone && !_noDescend;
 
-    private int AddElement(StyleSource styles, Node element, int parentIdx, int depth)
+    private int AddElement(StyleSource styles, LayoutNode element, int parentIdx, int depth)
     {
         ComputedStyle cs = styles.GetStyle(element);
         int idx = Create(StyledNodeKind.Element, cs, parentIdx, element.Index);
@@ -1067,9 +1067,9 @@ public sealed partial class HtmlFrontEnd
     }
 
     // Whether an element has an element child or text other than whitespace.
-    private static bool HasFallbackContent(Node element)
+    private static bool HasFallbackContent(LayoutNode element)
     {
-        for (Node c = element.FirstChild; !c.IsNull; c = c.NextSibling)
+        for (LayoutNode c = element.FirstChild; !c.IsNull; c = c.NextSibling)
         {
             if (c.IsElement)
             {
@@ -1091,7 +1091,7 @@ public sealed partial class HtmlFrontEnd
 
     // CSS Position 4 (top layer): the ::backdrop of an element in the top layer is a fixed box over the viewport, painted just below the element
     // and above everything under it. It is a sibling after the element, so it never takes part in the element's own overflow, clip or scroll.
-    private void AddBackdrop(StyleSource styles, Node element, int idx, int parentIdx)
+    private void AddBackdrop(StyleSource styles, LayoutNode element, int idx, int parentIdx)
     {
         if (_tree.Styles[_tree.StyleOf(idx)].TopLayerOrder <= 0 || parentIdx < 0)
         {
@@ -1108,7 +1108,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // Null when the element has no ::backdrop box. The pseudo-element inherits from its originating element (CSS Position 4).
-    private StyleId? BackdropStyle(StyleSource styles, Node element, int idx)
+    private StyleId? BackdropStyle(StyleSource styles, LayoutNode element, int idx)
     {
         if (styles.GetPseudoStyle(element, PseudoElementKind.Backdrop) is not { } backdrop)
         {
@@ -1133,9 +1133,9 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML Standard §15.5.4: a details element without a summary child shows a user agent summary whose text is "Details".
-    private void AddDefaultSummary(Node element, int idx)
+    private void AddDefaultSummary(LayoutNode element, int idx)
     {
-        for (Node c = element.FirstChild; !c.IsNull; c = c.NextSibling)
+        for (LayoutNode c = element.FirstChild; !c.IsNull; c = c.NextSibling)
         {
             if (c.Namespace == ElementNamespace.Html && c.LocalName.Equals("summary", StringComparison.Ordinal))
             {
@@ -1161,9 +1161,9 @@ public sealed partial class HtmlFrontEnd
     private readonly Dictionary<int, int> _listCounts = [];
     private int _listOrdinal;
 
-    private int NextListOrdinal(Node element, int parentIdx)
+    private int NextListOrdinal(LayoutNode element, int parentIdx)
     {
-        Node parent = parentIdx >= 0 ? element.Parent : default;
+        LayoutNode parent = parentIdx >= 0 ? element.Parent : default;
         bool reversed = !parent.IsNull && parent.LocalName == "ol" && parent.HasAttribute("reversed");
         int step = reversed ? -1 : 1;
         if (!_listCounts.TryGetValue(parentIdx, out int count))
@@ -1180,7 +1180,7 @@ public sealed partial class HtmlFrontEnd
                     // HTML Standard section 4.4.5: a reversed list starts at the number of its list items, or, when an item sets its
                     // value (CSS Lists 3 section 4.4.2), at the number that makes that item come out as set.
                     int items = 0, first = int.MinValue;
-                    for (Node c = parent.FirstChild; !c.IsNull && items < 1_000_000; c = c.NextSibling)
+                    for (LayoutNode c = parent.FirstChild; !c.IsNull && items < 1_000_000; c = c.NextSibling)
                     {
                         if (c.IsElement && c.LocalName == "li")
                         {
@@ -1222,7 +1222,7 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
-        Node listEl = doc.GetNode(listSource);
+        LayoutNode listEl = doc.GetNode(listSource);
         if (!listEl.IsElement || listEl.Namespace != ElementNamespace.Html || listEl.LocalName is not ("ol" or "ul" or "menu"))
         {
             return false; // other containers of list items (details and its summary, a custom list) are built again
@@ -1243,7 +1243,7 @@ public sealed partial class HtmlFrontEnd
                 return false;
             }
 
-            Node el = doc.GetNode(source);
+            LayoutNode el = doc.GetNode(source);
             if (el.IsNull || el.Parent.IsNull || el.Parent.Index != listSource)
             {
                 return false;
@@ -1290,9 +1290,9 @@ public sealed partial class HtmlFrontEnd
     }
 
     // A child of an ol, ul or menu that makes a box: there plain numbering and the list-item counter agree.
-    private bool IsInList(Node element, int parentIdx)
+    private bool IsInList(LayoutNode element, int parentIdx)
     {
-        Node parent = element.Parent;
+        LayoutNode parent = element.Parent;
         return parentIdx >= 0 && !parent.IsNull && parent.Namespace == ElementNamespace.Html && parent.LocalName is "ol" or "ul" or "menu"
             && _tree.SourceIndexOf(parentIdx) == parent.Index && !_tree.Styles[_tree.StyleOf(parentIdx)].Display.IsContents;
     }
@@ -1370,7 +1370,7 @@ public sealed partial class HtmlFrontEnd
     // What a list item's marker is: a symbol, number or image drawn by the box tree, no box at all, an image box, or a box with text.
     private enum MarkerKind : byte { Plain, None, Image, Text }
 
-    private bool TryCreateRichMarker(ComputedStyle? marker, int listItemIdx, Node element, int depth)
+    private bool TryCreateRichMarker(ComputedStyle? marker, int listItemIdx, LayoutNode element, int depth)
     {
         switch (MarkerContent(marker, listItemIdx, element, depth, out StyleId sid, out ComputedValues mv, out string text))
         {
@@ -1404,7 +1404,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The marker's kind and text, after the counter changes its ::marker style makes.
-    private MarkerKind MarkerContent(ComputedStyle? marker, int listItemIdx, Node element, int depth, out StyleId sid, out ComputedValues mv, out string text)
+    private MarkerKind MarkerContent(ComputedStyle? marker, int listItemIdx, LayoutNode element, int depth, out StyleId sid, out ComputedValues mv, out string text)
     {
         sid = default;
         mv = default;
@@ -1518,7 +1518,7 @@ public sealed partial class HtmlFrontEnd
         styles.HasGeneratedContent(element, PseudoElementKind.Before) && styles.GetPseudoStyle(element, PseudoElementKind.Before) is { } before
             && before.GetSource("content") is { Origin: StyleOrigin.Author };
 
-    private void AddPseudo(StyleSource styles, Node owner, int ownerIdx, PseudoElementKind kind, int depth)
+    private void AddPseudo(StyleSource styles, LayoutNode owner, int ownerIdx, PseudoElementKind kind, int depth)
     {
         // Without a declared content there is no box (CSS Content 3 section 2), and a utility framework declares custom properties on
         // every ::before and ::after: asking first spares computing a style that is only thrown away.
@@ -1534,7 +1534,7 @@ public sealed partial class HtmlFrontEnd
     // beforeIdx, when not -1, is the child of ownerIdx the box goes in front of; _madePseudo is the new node's index after a true return.
     private int _madePseudo = -1;
 
-    private bool CreatePseudoNode(StyledNodeKind kind, ComputedStyle cs, int ownerIdx, Node owner, int depth, StyleSource styles = default, PseudoElementKind pseudo = PseudoElementKind.Before, int styleParentIdx = -1, int beforeIdx = -1)
+    private bool CreatePseudoNode(StyledNodeKind kind, ComputedStyle cs, int ownerIdx, LayoutNode owner, int depth, StyleSource styles = default, PseudoElementKind pseudo = PseudoElementKind.Before, int styleParentIdx = -1, int beforeIdx = -1)
     {
         _madePseudo = -1;
         StyleId sid = Resolve(cs, _tree.StyleOf(styleParentIdx >= 0 ? styleParentIdx : ownerIdx), true, false);
@@ -1775,7 +1775,7 @@ public sealed partial class HtmlFrontEnd
 
     // Whether the host forbids what an iframe, object or embed element names (AllowsEmbeddedResource). Nothing is looked up for a refused
     // address. An image source that is also the resolver is asked once.
-    private bool IsRefused(Node element, string tag)
+    private bool IsRefused(LayoutNode element, string tag)
     {
         IResourceResolver? resolver = _tree.Resolver;
         if ((Images is null && resolver is null) || element.Namespace != ElementNamespace.Html
@@ -1788,7 +1788,7 @@ public sealed partial class HtmlFrontEnd
             || (resolver is not null && !ReferenceEquals(resolver, Images) && !resolver.AllowsEmbeddedResource(element, address));
     }
 
-    private static ReadOnlySpan<char> SourceAttribute(Node element, ReplacedKind kind)
+    private static ReadOnlySpan<char> SourceAttribute(LayoutNode element, ReplacedKind kind)
     {
         string name = kind == ReplacedKind.Video ? "poster" : kind == ReplacedKind.Embedded && element.LocalName == "object" ? "data" : "src";
         foreach (Attr a in element.Attributes)
@@ -1806,7 +1806,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §15.3.8 (tables): the width, height, cellspacing and cellpadding attributes act as presentational hints, below any author
     // rule. The cascade here does not carry hints, so a hint applies where the computed value is still the user agent's default.
-    private void ApplyTableHints(Node element, int idx, string tag)
+    private void ApplyTableHints(LayoutNode element, int idx, string tag)
     {
         bool isTable = tag.Equals("table", StringComparison.Ordinal);
         ref readonly ComputedValues v0 = ref _tree.Styles[_tree.StyleOf(idx)];
@@ -1931,7 +1931,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §15.3.3 (hr): width, align and size are presentational hints. A hint applies where the computed value is still the user
     // agent's default (an author rule wins). Chrome gives a sized rule a border box of exactly `size` px, so the content height is size - 2.
-    private void ApplyRuleHints(Node element, int idx)
+    private void ApplyRuleHints(LayoutNode element, int idx)
     {
         ComputedValues v = _tree.Styles[_tree.StyleOf(idx)];
         bool changed = false;
@@ -1972,7 +1972,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §15.4.1 (Embedded content): an iframe whose frameborder attribute is 0 has no border; the user agent sheet's inset border
     // stays for any other value. An author rule that set its own border is left alone.
-    private void ApplyFrameHints(Node element, int idx)
+    private void ApplyFrameHints(LayoutNode element, int idx)
     {
         if (element.GetAttribute("frameborder")?.Trim() is not ("0" or "no" or "NO" or "No"))
         {
@@ -1992,7 +1992,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §15.3.3 (body margins), §15.3.8 (col width) and §15.4.3 (img align, hspace, vspace, border): presentational hints that
     // apply where the computed value is still the user agent's default.
-    private void ApplyLegacyHints(Node element, int idx, string tag)
+    private void ApplyLegacyHints(LayoutNode element, int idx, string tag)
     {
         ComputedValues v = _tree.Styles[_tree.StyleOf(idx)];
         bool changed = false;
@@ -2212,7 +2212,7 @@ public sealed partial class HtmlFrontEnd
         : null;
 
     // What the engine adds to the cascade for an element by its name, when the tree is built and on every restyle.
-    private void ApplyElementHints(Node element, int idx, string tag)
+    private void ApplyElementHints(LayoutNode element, int idx, string tag)
     {
         if (element.Namespace != ElementNamespace.Html)
         {
@@ -2308,7 +2308,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §4.9.11 (processing model of tables): colspan and rowspan are non-negative integers; colspan is clamped to 1..1000,
     // rowspan to 0..65534. A column's or column group's span attribute follows the same rules as colspan.
-    private void ApplySpanAttributes(Node element, int idx, string tag)
+    private void ApplySpanAttributes(LayoutNode element, int idx, string tag)
     {
         bool cell = tag.Length == 2 && tag[0] == 't';
         int cols = 1, rows = 1;
@@ -2362,7 +2362,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §4.12.5: a canvas's width and height attributes are parsed with the rules for non-negative integers (§2.3.4.1);
     // a missing or invalid one gives the default, 300 by 150.
-    private void ApplySizeAttributes(Node element, int idx, ReplacedKind kind)
+    private void ApplySizeAttributes(LayoutNode element, int idx, ReplacedKind kind)
     {
         if (kind != ReplacedKind.Canvas)
         {
@@ -2386,11 +2386,11 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §4.8.9, §4.8.10: whether the element shows its controls: the attribute, unless script (HtmlMediaElement.Controls) set the property.
-    private bool MediaHasControls(Node element) =>
+    private bool MediaHasControls(LayoutNode element) =>
         Form is not null && Form.TryGetMedia(element, out Interaction.HtmlMediaElement m) && m.ControlsOverride is { } over ? over : element.GetAttribute("controls") is not null;
 
     // A video is as large as its picture once the host reported it (HTML §4.8.9, §15.4.2); the controls are painted from the element's state.
-    private void ApplyMediaState(Node element, int idx, string tag)
+    private void ApplyMediaState(LayoutNode element, int idx, string tag)
     {
         byte flags = (byte)((MediaHasControls(element) ? 1 : 0) | (tag.Equals("audio", StringComparison.Ordinal) ? 2 : 0) | Painting.MediaOffer.ControlsList(element.GetAttribute("controlslist")));
         _tree.SetMediaFlags(idx, flags);
@@ -2416,14 +2416,14 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The frame the image source holds for a video element, asked for like a canvas's bitmap; here the reported size is the natural size.
-    private bool TryVideoFrame(Node element, out Painting.ImageInfo frame)
+    private bool TryVideoFrame(LayoutNode element, out Painting.ImageInfo frame)
     {
         frame = default;
         return Images is not null && Images.TryGetCanvas(element, out frame) && frame.Width > 0 && frame.Height > 0;
     }
 
     // The size of the video's picture: the frame of its media player, else the image source's frame, else the size the player's metadata gave.
-    private bool TryVideoSize(Node element, bool hasFrame, in Painting.ImageInfo frame, out double width, out double height)
+    private bool TryVideoSize(LayoutNode element, bool hasFrame, in Painting.ImageInfo frame, out double width, out double height)
     {
         Interaction.HtmlMediaElement? m = Form is not null && Form.TryGetMedia(element, out Interaction.HtmlMediaElement found) ? found : null;
         bool player = m is { VideoWidth: > 0, VideoHeight: > 0 };
@@ -2461,7 +2461,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §4.8.4.3: the host may have chosen the image an img shows (srcset, sizes, picture); otherwise the src attribute.
-    private ReadOnlySpan<char> ImageSourceOf(Node element, ReplacedKind kind)
+    private ReadOnlySpan<char> ImageSourceOf(LayoutNode element, ReplacedKind kind)
     {
         if (kind == ReplacedKind.Image && Images is not null && element.LocalName.Equals("img", StringComparison.Ordinal) && Images.TryGetElementSource(element, out string chosen))
         {
@@ -2495,7 +2495,7 @@ public sealed partial class HtmlFrontEnd
         StyleTable table = _tree.Styles;
         StyleSource styles = _current;
         int source = _tree.SourceIndexOf(detailsIdx);
-        Node details = default;
+        LayoutNode details = default;
         ComputedStyle? ps = null;
         if (!styles.IsNull && source >= 0)
         {
@@ -2544,7 +2544,7 @@ public sealed partial class HtmlFrontEnd
         return f.Wrap >= 0 ? f.Wrap : f.Details;
     }
 
-    private Frame NewFrame(Node element, int styledIndex)
+    private Frame NewFrame(LayoutNode element, int styledIndex)
     {
         if (ContentOverrides is not null && ContentOverrides.TryGetValue(element.Index, out string? text))
         {
@@ -2570,7 +2570,7 @@ public sealed partial class HtmlFrontEnd
         if (IsHtmlTag(element, "details") && !element.IsShadowHost)
         {
             frame.Details = styledIndex;
-            for (Node c = element.FlatFirstChild; !c.IsNull; c = c.FlatNextSibling)
+            for (LayoutNode c = element.FlatFirstChild; !c.IsNull; c = c.FlatNextSibling)
             {
                 if (c.IsElement && IsHtmlTag(c, "summary"))
                 {
@@ -2592,11 +2592,11 @@ public sealed partial class HtmlFrontEnd
     /// </summary>
     internal bool HasShadowContent { get; private set; }
 
-    private struct Frame(Node cursor, int styledParent, Node owner)
+    private struct Frame(LayoutNode cursor, int styledParent, LayoutNode owner)
     {
-        public Node Cursor = cursor;
+        public LayoutNode Cursor = cursor;
         public int StyledParent = styledParent;
-        public Node Owner = owner;
+        public LayoutNode Owner = owner;
 
         // A select with its base appearance: its button stays its child and everything else goes into the picker (none when below 0).
         public bool Select;
@@ -2611,14 +2611,14 @@ public sealed partial class HtmlFrontEnd
         // A details element: its first summary stays a child of the details, and every other child goes into the box of its
         // ::details-content pseudo-element (HTML §15.5.5), made when the first of them arrives. The summary is taken first wherever it sits.
         public int Details = -1;
-        public Node Summary;
+        public LayoutNode Summary;
         public bool PastSummary;
 
         // The text that stands in for the element's children, when they were replaced; null when the document's children are used.
         public string? Replacement;
 
         // An inline svg's foreignObject elements, built in place of the svg's children (see HtmlFrontEnd.Foreign.cs), and how many are done.
-        public List<Node>? Foreign;
+        public List<LayoutNode>? Foreign;
         public int ForeignNext;
     }
 }

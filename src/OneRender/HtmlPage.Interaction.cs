@@ -46,7 +46,7 @@ public sealed partial class HtmlPage
     }
 
     // The same for a style source that may be live; `changed` holds the element indices whose style object differs from what the page shows (ignored when `all`).
-    internal bool TryRestyle(StyleSource styles, ReadOnlySpan<int> changed, bool all, CancellationToken cancellationToken, double now = 0, bool edit = false, int textElement = -1, string? text = null, bool checkAllDisplays = false, ReadOnlySpan<int> stateRoots = default, bool containerPass = false, bool unshown = false, bool viewportOnly = false, ReadOnlySpan<Node> controls = default, IReadOnlySet<int>? customOnly = null)
+    internal bool TryRestyle(StyleSource styles, ReadOnlySpan<int> changed, bool all, CancellationToken cancellationToken, double now = 0, bool edit = false, int textElement = -1, string? text = null, bool checkAllDisplays = false, bool containerPass = false, bool unshown = false, bool viewportOnly = false, ReadOnlySpan<Node> controls = default, IReadOnlySet<int>? customOnly = null)
     {
         // customOnly is given when properties were registered: the sheets are the same, every element has a new style object, and these
         // differ in custom properties only.
@@ -148,12 +148,16 @@ public sealed partial class HtmlPage
         List<int>? stale = null;
         if (comparePseudo)
         {
-            ComparePseudoBoxesAfterStateChange(st, styles, stateRoots, changed, ref stale);
+            ComparePseudoBoxesAfterStateChange(st, styles, changed, ref stale);
         }
         else if (containerPass && _containerRulesReachGenerated)
         {
             // A query can bring or take a ::before, ::after or ::marker box of an element whose own style it leaves alone: what is in the resized containers is asked.
-            ComparePseudoBoxesAfterStateChange(st, styles, ChangedContainers.ToArray(), changed, ref stale);
+            ComparePseudoBoxesInside(st, styles, ChangedContainers.ToArray(), ref stale);
+            foreach (int index in changed)
+            {
+                ComparePseudoBoxesOf(st, styles, index, ref stale);
+            }
         }
 
         if (!comparePseudo && (containerPass || numbered || registering))
@@ -656,8 +660,8 @@ public sealed partial class HtmlPage
     /// shows or hides something (<c>:checked ~ menu</c>) builds only that element's boxes again.
     /// </summary>
     /// <returns>False when the page cannot take the change in place and must be built again with <see cref="Rebuild"/>.</returns>
-    internal bool TryApplyFormChange(ReadOnlySpan<Node> controls, StyleSource styles, ReadOnlySpan<int> changed, CancellationToken cancellationToken, double now = 0, ReadOnlySpan<int> stateRoots = default) =>
-        TryRestyle(styles, changed, all: false, cancellationToken, now, stateRoots: stateRoots, controls: controls);
+    internal bool TryApplyFormChange(ReadOnlySpan<Node> controls, StyleSource styles, ReadOnlySpan<int> changed, CancellationToken cancellationToken, double now = 0) =>
+        TryRestyle(styles, changed, all: false, cancellationToken, now, controls: controls);
 
     /// <summary>
     /// Puts the text of an edited control on screen: its text nodes are updated and only what the new text changes is laid out again.
