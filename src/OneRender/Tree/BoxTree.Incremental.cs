@@ -112,9 +112,20 @@ public sealed partial class BoxTree
     // Moves with every box whose style or text is patched, and with every build; ClearTouched leaves it.
     internal int ChangeStamp { get; private set; }
 
+    // The ChangeStamp at which each box's style or text was last patched; 0 for never. A box made again by a full build shows in Epoch instead.
+    private int[] _touchStamp = new int[64];
+
+    internal int TouchStampOf(int box) => (uint)box < (uint)_touchStamp.Length ? _touchStamp[box] : 0;
+
     private void Touch(int box, bool byText = false)
     {
         ChangeStamp++;
+        if (box >= _touchStamp.Length)
+        {
+            Array.Resize(ref _touchStamp, Math.Max(box + 1, _count));
+        }
+
+        _touchStamp[box] = ChangeStamp;
         if (_touchedCount == MaxTouched)
         {
             _touchedOverflow = true;
