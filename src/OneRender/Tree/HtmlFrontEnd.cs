@@ -33,6 +33,10 @@ public sealed partial class HtmlFrontEnd
     /// <summary>How unstyled form controls look (<see cref="HtmlPageOptions.FormTheme"/>).</summary>
     internal Forms.FormTheme FormTheme { get; set; }
 
+    // The margin attributes of the frame element that shows the page (HtmlPageOptions.ContainerMarginWidth).
+    internal string? ContainerMarginWidth { get; set; }
+    internal string? ContainerMarginHeight { get; set; }
+
     /// <summary>The host's images, to tell a marker image that loads (drawn as an image) from one that does not (the list style type shows instead).</summary>
     internal Painting.IImageSource? Images { get; set; }
 
@@ -2036,7 +2040,7 @@ public sealed partial class HtmlFrontEnd
         if (body)
         {
             // The first attribute that exists decides; a value that does not parse leaves the 8px default.
-            if ((marginWidth ?? leftMargin) is { } mw && v.MarginLeft.Kind == LengthKind.Px && v.MarginLeft.Value == 8 && v.MarginRight.Kind == LengthKind.Px && v.MarginRight.Value == 8)
+            if ((marginWidth ?? leftMargin ?? ContainerMarginWidth) is { } mw && v.MarginLeft.Kind == LengthKind.Px && v.MarginLeft.Value == 8 && v.MarginRight.Kind == LengthKind.Px && v.MarginRight.Value == 8)
             {
                 if (TryParseHintDimension(mw, out Length l) && l.Kind == LengthKind.Px)
                 {
@@ -2045,7 +2049,7 @@ public sealed partial class HtmlFrontEnd
                 }
             }
 
-            if ((marginHeight ?? topMargin) is { } mh && v.MarginTop.Kind == LengthKind.Px && v.MarginTop.Value == 8 && v.MarginBottom.Kind == LengthKind.Px && v.MarginBottom.Value == 8)
+            if ((marginHeight ?? topMargin ?? ContainerMarginHeight) is { } mh && v.MarginTop.Kind == LengthKind.Px && v.MarginTop.Value == 8 && v.MarginBottom.Kind == LengthKind.Px && v.MarginBottom.Value == 8)
             {
                 if (TryParseHintDimension(mh, out Length t) && t.Kind == LengthKind.Px)
                 {
