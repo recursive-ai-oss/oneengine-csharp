@@ -4,6 +4,9 @@
     <PackageTags>html html5 parser dom css selectors cascade lossless-editing nativeaot</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../OneEngine/OneEngine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The tests drive the streaming tokenizer directly: it has no public surface of its own. -->
     <InternalsVisibleTo Include="OneHtml.Tests" />
   </ItemGroup>

@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OneEngine.Tests" />
+    <InternalsVisibleTo Include="RecursiveAI.OneHtml" />
   </ItemGroup>
 </Project>
