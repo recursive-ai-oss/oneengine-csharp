@@ -1,5 +1,4 @@
 # file	kind	property	value	reason
-css/css-transitions/parsing/transition-timing-function-computed.html	computed	transition-timing-function	steps(calc(2 * sibling-index()), jump-none)	steps() with sibling-index() or a sign() that needs a layout context is not evaluated
 css/css-transitions/parsing/transition-timing-function-computed.html	computed	transition-timing-function	steps(sibling-index(), jump-none)	steps() with sibling-index() or a sign() that needs a layout context is not evaluated
 css/css-transitions/parsing/transition-timing-function-computed.html	computed	transition-timing-function	steps(calc(2 * sign(1em - 1000px)), jump-none)	steps() with sibling-index() or a sign() that needs a layout context is not evaluated
 css/css-transitions/parsing/transition-timing-function-computed.html	computed	transition-timing-function	steps(calc(2 * sign(1em - 1000px)), start)	steps() with sibling-index() or a sign() that needs a layout context is not evaluated

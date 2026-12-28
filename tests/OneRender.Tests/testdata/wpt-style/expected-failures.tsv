@@ -230,23 +230,10 @@ css/css-text/parsing/word-spacing-computed.html	computed	word-spacing	calc(10px 
 css/css-values/calc-infinity-nan-computed.html	computed	width	calc(NaN * 1%)	calc() with infinity/NaN and percentages: getComputedStyle returns the used value, and infinite lengths are not clamped
 css/css-values/calc-infinity-nan-computed.html	computed	width	calc(infinity * 1px - infinity * 1%)	calc() with infinity/NaN and percentages: getComputedStyle returns the used value, and infinite lengths are not clamped
 css/css-values/calc-infinity-nan-computed.html	computed	width	calc(infinity * 1px - max(infinity * 1%, 0%))	calc() with infinity/NaN and percentages: getComputedStyle returns the used value, and infinite lengths are not clamped
-css/css-values/random-item-computed.html	computed	color	random-item(fixed 0, rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed 0.5, rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed 0.999, rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed 1, rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed 0, rgb(1, 0, 0))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(auto, rgb(1, 0, 0))	random() and random-item() are not supported
 css/css-values/random-item-computed.html	computed	color	random-item(auto, rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
 css/css-values/random-item-computed.html	computed	color	random-item(--key, rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
 css/css-values/random-item-computed.html	computed	color	random-item(element-scoped, rgb(1, 0, 0), rgb(0, 1, 0))	random() and random-item() are not supported
 css/css-values/random-item-computed.html	computed	color	random-item(--key element-scoped, rgb(1, 0, 0), rgb(0, 1, 0))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	font-family	random-item(fixed 0, {Times, serif}, {Arial, sans-serif})	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	font-family	random-item(fixed 0.999, {Times, serif}, {Arial, sans-serif})	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	font-family	random-item(fixed 0, { Times, serif }, { Arial, sans-serif })	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	font-family	random-item(fixed 0.999, { Times, serif }, { Arial, sans-serif })	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed calc(0.5), rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed calc(1 / 4), rgb(1, 0, 0), rgb(0, 1, 0), rgb(0, 0, 1))	random() and random-item() are not supported
-css/css-values/random-item-computed.html	computed	color	random-item(fixed 1, rgb(1, 0, 0))	random() and random-item() are not supported
 css/css-values/random-item-computed.html	computed	color	random-item(element-scoped --key, rgb(1, 0, 0), rgb(0, 1, 0))	random() and random-item() are not supported
 css/css-values/random-item-computed.html	computed	color	random-item(--, rgb(1, 0, 0), rgb(0, 1, 0))	random() and random-item() are not supported
 css/css-display/parsing/tentative/display-computed.html	computed	display	grid-lanes block	the computed display of this form is serialized by the style layer as a different grid-lanes spelling

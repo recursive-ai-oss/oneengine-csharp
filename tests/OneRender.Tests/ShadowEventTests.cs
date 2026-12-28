@@ -248,7 +248,8 @@ public class ShadowEventTests
         p.Events.AddEventListener(EventTarget.Of(inner), "click", e => log.Add("inner:" + e.IsTrusted));
         p.Events.AddEventListener(EventTarget.Of(outer), "click", e => log.Add("outer"));
         p.Click(In(root, "l"), 0);
-        Assert.Equal(["inner:False"], log);
+        // The click a user makes on a label is the user's click on its control too.
+        Assert.Equal(["inner:True"], log);
         Assert.True(p.IsChecked(inner));
         Assert.False(p.IsChecked(outer));
     }
