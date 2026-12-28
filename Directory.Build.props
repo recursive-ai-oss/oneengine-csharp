@@ -6,12 +6,14 @@
     <!-- Which library a project belongs to. The two keep their own package versions. -->
     <LibName>OneRender</LibName>
     <LibName Condition="$(MSBuildProjectName.StartsWith('OneHtml'))">OneHtml</LibName>
+    <LibName Condition="$(MSBuildProjectName.StartsWith('OneEngine'))">OneEngine</LibName>
   </PropertyGroup>
 
   <PropertyGroup Label="Versions">
     <!-- The one place the package versions live. Pack with -p:VersionSuffix=... for a prerelease of both. -->
     <VersionPrefix Condition="'$(LibName)' == 'OneHtml'">1.16.0</VersionPrefix>
     <VersionPrefix Condition="'$(LibName)' == 'OneRender'">1.13.1</VersionPrefix>
+    <VersionPrefix Condition="'$(LibName)' == 'OneEngine'">1.0.0</VersionPrefix>
   </PropertyGroup>
 
   <PropertyGroup Label="Output">

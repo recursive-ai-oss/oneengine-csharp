@@ -1,0 +1,84 @@
+# OneEngine core contract
+
+Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`.
+
+## 1. Node store (`NodeStore`, one per document)
+
+- A node is a slot plus generation (`NodeId`) from creation to release. Slot 0 is the document. Adopting a node into another document gives it a slot there. -1 means no node.
+- Columns are paged (`Column<T>`, 1024 slots a page; the first page grows from 16). No `ref` into a column survives the creation of a node.
+- `MutableDocument` is the DOM face of the store: its node columns move into `NodeStore` under the same names and index syntax, and it exposes `Store`. Only it writes the tree, running the DOM Standard's algorithms. `MutableNode` (document, slot, generation) stays.
+- To move with it, not yet declared: attribute rows, the character pool, the rest of the node columns. Reads to offer: `ReadOnlySpan<char> Text(slot)`, `bool TryGetAttribute(slot, Atom name, out ReadOnlySpan<char> value)`, `int AttributeCount(slot)` with `AttributeAt(slot, i)`, `IsElement(slot)`, `ShadowRoot(slot)`, `FlatChildren(slot)`.
+- Atoms (`AtomTable`) cover tag and attribute names, ids and classes, one table per family of documents. Today's fixed names are seeded first, so a known name is a constant. `Id(slot)` and `Classes(slot)` are written when the attribute is; in quirks mode the DOM face stores them lower-cased for matching.
+- Pseudo-elements are slots outside the child list, made by style only when a rule can match. `FlatParent` is the originating element; the owner reaches them by `PseudoElement(slot, kind)` (to add with the cascade).
+- `ElementState` is the selector-visible state not in the tree. Its owner (input, forms, navigation) calls `SetState`.
+- Other data: `CreateColumn<T>()` for what most nodes have, `CreateSideTable<T>()` for what few have (listeners, scroll offsets, isolated-world wrappers). Both clear a slot when it is released.
+
+## 2. Dirty bits and the change record
+
+`ChangeRecord` says what happened; `Dirt` says what is left to do. A writer appends; it does not know the consequences.
+
+| Writer | Appends | Sets |
+|---|---|---|
+| DOM face | `Inserted`, `Removed`, `Attribute` (with old value), `Text` | `Boxes` on a parent whose children changed, `StyleSubtree` on inserted nodes, `Layout` on changed text |
+| State owners | `State` (old bits) | |
+| Style sheets / CSSOM | `Sheets` | |
+| Loaders, host | `Resource`, `Environment` | |
+| Style engine | | clears `Style`, `StyleSubtree`; sets `Boxes`, `Layout`, `Paint`, `Accessibility` from the old and new style |
+| Layout, paint, accessibility | | each clears its own bits |
+
+- Readers: style, layout, paint, accessibility, resize and intersection observers, protocol DOM events, live collections. Each keeps a `long` cursor, starts at `Version`, and calls `Read` until `End`. `Lost` means redo that stage from the tree.
+- `MutationObserver` records are queued by the DOM face at mutation time, as now; they do not come from this record.
+- `Invalidate(slot, dirt)` marks the node, and "below" on flat-tree ancestors. A stage walks from the root, skips subtrees without its bit in `DirtBelow`, calls `Clean` on each node and `CleanBelow` when the subtree is done. Moving a dirty subtree carries its bits to the new ancestors (DOM face).
+- Containment is layout's: box dirty bits say how far the work spreads.
+
+## 3. Computed style
+
+- `Style(slot)` is a `StyleId` into `Styles`. A `ComputedStyle` is five immutable records: `InheritedStyle`, `TextStyle`, `BoxStyle`, `PaintStyle`, `RareStyle`. Each property is in exactly one, as a typed computed value. Layout and paint do no second computed-value stage.
+- An unchanged group is the same object, so comparing styles is five reference tests. `Dirt Difference(in ComputedStyle old, in ComputedStyle now)`, to add with the properties, says what a change dirties.
+- Ids are reference-counted: nodes through `SetStyle`, anonymous boxes through `Styles.AddRef`/`Release`.
+- `getComputedStyle` strings are serialized from these values on demand.
+
+## 4. Boxes, fragments, chunks, commit
+
+- `BoxId` addresses layout's own box columns. Each box has a `Source` node slot (an anonymous box: the nearest element) and a `StyleId`; `ILayoutEngine.PrincipalBox(slot)` goes the other way.
+- `Fragment` is immutable and relative to itself; a parent holds offsets to children. A clean subtree is referenced again, never copied. Text and other content are subclasses.
+- `DisplayChunk(Id, Version, Bounds, Content)` is the unit of caching and damage. Same id and version, same pixels. Null content means stale: changed where it cannot be seen.
+- `FrameCommit` holds `Spaces` (a tree by parent index: offset, transform, clip, opacity, scroll, sticky, animations), `Layers` in paint order (each naming a space), and `Damage` as (layer, rect in its space). Unchanged layers and chunks are the same objects.
+- Scrolling: the compositor owns a scroll offset until `ScrollFrame.Version` changes. The page reads it back with `TryGetScroll`, which flushes nothing.
+
+## 5. Threads and flushing
+
+- Each document has one page thread. The store, atoms, styles, boxes and change record are touched only there.
+- Other threads see only what a `FrameCommit` reaches, all of it immutable. Arrays behind an `ImmutableArray` are not written after publishing.
+- Reads of the tree force nothing. Style reads call `EnsureStyle(slot)`; layout reads call `EnsureLayout(slot, need)`. Each does only what the answer depends on, and on a clean document costs a test and allocates nothing.
+- `IStyleEngine.Flush` reads the record from `StyleCursor`, invalidates by the rules, restyles and moves the cursor, even when it restyles only part (the rest stays in `Dirt`). Layout flushes style first; a container query has style and layout call each other per container.
+- An unchanged frame allocates and submits nothing.
+
+## 6. Bindings and other repositories
+
+- Other repositories use the public members above; there is no `InternalsVisibleTo` across repositories.
+- A binding holds the slot and reads columns. The main world's wrappers are a `NodeColumn<object?>`; each isolated world has a `SideTable`. For detached nodes the value is a weak reference, swapped by the insertion and removal hooks, as now.
+- Check a wrapper with `IsAlive(id)`, not the slot alone.
+- CSSOM edits engine rules and appends `Sheets`.
+
+## 7. Modules
+
+| Assembly | Holds | Depends on |
+|---|---|---|
+| `RecursiveAI.OneEngine` | store, change record, computed style, and all of today's `src/OneHtml` (parser, DOM, CSS parser, selectors, cascade) | .NET only |
+| `RecursiveAI.OneEngine.Layout` | from OneRender: box tree, layout, painting, layers, hit testing, scrolling, animation, forms, text | core, OneFont; no OneImage |
+
+`RecursiveAI.OneHtml` forwards its types to the core. `RecursiveAI.OneRender` keeps `HtmlRender`, `StyledTree` and the builder; `.Image` and `.Pdf` stay.
+
+| Today | Becomes | Area |
+|---|---|---|
+| `MutableDocument` columns, `NameTable` | `NodeStore`, `AtomTable` | store |
+| `Document` arena | parse result of the OneHtml API only | store |
+| `WorkingSnapshot*`, `NodeSlots`, OneRender's flush, `MapTo`, `RemapState` | deleted | store, layout port |
+| `DocumentChanges`, `ChangeLog`, `LayoutChangeLog`, per-stage change lists | `ChangeRecord` + `Dirt` (`DocumentChanges` stays for `Commit` callers) | change record |
+| `DocumentStyles`, invalidation, `SharedStyles` | one cascade over either node source, returning `StyleId` | selectors and cascade |
+| `ComputedStyle` token graph, `StyleComputer`, `ComputedValues`, `StyleTable` | the five records and the core's `StyleTable`; OneHtml's `ComputedStyle` is a view | typed computed style |
+| `HtmlFrontEnd`, `StyledTree`'s own columns | layout reads the store; `StyledTree` is a view | layout port |
+| `FragmentTree` | immutable `Fragment`s | layout port |
+| `VisualVersion`, one display list per page | chunks, layers, `FrameCommit` | layers and compositor |
+| OneWebRuntime `NodeTable`, `ChangeLog`, CSSOM reserializing | store columns, the record, engine rules | bindings, OneWebRuntime adaptation |

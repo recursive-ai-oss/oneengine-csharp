@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The core of the OneEngine browser engine: the node store, computed style and the change record. No dependency beyond .NET.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OneEngine.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Layout, painting and the frame commit of the OneEngine browser engine.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OneEngine/OneEngine.csproj" />
+  </ItemGroup>
+</Project>
