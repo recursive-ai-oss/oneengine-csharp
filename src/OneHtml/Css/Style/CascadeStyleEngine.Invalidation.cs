@@ -104,6 +104,12 @@ public sealed partial class CascadeStyleEngine
         bool gather = _gather || first || (_moves.Count > 0 && (_tree!.Shadow.HasRoots || _document.HasShadowRoots || LostSource()));
         // A change of the tree that the record does not name can have changed anything.
         _all |= gather || (treeMoved && !recorded);
+        if (!gather && !first && !treeMoved && TryRestyleStates())
+        {
+            return;
+        }
+
+        _live = null;
         if (_nextContext is { } next)
         {
             (_context, _nextContext) = (next, null);
@@ -112,7 +118,7 @@ public sealed partial class CascadeStyleEngine
         DocumentStyles? earlier = _styles;
         Document tree = _document.CascadeDocument();
         _tree = tree;
-        StyleContext plain = WithContainerSizes(tree, _document.CascadeContext(tree, _context));
+        StyleContext plain = WithFedFormState(tree, WithContainerSizes(tree, _document.CascadeContext(tree, _context)));
         Holders before = _holders;
         _holders = FindHolders();
         StyleContext context = WithStates(plain, _holders);
@@ -414,7 +420,7 @@ public sealed partial class CascadeStyleEngine
         {
             int slot = _path[i];
             OneHtml.Css.ComputedStyle? earlier = _cascaded[slot];
-            OneHtml.Css.ComputedStyle now = _styles!.Keep(slot, earlier);
+            OneHtml.Css.ComputedStyle now = _live?.GetStyle(slot) ?? _styles!.Keep(slot, earlier);
             _cascaded[slot] = now;
             _kept[slot] = _update;
             if (earlier is not null && !ReferenceEquals(earlier, now))
