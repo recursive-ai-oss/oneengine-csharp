@@ -67,6 +67,44 @@ public class AnimatedPatchTests
         Assert.True(a.AsSpan().SequenceEqual(b), where + ": the patched list draws something else than a fresh paint");
     }
 
+    /// <summary>
+    /// An element whose animation starts out drawing nothing (a transform with no inverse, a turned back face, no opacity) shows
+    /// later frames, and stops showing when it gets there again, whether the host repaints or patches.
+    /// </summary>
+    [Theory]
+    [InlineData("from{transform:scale(0);opacity:0}25%{transform:scale(0)}to{transform:scale(1)}", false)]
+    [InlineData("from{transform:scale(0);opacity:0}25%{transform:scale(0)}to{transform:scale(1)}", true)]
+    [InlineData("0%,25%{transform:scaleX(0)}to{transform:scaleX(1)}", true)]
+    [InlineData("0%,25%{scale:0}to{scale:1}", false)]
+    [InlineData("0%{transform:none}30%{transform:scale(0)}to{transform:scale(1)}", false)]
+    [InlineData("from{transform:rotateY(180deg)}to{transform:rotateY(0deg)}", false)]
+    [InlineData("from{opacity:0}to{opacity:1}", true)]
+    [InlineData("from{visibility:hidden}to{visibility:visible}", false)]
+    [InlineData("from{width:0}to{width:40px}", false)]
+    public void WhatStartsOutDrawingNothingShowsLater(string keyframes, bool patches)
+    {
+        InteractivePage page = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}@keyframes k{" + keyframes + "}"
+            + "div{margin:40px;width:40px;height:40px;background:#36c;backface-visibility:hidden;animation:k 1s linear infinite}</style><div></div>",
+            new(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        var paint = new PaintOptions(800, 600) { Scroll = page.Page.Scroll };
+        page.Repaint(painter, list, paint);
+        for (int t = 0; t <= 2000; t += 100)
+        {
+            InputOutcome outcome = page.Advance(t);
+            if (!patches || (outcome & InputOutcome.Relaid) != 0 || page.PatchAnimations(painter, list) < 0)
+            {
+                page.Repaint(painter, list, paint);
+            }
+
+            var fresh = new DisplayList();
+            new Painter().Paint(page.Page.Fragments, fresh, paint);
+            AssertSame(fresh, list.Current, "at " + t);
+        }
+    }
+
     /// <summary>A spinner, a sweeping bar and a pulsing skeleton among many static rows, each frame patched like a host does.</summary>
     [Fact]
     public void SpinnerSweepAndPulseTogetherPatchLikeAFreshPaint()
