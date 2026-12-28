@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OneRender.Style;
 
 namespace RecursiveAI.OneEngine;
 
@@ -30,7 +31,7 @@ internal interface ISlotAssignment
 /// Standard's mutation algorithms, appends to <see cref="Changes"/> and calls <see cref="Invalidate"/>. Spans returned
 /// here are good until the next mutation.
 /// </remarks>
-public sealed partial class NodeStore
+public sealed partial class NodeStore : IStyleHolder
 {
     private readonly List<IColumn> _columns = [];
     private uint[] _state;
@@ -78,6 +79,7 @@ public sealed partial class NodeStore
     public NodeStore(AtomTable? atoms = null)
         : this(atoms ?? new OneHtml.Dom.NameTable().Atoms, 16)
     {
+        Styles.AddHolder(this);
         int root = AllocateSlot();
         Parents[root] = Firsts[root] = Lasts[root] = Nexts[root] = Prevs[root] = Auxes[root] = Owners[root] = -1;
     }
@@ -137,12 +139,16 @@ public sealed partial class NodeStore
 
     // ---- writes open to other components ----
 
-    /// <summary>Gives a node a style and keeps the table's reference counts. For style engines.</summary>
-    public void SetStyle(int slot, StyleId style)
+    /// <summary>Gives a node a style, an id of <see cref="Styles"/>. For style engines.</summary>
+    public void SetStyle(int slot, StyleId style) => _style[slot] = style.Index;
+
+    // The table frees the rows no holder marks.
+    void IStyleHolder.MarkStyles(StyleTable table)
     {
-        Styles.AddRef(style);
-        Styles.Release(new StyleId(_style[slot]));
-        _style[slot] = style.Value;
+        for (int slot = 0; slot < Count; slot++)
+        {
+            table.Mark(_style[slot]);
+        }
     }
 
     /// <summary>Sets or clears state bits and records the change.</summary>
@@ -261,7 +267,6 @@ public sealed partial class NodeStore
     internal void ClearSlot(int slot)
     {
         RemovePseudoElements(slot);
-        Styles.Release(new StyleId(_style[slot]));
         _style[slot] = 0;
         _state[slot] = 0;
         _dirty[slot] = 0;

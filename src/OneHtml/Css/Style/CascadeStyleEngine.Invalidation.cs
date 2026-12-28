@@ -4,6 +4,7 @@ using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
+using OneRender.Style;
 
 namespace RecursiveAI.OneEngine;
 
@@ -53,6 +54,9 @@ public sealed partial class CascadeStyleEngine
     private bool _all;
     private bool _forms;
     private bool _convertAll;
+
+    // The table was emptied: the ids the slots hold say nothing about what they showed.
+    private bool _emptied;
 
     private const ElementState Pointed = ElementState.Hover | ElementState.Active | ElementState.Focus | ElementState.FocusVisible | ElementState.Target;
 
@@ -126,7 +130,10 @@ public sealed partial class CascadeStyleEngine
         _differs.Clear();
         _cursor = Store.StyleCursor = Store.Changes.Version;
         _treeVersion = _document.TreeVersion;
-        SetRootEnvironment();
+        // No id is held here but the slots' own, so rows no slot has any more can go.
+        Store.Styles.ReclaimIfNeeded();
+        SetEnvironment(tree, !first);
+        SetRootEnvironment(!first);
         if (!first)
         {
             if (!_all && _holders != before)
@@ -145,7 +152,7 @@ public sealed partial class CascadeStyleEngine
         _queued.Clear();
         _deepened.Clear();
         _differs.Clear();
-        _gather = _all = _forms = _convertAll = false;
+        _gather = _all = _forms = _convertAll = _emptied = false;
         CleanStyleBits();
     }
 
@@ -351,25 +358,44 @@ public sealed partial class CascadeStyleEngine
     }
 
     // What the root element's font size is decides what rem means to every other element.
-    private void SetRootEnvironment()
+    // The viewport and preferences the computed values are made under. A change empties the table.
+    private void SetEnvironment(Document tree, bool shown)
     {
-        LengthContext lengths = _styles!.Engine.BaseLength;
-        Node root = _tree!.DocumentElement;
-        if (!root.IsNull)
+        StyleTable table = Store.Styles;
+        table.SetViewport(_context.Media.Width, _context.Media.Height);
+        table.PrefersDarkScheme = _context.Media.ColorScheme == PrefersColorScheme.Dark;
+        table.ForcedColors = _context.Media.ForcedColors;
+        table.DevicePixelRatio = _context.Media.DevicePixelRatio;
+        table.QuirkyLengths = tree.Mode == QuirksMode.Quirks;
+        if (table.Generation != _tableGeneration)
         {
-            Cascaded(root);
-            _environment = new StyleEnvironment { Lengths = lengths };
-            lengths = lengths with { RootFontSize = Store.Styles[Typed(root)].Text.FontSize };
-        }
-
-        if (lengths.RootFontSize != _rootFontSize)
-        {
-            _rootFontSize = lengths.RootFontSize;
+            _tableGeneration = table.Generation;
             ForgetTyped();
-            _all = _convertAll = true;
+            _emptied = shown;
+            _all |= shown;
+            _convertAll |= shown;
+        }
+    }
+
+    // The root's values decide what rem and the other root units mean to every other element.
+    private void SetRootEnvironment(bool shown)
+    {
+        Node root = _tree!.DocumentElement;
+        if (root.IsNull)
+        {
+            return;
         }
 
-        _environment = new StyleEnvironment { Lengths = lengths };
+        Cascaded(root);
+        StyleTable table = Store.Styles;
+        table.NoteRoot(Typed(root));
+        if (table.RootEnvironment != _root)
+        {
+            _root = table.RootEnvironment;
+            ForgetTyped();
+            _all |= shown;
+            _convertAll |= shown;
+        }
     }
 
     // The element's cascaded style, the same object as before when nothing it is built from changed. Those it inherits from
@@ -755,7 +781,7 @@ public sealed partial class CascadeStyleEngine
         {
             StyleId id = Typed(node);
             _current[slot] = _generation;
-            if (id != old)
+            if (id != old || _emptied)
             {
                 Restyled++;
                 Mark(slot, old, id);
@@ -779,7 +805,7 @@ public sealed partial class CascadeStyleEngine
     // The old id is good until the slot lets go of it, so it is compared first.
     private void Mark(int slot, StyleId old, StyleId id)
     {
-        Dirt dirt = ComputedStyle.Difference(Store.Styles[old], Store.Styles[id]);
+        Dirt dirt = _emptied ? Dirt.Boxes | Dirt.Layout | Dirt.Paint | Dirt.Accessibility : ComputedValues.Difference(in Store.Styles[old], in Store.Styles[id]);
         Store.SetStyle(slot, id);
         if (dirt != Dirt.None)
         {
@@ -822,7 +848,7 @@ public sealed partial class CascadeStyleEngine
                     Store.Invalidate(slot, Dirt.Boxes);
                 }
             }
-            else if (Store.Style(pseudo) != id)
+            else if (Store.Style(pseudo) != id || _emptied)
             {
                 Mark(pseudo, Store.Style(pseudo), id);
             }
