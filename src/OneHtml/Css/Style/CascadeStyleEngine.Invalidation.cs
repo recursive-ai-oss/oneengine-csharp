@@ -876,11 +876,11 @@ public sealed partial class CascadeStyleEngine
             {
                 if (map.Get(FeatureKind.State, string.Empty, false).Count + map.Get(FeatureKind.State, string.Empty, true).Count > 0)
                 {
-                    QueueSubtree(SlotOf(at));
+                    QueueSubtree(at.Index);
                 }
                 else
                 {
-                    Queue(SlotOf(at));
+                    Queue(at.Index);
                 }
             }
         }

@@ -1,6 +1,5 @@
 using OneRender.Tree;
 using OneRender.Style;
-using RecursiveAI.OneEngine;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
@@ -61,9 +60,6 @@ public sealed partial class InteractivePage
     private string? _askedProperty;
 
     private StyleStep? _styleStep;
-
-    // The page's cascade over the document's snapshots, made with the first change.
-    private CascadeStyleEngine? _cascade;
 
     /// <summary>
     /// Brings the styles up to the document's current version and returns them, without building boxes, laying out or painting: what
@@ -380,8 +376,7 @@ public sealed partial class InteractivePage
 
         // The restyle moves the interaction and form state of the styles it starts from to the new nodes. Live styles, which hold a few
         // arrays the size of the document, are made only when the page is brought up to date.
-        _cascade ??= CascadeStyleEngine.ForSnapshots(_mutable!);
-        RestyleResult rs = _cascade.RestyleSnapshot(view, prior is null ? changes : _mutable!.ChangesSince(from), from, to, ct);
+        RestyleResult rs = view.Restyle(prior is null ? changes : _mutable!.ChangesSince(from), from, to, ct);
 
         bool full = rs.FullRecompute || (prior?.Full ?? false);
         IReadOnlyList<int> restyled = full ? [] : rs.RestyledElements;

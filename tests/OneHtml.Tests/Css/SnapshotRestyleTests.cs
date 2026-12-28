@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using RecursiveAI.OneEngine;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Mutation;
@@ -9,8 +8,8 @@ using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Css;
 
-/// <summary>The engine restyles a page's snapshots as a fresh cascade would, and lists what differs.</summary>
-public sealed class CascadeSnapshotTests
+/// <summary>A restyle from one snapshot to the next equals a fresh cascade, and lists what differs.</summary>
+public sealed class SnapshotRestyleTests
 {
     private const string Body =
         "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3><span>2</span></p></div><div id=e4><span id=e5>3</span></div></div><div id=e6></div><p id=e7>4</p>";
@@ -53,7 +52,6 @@ public sealed class CascadeSnapshotTests
     public void Random_changes_equal_a_fresh_cascade_and_are_listed(int seed, string? more)
     {
         MutableDocument doc = MutableDocument.Parse(more is null ? Plain : Page + more);
-        using var engine = CascadeStyleEngine.ForSnapshots(doc);
         WorkingSnapshot from = doc.Snapshot();
         DocumentStyles styles = DocumentStyles.Create(from.Document);
         styles.ComputeAll();
@@ -126,34 +124,12 @@ public sealed class CascadeSnapshotTests
                 continue;
             }
 
-            RestyleResult result = engine.RestyleSnapshot(styles, doc.ChangesSince(from), from, to, default);
+            RestyleResult result = styles.Restyle(doc.ChangesSince(from), from, to);
 
             AssertEqualsFresh(result, to.Document, $"seed {seed} step {step}");
             AssertListed(styles, result, from, to, $"seed {seed} step {step}");
             (from, styles) = (to, result.Styles);
         }
-    }
-
-    [Fact]
-    public void A_change_that_reaches_one_element_is_derived_by_the_engine()
-    {
-        MutableDocument doc = MutableDocument.Parse("<!doctype html><style>.a{color:red}p:first-child{color:blue}</style><body><p id=p>1</p><p id=q>2</p>");
-        using var engine = CascadeStyleEngine.ForSnapshots(doc);
-        // The parser's own tree numbers its nodes otherwise than the snapshots built from the store, so start from one of those.
-        Id(doc, "p").SetAttribute("data-x", "1");
-        doc.Commit();
-        WorkingSnapshot from = doc.Snapshot();
-        DocumentStyles styles = DocumentStyles.Create(from.Document);
-        styles.ComputeAll();
-
-        Id(doc, "q").SetAttribute("class", "a");
-        doc.Commit();
-        WorkingSnapshot to = doc.Snapshot();
-        RestyleResult result = engine.RestyleSnapshot(styles, doc.ChangesSince(from), from, to, default);
-
-        Assert.Equal(1, engine.SnapshotRestyles);
-        Assert.Single(result.RestyledElements);
-        AssertEqualsFresh(result, to.Document, "class");
     }
 
     private static void AssertEqualsFresh(RestyleResult result, Document document, string where)
