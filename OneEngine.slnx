@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/OneEngine/OneEngine.csproj" />
+    <Project Path="src/OneEngine.Layout/OneEngine.Layout.csproj" />
     <Project Path="src/OneHtml.Accessibility.Validation/OneHtml.Accessibility.Validation.csproj" />
     <Project Path="src/OneHtml.Accessibility/OneHtml.Accessibility.csproj" />
     <Project Path="src/OneHtml/OneHtml.csproj" />

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Layout, painting, hit testing, events, forms and the frame commit of the OneEngine browser engine.</Description>
+    <!-- A prerelease build of this repository depends on prerelease family packages. -->
+    <NoWarn>$(NoWarn);NU5104</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- OneRender's sources are compiled here; the OneRender assembly forwards its types to this one. -->
+    <Compile Include="../OneRender/**/*.cs" Exclude="../OneRender/Facade/**;../OneRender/bin/**;../OneRender/obj/**" LinkBase="OneRender" />
+    <!-- Hyphenation patterns per language (see THIRD-PARTY-NOTICES.md); the logical names are fixed so lookup never depends on the build host. -->
+    <EmbeddedResource Include="../OneRender/Text/Hyphenation/*.txt" LogicalName="hyphenation/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OneRender.Tests" />
+    <InternalsVisibleTo Include="OneRender.Image" />
+    <InternalsVisibleTo Include="OneRender.Pdf" />
+    <InternalsVisibleTo Include="OneRender.TestSupport" />
+    <InternalsVisibleTo Include="OneRender.Fuzz.Values" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OneEngine/OneEngine.csproj" />
+    <PackageReference Include="RecursiveAI.OneFont" />
+  </ItemGroup>
+</Project>
