@@ -29,7 +29,6 @@ public sealed partial class InteractivePage
 
         _disposed = true;
         DisposeMedia();
-        _cascade?.Dispose();
         if (_page.Options.StylesheetBytes is { } bytes)
         {
             _page.Options.Fonts.Catalog.DropRequestKeys(bytes);

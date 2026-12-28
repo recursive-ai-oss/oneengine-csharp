@@ -58,12 +58,6 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     /// <param name="context">The media environment and element states.</param>
     /// <param name="options">Where style sheets come from.</param>
     public CascadeStyleEngine(MutableDocument document, StyleContext? context = null, StyleSourceOptions? options = null)
-        : this(document, context, options, ownsStore: true)
-    {
-    }
-
-    // Only the engine that owns the store's styles writes them and is told to keep them.
-    private CascadeStyleEngine(MutableDocument document, StyleContext? context, StyleSourceOptions? options, bool ownsStore)
     {
         ArgumentNullException.ThrowIfNull(document);
         _document = document;
@@ -75,11 +69,8 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         _base = document.Store.Atoms.Intern("base");
         _cascaded = document.Store.CreateColumn<OneHtml.Css.ComputedStyle?>();
         _kept = document.Store.CreateColumn<int>();
-        if (ownsStore)
-        {
-            document.Store.Styles.AddHolder(this);
-            document.Store.StyleEngine = this;
-        }
+        document.Store.Styles.AddHolder(this);
+        document.Store.StyleEngine = this;
     }
 
     /// <summary>The store whose <see cref="NodeStore.Style"/> this engine writes.</summary>
@@ -205,16 +196,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
     }
 
     // The element in the tree at a slot; the null node for anything else.
-    private Node NodeOf(int slot)
-    {
-        if (!Store.IsElement(slot) || !_document.IsConnectedSlot(slot))
-        {
-            return default;
-        }
-
-        int index = _indexOfSlot is null ? slot : slot < _indexOfSlot.Length ? _indexOfSlot[slot] : -1;
-        return index < 0 ? default : _tree!.GetNode(index);
-    }
+    private Node NodeOf(int slot) => Store.IsElement(slot) && _document.IsConnectedSlot(slot) ? _tree!.GetNode(slot) : default;
 
     /// <summary>For a host that edited the rules of an adopted or element sheet in place: they are gathered again.</summary>
     public void SheetsChanged() => Store.NoteSheets(0);
