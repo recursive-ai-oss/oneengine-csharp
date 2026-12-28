@@ -896,7 +896,7 @@ internal static class SelectorParser
                 return false;
             }
         }
-        else if (ns == NsKind.Unspecified && st.Namespaces is not null && st.Namespaces.TryGetValue(string.Empty, out string? def) && def.Length > 0)
+        else if (ns == NsKind.Unspecified && st.Namespaces is not null && st.Namespaces.TryGetValue(string.Empty, out string? def))
         {
             ns = NsKind.Specific;
             uri = def;
