@@ -836,6 +836,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         table.Fonts = options.Fonts;
         var styled = new StyledTree(table) { Resolver = options.Replaced, DocumentBaseUrl = DocumentBase(document, options.BaseUrl), DocumentAddress = options.BaseUrl, HostRunsFrames = options.HostRunsFrames, PositionTryRules = PositionTryRules.Scan(styles, styles.Context.Media, cancellationToken) };
         var front = new HtmlFrontEnd(styled) { Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme };
+        front.Smil = motion?.Smil;
         front.BuildFor(styles, document, cancellationToken);
 
         // Transitions and animations are applied to the styled tree before boxes are made from it, so the box tree, layout and paint all see
@@ -856,6 +857,13 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         if (motion is not null && sampleAt > now)
         {
             motion.Tick(sampleAt);
+        }
+
+        // SVG animations are sampled at the same time.
+        if (motion is not null)
+        {
+            motion.Drawings = front;
+            motion.SampleSmil(sampleAt > now ? sampleAt : now);
         }
 
         // The drawings were written before their effects were known.

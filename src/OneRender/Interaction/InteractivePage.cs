@@ -84,6 +84,7 @@ public sealed partial class InteractivePage : IDisposable
         styles = page.ContainerStyles ?? styles;
         var created = new InteractivePage(page, styles, options, interaction);
         created._motionNow = interaction.AnimationStartTime;
+        created.HookSvgAnimations(interaction.AnimationStartTime);
         created.ApplyInitialScrollTargets();
         created.SyncScrollControlsAtFlush(cancellationToken);
         created.SnapshotNewScrollContainers(cancellationToken);

@@ -1217,6 +1217,11 @@ internal sealed partial class AnimationController : IStyleHolder
             }
         }
 
+        if (SampleSmil(now) && level < MotionLevel.Paint)
+        {
+            level = MotionLevel.Paint;
+        }
+
         if (level > MotionLevel.Compositor && _tree is { SvgDirty.Count: > 0 } drawn)
         {
             // The page is painted again, so the drawings that moved are among what changed.
