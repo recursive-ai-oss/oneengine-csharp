@@ -51,4 +51,20 @@ public class PointerTargetTests
         p.HandlePointer(Ix.Move(10, 10, 1));
         Assert.Equal(["mousemove@p"], log);
     }
+
+    [Fact]
+    public void SpaceClicksOnlyTheElementItWentDownOn()
+    {
+        var (p, md, log) = Load("<button id=a>a</button><button id=b>b</button>");
+        Listen(p, md, log, "a", "click");
+        Listen(p, md, log, "b", "click");
+        p.Focus(p.NodeOf(md.GetElementById("a")));
+        p.HandleKey(Ix.Key(" "));
+        p.Focus(p.NodeOf(md.GetElementById("b")));
+        p.HandleKey(Ix.Key(" ", false));
+        Assert.Empty(log);
+        p.HandleKey(Ix.Key(" "));
+        p.HandleKey(Ix.Key(" ", false));
+        Assert.Equal(["click@b"], log);
+    }
 }

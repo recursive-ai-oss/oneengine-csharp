@@ -581,6 +581,7 @@ public sealed partial class InteractivePage : IDisposable
         _hovered = FreshState(_hovered);
         _active = FreshState(_active);
         _focused = FreshState(_focused);
+        _spacePressedOn = FreshState(_spacePressedOn);
         _appliedHover = FreshState(_appliedHover);
         _appliedActive = FreshState(_appliedActive);
         _appliedFocus = FreshState(_appliedFocus);

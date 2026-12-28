@@ -1153,6 +1153,7 @@ public sealed partial class InteractivePage
 
         _active = Re(_active);
         _focused = Re(_focused);
+        _spacePressedOn = Re(_spacePressedOn);
         _appliedHover = Re(_appliedHover);
         _appliedActive = Re(_appliedActive);
         _appliedFocus = Re(_appliedFocus);
