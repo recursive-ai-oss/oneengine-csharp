@@ -1,3 +1,4 @@
+using OneRender.Style;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -104,6 +105,21 @@ public sealed class CascadeInvalidationTests
         engine.Flush(0);
 
         Assert.InRange(engine.Restyled - before, 1, 3);
+    }
+
+    [Fact]
+    public void A_new_viewport_computes_every_value_again()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><body><div id=a style='width:10vw'>a</div>");
+        using CascadeStyleEngine engine = Styled(doc);
+        int a = Id(doc, "a").Slot;
+        Clean(doc);
+
+        engine.SetContext(new StyleContext { Media = MediaFeatures.Default with { Width = 500 } });
+        engine.Flush(0);
+
+        Assert.Equal(50, doc.Store.Styles[engine.EnsureStyle(a)].Width.Value);
+        Assert.Equal(Dirt.Layout, doc.Store.DirtOf(a) & Dirt.Layout);
     }
 
     [Fact]

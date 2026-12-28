@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OneRender.Style;
 
 namespace RecursiveAI.OneEngine;
 
@@ -30,7 +31,7 @@ internal interface ISlotAssignment
 /// Standard's mutation algorithms, appends to <see cref="Changes"/> and calls <see cref="Invalidate"/>. Spans returned
 /// here are good until the next mutation.
 /// </remarks>
-public sealed partial class NodeStore
+public sealed partial class NodeStore : IStyleHolder
 {
     private struct StageEntry
     {
@@ -114,6 +115,7 @@ public sealed partial class NodeStore
         Gens = new int[capacity];
         Heights = new int[capacity];
         Borns = new int[capacity];
+        Styles.AddHolder(this);
     }
 
     /// <summary>The atoms names, ids and classes are interned in.</summary>
@@ -136,13 +138,16 @@ public sealed partial class NodeStore
 
     // ---- writes open to other components ----
 
-    /// <summary>Gives a node a style and keeps the table's reference counts. For style engines.</summary>
-    public void SetStyle(int slot, StyleId style)
+    /// <summary>Gives a node a style, an id of <see cref="Styles"/>. For style engines.</summary>
+    public void SetStyle(int slot, StyleId style) => _stage[slot].Style = style.Index;
+
+    // The table frees the rows no holder marks.
+    void IStyleHolder.MarkStyles(StyleTable table)
     {
-        Styles.AddRef(style);
-        ref int held = ref _stage[slot].Style;
-        Styles.Release(new StyleId(held));
-        held = style.Value;
+        for (int slot = 0; slot < Count; slot++)
+        {
+            table.Mark(_stage[slot].Style);
+        }
     }
 
     /// <summary>Sets or clears state bits and records the change.</summary>
@@ -258,7 +263,6 @@ public sealed partial class NodeStore
     internal void ClearSlot(int slot)
     {
         RemovePseudoElements(slot);
-        Styles.Release(new StyleId(_stage[slot].Style));
         _stage[slot] = default;
         AttributesChanged(slot);
         foreach (IColumn c in _columns)
