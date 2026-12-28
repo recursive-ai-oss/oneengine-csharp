@@ -16,6 +16,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A `LayoutChangeLog` read after changes that needed no layout looks only at the changed nodes.
+
 - A disposed page’s host is no longer kept alive by the font catalog it shared.
 
 - A change to a page’s style sheets reads the `@keyframes`, `@counter-style` and font rules of each parsed sheet once, not every sheet again.
