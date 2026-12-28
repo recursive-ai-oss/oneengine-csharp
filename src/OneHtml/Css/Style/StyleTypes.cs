@@ -384,6 +384,39 @@ public sealed class StyleValue
 
     private string? _text;
     private int _usesContainerUnits;
+    private int _substitutesKeyword;
+
+    /// <summary>
+    /// True when the value holds a substitution function and writes a CSS-wide keyword somewhere, such as in a fallback or a branch of
+    /// <c>if()</c>, so that substituting it may give that keyword. Found on first use.
+    /// </summary>
+    internal bool MaySubstituteKeyword
+    {
+        get
+        {
+            int u = System.Threading.Volatile.Read(ref _substitutesKeyword);
+            if (u == 0)
+            {
+                u = 2;
+                if (VarSubstitution.ContainsSubstitution(Tokens))
+                {
+                    TokenRange r = TokenRange.Of(Tokens);
+                    for (int i = r.From; i < r.To; i++)
+                    {
+                        if (r.Kind(i) == CssTokenKind.Ident && CssWideKeywords.FromName(r.Name(i, out _)) != CssWideKeyword.None)
+                        {
+                            u = 1;
+                            break;
+                        }
+                    }
+                }
+
+                System.Threading.Volatile.Write(ref _substitutesKeyword, u);
+            }
+
+            return u == 1;
+        }
+    }
 
     // The parsed form the typed style computes from, kept so that a declaration is parsed once; InvalidTyped for an
     // invalid value. One reference, so documents on other threads that share a sheet may race to set it harmlessly.
