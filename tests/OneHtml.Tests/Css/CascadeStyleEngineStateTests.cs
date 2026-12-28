@@ -167,4 +167,43 @@ public sealed class CascadeStyleEngineStateTests
             engine.Dispose();
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Host_states_restyle_without_setting_the_context(bool withTreeChange)
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><style>a:target-current { color: red } a:target-current + b { color: blue } p { width: env(x, 3px) } div::scroll-button(down):disabled { color: red } div::scroll-button(down) { content: 'v' }</style><a id=a>a</a><b id=b>b</b><p id=p>p</p><div id=d>d</div>");
+        using var engine = new CascadeStyleEngine(doc) { TracksRestyled = true };
+        int Of(string id) => doc.DocumentElement.GetElementById(id).Slot;
+        int a = Of("a"), b = Of("b"), p = Of("p"), d = Of("d");
+        foreach (int slot in (int[])[a, b, p, d])
+        {
+            engine.CascadedStyle(slot);
+        }
+
+        // Something first, so that the in-place view is there.
+        doc.Store.SetState(p, ElementState.Hover, true);
+        engine.Flush();
+        if (withTreeChange)
+        {
+            doc.DocumentElement.GetElementById("d").SetAttribute("title", "t");
+        }
+
+        engine.SetTargetCurrentSet([a]);
+        engine.SetDisabledScrollButtons([(d, PseudoElementKind.ScrollButtonDown)]);
+
+        Assert.Equal("rgb(255, 0, 0)", engine.CascadedStyle(a)!.GetComputedValue("color"));
+        Assert.Equal("rgb(0, 0, 255)", engine.CascadedStyle(b)!.GetComputedValue("color"));
+        Assert.Equal("rgb(255, 0, 0)", engine.CascadedPseudoStyle(d, PseudoElementKind.ScrollButtonDown)!.GetComputedValue("color"));
+
+        engine.SetTargetCurrentSet([]);
+        engine.SetDisabledScrollButtons([]);
+        engine.SetEnvironmentValues(EnvironmentValues.Default.With("x", "9px"));
+
+        Assert.NotEqual("rgb(255, 0, 0)", engine.CascadedStyle(a)!.GetComputedValue("color"));
+        Assert.NotEqual("rgb(0, 0, 255)", engine.CascadedStyle(b)!.GetComputedValue("color"));
+        Assert.NotEqual("rgb(255, 0, 0)", engine.CascadedPseudoStyle(d, PseudoElementKind.ScrollButtonDown)!.GetComputedValue("color"));
+        Assert.Equal("9px", engine.CascadedStyle(p)!.GetComputedValue("width"));
+    }
 }

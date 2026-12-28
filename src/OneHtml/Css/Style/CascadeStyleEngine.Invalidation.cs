@@ -118,7 +118,7 @@ public sealed partial class CascadeStyleEngine
         DocumentStyles? earlier = _styles;
         Document tree = _document.CascadeDocument();
         _tree = tree;
-        StyleContext plain = WithFedFormState(tree, WithContainerSizes(tree, _document.CascadeContext(tree, _context)));
+        StyleContext plain = WithHostStates(WithFedFormState(tree, WithContainerSizes(tree, _document.CascadeContext(tree, _context))));
         Holders before = _holders;
         _holders = FindHolders();
         StyleContext context = WithStates(plain, _holders);
@@ -142,6 +142,7 @@ public sealed partial class CascadeStyleEngine
         SetRootEnvironment(!first);
         if (!first)
         {
+            QueueHostStates();
             if (!_all && _holders != before)
             {
                 DeriveHolders(WithStates(plain, before), before);
@@ -152,6 +153,7 @@ public sealed partial class CascadeStyleEngine
         }
 
         _resized.Clear();
+        ForgetHostChanges();
         _attributes.Clear();
         _moves.Clear();
         _texts.Clear();

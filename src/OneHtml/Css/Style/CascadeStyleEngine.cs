@@ -156,7 +156,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         }
     }
 
-    private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion || _resized.Count > 0;
+    private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion || _resized.Count > 0 || _hostChanged;
 
     private OneHtml.Css.ComputedStyle? PseudoCascade(int slot, PseudoElementKind kind, ScrollbarState state, out Node element)
     {
