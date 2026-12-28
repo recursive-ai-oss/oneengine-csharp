@@ -1,0 +1,68 @@
+using System.Numerics;
+using OneRender.Painting;
+
+namespace OneRender.Image;
+
+// Everything a blurred shadow's coverage depends on. Its color is not part of it.
+internal readonly record struct ShadowKey(
+    bool Inset, bool Cut, float Width, float Height, CornerRadii Radii, Matrix3x2 Place, float Sigma, int Columns, int Rows,
+    RectF Box, CornerRadii BoxRadii);
+
+// Coverage of a shadow. A kept one is shared and never written again; one too large to keep borrows its array until Done.
+internal readonly record struct ShadowMask(byte[] Bytes, bool Borrowed)
+{
+    public void Done()
+    {
+        if (Borrowed)
+        {
+            EffectArrays<byte>.Give(Bytes);
+        }
+    }
+}
+
+// Blurring a shadow costs far more than laying it down, and a box that casts one is drawn again with every change near it. The
+// masks are shared by all drawing threads and dropped together when they pass the limit.
+internal static class ShadowMasks
+{
+    public const int MaxEntry = 1 << 20;
+    private const long MaxBytes = 8L << 20;
+
+    private static readonly Dictionary<ShadowKey, byte[]> s_masks = [];
+    private static readonly Lock s_gate = new();
+    private static long s_bytes;
+
+    public static ShadowMask? Find(in ShadowKey key)
+    {
+        lock (s_gate)
+        {
+            return s_masks.TryGetValue(key, out byte[]? mask) ? new ShadowMask(mask, false) : null;
+        }
+    }
+
+    // Takes over an array from EffectArrays.
+    public static ShadowMask Keep(in ShadowKey key, byte[] mask, int length)
+    {
+        if (length > MaxEntry)
+        {
+            return new ShadowMask(mask, true);
+        }
+
+        byte[] kept = mask.AsSpan(0, length).ToArray();
+        EffectArrays<byte>.Give(mask);
+        lock (s_gate)
+        {
+            if (s_bytes + length > MaxBytes)
+            {
+                s_masks.Clear();
+                s_bytes = 0;
+            }
+
+            if (s_masks.TryAdd(key, kept))
+            {
+                s_bytes += length;
+            }
+        }
+
+        return new ShadowMask(kept, false);
+    }
+}
