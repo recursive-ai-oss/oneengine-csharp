@@ -2,9 +2,11 @@
   <PropertyGroup>
     <Description>A spec-compliant HTML parser, DOM, CSS parser and cascade for .NET: selectors, computed styles, a mutable live DOM and lossless editing of HTML and CSS. Pure C# with no dependency beyond .NET itself; tested against html5lib-tests and the web-platform-tests.</Description>
     <PackageTags>html html5 parser dom css selectors cascade lossless-editing nativeaot</PackageTags>
+    <!-- The code is compiled into RecursiveAI.OneEngine (see its project file); this assembly only forwards the types. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The tests drive the streaming tokenizer directly: it has no public surface of its own. -->
-    <InternalsVisibleTo Include="OneHtml.Tests" />
+    <Compile Include="Facade/*.cs" />
+    <ProjectReference Include="../OneEngine/OneEngine.csproj" />
   </ItemGroup>
 </Project>

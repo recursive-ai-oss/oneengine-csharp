@@ -2,29 +2,17 @@
 
   <PropertyGroup>
     <Description>Pure .NET HTML and CSS rendering engine: style, layout, paint, hit testing, DOM events, form controls and media, with no browser and no native dependencies. HTML in; a retained display list out.</Description>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <!-- A prerelease build of this repository depends on a prerelease OneHtml package. -->
+    <!-- A prerelease build of this repository depends on prerelease family packages. -->
     <NoWarn>$(NoWarn);NU5104</NoWarn>
+    <!-- The code is compiled into RecursiveAI.OneEngine.Layout (see its project file); this assembly only forwards the types. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="OneRender.Tests" />
-    <InternalsVisibleTo Include="OneRender.Image" />
-    <InternalsVisibleTo Include="OneRender.Pdf" />
-    <InternalsVisibleTo Include="OneRender.TestSupport" />
-    <InternalsVisibleTo Include="OneRender.Fuzz.Values" />
-  </ItemGroup>
-
-  <!-- Hyphenation patterns per language (see THIRD-PARTY-NOTICES.md); the logical names are fixed so lookup never depends on the build host. -->
-  <ItemGroup>
-    <EmbeddedResource Include="Text/Hyphenation/*.txt" LogicalName="hyphenation/%(Filename)%(Extension)" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <Compile Include="Facade/*.cs" />
+    <!-- OneHtml stays a dependency: programs built against it load its forwarding assembly. -->
     <ProjectReference Include="../OneHtml/OneHtml.csproj" />
-    <PackageReference Include="RecursiveAI.OneFont" />
+    <ProjectReference Include="../OneEngine.Layout/OneEngine.Layout.csproj" />
   </ItemGroup>
 
 </Project>
