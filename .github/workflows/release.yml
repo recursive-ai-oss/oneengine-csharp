@@ -110,7 +110,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           case "$TAG" in onehtml-*) name=OneHtml check=tools/ci/check-packages-onehtml.py ;; *) name=OneRender check=tools/ci/check-packages.py ;; esac
-          for project in src/$name src/$name.*; do
+          for project in "src/$name" "src/$name".*; do
             dotnet pack "$project" -c Release --no-build -o "$RUNNER_TEMP/packages"
           done
           python3 "$check" "$RUNNER_TEMP/packages"
