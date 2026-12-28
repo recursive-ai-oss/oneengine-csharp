@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Style;
 using OneRender.Tree;
 using Xunit;
@@ -51,7 +52,8 @@ public class ComputedValueTests
     [Fact]
     public void TheEngineRecordsStartWithTheInitialValues()
     {
-        Same(RecursiveAI.OneEngine.BoxStyle.Initial, ComputedValues.Initial.ToBoxStyle());
+        // A border width nothing declares is medium; it shows once a border style does.
+        Same(RecursiveAI.OneEngine.BoxStyle.Initial, ComputedValues.Initial.ToBoxStyle() with { SpecifiedBorderTopWidth = 3, SpecifiedBorderRightWidth = 3, SpecifiedBorderBottomWidth = 3, SpecifiedBorderLeftWidth = 3 });
         Same(RecursiveAI.OneEngine.PaintStyle.Initial, ComputedValues.Initial.ToPaintStyle());
         Same(RecursiveAI.OneEngine.RareStyle.Initial, ComputedValues.Initial.ToRareStyle());
 
@@ -67,6 +69,45 @@ public class ComputedValueTests
             }
 
             Assert.True(differing.Count == 0, string.Join(", ", differing));
+        }
+    }
+
+    [Theory]
+    [InlineData("width: 10px; height: 50%; min-width: min-content; min-height: auto; max-width: none; max-height: calc(100% - 4px)")]
+    [InlineData("width: fit-content(20%); height: fit-content(3em); min-width: stretch; max-width: -webkit-fill-available; min-height: max-content")]
+    [InlineData("margin-top: -4px; margin-right: auto; margin-bottom: 2em; margin-left: 10%; padding-top: 1px; padding-left: 5%")]
+    [InlineData("top: 1px; right: auto; bottom: -10%; left: 2ex; position: -webkit-sticky; z-index: -3")]
+    [InlineData("position: absolute; box-sizing: border-box; float: right; clear: both; z-index: calc(1 + 2.5)")]
+    [InlineData("aspect-ratio: 16 / 9")]
+    [InlineData("aspect-ratio: auto 2")]
+    [InlineData("width: -1px; padding-top: -2px; z-index: 1.5; aspect-ratio: 1 /; float: middle")]
+    [InlineData("border-top-style: solid; border-right-style: dotted; border-right-width: thick; border-bottom-width: 4px; border-left-style: double; border-left-width: 0.4px")]
+    [InlineData("overflow-x: hidden; overflow-y: visible; display: inline flex; float: inline-end; clear: inline-start")]
+    [InlineData("overflow-x: clip; overflow-y: overlay; display: inline-block; position: fixed")]
+    [InlineData("display: table-row; overflow-x: scroll")]
+    [InlineData("display: ruby-text; border-top-style: none; border-top-width: 9px")]
+    [InlineData("display: list-item; float: left")]
+    [InlineData("display: inline-grid-lanes")]
+    public void TheCoreComputesTheBoxModelAsLayoutDoes(string css)
+    {
+        var builder = new RecursiveAI.OneEngine.StyleBuilder();
+        builder.Start(RecursiveAI.OneEngine.ComputedStyle.Initial, false, new RecursiveAI.OneEngine.StyleEnvironment());
+        var declaration = new StyleDeclaration();
+        foreach (string part in css.Split(';', StringSplitOptions.TrimEntries))
+        {
+            string name = part[..part.IndexOf(':', StringComparison.Ordinal)];
+            string value = part[(name.Length + 1)..].Trim();
+            declaration.TrySet(name, value);
+            builder.Declare(RecursiveAI.OneEngine.StyleProperties.Find(name)!, RecursiveAI.OneHtml.Css.CssTree.ParseComponentValueList(value).Values);
+        }
+
+        var tree = new StyledTree();
+        StyledNode root = tree.AddRoot("html", new StyleDeclaration());
+        ComputedValues values = tree.AddElement(root, "div", declaration).Values;
+        RecursiveAI.OneEngine.ComputedStyle core = builder.Build();
+        foreach (RecursiveAI.OneEngine.StyleProperty p in RecursiveAI.OneEngine.StyleProperties.All.Where(p => p.Group == RecursiveAI.OneEngine.StyleGroup.Box || p.Name.EndsWith("-style", StringComparison.Ordinal) && p.Name.StartsWith("border-", StringComparison.Ordinal)))
+        {
+            Assert.Equal(p.Name + ": " + p.Serialize(core with { Box = values.ToBoxStyle(), Paint = values.ToPaintStyle() }), p.Name + ": " + p.Serialize(in core));
         }
     }
 

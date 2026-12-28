@@ -532,6 +532,7 @@ public sealed partial class MutableDocument
             _orderLen = at;
         }
 
+        _store.NoteRemoving(n);
         int pr = _prev[n];
         int nx = _next[n];
         if (pr >= 0)
@@ -632,6 +633,7 @@ public sealed partial class MutableDocument
         }
 
         _dirty = true;
+        _store.NoteInserted(n);
         if (_rootCount > 0)
         {
             OnLinked(p, n);
@@ -1002,6 +1004,7 @@ public sealed partial class MutableDocument
         }
 
         TouchText(slot);
+        _store.NoteText(slot);
         int old = _dataLen[slot];
         int off = PoolAdd(data);
         PoolKill(old);
@@ -1343,6 +1346,7 @@ public sealed partial class MutableDocument
 
         SetAttrRow(_attrStart[e] + _attrCount[e], atom, ns, off, value.Length, uriIdx, prefixPlus1);
         _attrCount[e]++;
+        _store.AttributesChanged(e);
         _attrLive++;
         if (_search is not null)
         {
@@ -1440,6 +1444,7 @@ public sealed partial class MutableDocument
             {
                 // The same value still counts as a change for the version counters and the attribute change steps (DOM 4.9 "change").
                 BumpAttribute(atom);
+                NoteAttributeRecord(e, atom, value, existed: true);
                 if (hooked)
                 {
                     FireAttribute(e, n, ns, oldValue, value, nsUri);
@@ -1451,10 +1456,12 @@ public sealed partial class MutableDocument
             AttrRec replacedRow = AttrRecAt(i);
             string? replacedValue = attachExt != 0 && replacedRow.Ext != 0 ? new string(_pool, replacedRow.Off, replacedRow.Len) : null;
             TouchAttrs(e);
+            NoteAttributeRecord(e, atom, _pool.AsSpan(_aOff[i], _aLen[i]), existed: true);
             int off = PoolAdd(value);
             PoolKill(_aLen[i]);
             _aOff[i] = off;
             _aLen[i] = value.Length;
+            _store.AttributesChanged(e);
             if (_search is not null)
             {
                 SearchAttributeWritten(e, atom, ns, value);
@@ -1479,6 +1486,7 @@ public sealed partial class MutableDocument
         {
             TouchAttrs(e);
             AddAttrCore(e, ns, atom, value, uriIdx, prefixPlus1);
+            NoteAttributeRecord(e, atom, default, existed: false);
             if (attachExt != 0)
             {
                 int row = _attrStart[e] + _attrCount[e] - 1;
@@ -1521,6 +1529,10 @@ public sealed partial class MutableDocument
             FireAttribute(e, n, ns, oldValue, value, nsUri);
         }
     }
+
+    // An attribute's name in the record is its local name: an atom is one more than the name table's id.
+    private void NoteAttributeRecord(int e, int atom, ReadOnlySpan<char> oldValue, bool existed) =>
+        _store.NoteAttribute(e, new OneEngine.Atom(atom + 1), oldValue, existed);
 
     // Sets the namespace flag and the URI and prefix columns of an existing row.
     private void SetAttrRowNamespace(int row, AttributeNamespace ns, int uriIdx, int prefixPlus1)
@@ -1571,10 +1583,12 @@ public sealed partial class MutableDocument
             ExtDetach(row.Ext, row, removedValue!);
         }
 
+        NoteAttributeRecord(e, removedAtom, _pool.AsSpan(row.Off, row.Len), existed: true);
         PoolKill(row.Len);
         int count = _attrCount[e];
         CopyAttrRows(i + 1, i, count - idx - 1);
         _attrCount[e] = count - 1;
+        _store.AttributesChanged(e);
         _attrLive--;
         _attrDead++;
         _dirty = true;
@@ -1909,6 +1923,7 @@ public sealed partial class MutableDocument
 
             ForgetKeptState(s, key);
 
+            _store.ClearSlot(s);
             _gen[s]++;
             _flags[s] = 0;
             _live--;

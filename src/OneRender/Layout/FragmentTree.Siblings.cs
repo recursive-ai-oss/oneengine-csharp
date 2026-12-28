@@ -17,19 +17,19 @@ public sealed partial class FragmentTree
 
         for (int k = first; k < end; k++)
         {
-            int p = _parent[k];
+            int p = _f[k].Parent;
             if (p != parent && (p < first || p >= k))
             {
                 return false;
             }
 
-            if (_last[k] >= end)
+            if (_f[k].Last >= end)
             {
                 return false;
             }
         }
 
-        return count == 0 || _parent[first] == parent;
+        return count == 0 || _f[first].Parent == parent;
     }
 
     /// <summary>
@@ -46,78 +46,59 @@ public sealed partial class FragmentTree
         }
 
         int need = d0 + count;
-        while (_kind.Length < need)
+        while (_f.Length < need)
         {
             Grow();
         }
 
-        int sourceParent = source._parent[first];
+        int sourceParent = source._f[first].Parent;
         int delta = d0 - first;
-        Array.Copy(source._kind, first, _kind, d0, count);
-        Array.Copy(source._traits, first, _traits, d0, count);
-        Array.Copy(source._anchorBox, first, _anchorBox, d0, count);
-        Array.Copy(source._anchorAxes, first, _anchorAxes, d0, count);
-        Array.Copy(source._anchorDx, first, _anchorDx, d0, count);
-        Array.Copy(source._anchorDy, first, _anchorDy, d0, count);
+        Array.Copy(source._f, first, _f, d0, count);
         AnyScrollShift |= source.AnyScrollShift;
         AnyHidden |= source.AnyHidden;
-        Array.Copy(source._box, first, _box, d0, count);
-        Array.Copy(source._textStart, first, _textStart, d0, count);
-        Array.Copy(source._textLength, first, _textLength, d0, count);
-        Array.Copy(source._fragmentainer, first, _fragmentainer, d0, count);
-        Array.Copy(source._x, first, _x, d0, count);
-        Array.Copy(source._y, first, _y, d0, count);
-        Array.Copy(source._w, first, _w, d0, count);
-        Array.Copy(source._h, first, _h, d0, count);
-        Array.Copy(source._baseline, first, _baseline, d0, count);
-        Array.Copy(source._lineEdge, first, _lineEdge, d0, count);
         for (int k = 0; k < count; k++)
         {
             CopyEdges(source, first + k, d0 + k);
         }
 
-        Shift(source._parent, first, _parent, d0, count, delta);
-        Shift(source._first, first, _first, d0, count, delta);
-        Shift(source._last, first, _last, d0, count, delta);
-        Shift(source._next, first, _next, d0, count, delta);
-        Shift(source._prev, first, _prev, d0, count, delta);
+        MoveLinks(d0, count, delta);
 
         // The run's own children hang from the new parent and follow its last child; the links that led out of the run are cut.
         int firstTop = -1, lastTop = -1;
         for (int k = 0; k < count; k++)
         {
             int d = d0 + k;
-            if (source._parent[first + k] != sourceParent)
+            if (source._f[first + k].Parent != sourceParent)
             {
                 continue;
             }
 
-            _parent[d] = parent;
+            _f[d].Parent = parent;
             if (dy != 0)
             {
-                _y[d] += dy;
+                _f[d].Y += dy;
             }
 
             if (firstTop < 0)
             {
                 firstTop = d;
-                _prev[d] = _last[parent];
+                _f[d].Prev = _f[parent].Last;
             }
 
             lastTop = d;
         }
 
-        _next[lastTop] = -1;
-        if (_last[parent] >= 0)
+        _f[lastTop].Next = -1;
+        if (_f[parent].Last >= 0)
         {
-            _next[_last[parent]] = firstTop;
+            _f[_f[parent].Last].Next = firstTop;
         }
         else
         {
-            _first[parent] = firstTop;
+            _f[parent].First = firstTop;
         }
 
-        _last[parent] = lastTop;
+        _f[parent].Last = lastTop;
         for (int k = d0; k < need; k++)
         {
             DropTableBorders(k);
@@ -133,11 +114,11 @@ public sealed partial class FragmentTree
         {
             int i = d0 + k;
             // Moving along the text changes no pixel, so a copy that stays where it was counts as unchanged for paint.
-            _srcOf[i] = dy == 0 ? first + k : -1;
+            _src[i] = dy == 0 ? first + k : -1;
             _nextOfBox[i] = -1;
-            if ((FragmentKind)_kind[i] == FragmentKind.Box)
+            if ((FragmentKind)_f[i].Kind == FragmentKind.Box)
             {
-                LinkBox(_box[i], i);
+                LinkBox(_f[i].Box, i);
             }
         }
 
@@ -145,9 +126,9 @@ public sealed partial class FragmentTree
         {
             for (int k = d0; k < need; k++)
             {
-                if ((FragmentKind)_kind[k] == FragmentKind.Text)
+                if ((FragmentKind)_f[k].Kind == FragmentKind.Text)
                 {
-                    _textStart[k] += dText;
+                    _f[k].TextStart += dText;
                 }
             }
 

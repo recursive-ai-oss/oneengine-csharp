@@ -16,16 +16,14 @@ public sealed partial class FragmentTree
 
     private static readonly Rect NoContainingRect = new(0, 0, -1, -1);
 
-    private int[] _ex = new int[64];
     private EdgeData[] _ed = new EdgeData[16];
     private int _edCount;
-    private int[] _ox = new int[64];
     private Rect[] _ov = new Rect[16];
     private int _ovCount;
 
     private ref EdgeData SlotOf(int i)
     {
-        int s = _ex[i];
+        int s = _f[i].Ex;
         if (s == 0)
         {
             if (_edCount == _ed.Length)
@@ -35,7 +33,7 @@ public sealed partial class FragmentTree
 
             _ed[_edCount] = new EdgeData { ContainingRect = NoContainingRect };
             s = ++_edCount;
-            _ex[i] = s;
+            _f[i].Ex = s;
         }
 
         return ref _ed[s - 1];
@@ -43,7 +41,7 @@ public sealed partial class FragmentTree
 
     private ref Rect OverflowSlotOf(int i)
     {
-        int s = _ox[i];
+        int s = _f[i].Ox;
         if (s == 0)
         {
             if (_ovCount == _ov.Length)
@@ -51,26 +49,26 @@ public sealed partial class FragmentTree
                 Array.Resize(ref _ov, _ovCount * 2);
             }
 
-            _ov[_ovCount] = new Rect(0, 0, _w[i], _h[i]);
+            _ov[_ovCount] = new Rect(0, 0, _f[i].W, _f[i].H);
             s = ++_ovCount;
-            _ox[i] = s;
+            _f[i].Ox = s;
         }
 
         return ref _ov[s - 1];
     }
 
-    internal Insets BorderOf(int i) => _ex[i] == 0 ? default : _ed[_ex[i] - 1].Border;
+    internal Insets BorderOf(int i) => _f[i].Ex == 0 ? default : _ed[_f[i].Ex - 1].Border;
 
-    internal Insets PaddingOf(int i) => _ex[i] == 0 ? default : _ed[_ex[i] - 1].Padding;
+    internal Insets PaddingOf(int i) => _f[i].Ex == 0 ? default : _ed[_f[i].Ex - 1].Padding;
 
-    internal Rect OverflowOf(int i) => _ox[i] == 0 ? new Rect(0, 0, _w[i], _h[i]) : _ov[_ox[i] - 1];
+    internal Rect OverflowOf(int i) => _f[i].Ox == 0 ? new Rect(0, 0, _f[i].W, _f[i].H) : _ov[_f[i].Ox - 1];
 
     /// <summary>The containing block of an absolutely positioned box (its grid area, transformed ancestor or padding box), in the coordinates of the box's parent fragment; a negative width when none was recorded.</summary>
-    internal Rect ContainingRectOf(int i) => _ex[i] == 0 ? NoContainingRect : _ed[_ex[i] - 1].ContainingRect;
+    internal Rect ContainingRectOf(int i) => _f[i].Ex == 0 ? NoContainingRect : _ed[_f[i].Ex - 1].ContainingRect;
 
     private void PutBorder(int i, Insets v)
     {
-        if (_ex[i] == 0 && v.Equals(default(Insets)))
+        if (_f[i].Ex == 0 && v.Equals(default(Insets)))
         {
             return;
         }
@@ -80,7 +78,7 @@ public sealed partial class FragmentTree
 
     private void PutPadding(int i, Insets v)
     {
-        if (_ex[i] == 0 && v.Equals(default(Insets)))
+        if (_f[i].Ex == 0 && v.Equals(default(Insets)))
         {
             return;
         }
@@ -90,7 +88,7 @@ public sealed partial class FragmentTree
 
     private void PutOverflow(int i, Rect v)
     {
-        if (_ox[i] == 0 && v.Equals(new Rect(0, 0, _w[i], _h[i])))
+        if (_f[i].Ox == 0 && v.Equals(new Rect(0, 0, _f[i].W, _f[i].H)))
         {
             return;
         }
@@ -100,7 +98,7 @@ public sealed partial class FragmentTree
 
     private void PutContainingRect(int i, Rect v)
     {
-        if (_ex[i] == 0 && v.Equals(NoContainingRect))
+        if (_f[i].Ex == 0 && v.Equals(NoContainingRect))
         {
             return;
         }
@@ -111,22 +109,22 @@ public sealed partial class FragmentTree
     // Changes the size of a fragment; one that has no overflow slot keeps the overflow it had.
     private void PutSize(int i, double w, double h)
     {
-        if (_ox[i] == 0 && (_w[i] != w || _h[i] != h))
+        if (_f[i].Ox == 0 && (_f[i].W != w || _f[i].H != h))
         {
             OverflowSlotOf(i);
         }
 
-        _w[i] = w;
-        _h[i] = h;
+        _f[i].W = w;
+        _f[i].H = h;
     }
 
     // Gives fragment d (of this tree) the edges of fragment s (of source, which may be this tree).
     private void CopyEdges(FragmentTree source, int s, int d)
     {
-        int slot = source._ex[s];
+        int slot = source._f[s].Ex;
         if (slot == 0)
         {
-            _ex[d] = 0;
+            _f[d].Ex = 0;
         }
         else
         {
@@ -138,13 +136,13 @@ public sealed partial class FragmentTree
             // Read before the table can move: the source may be this tree.
             EdgeData data = source._ed[slot - 1];
             _ed[_edCount] = data;
-            _ex[d] = ++_edCount;
+            _f[d].Ex = ++_edCount;
         }
 
-        int ovSlot = source._ox[s];
+        int ovSlot = source._f[s].Ox;
         if (ovSlot == 0)
         {
-            _ox[d] = 0;
+            _f[d].Ox = 0;
             return;
         }
 
@@ -155,6 +153,6 @@ public sealed partial class FragmentTree
 
         Rect rect = source._ov[ovSlot - 1];
         _ov[_ovCount] = rect;
-        _ox[d] = ++_ovCount;
+        _f[d].Ox = ++_ovCount;
     }
 }
