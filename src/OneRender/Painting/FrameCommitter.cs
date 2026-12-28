@@ -103,7 +103,7 @@ public sealed class FrameCommitter
 
             _scrolled[s.Key] = (s.Offset, null, version, s.Box);
             (int space, RectF port) = build.PortOf(s.Key);
-            frames.Add(new ScrollFrame(s.Key, space, port, s.Offset, s.Min, s.Max, version));
+            frames.Add(new ScrollFrame(s.Key, space, port, s.Offset, s.Min, s.Max, version, s.TakesX, s.TakesY));
         }
 
         return frames.ToImmutable();

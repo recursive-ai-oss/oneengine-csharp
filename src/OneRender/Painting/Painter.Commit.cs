@@ -1,5 +1,6 @@
 using System.Numerics;
 using OneRender.Layout;
+using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneEngine.Layout;
 
@@ -8,7 +9,7 @@ namespace OneRender.Painting;
 public sealed partial class Painter
 {
     // A scroller of the last paint, as a commit needs it.
-    internal readonly record struct PaintedScroller(long Key, int Node, int Generation, Box Box, Vector2 Offset, Vector2 Min, Vector2 Max);
+    internal readonly record struct PaintedScroller(long Key, int Node, int Generation, Box Box, Vector2 Offset, Vector2 Min, Vector2 Max, bool TakesX, bool TakesY);
 
     // What scrolling does to the last painted list: a copy of the entries that only the scroll positions move, and the scrollers they read.
     internal ScrollMotion TakeScrollMotion(List<PaintedScroller> scrollers, Dictionary<ulong, long> contentOf)
@@ -45,9 +46,20 @@ public sealed partial class Painter
 
             OffsetOf(_patch, k, _scroll, out double x, out double y);
             Box box = e.Kind == PatchViewportKind || e.Box < 0 || _lastTree is null ? default : _lastTree.Boxes.Make(e.Box);
+            OverflowKind across = OverflowKind.Auto, down = OverflowKind.Auto;
+            if (e.Kind == PatchViewportKind && _lastTree is not null)
+            {
+                ViewportOverflow.Resolve(_lastTree.Boxes, out across, out down, out _);
+            }
+            else if (!box.IsNull)
+            {
+                (across, down) = (box.Values.OverflowX, box.Values.OverflowY);
+            }
+
             scrollers.Add(new PaintedScroller(
                 key, e.Node, e.Generation, box, new Vector2((float)x, (float)y),
-                new Vector2((float)e.Range.MinX, (float)e.Range.MinY), new Vector2((float)e.Range.MaxX, (float)e.Range.MaxY)));
+                new Vector2((float)e.Range.MinX, (float)e.Range.MinY), new Vector2((float)e.Range.MaxX, (float)e.Range.MaxY),
+                across != OverflowKind.Hidden, down != OverflowKind.Hidden));
         }
 
         var state = new ScrollState();

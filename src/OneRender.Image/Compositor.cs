@@ -127,7 +127,7 @@ public sealed class Compositor : ICompositor, IDisposable
             foreach (ScrollFrame f in commit.Scrollers)
             {
                 Vector2 now = _scroll[f.Key].Offset;
-                Vector2 next = Vector2.Clamp(now + delta, f.Min, f.Max);
+                Vector2 next = Vector2.Clamp(now + new Vector2(f.TakesX ? delta.X : 0, f.TakesY ? delta.Y : 0), f.Min, f.Max);
                 if (next == now)
                 {
                     continue;

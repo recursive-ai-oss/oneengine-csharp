@@ -155,6 +155,23 @@ public class CompositorTests
         }
     }
 
+    [Fact]
+    public void TheUserDoesNotScrollWhatOverflowHiddenClips()
+    {
+        var (_, painter, list, options) = ScrollCostTests.Open(ScrollCostTests.Doc(
+            "<div id=s style='height:200px;overflow:hidden'>" + Rows(50, "A") + "</div>" + Rows(100), ""));
+        using var compositor = new Compositor();
+        var committer = new FrameCommitter();
+        compositor.Submit(committer.Commit(painter, list, new Vector2(W, H)));
+        Assert.True(compositor.ScrollBy(new Vector2(100, 100), new Vector2(0, 40)));
+        committer.SyncScroll(compositor, (box, to) =>
+        {
+            // The wheel over the clipped box went to the page.
+            Assert.True(box.IsNull);
+            Assert.Equal(40, to.Y);
+        });
+    }
+
     private static List<DisplayChunk> Chunks(FrameCommit commit) => [.. commit.Layers.SelectMany(l => l.Chunks)];
 
     private static void Same(RetainedDisplayList list, Compositor compositor, float dpr, string where) => Equal(list, compositor.Surface!.Pixels, dpr, where);

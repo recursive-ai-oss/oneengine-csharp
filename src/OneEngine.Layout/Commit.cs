@@ -71,7 +71,9 @@ public readonly record struct Damage(ulong Space, RectF Rect);
 /// <param name="Min">The smallest offset.</param>
 /// <param name="Max">The largest offset.</param>
 /// <param name="Version">Goes up when the page moved the offset itself.</param>
-public readonly record struct ScrollFrame(long Key, int Space, RectF Port, Vector2 Offset, Vector2 Min, Vector2 Max, uint Version);
+/// <param name="TakesX">Whether the user's input scrolls it sideways; false for <c>overflow: hidden</c>, which only script scrolls.</param>
+/// <param name="TakesY">The same up and down.</param>
+public readonly record struct ScrollFrame(long Key, int Space, RectF Port, Vector2 Offset, Vector2 Min, Vector2 Max, uint Version, bool TakesX, bool TakesY);
 
 /// <summary>What scrolling does to a commit's transforms: scroll containers, the viewport, fixed and sticky boxes and scroll bar thumbs.</summary>
 public abstract class ScrollMotion
