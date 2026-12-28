@@ -112,9 +112,10 @@ public sealed class StyleBuilder
             return;
         }
 
-        if (value.Keyword != CssWideKeyword.None)
+        CssWideKeyword keyword = value.IsInherited ? CssWideKeyword.Inherit : value.IsInitial ? CssWideKeyword.Initial : value.Keyword;
+        if (keyword != CssWideKeyword.None)
         {
-            _declared.Add((property, null, value.Keyword));
+            _declared.Add((property, null, keyword));
             return;
         }
 

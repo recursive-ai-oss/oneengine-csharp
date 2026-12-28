@@ -241,7 +241,9 @@ public static partial class StyleProperties
         to.AddRange([
             g.Define<SpecifiedColor, ColorValue>("color", Dirt.Paint, s => s.Color, (s, v) => s.Color = v, StyleParsing.Color, ComputeColor, (v, _) => v.ToCss(), StyleOrder.Color),
 
-            g.Define<FontFamilyList, FontFamilyList>("font-family", Font, s => s.FontFamily, (s, v) => s.FontFamily = v, ParseFontFamily, (_, f) => f, (v, _) => v.ToCss(), StyleOrder.FontChoice),
+            g.Define<FontFamilyList, FontFamilyList>("font-family", Font, s => s.FontFamily, (s, v) => s.FontFamily = v, ParseFontFamily, (_, f) => f,
+                // The initial family is the standard font, which browsers name; a generic keyword shows only when written.
+                (v, _) => ReferenceEquals(v, FontFamilyList.Default) ? "\"Times New Roman\"" : v.ToCss(), StyleOrder.FontChoice),
             g.Define<SpecifiedFontSize, (double, byte, bool)>("font-size", Font, s => (s.FontSize, s.FontSizeKeyword, s.FontSizeRelative), (s, v) => (s.FontSize, s.FontSizeKeyword, s.FontSizeRelative) = v,
                 ParseFontSize, ComputeFontSize, (v, _) => StyleParsing.Px(v.Item1), StyleOrder.FontSize),
             g.Define("font-weight", Font, s => s.FontWeight, (s, v) => s.FontWeight = v,
@@ -287,7 +289,7 @@ public static partial class StyleProperties
             g.Define("tab-size", Dirt.Layout, s => s.TabSize, (s, v) => s.TabSize = v,
                 (ComponentValueList v, out LengthSpec l) => LengthSpec.Parse(v, null, QuantityKinds.Length | QuantityKinds.Number | QuantityKinds.NonNegative, out l),
                 (b, l) => l.Compute(b, true, Length.Zero), (v, _) => v.ToCss()),
-            g.Define<SpecifiedShadow[], ShadowList>("text-shadow", Dirt.Paint, s => s.TextShadow, (s, v) => s.TextShadow = v, ParseShadows, ComputeShadows, (v, _) => ShadowText(v)),
+            g.Define<SpecifiedShadow[], ShadowList>("text-shadow", Dirt.Paint, s => s.TextShadow, (s, v) => s.TextShadow = v, ParseShadows, ComputeShadows, (v, s) => ShadowText(v, s.Text.Color)),
 
             Flag(g, "font-kerning", Font, s => s.FontKerningNone, (s, v) => s.FontKerningNone = v, "auto", "none"),
             Synthesis(g, "font-synthesis-weight", 1),
@@ -357,8 +359,8 @@ public static partial class StyleProperties
 
             g.Value("text-emphasis-style", Font, s => (s.EmphasisShape, s.EmphasisOpen, s.EmphasisString), (s, v) => (s.EmphasisShape, s.EmphasisOpen, s.EmphasisString) = v,
                 ParseEmphasisStyle, EmphasisText),
-            g.Define<SpecifiedColor, ColorValue>("text-emphasis-color", Dirt.Paint, s => s.EmphasisColor, (s, v) => s.EmphasisColor = v, StyleParsing.Color, (b, c) => StyleParsing.Compute(b, c), (v, _) => v.ToCss(), StyleOrder.Rest),
-            g.Define<SpecifiedColor, ColorValue>("-webkit-text-fill-color", Dirt.Paint, s => s.FillColor, (s, v) => s.FillColor = v, StyleParsing.Color, (b, c) => StyleParsing.Compute(b, c), (v, _) => v.ToCss(), StyleOrder.Rest),
+            g.Define<SpecifiedColor, ColorValue>("text-emphasis-color", Dirt.Paint, s => s.EmphasisColor, (s, v) => s.EmphasisColor = v, StyleParsing.Color, (b, c) => StyleParsing.Compute(b, c), (v, s) => v.Resolve(s.Text.Color).ToCss(), StyleOrder.Rest),
+            g.Define<SpecifiedColor, ColorValue>("-webkit-text-fill-color", Dirt.Paint, s => s.FillColor, (s, v) => s.FillColor = v, StyleParsing.Color, (b, c) => StyleParsing.Compute(b, c), (v, s) => v.Resolve(s.Text.Color).ToCss(), StyleOrder.Rest),
             g.Value("text-emphasis-position", Font, s => s.EmphasisPosition, (s, v) => s.EmphasisPosition = v, ParseEmphasisPosition,
                 p => (p & 8) != 0 ? "auto" : ((p & 1) != 0 ? "under" : "over") + ((p & 2) != 0 ? " left" : " right")),
 
@@ -456,25 +458,10 @@ public static partial class StyleProperties
             },
             off => off ? "none" : "auto");
 
-    // The font-variant longhands and font-feature-settings keep their written list, which shaping reads.
+    // The font-variant longhands and font-feature-settings keep their list in canonical order, which shaping reads.
     private static StyleProperty Variant(GroupAccess<TextStyle> g, string name, Func<TextStyle, string?> get, Action<TextStyle, string?> set) =>
         g.Value(name, Font, get, set,
-            (ComponentValueList v, out string? text) =>
-            {
-                text = null;
-                if (StyleParsing.IsWord(v, "normal"))
-                {
-                    return true;
-                }
-
-                if (!RecursiveAI.OneHtml.Css.TypedProperties.IsValid(name, v))
-                {
-                    return false;
-                }
-
-                text = v.Raw.ToString().Trim();
-                return true;
-            },
+            (ComponentValueList v, out string? text) => FontVariants.TryParse(name, v, out text),
             text => text ?? "normal", StyleOrder.Font);
 
     private static ColorValue ComputeColor(StyleBuilder b, SpecifiedColor specified)
@@ -822,9 +809,9 @@ public static partial class StyleProperties
         return new ShadowList(items);
     }
 
-    private static string ShadowText(ShadowList list) =>
+    private static string ShadowText(ShadowList list, ColorValue current) =>
         list.Items.Length == 0 ? "none" : string.Join(", ", Array.ConvertAll(list.Items, s =>
-            s.Color.ToCss() + " " + StyleParsing.Px(s.OffsetX) + " " + StyleParsing.Px(s.OffsetY) + " " + StyleParsing.Px(s.Blur)));
+            s.Color.Resolve(current).ToCss() + " " + StyleParsing.Px(s.OffsetX) + " " + StyleParsing.Px(s.OffsetY) + " " + StyleParsing.Px(s.Blur)));
 
     private static bool ParseVariations(ComponentValueList v, out FontVariationSettings? settings)
     {
