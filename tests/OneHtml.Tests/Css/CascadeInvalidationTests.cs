@@ -4,6 +4,7 @@ using System.Linq;
 using RecursiveAI.OneEngine;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
+using FormStateKind = RecursiveAI.OneHtml.Selectors.FormStateKind;
 using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Css;
@@ -128,6 +129,54 @@ public sealed class CascadeInvalidationTests
         Assert.Equal(-1, doc.Store.PseudoElement(a, PseudoKind.Before));
         Assert.Equal(-1, doc.Store.PseudoElement(a, PseudoKind.After));
         Assert.Equal(Dirt.Boxes, doc.Store.DirtOf(a) & Dirt.Boxes);
+    }
+
+    [Fact]
+    public void Form_state_restyles_what_reads_it()
+    {
+        MutableDocument doc = MutableDocument.Parse(
+            "<!doctype html><style>input:checked + label{color:red} :disabled + label{visibility:hidden} input:placeholder-shown + label{text-transform:uppercase}</style>"
+            + "<body><input type=checkbox id=c checked><label id=l>a</label><input id=t placeholder=p><label id=m>b</label>");
+        doc.SetFormState(Id(doc, "t"), FormStateKind.Disabled, true);
+        using CascadeStyleEngine engine = Styled(doc);
+        int l = Id(doc, "l").Slot, m = Id(doc, "m").Slot;
+        string Read(int slot, string name) => doc.Store.Styles[engine.EnsureStyle(slot)].GetPropertyValue(name)!;
+        Assert.Equal("hidden", Read(m, "visibility"));
+        string checkedColor = Read(l, "color");
+
+        doc.SetFormState(Id(doc, "c"), FormStateKind.Checked, false);
+        doc.SetFormState(Id(doc, "t"), FormStateKind.Disabled, null);
+        doc.Store.EnsureStyle(l);
+
+        Assert.NotEqual(checkedColor, Read(l, "color"));
+        Assert.Equal("visible", Read(m, "visibility"));
+        Assert.Equal(Dirt.Paint, doc.Store.DirtOf(l) & Dirt.Paint);
+        Assert.Equal("uppercase", Read(m, "text-transform"));
+
+        Id(doc, "t").Value = "typed";
+        Assert.Equal("none", Read(m, "text-transform"));
+
+        // State given to an element while it is out of the tree comes back with it.
+        MutableNode box = Id(doc, "c"), body = box.Parent;
+        body.RemoveChild(box);
+        engine.Flush(0);
+        doc.SetFormState(box, FormStateKind.Checked, true);
+        engine.Flush(0);
+        body.InsertBefore(box, Id(doc, "l"));
+        Assert.Equal(checkedColor, Read(l, "color"));
+    }
+
+    [Fact]
+    public void The_store_asks_the_engine_for_a_style_it_does_not_have()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!doctype html><body><div id=a>a</div>");
+        using var engine = new CascadeStyleEngine(doc);
+        engine.Flush(0);
+        int a = Id(doc, "a").Slot;
+
+        doc.Store.EnsureStyle(a);
+
+        Assert.False(doc.Store.Style(a).IsNone);
     }
 
     private const string Page =

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RecursiveAI.OneHtml.Selectors;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
@@ -25,6 +26,11 @@ public sealed partial class CascadeStyleEngine
     private readonly List<int> _inserted = [];
     private readonly Stack<int> _walk = new();
 
+    // Elements whose form state may have moved.
+    private readonly HashSet<int> _forms = [];
+    private readonly List<FormStateChange> _formChanges = [];
+    private bool _formsSeen;
+
     private LiveDocumentStyles? _live;
     private StyleContext? _nextContext;
     private bool _everything;
@@ -37,7 +43,10 @@ public sealed partial class CascadeStyleEngine
     /// <summary>
     /// Sets the media environment the document is styled in. The next flush restyles under it and marks what changed.
     /// </summary>
-    /// <param name="context">The media environment. Element states come from <see cref="NodeStore.SetState"/>.</param>
+    /// <param name="context">
+    /// The media environment. Element states come from <see cref="NodeStore.SetState"/>, form states from
+    /// <see cref="MutableDocument.SetFormState"/>.
+    /// </param>
     public void SetContext(StyleContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -70,7 +79,7 @@ public sealed partial class CascadeStyleEngine
         if (_styles is null)
         {
             WorkingSnapshot first = _document.Snapshot();
-            _styles = DocumentStyles.Create(first.Document, _nextContext ?? _context, first.Source.CreateStyleSourceOptions(first, _options));
+            _styles = DocumentStyles.Create(first.Document, WithForms(_nextContext ?? _context, first), first.Source.CreateStyleSourceOptions(first, _options));
             _snapshot = first;
             _nextContext = null;
             SetEnvironment();
@@ -100,13 +109,14 @@ public sealed partial class CascadeStyleEngine
 
         if (_nextContext is { } context)
         {
-            _styles = (_live?.ToSnapshot() ?? _styles).WithContext(context);
+            _styles = (_live?.ToSnapshot() ?? _styles).WithContext(WithForms(context, _snapshot!));
             _live = null;
             _nextContext = null;
             _stateMoved = true;
             _everything = true;
         }
 
+        ApplyForms();
         ApplyState();
         MarkChanged();
         CleanStyleBits();
@@ -126,7 +136,10 @@ public sealed partial class CascadeStyleEngine
 
             if (read == ChangeRead.Lost)
             {
+                // What was missed is unknown: the cascade starts again from the document.
                 _everything = true;
+                _styles = null;
+                _live = null;
                 for (int slot = 0; slot < Store.Count; slot++)
                 {
                     NoteState(slot);
@@ -143,6 +156,7 @@ public sealed partial class CascadeStyleEngine
             if (change.Kind == ChangeKind.State)
             {
                 NoteState(change.Node.Slot);
+                _forms.Add(change.Node.Slot);
             }
             else if (change.Kind == ChangeKind.Inserted)
             {
@@ -152,6 +166,63 @@ public sealed partial class CascadeStyleEngine
         }
 
         Store.StyleCursor = cursor;
+    }
+
+    private StyleContext WithForms(StyleContext context, WorkingSnapshot snapshot)
+    {
+        FormStateOverrides forms = _document.GetFormStateOverrides(snapshot);
+        _formsSeen |= _document.HasFormStates;
+        return _document.HasFormStates ? context with { FormState = forms } : context;
+    }
+
+    // Gives the live view the form state the document now has for the elements the record named.
+    private void ApplyForms()
+    {
+        // A node that comes back into the tree brings the state it was given outside it.
+        if (_inserted.Count > 0 && _document.HasFormStates)
+        {
+            _forms.UnionWith(_document.FormStateSlots());
+        }
+
+        if (_forms.Count == 0 || (!_formsSeen && !_document.HasFormStates))
+        {
+            _forms.Clear();
+            return;
+        }
+
+        _formsSeen = true;
+        foreach (int slot in _forms)
+        {
+            Node node = Store.IsElement(slot) ? NodeOf(slot) : default;
+            if (node.IsNull)
+            {
+                continue;
+            }
+
+            MutableNode element = _document.Make(slot);
+            for (FormStateKind kind = FormStateKind.Checked; kind <= FormStateKind.Fullscreen; kind++)
+            {
+                if (kind != FormStateKind.Value)
+                {
+                    _formChanges.Add(new FormStateChange(node, kind, _document.FormFlag(element, kind)));
+                }
+                else if (node.LocalName is "input" or "textarea")
+                {
+                    _formChanges.Add(FormStateChange.InputValue(node, _document.FormValue(element)));
+                }
+            }
+        }
+
+        _forms.Clear();
+        if (_formChanges.Count == 0)
+        {
+            return;
+        }
+
+        _live ??= LiveDocumentStyles.Create(_styles!);
+        _live.ApplyFormState(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_formChanges));
+        _formChanges.Clear();
+        QueueLive();
     }
 
     private void NoteState(int slot)
@@ -215,7 +286,13 @@ public sealed partial class CascadeStyleEngine
             .WithActive(Holder(_activated, ElementState.Active))
             .WithFocus(focus, visible ? FocusSource.Keyboard : FocusSource.PointingDevice)
             .WithTarget(Holder(_targeted, ElementState.Target)));
-        foreach (int index in _live.ChangedElementIndices)
+        QueueLive();
+    }
+
+    // What the last change of the live view reached.
+    private void QueueLive()
+    {
+        foreach (int index in _live!.ChangedElementIndices)
         {
             Queue(index);
         }

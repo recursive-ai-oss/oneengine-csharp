@@ -49,6 +49,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
         _options = options;
         _environment = new StyleEnvironment();
         _current = document.Store.CreateColumn<int>();
+        document.Store.StyleEngine = this;
     }
 
     /// <summary>The store whose <see cref="NodeStore.Style"/> this engine writes.</summary>
@@ -125,6 +126,10 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IDisposable
     {
         Forget();
         _current.Dispose();
+        if (ReferenceEquals(Store.StyleEngine, this))
+        {
+            Store.StyleEngine = null;
+        }
     }
 
     private OneHtml.Css.ComputedStyle? PseudoCascade(int slot, PseudoElementKind kind, ScrollbarState state, out Node element)

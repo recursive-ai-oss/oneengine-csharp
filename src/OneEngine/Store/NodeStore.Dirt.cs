@@ -23,7 +23,8 @@ public sealed partial class NodeStore
     /// <summary>Makes the node's computed style current.</summary>
     public void EnsureStyle(int slot)
     {
-        if (IsStyleStale)
+        // A node no flush has styled has no style yet, however clean the document is.
+        if (IsStyleStale || Style(slot).IsNone)
         {
             StyleEngine?.Flush(slot);
         }
@@ -102,6 +103,9 @@ public sealed partial class NodeStore
         Changes.Append(new Change(ChangeKind.Text, IdOf(node)));
         Invalidate(node, Dirt.Layout);
     }
+
+    /// <summary>For the DOM implementation, when state of an element that the bits of <see cref="ElementState"/> do not hold moves.</summary>
+    internal void NoteState(int element) => Changes.Append(new Change(ChangeKind.State, IdOf(element), detail: (int)_state[element]));
 
     /// <summary>The style sheets of the document or of a shadow root, or their rules, changed.</summary>
     public void NoteSheets(int root) => Changes.Append(new Change(ChangeKind.Sheets, IdOf(root)));
