@@ -44,7 +44,7 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 ## 4. Boxes, fragments, chunks, commit
 
 - `BoxId` addresses layout's own box columns. Each box has a `Source` node slot (an anonymous box: the nearest element) and a `StyleId`; `ILayoutEngine.PrincipalBox(slot)` goes the other way.
-- `Fragment` is immutable and relative to itself; a parent holds offsets to children. A clean subtree is referenced again, never copied. Text and other content are subclasses.
+- Fragments are slots of one retained columnar tree (OneRender's `FragmentTree`), each relative to its parent, read on the page thread only; other threads see them through the chunks of a commit. A clean subtree is not laid out again.
 - `DisplayChunk(Id, Version, Bounds, Content)` is the unit of caching and damage. Same id and version, same pixels. Null content means stale: changed where it cannot be seen.
 - `FrameCommit` holds `Spaces` (a tree by parent index: offset, transform, clip, opacity, scroll, sticky, animations), `Layers` in paint order (each naming a space), and `Damage` as (layer, rect in its space). Unchanged layers and chunks are the same objects.
 - Scrolling: the compositor owns a scroll offset until `ScrollFrame.Version` changes. The page reads it back with `TryGetScroll`, which flushes nothing.
@@ -82,6 +82,6 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 | `DocumentStyles`, invalidation, `SharedStyles` | one cascade over either node source, returning `StyleId` | selectors and cascade |
 | `ComputedStyle` token graph, `StyleComputer`, `ComputedValues`, `StyleTable` | the five records and the core's `StyleTable`; OneHtml's `ComputedStyle` is a view | typed computed style |
 | `HtmlFrontEnd`, `StyledTree`'s own columns | layout reads the store; `StyledTree` is a view | layout port |
-| `FragmentTree` | immutable `Fragment`s | layout port |
+| `FragmentTree` | stays: the retained fragment tree | — |
 | `VisualVersion`, one display list per page | chunks, layers, `FrameCommit` | layers and compositor |
 | OneWebRuntime `NodeTable`, `ChangeLog`, CSSOM reserializing | store columns, the record, engine rules | bindings, OneWebRuntime adaptation |

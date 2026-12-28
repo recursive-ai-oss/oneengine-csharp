@@ -8,7 +8,7 @@ public sealed partial class FragmentTree
     internal int AddColumnFragment(int parent, Rect rect, int index)
     {
         int i = Append(FragmentKind.Column, new Fragment(this, parent), -1, rect);
-        _fragmentainer[i] = index;
+        _f[i].Fragmentainer = index;
         return i;
     }
 
@@ -16,9 +16,9 @@ public sealed partial class FragmentTree
     internal int DetachChildren(int parent)
     {
         _copyShifted = true;
-        int first = _first[parent];
-        _first[parent] = -1;
-        _last[parent] = -1;
+        int first = _f[parent].First;
+        _f[parent].First = -1;
+        _f[parent].Last = -1;
         return first;
     }
 
@@ -26,9 +26,9 @@ public sealed partial class FragmentTree
     internal int TruncateAfter(int parent, int child)
     {
         _copyShifted = true;
-        int tail = _next[child];
-        _next[child] = -1;
-        _last[parent] = child;
+        int tail = _f[child].Next;
+        _f[child].Next = -1;
+        _f[parent].Last = child;
         return tail;
     }
 
@@ -37,36 +37,36 @@ public sealed partial class FragmentTree
     {
         _copyShifted = true;
         int prev = -1;
-        for (int c = _first[parent]; c >= 0 && c != child; c = _next[c])
+        for (int c = _f[parent].First; c >= 0 && c != child; c = _f[c].Next)
         {
             prev = c;
         }
 
         if (prev < 0)
         {
-            _first[parent] = -1;
-            _last[parent] = -1;
+            _f[parent].First = -1;
+            _f[parent].Last = -1;
         }
         else
         {
-            _next[prev] = -1;
-            _last[parent] = prev;
+            _f[prev].Next = -1;
+            _f[parent].Last = prev;
         }
 
-        _next[child] = -1;
+        _f[child].Next = -1;
     }
 
     /// <summary>Links the detached fragment <paramref name="child"/> into the parent of <paramref name="after"/>, right after it.</summary>
     internal void InsertAfter(int after, int child)
     {
         _copyShifted = true;
-        int parent = _parent[after];
-        _parent[child] = parent;
-        _next[child] = _next[after];
-        _next[after] = child;
-        if (parent >= 0 && _last[parent] == after)
+        int parent = _f[after].Parent;
+        _f[child].Parent = parent;
+        _f[child].Next = _f[after].Next;
+        _f[after].Next = child;
+        if (parent >= 0 && _f[parent].Last == after)
         {
-            _last[parent] = child;
+            _f[parent].Last = child;
         }
     }
 
@@ -74,19 +74,19 @@ public sealed partial class FragmentTree
     internal void UnlinkChild(int parent, int prev, int child)
     {
         _copyShifted = true;
-        int next = _next[child];
+        int next = _f[child].Next;
         if (prev < 0)
         {
-            _first[parent] = next;
+            _f[parent].First = next;
         }
         else
         {
-            _next[prev] = next;
+            _f[prev].Next = next;
         }
 
-        if (_last[parent] == child)
+        if (_f[parent].Last == child)
         {
-            _last[parent] = prev;
+            _f[parent].Last = prev;
         }
     }
 
@@ -94,18 +94,18 @@ public sealed partial class FragmentTree
     internal void AppendChild(int parent, int child)
     {
         _copyShifted = true;
-        _parent[child] = parent;
-        _next[child] = -1;
-        if (_last[parent] >= 0)
+        _f[child].Parent = parent;
+        _f[child].Next = -1;
+        if (_f[parent].Last >= 0)
         {
-            _next[_last[parent]] = child;
+            _f[_f[parent].Last].Next = child;
         }
         else
         {
-            _first[parent] = child;
+            _f[parent].First = child;
         }
 
-        _last[parent] = child;
+        _f[parent].Last = child;
     }
 
     /// <summary>
@@ -115,7 +115,7 @@ public sealed partial class FragmentTree
     internal int NewPiece(int source, int previous, Rect rect)
     {
         _copyShifted = true;
-        if (_count == _kind.Length)
+        if (_count == _f.Length)
         {
             Grow();
         }
@@ -129,29 +129,29 @@ public sealed partial class FragmentTree
         }
 
         DropGapRules(i);
-        _kind[i] = _kind[source];
-        _traits[i] = _traits[source];
-        _anchorBox[i] = _anchorBox[source];
-        _anchorAxes[i] = _anchorAxes[source];
-        _box[i] = _box[source];
-        _parent[i] = -1;
-        _first[i] = -1;
-        _last[i] = -1;
-        _next[i] = -1;
-        _textStart[i] = _textStart[source];
-        _textLength[i] = _textLength[source];
-        _run[i] = _run[source];
-        _fragmentainer[i] = 0;
-        _x[i] = rect.X;
-        _y[i] = rect.Y;
-        _w[i] = rect.Width;
-        _h[i] = rect.Height;
-        _baseline[i] = _baseline[source];
-        _ex[i] = 0;
-        _ox[i] = 0;
+        _f[i].Kind = _f[source].Kind;
+        _f[i].Traits = _f[source].Traits;
+        _f[i].AnchorBox = _f[source].AnchorBox;
+        _f[i].AnchorAxes = _f[source].AnchorAxes;
+        _f[i].Box = _f[source].Box;
+        _f[i].Parent = -1;
+        _f[i].First = -1;
+        _f[i].Last = -1;
+        _f[i].Next = -1;
+        _f[i].TextStart = _f[source].TextStart;
+        _f[i].TextLength = _f[source].TextLength;
+        _f[i].Run = _f[source].Run;
+        _f[i].Fragmentainer = 0;
+        _f[i].X = rect.X;
+        _f[i].Y = rect.Y;
+        _f[i].W = rect.Width;
+        _f[i].H = rect.Height;
+        _f[i].Baseline = _f[source].Baseline;
+        _f[i].Ex = 0;
+        _f[i].Ox = 0;
         PutBorder(i, BorderOf(source));
         PutPadding(i, PaddingOf(source));
-        int b = _box[source];
+        int b = _f[source].Box;
         _nextOfBox[i] = _nextOfBox[previous];
         _nextOfBox[previous] = i;
         if (b >= 0 && _boxLast[b] == previous)
@@ -172,12 +172,12 @@ public sealed partial class FragmentTree
     {
         _copyShifted = true;
         int root = CopyOne(src);
-        _x[root] = rect.X;
-        _y[root] = rect.Y;
+        _f[root].X = rect.X;
+        _f[root].Y = rect.Y;
         PutSize(root, rect.Width, rect.Height);
         AppendChild(parent, root);
         var stack = new Stack<(int Src, int Dst, int Next)>();
-        stack.Push((src, root, _first[src]));
+        stack.Push((src, root, _f[src].First));
         while (stack.Count > 0)
         {
             (int s, int d, int next) = stack.Pop();
@@ -186,15 +186,15 @@ public sealed partial class FragmentTree
                 continue;
             }
 
-            stack.Push((s, d, _next[next]));
-            if (containedBy >= 0 && (FragmentKind)_kind[next] == FragmentKind.Box && Boxes.Make(_box[next]).IsPositionedOutside(Boxes.Make(containedBy)))
+            stack.Push((s, d, _f[next].Next));
+            if (containedBy >= 0 && (FragmentKind)_f[next].Kind == FragmentKind.Box && Boxes.Make(_f[next].Box).IsPositionedOutside(Boxes.Make(containedBy)))
             {
                 continue;
             }
 
             int copy = CopyOne(next);
             AppendChild(d, copy);
-            stack.Push((next, copy, _first[next]));
+            stack.Push((next, copy, _f[next].First));
         }
 
         return root;
@@ -202,7 +202,7 @@ public sealed partial class FragmentTree
 
     private int CopyOne(int source)
     {
-        if (_count == _kind.Length)
+        if (_count == _f.Length)
         {
             Grow();
         }
@@ -210,30 +210,30 @@ public sealed partial class FragmentTree
         int i = _count++;
         DropTableBorders(i);
         DropGapRules(i);
-        _srcOf[i] = -1;
-        _kind[i] = _kind[source];
-        _traits[i] = (byte)(_traits[source] | (byte)FragmentTraits.Repeated);
-        _anchorBox[i] = _anchorBox[source];
-        _anchorAxes[i] = _anchorAxes[source];
-        _box[i] = _box[source];
-        _parent[i] = -1;
-        _first[i] = -1;
-        _last[i] = -1;
-        _next[i] = -1;
-        _prev[i] = -1;
+        _src[i] = -1;
+        _f[i].Kind = _f[source].Kind;
+        _f[i].Traits = (byte)(_f[source].Traits | (byte)FragmentTraits.Repeated);
+        _f[i].AnchorBox = _f[source].AnchorBox;
+        _f[i].AnchorAxes = _f[source].AnchorAxes;
+        _f[i].Box = _f[source].Box;
+        _f[i].Parent = -1;
+        _f[i].First = -1;
+        _f[i].Last = -1;
+        _f[i].Next = -1;
+        _f[i].Prev = -1;
         _nextOfBox[i] = -1;
-        _textStart[i] = _textStart[source];
-        _textLength[i] = _textLength[source];
-        _run[i] = _run[source];
-        _fragmentainer[i] = _fragmentainer[source];
-        _x[i] = _x[source];
-        _y[i] = _y[source];
-        _w[i] = _w[source];
-        _h[i] = _h[source];
-        _baseline[i] = _baseline[source];
+        _f[i].TextStart = _f[source].TextStart;
+        _f[i].TextLength = _f[source].TextLength;
+        _f[i].Run = _f[source].Run;
+        _f[i].Fragmentainer = _f[source].Fragmentainer;
+        _f[i].X = _f[source].X;
+        _f[i].Y = _f[source].Y;
+        _f[i].W = _f[source].W;
+        _f[i].H = _f[source].H;
+        _f[i].Baseline = _f[source].Baseline;
         CopyEdges(this, source, i);
-        int b = _box[source];
-        if ((FragmentKind)_kind[source] == FragmentKind.Box && b >= 0 && b < _boxLast.Length && _boxLast[b] >= 0)
+        int b = _f[source].Box;
+        if ((FragmentKind)_f[source].Kind == FragmentKind.Box && b >= 0 && b < _boxLast.Length && _boxLast[b] >= 0)
         {
             _nextOfBox[_boxLast[b]] = i;
             _boxLast[b] = i;
@@ -245,14 +245,14 @@ public sealed partial class FragmentTree
     internal void SetFragmentainer(int i, int index)
     {
         _copyShifted = true;
-        _fragmentainer[i] = index;
+        _f[i].Fragmentainer = index;
     }
 
     internal void SetRaw(int i, Rect rect, Insets border, Insets padding)
     {
         _copyShifted = true;
-        _x[i] = rect.X;
-        _y[i] = rect.Y;
+        _f[i].X = rect.X;
+        _f[i].Y = rect.Y;
         PutSize(i, rect.Width, rect.Height);
         PutBorder(i, border);
         PutPadding(i, padding);
@@ -267,6 +267,6 @@ public sealed partial class FragmentTree
     internal void SetKindFlag(int i, FragmentTraits traits)
     {
         _copyShifted = true;
-        _traits[i] = (byte)traits;
+        _f[i].Traits = (byte)traits;
     }
 }
