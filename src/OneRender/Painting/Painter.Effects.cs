@@ -70,14 +70,17 @@ public sealed partial class Painter
                 _list.PushTransform3D(tid, m);
                 _scopes++;
                 fx |= FxTransform;
+                bool nothing = ShowsNothing(f, in v, participates);
                 if (v.AnimatesTransform)
                 {
                     // The host may patch this matrix in place while an animation runs (see PatchAnimated).
                     AddAnimEntry(PatchAnimTransformKind, f, tid);
                     _patch[_patchCount - 1].LastX = m.M14 != 0f || m.M24 != 0f ? 1f : 0f;
+                    // Whether the items below are under an empty clip, which a patch of the matrix does not add or take away.
+                    _patch[_patchCount - 1].LastY = nothing ? 1f : 0f;
                 }
 
-                if (ShowsNothing(f, in v, participates) && _scopes < MaxScopes)
+                if (nothing && _scopes < MaxScopes)
                 {
                     // Transforms 2 §4.1.5: a box whose back faces the viewer is not painted, nor is one whose own transform cannot be inverted
                     // (Transforms 1 §6); an empty clip hides what is in its plane.
