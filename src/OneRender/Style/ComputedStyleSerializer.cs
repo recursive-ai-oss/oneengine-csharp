@@ -355,7 +355,9 @@ public static class ComputedStyleSerializer
                     bool sized = fragment.Tree!.TryGridTracks(fragment.Index, cols ? 0 : 1, out ReadOnlySpan<double> sizes, out int before, out int explicitCount);
                     if (template.IsSubgrid)
                     {
-                        return !sized && explicitCount > 0 ? template.ResolvedSubgridText(explicitCount) : value;
+                        // A grid that has no parent grid to share with sized tracks of its own: its `subgrid` computes to `none`.
+                        return !sized ? (explicitCount > 0 ? template.ResolvedSubgridText(explicitCount) : value)
+                            : sizes.Length == 0 ? "none" : template.ResolvedText(sizes, before, explicitCount) ?? "none";
                     }
 
                     if (sized && sizes.Length > 0)

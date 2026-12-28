@@ -52,4 +52,13 @@ public class BoxAlignmentWritingModeTests
         Assert.Equal(wrap, p.GetResolvedValue(Ix.Id(p, "t"), "flex-wrap"));
         Assert.Equal(lines, p.GetResolvedValue(Ix.Id(p, "t"), "flex-line-count"));
     }
+
+    [Fact]
+    public void AGridLineTakesAMathFunctionAndASubgridWithoutAParentGridComputesToNone()
+    {
+        InteractivePage p = Ix.Page("<div style='display:grid;grid-template-columns:10px 10px'><div id=a style='grid-column:calc(3 - sign(100em - 1px));grid-row:calc(1e100)'></div></div>"
+            + "<div id=b style='display:grid;grid-template-columns:subgrid [a]'></div>");
+        Assert.Equal("2", p.GetResolvedValue(Ix.Id(p, "a"), "grid-column-start"));
+        Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "b"), "grid-template-columns"));
+    }
 }
