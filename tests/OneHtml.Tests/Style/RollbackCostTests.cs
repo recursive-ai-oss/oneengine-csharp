@@ -9,6 +9,7 @@ namespace RecursiveAI.OneHtml.Tests.Style;
 /// <c>all: revert-layer</c> in many layers makes every property roll back at every layer. Each rollback used to re-read
 /// every declaration of every rule (properties times declarations); it now reads only the declarations of its own property.
 /// </summary>
+[Collection(SerialRun.Name)]
 public class RollbackCostTests
 {
     private static Document Build(int layers)

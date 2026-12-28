@@ -10,7 +10,7 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 - Reads: tree links, `FlatParent`, `FlatChildren`, `ShadowRoot`, `Name`, `Id`, `Classes`, `Text`, `TryGetAttribute`, `AttributeAt`. Spans are good until the next mutation.
 - Atoms (`AtomTable`) cover tag and attribute names, ids and classes, one table per document, over a shared seed of the parser's fixed names. `Id(slot)` and `Classes(slot)` are read from the attributes when first asked for; in quirks mode their atoms are lower-cased.
 - Pseudo-elements are slots outside the child list, made by style (`AddPseudoElement`) only when a rule can match. They read to the DOM as free slots; `TryGetPseudoElement` says whose they are and `FlatParent` is the owner.
-- `ElementState` is the selector-visible state not in the tree. Its owner (input, forms, navigation) calls `SetState`.
+- `ElementState` is the selector-visible state not in the tree. Its owner (input, forms, navigation) calls `SetState`. Form state has three values and also follows attributes: the document holds it (`GetFormState`) and each move appends `State`.
 - Other data: `CreateColumn<T>()` for what most nodes have, `CreateSideTable<T>()` for what few have (listeners, scroll offsets, isolated-world wrappers). Both clear a slot when it is released.
 
 ## 2. Dirty bits and the change record

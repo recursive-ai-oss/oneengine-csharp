@@ -7,6 +7,23 @@ public partial struct ComputedValues
     /// and opacity that stays on one side of 1; transforms, filters and masks can make containing blocks or ink overflow, so they take the layout path), so a change from one to the other needs a repaint and no layout. Layout reads none of these; anything
     /// not listed here is assumed to matter to layout.
     /// </summary>
+    /// <summary>True when two styles differ only in insets, transforms and what <see cref="DiffersOnlyInPaint"/> allows.</summary>
+    internal static bool DiffersOnlyInPlacement(in ComputedValues a, in ComputedValues b)
+    {
+        ComputedValues t = a;
+        t.Left = b.Left;
+        t.Right = b.Right;
+        t.Top = b.Top;
+        t.Bottom = b.Bottom;
+        t.Transform = b.Transform;
+        t.Translate = b.Translate;
+        t.Rotate = b.Rotate;
+        t.Scale = b.Scale;
+        t.TransformOrigin = b.TransformOrigin;
+        t.TransformOriginZ = b.TransformOriginZ;
+        return DiffersOnlyInPaint(in t, in b);
+    }
+
     internal static bool DiffersOnlyInPaint(in ComputedValues a, in ComputedValues b)
     {
         // An inline box with opacity below 1 makes a stacking context, and the absolutely positioned boxes inside it are placed under its

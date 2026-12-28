@@ -227,8 +227,9 @@ public sealed partial class NodeStore
     private int[] _classRoom;
     private Atom[] _classes = new Atom[16];
     private int _classLength;
-    private Dictionary<int, int>? _pseudoSlots; // owner * 4 + kind
-    private Dictionary<int, int>? _pseudoOwners; // the same key, by pseudo-element slot
+    private Dictionary<long, int>? _pseudoSlots; // by owner and kind
+    private Dictionary<int, long>? _pseudoOwners; // the same key, by pseudo-element slot
+    private Dictionary<int, ulong>? _pseudoKinds; // by owner, a bit for each kind it has
 
     // Quirks mode: ids and classes match ASCII case-insensitively, so their atoms are lower-cased.
     internal bool LowercaseNames { get; set; }
@@ -288,7 +289,7 @@ public sealed partial class NodeStore
                 return Owners[slot];
             }
 
-            return _pseudoOwners is not null && _pseudoOwners.TryGetValue(slot, out int key) ? key >> 2 : -1;
+            return _pseudoOwners is not null && _pseudoOwners.TryGetValue(slot, out long key) ? (int)(key >> 8) : -1;
         }
 
         if (Kinds[p] == KindShadowRoot)
@@ -362,15 +363,15 @@ public sealed partial class NodeStore
 
     /// <summary>The slot of an element's pseudo-element, or -1.</summary>
     public int PseudoElement(int slot, PseudoKind kind) =>
-        _pseudoSlots is not null && _pseudoSlots.TryGetValue((slot << 2) | (int)kind, out int pseudo) ? pseudo : -1;
+        _pseudoSlots is not null && _pseudoSlots.TryGetValue(PseudoKey(slot, kind), out int pseudo) ? pseudo : -1;
 
     /// <summary>What a slot is the pseudo-element of: false for a slot that is none.</summary>
     public bool TryGetPseudoElement(int slot, out int owner, out PseudoKind kind)
     {
-        int key = 0;
+        long key = 0;
         bool found = _pseudoOwners is not null && _pseudoOwners.TryGetValue(slot, out key);
-        owner = found ? key >> 2 : -1;
-        kind = (PseudoKind)(key & 3);
+        owner = found ? (int)(key >> 8) : -1;
+        kind = (PseudoKind)(key & 0xFF);
         return found;
     }
 
@@ -389,7 +390,9 @@ public sealed partial class NodeStore
         Flags[pseudo] = 0;
         Parents[pseudo] = Firsts[pseudo] = Lasts[pseudo] = Nexts[pseudo] = Prevs[pseudo] = Auxes[pseudo] = Owners[pseudo] = -1;
         AttrCounts[pseudo] = DataLens[pseudo] = 0;
-        int key = (slot << 2) | (int)kind;
+        long key = PseudoKey(slot, kind);
+        _pseudoKinds ??= [];
+        _pseudoKinds[slot] = _pseudoKinds.GetValueOrDefault(slot) | (1UL << (int)kind);
         (_pseudoSlots ??= []).Add(key, pseudo);
         (_pseudoOwners ??= []).Add(pseudo, key);
         return pseudo;
@@ -398,8 +401,18 @@ public sealed partial class NodeStore
     /// <summary>Releases an element's pseudo-element. For style engines.</summary>
     public void RemovePseudoElement(int slot, PseudoKind kind)
     {
-        if (_pseudoSlots is not null && _pseudoSlots.Remove((slot << 2) | (int)kind, out int pseudo))
+        if (_pseudoSlots is not null && _pseudoSlots.Remove(PseudoKey(slot, kind), out int pseudo))
         {
+            ulong kinds = _pseudoKinds![slot] & ~(1UL << (int)kind);
+            if (kinds == 0)
+            {
+                _pseudoKinds.Remove(slot);
+            }
+            else
+            {
+                _pseudoKinds[slot] = kinds;
+            }
+
             _pseudoOwners!.Remove(pseudo);
             ClearSlot(pseudo);
             Gens[pseudo]++;
@@ -407,13 +420,16 @@ public sealed partial class NodeStore
         }
     }
 
+    private static long PseudoKey(int owner, PseudoKind kind) => ((long)owner << 8) | (byte)kind;
+
     private void RemovePseudoElements(int slot)
     {
-        if (_pseudoSlots is { Count: > 0 })
+        if (_pseudoKinds is not null && _pseudoKinds.TryGetValue(slot, out ulong kinds))
         {
-            RemovePseudoElement(slot, PseudoKind.Before);
-            RemovePseudoElement(slot, PseudoKind.After);
-            RemovePseudoElement(slot, PseudoKind.Marker);
+            for (; kinds != 0; kinds &= kinds - 1)
+            {
+                RemovePseudoElement(slot, (PseudoKind)System.Numerics.BitOperations.TrailingZeroCount(kinds));
+            }
         }
     }
 

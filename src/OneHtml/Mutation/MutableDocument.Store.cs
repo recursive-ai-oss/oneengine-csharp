@@ -1073,6 +1073,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         _owner[r] = host;
         _aux[host] = r;
         _aux[r] = host;
+        _store.Invalidate(host, OneEngine.Dirt.Boxes | OneEngine.Dirt.StyleSubtree);
         _rootCount++;
         return r;
     }

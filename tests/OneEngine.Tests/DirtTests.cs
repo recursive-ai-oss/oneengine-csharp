@@ -116,3 +116,35 @@ public class DirtTests
         Assert.True(Store.DirtBelow(slot.Slot).HasFlag(Dirt.StyleSubtree));
     }
 }
+
+// A tree built straight on the store: what the DOM implementation does when it appends.
+internal static class StoreTree
+{
+    public static int NewSlot(this NodeStore store, byte kind, byte ns, Atom name)
+    {
+        int s = store.AllocateSlot();
+        store.Kinds[s] = kind;
+        store.Namespaces[s] = ns;
+        store.Names[s] = name.Value - 1;
+        store.Parents[s] = store.Firsts[s] = store.Lasts[s] = store.Nexts[s] = store.Prevs[s] = store.Auxes[s] = store.Owners[s] = -1;
+        return s;
+    }
+
+    public static void AppendChild(this NodeStore store, int parent, int child)
+    {
+        store.Parents[child] = parent;
+        int last = store.Lasts[parent];
+        store.Prevs[child] = last;
+        if (last < 0)
+        {
+            store.Firsts[parent] = child;
+        }
+        else
+        {
+            store.Nexts[last] = child;
+        }
+
+        store.Lasts[parent] = child;
+        store.NoteInserted(child);
+    }
+}

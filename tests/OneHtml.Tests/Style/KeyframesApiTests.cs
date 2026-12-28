@@ -8,6 +8,7 @@ using Xunit;
 namespace RecursiveAI.OneHtml.Tests.Style;
 
 /// <summary>The keyframes API beyond what the Chrome table checks: the rule view, the live path, reading again for free, change reporting after sheet edits, and hostile input.</summary>
+[Collection(SerialRun.Name)]
 public class KeyframesApiTests
 {
     private const string Sheet = "@keyframes a { from { opacity: 0 } to { opacity: 1 } } @keyframes b { from { color: red } to { color: blue } }";

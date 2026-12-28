@@ -26,6 +26,8 @@
 !/docs/
 !/results/
 !/testdata/
+!/feed/
+!/nuget.config
 
 # Build output, results and fetched material stay out even inside allowed folders.
 bin/
