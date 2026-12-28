@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Presentational hints: the `background` attribute, `bordercolor` and `hr color`; table `border` and `cellspacing`; `hr` `width`, `size` and `noshade`; `hspace`, `vspace` and `border` on images and objects; `iframe frameborder`. Zero table and cell dimensions are ignored.
 - A form-associated custom element disabled by its attribute or a fieldset matches `:disabled` and takes no focus or click.
 
 ### Fixed
