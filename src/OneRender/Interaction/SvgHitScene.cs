@@ -246,6 +246,33 @@ internal sealed partial class SvgHitScene
         return true;
     }
 
+    /// <summary>The union of everything the document draws, in content-box coordinates; false when it draws nothing.</summary>
+    public bool TryContentBounds(out double x, out double y, out double width, out double height)
+    {
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        if (_measured is not null)
+        {
+            foreach ((double mx, double my, double mw, double mh) in _measured.Values)
+            {
+                (minX, minY, maxX, maxY) = (Math.Min(minX, mx), Math.Min(minY, my), Math.Max(maxX, mx + mw), Math.Max(maxY, my + mh));
+            }
+        }
+        else
+        {
+            foreach (Item it in _items)
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    it.Forward.Apply((k & 1) == 0 ? it.MinX : it.MaxX, (k & 2) == 0 ? it.MinY : it.MaxY, out double px, out double py);
+                    (minX, minY, maxX, maxY) = (Math.Min(minX, px), Math.Min(minY, py), Math.Max(maxX, px), Math.Max(maxY, py));
+                }
+            }
+        }
+
+        (x, y, width, height) = (minX, minY, maxX - minX, maxY - minY);
+        return minX <= maxX;
+    }
+
     private bool Hits(in Item it, double lx, double ly)
     {
         if (it.Events == Pe.BoundingBox)

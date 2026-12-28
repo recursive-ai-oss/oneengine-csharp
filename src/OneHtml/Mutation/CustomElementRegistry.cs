@@ -40,7 +40,7 @@ public sealed class CustomElementRegistry
     /// </summary>
     public bool IsScoped { get; }
 
-    /// <summary>The document this registry belongs to.</summary>
+    /// <summary>The document this registry was made for. A scoped registry can also be used by other documents.</summary>
     public MutableDocument Document { get; }
 
     /// <summary>The number of definitions.</summary>
@@ -165,6 +165,36 @@ public sealed class CustomElementRegistry
     /// <summary>True when elements wait on the backup element queue.</summary>
     public bool HasPendingBackupQueue => Document.CeBackupPending;
 
+    // The scoped document set (HTML 4.13.4), in the order the documents joined it; weak, so a registry keeps no document alive.
+    private List<WeakReference<MutableDocument>>? _documents;
+    private int _pruneAt = 8;
+
+    internal void AddDocument(MutableDocument document)
+    {
+        _documents ??= [];
+        if (_documents.Count >= _pruneAt)
+        {
+            _documents.RemoveAll(static w => !w.TryGetTarget(out _));
+            _pruneAt = Math.Max(8, _documents.Count * 2);
+        }
+
+        _documents.Add(new WeakReference<MutableDocument>(document));
+    }
+
+    internal List<MutableDocument> ScopedDocuments()
+    {
+        var live = new List<MutableDocument>(_documents?.Count ?? 0);
+        foreach (WeakReference<MutableDocument> w in _documents ?? [])
+        {
+            if (w.TryGetTarget(out MutableDocument? document))
+            {
+                live.Add(document);
+            }
+        }
+
+        return live;
+    }
+
     internal IReadOnlyDictionary<string, CustomElementDefinition> ByName => _byName;
 
     internal bool TryLookup(string name, out CustomElementDefinition? definition)
@@ -223,7 +253,11 @@ public sealed class CustomElementRegistry
     /// </summary>
     /// <param name="root">The root node.</param>
     /// <exception cref="DomException"><see cref="DomExceptionKind.WrongDocument"/>, <see cref="DomExceptionKind.StaleNode"/>.</exception>
-    public void Upgrade(MutableNode root) => Document.CeUpgradeTree(this, root);
+    public void Upgrade(MutableNode root)
+    {
+        MutableDocument document = IsScoped && !root.IsNull ? root.Document! : Document;
+        document.CeForRegistry(this, () => document.CeUpgradeTree(this, root));
+    }
 
     /// <summary>
     /// <c>initialize(root)</c> (HTML 4.13.4): gives this registry to every inclusive descendant of <paramref name="root"/> that has a null registry
@@ -231,7 +265,11 @@ public sealed class CustomElementRegistry
     /// </summary>
     /// <param name="root">The root: an element, a shadow root, a fragment or the document.</param>
     /// <exception cref="DomException"><see cref="DomExceptionKind.NotSupportedError"/> when this is the global registry and the root is the document, or does not belong to the global registry.</exception>
-    public void Initialize(MutableNode root) => Document.CeInitialize(this, root);
+    public void Initialize(MutableNode root)
+    {
+        MutableDocument document = root.IsNull ? Document : root.Document!;
+        document.CeForRegistry(this, () => document.CeInitialize(this, root));
+    }
 
     /// <summary>
     /// The definition a constructor stands for when the host runs the base <c>HTMLElement</c> constructor (HTML 3.2.8.1 steps 1 to 3): the one in the
