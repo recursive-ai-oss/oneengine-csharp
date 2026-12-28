@@ -8,7 +8,6 @@ namespace OneRender.Interaction;
 // edits nothing, so it is compared with what the cascade has wherever pending edits are shown, and a change restyles like a state change.
 public sealed partial class InteractivePage
 {
-    private int[] _targetRoots = [];
 
     private InputOutcome SyncTargetElement(CancellationToken ct)
     {
@@ -28,32 +27,12 @@ public sealed partial class InteractivePage
         live.ApplyState(HtmlStateChange.Target(InSnapshot(target)));
         _viewStale = true;
         InputOutcome outcome = InputOutcome.StatesChanged;
-        if (live.ChangedElementCount == 0 && !live.HasInteractivePseudoElementRules)
+        if (live.ChangedElementCount == 0 && !MayMovePseudoElements(live))
         {
             return outcome;
         }
 
-        // Rules for ::before and the like that read the state are looked for around the old and new target and their ancestors.
-        int roots = 0;
-        if (live.HasInteractivePseudoElementRules)
-        {
-            AddTargetRoots(applied, ref roots);
-            AddTargetRoots(target, ref roots);
-        }
-
-        return outcome | ShowStyles(new StyleSource(live), live.ChangedElementIndices, false, false, -1, null, ct, stateRoots: new ReadOnlySpan<int>(_targetRoots, 0, roots));
+        return outcome | ShowStyles(new StyleSource(live), live.ChangedElementIndices, false, false, -1, null, ct);
     }
 
-    private void AddTargetRoots(Node node, ref int count)
-    {
-        for (Node e = node; e.IsElement && e.Index < _page.Document.NodeCount; e = e.FlatParent)
-        {
-            if (count == _targetRoots.Length)
-            {
-                Array.Resize(ref _targetRoots, Math.Max(8, count * 2));
-            }
-
-            _targetRoots[count++] = e.Index;
-        }
-    }
 }
