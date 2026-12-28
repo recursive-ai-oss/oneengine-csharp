@@ -523,6 +523,12 @@ public sealed class LiveDocumentStyles
         return new LiveDocumentStyles(styles);
     }
 
+    internal void SetCustomElementProbe(RecursiveAI.OneHtml.Selectors.ICustomElementProbe probe)
+    {
+        _cur.Custom = probe;
+        _prev.Custom = probe;
+    }
+
     // The result of rebasing this view onto the snapshot it is already of.
     private RebaseResult? _unchanged;
 
@@ -1079,6 +1085,33 @@ public sealed class LiveDocumentStyles
         ComputedStyle? built = _engine.ComputePseudo(element, name, origin, _cur, false, null, false, out bool contextual);
         Store(key, built, origin, null, contextual);
         return built;
+    }
+
+    /// <summary>
+    /// The starting style of an element or pseudo-element under the current state, as
+    /// <see cref="DocumentStyles.GetStartingStyle(Node, PseudoElementKind?)"/> says.
+    /// </summary>
+    /// <param name="element">An element of <see cref="Document"/>.</param>
+    /// <param name="pseudo">The pseudo-element, or null for the element.</param>
+    /// <exception cref="ArgumentException">The node is not an element of this document.</exception>
+    public ComputedStyle? GetStartingStyle(Node element, PseudoElementKind? pseudo = null)
+    {
+        ComputedStyle style = GetStyle(element);
+        if (!_engine.Db.HasStartingRules)
+        {
+            return null;
+        }
+
+        if (pseudo is { } kind)
+        {
+            return PseudoNames.IsHighlight(kind) || PseudoNames.IsMissingBox(element, kind)
+                ? null
+                : _engine.ComputeStarting(element, PseudoNames.Of(kind), style, _cur);
+        }
+
+        int up = _flat ? _doc.Shadow.FlatParent(_a, element.Index) : _a.Parent[element.Index];
+        ComputedStyle? parent = up >= 0 && _a.Kind[up] == (byte)NodeKind.Element ? _styles[up] : null;
+        return _engine.ComputeStarting(element, null, parent, _cur);
     }
 
     /// <summary>The style of a pseudo-element of the document element's view transition under the current state, as <see cref="DocumentStyles.GetViewTransitionStyle(ViewTransitionPseudoElement, ComputedStyle, string)"/> says.</summary>

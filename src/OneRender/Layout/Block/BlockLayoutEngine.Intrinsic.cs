@@ -1332,13 +1332,17 @@ public sealed partial class BlockLayoutEngine
     private bool PercentBasisChanged(Box b) =>
         BitConverter.DoubleToInt64Bits(PercentBasisSignature(b)) != BitConverter.DoubleToInt64Bits(_percentBasis[b.Index]);
 
+    // A stale note is dropped with the sizes made from it: a box that is measured again is noted again, and one that is not, as when its box
+    // is gone or its number names another box now, would otherwise have every later change lay the whole page out.
     private void ForgetStalePercentSizes(int boxCount)
     {
+        int kept = 0;
         for (int i = 0; i < _percentCount; i++)
         {
             int box = _percentBoxes[i];
             if (!IsPercentSizeStale(box, boxCount))
             {
+                _percentBoxes[kept++] = box;
                 continue;
             }
 
@@ -1347,7 +1351,11 @@ public sealed partial class BlockLayoutEngine
                 ForgetIntrinsic(x);
                 ForgetRecord(x);
             }
+
+            _percentBasis[box] = double.NegativeInfinity;
         }
+
+        _percentCount = kept;
     }
 
     /// <summary>

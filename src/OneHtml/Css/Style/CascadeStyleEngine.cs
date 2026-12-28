@@ -153,7 +153,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         }
     }
 
-    private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion;
+    private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion || _resized.Count > 0;
 
     private OneHtml.Css.ComputedStyle? PseudoCascade(int slot, PseudoElementKind kind, ScrollbarState state, out Node element)
     {
@@ -174,6 +174,16 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
 
     private OneHtml.Css.ComputedStyle? PseudoStyleOf(Node element, PseudoElementKind kind, ScrollbarState state)
     {
+        if (_live is not null)
+        {
+            if (kind is PseudoElementKind.Before or PseudoElementKind.After && !_live.HasGeneratedContent(element, kind))
+            {
+                return null;
+            }
+
+            return state == ScrollbarState.None ? _live.GetPseudoStyle(element, kind) : _live.GetPseudoStyle(element, kind, state);
+        }
+
         if (kind is PseudoElementKind.Before or PseudoElementKind.After && !_styles!.HasGeneratedContent(element, kind))
         {
             return null;
@@ -272,7 +282,7 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
         StyleId above = default;
         for (Node at = element; !at.IsNull && at.IsElement; at = ParentOf(at))
         {
-            OneHtml.Css.ComputedStyle style = _styles!.GetStyle(at);
+            OneHtml.Css.ComputedStyle style = _live?.GetStyle(at) ?? _styles!.GetStyle(at);
             if (_typed.TryGetValue(style, out above))
             {
                 break;

@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Accessibility: names from content leave out what `aria-actions` names; an SVG `a` with `xlink:href` is a link named by its `xlink:title`; the `aria-label` of a slot in a shadow tree is ignored.
+
+### Added
+
+- `@starting-style` rules are cascaded on request: `GetStartingStyle` on `DocumentStyles` and `LiveDocumentStyles`.
+
 ### Added
 
 - `CascadeStyleEngine` restyles only what a change reaches, follows `ElementState` from the node store, keeps `::before`, `::after` and `::marker` slots, and marks boxes, layout, paint and accessibility dirt from the difference of the styles.
