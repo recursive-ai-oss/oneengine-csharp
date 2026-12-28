@@ -170,7 +170,7 @@ public sealed partial class FragmentTree
         delta.Reset(true);
         for (int i = 0; i < _count; i++)
         {
-            if (_f[i].Src >= 0)
+            if (_src[i] >= 0)
             {
                 continue;
             }

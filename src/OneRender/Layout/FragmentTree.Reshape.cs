@@ -231,8 +231,8 @@ public sealed partial class FragmentTree
             _f[f].Last = -1;
             _f[f].Next = -1;
             _f[f].Prev = -1;
-            _f[f].NextOfBox = -1;
-            _f[f].Src = -1;
+            _nextOfBox[f] = -1;
+            _src[f] = -1;
             _f[f].Ex = 0;
             _f[f].Ox = 0;
             DropGridTracks(f);
@@ -284,7 +284,7 @@ public sealed partial class FragmentTree
                 _boxLast[_f[f].Box] = -1;
             }
 
-            _f[f].NextOfBox = -1;
+            _nextOfBox[f] = -1;
             for (int c = _f[f].First; c >= 0; c = _f[c].Next)
             {
                 PushOne(ref sp, c);
@@ -306,7 +306,7 @@ public sealed partial class FragmentTree
             if (_f[f].Kind == (byte)FragmentKind.Box)
             {
                 // A box the change added to the box tree may be past the ends of the chain columns.
-                _f[f].NextOfBox = -1;
+                _nextOfBox[f] = -1;
                 LinkBox(_f[f].Box, f);
             }
 
@@ -418,7 +418,7 @@ public sealed partial class FragmentTree
         foreach (int f in order)
         {
             int b = _f[f].Box;
-            int expected = seen.TryGetValue(b, out int prev) ? _f[prev].NextOfBox : _boxFirst[b];
+            int expected = seen.TryGetValue(b, out int prev) ? _nextOfBox[prev] : _boxFirst[b];
             if (expected != f)
             {
                 return false;
@@ -429,7 +429,7 @@ public sealed partial class FragmentTree
 
         foreach ((int b, int last) in seen)
         {
-            if (_boxLast[b] != last || _f[last].NextOfBox >= 0)
+            if (_boxLast[b] != last || _nextOfBox[last] >= 0)
             {
                 return false;
             }

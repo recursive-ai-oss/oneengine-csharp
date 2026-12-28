@@ -122,14 +122,14 @@ public sealed partial class FragmentTree
         {
             // The box's chain ends with the dropped fragment.
             int j = _boxFirst[b];
-            while (j >= 0 && _f[j].NextOfBox != f)
+            while (j >= 0 && _nextOfBox[j] != f)
             {
-                j = _f[j].NextOfBox;
+                j = _nextOfBox[j];
             }
 
             if (j >= 0)
             {
-                _f[j].NextOfBox = -1;
+                _nextOfBox[j] = -1;
             }
 
             _boxLast[b] = j;

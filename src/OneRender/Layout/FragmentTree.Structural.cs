@@ -86,8 +86,8 @@ public sealed partial class FragmentTree
             _f[g].Last = -1;
             _f[g].Next = -1;
             _f[g].Prev = -1;
-            _f[g].NextOfBox = -1;
-            _f[g].Src = -1;
+            _nextOfBox[g] = -1;
+            _src[g] = -1;
             _f[g].Ex = 0;
             _f[g].Ox = 0;
             if (_freeCount == _free.Length)

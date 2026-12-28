@@ -152,8 +152,8 @@ public sealed partial class FragmentTree
         PutBorder(i, BorderOf(source));
         PutPadding(i, PaddingOf(source));
         int b = _f[source].Box;
-        _f[i].NextOfBox = _f[previous].NextOfBox;
-        _f[previous].NextOfBox = i;
+        _nextOfBox[i] = _nextOfBox[previous];
+        _nextOfBox[previous] = i;
         if (b >= 0 && _boxLast[b] == previous)
         {
             _boxLast[b] = i;
@@ -210,7 +210,7 @@ public sealed partial class FragmentTree
         int i = _count++;
         DropTableBorders(i);
         DropGapRules(i);
-        _f[i].Src = -1;
+        _src[i] = -1;
         _f[i].Kind = _f[source].Kind;
         _f[i].Traits = (byte)(_f[source].Traits | (byte)FragmentTraits.Repeated);
         _f[i].AnchorBox = _f[source].AnchorBox;
@@ -221,7 +221,7 @@ public sealed partial class FragmentTree
         _f[i].Last = -1;
         _f[i].Next = -1;
         _f[i].Prev = -1;
-        _f[i].NextOfBox = -1;
+        _nextOfBox[i] = -1;
         _f[i].TextStart = _f[source].TextStart;
         _f[i].TextLength = _f[source].TextLength;
         _f[i].Run = _f[source].Run;
@@ -235,7 +235,7 @@ public sealed partial class FragmentTree
         int b = _f[source].Box;
         if ((FragmentKind)_f[source].Kind == FragmentKind.Box && b >= 0 && b < _boxLast.Length && _boxLast[b] >= 0)
         {
-            _f[_boxLast[b]].NextOfBox = i;
+            _nextOfBox[_boxLast[b]] = i;
             _boxLast[b] = i;
         }
 

@@ -128,7 +128,7 @@ public sealed partial class FragmentTree
         int[] map = delta.BeginMap(n, m);
         for (int i = 0; i < n; i++)
         {
-            int s = _f[i].Src;
+            int s = _src[i];
             map[i] = s >= 0 && s < m ? s : -1;
         }
 
@@ -165,7 +165,7 @@ public sealed partial class FragmentTree
                     if (cand >= 0)
                     {
                         // The same box in the earlier tree: it has to be one fragment there and here, under the paired parent, and not behind where we are.
-                        if (old._f[cand].NextOfBox >= 0 || _f[c].NextOfBox >= 0 || old._f[cand].Parent != o || old._f[cand].Kind != _f[c].Kind)
+                        if (old._nextOfBox[cand] >= 0 || _nextOfBox[c] >= 0 || old._f[cand].Parent != o || old._f[cand].Kind != _f[c].Kind)
                         {
                             return delta.MapFail();
                         }
@@ -184,7 +184,7 @@ public sealed partial class FragmentTree
 
                         ob = cand;
                     }
-                    else if (oc >= 0 && old._f[oc].Kind == _f[c].Kind && (old._f[oc].Box >= _boxFirst.Length || _boxFirst[old._f[oc].Box] < 0) && _f[c].NextOfBox < 0)
+                    else if (oc >= 0 && old._f[oc].Kind == _f[c].Kind && (old._f[oc].Box >= _boxFirst.Length || _boxFirst[old._f[oc].Box] < 0) && _nextOfBox[c] < 0)
                     {
                         // A box with no counterpart standing where a box that has no counterpart stood: the node was replaced.
                         ob = oc;
@@ -251,7 +251,7 @@ public sealed partial class FragmentTree
         // Runs of later siblings that moved by one distance with their subtrees unchanged, and the paired fragments laid out again that differ.
         for (int p = 0; p < n; p++)
         {
-            if (_f[p].Src >= 0 || map[p] < 0 || _f[p].First < 0)
+            if (_src[p] >= 0 || map[p] < 0 || _f[p].First < 0)
             {
                 continue;
             }
@@ -262,7 +262,7 @@ public sealed partial class FragmentTree
         for (int i = 0; i < n; i++)
         {
             int o = map[i];
-            if (o < 0 || _f[i].Src >= 0 || delta.IsInRun(i))
+            if (o < 0 || _src[i] >= 0 || delta.IsInRun(i))
             {
                 continue;
             }
@@ -313,7 +313,7 @@ public sealed partial class FragmentTree
         for (int c = _f[p].Last; c >= 0; c = _f[c].Prev)
         {
             int o = map[c];
-            if (o < 0 || _f[c].Src >= 0 || _f[c].Box != old._f[o].Box || _f[c].X != old._f[o].X || BitsDiffer(_f[c].Baseline, old._f[o].Baseline) || _f[c].Y == old._f[o].Y)
+            if (o < 0 || _src[c] >= 0 || _f[c].Box != old._f[o].Box || _f[c].X != old._f[o].X || BitsDiffer(_f[c].Baseline, old._f[o].Baseline) || _f[c].Y == old._f[o].Y)
             {
                 break;
             }
@@ -359,7 +359,7 @@ public sealed partial class FragmentTree
         while (sp > 0)
         {
             int f = _pairStack[--sp];
-            if (_f[f].Src < 0)
+            if (_src[f] < 0)
             {
                 return false;
             }

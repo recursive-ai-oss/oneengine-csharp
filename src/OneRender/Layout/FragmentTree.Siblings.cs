@@ -114,8 +114,8 @@ public sealed partial class FragmentTree
         {
             int i = d0 + k;
             // Moving along the text changes no pixel, so a copy that stays where it was counts as unchanged for paint.
-            _f[i].Src = dy == 0 ? first + k : -1;
-            _f[i].NextOfBox = -1;
+            _src[i] = dy == 0 ? first + k : -1;
+            _nextOfBox[i] = -1;
             if ((FragmentKind)_f[i].Kind == FragmentKind.Box)
             {
                 LinkBox(_f[i].Box, i);

@@ -178,7 +178,7 @@ public sealed partial class FragmentTree
         _f[d].H = src._f[s].H;
         _f[d].Baseline = src._f[s].Baseline;
         _f[d].LineEdge = src._f[s].LineEdge;
-        _f[d].Src = -1;
+        _src[d] = -1;
         OverwriteEdges(src, s, d);
         OverwriteGridTracks(src, s, d);
 

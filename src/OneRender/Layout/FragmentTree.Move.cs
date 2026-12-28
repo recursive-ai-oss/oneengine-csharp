@@ -7,7 +7,7 @@ public sealed partial class FragmentTree
     {
         _f[fragment].X += dx;
         _f[fragment].Y += dy;
-        _f[fragment].Src = -1;
+        _src[fragment] = -1;
     }
 
     internal void NoteMoved() => _version++;
