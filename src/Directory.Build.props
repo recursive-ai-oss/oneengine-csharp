@@ -17,6 +17,11 @@
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
+  <!-- While feed/ holds preview packages, packages depend on them; release.yml publishes nothing until the folder is gone. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)../feed')">
+    <NoWarn>$(NoWarn);NU5104</NoWarn>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(LibName)' == 'OneHtml'">
     <AssemblyName>$(PackagePrefix)$(MSBuildProjectName)</AssemblyName>
     <RootNamespace>$(PackagePrefix)$(MSBuildProjectName)</RootNamespace>

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 namespace OneRender.Painting;
 
 /// <summary>
@@ -52,7 +55,7 @@ public readonly record struct GradientStop(float Offset, PaintColor Color);
 
 /// <summary>
 /// What a fill item paints with: one color or a gradient created on the same list with
-/// <see cref="DisplayList.LinearGradient"/>, <see cref="DisplayList.RadialGradient"/> or <see cref="DisplayList.ConicGradient"/>.
+/// <c>DisplayList.LinearGradient</c>, <c>DisplayList.RadialGradient</c> or <c>DisplayList.ConicGradient</c>.
 /// A gradient paint is only valid for the list that made it, until that list is cleared.
 /// </summary>
 public readonly record struct Paint

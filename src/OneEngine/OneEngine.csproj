@@ -10,8 +10,8 @@
     <InternalsVisibleTo Include="OneEngine.Tests" />
     <!-- Layout and the packages over it share the computed value types. -->
     <InternalsVisibleTo Include="$(PackagePrefix)OneEngine.Layout" />
-    <InternalsVisibleTo Include="$(PackagePrefix)OneRender.Image" />
-    <InternalsVisibleTo Include="$(PackagePrefix)OneRender.Pdf" />
+    <InternalsVisibleTo Include="OneRender.Image" />
+    <InternalsVisibleTo Include="OneRender.Pdf" />
     <InternalsVisibleTo Include="OneRender.Tests" />
     <InternalsVisibleTo Include="OneRender.TestSupport" />
     <InternalsVisibleTo Include="OneRender.Fuzz.Values" />
