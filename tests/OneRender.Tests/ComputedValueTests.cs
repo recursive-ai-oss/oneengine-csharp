@@ -52,7 +52,8 @@ public class ComputedValueTests
     [Fact]
     public void TheEngineRecordsStartWithTheInitialValues()
     {
-        Same(RecursiveAI.OneEngine.BoxStyle.Initial, ComputedValues.Initial.ToBoxStyle());
+        // A border width nothing declares is medium; it shows once a border style does.
+        Same(RecursiveAI.OneEngine.BoxStyle.Initial, ComputedValues.Initial.ToBoxStyle() with { SpecifiedBorderTopWidth = 3, SpecifiedBorderRightWidth = 3, SpecifiedBorderBottomWidth = 3, SpecifiedBorderLeftWidth = 3 });
         Same(RecursiveAI.OneEngine.PaintStyle.Initial, ComputedValues.Initial.ToPaintStyle());
         Same(RecursiveAI.OneEngine.RareStyle.Initial, ComputedValues.Initial.ToRareStyle());
 
@@ -80,6 +81,13 @@ public class ComputedValueTests
     [InlineData("aspect-ratio: 16 / 9")]
     [InlineData("aspect-ratio: auto 2")]
     [InlineData("width: -1px; padding-top: -2px; z-index: 1.5; aspect-ratio: 1 /; float: middle")]
+    [InlineData("border-top-style: solid; border-right-style: dotted; border-right-width: thick; border-bottom-width: 4px; border-left-style: double; border-left-width: 0.4px")]
+    [InlineData("overflow-x: hidden; overflow-y: visible; display: inline flex; float: inline-end; clear: inline-start")]
+    [InlineData("overflow-x: clip; overflow-y: overlay; display: inline-block; position: fixed")]
+    [InlineData("display: table-row; overflow-x: scroll")]
+    [InlineData("display: ruby-text; border-top-style: none; border-top-width: 9px")]
+    [InlineData("display: list-item; float: left")]
+    [InlineData("display: inline-grid-lanes")]
     public void TheCoreComputesTheBoxModelAsLayoutDoes(string css)
     {
         var builder = new RecursiveAI.OneEngine.StyleBuilder();
@@ -95,11 +103,11 @@ public class ComputedValueTests
 
         var tree = new StyledTree();
         StyledNode root = tree.AddRoot("html", new StyleDeclaration());
-        RecursiveAI.OneEngine.BoxStyle layout = tree.AddElement(root, "div", declaration).Values.ToBoxStyle();
+        ComputedValues values = tree.AddElement(root, "div", declaration).Values;
         RecursiveAI.OneEngine.ComputedStyle core = builder.Build();
-        foreach (RecursiveAI.OneEngine.StyleProperty p in RecursiveAI.OneEngine.StyleProperties.All.Where(p => p.Group == RecursiveAI.OneEngine.StyleGroup.Box))
+        foreach (RecursiveAI.OneEngine.StyleProperty p in RecursiveAI.OneEngine.StyleProperties.All.Where(p => p.Group == RecursiveAI.OneEngine.StyleGroup.Box || p.Name.EndsWith("-style", StringComparison.Ordinal) && p.Name.StartsWith("border-", StringComparison.Ordinal)))
         {
-            Assert.Equal(p.Name + ": " + p.Serialize(core with { Box = layout }), p.Name + ": " + p.Serialize(in core));
+            Assert.Equal(p.Name + ": " + p.Serialize(core with { Box = values.ToBoxStyle(), Paint = values.ToPaintStyle() }), p.Name + ": " + p.Serialize(in core));
         }
     }
 
