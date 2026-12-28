@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `dir=auto` on a slot reads what is assigned to it, a slot in the text stands for its host, and password, hidden and button inputs read their value.
+- `adoptNode` leaves a template's contents where they are.
+- A form inside a table owns the controls the parser associates with it; radio groups follow changes of name, type and form; `input`, `change`, `submit` and `reset` events are trusted.
+- Value rules of the HTML Standard for color (any CSS colour), range, date and textarea; `:optional` on any field; a readonly control is barred from validation; a radio button clicked again fires nothing; `:-webkit-autofill` parses.
+- A click on an `a` or `area` without `href` acts on what is around it.
 - `MutableDocument.SelectedContentMicrotasks`: a host that queues microtasks gets the `selectedcontent` update steps as HTML orders them, once per checkpoint, instead of at once.
 - The options of a disabled select match `:disabled`, and the button inside a select submits nothing.
 - `DocumentStyles.GetPseudoStyleToRead`: the style to read for a `::before`, `::after`, `::marker` or `::backdrop`, also when no rule styles it.
