@@ -62,7 +62,7 @@ public class GrammarSoundnessTests
     [Fact]
     public void IsSupported_accepts_every_declaration_the_cascade_keeps()
     {
-        var roots = new List<string> { TestPaths.TestData };
+        var roots = new List<string>();
         if (Environment.GetEnvironmentVariable("ONEHTML_SOUNDNESS_DIR") is { Length: > 0 } extra)
         {
             roots.Add(extra);
@@ -72,9 +72,9 @@ public class GrammarSoundnessTests
         s_looser.Clear();
         s_looserTotal = 0;
         long files = 0, declarations = 0, kept = 0;
-        foreach (string root in roots)
+        foreach (IEnumerable<string> source in roots.Select(r => Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories)).Prepend(TestPaths.HtmlTestDataFiles("*")))
         {
-            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            foreach (string file in source)
             {
                 bool css = file.EndsWith(".css", StringComparison.Ordinal);
                 if (!css && !file.EndsWith(".html", StringComparison.Ordinal) && !file.EndsWith(".htm", StringComparison.Ordinal))

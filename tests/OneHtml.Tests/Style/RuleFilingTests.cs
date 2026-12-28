@@ -93,7 +93,7 @@ public class RuleFilingTests
     public void Every_testdata_page_matches_the_same_rules()
     {
         long matches = 0;
-        foreach (string path in Directory.EnumerateFiles(TestPaths.TestData, "*.html", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (string path in TestPaths.HtmlTestDataFiles("*.html").Order(StringComparer.Ordinal))
         {
             Document doc = Document.Parse(File.ReadAllBytes(path));
             if (!doc.Shadow.HasRoots)

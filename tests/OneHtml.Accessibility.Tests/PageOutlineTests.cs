@@ -78,7 +78,7 @@ public sealed class PageOutlineTests
     [Fact]
     public void Matches_the_full_tree_on_every_test_data_page()
     {
-        string[] files = [.. Directory.EnumerateFiles(TestPaths.TestData, "*.*", SearchOption.AllDirectories)
+        string[] files = [.. TestPaths.HtmlTestDataFiles("*.*")
             .Where(f => f.EndsWith(".html", StringComparison.Ordinal) || f.EndsWith(".htm", StringComparison.Ordinal) || f.EndsWith(".xhtml", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)];
         Assert.True(files.Length > 1000);
