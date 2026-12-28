@@ -326,7 +326,7 @@ internal sealed partial class Fragmenter
                 Box b = _boxes.Make(_t.BoxOf(node));
                 ref readonly ComputedValues v = ref b.Values;
                 bool abs = IsAbsolute(b);
-                if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b)) && v.Position != PositionKind.Fixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY == OverflowKind.Visible)) && !ParentUnfolded(node))))
+                if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b)) && v.Position != PositionKind.Fixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY is OverflowKind.Visible or OverflowKind.Clip)) && !ParentUnfolded(node))))
                 {
                     // In-flow boxes that overflow a fixed-height parent are printed on the pages after it, like abspos boxes (Break 3 §5.1).
                     double h = r.Height;
@@ -343,7 +343,7 @@ internal sealed partial class Fragmenter
 
                     if (abs && _ivCurN < MaxIntervals)
                     {
-                        Put(ref _ivCur, _ivCurN++, new Interval { Start = nodeTop, End = nodeTop + h, Mono = Monolithic(b) });
+                        Put(ref _ivCur, _ivCurN++, new Interval { Start = nodeTop, End = nodeTop + h, Mono = IsMono(node, b) });
                     }
                 }
 
