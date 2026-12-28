@@ -310,7 +310,6 @@ public sealed partial class MutableDocument
             (_formStates ??= [])[key] = now;
         }
 
-        ForwardFormState((int)(uint)key, kind, value is true);
         if (IsTopLayer(kind) && (value is true) != (DecodeForm(cur, kind) is true))
         {
             NoteTopLayerChange(key, kind, value is true);

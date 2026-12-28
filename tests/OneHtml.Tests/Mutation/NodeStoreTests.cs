@@ -189,9 +189,10 @@ public class NodeStoreTests
         Assert.Equal([$"State {input.Slot}", $"State {body.FirstChild.Slot}", $"State {p.Slot}"], Read(store, ref cursor));
         Assert.True(store.State(body.Slot).HasFlag(OneEngine.ElementState.Hover));
 
+        // A form state is read from the document; the record says whose moved, also when only its value does.
         doc.SetFormState(input, OneHtml.Selectors.FormStateKind.Checked, true);
-        Assert.True(store.State(input.Slot).HasFlag(OneEngine.ElementState.Checked));
+        Assert.Equal([$"State {input.Slot}"], Read(store, ref cursor));
         doc.SetFormState(input, OneHtml.Selectors.FormStateKind.Checked, false);
-        Assert.False(store.State(input.Slot).HasFlag(OneEngine.ElementState.Checked));
+        Assert.Equal([$"State {input.Slot}"], Read(store, ref cursor));
     }
 }

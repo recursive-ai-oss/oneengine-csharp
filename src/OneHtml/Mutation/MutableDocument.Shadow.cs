@@ -413,14 +413,8 @@ public sealed partial class MutableDocument
             return;
         }
 
-        // Those that may get another flat-tree parent, with the one each has now.
-        var moved = new List<(int Node, int From)>();
-        foreach (int n in before is null ? now : before.Concat(now).Distinct())
-        {
-            moved.Add((n, _store.FlatParent(n)));
-        }
-
-        _txnAssignedBase.TryAdd(slot, before is null ? [] : before.ToArray());
+        int[] previous = before is null ? [] : before.ToArray();
+        _txnAssignedBase.TryAdd(slot, previous);
         SignalSlot(slot);
         _assignedOf ??= [];
         _assignedLists ??= [];
@@ -448,13 +442,30 @@ public sealed partial class MutableDocument
             }
         }
 
-        foreach ((int n, int from) in moved)
+        NoteAssignment(slot, previous, now);
+    }
+
+    // The flat tree moved: a node the slot gave up is under its host again (or gone), one it took is under the slot.
+    private void NoteAssignment(int slot, int[] previous, List<int> now)
+    {
+        foreach (int n in previous)
         {
-            if (_store.FlatParent(n) != from)
+            if (!now.Contains(n))
             {
-                _store.NoteFlatParentChanged(n, from);
+                _store.NoteFlatParentChanged(n, slot);
             }
         }
+
+        foreach (int n in now)
+        {
+            if (Array.IndexOf(previous, n) < 0)
+            {
+                _store.NoteFlatParentChanged(n, _parent[n]);
+            }
+        }
+
+        // The same nodes in another order, or the slot's fallback content coming or going.
+        _store.Invalidate(slot, OneEngine.Dirt.Boxes);
     }
 
     /// <summary>DOM "assign slottables for a tree".</summary>
@@ -758,12 +769,13 @@ public sealed partial class MutableDocument
         _owner[root] = e;
         _aux[e] = root;
         _aux[root] = e;
-        _store.Invalidate(e, OneEngine.Dirt.Boxes | OneEngine.Dirt.StyleSubtree);
         _rootCount++;
         _txnRoots.Add(root);
         _txnFlat.Add(e);
         _height[e] = Math.Max(_height[e], 1);
         _dirty = true;
+
+        _store.NoteFlatParentChanged(root, -1);
 
         // A host's light children now have a root to be slotted into (named mode); the new root has no slots yet, so there is nothing to assign.
         return Make(root);
