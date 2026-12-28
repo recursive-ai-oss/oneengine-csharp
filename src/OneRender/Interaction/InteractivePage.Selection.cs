@@ -1,6 +1,7 @@
 using System.Text;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Interaction;
@@ -285,7 +286,8 @@ public sealed partial class InteractivePage
     /// <summary>
     /// The text of the selection (<c>selection.toString()</c>): the data of the selected text nodes, cut at the range's ends, in tree order, with a
     /// line feed where a <c>br</c> or the end of a block lies between two pieces and two where the block is a paragraph (<c>p</c>), as browsers
-    /// copy it. A <c>select</c>'s options are left out. It does not apply CSS white-space collapsing.
+    /// copy it. A <c>select</c>'s options are left out, as is text that
+    /// <see cref="IsInSelectionText"/> says is no part of it. It does not apply CSS white-space collapsing.
     /// </summary>
     /// <returns>The text; empty for no selection or a collapsed one.</returns>
     public string GetDocumentSelectionText()
@@ -313,7 +315,7 @@ public sealed partial class InteractivePage
 
             // The options of a select are shown by the control, not as text of the page: a selection across it leaves them out, as
             // browsers' selection.toString() does.
-            if (n.Kind != NodeKind.Text || InSelect(n))
+            if (n.Kind != NodeKind.Text || InSelect(n) || !IsInSelectionText(n))
             {
                 continue;
             }
@@ -358,6 +360,43 @@ public sealed partial class InteractivePage
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Whether a text node's data is part of <c>selection.toString()</c>, as in browsers: not when it is not rendered (<c>display: none</c>,
+    /// <c>content-visibility: hidden</c> or a closed <c>details</c> around it), is invisible, or cannot be selected (<c>user-select: none</c>).
+    /// </summary>
+    /// <param name="text">A text node of the page's document.</param>
+    /// <returns>True when the selection's text includes it.</returns>
+    public bool IsInSelectionText(Node text)
+    {
+        bool selectable = false, first = true;
+        for (Node child = text, e = text.Parent; e.IsElement; child = e, e = e.Parent)
+        {
+            Node inSnapshot = InSnapshot(e);
+            ComputedStyle s = _live is not null ? _live.GetStyle(inSnapshot) : _view.GetStyle(inSnapshot);
+            if (!s.Display.IsRendered || s.GetPropertyValue("content-visibility") == "hidden"
+                || (first && s.Visibility != VisibilityValue.Visible)
+                || (FocusRules.IsHtml(e, "details") && !FocusRules.HasAttribute(e, "open") && !(child.IsElement && FocusRules.IsHtml(child, "summary"))))
+            {
+                return false;
+            }
+
+            // CSS UI 4 section 6.1: `auto` takes what the parent's is.
+            if (!selectable && s.GetPropertyValue("user-select") is var select && select != "auto")
+            {
+                if (select == "none")
+                {
+                    return false;
+                }
+
+                selectable = true;
+            }
+
+            first = false;
+        }
+
+        return true;
     }
 
     // The line feeds between two pieces of text in different blocks: one for the end of a block, two when a paragraph (p) ends or starts.

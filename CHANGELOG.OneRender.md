@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The selection's text leaves out what is not rendered, is invisible or has `user-select: none`; `IsInSelectionText` answers it for one text node.
 - A click on the default summary of a `details` without a `summary` toggles it.
 - Tab goes on from where an element lost the focus by `blur()`, by becoming unfocusable or by being removed.
 - A finger dragging over a frame that cannot scroll that way scrolls the page around it, and the frame gets `pointercancel`.
