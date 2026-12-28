@@ -668,6 +668,19 @@ public sealed partial class InteractivePage
 
     // ------------------------------------------------------------------ press and release
 
+    // Whether a button other than the one this input presses or releases is down.
+    private static bool OtherButtonsDown(in PointerInput p)
+    {
+        MouseButtons changed = p.Button switch
+        {
+            0 => MouseButtons.Primary,
+            1 => MouseButtons.Auxiliary,
+            2 => MouseButtons.Secondary,
+            _ => (MouseButtons)(1 << Math.Clamp(p.Button, 3, 4)),
+        };
+        return (p.Buttons & ~changed) != 0;
+    }
+
     private InputOutcome PointerDown(Node target, in PointerInput p)
     {
         InputOutcome outcome = InputOutcome.None;
@@ -708,14 +721,25 @@ public sealed partial class InteractivePage
             SetPendingCapture(slot, target);
         }
 
-        bool pointerCanceled = !FirePointerOnly("pointerdown", true, true, target, in p, default, detail: 0);
-        // Pointer Events §11: a canceled pointerdown suppresses the compatibility mouse events until the buttons are released.
+        // Pointer Events 3 §10.1 (chorded buttons): a press while another button is down is a pointermove, not a second pointerdown, and
+        // leaves the mouse events suppressed or not as the first press did.
         bool touchDown = IsTouch(in p);
-        _suppressMouse = pointerCanceled || touchDown;
+        bool chorded = !touchDown && OtherButtonsDown(in p);
+        bool pointerCanceled = !FirePointerOnly(chorded ? "pointermove" : "pointerdown", true, true, target, in p, default, detail: 0);
+        // Pointer Events §11: a canceled pointerdown suppresses the compatibility mouse events until the buttons are released.
+        if (chorded)
+        {
+            pointerCanceled = false;
+        }
+        else
+        {
+            _suppressMouse = pointerCanceled || touchDown;
+        }
+
         _touchMouse = touchDown && !pointerCanceled;
         bool mouseCanceled = false;
         // HTML §4.10.18.5: a disabled form control (or anything inside a disabled button) gets no mouse events from a press; the pointer events still go.
-        if (!pointerCanceled && !touchDown && !InDisabledControl(target))
+        if (!_suppressMouse && !touchDown && !InDisabledControl(target))
         {
             mouseCanceled = !FireMouseOnly("mousedown", true, true, target, in p, _clickCount, default);
         }
@@ -827,7 +851,8 @@ public sealed partial class InteractivePage
     private InputOutcome PointerUp(Node target, Node realHit, PointerSlot? slot, bool touch, in PointerInput p)
     {
         int button = Math.Clamp(p.Button, 0, 4);
-        ReleaseDefaultPrevented = !FirePointerOnly("pointerup", true, true, target, in p, default);
+        bool chorded = !touch && OtherButtonsDown(in p);
+        ReleaseDefaultPrevented = !FirePointerOnly(chorded ? "pointermove" : "pointerup", true, true, target, in p, default);
         bool touchEndCanceled = touch && !FireTouch("touchend", slot, in p);
         // Only a tap is followed by the legacy mouse events and a click: not a contact that moved away, even one that came back.
         bool dragged = touch && slot is { Moved: true };
@@ -847,7 +872,11 @@ public sealed partial class InteractivePage
 
         // Pointer Events §9.5: capture ends with the pointerup, and a pointer that can hover is then over what is really under it. One that
         // cannot (touch) leaves the element: pointerout and pointerleave come before the click (§11.3).
-        outcome |= ReleaseImplicitCapture(slot, touch ? default : realHit, in p);
+        if (!chorded)
+        {
+            outcome |= ReleaseImplicitCapture(slot, touch ? default : realHit, in p);
+        }
+
         if (touch)
         {
             outcome |= SetHovered(default, in p, HoverEvents.Pointer);
