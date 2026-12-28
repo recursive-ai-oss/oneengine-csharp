@@ -45,6 +45,7 @@ internal sealed partial class TreeBuilder
                 }
 
                 _quirks = QuirksMode.Quirks;
+                _doc?.ParserSetDoctype(QuirksMode.Quirks, string.Empty, string.Empty);
                 _mode = Mode.BeforeHtml;
                 return true;
             case Mode.BeforeHtml:

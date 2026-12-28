@@ -66,6 +66,16 @@ public class DocumentTests
         Assert.Equal(expected, Parse(doctype + "<p>").Mode);
 
     [Fact]
+    public void Text_before_any_doctype_selects_quirks_mode_in_both_parsers()
+    {
+        Assert.Equal(QuirksMode.Quirks, Parse("a string<p>").Mode);
+        var parser = new RecursiveAI.OneHtml.Parsing.IncrementalParser();
+        parser.Feed("a string<p>".AsSpan());
+        parser.End();
+        Assert.Equal(QuirksMode.Quirks, parser.Document.Mode);
+    }
+
+    [Fact]
     public void Template_content_is_a_separate_root()
     {
         Document doc = Parse("<template><div>a</div></template>");
