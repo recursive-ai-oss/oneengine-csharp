@@ -889,6 +889,12 @@ public sealed partial class BoxTree
 
     private void PatchStyle(int box, StyleId sid, bool layout)
     {
+        // Text directly in a content-visibility: hidden element stays hidden when its element is restyled (as when the box was made).
+        if (_kind[box] == (byte)BoxKind.Text && _parent[box] >= 0 && Styled.Styles[new StyleId(_style[_parent[box]])].SkipsContents)
+        {
+            sid = SkippedTextStyle(Styled, sid);
+        }
+
         Touch(box);
         TouchTextBelow(box);
         bool keepsFlow = true;

@@ -139,7 +139,9 @@ So `c++`, `a}b`, `a/b`, `and/or`, `a|b` and `http://x.test/a/b` stay whole: a UR
 
 **Image `align`, `hspace`, `vspace` and `border`.** HTML §15.4.3 hints apply to an image over the user agent sheet: `hspace` replaces the 3 px side margin the sheet gives an `align=left` or `align=right` image, and `align=bottom` leaves the image on the baseline (the sheet's `vertical-align: bottom` is undone), as Chrome 156 does; `align=middle` puts the middle of the image on the baseline, `absmiddle` and `abscenter` use `vertical-align: middle`.
 
-**`content-visibility: hidden`.** The element's contents are skipped (CSS Containment 2 §3.2): boxes are made for the element and not for what is inside it, nothing inside is painted, hit or focusable, and its size is what an empty box of the same style has. The styled nodes of the contents stay, so a change of the property restores them. `content-visibility: auto` is treated as `visible`. `contain-intrinsic-size` is not applied to a skipped element.
+**`content-visibility: hidden`.** The element's contents are skipped (CSS Containment 2 §3.2): nothing inside is painted, focused or scrolled to, a replaced element draws only its box, and the element's size is what an empty box of the same style has, or what `contain-intrinsic-size` gives. The contents stay laid out, so that geometry queries answer.
+
+**`content-visibility: auto`.** A page that is only rendered (an image, a PDF) renders the contents of every `auto` element. An interactive page skips those of an element that is not relevant to the user (CSS Containment 2 §4.3): its border box is farther from the viewport than half the viewport on that side, and it holds no focused element, no selected content and nothing in the top layer. A skipping element is sized as empty, or by `contain-intrinsic-size`, where `auto` gives the last size it rendered at. Proximity is judged when the element is first laid out and then once a frame; selection, the top layer and gaining focus take effect with the change that made them, losing focus at the next frame. `scrollIntoView` and fragment navigation to something inside render the elements around it first. `contentvisibilityautostatechange` is fired at the frame.
 
 ## Replaced elements
 
@@ -354,7 +356,7 @@ CSS Sizing 4 section 5.2.1, with these choices:
 - The size is the content box, recorded when the host runs a frame (`InteractivePage.Advance`). A page that is never advanced uses the length.
 - A box under size containment that does not skip its contents records the size the containment gives it
   ([csswg-drafts 7807](https://github.com/w3c/csswg-drafts/issues/7807), WPT `contain-intrinsic-size/auto-007`).
-- A box skips its contents under `content-visibility: hidden`, and under `auto` when it lay outside the viewport at its last recording.
+- A box skips its contents under `content-visibility: hidden`, and under `auto` while it is not relevant to the user.
   Contents under `auto` are still laid out, so this only decides the size of a box that also has size containment.
 
 ## Table baselines (CSS2 section 17.5.3)
