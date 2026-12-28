@@ -1,125 +1,113 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using OneRender.Painting;
 
 namespace RecursiveAI.OneEngine.Layout;
 
 // What the page thread hands the compositor. Everything reachable from a FrameCommit is immutable.
 
-/// <summary>Why a node has a layer or a space of its own.</summary>
-public enum LayerReason : byte
+/// <summary>
+/// A run of drawing: the unit of caching and damage. The same id and version mean the same pixels.
+/// </summary>
+public sealed class DisplayChunk
 {
-    /// <summary>The document.</summary>
-    Root,
+    internal DisplayChunk(ulong id, ulong version, RectF bounds, DisplayList content, ImmutableArray<ulong> transforms, bool readsBackdrop, PaintColor? solid)
+    {
+        Id = id;
+        Version = version;
+        Bounds = bounds;
+        Content = content;
+        Transforms = transforms;
+        ReadsBackdrop = readsBackdrop;
+        Solid = solid;
+    }
 
-    /// <summary>A scroll container.</summary>
-    Scroller,
+    /// <summary>The same chunk from commit to commit.</summary>
+    public ulong Id { get; }
 
-    /// <summary>position: fixed.</summary>
-    Fixed,
+    /// <summary>Goes up when the chunk's pixels may differ.</summary>
+    public ulong Version { get; }
 
-    /// <summary>position: sticky.</summary>
-    Sticky,
+    /// <summary>What the chunk can draw on, in its space: root coordinates with every scroll transform around it at zero.</summary>
+    public RectF Bounds { get; }
 
-    /// <summary>A transform.</summary>
-    Transform,
+    /// <summary>The drawing, with the clips and transforms around it. It is never changed.</summary>
+    public DisplayList Content { get; }
 
-    /// <summary>Opacity, filter or another effect over the content as a group.</summary>
-    Effect,
+    /// <summary>The ids of the scroll driven transforms in <see cref="Content"/>, outermost first.</summary>
+    public ImmutableArray<ulong> Transforms { get; }
 
-    /// <summary>A clip.</summary>
-    Clip,
+    /// <summary>True when drawing it reads the pixels under it.</summary>
+    public bool ReadsBackdrop { get; }
 
-    /// <summary>Content that only split off to keep paint order around another layer.</summary>
-    Content,
+    // Set for a chunk that is one plain rectangle of an opaque color: moving pixels of it over itself changes nothing.
+    internal PaintColor? Solid { get; }
 }
 
-/// <summary>The same layer or space from commit to commit. <paramref name="Part"/> tells several of one node and reason apart.</summary>
-public readonly record struct LayerId(NodeId Node, LayerReason Reason, ushort Part = 0);
-
-/// <summary>The same chunk from commit to commit.</summary>
-public readonly record struct ChunkId(BoxId Box, ushort Part);
-
-/// <summary>Recorded drawing. The paint team's display list derives from it; it must not change once in a chunk.</summary>
-public abstract class DisplayContent
-{
-}
-
-/// <summary>
-/// A run of drawing: the unit of caching and damage. The same id and version mean the same pixels. A chunk that changed
-/// where nothing can see it has a new version and no content: stale, to be painted before it can show.
-/// </summary>
-public sealed record DisplayChunk(ChunkId Id, ulong Version, RectF Bounds, DisplayContent? Content);
-
-/// <summary>A chunk at its offset in the layer's space.</summary>
-public readonly record struct PlacedChunk(Vector2 Offset, DisplayChunk Chunk);
-
-/// <summary>
-/// A scroll range and the page's offset in it. The compositor keeps its own offset while <paramref name="Version"/> is
-/// the same, and takes <paramref name="Offset"/> when the page (script, navigation, anchoring) has moved it.
-/// </summary>
-public sealed record ScrollFrame(Vector2 Offset, Vector2 Min, Vector2 Max, uint Version);
-
-/// <summary>position: sticky, resolved against the nearest scroll frame above.</summary>
-public sealed record StickyFrame(RectF Box, RectF Container, float? Top, float? Right, float? Bottom, float? Left);
-
-/// <summary>A transform or opacity animation the compositor can run alone; layout and paint supply subclasses.</summary>
-public abstract record LayerAnimation(double StartTime, double Duration);
-
-/// <summary>
-/// A coordinate space with its clip and effect, inheriting from its parent. Layers name a space, so content that escapes
-/// an ancestor's scroll or clip (fixed, absolute) simply names another one, whatever the paint order.
-/// </summary>
-public sealed record SpaceNode(LayerId Id, int Parent)
-{
-    /// <summary>Position in the parent space.</summary>
-    public Vector2 Offset { get; init; }
-
-    /// <summary>The transform about the origin of this space.</summary>
-    public Matrix4x4 Transform { get; init; } = Matrix4x4.Identity;
-
-    /// <summary>The clip, in this space before scrolling.</summary>
-    public RectF? Clip { get; init; }
-
-    /// <summary>Corner radii of the clip: top left, top right, bottom right, bottom left.</summary>
-    public Vector4 ClipRadii { get; init; }
-
-    /// <summary>Group opacity over everything in this space and below.</summary>
-    public float Opacity { get; init; } = 1;
-
-    /// <summary>Set for a scroll container.</summary>
-    public ScrollFrame? Scroll { get; init; }
-
-    /// <summary>Set for a sticky box.</summary>
-    public StickyFrame? Sticky { get; init; }
-
-    /// <summary>Animations of this space.</summary>
-    public ImmutableArray<LayerAnimation> Animations { get; init; } = [];
-}
+/// <summary>A scroll driven transform and what surrounds it. Space 0 is the root, which nothing moves.</summary>
+/// <param name="Parent">Index of the space around this one, -1 for the root.</param>
+/// <param name="Transform">The id of the transform item, 0 for the root.</param>
+/// <param name="Above">The linear part of the static transforms around the transform: a change of its translation moves the screen by this much of it.</param>
+public readonly record struct SpaceNode(int Parent, ulong Transform, Matrix3x2 Above);
 
 /// <summary>Chunks that move together. An unchanged layer is the same object as in the commit before.</summary>
-public sealed record Layer(LayerId Id, int Space, RectF Bounds, ImmutableArray<PlacedChunk> Chunks);
+/// <param name="Space">Index into <see cref="FrameCommit.Spaces"/>.</param>
+/// <param name="Chunks">In paint order.</param>
+public sealed record Layer(int Space, ImmutableArray<DisplayChunk> Chunks);
 
-/// <summary>A part of a layer, in its space, whose pixels changed.</summary>
-public readonly record struct Damage(LayerId Layer, RectF Rect);
+/// <summary>A part of a space whose pixels changed.</summary>
+/// <param name="Space">The <see cref="SpaceNode.Transform"/> of the space.</param>
+/// <param name="Rect">In the space's coordinates, as <see cref="DisplayChunk.Bounds"/>.</param>
+public readonly record struct Damage(ulong Space, RectF Rect);
 
 /// <summary>
-/// One frame's picture: the spaces (parents before children; index 0 the root, parent -1), the layers in paint order, and
-/// what differs from the commit before.
+/// A scroll range and the page's offset in it. The compositor keeps its own offset while <paramref name="Version"/> is the same, and
+/// takes <paramref name="Offset"/> when the page (script, navigation, anchoring) has moved it.
+/// </summary>
+/// <param name="Key">The same scroller from commit to commit; 0 for the viewport.</param>
+/// <param name="Space">The space that the scroller sits in, not the one its content moves in.</param>
+/// <param name="Port">Where it takes input, in the coordinates of <paramref name="Space"/>.</param>
+/// <param name="Offset">The page's offset.</param>
+/// <param name="Min">The smallest offset.</param>
+/// <param name="Max">The largest offset.</param>
+/// <param name="Version">Goes up when the page moved the offset itself.</param>
+public readonly record struct ScrollFrame(long Key, int Space, RectF Port, Vector2 Offset, Vector2 Min, Vector2 Max, uint Version);
+
+/// <summary>What scrolling does to a commit's transforms: scroll containers, the viewport, fixed and sticky boxes and scroll bar thumbs.</summary>
+public abstract class ScrollMotion
+{
+    /// <summary>The ids of the transforms it moves.</summary>
+    public abstract ReadOnlySpan<ulong> Transforms { get; }
+
+    /// <summary>True when a scroll also moves something only the page thread can place, so scrolling has to go through the page.</summary>
+    public abstract bool NeedsPage { get; }
+
+    /// <summary>The translation of each of <see cref="Transforms"/> with the scrollers at these offsets.</summary>
+    /// <param name="scrollers">The commit's scroll frames.</param>
+    /// <param name="offsets">An offset for each of them.</param>
+    /// <param name="translations">Receives one translation for each transform.</param>
+    public abstract void Resolve(ReadOnlySpan<ScrollFrame> scrollers, ReadOnlySpan<Vector2> offsets, Span<Vector2> translations);
+}
+
+/// <summary>
+/// One frame's picture: the spaces (parents before children), the layers in paint order, the scrollers, and what differs from the
+/// commit before.
 /// </summary>
 public sealed record FrameCommit(
     long Number,
     Vector2 Viewport,
-    float Scale,
     ImmutableArray<SpaceNode> Spaces,
     ImmutableArray<Layer> Layers,
+    ImmutableArray<ScrollFrame> Scrollers,
+    ScrollMotion Motion,
     ImmutableArray<Damage> Damage);
 
-/// <summary>The compositor as the page thread sees it. Both members are safe from any thread and do not block.</summary>
+/// <summary>The compositor as the page thread sees it. Both members are safe from any thread and do not wait for drawing.</summary>
 public interface ICompositor
 {
     /// <summary>Takes a commit; a later one replaces an earlier one not yet drawn, their damage combined.</summary>
     void Submit(FrameCommit commit);
 
     /// <summary>Where the compositor has scrolled a scroll frame to. Reading it never flushes anything.</summary>
-    bool TryGetScroll(LayerId scroller, out Vector2 offset);
+    bool TryGetScroll(long scroller, out Vector2 offset);
 }

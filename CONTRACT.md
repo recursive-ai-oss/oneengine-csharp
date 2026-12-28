@@ -47,9 +47,9 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 
 - `BoxId` addresses layout's own box columns. Each box has a `Source` node slot (an anonymous box: the nearest element) and a `StyleId`; `ILayoutEngine.PrincipalBox(slot)` goes the other way.
 - Fragments are slots of one retained columnar tree (OneRender's `FragmentTree`), each relative to its parent, read on the page thread only; other threads see them through the chunks of a commit. A clean subtree is not laid out again.
-- `DisplayChunk(Id, Version, Bounds, Content)` is the unit of caching and damage. Same id and version, same pixels. Null content means stale: changed where it cannot be seen.
-- `FrameCommit` holds `Spaces` (a tree by parent index: offset, transform, clip, opacity, scroll, sticky, animations), `Layers` in paint order (each naming a space), and `Damage` as (layer, rect in its space). Unchanged layers and chunks are the same objects.
-- Scrolling: the compositor owns a scroll offset until `ScrollFrame.Version` changes. The page reads it back with `TryGetScroll`, which flushes nothing.
+- `DisplayChunk` is the unit of caching and damage: an id, a version, bounds and an immutable `DisplayList`, with the clips and transforms around it replayed inside. Same id and version, same pixels. `FrameCommitter` cuts the painted list into chunks at scroll driven transforms and every few dozen items, and copies only chunks whose drawing changed.
+- `FrameCommit` holds `Spaces` (a tree by parent index, one for each scroll driven transform), `Layers` in paint order (chunks of one space; unchanged ones are the same objects), `Scrollers`, `Motion` (works out every scroll, fixed, sticky and thumb translation from scroll offsets, with the painter's own arithmetic) and `Damage` as (space, rect in its coordinates).
+- Scrolling: the compositor (`OneRender.Image.Compositor`) owns a scroll offset until `ScrollFrame.Version` changes, and draws without the page thread. The page takes the offsets back with `FrameCommitter.SyncScroll`, which flushes nothing. A commit that says `NeedsPage` (anchor scroll shift, perspective on a scroller) is scrolled by the page.
 
 ## 5. Threads and flushing
 
