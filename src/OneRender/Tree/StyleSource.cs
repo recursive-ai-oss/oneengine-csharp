@@ -1,3 +1,4 @@
+using System;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 
@@ -42,8 +43,21 @@ internal readonly struct StyleSource
     public ComputedStyle GetStyle(Node element, CustomPropertyOverrides overrides) =>
         _live is not null ? _live.GetStyle(element, overrides) : _snapshot!.GetStyle(element, overrides);
 
+    /// <summary>The elements whose state pseudo-element rules may answer otherwise since the last change, when the cascade can name them.</summary>
+    public bool TryGetPseudoElementReach(out ReadOnlySpan<int> elements)
+    {
+        elements = default;
+        return _live is not null && _live.TryGetPseudoElementReach(out elements);
+    }
+
     public ComputedStyle? GetPseudoStyle(Node element, PseudoElementKind kind) =>
         _live is not null ? _live.GetPseudoStyle(element, kind) : _snapshot!.GetPseudoStyle(element, kind);
+
+    public ComputedStyle GetViewTransitionStyle(Node origin, ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgent) =>
+        _live is not null ? _live.GetViewTransitionStyle(origin, pseudo, parent, userAgent) : _snapshot!.GetViewTransitionStyle(origin, pseudo, parent, userAgent);
+
+    public ResolvedKeyframes? ResolveKeyframes(ComputedStyle style, string name, int index) =>
+        _live is not null ? _live.ResolveKeyframes(style, name, index) : _snapshot!.ResolveKeyframes(style, name, index);
 
     /// <summary>Whether a ::before or ::after of the element declares content, without computing its style.</summary>
     public bool HasGeneratedContent(Node element, PseudoElementKind kind) =>

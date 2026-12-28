@@ -30,10 +30,10 @@ public sealed partial class HtmlFrontEnd
     private static readonly SelectorList CheckedSelector = SelectorList.Parse(":checked");
     private static readonly SelectorList IndeterminateSelector = SelectorList.Parse(":indeterminate");
 
-    private static bool IsHtmlTag(Node element, string tag) => element.Namespace == ElementNamespace.Html && element.LocalName.Equals(tag, StringComparison.Ordinal);
+    private static bool IsHtmlTag(LayoutNode element, string tag) => element.Namespace == ElementNamespace.Html && element.LocalName.Equals(tag, StringComparison.Ordinal);
 
     /// <summary>Which control an element is, for the sizing and painting rules; <see cref="ControlKind.None"/> for everything else.</summary>
-    internal static ControlKind Classify(Node element)
+    internal static ControlKind Classify(LayoutNode element)
     {
         element = DocumentSnapshots.Current(element);
         if (element.Namespace != ElementNamespace.Html)
@@ -59,7 +59,7 @@ public sealed partial class HtmlFrontEnd
 
     // The control an element is on this page: with the iOS theme a list box is a drop-down too, since Safari on iOS shows `multiple` and `size` as a
     // pill that opens the system's list (the listing of options is not drawn).
-    private ControlKind ClassifyHere(Node element)
+    private ControlKind ClassifyHere(LayoutNode element)
     {
         ControlKind kind = Classify(element);
         return kind == ControlKind.SelectList && FormTheme == FormTheme.Ios ? ControlKind.SelectMenu : kind;
@@ -120,9 +120,9 @@ public sealed partial class HtmlFrontEnd
     // HTML §4.10.7: a select with the multiple attribute, or a size attribute above 1, is a list box.
     // Chrome 156 draws `multiple size=1` as a drop-down box (probe: 83 x 19, wide enough for "1 selected"), as the HTML rendering section
     // allows for a select "being rendered as a drop-down box" (§15.5.14).
-    private static bool IsListbox(Node select) => ListSize(select) > 1 || (select.HasAttribute("multiple") && ListSize(select) != 1);
+    private static bool IsListbox(LayoutNode select) => ListSize(select) > 1 || (select.HasAttribute("multiple") && ListSize(select) != 1);
 
-    private static int ListSize(Node select)
+    private static int ListSize(LayoutNode select)
     {
         string? s = select.GetAttribute("size");
         return s is not null && TryParsePositive(s, out int n) ? n : 0;
@@ -156,7 +156,7 @@ public sealed partial class HtmlFrontEnd
     // alt text it is a box holding a 16 px icon and the text; the icon is stood for by a 16 px indent of the first line. An inline one is sized
     // by its content, so width and height (not the minimum and maximum sizes) do not apply to it. A block or inline-block one, or a flex or grid
     // item, is an ordinary box: it keeps its sizes and the ratio its size attributes map to, whatever its alt text.
-    private StyleId AdjustBrokenImage(Node element, StyleId style, StyleId parentStyle)
+    private StyleId AdjustBrokenImage(LayoutNode element, StyleId style, StyleId parentStyle)
     {
         if (IsImageWithoutSource(element, style) || IsImageNotFetched(element, style))
         {
@@ -287,7 +287,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §4.8.4.3 and rendering §15.4.1: an img with no source and no alternative text represents nothing and never started loading.
-    private bool IsImageWithoutSource(Node element, StyleId style)
+    private bool IsImageWithoutSource(LayoutNode element, StyleId style)
     {
         ref readonly ComputedValues v = ref _tree.Styles[style];
         return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None && AttributeSpan(element, "alt").IsEmpty
@@ -297,18 +297,18 @@ public sealed partial class HtmlFrontEnd
 
     // An img whose chosen source the host leaves empty shows no image yet, such as a lazy one it has not fetched (HTML §4.8.4.3). An image
     // that did load and has no size of its own is another case: it takes the default size of replaced content.
-    private bool IsImageNotFetched(Node element, StyleId style)
+    private bool IsImageNotFetched(LayoutNode element, StyleId style)
     {
         ref readonly ComputedValues v = ref _tree.Styles[style];
         return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None && ShowsNothing(element);
     }
 
-    private bool ShowsNothing(Node element) =>
+    private bool ShowsNothing(LayoutNode element) =>
         Images is not null && element.LocalName.Equals("img", StringComparison.Ordinal) && Images.TryGetElementSource(element, out string chosen) && chosen.Length == 0;
 
     // An img whose address the host cannot supply an image for. hasAlt says whether it has non-empty alt text. An img with no alt attribute
     // counts when it names a resource (an absent src is an image that never started loading).
-    private bool IsBrokenImage(Node element, StyleId style, out bool hasAlt)
+    private bool IsBrokenImage(LayoutNode element, StyleId style, out bool hasAlt)
     {
         hasAlt = false;
         bool hasAltAttribute = HasAttributeNamed(element, "alt");
@@ -334,23 +334,23 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §4.8.4.3: an img names a resource through src, srcset or the choice the host made for it (sizes, picture).
-    private bool NamesAnImage(Node element) =>
+    private bool NamesAnImage(LayoutNode element) =>
         !AttributeSpan(element, "src").IsEmpty || !AttributeSpan(element, "srcset").IsEmpty || !ImageSourceOf(element, ReplacedKind.Image).IsEmpty;
 
     // Attribute reads as spans: GetAttribute makes a string each time, and a rebuild must allocate nothing.
-    private static ReadOnlySpan<char> AttributeSpan(Node element, string name) =>
+    private static ReadOnlySpan<char> AttributeSpan(LayoutNode element, string name) =>
         FocusRules.TryGetAttribute(element, name, out ReadOnlySpan<char> value) ? value : default;
 
-    private static bool TryAttributeDimension(Node element, string name, out double value)
+    private static bool TryAttributeDimension(LayoutNode element, string name, out double value)
     {
         ReadOnlySpan<char> text = AttributeSpan(element, name);
         value = 0;
         return !text.IsEmpty && TryParseDimension(text, out value);
     }
 
-    private static bool HasAttributeNamed(Node element, string name) => FocusRules.TryGetAttribute(element, name, out _);
+    private static bool HasAttributeNamed(LayoutNode element, string name) => FocusRules.TryGetAttribute(element, name, out _);
 
-    private static bool IsFileInput(Node element) =>
+    private static bool IsFileInput(LayoutNode element) =>
         IsHtmlTag(element, "input") && FocusRules.TryGetAttribute(element, "type", out ReadOnlySpan<char> t) && t.Equals("file", StringComparison.OrdinalIgnoreCase);
 
     // HTML §15.5.5 (input type=file): an inline-block that clips its content, as wide as its file-selector button and its "No file chosen" label
@@ -377,7 +377,7 @@ public sealed partial class HtmlFrontEnd
         return table.Derive(style, in v);
     }
 
-    private static bool IsColorInput(Node element) =>
+    private static bool IsColorInput(LayoutNode element) =>
         IsHtmlTag(element, "input") && FocusRules.TryGetAttribute(element, "type", out ReadOnlySpan<char> t) && t.Equals("color", StringComparison.OrdinalIgnoreCase);
 
     // No size of the author's: the value is auto, or the default a user agent sheet may give the input.
@@ -387,7 +387,7 @@ public sealed partial class HtmlFrontEnd
     // HTML rendering §15.5 (input type=color): an inline-block button, 50 x 27 px with a 1 px border and 1 px 2 px of padding (Chrome 156 probe), that
     // clips a swatch inside it. The native look is the push button's (#efefef face, #767676 line, 3 px corners); an author border, background or
     // other appearance-disabling property leaves the user agent's plain box (a 1 px black border on #efefef).
-    private StyleId AdjustColorInput(Node element, StyleId style, StyleId parentStyle)
+    private StyleId AdjustColorInput(LayoutNode element, StyleId style, StyleId parentStyle)
     {
         StyleTable table = _tree.Styles;
         ComputedValues v = table[style];
@@ -603,7 +603,7 @@ public sealed partial class HtmlFrontEnd
     // The wrapper and the swatch in it, styled by ::-webkit-color-swatch-wrapper and ::-webkit-color-swatch (the user agent's rules give the
     // wrapper 4 px 2 px of padding and the swatch a 1 px #777 border; the input's value is the swatch's background colour, over any the author
     // gives it). The base appearance has neither padding nor border of its own.
-    private void AddColorInputParts(Node element, int idx)
+    private void AddColorInputParts(LayoutNode element, int idx)
     {
         StyleTable table = _tree.Styles;
         StyleId owner = _tree.StyleOf(idx);
@@ -644,7 +644,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The white disc inside the ring of an iOS color input, 2 px clear of the ring, and the swatch in it, 18 px across.
-    private void AddIosColorParts(Node element, int idx, StyleId owner)
+    private void AddIosColorParts(LayoutNode element, int idx, StyleId owner)
     {
         StyleTable table = _tree.Styles;
         double z = table[owner].Zoom;
@@ -704,7 +704,7 @@ public sealed partial class HtmlFrontEnd
     // The file-selector button and the file label inside an input type=file. The button is an anonymous inline-block with the look of a push
     // button (padding 1px 6px, a 2px outset border drawn natively, 4px of margin after it); the label follows it as plain text. Probes on
     // Chrome 156 (docs/forms.md, "File inputs").
-    private void AddFileInputParts(Node element, int idx)
+    private void AddFileInputParts(LayoutNode element, int idx)
     {
         StyleTable table = _tree.Styles;
         StyleId owner = _tree.StyleOf(idx);
@@ -817,12 +817,12 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
-    private static bool IsImageInput(Node element) =>
+    private static bool IsImageInput(LayoutNode element) =>
         element.Namespace == ElementNamespace.Html && element.LocalName.Equals("input", StringComparison.Ordinal)
         && AttributeSpan(element, "type").Equals("image", StringComparison.OrdinalIgnoreCase);
 
     // What an image button with no image says: its alt text, without the attribute its title or value, else Chrome's "Submit".
-    private static ReadOnlySpan<char> ImageButtonLabel(Node element)
+    private static ReadOnlySpan<char> ImageButtonLabel(LayoutNode element)
     {
         if (FocusRules.TryGetAttribute(element, "alt", out ReadOnlySpan<char> alt))
         {
@@ -837,7 +837,7 @@ public sealed partial class HtmlFrontEnd
     // HTML rendering, images (input type=image): a replaced element whose width and height attributes are presentational hints for its
     // size, also while there is no image to show. One that represents no image is a button holding the alternative text, about a line
     // high and as wide as the text on one line.
-    private StyleId AdjustImageInput(Node element, StyleId style)
+    private StyleId AdjustImageInput(LayoutNode element, StyleId style)
     {
         StyleTable table = _tree.Styles;
         ComputedValues v = table[style];
@@ -886,12 +886,12 @@ public sealed partial class HtmlFrontEnd
     /// Returns the style of a control element with its widget size applied: the used width and height Chrome gives an auto-sized
     /// control (probe tables in <c>docs/forms.md</c>), and for a select the room its inner text needs.
     /// </summary>
-    private StyleId AdjustControlStyle(Node element, StyleId style, StyleId parentStyle) =>
+    private StyleId AdjustControlStyle(LayoutNode element, StyleId style, StyleId parentStyle) =>
         ApplyLinkColors(element, ApplyInert(element, ApplyTopLayer(element, ApplyOpenPicker(element, AdjustWidgetStyle(element, style, parentStyle))), parentStyle), parentStyle);
 
     // HTML §6.6.3 (inert): an element is inert when it or an ancestor has the inert attribute, or a modal dialog blocks it. The attribute's
     // part follows the tree down through the parent's style; the modal's part is asked of the page.
-    private StyleId ApplyInert(Node element, StyleId style, StyleId parentStyle)
+    private StyleId ApplyInert(LayoutNode element, StyleId style, StyleId parentStyle)
     {
         bool attr = (!parentStyle.IsNone && _tree.Styles[parentStyle].InertAttribute) || (element.IsElement && Interaction.FocusRules.HasAttribute(element, "inert"));
         Forms.FormState? form = Form;
@@ -919,7 +919,7 @@ public sealed partial class HtmlFrontEnd
 
     // HTML §6.12.1 / CSS Position 4 (top layer): a modal dialog or a showing popover paints and hit-tests above the whole page. The host's
     // form state says which elements are in it; the style carries the place so layout, paint and hit testing read it from the box.
-    private StyleId ApplyTopLayer(Node element, StyleId style)
+    private StyleId ApplyTopLayer(LayoutNode element, StyleId style)
     {
         Forms.FormState? form = Form;
         if (form is null || form.TopLayerCount == 0 || form.TopLayerOrderOf is not { } orderOf)
@@ -946,7 +946,7 @@ public sealed partial class HtmlFrontEnd
         return _tree.Styles.Derive(style, in v);
     }
 
-    private StyleId AdjustWidgetStyle(Node element, StyleId style, StyleId parentStyle)
+    private StyleId AdjustWidgetStyle(LayoutNode element, StyleId style, StyleId parentStyle)
     {
         ControlKind kind = ClassifyHere(element);
         if (kind == ControlKind.None)
@@ -955,6 +955,16 @@ public sealed partial class HtmlFrontEnd
                 && (editable.IsEmpty || editable.Equals("true", StringComparison.OrdinalIgnoreCase) || editable.Equals("plaintext-only", StringComparison.OrdinalIgnoreCase)))
             {
                 style = EditingHostStyle(style);
+            }
+
+            if ((IsHtmlTag(element, "option") || IsHtmlTag(element, "optgroup")) && BaseSelectContents(SelectAbove(element)))
+            {
+                return AdjustBaseSelectPart(element, style, parentStyle);
+            }
+
+            if (IsHtmlTag(element, "legend") && IsHtmlTag(element.Parent, "optgroup") && BaseSelectContents(SelectAbove(element)))
+            {
+                return DisabledLegendStyle(element, style, parentStyle);
             }
 
             if (IsHtmlTag(element, "option"))
@@ -1008,7 +1018,7 @@ public sealed partial class HtmlFrontEnd
 
     // Apart from AdjustWidgetStyle, which most elements leave without a control's large values to clear.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private StyleId AdjustControl(Node element, ControlKind kind, StyleId style, StyleId parentStyle)
+    private StyleId AdjustControl(LayoutNode element, ControlKind kind, StyleId style, StyleId parentStyle)
     {
         StyleTable table = _tree.Styles;
         ComputedValues v = table[style];
@@ -1019,6 +1029,11 @@ public sealed partial class HtmlFrontEnd
 
         Layout.IFontProvider? fonts = table.Fonts;
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
+        if (kind is ControlKind.SelectMenu or ControlKind.SelectList && v.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base)
+        {
+            return ApplyBaseSelect(element, style);
+        }
+
         if (kind is ControlKind.TextField or ControlKind.Password or ControlKind.Temporal or ControlKind.ButtonInput or ControlKind.Button or ControlKind.TextArea or ControlKind.SelectList or ControlKind.SelectMenu or ControlKind.Progress or ControlKind.Meter
             && !_current.IsNull && _current.GetStyle(element) is { } authored && AppearanceDisabling.IsDeclaredByAuthor(authored))
         {
@@ -1241,7 +1256,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // What the native look of a control depends on, from its attributes and the state the user changed (HTML §4.10.5.1 and §4.10.13-14).
-    private void StampControl(Node element, ControlKind kind, ref ComputedValues v)
+    private void StampControl(LayoutNode element, ControlKind kind, ref ComputedValues v)
     {
         v.Control = kind;
         ControlStates st = ControlStates.None;
@@ -1309,9 +1324,9 @@ public sealed partial class HtmlFrontEnd
 
     // A selected option of a list box shows the selection color (Chrome: #cecece light, #545454 dark, while the list is unfocused); the option of an open
     // drop-down that is highlighted is drawn in the highlight colors.
-    private StyleId AdjustOption(Node option, StyleId style)
+    private StyleId AdjustOption(LayoutNode option, StyleId style)
     {
-        Node select = option.Parent;
+        LayoutNode select = option.Parent;
         if (!select.IsNull && IsHtmlTag(select, "optgroup"))
         {
             select = select.Parent;
@@ -1351,7 +1366,7 @@ public sealed partial class HtmlFrontEnd
         return table.Derive(style, in v);
     }
 
-    private bool IsOptionSelected(Node option) => Form is not null && Form.TryGetSelected(option, out bool on) ? on : option.HasAttribute("selected");
+    private bool IsOptionSelected(LayoutNode option) => Form is not null && Form.TryGetSelected(option, out bool on) ? on : option.HasAttribute("selected");
 
     // HTML §15.3.13: a fieldset's rendered legend is not part of the fieldset's own layout (a grid or flex container lays out only the
     // content that follows it), so for `display: grid | flex` the fieldset becomes a block and everything but the legend goes into an
@@ -1360,7 +1375,7 @@ public sealed partial class HtmlFrontEnd
     private readonly Dictionary<int, int> _fieldsetOrig = [];
     private readonly Dictionary<int, int> _wrapperOf = [];
 
-    private StyleId SplitFieldset(Node element, int idx, StyleId style)
+    private StyleId SplitFieldset(LayoutNode element, int idx, StyleId style)
     {
         if (!IsHtmlTag(element, "fieldset"))
         {
@@ -1462,7 +1477,7 @@ public sealed partial class HtmlFrontEnd
     // ours (docs/forms.md).
     private int _popupParent = -1;
 
-    private int AddSelectPopup(Node select, int idx)
+    private int AddSelectPopup(LayoutNode select, int idx)
     {
         StyleTable table = _tree.Styles;
         StyleId owner = _tree.StyleOf(idx);
@@ -1501,7 +1516,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>Puts the text a control shows after a state change into its anonymous text node (a drop-down shows the selected option).</summary>
-    internal void RefreshContent(Node element, int idx)
+    internal void RefreshContent(LayoutNode element, int idx)
     {
         element = DocumentSnapshots.Current(element);
         ControlKind kind = ClassifyHere(element);
@@ -1516,7 +1531,7 @@ public sealed partial class HtmlFrontEnd
             return;
         }
 
-        Node o = SelectedOption(element);
+        LayoutNode o = SelectedOption(element);
         string text = o.IsNull ? string.Empty : OptionLabel(o);
         for (int c = _tree.FirstChildOf(idx); c >= 0; c = _tree.NextSiblingOf(c))
         {
@@ -1533,7 +1548,7 @@ public sealed partial class HtmlFrontEnd
     /// Writes what a one-line text field shows into the text nodes it was built with: the editing text when there is an editing session,
     /// else the value attribute, and the placeholder only while that is empty.
     /// </summary>
-    internal void RefreshFieldText(Node element, int idx)
+    internal void RefreshFieldText(LayoutNode element, int idx)
     {
         element = DocumentSnapshots.Current(element);
         ControlKind kind = Classify(element);
@@ -1610,7 +1625,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §15.3.13: the rendered legend must be in flow; a floated or absolutely positioned legend is laid out as any other box.
-    private static bool IsFlowLegend(StyleSource styles, Node element)
+    private static bool IsFlowLegend(StyleSource styles, LayoutNode element)
     {
         if (!IsRenderedLegend(styles, element))
         {
@@ -1635,14 +1650,14 @@ public sealed partial class HtmlFrontEnd
     // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset. A display: contents element generates no box, so its
     // children count as the fieldset's own: a display: contents legend is skipped and the first legend that has a box is the rendered one,
     // whether it sits directly in the fieldset or inside display: contents elements.
-    private static bool IsRenderedLegend(StyleSource styles, Node element)
+    private static bool IsRenderedLegend(StyleSource styles, LayoutNode element)
     {
         if (!IsHtmlTag(element, "legend") || styles.IsNull)
         {
             return false;
         }
 
-        Node fieldset = element.Parent;
+        LayoutNode fieldset = element.Parent;
         while (!fieldset.IsNull && fieldset.Kind == NodeKind.Element && !IsHtmlTag(fieldset, "fieldset") && IsContents(styles, fieldset))
         {
             fieldset = fieldset.Parent;
@@ -1654,7 +1669,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         // Preorder over the fieldset's flat children: only display: contents elements are entered.
-        Node n = fieldset.FirstChild;
+        LayoutNode n = fieldset.FirstChild;
         while (!n.IsNull)
         {
             if (n.Kind == NodeKind.Element)
@@ -1687,7 +1702,7 @@ public sealed partial class HtmlFrontEnd
         return false;
     }
 
-    private static bool IsContents(StyleSource styles, Node element) =>
+    private static bool IsContents(StyleSource styles, LayoutNode element) =>
         element.Kind == NodeKind.Element && styles.GetStyle(element).GetComputedValue("display").Equals("contents", StringComparison.Ordinal);
 
     // A select shown as a drop-down: its text is the selected option's, with 4 px before it and 16 px after (the arrow's room);
@@ -1698,14 +1713,14 @@ public sealed partial class HtmlFrontEnd
     private static double MenulistLine(Layout.IFontProvider? fonts, in ComputedValues v) =>
         HasLineHeight(in v) ? FormMetrics.UsedLineHeight(fonts, in v) : FormMetrics.LineSpacing(fonts, in v, withGap: false);
 
-    private void AdjustMenulist(Node select, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, bool native)
+    private void AdjustMenulist(LayoutNode select, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, bool native)
     {
         double widest = 0;
         // CSS Containment 2 §3.1: with size containment the options give no size, so the select is as wide as an empty one.
         bool sizeContained = v.HasSizeContainment;
         if (fonts is not null && !sizeContained)
         {
-            for (Node o = FirstOption(select); !o.IsNull; o = NextOption(select, o))
+            for (LayoutNode o = FirstOption(select); !o.IsNull; o = NextOption(select, o))
             {
                 string label = OptionLabel(o);
                 if (label.Length > 0)
@@ -1774,7 +1789,7 @@ public sealed partial class HtmlFrontEnd
     // pixels (9 to 32 px measured in the iOS simulator), inside a border that takes one pixel of layout and paints half of one. The border here is
     // as wide as a whole device pixel, so the padding makes up what it lacks and the box is the size Safari's is at any device pixel ratio.
     // An author's padding or border replaces all of it.
-    private void IosFieldPadding(Node element, ref ComputedValues v)
+    private void IosFieldPadding(LayoutNode element, ref ComputedValues v)
     {
         if (FormTheme != FormTheme.Ios || v.AppearanceDisabled)
         {
@@ -1910,12 +1925,12 @@ public sealed partial class HtmlFrontEnd
 
     // ---- options ----
 
-    private static Node FirstOption(Node select) => NextOptionFrom(select, select.FirstChild);
+    private static LayoutNode FirstOption(LayoutNode select) => NextOptionFrom(select, select.FirstChild);
 
     // Whether some option of the select takes part in rendering: neither it nor its optgroup is display: none (CSS Display 3 §2.5).
-    private bool HasRenderedOption(Node select)
+    private bool HasRenderedOption(LayoutNode select)
     {
-        for (Node o = FirstOption(select); !o.IsNull; o = NextOption(select, o))
+        for (LayoutNode o = FirstOption(select); !o.IsNull; o = NextOption(select, o))
         {
             if (!IsDisplayNone(o) && (o.Parent.Equals(select) || !IsDisplayNone(o.Parent)))
             {
@@ -1926,13 +1941,13 @@ public sealed partial class HtmlFrontEnd
         return false;
     }
 
-    private bool IsDisplayNone(Node element) =>
+    private bool IsDisplayNone(LayoutNode element) =>
         !_current.IsNull && _current.GetStyle(element) is { } cs && string.Equals(cs.GetComputedValue("display"), "none", StringComparison.Ordinal);
 
-    private static Node NextOption(Node select, Node current)
+    private static LayoutNode NextOption(LayoutNode select, LayoutNode current)
     {
         // Options are children of the select or of an optgroup child of it (HTML §4.10.10).
-        Node next = current.NextSibling;
+        LayoutNode next = current.NextSibling;
         if (next.IsNull && !current.Parent.IsNull && !current.Parent.Equals(select))
         {
             next = current.Parent.NextSibling;
@@ -1941,7 +1956,7 @@ public sealed partial class HtmlFrontEnd
         return NextOptionFrom(select, next);
     }
 
-    private static Node NextOptionFrom(Node select, Node cursor)
+    private static LayoutNode NextOptionFrom(LayoutNode select, LayoutNode cursor)
     {
         while (!cursor.IsNull)
         {
@@ -1959,7 +1974,7 @@ public sealed partial class HtmlFrontEnd
                 }
             }
 
-            Node n = cursor.NextSibling;
+            LayoutNode n = cursor.NextSibling;
             if (n.IsNull && !cursor.Parent.IsNull && !cursor.Parent.Equals(select))
             {
                 n = cursor.Parent.NextSibling;
@@ -1972,7 +1987,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>HTML §4.10.10: an option's label is its label attribute when that is not empty, otherwise its text with white space stripped and collapsed.</summary>
-    internal static string OptionLabel(Node option)
+    internal static string OptionLabel(LayoutNode option)
     {
         option = DocumentSnapshots.Current(option);
         string? label = option.GetAttribute("label");
@@ -1982,7 +1997,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         var sb = new System.Text.StringBuilder();
-        for (Node c = option.FirstChild; !c.IsNull; c = c.NextSibling)
+        for (LayoutNode c = option.FirstChild; !c.IsNull; c = c.NextSibling)
         {
             if (c.Kind == NodeKind.Text)
             {
@@ -2025,10 +2040,10 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>The option a drop-down shows: the last one with the selected attribute, else the first (HTML §4.10.7, selectedness setting algorithm).</summary>
-    private Node SelectedOption(Node select)
+    private LayoutNode SelectedOption(LayoutNode select)
     {
-        Node chosen = default;
-        for (Node o = FirstOption(select); !o.IsNull; o = NextOption(select, o))
+        LayoutNode chosen = default;
+        for (LayoutNode o = FirstOption(select); !o.IsNull; o = NextOption(select, o))
         {
             if (Form is not null && Form.TryGetSelected(o, out bool on) ? on : _selectedness.IsSelectedByDefault(o))
             {
@@ -2043,7 +2058,7 @@ public sealed partial class HtmlFrontEnd
 
     // ---- the text a control shows ----
 
-    private void AddControlContent(Node element, int idx, ControlKind kind)
+    private void AddControlContent(LayoutNode element, int idx, ControlKind kind)
     {
         if (kind is ControlKind.TextField or ControlKind.Password or ControlKind.TextArea)
         {
@@ -2092,7 +2107,7 @@ public sealed partial class HtmlFrontEnd
 
             case ControlKind.SelectMenu:
             {
-                Node o = SelectedOption(element);
+                LayoutNode o = SelectedOption(element);
                 text = o.IsNull ? string.Empty : OptionLabel(o);
                 break;
             }
@@ -2125,7 +2140,7 @@ public sealed partial class HtmlFrontEnd
     // The text of an editable control: one text node with the value (empty when there is none, so an edit can fill it without changing
     // the shape of the tree) and, when the control has a placeholder, a second node with the placeholder in Chrome's placeholder color.
     // It holds the placeholder text only while the value is empty (HTML §4.10.5.1.1 and §4.10.11).
-    private void AddTextControlContent(Node element, int idx, ControlKind kind)
+    private void AddTextControlContent(LayoutNode element, int idx, ControlKind kind)
     {
         TextEditSession? session = null;
         Form?.TryGetText(element, out session);
@@ -2165,7 +2180,7 @@ public sealed partial class HtmlFrontEnd
 
     // The placeholder's text colour: the ::placeholder rule's colour when the cascade has one (CSS Pseudo-Elements 4 §3.2 lists color among
     // the properties it takes), else Chrome's own #757575, which it paints under both color schemes (measured from Chrome's rendering).
-    private ColorValue PlaceholderColor(Node element, StyleId ownerStyle)
+    private ColorValue PlaceholderColor(LayoutNode element, StyleId ownerStyle)
     {
         ComputedStyle? ps = _current.IsNull ? null : _current.GetPseudoStyle(element, PseudoElementKind.Placeholder);
         if (ps is not null)
@@ -2177,7 +2192,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>The value a text control starts with: the <c>value</c> attribute, or for a textarea its text (HTML §4.10.11 raw value, line breaks normalized).</summary>
-    internal static string InitialValue(Node element, ControlKind kind)
+    internal static string InitialValue(LayoutNode element, ControlKind kind)
     {
         element = DocumentSnapshots.Current(element);
         if (kind == ControlKind.TextArea)
@@ -2197,7 +2212,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     /// <summary>The placeholder of a text control, with line breaks as the control allows (none in a single-line field).</summary>
-    internal static string PlaceholderOf(Node element, ControlKind kind)
+    internal static string PlaceholderOf(LayoutNode element, ControlKind kind)
     {
         element = DocumentSnapshots.Current(element);
         string? ph = element.GetAttribute("placeholder");

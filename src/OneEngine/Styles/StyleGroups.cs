@@ -57,27 +57,27 @@ public readonly record struct ComputedStyle(
     public static Dirt Difference(in ComputedStyle old, in ComputedStyle now)
     {
         Dirt dirt = Dirt.None;
-        if (!ReferenceEquals(old.Inherited, now.Inherited))
+        if (!ReferenceEquals(old.Inherited, now.Inherited) && !old.Inherited.Equals(now.Inherited))
         {
             dirt |= StyleProperties.Difference(StyleGroup.Inherited, in old, in now);
         }
 
-        if (!ReferenceEquals(old.Text, now.Text))
+        if (!ReferenceEquals(old.Text, now.Text) && !old.Text.Equals(now.Text))
         {
             dirt |= StyleProperties.Difference(StyleGroup.Text, in old, in now);
         }
 
-        if (!ReferenceEquals(old.Box, now.Box))
+        if (!ReferenceEquals(old.Box, now.Box) && !old.Box.Equals(now.Box))
         {
             dirt |= StyleProperties.Difference(StyleGroup.Box, in old, in now);
         }
 
-        if (!ReferenceEquals(old.Paint, now.Paint))
+        if (!ReferenceEquals(old.Paint, now.Paint) && !old.Paint.Equals(now.Paint))
         {
             dirt |= StyleProperties.Difference(StyleGroup.Paint, in old, in now);
         }
 
-        if (!ReferenceEquals(old.Rare, now.Rare))
+        if (!ReferenceEquals(old.Rare, now.Rare) && !old.Rare.Equals(now.Rare))
         {
             dirt |= StyleProperties.Difference(StyleGroup.Rare, in old, in now);
         }

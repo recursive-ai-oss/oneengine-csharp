@@ -20,7 +20,7 @@ public sealed partial class HtmlFrontEnd
     // Motion Path 1 §2.7 on an svg element: the offset transform about the element's transform origin, as an SVG matrix() in user units.
     // The containing block of an svg element is the svg viewport; a path() starts at the user-space origin (the element has no
     // CSS border box of its own). Only the offset is written; a CSS transform on the element is not combined with it.
-    private string? OffsetTransformOf(Node element, ComputedStyle cs, StyleId rootStyle, double vw, double vh)
+    private string? OffsetTransformOf(LayoutNode element, ComputedStyle cs, StyleId rootStyle, double vw, double vh)
     {
         StyleId sid = Resolve(cs, rootStyle, true, false);
         ComputedValues v = _tree.Styles[sid];

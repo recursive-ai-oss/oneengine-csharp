@@ -265,11 +265,11 @@ public sealed partial class HtmlFrontEnd
         _tree.AuthorCounterStyles = _gc.User;
         _counted.Clear();
         Document doc = view.Document;
-        var stack = new Stack<(int Node, int Depth, bool Leaving)>();
+        var stack = new Stack<(int LayoutNode, int Depth, bool Leaving)>();
         stack.Push((0, 0, false));
         var children = new List<int>();
         int visited = 0;
-        while (stack.TryPop(out (int Node, int Depth, bool Leaving) at))
+        while (stack.TryPop(out (int LayoutNode, int Depth, bool Leaving) at))
         {
             if ((++visited & 255) == 0)
             {
@@ -301,7 +301,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             int source = _tree.SourceIndexOf(idx);
-            Node element = source < 0 ? default : doc.GetNode(source);
+            LayoutNode element = source < 0 ? default : doc.GetNode(source);
             bool listItem = v.Display.IsListItem, contents = v.Display.IsContents;
             if (!element.IsNull)
             {
@@ -372,7 +372,7 @@ public sealed partial class HtmlFrontEnd
         return true;
     }
 
-    private bool TryRecountMarker(ComputedStyle? marker, int itemIdx, Node element, int depth)
+    private bool TryRecountMarker(ComputedStyle? marker, int itemIdx, LayoutNode element, int depth)
     {
         MarkerKind kind = MarkerContent(marker, itemIdx, element, depth, out _, out ComputedValues mv, out string text);
         // Markers numbered by their place in the list, without counters, are numbered by their list.
@@ -394,7 +394,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // A ::before or ::after box of an element: its counter changes, then its text.
-    private bool TryRecountPseudo(int idx, Node owner, int depth, DocumentStyles styles)
+    private bool TryRecountPseudo(int idx, LayoutNode owner, int depth, DocumentStyles styles)
     {
         PseudoElementKind pseudo = _tree.KindOf(idx) == (byte)StyledNodeKind.Before ? PseudoElementKind.Before : PseudoElementKind.After;
         if (styles.GetPseudoStyle(owner, pseudo) is not { } cs)
@@ -450,7 +450,7 @@ public sealed partial class HtmlFrontEnd
             return true;
         }
 
-        Node element = styles.Document.GetNode(source);
+        LayoutNode element = styles.Document.GetNode(source);
         ComputedStyle? was = _tree.ComputedSourceOf(idx);
         if (was is null || Counting.Of(was, false) != Counting.Of(styles.GetStyle(element), false))
         {

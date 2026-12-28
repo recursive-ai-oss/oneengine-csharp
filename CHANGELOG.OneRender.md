@@ -6,15 +6,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- View transitions: the element of a scoped transition takes part as `root`, names and classes are tree-scoped, fragmented elements take no part, captured elements stay flat in 3D, pictures land on whole pixels, and the user agent keyframes can be named by any animation.
+- Responsively sized iframes (CSS Sizing 4 §5.3): all `frame-sizing` values, `InteractivePage.SetFrameContentSize` and `LockInitialContainingBlock` for hosts that run frames; documents the engine shows must now opt in with an `allow-origins=` list.
+- `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).
+- A `url()` with request modifiers (`cross-origin()`, `integrity()`, `referrer-policy()`): `IImageSource`, `IResourceResolver` and `IFontResourceResolver` are asked for the host's own key for it (`AddressWithModifiers`, `UrlRequestModifiers`), and computed values keep the modifiers.
+- `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
 - `LayoutQueries.IntersectionUnchanged`: tells an observer that nothing a target's intersection reads has changed, without computing it.
 - A change inside a block that keeps its size is laid out on that block alone when positioned boxes stand beside it.
 
 ### Changed
 
+- A disposed page’s host is no longer kept alive by the font catalog it shared.
+
+- A change to a page’s style sheets reads the `@keyframes`, `@counter-style` and font rules of each parsed sheet once, not every sheet again.
+
+- A change of hover, focus or form state compares the pseudo-element boxes only of the elements the rules reach, not of the whole tree.
 - Motion: keyframes that take values from elsewhere (`inherit`, `bolder`, `currentcolor`) follow them; removing an element fires `transitioncancel` and `animationcancel`; motion events are dispatched on a frame, not on a style flush; transitions of one style change are ordered by property name.
 - Columns and pages: flex and grid containers cut by a page break now fragment by their own rules, as they do in columns (where all pages have one size); an item of a row that cannot be cut moves to the next page or column alone, a column item keeps its margin after a gap is cut off, and each column of a grid-lanes container breaks on its own.
+- `corner-shape` and `border-shape`: a single concave corner is drawn (it was squared off); `clip-path` reference boxes, `background-clip: border-area` and row and column backgrounds in table cells follow the shape; replaced content stays inside the border contour; a margin box takes the same outset-adjusted radii as a shadow spread.
+- SVG animation elements (`animate`, `set`, `animateTransform`, `animateMotion`) run on the page clock and show in inline `svg`; `InteractivePage` gives their time control, animated values and begin, end and repeat events.
 - Interpolation: an `add` keyframe equal to the element's own value is added to it; mask positions keep their zero percentage and whole list; `clip-path` insets write a lone percentage as one.
 - A CSS `transform` on a `<clipPath>` element, `zoom` on an inline `svg` without a `viewBox`, and `backdrop-filter` under a `clip-path` drawn as a mask now paint as written.
+- Inline `svg`: `url(file.svg#id)` on an element inside a drawing uses the paint server, marker, filter, clip path or mask of that file.
+- Inline `svg`: viewport units in lengths resolve against the viewport, and CSS `width` and `height` no longer resize a nested `svg` or a `use`, as in browsers.
 - `corner-shape` and `border-shape`: a single concave corner is drawn (it was squared off); `clip-path` reference boxes, `background-clip: border-area` and row and column backgrounds in table cells follow the shape; replaced content stays inside the border contour; a margin box takes the same outset-adjusted radii as a shadow spread.
 - Inline SVG: a transform declared in a `<style>` inside the drawing is applied once, about its own reference box (`transform-box`, `transform-origin`).
 
@@ -23,16 +37,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Paged output: a safe printable inset is applied as at most a quarter of the sheet's shorter side, so a very large one no longer shrinks the page area to 1px.
 - The rendered legend of a multi-column fieldset stays in the border, above the columns.
 - Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.
-- Inline `svg`: `url(file.svg#id)` on an element inside a drawing uses the paint server, marker, filter, clip path or mask of that file.
-- Inline `svg`: viewport units in lengths resolve against the viewport, and CSS `width` and `height` no longer resize a nested `svg` or a `use`, as in browsers.
-- Hit testing follows `clip-path` `path()`, `shape()`, rounded insets and `url()` references; a basic shape on an SVG element uses CSS geometry, stroke and transformed group boxes.
-- `overlay` is supported: it reads `auto` while an element is in the top layer, and a transition of it delays entering or leaving the top layer.
-- Animations: `clip-path` `shape()` interpolates command by command, also with `path()`, and basic shapes add under `animation-composition`.
-- Filters: math functions in filter arguments are clamped to their range, and a percentage in a primitive of a referenced `userSpaceOnUse` filter refers to the filtered box.
 - Inline SVG: 3D transforms and `perspective()` on SVG elements scale them by their distance, and the `perspective` of an `svg` without a view box reaches its child elements.
 - A scroller with `perspective` is painted again after it scrolls, so its perspective origin stays with the box.
 - Animations: `unset` in an `element.animate()` keyframe stands for the property's unset value, nothing is added to `perspective: none`, an interpolated `rotate` axis is a unit vector, and the `rotate` axis takes math functions.
 - Animations: `element.animate()` keyframes in `em` or with `var()` follow the element when its font size or custom properties change; `skewX()` and `skewY()` no longer pair with each other or with `skew()`, and an extrapolated `perspective()` under 1px counts as 1px.
+- Hit testing follows `clip-path` `path()`, `shape()`, rounded insets and `url()` references; a basic shape on an SVG element uses CSS geometry, stroke and transformed group boxes.
+- `overlay` is supported: it reads `auto` while an element is in the top layer, and a transition of it delays entering or leaving the top layer.
+- Animations: `clip-path` `shape()` interpolates command by command, also with `path()`, and basic shapes add under `animation-composition`.
+- Filters: math functions in filter arguments are clamped to their range, and a percentage in a primitive of a referenced `userSpaceOnUse` filter refers to the filtered box.
 - 3D transforms: `preserve-3d` contexts accumulate matrices and paint planes by depth, `backface-visibility` follows the accumulated matrix, `perspective` reaches child elements only, transforms no longer apply to inline boxes, and transformed table rows and row groups contain their positioned content.
 - A filtered inline box contains fixed boxes, which scroll with it, and a filter referred to by `filter: url()` inherits `color-interpolation-filters`.
 - `::selection` covers the text's own box as well as the line, a transparent selection color hides the selected text, the text's decorations take the selection color, and `display: inline` on `::marker` keeps a bullet a shape.
@@ -43,16 +55,26 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Animations: CSS keyframes take `sibling-index()` and `sibling-count()`, recomputed when siblings come or go, and `attr()` in a custom property reads the element's attribute.
 - A CSS animation keyframe that sets a custom property with `attr()` now takes the value of the element's attribute.
 - `position: sticky` works for inline boxes, inside anonymous blocks, in scrollers that scroll one axis, in reversed scrollers and beside classic scrollbars; absolutely positioned boxes keep their place in tree order when painted and hit.
+- Scroll snap: a position covering a large snap area gives way to another area showing in part, a re-snap after a style change follows `scroll-behavior`, `scroll-snap-stop: always` also binds inside its own area, snap events report the covering area, and scroll ranges no longer end a hair short of a whole pixel.
+- `scroll-state()` container queries (stuck, snapped, scrollable, scrolled) answer from the scroll state at each rendering update.
 - `@font-face`, `@page`, `@property`, `@position-try` and `@keyframes` rules inside an `@supports` block whose condition is false are ignored.
 - An SVG image draws its text with the fonts its own style sheet carries as `data:` addresses.
 - A changed `lang` attribute cases, hyphenates and picks fonts for the text again.
 - SVG images up to 16384 px on an edge are drawn (before, 8192), so a `cover` background of a tall drawing shows; one drawn at its own ratio is no longer letterboxed by a pixel when its box is snapped to whole pixels.
-- Scroll anchoring keeps the viewport still for text and absolutely positioned content, prefers the focused text field, and leaves the position alone when a box enters or leaves the flow, when `overflow-anchor: none` arrives with the change and after an editing command. A relative scroll past the last snap area of a mandatory container stays on it.
-- Animations: `element.animate()` animates custom properties; many more properties interpolate and compose (add, accumulate), grid tracks change one by one, and interpolated paths keep their commands.
 - Animations: transitions and script keyframes take flow-relative names such as `padding-inline`, and an animated background list reads repeated to the number of images.
 - Animations: transform lists accumulate function by function, and lists that differ only after a common start interpolate that start function by function.
 - Animations: `translate`, `rotate` and `scale` add and accumulate into one value, rotations about different axes interpolate as rotations, and a transform that cannot be inverted does not interpolate through matrices.
+- A scroll button is disabled at the first and last snap positions of a mandatory snap container.
+- Removing or moving an element with scroll buttons or markers from a live document no longer throws; its buttons and markers go with it.
+- Scroll anchoring keeps the viewport still for text and absolutely positioned content, prefers the focused text field, and leaves the position alone when a box enters or leaves the flow, when `overflow-anchor: none` arrives with the change and after an editing command. A relative scroll past the last snap area of a mandatory container stays on it.
+- Animations: `element.animate()` animates custom properties; many more properties interpolate and compose (add, accumulate), grid tracks change one by one, and interpolated paths keep their commands.
 - Computed values are written as browsers write them: basic shapes (`rect()` and `xywh()` as `inset()`, `path()` with absolute commands), gradient directions and positions, the `rotate` axis, `linear()` easing and fixed grid `repeat()`s; `will-change` lists and `calc()` in font feature and variation settings are no longer dropped.
+- The current scroll marker is chosen from the positions that would bring each target into view (CSS Overflow 5 section 3.1.8), so targets far apart and two-dimensional scrollers work, and `scrollIntoView` and fragment scrolls make their element the current one. A link that leaves its `scroll-target-group` stops matching `:target-current`, also after edits.
+- Scroll buttons are laid out, padded and painted as `button` elements are.
+- A link in a `scroll-target-group` matches `:target-current` in `Element.matches` on the live document too.
+- `interactivity: inert` is honoured: inert boxes take no pointer events, focus or selection, and a scroll marker is as inert as its group. A `::scroll-marker` with `display: contents` makes no box of its own.
+- `:hover`, `:active`, `:focus`, `:focus-visible` and `:focus-within` on scroll buttons, scroll markers and marker groups follow the pointer and the keyboard on the part itself.
+- Scroll markers and their group: the group exists whether or not a rule styles it and is size contained, markers look like links by default, boxes the container does not scroll get no marker, and a live page shows the current marker before it is first scrolled.
 - In text shaped right to left, a letter that starts a line no longer keeps the kerning of its pair with the space the line broke at.
 - On pages, `break-inside: avoid` boxes too tall for a page no longer stop the content inside them from being kept whole or cut where the page ends (they still start a new page first), floats move to the next page, and an `overflow: hidden` box of automatic height breaks like any block.
 - The canvas background of a paged document is painted in the page areas only, not in the page margins.
@@ -62,14 +84,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `align-content` on a block inside columns applies; `last baseline` falls back to the end; content taller than its box stays at the start unless the alignment is `unsafe`.
 - `stretch` sizes: a box on a line keeps both block margins; `min-width` and `max-width: stretch` of a positioned box respect its insets; a flex item's stretch cross size fills its line.
 - A positioned child of a grid that is its containing block, with no placement, is placed against the padding box; an area ending at a grid line ends before the gap (CSS Grid 2 section 9).
-- Scroll markers and their group: the group exists whether or not a rule styles it and is size contained, markers look like links by default, boxes the container does not scroll get no marker, and a live page shows the current marker before it is first scrolled.
 - Scroll markers in `tabs` mode keep the focus when clicked, move with the arrow keys, are one tab stop and keep the focus on the current marker; a click in `links` mode leaves nothing focused; a press on a marker clears the selection; a marker follows its element's `scroll-snap-align`.
-- The current scroll marker is chosen from the positions that would bring each target into view (CSS Overflow 5 section 3.1.8), so targets far apart and two-dimensional scrollers work, and `scrollIntoView` and fragment scrolls make their element the current one. A link that leaves its `scroll-target-group` stops matching `:target-current`, also after edits.
-- Scroll buttons are laid out, padded and painted as `button` elements are.
-- A scroll button is disabled at the first and last snap positions of a mandatory snap container.
-- Removing or moving an element with scroll buttons or markers from a live document no longer throws; its buttons and markers go with it.
-- A link in a `scroll-target-group` matches `:target-current` in `Element.matches` on the live document too.
-- `interactivity: inert` is honoured: inert boxes take no pointer events, focus or selection, and a scroll marker is as inert as its group. A `::scroll-marker` with `display: contents` makes no box of its own.
 - The pictures of inline SVG `image` and `feImage` elements are drawn when the rasterizer's image resolver is not an `ImageStore`, such as a host's wrapper of one.
 - `transform-box: fill-box` and `stroke-box` on a CSS box act as `content-box` and `border-box`, and inline SVG text is drawn with `@font-face` files that only the SVG names, also when the host sets no `SvgFontCatalog`.
 - A column break that would fall among a box's bottom padding and border falls before them, at the end of its content.
@@ -78,7 +93,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A table takes its first baseline from its first row and, as a flex or grid item, its last from its last row: the baseline of baseline-aligned cells, else the lowest content edge of the cells; a row with no cell has it at its top.
 - The baseline of a multi-column container whose line ends where its column does is read from that column.
 - A snap area counts as visible in the snapport with its `scroll-margin` around it.
-- Scroll snap: a position covering a large snap area gives way to another area showing in part, a re-snap after a style change follows `scroll-behavior`, `scroll-snap-stop: always` also binds inside its own area, snap events report the covering area, and scroll ranges no longer end a hair short of a whole pixel.
 - Scroll snap chooses among aligned snap areas as CSS Scroll Snap 1 section 6.2.1 says (focused, then targeted, inner before outer, both axes before one, tree order), keeps that choice while only layout changes, and ends a re-snap with `scrollend`.
 - With deferred scroll events, a scroll made while the waiting events are dispatched (from a listener or a promise it resolves) waits for the next dispatch instead of firing at once.
 - A scroll container that follows its snap area after a layout rests on whole device pixels.
@@ -109,10 +123,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `RecursiveAI.OneRender.Image` uses OneImage 1.16.0.
 - The packaged fonts are held in memory once for both page text and SVG text, not once for each: a process that has drawn SVG text, inline and in an SVG image, holds about 15 MB less with the default fonts, and about 110 MB less with the CJK and emoji packages.
 - A strip of a text page drawn again allocates about a third of what it did.
-- Loading a page allocates fewer large arrays, so it sets off fewer full collections: computed styles, layout records, inline boxes, display list items and the shaped-run cache are kept in blocks sized to what the page uses, and the painter's working arrays are no longer three times as long on a page with frames or collapsed table borders.
+- Drawing a page makes far fewer short-lived objects: a rectangular clip no longer builds a path it does not use, and more of the clip paths are kept between drawings.
 - A small page or frame allocates about half as much as it did: the working stacks of layout and hit testing start small and grow with the page.
 - `FontProviders.CreateDefault` reads and parses each packaged font once while any provider holds it, so a further provider costs a fraction of the memory.
-- Drawing a page makes far fewer short-lived objects: a rectangular clip no longer builds a path it does not use, and more of the clip paths are kept between drawings.
+- Loading a page allocates fewer large arrays, so it sets off fewer full collections: computed styles, layout records, inline boxes, display list items and the shaped-run cache are kept in blocks sized to what the page uses, and the painter's working arrays are no longer three times as long on a page with frames or collapsed table borders.
+- Needs OneHtml 1.16.0-preview.0.17, and reads from it which properties a computed style sets: converting a style into the engine's own values takes about a third fewer instructions.
+- Registering a property from script (`InteractivePage.SetRegisteredProperties`) takes the change in place instead of building the page again.
 - A transition or animation of `color` now fades the parts of an inline `svg` that paint with `currentColor` (the icon in a link), where they showed the end colour at once; `GetAnimatedValue` answers for the elements inside the drawing too.
 - Grid: a row of `0fr` around a scroll container, the usual closed accordion, is 0 high, as are columns of `0fr` in a grid as wide as its content. An item in tracks of `0fr` alone no longer makes the other flexible tracks larger, and flexible rows cut to a `max-height` leave the grid that high.
 - CSS animations and transitions now run on the elements inside an inline `svg` (spinners, animated icons): transforms, opacity, fill, stroke and dash properties and the geometry properties of shapes. A frame remakes that drawing alone.
@@ -225,9 +241,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Animations and transitions of `clip-path` shapes show on SVG elements.
 - Absolutely positioned boxes in a block that splits a positioned inline box are contained by that inline box.
 - `getComputedStyle` reports the used value of an auto margin on an absolutely positioned box with both insets set.
-- Content of a fixed box in the top layer (a popover or modal dialog) is no longer reported and hit as if the viewport scroll moved it.
 - A translucent `accent-color` is composited over white; the control defaults no longer reach elements outside the HTML namespace; `background-position-inline` and `-block` keep a control's native look.
 - `caret-shape` (`block`, `underscore`) and `caret-animation: manual` are drawn; a color input computes Chrome's background and border; a selection a script puts into an editing host shows its caret.
+- Content of a fixed box in the top layer (a popover or modal dialog) is no longer reported and hit as if the viewport scroll moved it.
 - Anchored boxes with `position-try-fallbacks` no longer lose the content of flex boxes inside them.
 - An inherited `color` written with `currentcolor` inside a function (such as `color-mix`) is no longer applied again by each descendant.
 - A change of `image-orientation` gives a picture its other size at once.
@@ -257,6 +273,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A box anchored to something that scrolls or sticks is placed by where the anchor shows: its position area, fallback choice and `position-visibility` follow scrolling at the next flush, and it follows a sticky anchor.
 - CSS animations and transitions of lengths written with `anchor()` or `anchor-size()` are interpolated against the anchors instead of having no effect.
 - The computed value of `position-area` is written in its shortest form, horizontal or block keyword first (`bottom left` reads back as `left bottom`, `span-right span-all` as `span-right`).
+- Flex and grid containers align on their own last baseline, and content widths that depend on a height through a preferred aspect ratio or a wrapping column follow it, also when that height changes later.
 - A `color-mix()` or relative color that uses `currentcolor` is computed with the color of the element that paints it (it was transparent), and an inherited `light-dark()` color keeps the choice made where it was declared.
 - `image-set()`: a resolution may be `calc()`, and an image of an unsupported `type()` is not chosen.
 - `box-shadow`: a box without area casts the shadow its spread gives it, a sharp shadow under an opaque rounded background no longer lets a light seam through along the curve, and the radii of a shadow with a negative inset spread, and in PDF of any spread, grow by the rule of CSS Borders 4.
@@ -277,7 +294,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Editing, renaming, adding or removing a `filter`, `clipPath` or `mask` of an inline SVG now repaints the boxes that refer to it; the first version of the definition stayed in use.
 - An SVG image is drawn sharp at the size it is shown at also when a host draws through its own `IImageResolver`, not only through `ImageStore`: it was drawn at its own size and then scaled as a bitmap.
 - `clip-path`: the `view-box` reference box of an SVG element with a `viewBox` starts at the origin, margin-box corners of a small radius are rounded as CSS Shapes defines, and an inline box over several lines is clipped by one path.
-- Flex and grid containers align on their own last baseline, and content widths that depend on a height through a preferred aspect ratio or a wrapping column follow it, also when that height changes later.
 - Multi-column layout: grid containers grow rows that a column break pushes content down in, and positioned content of nested columns continues in the outer columns.
 - Multi-column layout: columns nested inside balanced columns are cut into rows as tall as the balanced outer columns.
 - Multi-column layout: a grid or flex container broken across balanced columns is laid out for the height the columns end up with.
@@ -406,16 +422,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- Responsively sized iframes (CSS Sizing 4 §5.3): all `frame-sizing` values, `InteractivePage.SetFrameContentSize` and `LockInitialContainingBlock` for hosts that run frames; documents the engine shows must now opt in with an `allow-origins=` list.
-- `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).
-- `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
-- A `url()` with request modifiers (`cross-origin()`, `integrity()`, `referrer-policy()`): `IImageSource`, `IResourceResolver` and `IFontResourceResolver` are asked for the host's own key for it (`AddressWithModifiers`, `UrlRequestModifiers`), and computed values keep the modifiers.
+- Anchored boxes with `position-try-fallbacks` no longer lose the content of flex boxes inside them.
+- An inherited `color` written with `currentcolor` inside a function (such as `color-mix`) is no longer applied again by each descendant.
+- A select with base appearance moves focus to its options: arrows, Home, End, Page Up and Down and type-ahead move it, Enter and Space choose, Escape and Tab close; the button of a select is inert.
+- `appearance: base-select` (customizable select): the select is an ordinary box holding its button or the selected option and `::picker-icon`, `::picker(select)` is a popover anchored to it that shows the options with `::checkmark`, and whether it is open is the document's form state, which `:open` reads and a script runtime may set.
 - `paint()` images (CSS Painting API 1): the engine asks the host for a bitmap through `IImageSource.TryGetPaintImage`, with the size, zoom, arguments and computed properties of the box, and paints again when a property it read changes.
 - Pages fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`) when the boxes a scroll container is snapped to change.
 - Custom highlights (CSS Custom Highlight API): `InteractivePage.SetCustomHighlights` paints `::highlight(name)` styles over the given ranges, below the selection.
 - `::selection` rules draw their decorations and shadows and inherit as highlight styles do; a rule that sets neither color keeps the browser's highlight colors; a selection that ends with its block no longer shows a line break; a letter that upper-cases to two is selected whole. An inner box's text decorations are now painted over an outer box's, not under them.
+- Cross-document view transitions (CSS View Transitions 2): `InteractivePage.CaptureOutboundViewTransition` takes the old state of a page about to be left and `StartInboundViewTransition` shows it in the next document.
+- Hit testing during a view transition follows the pseudo-elements: a hit on one is on the element the transition belongs to, and captured elements are not hit.
 - `HtmlPageOptions.VisitedLinks` paints visited links as `:visited` from the first layout; `SetVisitedLinks` no longer runs autofocus.
 - Editing hosts: `ExecCommand` also runs `styleWithCSS`, the colour, font and link commands, `removeFormat`, `justify*`, `indent`, `outdent`, `insertOrderedList`, `insertUnorderedList`, `formatBlock` and `insertHorizontalRule` (execCommand draft), with `QueryCommandState`, `QueryCommandValue` and the new `QueryCommandIndeterm` answering for them. A format asked for at a caret goes to the text typed next. The format commands and `ApplyFormat` now restructure markup as the draft says, for example `<strike>` for struck text and merged wrappers.
+- View transitions (CSS View Transitions, same document): `InteractivePage.StartViewTransition`, the `::view-transition` pseudo-elements over the page, their animations and computed values for script, and `:active-view-transition`.
+- View transitions of single elements (`StartViewTransition(scope)`), nested groups through `view-transition-group` and `::view-transition-group-children`; a transition is skipped when the viewport changes size.
 - `InteractivePage.ModifySelection` moves or extends the document selection by character, word, line, paragraph or their boundaries, as `selection.modify()` does.
 - Text shadows are cast by decorations too; a set decoration thickness is snapped to device pixels and its underline starts half of it below the baseline; `text-underline-position: from-font` uses the font's position; decorations inherited by an inner block take its font.
 - Editing hosts: `ExecCommand` runs `insertHTML`, `insertImage` and `defaultParagraphSeparator`, and `QueryCommandState` and `QueryCommandValue` answer for the formatting, font and colour commands.
@@ -1039,7 +1059,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- `InteractivePage.HitsScrollbar(x, y)` tells a host whether a viewport point is on a classic scrollbar (thumb, track, arrow button or corner) of the viewport or of the scroll container under it, at the current scroll offsets and transforms. It runs the lookup a primary press runs, so it is false for overlay and `scrollbar-width: none` bars. A host that starts a text selection on a primary press can skip it when the press lands on a scrollbar (oneapp-csharp#5).
 
 ## [1.7.1] - 2026-12-09
 
@@ -1207,7 +1226,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
-- Grid containers nested in grid containers took time that doubled with every level: each item was laid out once to learn its height and again to place it, so 25 levels took about 20 seconds and a few dozen never finished. An item's measured height and baseline are now kept for the layout, so the time grows with the depth, not with 2 to the power of it.
 
 ## [1.6.4] - 2026-12-04
 

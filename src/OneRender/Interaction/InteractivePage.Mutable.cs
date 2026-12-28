@@ -63,6 +63,7 @@ public sealed partial class InteractivePage
         HtmlPage page = HtmlPage.CreateWithStyles(snap.Document, options, out DocumentStyles styles, cancellationToken, incremental: true, animate: true, startTime: interaction.AnimationStartTime, styleSources: o => document.CreateStyleSourceOptions(snap, o), target: snap.ToNode(document.TargetElement));
         var created = new InteractivePage(page, styles, options, interaction, document, snap) { _mutable = document, _snap = snap, _seenVersion = snap.Version };
         created._motionNow = interaction.AnimationStartTime;
+        created.HookSvgAnimations(interaction.AnimationStartTime);
         // Joined from the start, so that an element removed before the first flush still leaves the top layer.
         _ = created.Feed;
         // The document's own edits fire events too (blur and focusout when the focused element is taken out of it), so the page's hooks are
@@ -70,6 +71,7 @@ public sealed partial class InteractivePage
         document.EventHooks ??= created._bridge;
         created.ApplyInitialScrollTargets();
         created.SyncScrollControlsAtFlush(cancellationToken);
+        created.SnapshotNewScrollContainers(cancellationToken);
         return created;
     }
 
@@ -125,6 +127,7 @@ public sealed partial class InteractivePage
         outcome |= DrainDomFormState(cancellationToken);
         RunAutofocus();
         StartWaitingAnimations();
+        ShowEditedSvgAnimations();
         outcome |= SyncAnchorScroll(cancellationToken);
         outcome |= SyncScrollControlsAtFlush(cancellationToken);
         return outcome;
@@ -161,6 +164,7 @@ public sealed partial class InteractivePage
         }
 
         StartWaitingAnimations();
+        ShowEditedSvgAnimations();
         _carriedOutcome |= SyncAnchorScroll();
     }
 
@@ -849,20 +853,21 @@ public sealed partial class InteractivePage
 
         FlushSelectionSignal();
         RefreshHostViewAfterFlush();
+        bool known = ReadTreeChanges(changes);
         // A flush that did not get this far (cancelled, or a listener threw) leaves arrivals that no later change list names.
-        if (changes.IsApproximate || missedMedia)
+        if (!known || missedMedia)
         {
             SyncMedia();
         }
-        else if (changes.Inserted.Count + changes.Attributes.Count + changes.ChildListChanged.Count > 0)
+        else
         {
-            SyncMedia(changes, to);
+            SyncMedia(_arrived, to);
         }
 
         _mediaBehind = false;
 
         outcome |= SettleFullscreen();
-        outcome |= ResetChangedSelects(changes, ct);
+        outcome |= ResetChangedSelects(_relisted, ct);
         return outcome | FlushStates(ct);
     }
 

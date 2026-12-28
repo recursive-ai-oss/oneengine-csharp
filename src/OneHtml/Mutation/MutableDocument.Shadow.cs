@@ -413,6 +413,13 @@ public sealed partial class MutableDocument
             return;
         }
 
+        // Those that may get another flat-tree parent, with the one each has now.
+        var moved = new List<(int Node, int From)>();
+        foreach (int n in before is null ? now : before.Concat(now).Distinct())
+        {
+            moved.Add((n, _store.FlatParent(n)));
+        }
+
         _txnAssignedBase.TryAdd(slot, before is null ? [] : before.ToArray());
         SignalSlot(slot);
         _assignedOf ??= [];
@@ -438,6 +445,14 @@ public sealed partial class MutableDocument
             foreach (int n in now)
             {
                 _assignedOf[n] = slot;
+            }
+        }
+
+        foreach ((int n, int from) in moved)
+        {
+            if (_store.FlatParent(n) != from)
+            {
+                _store.NoteFlatParentChanged(n, from);
             }
         }
     }
@@ -743,6 +758,7 @@ public sealed partial class MutableDocument
         _owner[root] = e;
         _aux[e] = root;
         _aux[root] = e;
+        _store.Invalidate(e, OneEngine.Dirt.Boxes | OneEngine.Dirt.StyleSubtree);
         _rootCount++;
         _txnRoots.Add(root);
         _txnFlat.Add(e);

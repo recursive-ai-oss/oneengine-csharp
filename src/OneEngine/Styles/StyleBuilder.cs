@@ -112,19 +112,15 @@ public sealed class StyleBuilder
             return;
         }
 
-        if (value.Keyword != CssWideKeyword.None)
+        CssWideKeyword keyword = value.IsInherited ? CssWideKeyword.Inherit : value.IsInitial ? CssWideKeyword.Initial : value.Keyword;
+        if (keyword != CssWideKeyword.None)
         {
-            _declared.Add((property, null, value.Keyword));
+            _declared.Add((property, null, keyword));
             return;
         }
 
-        if (!value.TypedRead)
-        {
-            value.TypedValue = property.Parse(value.Tokens);
-            value.TypedRead = true;
-        }
-
-        if (value.TypedValue is { } specified)
+        object specified = value.TypedValue ??= property.Parse(value.Tokens) ?? StyleValue.InvalidTyped;
+        if (specified != StyleValue.InvalidTyped)
         {
             _declared.Add((property, specified, CssWideKeyword.None));
         }

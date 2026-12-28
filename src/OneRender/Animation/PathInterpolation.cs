@@ -11,7 +11,7 @@ namespace OneRender.Animation;
 /// </summary>
 internal static class PathInterpolation
 {
-    private readonly record struct Command(char Letter, double[] Arguments);
+    internal readonly record struct Command(char Letter, double[] Arguments);
 
     /// <summary>True when both paths have the same commands in the same order.</summary>
     public static bool Matches(string a, string b)
@@ -114,7 +114,7 @@ internal static class PathInterpolation
         _ => 0,
     };
 
-    private static List<Command> Absolute(string data) => Read(data, absolute: true);
+    internal static List<Command> Absolute(string data) => Read(data, absolute: true);
 
     // With absolute false a relative command keeps its lower-case letter and its own numbers.
     private static List<Command> Read(string data, bool absolute)

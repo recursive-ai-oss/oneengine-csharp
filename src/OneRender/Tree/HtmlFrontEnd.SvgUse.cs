@@ -37,14 +37,14 @@ public sealed partial class HtmlFrontEnd
     private readonly HashSet<int> _spriteWaiters = [];
 
     /// <summary>True when <paramref name="element"/> or an ancestor of it is something an svg copies from outside itself.</summary>
-    internal bool IsCopiedIntoSvg(Node element)
+    internal bool IsCopiedIntoSvg(LayoutNode element)
     {
         if (_svgOutsideIds.Count == 0)
         {
             return false;
         }
 
-        for (Node a = element; !a.IsNull && a.IsElement; a = a.Parent)
+        for (LayoutNode a = element; !a.IsNull && a.IsElement; a = a.Parent)
         {
             if (a.GetAttribute("id") is { } id && (_svgOutsideIds.ContainsKey((id, false)) || _svgOutsideIds.ContainsKey((id, true))))
             {
@@ -74,7 +74,7 @@ public sealed partial class HtmlFrontEnd
                 break;
             }
 
-            Node target = styles.Document.GetElementById(id);
+            LayoutNode target = styles.Document.GetElementById(id);
             changed = !string.Equals(target.IsNull || target.Namespace != ElementNamespace.Svg ? null : SvgCopyOf(target, styles, dark), last, StringComparison.Ordinal);
         }
 
@@ -86,7 +86,7 @@ public sealed partial class HtmlFrontEnd
 
     // A use instance (a symbol or a shape) inherits from the use, so only what is declared on the copied elements goes with it. A paint server,
     // clip path, mask, filter or marker keeps inheriting from where it stands.
-    private string? SvgCopyOf(Node target, StyleSource styles, bool dark)
+    private string? SvgCopyOf(LayoutNode target, StyleSource styles, bool dark)
     {
         if (_svgCopies.TryGetValue((target.Index, dark), out string? copy))
         {
@@ -101,7 +101,7 @@ public sealed partial class HtmlFrontEnd
             color = SvgSerializer.ToColorValue(in parsed, dark);
         }
 
-        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default));
+        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default), smil: SvgTimed);
     }
 
     /// <summary>Marks every svg that copies something from outside itself, so that its markup is made again.</summary>
@@ -117,7 +117,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The markup of an inline svg with what it takes from elsewhere (the fonts of its text too), and then the transforms that depend on its elements' bounds.
-    private string? WithSvgReferences(Node svg, int idx, string? markup, StyleSource styles, bool dark)
+    private string? WithSvgReferences(LayoutNode svg, int idx, string? markup, StyleSource styles, bool dark)
     {
         markup = WithSvgCopies(svg, idx, markup, styles, dark);
         // SVG text is not shaped here, so nothing else would ask for the @font-face files only it names.
@@ -130,7 +130,7 @@ public sealed partial class HtmlFrontEnd
             ? markup : Interaction.SvgHitScene.ResolveTransforms(markup, _tree.Styles);
     }
 
-    private string? WithSvgCopies(Node svg, int idx, string? markup, StyleSource styles, bool dark)
+    private string? WithSvgCopies(LayoutNode svg, int idx, string? markup, StyleSource styles, bool dark)
     {
         if (markup is null || !(markup.Contains("href=", StringComparison.Ordinal) || markup.Contains("url(", StringComparison.Ordinal)))
         {
@@ -149,7 +149,7 @@ public sealed partial class HtmlFrontEnd
 
         var ids = new List<string>();
         CollectReferencedIds(markup, ids);
-        Node scope = svg.ContainingShadowRoot;
+        LayoutNode scope = svg.ContainingShadowRoot;
         int taken = 0;
         for (int i = 0; i < ids.Count; i++)
         {
@@ -159,7 +159,7 @@ public sealed partial class HtmlFrontEnd
                 continue;
             }
 
-            Node target = scope.IsNull ? svg.Document!.GetElementById(id) : scope.GetElementById(id);
+            LayoutNode target = scope.IsNull ? svg.Document!.GetElementById(id) : scope.GetElementById(id);
             string? copy = target.IsNull || target.Namespace != ElementNamespace.Svg ? null : SvgCopyOf(target, styles, dark);
 
             // Recorded also when nothing has the id: an element added later must redraw this svg.
@@ -206,9 +206,9 @@ public sealed partial class HtmlFrontEnd
                 .Append(copies).Append("</defs>").Append(markup, close, markup.Length - close).ToString();
     }
 
-    private static bool Contains(Node ancestor, Node node)
+    private static bool Contains(LayoutNode ancestor, LayoutNode node)
     {
-        for (Node a = node; !a.IsNull; a = a.Parent)
+        for (LayoutNode a = node; !a.IsNull; a = a.Parent)
         {
             if (a.Index == ancestor.Index)
             {
@@ -251,7 +251,7 @@ public sealed partial class HtmlFrontEnd
 
     // A use of "file.svg#name": the element is copied under a name of its own and the use is pointed at the copy. Only a file of the
     // document's origin is asked for, and only the host supplies it.
-    private string CopySpriteFileTargets(Node svg, int idx, string markup, bool dark, StringBuilder copies)
+    private string CopySpriteFileTargets(LayoutNode svg, int idx, string markup, bool dark, StringBuilder copies)
     {
         if (_tree.Resolver is not { } resolver)
         {
@@ -259,7 +259,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         HashSet<string>? done = null;
-        Node n = svg.FirstChild;
+        LayoutNode n = svg.FirstChild;
         int guard = 0, files = 0;
         while (!n.IsNull && guard++ < SvgSerializer.MaxNodes)
         {
@@ -269,7 +269,7 @@ public sealed partial class HtmlFrontEnd
                 && SpriteAddress(href[..hash].Trim()) is { } address
                 && SpriteFile(resolver, address, idx) is { } file)
             {
-                Node target = file.GetElementById(href[(hash + 1)..]);
+                LayoutNode target = file.GetElementById(href[(hash + 1)..]);
                 if (!target.IsNull && target.Namespace == ElementNamespace.Svg
                     && SvgSerializer.Serialize(target, _svgText, dark: dark, referenced: true, idOverride: "or-file-" + (++files) + "-" + target.GetAttribute("id")) is { } copy
                     && copies.Length + copy.Length <= MaxSvgCopyChars)
@@ -295,7 +295,7 @@ public sealed partial class HtmlFrontEnd
 
             while (!n.IsNull)
             {
-                Node next = n.NextSibling;
+                LayoutNode next = n.NextSibling;
                 if (!next.IsNull)
                 {
                     n = next;
@@ -314,13 +314,13 @@ public sealed partial class HtmlFrontEnd
     }
 
     // What a copied element names (a gradient, another symbol) is in the same file.
-    private void CopyNamedInFile(Document file, Node target, string copy, bool dark, StringBuilder copies)
+    private void CopyNamedInFile(Document file, LayoutNode target, string copy, bool dark, StringBuilder copies)
     {
         var ids = new List<string>();
         CollectReferencedIds(copy, ids);
         for (int i = 0; i < ids.Count && i < MaxSvgCopies; i++)
         {
-            Node inner = file.GetElementById(ids[i]);
+            LayoutNode inner = file.GetElementById(ids[i]);
             if (!inner.IsNull && inner.Namespace == ElementNamespace.Svg && !Contains(inner, target) && !Defines(copies.ToString(), ids[i])
                 && SvgSerializer.Serialize(inner, _svgText, dark: dark, referenced: true) is { } more && copies.Length + more.Length <= MaxSvgCopyChars)
             {
@@ -372,7 +372,7 @@ public sealed partial class HtmlFrontEnd
                 continue;
             }
 
-            Node target = file.GetElementById(Uri.UnescapeDataString(inner[(hash + 1)..].ToString()));
+            LayoutNode target = file.GetElementById(Uri.UnescapeDataString(inner[(hash + 1)..].ToString()));
             if (target.IsNull || target.Namespace != ElementNamespace.Svg
                 || target.LocalName is not ("linearGradient" or "radialGradient" or "pattern" or "marker" or "filter" or "clipPath" or "mask"))
             {
@@ -428,7 +428,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML's parser puts xlink:href in the XLink namespace, where a plain attribute lookup does not find it.
-    private static string? XLinkHref(Node element)
+    private static string? XLinkHref(LayoutNode element)
     {
         foreach (Attr a in element.Attributes)
         {

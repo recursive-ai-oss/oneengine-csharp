@@ -237,7 +237,7 @@ public static partial class StyleProperties
                     LengthContext c = b.Lengths;
                     return (StyleParsing.ToLength(q.H, in c, true).Value, StyleParsing.ToLength(q.V, in c, true).Value);
                 },
-                (v, _) => StyleParsing.Px(v.Item1) + " " + StyleParsing.Px(v.Item2)),
+                (v, _) => v.Item1 == v.Item2 ? StyleParsing.Px(v.Item1) : StyleParsing.Px(v.Item1) + " " + StyleParsing.Px(v.Item2)),
 
             g.Value("cursor", Dirt.None,
                 s => (s.Cursor, s.CursorUrl, s.CursorHasHotspot, s.CursorHotspotX, s.CursorHotspotY),

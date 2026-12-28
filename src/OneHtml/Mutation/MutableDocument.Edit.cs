@@ -532,6 +532,7 @@ public sealed partial class MutableDocument
             _orderLen = at;
         }
 
+        _store.NoteRemoving(n);
         int pr = _prev[n];
         int nx = _next[n];
         if (pr >= 0)
@@ -636,6 +637,8 @@ public sealed partial class MutableDocument
         {
             OnLinked(p, n);
         }
+
+        _store.NoteInserted(n);
         if (_idIndexes is not null)
         {
             IdLinked(n);
@@ -1007,6 +1010,7 @@ public sealed partial class MutableDocument
         PoolKill(old);
         _dataOff[slot] = off;
         _dataLen[slot] = data.Length;
+        _store.NoteText(slot);
         _dirty = true;
         _treeVersion++;
     }
@@ -1454,6 +1458,7 @@ public sealed partial class MutableDocument
             TouchAttrs(e);
             int off = PoolAdd(value);
             PoolKill(_aLen[i]);
+            _store.NoteAttribute(e, new OneEngine.Atom(atom + 1), _pool.AsSpan(_aOff[i], _aLen[i]), true);
             _aOff[i] = off;
             _aLen[i] = value.Length;
             _store.AttributesChanged(e);
@@ -1481,6 +1486,7 @@ public sealed partial class MutableDocument
         {
             TouchAttrs(e);
             AddAttrCore(e, ns, atom, value, uriIdx, prefixPlus1);
+            _store.NoteAttribute(e, new OneEngine.Atom(atom + 1), default, false);
             if (attachExt != 0)
             {
                 int row = _attrStart[e] + _attrCount[e] - 1;
@@ -1573,6 +1579,7 @@ public sealed partial class MutableDocument
             ExtDetach(row.Ext, row, removedValue!);
         }
 
+        _store.NoteAttribute(e, new OneEngine.Atom(removedAtom + 1), _pool.AsSpan(row.Off, row.Len), true);
         PoolKill(row.Len);
         int count = _attrCount[e];
         CopyAttrRows(i + 1, i, count - idx - 1);

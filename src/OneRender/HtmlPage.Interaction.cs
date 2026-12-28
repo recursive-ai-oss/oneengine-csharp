@@ -46,20 +46,30 @@ public sealed partial class HtmlPage
     }
 
     // The same for a style source that may be live; `changed` holds the element indices whose style object differs from what the page shows (ignored when `all`).
-    internal bool TryRestyle(StyleSource styles, ReadOnlySpan<int> changed, bool all, CancellationToken cancellationToken, double now = 0, bool edit = false, int textElement = -1, string? text = null, bool checkAllDisplays = false, ReadOnlySpan<int> stateRoots = default, bool containerPass = false, bool unshown = false, bool viewportOnly = false, ReadOnlySpan<Node> controls = default)
+    internal bool TryRestyle(StyleSource styles, ReadOnlySpan<int> changed, bool all, CancellationToken cancellationToken, double now = 0, bool edit = false, int textElement = -1, string? text = null, bool checkAllDisplays = false, bool containerPass = false, bool unshown = false, bool viewportOnly = false, ReadOnlySpan<Node> controls = default, IReadOnlySet<int>? customOnly = null)
     {
+        // customOnly is given when properties were registered: the sheets are the same, every element has a new style object, and these
+        // differ in custom properties only.
+        bool registering = customOnly is not null;
+        if (registering && !CanTakeRegistrations(styles))
+        {
+            return false;
+        }
+
         if (all || edit)
         {
             // The sheets may differ from the ones the page was built with.
             ReadPseudoRules(styles);
         }
 
-        bool comparePseudo = NeedsRebuildForPseudoRules(styles);
+        bool comparePseudo = !registering && NeedsRebuildForPseudoRules(styles);
         // List numbers depend on an item's place in its list, which a restyle does not compute again: a page that shows them takes a change in place
         // only when no changed element takes another part in numbering (the container pass has checked that already).
         bool numbered = !containerPass && Styled.HasMarkerText;
         // viewportOnly is a resize under the same cascade: no rule starts or stops to apply, so nothing counts or is numbered another way.
-        if (_updater is null || _front is null || Styled.HasSplitText || (numbered && !viewportOnly && (all || edit || NumberingChanged(Styled, styles, changed))) || comparePseudo && (all || edit || (!_pseudoComparable && UncomparedPseudoRulesApply(styles))))
+        // What can count or number differently: an element that is kept counts as it did, unless one of its pseudo-elements does not.
+        ReadOnlySpan<int> judged = registering ? MayCountDifferently(Styled, changed, customOnly!) : changed;
+        if (_updater is null || _front is null || Styled.HasSplitText || (numbered && !viewportOnly && (all || edit || NumberingChanged(Styled, styles, judged))) || comparePseudo && (all || edit || (!_pseudoComparable && UncomparedPseudoRulesApply(styles))))
         {
             return false;
         }
@@ -92,6 +102,11 @@ public sealed partial class HtmlPage
                     st.MarkStyleDirty(i);
                 }
             }
+        }
+        else if (registering)
+        {
+            st.ListEveryChange();
+            MarkRegistered(st, styles, changed, customOnly!);
         }
         else
         {
@@ -133,15 +148,19 @@ public sealed partial class HtmlPage
         List<int>? stale = null;
         if (comparePseudo)
         {
-            ComparePseudoBoxesAfterStateChange(st, styles, stateRoots, changed, ref stale);
+            ComparePseudoBoxesAfterStateChange(st, styles, changed, ref stale);
         }
         else if (containerPass && _containerRulesReachGenerated)
         {
             // A query can bring or take a ::before, ::after or ::marker box of an element whose own style it leaves alone: what is in the resized containers is asked.
-            ComparePseudoBoxesAfterStateChange(st, styles, ChangedContainers.ToArray(), changed, ref stale);
+            ComparePseudoBoxesInside(st, styles, ChangedContainers.ToArray(), ref stale);
+            foreach (int index in changed)
+            {
+                ComparePseudoBoxesOf(st, styles, index, ref stale);
+            }
         }
 
-        if (!comparePseudo && (containerPass || numbered))
+        if (!comparePseudo && (containerPass || numbered || registering))
         {
             // A custom property or a list property that changed can reach a pseudo-element's content without any rule for it changing.
             foreach (int index in changed)
@@ -155,13 +174,22 @@ public sealed partial class HtmlPage
         }
 
         // State can decide what counts, and only the styles from before the restyle tell whether it did.
-        bool counts = !all && !containerPass && _front.UsesCounters && CountsDifferently(st, styles, changed);
+        bool counts = !all && !containerPass && _front.UsesCounters && CountsDifferently(st, styles, judged);
         if (counts && !_front.CanRecount)
         {
             return false;
         }
 
+        if (registering)
+        {
+            // As after an edit: only an element some motion reads custom properties from is listed for a change of those alone.
+            st.CustomOnlyIsQuiet = Motion is null || (Motion.ElementCount == 0 && !AnyMotionConfigured(st));
+            st.CustomReaders = Motion;
+        }
+
         _updater.Restyle();
+        st.CustomOnlyIsQuiet = false;
+        st.CustomReaders = null;
         if (_front.TakeGeneratedStale() || LineStyleMoved(st) )
         {
             return false;
@@ -632,8 +660,8 @@ public sealed partial class HtmlPage
     /// shows or hides something (<c>:checked ~ menu</c>) builds only that element's boxes again.
     /// </summary>
     /// <returns>False when the page cannot take the change in place and must be built again with <see cref="Rebuild"/>.</returns>
-    internal bool TryApplyFormChange(ReadOnlySpan<Node> controls, StyleSource styles, ReadOnlySpan<int> changed, CancellationToken cancellationToken, double now = 0, ReadOnlySpan<int> stateRoots = default) =>
-        TryRestyle(styles, changed, all: false, cancellationToken, now, stateRoots: stateRoots, controls: controls);
+    internal bool TryApplyFormChange(ReadOnlySpan<Node> controls, StyleSource styles, ReadOnlySpan<int> changed, CancellationToken cancellationToken, double now = 0) =>
+        TryRestyle(styles, changed, all: false, cancellationToken, now, controls: controls);
 
     /// <summary>
     /// Puts the text of an edited control on screen: its text nodes are updated and only what the new text changes is laid out again.

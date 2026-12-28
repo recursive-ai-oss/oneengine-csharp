@@ -11,18 +11,16 @@ namespace OneRender;
 public sealed partial class HtmlPage
 {
     private bool _pseudoComparable;
-    private bool _sheetsReachBack;
 
     // Rules the comparison below does not follow: those naming pseudo-elements built with their boxes, and those that matter only when the
     // page has something for them to apply to (a first line or letter, a file control).
     private static readonly string[] s_builtWithBoxes = ["::scroll-", "::column"];
-    private bool _rulesBuiltWithBoxes, _selectPartRules, _lineRules, _fileButtonRules;
+    private bool _rulesBuiltWithBoxes, _selectPartRules, _lineRules, _fileButtonRules, _builtPartRules;
 
     private void ReadPseudoRules(StyleSource styles)
     {
         _sliderOnlyDynamic = DynamicPseudoRulesAreSliderOnly(styles);
-        _sheetsReachBack = false;
-        _rulesBuiltWithBoxes = _selectPartRules = _lineRules = _fileButtonRules = false;
+        _rulesBuiltWithBoxes = _selectPartRules = _lineRules = _fileButtonRules = _builtPartRules = false;
         foreach (StyleSheetInfo info in styles.ToSnapshot().Sheets)
         {
             if (info.Origin != StyleOrigin.Author)
@@ -31,11 +29,13 @@ public sealed partial class HtmlPage
             }
 
             Stylesheet sheet = info.Sheet;
-            _sheetsReachBack |= (sheet.Mentions(":has(") || sheet.Mentions(":nth-")) && ReachesBack(sheet);
             foreach (string name in s_builtWithBoxes)
             {
                 _rulesBuiltWithBoxes |= sheet.Mentions(name);
             }
+
+            // The parts of a colour or date field are styled when the control's box is made, and not again.
+            _builtPartRules |= sheet.Mentions("color-swatch") || sheet.Mentions("::-webkit-datetime");
 
             _selectPartRules |= sheet.Mentions("::picker") || sheet.Mentions("::checkmark");
 
@@ -44,62 +44,6 @@ public sealed partial class HtmlPage
         }
 
         _pseudoComparable = styles.HasInteractivePseudoElementRules && !_rulesBuiltWithBoxes && !_selectPartRules && !_lineRules && !_fileButtonRules;
-    }
-
-    // A parsed sheet does not change, and the rules are read at every edit: each sheet is walked once.
-    private Dictionary<Stylesheet, bool>? _reachBack;
-
-    private bool ReachesBack(Stylesheet sheet)
-    {
-        _reachBack ??= [];
-        if (!_reachBack.TryGetValue(sheet, out bool reaches))
-        {
-            if (_reachBack.Count >= 256)
-            {
-                _reachBack.Clear();
-            }
-
-            _reachBack[sheet] = reaches = PseudoRulesReachBack(sheet);
-        }
-
-        return reaches;
-    }
-
-    // Whether a rule for a pseudo-element selects through :has() or :nth-child(… of …), in its own selector or in one around it: then a state
-    // change can give or take a ::before, ::after or ::marker anywhere. Such selectors on elements alone reach no further than the cascade says:
-    // it names the elements whose styles they moved.
-    private static bool PseudoRulesReachBack(Stylesheet sheet)
-    {
-        var stack = new Stack<(CssNode Node, bool Reaches, bool Pseudo)>();
-        foreach (CssNode rule in sheet.Rules)
-        {
-            stack.Push((rule, false, false));
-        }
-
-        while (stack.Count > 0)
-        {
-            (CssNode node, bool reaches, bool pseudo) = stack.Pop();
-            ReadOnlySpan<char> prelude = node.PreludeText;
-            int nth = prelude.IndexOf(":nth-", StringComparison.OrdinalIgnoreCase);
-            reaches |= prelude.Contains(":has(", StringComparison.OrdinalIgnoreCase) || (nth >= 0 && prelude[nth..].Contains("of", StringComparison.OrdinalIgnoreCase));
-            // Selectors 4 section 3.6: ::before and the others that CSS 2 had may be written with one colon.
-            pseudo |= prelude.Contains("::", StringComparison.Ordinal) || prelude.Contains(":before", StringComparison.OrdinalIgnoreCase)
-                || prelude.Contains(":after", StringComparison.OrdinalIgnoreCase) || prelude.Contains(":first-l", StringComparison.OrdinalIgnoreCase);
-            if (reaches && pseudo)
-            {
-                return true;
-            }
-
-            if (node.HasBlock)
-            {
-                foreach (CssNode inner in node.Rules)
-                {
-                    stack.Push((inner, reaches, pseudo));
-                }
-            }
-        }
-
-        return false;
     }
 
     // The picker and the check mark are parts of a select (CSS Forms 1): without one their rules make no box.
@@ -116,6 +60,28 @@ public sealed partial class HtmlPage
 
         return false;
     }
+
+    private static bool HasFieldWithParts(Document document)
+    {
+        for (int i = 0; i < document.NodeCount; i++)
+        {
+            Node node = document.GetNode(i);
+            if (node.IsElement && node.LocalName == "input" && node.GetAttribute("type") is { } type)
+            {
+                foreach (string name in s_fieldsWithParts)
+                {
+                    if (string.Equals(type, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static readonly string[] s_fieldsWithParts = ["color", "date", "time", "month", "week", "datetime-local"];
 
     // Whether a pseudo-element rule the comparison does not follow has something on this page to apply to under these styles. When none
     // does, the page can be kept although its sheets name one.
@@ -311,27 +277,54 @@ public sealed partial class HtmlPage
         return PseudoChange.None;
     }
 
-    // The elements whose pseudo-element boxes a state change can move: those whose state changed, what is inside them and what follows them
-    // (descendant and sibling combinators), and those whose own styles changed, wherever they are. With a pseudo-element rule that selects
-    // through :has(), or with no list of states, every element.
-    private void ComparePseudoBoxesAfterStateChange(StyledTree st, StyleSource styles, ReadOnlySpan<int> stateRoots, ReadOnlySpan<int> changed, ref List<int>? stale)
+    // After a change of state, the pseudo-element boxes that can have moved are those of the elements whose own style changed and of those
+    // the cascade names for its pseudo-element rules. When the rules cannot name them, every element is looked at.
+    private void ComparePseudoBoxesAfterStateChange(StyledTree st, StyleSource styles, ReadOnlySpan<int> changed, ref List<int>? stale)
+    {
+        if (!styles.TryGetPseudoElementReach(out ReadOnlySpan<int> reach))
+        {
+            ComparePseudoBoxesInside(st, styles, [0], ref stale);
+            return;
+        }
+
+        foreach (int source in changed)
+        {
+            ComparePseudoBoxesOf(st, styles, source, ref stale);
+        }
+
+        foreach (int source in reach)
+        {
+            // The changed elements are listed in order.
+            if (changed.BinarySearch(source) < 0)
+            {
+                ComparePseudoBoxesOf(st, styles, source, ref stale);
+            }
+        }
+    }
+
+    private void ComparePseudoBoxesOf(StyledTree st, StyleSource styles, int source, ref List<int>? stale)
+    {
+        StyledNode n = st.FindBySource(source);
+        if (!n.IsNull)
+        {
+            ComparePseudoBoxesAt(st, styles, n.Index, ref stale);
+        }
+    }
+
+    // Every element inside the given ones, themselves included: what a container query decides for a pseudo-element.
+    private void ComparePseudoBoxesInside(StyledTree st, StyleSource styles, ReadOnlySpan<int> sources, ref List<int>? stale)
     {
         var stack = new Stack<int>();
-        var queued = new HashSet<int>();
-        if (stateRoots.IsEmpty || _sheetsReachBack)
+        foreach (int source in sources)
         {
-            stack.Push(0);
-        }
-        else
-        {
-            foreach (int source in stateRoots)
+            StyledNode root = source == 0 ? default : st.FindBySource(source);
+            if (source == 0)
             {
-                StyledNode root = st.FindBySource(source);
-                // A sibling already queued has had those after it queued too.
-                for (int n = root.IsNull ? -1 : root.Index; n >= 0 && queued.Add(n); n = st.NextSiblingOf(n))
-                {
-                    stack.Push(n);
-                }
+                stack.Push(0);
+            }
+            else if (!root.IsNull)
+            {
+                stack.Push(root.Index);
             }
         }
 
@@ -354,23 +347,14 @@ public sealed partial class HtmlPage
 
             ComparePseudoBoxesAt(st, styles, node, ref stale);
         }
-
-        // An element reached through :has() is in none of those places; what is inside it and changed with it is listed itself.
-        if (!stateRoots.IsEmpty && !_sheetsReachBack)
-        {
-            foreach (int source in changed)
-            {
-                StyledNode n = st.FindBySource(source);
-                if (!n.IsNull && !seen.Contains(n.Index))
-                {
-                    ComparePseudoBoxesAt(st, styles, n.Index, ref stale);
-                }
-            }
-        }
     }
+
+    // Elements asked for their pseudo-element boxes, so that tests can hold a change of state to what it reaches.
+    internal int PseudoElementsCompared;
 
     private void ComparePseudoBoxesAt(StyledTree st, StyleSource styles, int node, ref List<int>? stale)
     {
+        PseudoElementsCompared++;
         for (int c = st.FirstChildOf(node); c >= 0; c = st.NextSiblingOf(c))
         {
             if (st.KindOf(c) == (byte)StyledNodeKind.Text && st.SourceIndexOf(c) < 0 && st.Styles[st.StyleOf(node)].Control != ControlKind.None)
