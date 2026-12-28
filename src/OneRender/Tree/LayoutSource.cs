@@ -133,8 +133,8 @@ internal readonly struct LayoutNode : IEquatable<LayoutNode>
 /// <summary>The tree of a OneHtml document; the slot is the node's index.</summary>
 internal sealed class SnapshotSource : ILayoutSource
 {
+    // Keyed weakly, so that a source never keeps its document alive: nothing static may hold either strongly.
     private static readonly ConditionalWeakTable<Document, SnapshotSource> Sources = [];
-    private static SnapshotSource? s_last;
     private readonly Document _document;
 
     private SnapshotSource(Document document) => _document = document;
@@ -147,13 +147,7 @@ internal sealed class SnapshotSource : ILayoutSource
         }
 
         Document document = node.Document!;
-        SnapshotSource? source = Volatile.Read(ref s_last);
-        if (source is null || !ReferenceEquals(source._document, document))
-        {
-            source = Sources.GetValue(document, static d => new SnapshotSource(d));
-            Volatile.Write(ref s_last, source);
-        }
-
+        SnapshotSource source = Sources.GetValue(document, static d => new SnapshotSource(d));
         return new LayoutNode(source, node.Index);
     }
 
