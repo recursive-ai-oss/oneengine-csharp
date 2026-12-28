@@ -755,6 +755,34 @@ internal sealed partial class Fragmenter
         return false;
     }
 
+    // Whether a monolithic box starts where this column does and is taller than it. Fillers are sorted by their top.
+    private bool MonolithicOverflowAt(double start, double height)
+    {
+        int lo = 0, hi = _fn;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (_fillers[mid].Top < start - Eps)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        for (int i = lo; i < _fn && i < lo + 16 && _fillers[i].Top <= start + Eps; i++)
+        {
+            if (_fillers[i].Mono && !_fillers[i].Float && _fillers[i].Bottom - _fillers[i].Top > height + Eps)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void PlaceChild(int pi, int c)
     {
         AFrame p = _af[pi];
@@ -1117,6 +1145,17 @@ internal sealed partial class Fragmenter
             }
 
             double botCol = k == kE ? cBot - YsV(k, in p) + TV(k, in p) : ColumnHeightOf(k) - p.AccBottom;
+            if (k != kE && _kind == FragmentationKind.Column)
+            {
+                // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes
+                // around it with it, as far as they reach.
+                double cutAt = YeV(k, in p) - YsV(k, in p) + TV(k, in p);
+                if (cutAt > ColumnHeightOf(k) + Eps && MonolithicOverflowAt(YsV(k, in p), ColumnHeightOf(k)))
+                {
+                    botCol = Math.Max(botCol, Math.Min(cutAt, cBot - YsV(k, in p) + TV(k, in p)) - p.AccBottom);
+                }
+            }
+
             double runsTo = botCol;
             if (k != kE && !clone && box.Context == FormattingContext.Grid && _kind == FragmentationKind.Column && GridBreakBottom(firstChild, cTop, YeV(k, in p), out double rowsEnd))
             {
