@@ -850,7 +850,7 @@ public sealed partial class InteractivePage
         target = Renode(target);
         bool markerFocus = onMarker && IsTabsMode(markerContainer);
         Node focusable = !onMarker ? FocusableAncestorOrSelf(target) : markerFocus ? markerContainer : default;
-        _navigationStart = onMarker ? markerOwner : target;
+        _navigationStart = _scrollStart = onMarker ? markerOwner : target;
         _pressMayBeCancelled = !mayDrag && BeforeSelectionStart is not null;
         outcome |= SetFocus(focusable, FocusReason.PointingDevice, scroll: false);
         _pressMayBeCancelled = false;
@@ -861,6 +861,7 @@ public sealed partial class InteractivePage
 
         target = Renode(target);
         _navigationStart = Renode(_navigationStart);
+        _scrollStart = Renode(_scrollStart);
         focusable = Renode(focusable);
         outcome |= TemporalPointerDown(focusable.IsNull ? target : focusable, in p, default);
         if (!touch)

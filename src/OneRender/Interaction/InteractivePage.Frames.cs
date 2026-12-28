@@ -250,7 +250,7 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        _navigationStart = default;
+        _navigationStart = _scrollStart = default;
         outcome = SetFocus(default, FocusReason.Keyboard, scroll: false) | ScrollIntoViewCore(holder) | InputOutcome.FocusChanged;
         _focusFrame = frame;
         _focusHolder = holder;
@@ -263,7 +263,7 @@ public sealed partial class InteractivePage
 
         frame!._windowLeftForFrame = false;
         frame.Blur(ct);
-        frame._navigationStart = default;
+        frame._navigationStart = _scrollStart = default;
         frame._pageBlurred = false;
         frame._windowLeftForFrame = true;
         frame.ReturnToWindow();

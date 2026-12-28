@@ -207,7 +207,7 @@ public sealed partial class InteractivePage
     {
         CheckMutableNode(node);
         FlushPending();
-        _navigationStart = node.IsNull ? default : _snap!.ToNode(node);
+        _navigationStart = _scrollStart = node.IsNull ? default : _snap!.ToNode(node);
     }
 
     /// <summary>The mutable node a page node stands for, for a node of the current snapshot or of the one before the latest flush.</summary>
@@ -1107,6 +1107,11 @@ public sealed partial class InteractivePage
             _navigationStart = PlaceOf(_navigationStart);
         }
 
+        if (Gone(_scrollStart))
+        {
+            _scrollStart = PlaceOf(_scrollStart);
+        }
+
         int open = _page.Form.OpenIndex;
         if (open >= 0 && Gone(from.Document.GetNode(open)))
         {
@@ -1187,6 +1192,7 @@ public sealed partial class InteractivePage
         _editElement = Re(_editElement);
         SpellRemapControls(Re);
         _navigationStart = Re(_navigationStart);
+        _scrollStart = Re(_scrollStart);
         _lastDownNode = Re(_lastDownNode);
         _dragRange = Re(_dragRange);
         RemapPointers(Re);
