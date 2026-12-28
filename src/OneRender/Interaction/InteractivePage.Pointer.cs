@@ -974,7 +974,12 @@ public sealed partial class InteractivePage
             {
                 if (button == 0)
                 {
-                    FirePointerClick(clickTarget, in p, _clickCount, ref outcome);
+                    bool clicked = FirePointerClick(clickTarget, in p, _clickCount, ref outcome);
+                    if (clicked)
+                    {
+                        ToggleByDefaultSummary(Renode(clickTarget), p.Y);
+                    }
+
                     if (_clickCount == 2)
                     {
                         clickTarget = Renode(clickTarget);
@@ -1186,6 +1191,55 @@ public sealed partial class InteractivePage
         }
 
         return notCanceled;
+    }
+
+    // HTML rendering, the details element: a details with no summary of its own shows a default one, which toggles it. That line is no element,
+    // so a click on it has the details itself as its target; the line is the first of the details' content box.
+    private void ToggleByDefaultSummary(Node target, double y)
+    {
+        if (target.IsNull || !FocusRules.IsHtml(target, "details") || HasSummaryChild(target))
+        {
+            return;
+        }
+
+        StyledNode styled = _page.Styled.FindBySource(target.Index);
+        if (styled.IsNull)
+        {
+            return;
+        }
+
+        ref readonly ComputedValues v = ref styled.Values;
+        double top = _queries.GetBoundingClientRect(target).Y + v.BorderTopWidth + (v.PaddingTop.Kind == LengthKind.Px ? v.PaddingTop.Value : 0);
+        if (y < top || y >= top + Forms.FormMetrics.UsedLineHeight(_page.Styled.Styles.Fonts, in v))
+        {
+            return;
+        }
+
+        EnsureMutableLayer();
+        RecursiveAI.OneHtml.Mutation.MutableNode details = _bridge.ToMutable(target);
+        if (details.HasAttribute("open"))
+        {
+            details.RemoveAttribute("open");
+        }
+        else
+        {
+            details.SetAttribute("open", string.Empty);
+        }
+
+        FlushPending();
+    }
+
+    private static bool HasSummaryChild(Node details)
+    {
+        for (Node c = details.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (c.IsElement && FocusRules.IsHtml(c, "summary"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool FireMouseOnly(string type, bool bubbles, bool cancelable, Node target, in PointerInput p, int detail, Node related)
