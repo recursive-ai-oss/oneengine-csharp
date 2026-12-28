@@ -34,7 +34,17 @@ public static class SpecifiedValueText
         // A percentage of a length may resolve against a negative value, so which of two is smaller is not known until it does (CSS Values 4
         // §10.10); where a percentage is a number, as for the opacities, it folds.
         string text = Serialize(value, computed: null, keepPercentLists: !property.EndsWith("opacity", StringComparison.Ordinal) && property != "shape-image-threshold");
-        return text.Length == 0 || property.StartsWith("--", StringComparison.Ordinal) ? text : CanonicalValueText.Apply(property, text);
+        if (text.Length == 0 || property.StartsWith("--", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        if (text.Contains("random(", StringComparison.OrdinalIgnoreCase))
+        {
+            text = RandomFunction.Canonical(property, text);
+        }
+
+        return CanonicalValueText.Apply(property, text);
     }
 
     // A computed value is asked for with the element's length context, so its relative lengths are written in px. It also writes a math function that folded
@@ -77,6 +87,18 @@ public static class SpecifiedValueText
         if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result res, computed, keepPercentLists))
         {
             return false;
+        }
+
+        // A specified random() keeps its own text unless it comes to one value.
+        if (computed is null && !res.IsConstant && r.IsFunction(i, "random"))
+        {
+            return false;
+        }
+
+        // CSS Values 4 section 10.9: NaN does not leave a top-level calculation of a computed value.
+        if (computed is not null && res.IsConstant && double.IsNaN(res.Value))
+        {
+            res = res with { Value = 0 };
         }
 
         // Seconds and other scaled units leave binary noise behind a subtraction: 0.6 - 0.5 is 0.1.

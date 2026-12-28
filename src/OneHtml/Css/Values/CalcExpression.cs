@@ -360,6 +360,7 @@ internal enum CalcOp : byte
     Exp,
     Abs,
     Sign,
+    Random,     // Value holds the base value; the arguments are the minimum, the maximum and an optional step
 }
 
 /// <summary>One node of a flat expression. Children always have smaller indexes, so evaluation is a single forward pass.</summary>
@@ -477,6 +478,8 @@ public sealed class CalcExpression
                 return -v[Args[n.ArgStart]];
             case CalcOp.Invert:
                 return 1 / v[Args[n.ArgStart]];
+            case CalcOp.Random:
+                return RandomFunction.Value(n.Value, v[Args[n.ArgStart]], v[Args[n.ArgStart + 1]], n.ArgCount > 2 ? v[Args[n.ArgStart + 2]] : 0);
             default:
                 return CalcMath.Apply(n.Op, n.Strategy, v, Args, n.ArgStart, n.ArgCount);
         }

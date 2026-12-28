@@ -2466,6 +2466,8 @@ internal sealed partial class StyleEngine
 
     private bool _countsTree;
 
+    private bool _keepsRandom;
+
     // Each parent's element children are numbered once per document, so a long list costs one walk and not one for every child.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, System.Collections.Concurrent.ConcurrentDictionary<int, (int Index, int Count)>> _positions = [];
 
@@ -2519,7 +2521,7 @@ internal sealed partial class StyleEngine
         }
 
         el = owner;
-        if (v.AttrNames is { Length: 1 } one)
+        if (v.AttrNames is { Length: 1 } one && !v.DrawsRandom)
         {
             SingleAttrBinds binds = _attrBoundSingle.GetValue(v, static _ => new SingleAttrBinds());
             if (!el.TryGetAttributeValue(one[0], out ReadOnlySpan<char> text))
@@ -2601,6 +2603,12 @@ internal sealed partial class StyleEngine
     private static string AttrSignature(Node el, StyleValue v)
     {
         var sb = new StringBuilder();
+        if (v.DrawsRandom)
+        {
+            // An element-scoped value is the element's own.
+            sb.Append("#r").Append(el.Index).Append(';');
+        }
+
         string[]? names = v.AttrNames;
         if (names is not null)
         {
@@ -2732,6 +2740,21 @@ internal sealed partial class StyleEngine
         bool svgChild = el.Namespace == ElementNamespace.Svg && !IsOutermostSvg(el);
         bool blockify = false;
         int displayAt = -1;
+
+        // A random() kept in an unregistered custom property is drawn where var() puts it, so once a page has one, every var() value is the element's own.
+        bool kept = Volatile.Read(ref _keepsRandom);
+        if (!kept && s.Custom.Count > 0)
+        {
+            foreach (KeyValuePair<string, Cand> custom in s.Custom)
+            {
+                if (custom.Value.V!.DrawsRandom)
+                {
+                    Volatile.Write(ref _keepsRandom, kept = true);
+                    break;
+                }
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             ids[i] = s.Touched[i];
@@ -2739,6 +2762,11 @@ internal sealed partial class StyleEngine
             if (vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
             {
                 vals[i] = BindAttrs(el, AttrOwner(el, s, s.Best[ids[i]].Rule), s.Best[ids[i]].Rule, s, vals[i]);
+            }
+            else if (kept && vals[i].Pending && !vals[i].NeedsAttrs && vals[i].AttrElement.IsNull)
+            {
+                (StyleValue, string) drawn = (vals[i], "#v" + el.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                vals[i] = _attrBound.TryGet(drawn, out StyleValue made) ? made : _attrBound.GetOrAdd(drawn, vals[i].ForDraws(el));
             }
 
             if (svgChild && ids[i] == PositionId)
@@ -3448,6 +3476,7 @@ internal sealed partial class StyleEngine
             if (scope is not null && (registry is null || !registry.TryGet(name, out _)))
             {
                 scope.SiblingIndex = 0;
+                scope.Property = null;
             }
 
             return scope;
