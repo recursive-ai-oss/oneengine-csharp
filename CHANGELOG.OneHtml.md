@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Accessibility: names from content leave out what `aria-actions` names; an SVG `a` with `xlink:href` is a link named by its `xlink:title`; the `aria-label` of a slot in a shadow tree is ignored.
+
 ### Added
 
 - `@starting-style` rules are cascaded on request: `GetStartingStyle` on `DocumentStyles` and `LiveDocumentStyles`.
