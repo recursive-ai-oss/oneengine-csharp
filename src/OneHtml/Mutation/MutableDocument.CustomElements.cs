@@ -97,6 +97,8 @@ public sealed partial class MutableDocument
     private Dictionary<object, CustomElementRegistry>? _ceActiveConstructors;
     private Dictionary<int, CeData>? _ceData;
     private List<List<MutableNode>>? _ceStack;
+    // The document whose reactions stack and backup queue this one uses, when it is not its own (ShareCustomElementReactions).
+    private MutableDocument? _ceHome;
     private List<MutableNode>? _ceBackup;
     private Stack<List<MutableNode>>? _cePool;
     private bool _ceBackupFlag;
@@ -131,9 +133,34 @@ public sealed partial class MutableDocument
 
     internal void CeDefinitionAdded() => _ceDefCount++;
 
-    internal int CeStackDepth => _ceStack?.Count ?? 0;
+    internal int CeStackDepth => (_ceHome ?? this)._ceStack?.Count ?? 0;
 
-    internal bool CeBackupPending => _ceBackup is { Count: > 0 };
+    internal bool CeBackupPending => (_ceHome ?? this)._ceBackup is { Count: > 0 };
+
+    /// <summary>
+    /// Makes this document queue and run its custom element reactions with those of <paramref name="agent"/>. HTML 4.13.6 gives the documents of
+    /// one agent a single element queue stack and backup queue: a host calls this for every further document of an agent, before elements move
+    /// into it (a later call changes nothing), so that an element that moves between them is heard of in order, in the scope or microtask of the first document.
+    /// </summary>
+    /// <param name="agent">The document whose stack is used.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="agent"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">This document already has reactions queued of its own.</exception>
+    public void ShareCustomElementReactions(MutableDocument agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        var home = agent._ceHome ?? agent;
+        if (ReferenceEquals(home, this) || _ceHome is not null)
+        {
+            return;
+        }
+
+        if (_ceStack is { Count: > 0 } || _ceBackup is { Count: > 0 })
+        {
+            throw new InvalidOperationException("The document has a custom element reactions stack in use.");
+        }
+
+        _ceHome = home;
+    }
 
     // ---- registry data ----
 
@@ -1296,7 +1323,11 @@ public sealed partial class MutableDocument
     // HTML 4.13.6 "enqueue an element on the appropriate element queue".
     private void CeEnqueueElement(int s)
     {
-        MutableNode el = Make(s);
+        (_ceHome ?? this).CeAppendElement(Make(s));
+    }
+
+    private void CeAppendElement(MutableNode el)
+    {
         if (_ceStack is null || _ceStack.Count == 0)
         {
             (_ceBackup ??= []).Add(el);
@@ -1315,6 +1346,12 @@ public sealed partial class MutableDocument
 
     internal void CePush()
     {
+        if (_ceHome is { } home)
+        {
+            home.CePush();
+            return;
+        }
+
         _ceStack ??= [];
         if (_ceStack.Count >= _opt.MaxCustomElementNesting || CeStackShort(_ceStack.Count))
         {
@@ -1327,6 +1364,12 @@ public sealed partial class MutableDocument
 
     internal void CePopAndInvoke()
     {
+        if (_ceHome is { } home)
+        {
+            home.CePopAndInvoke();
+            return;
+        }
+
         if (_ceStack is null || _ceStack.Count == 0)
         {
             throw new InvalidOperationException("The custom element reactions stack is empty.");
@@ -1347,6 +1390,12 @@ public sealed partial class MutableDocument
 
     internal void CeProcessBackup()
     {
+        if (_ceHome is { } home)
+        {
+            home.CeProcessBackup();
+            return;
+        }
+
         List<MutableNode>? q = _ceBackup;
         if (q is null)
         {
@@ -1378,7 +1427,8 @@ public sealed partial class MutableDocument
             }
 
             int s = el.Slot;
-            CeData? d = CeGet(s);
+            MutableDocument doc = el.Document!;
+            CeData? d = doc.CeGet(s);
             if (d?.Queue is not { } q)
             {
                 continue;
@@ -1389,13 +1439,13 @@ public sealed partial class MutableDocument
                 CeReaction r = q.Dequeue();
                 try
                 {
-                    CeRun(s, r);
+                    doc.CeRun(s, r);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
-                    if (report is not null)
+                    if ((doc._ceRegistry?.ExceptionReporter ?? report) is { } to)
                     {
-                        report(e);
+                        to(e);
                     }
                     else
                     {
@@ -1458,7 +1508,9 @@ public sealed partial class MutableDocument
     // A call with no reactions scope pushed opens its own, so a C# caller sees the reactions before the call returns.
     internal bool CeBegin(bool force)
     {
-        if (_ceRegistry is not { AutomaticReactionScopes: true } || (!force && !CeActive) || (_ceStack is { Count: > 0 }))
+        // A document that shares a stack needs no definitions, or a registry, to take in an element that has reactions.
+        MutableDocument home = _ceHome ?? this;
+        if (_ceRegistry is { AutomaticReactionScopes: false } || (_ceRegistry is null && _ceHome is null) || (!force && !CeActive && !home.CeActive) || (home._ceStack is { Count: > 0 }))
         {
             return false;
         }
