@@ -1290,8 +1290,40 @@ public sealed partial class BlockLayoutEngine
     }
 
     // Whether a height that noted content sizes depend on changed. A relayout of the changed subtree alone would keep those sizes.
+    // Drops the boxes that no longer are what was noted: taken out of the tree, or their number given to another box. Nothing was sized by them
+    // that the change to their parent does not lay out again, and one that stayed noted would answer "changed" at every layout from then on.
+    private void DropGonePercentBases(int boxCount)
+    {
+        int kept = 0;
+        for (int i = 0; i < _percentCount; i++)
+        {
+            int box = _percentBoxes[i];
+            if (box < boxCount && !CanDependOnPercentBasis(box))
+            {
+                _percentBasis[box] = double.NegativeInfinity;
+            }
+            else
+            {
+                _percentBoxes[kept++] = box;
+            }
+        }
+
+        _percentCount = kept;
+    }
+
+    // The boxes NotePercentBasis is called for.
+    private bool CanDependOnPercentBasis(int box)
+    {
+        Box b = _boxes.Make(box);
+        return (box == 0 || !b.Parent.IsNull)
+            && (b.Context == FormattingContext.Grid
+                || (b.Kind == BoxKind.Replaced && (b.Values.Height.Kind == LengthKind.Percent || b.Values.MaxHeight.Kind == LengthKind.Percent))
+                || (b.Kind == BoxKind.Container && b.Values.AspectRatio > 0 && HasPercentHeights(in b.Values)));
+    }
+
     private bool AnyPercentSizeStale(int boxCount)
     {
+        DropGonePercentBases(boxCount);
         for (int i = 0; i < _percentCount; i++)
         {
             if (IsPercentSizeStale(_percentBoxes[i], boxCount))
@@ -1321,6 +1353,7 @@ public sealed partial class BlockLayoutEngine
 
     private void ForgetStalePercentSizes(int boxCount)
     {
+        DropGonePercentBases(boxCount);
         for (int i = 0; i < _percentCount; i++)
         {
             int box = _percentBoxes[i];

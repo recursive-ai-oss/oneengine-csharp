@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Layout;
@@ -46,6 +46,28 @@ public class FragmentReuseTests
             // The paint delta names the changed box's fragments and not the 1500 rows'.
             Assert.InRange(p.Page.Updater.LayoutDelta.Count, 0, 4);
             Assert.Equal(0, p.Page.Updater.LayoutDelta.ShiftCount);
+        }
+
+        HtmlPage hp = p.Page;
+        var fresh = new FragmentTree(hp.Boxes);
+        new BlockLayoutEngine().Layout(hp.Boxes, new LayoutInput(W, H, hp.Options.Fonts) { Scrollbars = hp.Options.EffectiveScrollbars }, fresh);
+        Assert.Null(fresh.FirstDifferenceByWalk(hp.Fragments));
+    }
+
+    [Fact]
+    public void APercentHeightBoxThatWasRemovedDoesNotKeepLaterChangesFromBeingLaidOutAlone()
+    {
+        InteractivePage p = Make("<div style='display:flex'><div id=list>" + Rows(20) + "<div id=i style='height:18px'><img style='height:100%;width:9px'><span>a</span></div>" + Rows(20)
+            + "</div></div><div id=c style='width:100px;height:20px'>0</div>", out MutableDocument md);
+        md.Root.GetElementById("i").Remove();
+        p.Flush();
+        MutableNode c = md.Root.GetElementById("c");
+        for (int k = 1; k < 4; k++)
+        {
+            int before = p.Page.Updater!.ContainedLayouts;
+            c.SetTextContent(k.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            p.Flush();
+            Assert.True(p.Page.Updater.ContainedLayouts == before + 1, p.Page.Updater.ContainedRefusal);
         }
 
         HtmlPage hp = p.Page;
