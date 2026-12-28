@@ -75,6 +75,9 @@ public sealed partial class Painter
     private int _canvasCount;
     private bool _canvasInRoot;
     private bool _noPatch;
+
+    // A paint of the whole page is running, and not a patch of the list.
+    private bool _fullPaint;
     private bool _journalPending;
     private bool _journalValid;
     private bool _journalRecoverable;

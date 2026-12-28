@@ -633,6 +633,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _prepassTags = options.Tags;
         _prepassClean = Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0;
         _running = true;
+        _fullPaint = true;
         try
         {
             Execute(ct, Math.Max(_captureRoot, 0));
@@ -640,6 +641,7 @@ public sealed partial class Painter : IBoxMatrixSource
         finally
         {
             _running = false;
+            _fullPaint = false;
         }
 
         while (_list.TopIsTag)
@@ -2373,8 +2375,10 @@ public sealed partial class Painter : IBoxMatrixSource
         return double.IsNaN(m) ? 0 : m;
     }
 
+    // The offsets come through floats, so a position that should fall on a half pixel may miss it by a little either way: it goes up
+    // all the same, or a stuck box would jump between two rows as the page scrolls.
     private double ShiftSnapped(double from, double shift) =>
-        shift == 0 ? 0 : (Math.Floor(((from + shift) * _dpr) + 0.5) - Math.Floor((from * _dpr) + 0.5)) / _dpr;
+        shift == 0 ? 0 : (Math.Floor(((from + shift) * _dpr) + 0.5 + (1.0 / 1024)) - Math.Floor((from * _dpr) + 0.5 + (1.0 / 1024))) / _dpr;
 
     private void OffsetOf(int entry, out double x, out double y)
     {
