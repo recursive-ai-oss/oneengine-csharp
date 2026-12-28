@@ -536,7 +536,7 @@ public sealed partial class InteractivePage
         }
 
         ViewTransitionOverlay overlay = active.Overlay!;
-        if (!overlay.HasUnfinished)
+        if (!overlay.HasUnfinished && !active.Transition.KeepsAlive)
         {
             active.Transition.Phase = ViewTransitionPhase.Done;
             _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.Finished));
@@ -617,7 +617,7 @@ public sealed partial class InteractivePage
             picture.List.Clear();
             Take(active, c, picture, paint.Hidden, in options, cancellationToken);
             c.Group.NewGeometry = GeometryOf(active, c, picture);
-            if (c.Group.NewGeometry.IsDegenerate)
+            if (c.Group.NewGeometry.IsDegenerate || Collapsed(c))
             {
                 picture.List.Clear();
             }
@@ -649,6 +649,10 @@ public sealed partial class InteractivePage
 
         return fragmented;
     }
+
+    // An element its transforms collapse shows nothing, so its picture is empty; that goes for a scope's own transforms too, which
+    // its geometry leaves to the pseudo-elements.
+    private bool Collapsed(Captured c) => !c.Root && LinearTransforms(c.Fragment, -1, out _).GetDeterminant() == 0;
 
     private void Take(ActiveTransition active, Captured c, Picture picture, HashSet<int> others, in PaintOptions options, CancellationToken cancellationToken) =>
         active.Paint.CapturePainter.Capture(_page.Fragments, c.Root ? -1 : c.Fragment, picture, others, in options, cancellationToken);

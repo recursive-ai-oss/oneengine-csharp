@@ -6,10 +6,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
+- A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
+- `getKeyframes()` of a view transition group animation gives its end keyframe.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 

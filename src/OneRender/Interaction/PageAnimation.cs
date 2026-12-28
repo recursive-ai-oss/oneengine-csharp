@@ -317,7 +317,12 @@ public sealed class PageAnimation
     }
 
     /// <summary>The effect's keyframes with their computed offsets (<c>getKeyframes()</c>); for a CSS transition the two keyframes it runs between.</summary>
-    public IReadOnlyList<AnimationKeyframe> GetKeyframes() => InteractivePage.KeyframesOf(_core);
+    public IReadOnlyList<AnimationKeyframe> GetKeyframes()
+    {
+        List<AnimationKeyframe> keyframes = InteractivePage.KeyframesOf(_core);
+        _page.CompleteViewTransitionKeyframes(_core, keyframes);
+        return keyframes;
+    }
 
     /// <summary>Replaces the effect's keyframes (<c>setKeyframes()</c>); script animations only.</summary>
     /// <param name="keyframes">The new keyframes.</param>
