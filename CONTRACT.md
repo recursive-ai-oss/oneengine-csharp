@@ -6,7 +6,7 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 
 - A node is a slot plus generation (`NodeId`) from creation to release. Slot 0 is the document. Adopting a node into another document gives it a slot there. -1 means no node.
 - The DOM columns are flat arrays that double (the selector view and DOM algorithms index them directly). Columns that other components register are paged. No `ref` into either survives the creation of a node.
-- `MutableDocument` is the DOM face of the store and exposes it as `Store`. Only it writes the tree, running the DOM Standard's algorithms. `MutableNode` (document, slot, generation) stays.
+- `MutableDocument` is the DOM face of the store and exposes it as `Store`. Only it writes the tree, running the DOM Standard's algorithms. `MutableNode` (document, slot, generation) stays. A store made on its own (`new NodeStore()`, a tree built in code) has `CreateElement`, `CreateText`, `SetText`, `Insert` and `Remove`; a document's store refuses them.
 - Reads: tree links, `FlatParent`, `FlatChildren`, `ShadowRoot`, `Name`, `Id`, `Classes`, `Text`, `TryGetAttribute`, `AttributeAt`. Spans are good until the next mutation.
 - Atoms (`AtomTable`) cover tag and attribute names, ids and classes, one table per document, over a shared seed of the parser's fixed names. `Id(slot)` and `Classes(slot)` are read from the attributes when first asked for; in quirks mode their atoms are lower-cased.
 - Pseudo-elements are slots outside the child list, made by style (`AddPseudoElement`) only when a rule can match. They read to the DOM as free slots; `TryGetPseudoElement` says whose they are and `FlatParent` is the owner.
