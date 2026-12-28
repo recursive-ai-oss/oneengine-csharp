@@ -195,6 +195,36 @@ internal sealed partial class StyleComputer
         d.Timelines = to.Equals(TimelineStyle.Initial) ? null : to;
     }
 
+    /// <summary>One value of <c>animation-range-start</c> or <c>-end</c> as a script gives it; false when it is none.</summary>
+    internal static bool TryParseRangeEdge(string text, bool start, out TimelineRangeEdge edge)
+    {
+        edge = default;
+        var computer = new StyleComputer();
+        PropertyId id = start ? PropertyId.AnimationRangeStart : PropertyId.AnimationRangeEnd;
+        if (text.Length > 256 || !computer.IsValid(id, CssTree.ParseComponentValueList(text).Values) || text.Contains(','))
+        {
+            return false;
+        }
+
+        TimelineStyle style = computer._r.Timelines ?? TimelineStyle.Initial;
+        edge = start ? style.RangeStart[0] : style.RangeEnd[0];
+        return true;
+    }
+
+    /// <summary>One item of <c>view-timeline-inset</c> as a script gives it.</summary>
+    internal static bool TryParseInset(string text, out Length start, out Length end)
+    {
+        start = end = Length.Auto;
+        var computer = new StyleComputer();
+        if (text.Length > 256 || text.Contains(',') || !computer.IsValid(PropertyId.ViewTimelineInset, CssTree.ParseComponentValueList(text).Values))
+        {
+            return false;
+        }
+
+        (start, end) = (computer._r.Timelines ?? TimelineStyle.Initial).ViewInsets[0];
+        return true;
+    }
+
     private static string TextOfPart(ComponentValue part) =>
         part.Kind == ComponentValueKind.Function ? part.Token.Value + "(" + part.Children.Raw.ToString() + ")" : part.Raw.ToString();
 

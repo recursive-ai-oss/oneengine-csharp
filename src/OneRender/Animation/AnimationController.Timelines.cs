@@ -15,6 +15,26 @@ internal sealed partial class AnimationController
     private const int MaxTimelineSearch = 2_000_000;
     private const int MaxTimelines = 10_000;
 
+    /// <summary>The timelines scripts made, read with the others; the page keeps their keys up to date.</summary>
+    internal List<ProgressTimeline> ScriptTimelines { get; } = [];
+
+    /// <summary>Reads one timeline at once, as a script that just made it may ask for its time.</summary>
+    internal void Measure(ProgressTimeline timeline)
+    {
+        if (ReferenceBoxes is ITimelineGeometry geometry && _tree is not null)
+        {
+            int node = timeline.Key == ProgressTimeline.ViewportKey ? -1 : NodeOfKey(timeline.Key);
+            timeline.Measure(geometry, node, timeline.Key == ProgressTimeline.ViewportKey || node >= 0);
+        }
+    }
+
+    /// <summary>The element key of the scroll container that holds an element's box.</summary>
+    internal int ScrollerKeyOfElement(int key)
+    {
+        int node = NodeOfKey(key);
+        return node < 0 ? ProgressTimeline.NoKey : ScrollerKeyOf(node);
+    }
+
     /// <summary>The animations bound to a progress timeline, or bound to none by their style.</summary>
     internal int ProgressCount { get; private set; }
 
@@ -46,7 +66,7 @@ internal sealed partial class AnimationController
     /// </summary>
     internal bool UpdateTimelines()
     {
-        if (ProgressCount == 0 && _registry.Count == 0)
+        if (ProgressCount == 0 && _registry.Count == 0 && ScriptTimelines.Count == 0)
         {
             return false;
         }
@@ -66,6 +86,14 @@ internal sealed partial class AnimationController
 
         bool changed = false;
         int bound = 0;
+        foreach (ProgressTimeline made in ScriptTimelines)
+        {
+            double before = made.Time;
+            made.Stamp = _timelinePass;
+            Measure(made);
+            changed |= !before.Equals(made.Time);
+        }
+
         foreach (KeyValuePair<int, ElementEffects> kv in _effects)
         {
             ElementEffects e = kv.Value;
@@ -105,8 +133,9 @@ internal sealed partial class AnimationController
 
         bool changed = !ReferenceEquals(binding.Timeline, timeline);
         binding.Timeline = timeline;
-        double start = timeline?.Resolve(in binding.Start, start: true) ?? 0;
-        double end = timeline?.Resolve(in binding.End, start: false) ?? 100;
+        TimelineRangeEdge from = binding.ScriptStart ?? binding.Start, to = binding.ScriptEnd ?? binding.End;
+        double start = timeline?.Resolve(in from, start: true) ?? 0;
+        double end = timeline?.Resolve(in to, start: false) ?? 100;
         changed |= start != binding.RangeStart || end != binding.RangeEnd;
         binding.RangeStart = start;
         binding.RangeEnd = end;
@@ -116,6 +145,16 @@ internal sealed partial class AnimationController
         changed |= !now.Equals(a.SampledTime);
         a.SampledTime = now;
         return changed;
+    }
+
+    /// <summary>Moves an animation's range after a script changed it, from the timeline as last read.</summary>
+    internal static void UpdateRange(AnimationInstance a, ProgressBinding binding)
+    {
+        TimelineRangeEdge from = binding.ScriptStart ?? binding.Start, to = binding.ScriptEnd ?? binding.End;
+        binding.RangeStart = binding.Timeline?.Resolve(in from, start: true) ?? 0;
+        binding.RangeEnd = binding.Timeline?.Resolve(in to, start: false) ?? 100;
+        Normalize(a, binding);
+        Align(a, binding);
     }
 
     // Web Animations 2, "normalize specified timing": on a progress timeline the whole effect fills the attachment range.
@@ -298,6 +337,8 @@ internal sealed partial class AnimationController
         {
             binding = new ProgressBinding { DurationAuto = durationAuto };
             KeepTiming(a, binding);
+            binding.ScriptStart = a.ScriptRangeStart;
+            binding.ScriptEnd = a.ScriptRangeEnd;
             a.Progress = binding;
             ProgressCount++;
             if (!double.IsNaN(a.StartTime))
@@ -311,6 +352,7 @@ internal sealed partial class AnimationController
             KeepTiming(a, binding);
         }
 
+        // A timeline and a range that a script set stay (CSS Animations 2 section 2).
         binding.Named = named;
         binding.Start = style is null ? default : style.RangeStart[index % style.RangeStart.Length];
         binding.End = style is null ? default : style.RangeEnd[index % style.RangeEnd.Length];
@@ -318,7 +360,7 @@ internal sealed partial class AnimationController
     }
 
     // Back on the document's clock: the animation keeps how far through it was.
-    private void Unbind(AnimationInstance a, ProgressBinding binding, bool timingWritten)
+    internal void Unbind(AnimationInstance a, ProgressBinding binding, bool timingWritten)
     {
         double fraction = a.CurrentTime / a.EffectEnd;
         a.Progress = null;

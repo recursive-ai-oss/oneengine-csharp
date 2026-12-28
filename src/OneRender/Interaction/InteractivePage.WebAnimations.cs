@@ -138,6 +138,11 @@ public sealed partial class InteractivePage
             TimelineOrigin = timeline?.OriginTime ?? 0,
         };
         ScriptEffects.ApplyTiming(inst, timing ?? new AnimationTiming());
+        if (timeline?.Progress is { } progress)
+        {
+            inst.TimelineObject = null;
+            inst.Progress = NewBinding(inst, progress);
+        }
         inst.Handle = new PageAnimation(this, inst);
         if (play)
         {
@@ -591,9 +596,9 @@ public sealed partial class InteractivePage
     internal void SetAnimationTimeline(TimedAnimation core, PageTimeline timeline)
     {
         ArgumentNullException.ThrowIfNull(timeline);
-        if (core is not AnimationInstance { IsScript: true } a)
+        if (core is not AnimationInstance a)
         {
-            throw new ArgumentException("Only a script animation can change its timeline.", nameof(timeline));
+            throw new ArgumentException("A transition keeps its timeline.", nameof(timeline));
         }
 
         if (!ReferenceEquals(timeline.Page, this))
@@ -607,6 +612,12 @@ public sealed partial class InteractivePage
         }
 
         PrepareAnimationOperation(a);
+        if (timeline.Progress is not null || a.Progress is not null)
+        {
+            SetProgressTimeline(a, timeline);
+            return;
+        }
+
         a.TimelineObject = ReferenceEquals(timeline, DocumentTimeline) ? null : timeline;
         a.TimelineOrigin = timeline.OriginTime;
         // §4.4.3: a resolved start time stays and the hold time goes, then the finished state is brought up to date.
@@ -672,7 +683,8 @@ public sealed partial class InteractivePage
         core is AnimationInstance w && (w.Waiting || !w.WaitingNode.IsNull) ? w.WaitingPseudo :
         !AnimationKeys.IsPseudo(core.Key) ? PseudoElementTarget.None : AnimationKeys.IsAfter(core.Key) ? PseudoElementTarget.After : PseudoElementTarget.Before;
 
-    internal PageTimeline TimelineOf(TimedAnimation core) => core.TimelineObject ?? DocumentTimeline;
+    internal PageTimeline TimelineOf(TimedAnimation core) =>
+        core.Progress is { } p ? p.Timeline is { } t ? HandleOf(t) : NoTimeline : core.TimelineObject ?? DocumentTimeline;
 
     internal static AnimationTiming TimingOf(TimedAnimation core)
     {
@@ -681,8 +693,8 @@ public sealed partial class InteractivePage
             case AnimationInstance a:
                 return new AnimationTiming
                 {
-                    Delay = a.Delay,
-                    EndDelay = a.EndDelay,
+                    Delay = a.Progress?.Delay ?? a.Delay,
+                    EndDelay = a.Progress?.EndDelay ?? a.EndDelay,
                     Fill = a.IsScript && a.FillAuto ? AnimationFill.Auto : a.Fill switch
                     {
                         AnimationFillKind.Forwards => AnimationFill.Forwards,
@@ -692,7 +704,7 @@ public sealed partial class InteractivePage
                     },
                     IterationStart = a.IterationStart,
                     Iterations = a.Iterations,
-                    Duration = a.DurationAuto ? double.NaN : a.Duration,
+                    Duration = a.DurationAuto ? double.NaN : a.Progress?.Duration ?? a.Duration,
                     Direction = (AnimationPlaybackDirection)(byte)a.Direction,
                     Easing = a.EffectEasingText,
                 };
@@ -710,6 +722,13 @@ public sealed partial class InteractivePage
             case AnimationInstance a:
                 ScriptEffects.ApplyTiming(a, timing);
                 a.TimingOverridden = !a.IsScript;
+                if (a.Progress is { } binding)
+                {
+                    binding.DurationAuto = double.IsNaN(timing.Duration);
+                    AnimationController.KeepTiming(a, binding);
+                    AnimationController.Normalize(a, binding);
+                }
+
                 break;
             case TransitionInstance t:
                 if (!double.IsFinite(timing.Delay) || (!double.IsNaN(timing.Duration) && timing.Duration < 0))
@@ -735,7 +754,7 @@ public sealed partial class InteractivePage
         {
             case AnimationInstance a:
             {
-                EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0);
+                EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
                 double progress = s.InEffect ? (a.EffectEasing is { } ee ? ee.Evaluate(s.Progress, s.BeforeFlag) : s.Progress) : double.NaN;
                 AnimationTiming t = TimingOf(a);
                 return new ComputedAnimationTiming(a.Delay, a.EndDelay, t.Fill == AnimationFill.Auto ? AnimationFill.None : t.Fill, a.IterationStart, a.Iterations, a.Duration,

@@ -103,4 +103,86 @@ public class ScrollTimelineTests
         page.Advance(64);
         Assert.False(page.IsAnimating);
     }
+
+    [Fact]
+    public void AScrolledFrameOfATransformAllocatesNothing()
+    {
+        using var page = Page("body{timeline-scope:--x}@keyframes slide{to{transform:translateX(100px)}}#s{scroll-timeline:--x}" +
+            "#t{animation:slide linear;animation-timeline:--x}#u{height:10px;animation:slide linear both;animation-timeline:view()}",
+            "<div id=t></div><div id=s><div style='height:40px'></div><div id=u></div><div style='height:200px'></div></div>");
+        Node scroller = page.Page.Document.GetElementById("s");
+        double time = 16;
+        long Frame(int i)
+        {
+            page.ScrollElementTo(scroller, 0, 10 + (i % 7));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            page.Advance(time += 16);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Frame(i);
+        }
+
+        long allocated = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            allocated += Frame(i);
+        }
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void AScriptAnimationRunsOnAScrollTimelineInPercent()
+    {
+        using var page = Page(string.Empty, "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        PageTimeline timeline = page.CreateScrollTimeline(page.Page.Document.GetElementById("s"));
+        Assert.Equal(0, timeline.CurrentTime);
+        Assert.Equal(100, timeline.EndOffset);
+        PageAnimation animation = page.Animate(page.Page.Document.GetElementById("t"), [Frame("100px"), Frame("200px")], timeline: timeline);
+        page.Advance(32);
+        Assert.Equal(0, animation.CurrentTime);
+        Assert.Equal("100px", Width(page));
+        Scroll(page, 50);
+        Assert.Equal(50, animation.CurrentTime);
+        Assert.Equal("150px", Width(page));
+        // The end of the timeline is still inside an effect that ends there.
+        Scroll(page, 100);
+        Assert.Equal("200px", Width(page));
+        Scroll(page, 25);
+        Assert.Equal("125px", Width(page));
+        animation.RangeStart = "50%";
+        Scroll(page, 75);
+        Assert.Equal("150px", Width(page));
+        Assert.Equal("50%", animation.RangeStart);
+        Assert.Throws<ArgumentException>(() => animation.RangeStart = "later");
+    }
+
+    [Fact]
+    public void APausedAnimationHoldsItsPlaceWhilePageScrolls()
+    {
+        using var page = Page("#t{animation:grow linear;animation-timeline:scroll()}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        Scroll(page, 50);
+        PageAnimation animation = Assert.Single(page.GetAnimations());
+        Assert.True(animation.Timeline.IsProgressBased);
+        animation.Pause();
+        page.Advance(page.AnimationTime + 16);
+        Scroll(page, 80);
+        Assert.Equal("150px", Width(page));
+        animation.Play();
+        page.Advance(page.AnimationTime + 16);
+        page.Advance(page.AnimationTime + 16);
+        Assert.Equal("180px", Width(page));
+        animation.Timeline = page.DocumentTimeline;
+        Assert.False(animation.Timeline.IsProgressBased);
+    }
+
+    private static AnimationKeyframe Frame(string width)
+    {
+        var frame = new AnimationKeyframe();
+        frame.Set("width", width);
+        return frame;
+    }
 }

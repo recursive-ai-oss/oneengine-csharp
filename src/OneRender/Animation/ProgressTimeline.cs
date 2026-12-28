@@ -60,6 +60,14 @@ internal sealed class ProgressTimeline
 
     public ViewMeasure View;
 
+    /// <summary>The scroll distances at which the time is 0 and 100, while active.</summary>
+    public double StartOffset = double.NaN;
+
+    public double EndOffset = double.NaN;
+
+    /// <summary>The object scripts see it as, once one asked.</summary>
+    public Interaction.PageTimeline? Handle;
+
     /// <summary>The pass that measured it last.</summary>
     public int Stamp;
 
@@ -69,6 +77,7 @@ internal sealed class ProgressTimeline
     {
         bool active = false;
         double current = double.NaN;
+        StartOffset = EndOffset = double.NaN;
         if (hasNode)
         {
             if (Kind == ProgressTimelineKind.Scroll)
@@ -77,12 +86,16 @@ internal sealed class ProgressTimeline
                 {
                     active = true;
                     current = Percent(distance, length);
+                    StartOffset = 0;
+                    EndOffset = length;
                 }
             }
             else if (geometry.TryMeasureView(node, Axis, InsetStart, InsetEnd, out ViewMeasure view) && view.CoverEnd > view.CoverStart)
             {
                 active = true;
                 View = view;
+                StartOffset = view.CoverStart;
+                EndOffset = view.CoverEnd;
                 current = Percent(view.Distance - view.CoverStart, view.CoverEnd - view.CoverStart);
             }
         }
@@ -144,6 +157,10 @@ internal sealed class ProgressBinding
     public TimelineRangeEdge End;
     public double RangeStart;
     public double RangeEnd = 100;
+
+    // A script's own range, which the style sheet no longer changes.
+    public TimelineRangeEdge? ScriptStart;
+    public TimelineRangeEdge? ScriptEnd;
 
     // The specified timing, in ms, which the range turns into percentages of the timeline.
     public double Delay;

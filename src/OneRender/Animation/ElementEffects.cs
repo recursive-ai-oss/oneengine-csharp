@@ -222,6 +222,10 @@ internal sealed class AnimationInstance : TimedAnimation
     public bool EndSent;
     public double LastIteration = double.NaN;
 
+    // The range a script gave before the animation was on a progress timeline, or since.
+    public OneRender.Style.TimelineRangeEdge? ScriptRangeStart;
+    public OneRender.Style.TimelineRangeEdge? ScriptRangeEnd;
+
     // The phase the events of an animation on a progress timeline were last sent for.
     public EffectPhase EventPhase = EffectPhase.Idle;
     public double LastStart;

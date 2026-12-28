@@ -24,7 +24,7 @@ internal static partial class ComputedValueText
 
     private static string InsetPairText(Length start, Length end) => start.Equals(end) ? start.ToCss() : start.ToCss() + " " + end.ToCss();
 
-    private static string RangeEdgeText(TimelineRangeEdge e, double omitted)
+    internal static string RangeEdgeText(TimelineRangeEdge e, double omitted)
     {
         if (e.Range is TimelineRangeName.Normal or TimelineRangeName.Whole)
         {

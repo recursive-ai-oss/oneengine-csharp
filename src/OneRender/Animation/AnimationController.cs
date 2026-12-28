@@ -236,6 +236,11 @@ internal sealed partial class AnimationController : IStyleHolder
     internal void RemapKeys(ReadOnlySpan<int> oldToNew, Document old)
     {
         _timelines.Clear();
+        foreach (ProgressTimeline made in ScriptTimelines)
+        {
+            made.Key = made.Key == ProgressTimeline.ViewportKey ? made.Key : ProgressTimeline.NoKey;
+        }
+
         EffectsMayChange();
         if (_effects.Count > 0)
         {
