@@ -78,6 +78,39 @@ public class PointerCaptureWptTests
         Assert.Equal(["lost@document"], log);
     }
 
+    [Fact]
+    public void APendingCaptureTargetRemovedByTheLossNeverGetsThePointer()
+    {
+        InteractivePage p = Make("<div id=a style=height:50px></div><div id=b style=height:50px></div>");
+        MutableDocument doc = p.MutableDocument!;
+        MutableNode a = doc.GetElementById("a"), b = doc.GetElementById("b");
+        var log = new List<string>();
+        On(p, a, "a", log, "gotpointercapture", "lostpointercapture");
+        On(p, b, "b", log, "gotpointercapture");
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(a)), "pointerdown", e => p.SetPointerCapture(1, p.NodeOf(a)));
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(a)), "lostpointercapture", e => b.Remove());
+        p.HandlePointer(Ix.Down(10, 10));
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(a)), "pointermove", e => p.SetPointerCapture(1, p.NodeOf(b)));
+        p.HandlePointer(Ix.Move(12, 10) with { Buttons = MouseButtons.Primary });
+        p.HandlePointer(Ix.Move(14, 10) with { Buttons = MouseButtons.Primary });
+        Assert.Equal(["gotpointercapture@a", "lostpointercapture@a"], log);
+    }
+
+    // Pointer Events 3 §4.2.2: an element removed under the pointer and put back where it was is entered again.
+    [Fact]
+    public void AnElementPutBackUnderThePointerIsEnteredAgain()
+    {
+        InteractivePage p = Make("<div id=a><div id=b style=height:50px></div></div>");
+        MutableDocument doc = p.MutableDocument!;
+        MutableNode a = doc.GetElementById("a"), b = doc.GetElementById("b");
+        var log = new List<string>();
+        p.HandlePointer(Ix.Move(10, 10));
+        On(p, b, "b", log, "pointerover");
+        a.AppendChild(b);
+        p.HandlePointer(Ix.Move(12, 10));
+        Assert.Equal(["pointerover@b"], log);
+    }
+
     [Theory]
     [InlineData(10, 250)]
     [InlineData(10, 50)]

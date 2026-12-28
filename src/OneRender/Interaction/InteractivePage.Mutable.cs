@@ -649,6 +649,26 @@ public sealed partial class InteractivePage
                 outcome |= InputOutcome.Scrolled;
             }
 
+            // Nor is the pointer over it any more (Pointer Events 3): it is over the parent until the boundary events say otherwise.
+            if (gone is not null && !_hovered.IsNull)
+            {
+                Node stays = _hovered;
+                for (Node a = _hovered; !a.IsNull; a = a.FlatParent)
+                {
+                    if (gone.Contains(a.Index))
+                    {
+                        stays = a.FlatParent;
+                    }
+                }
+
+                if (!stays.Equals(_hovered) && stays.IsElement)
+                {
+                    _hovered = stays;
+                    _hoverDetached = true;
+                    SettleDetachedHover();
+                }
+            }
+
             // Edits that cancelled out (an insert and its removal): the page shows the same document, so nothing is restyled or laid out.
             return outcome;
         }
@@ -1166,7 +1186,8 @@ public sealed partial class InteractivePage
             for (Node cur = from.Document.GetNode(_hovered.Index); !cur.IsNull; cur = cur.FlatParent)
             {
                 bool gone = cur.Index >= oldToNew.Length || oldToNew[cur.Index] < 0;
-                if (gone || WasMoved(cur, from, changes))
+                // Removed and put back where it was, it is no change to the tree, but the pointer left it all the same.
+                if (gone || left?.Contains(cur.Index) == true || WasMoved(cur, from, changes))
                 {
                     detached = true;
                     continue;

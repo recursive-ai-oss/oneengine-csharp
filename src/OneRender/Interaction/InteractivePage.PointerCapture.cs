@@ -249,7 +249,7 @@ public sealed partial class InteractivePage
         Node current = slot.HasTarget ? Renode(slot.Target) : default;
         // A listener may have taken it out of the document with the edit not yet shown.
         bool currentGone = slot.HasTarget && (current.IsNull || _mutable is not null && !_bridge.ToMutable(current).IsConnected);
-        if (slot.HasPending && Renode(slot.Pending).IsNull)
+        if (slot.HasPending && (Renode(slot.Pending).IsNull || _mutable is not null && !_bridge.ToMutable(Renode(slot.Pending)).IsConnected))
         {
             slot.HasPending = false;
             slot.Pending = default;
@@ -264,6 +264,9 @@ public sealed partial class InteractivePage
 
         PointerInput q = p;
         InputOutcome outcome = InputOutcome.None;
+        // What a lostpointercapture listener asks for waits for the pointer's next event.
+        bool gets = slot.HasPending;
+        Node wanted = slot.Pending;
         if (slot.HasTarget)
         {
             slot.HasTarget = false;
@@ -272,10 +275,11 @@ public sealed partial class InteractivePage
             FirePointerOnly("lostpointercapture", true, false, at, in q, default);
         }
 
-        if (slot.HasPending)
+        if (gets)
         {
-            Node gotAt = Renode(slot.Pending);
-            if (!gotAt.IsNull)
+            Node gotAt = Renode(wanted);
+            // The loss may have taken it out of the document.
+            if (!gotAt.IsNull && (_mutable is null || _bridge.ToMutable(gotAt).IsConnected))
             {
                 slot.HasTarget = true;
                 slot.Target = gotAt;
