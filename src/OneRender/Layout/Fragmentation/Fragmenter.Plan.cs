@@ -93,6 +93,9 @@ internal sealed partial class Fragmenter
 
     internal int PlanCount => _planN;
 
+    // Content moved within its container after planning (a table cell's vertical alignment) takes the columns with it.
+    internal void ShiftPlan(int planIndex, double dy) => _plans[planIndex].ContentTop += dy;
+
     internal PlanRecord PlanAt(int i) => _plans[i];
 
     /// <summary>Forgets every plan; storage is kept.</summary>

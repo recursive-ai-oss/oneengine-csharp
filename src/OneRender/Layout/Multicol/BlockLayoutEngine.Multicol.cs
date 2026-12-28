@@ -10,6 +10,11 @@ public sealed partial class BlockLayoutEngine
 
     private readonly Fragmenter _frag = new();
 
+    // Multicol 1 section 2: the column properties apply to block containers, table cells and captions among them; a table box
+    // and the other layout modes' containers are not block containers.
+    private static bool HoldsColumns(FormattingContext context) =>
+        context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.TableCell or FormattingContext.TableCaption;
+
     /// <summary>
     /// Multicol 1 §3.4: the used column count and width for a container whose content box is <paramref name="available"/> wide.
     /// <c>column-gap: normal</c> is 1em (§4.1).
@@ -110,6 +115,14 @@ public sealed partial class BlockLayoutEngine
             height = t.MaxH;
         }
 
+        // CSS 2.2 section 17.5.3: a table cell's height is a minimum for its row, so balanced columns are as tall as their content asks,
+        // however small the height; a taller one is applied to the cell by the row.
+        bool balancedCell = _boxes.Make(t.Box).Context == FormattingContext.TableCell && v.ColumnFill == ColumnFillKind.Balance && v.ColumnHeight.Kind != LengthKind.Px && v.ColumnWrap != ColumnWrapKind.Wrap;
+        if (balancedCell)
+        {
+            height = double.NaN;
+        }
+
         // Multicol 2 section 4.2 and 4.4: a set column-height fixes the columns' block size and column-wrap (auto: wrap) puts overflow
         // columns in new rows below; without column-height a wrapping container with a definite height uses that height for its
         // columns (the open question in section 4.4 resolves to the available space).
@@ -193,6 +206,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         double contentH = !double.IsNaN(t.SpecH) ? (plan.Nested ? outH : t.SpecH) : Math.Max(t.MinH, Math.Min(t.MaxH, outH));
+        if (balancedCell)
+        {
+            // A cell is at least as tall as its columns; max-height has no meaning on it (CSS 2.2 section 10.7).
+            contentH = Math.Max(outH, double.IsNaN(t.SpecH) ? t.MinH : t.SpecH);
+        }
 
         // The strip is as tall as all the columns together; the container's overflow is its columns, which can stick out sideways.
         t.OvT = 0;
@@ -363,7 +381,7 @@ public sealed partial class BlockLayoutEngine
     private static void MulticolIntrinsic(Box b, ref double min, ref double max, double spanMin = 0, double spanMax = 0)
     {
         ref readonly ComputedValues v = ref b.Values;
-        if (!v.IsMulticol || b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
+        if (!v.IsMulticol || !HoldsColumns(b.Context))
         {
             return;
         }

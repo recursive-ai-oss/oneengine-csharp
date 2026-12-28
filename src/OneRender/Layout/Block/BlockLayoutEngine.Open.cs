@@ -915,7 +915,7 @@ public sealed partial class BlockLayoutEngine
             nf.TrimLast = LastBoxWithContent(c);
         }
 
-        if (v.IsMulticol && c.Context is FormattingContext.Block or FormattingContext.FlowRoot)
+        if (v.IsMulticol && HoldsColumns(c.Context))
         {
             MulticolOpen(ref nf, in v, contentW);
             _mcOpen++;
