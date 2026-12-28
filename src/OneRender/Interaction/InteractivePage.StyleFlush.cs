@@ -724,11 +724,12 @@ public sealed partial class InteractivePage
         }
 
         WorkingSnapshot from = _snap!;
+        var shown = new ShownTree(changes, _page.Styled, from, to);
         bool Leaves(Node node)
         {
-            for (Node n = node; !n.IsNull; n = n.FlatParent)
+            for (MutableNode n = node.IsNull ? default : from.ToMutable(node); !n.IsNull; n = shown.FlatParent(n))
             {
-                if (!to.Contains(from.ToMutable(n)) || WasMoved(n, from, changes))
+                if (!to.Contains(n) || WasMoved(n, changes))
                 {
                     return true;
                 }

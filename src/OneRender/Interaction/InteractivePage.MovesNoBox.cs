@@ -61,6 +61,7 @@ public sealed partial class InteractivePage
     {
         WorkingSnapshot from = step.PageSnapshot, to = step.To;
         DocumentChanges changes = step.Changes;
+        var shown = new ShownTree(changes, _page.Styled, from, to);
         if (changes.IsApproximate || changes.ShadowRootsAttached.Count > 0 || changes.SlotsChanged.Count > 0 || changes.AdoptedStyleSheetsChanged.Count > 0)
         {
             return false;
@@ -95,7 +96,7 @@ public sealed partial class InteractivePage
             }
 
             Node node = from.ToNode(c.Node);
-            if (node.Kind != NodeKind.Comment && (ChoosesAResource(node) || !Unrendered(step.PageView, node)))
+            if (node.Kind != NodeKind.Comment && (ChoosesAResource(shown, from, c.Node) || !Unrendered(step.PageView, shown, from, c.Node)))
             {
                 return false;
             }
@@ -108,8 +109,8 @@ public sealed partial class InteractivePage
                 return false;
             }
 
-            Node was = from.ToNode(c.Node), now = to.ToNode(c.Node);
-            if (ChoosesAResource(was) || ChoosesAResource(now) || !Unrendered(step.PageView, was) || !Unrendered(step.Styles, now))
+            Node now = to.ToNode(c.Node);
+            if (ChoosesAResource(shown, from, c.Node) || ChoosesAResource(now) || !Unrendered(step.PageView, shown, from, c.Node) || !Unrendered(step.Styles, now))
             {
                 return false;
             }
@@ -122,8 +123,8 @@ public sealed partial class InteractivePage
                 continue;
             }
 
-            Node was = from.ToNode(c.Node), now = to.ToNode(c.Node);
-            if (now.Kind != NodeKind.Comment && (ChoosesAResource(now) || !Unrendered(step.PageView, was) || !Unrendered(step.Styles, now)))
+            Node now = to.ToNode(c.Node);
+            if (now.Kind != NodeKind.Comment && (ChoosesAResource(now) || !Unrendered(step.PageView, shown, from, c.Node) || !Unrendered(step.Styles, now)))
             {
                 return false;
             }
@@ -142,7 +143,7 @@ public sealed partial class InteractivePage
                 return false;
             }
 
-            if (Unrendered(step.PageView, was) && Unrendered(step.Styles, now))
+            if (Unrendered(step.PageView, shown, from, c.Element) && Unrendered(step.Styles, now))
             {
                 continue;
             }
@@ -171,7 +172,7 @@ public sealed partial class InteractivePage
             for (int i = 0; i < all.Count; i++)
             {
                 Node n = all[i];
-                if (n.IsElement && !KeepsItsPlace(step, n, moving))
+                if (n.IsElement && !KeepsItsPlace(step, shown, n, moving))
                 {
                     return false;
                 }
@@ -182,7 +183,7 @@ public sealed partial class InteractivePage
 
         foreach (int i in step.Restyled)
         {
-            if (!KeepsItsPlace(step, doc.GetNode(i), moving))
+            if (!KeepsItsPlace(step, shown, doc.GetNode(i), moving))
             {
                 return false;
             }
@@ -192,7 +193,7 @@ public sealed partial class InteractivePage
         {
             foreach (int i in others)
             {
-                if (!KeepsItsPlace(step, doc.GetNode(i), moving))
+                if (!KeepsItsPlace(step, shown, doc.GetNode(i), moving))
                 {
                     return false;
                 }
@@ -203,7 +204,7 @@ public sealed partial class InteractivePage
     }
 
     // Whether the styles of the element and its pseudo-elements leave every box where it is.
-    private static bool KeepsItsPlace(StyleStep step, Node now, bool moving)
+    private static bool KeepsItsPlace(StyleStep step, ShownTree shown, Node now, bool moving)
     {
         MutableNode m = step.To.ToMutable(now);
         // A new element is answered for with the insertion that brought it.
@@ -214,7 +215,7 @@ public sealed partial class InteractivePage
 
         Node was = step.PageSnapshot.ToNode(m);
         ComputedStyle? a = step.PageView.GetStyle(was), b = step.Styles.GetStyle(now);
-        if (Unrendered(step.PageView, was) && Unrendered(step.Styles, now))
+        if (Unrendered(step.PageView, shown, step.PageSnapshot, m) && Unrendered(step.Styles, now))
         {
             return true;
         }
@@ -311,7 +312,37 @@ public sealed partial class InteractivePage
     {
         for (Node n = node; !n.IsNull; n = n.Parent)
         {
-            if (n.IsElement && n.LocalName is "summary" or "source" or "picture" or "video" or "audio" or "object" or "select" or "optgroup" or "option" or "base")
+            if (n.IsElement && ChoosesAResource(n.LocalName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The same of a node where the page shows it.
+    private static bool ChoosesAResource(ShownTree shown, WorkingSnapshot from, MutableNode node)
+    {
+        for (MutableNode n = node; !n.IsNull; n = shown.Parent(n))
+        {
+            if (n.Kind == NodeKind.Element && ChoosesAResource(from.ToNode(n).LocalName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ChoosesAResource(string name) =>
+        name is "summary" or "source" or "picture" or "video" or "audio" or "object" or "select" or "optgroup" or "option" or "base";
+
+    private static bool Unrendered(DocumentStyles styles, ShownTree shown, WorkingSnapshot from, MutableNode node)
+    {
+        for (MutableNode n = node; !n.IsNull; n = shown.FlatParent(n))
+        {
+            if (n.Kind == NodeKind.Element && styles.GetStyle(from.ToNode(n))?.GetPropertyValue("display") == "none")
             {
                 return true;
             }
