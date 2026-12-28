@@ -460,7 +460,7 @@ internal sealed partial class StyleEngine
         _styles = new(options.ValueCacheCapacity);
         _known = options.ValueCacheCapacity == 0 ? null : new(options.ValueCacheCapacity);
         _winners = new(options.ValueCacheCapacity);
-        Basis = new StyleBasis(baseLength, PropertyRegistry.Create(context.RegisteredProperties, db.PropertyRules, baseLength, _computedValues), context);
+        Basis = new StyleBasis(baseLength, PropertyRegistry.Create(context.RegisteredProperties, db.PropertyRules, baseLength, _computedValues), context, PageColorScheme.Of(doc));
         RuleSummary sum = db.Summary!;
         UsesBulkCaches = sum.UsesBulkCaches;
         UsesHas = sum.UsesHas;
@@ -703,7 +703,7 @@ internal sealed partial class StyleEngine
     /// <summary>The used color scheme of an element being built: its own <c>color-scheme</c> declaration when it has a plain one, else what it inherits.</summary>
     internal bool UsedDarkFor(ComputedStyle? parent, int[] ids, StyleValue[] vals)
     {
-        bool inherited = parent?.UsedDarkScheme ?? false;
+        bool inherited = parent?.UsedDarkScheme ?? Basis.UsedDark("normal");
         int at = Array.IndexOf(ids, ColorSchemeId);
         if (at < 0)
         {
@@ -714,7 +714,7 @@ internal sealed partial class StyleEngine
         return v.Keyword switch
         {
             CssWideKeyword.None => VarSubstitution.ContainsVar(v.Tokens) ? inherited : Basis.UsedDark(v.Text),
-            CssWideKeyword.Initial => false,
+            CssWideKeyword.Initial => Basis.UsedDark("normal"),
             _ => inherited,
         };
     }
@@ -3763,14 +3763,17 @@ internal enum StructureNeeds : byte
 }
 
 /// <summary>The media and registration state computed values are read against. It holds no document, rules or caches.</summary>
-internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? registry, StyleContext context)
+internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? registry, StyleContext context, byte pageSchemes)
 {
+    /// <summary>The page's supported color schemes (<see cref="PageColorScheme"/>).</summary>
+    public byte PageSchemes { get; } = pageSchemes;
+
     public LengthContext BaseLength { get; } = baseLength;
 
     // Whether typed values come out the same under both, as between an engine and the one made when the sheets were gathered again.
     // Registered properties are not looked at: a change of them recomputes everything.
     public bool ComputesAs(StyleBasis other) =>
-        ReferenceEquals(this, other) || (MediaDark == other.MediaDark && DefaultFontFamily == other.DefaultFontFamily && BaseLength.Equals(other.BaseLength));
+        ReferenceEquals(this, other) || (MediaDark == other.MediaDark && PageSchemes == other.PageSchemes && DefaultFontFamily == other.DefaultFontFamily && BaseLength.Equals(other.BaseLength));
 
     /// <summary>The computed values that were long to write, by the style that wrote them.</summary>
     public BoundedCache<(ComputedStyle Style, string Property, bool Concrete), string> LongValues { get; } = new(64);
@@ -3789,7 +3792,8 @@ internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? reg
 
     /// <summary>
     /// The used color scheme of an element (CSS Color Adjust 1 section 2.1) from its computed <c>color-scheme</c> text: a list naming one
-    /// scheme uses it (<c>only</c> or not); a list naming both follows the user's preference; <c>normal</c> (or no scheme) is the user agent's default, light.
+    /// scheme uses it (<c>only</c> or not); a list naming both follows the user's preference; <c>normal</c> (or no scheme) takes the schemes the
+    /// page supports (<see cref="PageColorScheme"/>), else the user agent's default, light.
     /// </summary>
     internal bool UsedDark(string colorScheme)
     {
@@ -3804,6 +3808,12 @@ internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? reg
             {
                 dark = true;
             }
+        }
+
+        if (!light && !dark)
+        {
+            light = (PageSchemes & PageColorScheme.Light) != 0;
+            dark = (PageSchemes & PageColorScheme.Dark) != 0;
         }
 
         return light && dark ? MediaDark : dark;

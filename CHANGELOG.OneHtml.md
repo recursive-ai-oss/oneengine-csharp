@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `meta name=color-scheme` gives the page its color schemes: elements whose `color-scheme` is `normal` use them, and adding, changing or removing the `meta` restyles the document.
 - `touch-action` serializes in canonical order, and both axes with `pinch-zoom` read as `manipulation`.
 - Text before any doctype puts a live document in quirks mode too.
 - The target element matches `:target` again when it is adopted back.

@@ -69,6 +69,12 @@ public sealed partial class HtmlPage
         // viewportOnly is a resize under the same cascade: no rule starts or stops to apply, so nothing counts or is numbered another way.
         // What can count or number differently: an element that is kept counts as it did, unless one of its pseudo-elements does not.
         ReadOnlySpan<int> judged = registering ? MayCountDifferently(Styled, changed, customOnly!) : changed;
+        // Another set of page color schemes drops every computed style: the page is built again.
+        if (Styled.Styles.PageSchemes != styles.PageSchemes)
+        {
+            return false;
+        }
+
         if (_updater is null || _front is null || Styled.HasSplitText || (numbered && !viewportOnly && (all || edit || NumberingChanged(Styled, styles, judged))) || comparePseudo && (all || edit || (!_pseudoComparable && UncomparedPseudoRulesApply(styles))))
         {
             return false;

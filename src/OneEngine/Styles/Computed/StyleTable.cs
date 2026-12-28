@@ -112,6 +112,7 @@ public sealed class StyleTable
     private double _viewportHeight = 600;
     private double _rootFontSize = 16;
     private bool _prefersDark;
+    private ColorSchemes _pageSchemes;
     private double _dpr = 1;
     private ComputeEnvironment _rootEnv = new(0, 0, 16);
 
@@ -287,6 +288,25 @@ public sealed class StyleTable
         ForgetComputed();
     }
 
+    /// <summary>
+    /// The page's supported color schemes (<c>meta name=color-scheme</c>): what an element whose <c>color-scheme</c> is <c>normal</c> uses. A change
+    /// drops every cached style, so set it before building a tree.
+    /// </summary>
+    internal ColorSchemes PageSchemes
+    {
+        get => _pageSchemes;
+        set
+        {
+            if (_pageSchemes == value)
+            {
+                return;
+            }
+
+            _pageSchemes = value;
+            Reset();
+        }
+    }
+
     /// <summary>Drops every cached style. Handles obtained before the call must not be used afterwards.</summary>
     public void Reset()
     {
@@ -301,7 +321,7 @@ public sealed class StyleTable
         _reclaimAt = MinReclaimGap;
         Array.Clear(_gen);
         _rootFontSize = 16;
-        _rootEnv = new(0, 0, 16, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors);
+        _rootEnv = new(0, 0, 16, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes);
     }
 
     // The layout engine's font provider, and the metrics it gives the computed units that depend on a font.
@@ -434,7 +454,7 @@ public sealed class StyleTable
     internal StyleId Compute(object key, int version, DeclarationSource declarations, StyleId parent, bool hasParent, bool isRoot, bool weak = false, StyleId previous = default)
     {
         ComputeEnvironment env = isRoot
-            ? new ComputeEnvironment(_viewportWidth, _viewportHeight, 16, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors)
+            ? new ComputeEnvironment(_viewportWidth, _viewportHeight, 16, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes)
             : _rootEnv with { ViewportWidth = _viewportWidth, ViewportHeight = _viewportHeight, RootFontSize = _rootFontSize, PrefersDark = _prefersDark, DevicePixelRatio = _dpr };
         ref ComputedValues parentRow = ref _rows[hasParent ? parent.Index : 0].Values;
         ComputedValues values = _computer.Compute(declarations, in parentRow, hasParent, in env, isRoot);
@@ -783,7 +803,7 @@ public sealed class StyleTable
     /// </summary>
     internal ComputedValues ComputeDetached(DeclarationSource declarations, StyleId parent, bool hasParent)
     {
-        var env = new ComputeEnvironment(_viewportWidth, _viewportHeight, _rootFontSize, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors);
+        var env = new ComputeEnvironment(_viewportWidth, _viewportHeight, _rootFontSize, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes);
         _computer.KeepWidthsUnresolved = true;
         try
         {
