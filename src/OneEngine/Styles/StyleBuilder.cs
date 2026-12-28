@@ -19,6 +19,9 @@ public sealed record StyleEnvironment
     /// <summary>The value of <c>prefers-color-scheme</c>.</summary>
     public bool PrefersDark { get; init; }
 
+    /// <summary>Device pixels per CSS pixel; border widths snap to whole device pixels.</summary>
+    public double DevicePixelRatio { get; init; } = 1;
+
     /// <summary>The host's system colors, or null for the engine's own.</summary>
     public OneRender.SystemColorPalette? SystemColors { get; init; }
 
@@ -32,7 +35,7 @@ public sealed record StyleEnvironment
 /// them in the order their dependencies need. A group is copied only when a value in it differs, so reuse one builder.
 /// Layout and animation may also write a group directly after <see cref="Build"/> and build again.
 /// </summary>
-public sealed class StyleBuilder
+public sealed partial class StyleBuilder
 {
     private readonly List<(StyleProperty Property, object? Specified, CssWideKeyword Keyword)> _declared = [];
     private InheritedStyle _inherited = InheritedStyle.Initial;
@@ -180,11 +183,7 @@ public sealed class StyleBuilder
             }
         }
 
-        // CSS 2 section 9.7: an absolutely positioned box does not float.
-        if (_box.Floating != OneRender.Style.FloatKind.None && _box.Position is OneRender.Style.PositionKind.Absolute or OneRender.Style.PositionKind.Fixed)
-        {
-            WriteBox().Floating = OneRender.Style.FloatKind.None;
-        }
+        AdjustBox(this);
 
         _declared.Clear();
         _owned = 0; // the records are part of a style now: a further write copies
