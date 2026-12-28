@@ -64,6 +64,7 @@ public sealed partial class InteractivePage
         var created = new InteractivePage(page, styles, options, interaction, document, snap) { _mutable = document, _snap = snap, _seenVersion = snap.Version };
         created.FollowRecord();
         created._motionNow = interaction.AnimationStartTime;
+        created.HookSvgAnimations(interaction.AnimationStartTime);
         // Joined from the start, so that an element removed before the first flush still leaves the top layer.
         _ = created.Feed;
         // The document's own edits fire events too (blur and focusout when the focused element is taken out of it), so the page's hooks are
@@ -71,6 +72,7 @@ public sealed partial class InteractivePage
         document.EventHooks ??= created._bridge;
         created.ApplyInitialScrollTargets();
         created.SyncScrollControlsAtFlush(cancellationToken);
+        created.SnapshotNewScrollContainers(cancellationToken);
         return created;
     }
 
@@ -127,6 +129,7 @@ public sealed partial class InteractivePage
         outcome |= DrainDomFormState(cancellationToken);
         RunAutofocus();
         StartWaitingAnimations();
+        ShowEditedSvgAnimations();
         outcome |= SyncAnchorScroll(cancellationToken);
         outcome |= SyncScrollControlsAtFlush(cancellationToken);
         return outcome;
@@ -163,6 +166,7 @@ public sealed partial class InteractivePage
         }
 
         StartWaitingAnimations();
+        ShowEditedSvgAnimations();
         _carriedOutcome |= SyncAnchorScroll();
     }
 

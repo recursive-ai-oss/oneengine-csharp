@@ -470,6 +470,22 @@ public class ScrollControlsTests
         }
     }
 
+    // The pressed and hovered states are told by the element's place in the document, which the press's own listener may empty.
+    [Fact]
+    public void APressedButtonsElementCanBeRemovedByTheClick()
+    {
+        var document = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse("<!DOCTYPE html><style>#s{width:300px;height:300px;overflow:auto}#s::scroll-button(left){content:'x';position:absolute;top:0;left:0;width:100px;height:100px}</style><div id=s><div></div></div>");
+        InteractivePage p = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        var scroller = document.Root.QuerySelector("#s");
+        p.Events.AddEventListener(EventTarget.Of(Ix.Id(p, "s")), "click", _ => scroller.Remove());
+
+        p.HandlePointer(Ix.Move(15, 15));
+        p.HandlePointer(Ix.Down(15, 15));
+        p.HandlePointer(Ix.Up(15, 15));
+
+        Assert.Empty(p.Page.Styled.ScrollParts);
+    }
+
     // Indicative only: the time of 40 scrolls that each flip :disabled or :target-current, restyled in place and built again. Written to the dump folder when set.
     [Fact]
     public void InPlaceUpdatesAreNotSlowerThanRebuilding()

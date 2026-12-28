@@ -136,12 +136,21 @@ public class EffectBudgetTests
     public void CancellingIsNoticedInsideOneLargeBlur()
     {
         DisplayList list = Paint("<div style='width:1500px;height:1000px;background:red;filter:" + string.Concat(Enumerable.Repeat("blur(8px) ", 16)) + "'></div>", 1500, 1000);
-        using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var watch = Stopwatch.StartNew();
+        using var source = new CancellationTokenSource();
+        var sinceCancel = new Stopwatch();
+        // A thread of its own: a timer's callback waits for a thread pool thread, which a busy test run may not have.
+        var canceller = new Thread(() =>
+        {
+            Thread.Sleep(300);
+            sinceCancel.Start();
+            source.Cancel();
+        });
+        canceller.Start();
 
         Assert.ThrowsAny<OperationCanceledException>(() => DisplayListRasterizer.Render(list, 1500, 1000, new RasterOptions { MaxEffectWork = long.MaxValue }, source.Token));
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "cancelled after " + watch.Elapsed);
+        Assert.True(sinceCancel.Elapsed < TimeSpan.FromSeconds(5), "noticed " + sinceCancel.Elapsed + " after cancelling");
+        canceller.Join();
     }
 
     [Fact]

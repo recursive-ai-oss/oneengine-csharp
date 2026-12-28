@@ -17,7 +17,17 @@ public sealed partial class HtmlPage
     private int[] _cqNode = [];
     private double[] _cqW = [];
     private double[] _cqH = [];
+    private ContainerScroll[] _cqScroll = [];
     private int _cqCount;
+
+    /// <summary>How many of the measured containers answer <c>scroll-state()</c> queries.</summary>
+    internal int ScrollStateContainerCount { get; private set; }
+
+    /// <summary>
+    /// The scroll states of a rendering update's snapshot, by source node (CSS Conditional 5 section 6.3.1); null between updates, when a
+    /// measurement keeps the states the cascade already has.
+    /// </summary>
+    internal Dictionary<int, ContainerScroll>? FreshScrollStates { get; set; }
 
     // The source-node indices of the containers whose size differed in the last measurement.
     private readonly List<int> _cqChanged = [];
@@ -99,19 +109,20 @@ public sealed partial class HtmlPage
     /// Measures every query container against the laid-out page and remembers the sizes. Returns true when they differ from the ones the
     /// previous call remembered (a container appeared, vanished or changed size). Allocates only when the number of containers grows.
     /// </summary>
-    internal bool MeasureContainers()
+    internal bool MeasureContainers(ContainerSizes? given = null)
     {
         StyledTree st = Styled;
         if (!st.Styles.HasContainers)
         {
             bool had = _cqCount != 0;
             _cqCount = 0;
+            ScrollStateContainerCount = 0;
             return had;
         }
 
         _cqChanged.Clear();
         bool changed = false;
-        int n = 0;
+        int n = 0, states = 0;
         for (int i = 0; i < st.Count; i++)
         {
             if (st.IsFreeSlot(i) || (StyledNodeKind)st.KindOf(i) != StyledNodeKind.Element || st.SourceIndexOf(i) < 0)
@@ -121,7 +132,8 @@ public sealed partial class HtmlPage
 
             ref readonly ComputedValues v = ref st.Styles[st.StyleOf(i)];
             // An SVG foreignObject is not a size query container (CSS Conditional 5, size containers).
-            if (!v.IsSizeQueryContainer || st.Make(i).TagName.Equals("foreignObject", StringComparison.OrdinalIgnoreCase))
+            bool stateful = v.Ext.ScrollStateContainer;
+            if ((!v.IsSizeQueryContainer && !stateful) || st.Make(i).TagName.Equals("foreignObject", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -154,7 +166,11 @@ public sealed partial class HtmlPage
 
             // CSS Conditional 5 section 5: an inline-size container answers no query about its block size and no unit resolves against it, so
             // a change of that size alone (its contents wrapping anew) is no reason to style anything again.
-            if (v.Ext.ContainerType != 2)
+            if (!v.IsSizeQueryContainer)
+            {
+                w = h = 0;
+            }
+            else if (v.Ext.ContainerType != 2)
             {
                 if (v.WritingMode == Style.WritingModeKind.HorizontalTb)
                 {
@@ -171,9 +187,25 @@ public sealed partial class HtmlPage
                 Array.Resize(ref _cqNode, size);
                 Array.Resize(ref _cqW, size);
                 Array.Resize(ref _cqH, size);
+                Array.Resize(ref _cqScroll, size);
             }
 
-            if (n >= _cqCount || _cqNode[n] != i || _cqW[n] != w || _cqH[n] != h)
+            ContainerScroll scroll = ContainerScroll.None;
+            if (stateful)
+            {
+                states++;
+                int source = st.SourceIndexOf(i);
+                if (FreshScrollStates is { } fresh)
+                {
+                    scroll = fresh.GetValueOrDefault(source);
+                }
+                else if (given is not null && st.SourceDocument is { } document && given.TryGetSize(document.GetNode(source), out ContainerSize had))
+                {
+                    scroll = had.Scroll;
+                }
+            }
+
+            if (n >= _cqCount || _cqNode[n] != i || _cqW[n] != w || _cqH[n] != h || _cqScroll[n] != scroll)
             {
                 changed = true;
                 _cqChanged.Add(st.SourceIndexOf(i));
@@ -182,11 +214,13 @@ public sealed partial class HtmlPage
             _cqNode[n] = i;
             _cqW[n] = w;
             _cqH[n] = h;
+            _cqScroll[n] = scroll;
             n++;
         }
 
         changed |= n != _cqCount;
         _cqCount = n;
+        ScrollStateContainerCount = states;
         return changed;
     }
 
@@ -244,7 +278,7 @@ public sealed partial class HtmlPage
     }
 
     private bool HasSize(ContainerSizes sizes, Document doc, int k) =>
-        sizes.TryGetSize(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), out ContainerSize size) && size.Width == _cqW[k] && size.Height == _cqH[k];
+        sizes.TryGetSize(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), out ContainerSize size) && size.Width == _cqW[k] && size.Height == _cqH[k] && size.Scroll == _cqScroll[k];
 
     /// <summary>The remembered container sizes as the table the cascade takes.</summary>
     internal ContainerSizes RememberedContainerSizes()
@@ -258,13 +292,29 @@ public sealed partial class HtmlPage
         var list = new List<KeyValuePair<Node, ContainerSize>>(_cqCount);
         for (int k = 0; k < _cqCount; k++)
         {
-            list.Add(new KeyValuePair<Node, ContainerSize>(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), new ContainerSize(_cqW[k], _cqH[k])));
+            list.Add(new KeyValuePair<Node, ContainerSize>(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), new ContainerSize(_cqW[k], _cqH[k]) { Scroll = _cqScroll[k] }));
         }
 
         return ContainerSizes.Create(list);
     }
 
     /// <summary>The most times the page is built again because a multicol container had a different number of columns than the markers made for it.</summary>
+    /// <summary>The styled node and known state of measured container <paramref name="index"/>.</summary>
+    internal (int Node, ContainerScroll State) MeasuredContainer(int index) => (_cqNode[index], _cqScroll[index]);
+
+    internal int MeasuredContainerCount => _cqCount;
+
+    // What a page built again keeps of the measurement of the page it replaces.
+    private void TakeMeasurement(HtmlPage from)
+    {
+        _cqNode = from._cqNode;
+        _cqW = from._cqW;
+        _cqH = from._cqH;
+        _cqScroll = from._cqScroll;
+        _cqCount = from._cqCount;
+        ScrollStateContainerCount = from.ScrollStateContainerCount;
+    }
+
     internal const int MaxColumnMarkerPasses = 3;
 
     /// <summary>True when some container has column scroll markers, so counting its columns is worth doing.</summary>
