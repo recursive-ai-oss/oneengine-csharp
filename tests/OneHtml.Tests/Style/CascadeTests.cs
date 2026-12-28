@@ -95,6 +95,26 @@ public class CascadeTests
         Assert.Equal("5px", Color(h, "c", "margin-right"));
     }
 
+    [Theory]
+    [InlineData("<table id=t border=10></table>", "border-top-width", "10px")]
+    [InlineData("<table id=t border=x></table>", "border-top-width", "1px")]
+    [InlineData("<table id=t cellspacing=7></table>", "border-spacing", "7px")]
+    [InlineData("<hr id=t width=200>", "width", "200px")]
+    [InlineData("<hr id=t size=10>", "height", "8px")]
+    [InlineData("<hr id=t size=10 noshade>", "border-top-width", "5px")]
+    [InlineData("<hr id=t size=1>", "border-bottom-width", "0px")]
+    [InlineData("<img id=t border=3>", "border-left-style", "solid")]
+    [InlineData("<object id=t border=3></object>", "border-left-width", "3px")]
+    [InlineData("<img id=t hspace=10%>", "margin-left", "10%")]
+    [InlineData("<iframe id=t frameborder=''></iframe>", "border-left-width", "0px")]
+    [InlineData("<iframe id=t frameborder=no></iframe>", "border-left-width", "0px")]
+    [InlineData("<iframe id=t frameborder=1></iframe>", "border-left-width", "2px")]
+    public void Legacy_dimension_attributes_are_hints(string body, string property, string value)
+    {
+        DocumentStyles styles = Styles("<body>" + body);
+        Assert.Equal(value, styles.GetStyle(styles.Document.GetElementById("t")).GetComputedValue(property));
+    }
+
     [Fact]
     public void Ua_sheet_hides_and_presentational_hint()
     {

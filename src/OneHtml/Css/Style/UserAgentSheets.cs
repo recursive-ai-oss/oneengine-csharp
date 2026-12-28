@@ -224,9 +224,71 @@ internal static class PresentationalHints
                     Append(ref sb, "background-color", bgc);
                 }
 
+                // HTML 15.3.2 and 15.3.8: a background attribute that is not empty is the box's background image.
+                if (name != "marquee" && element.GetAttribute("background") is { Length: > 0 } picture)
+                {
+                    Append(ref sb, "background-image", "url(" + CssSerializer.SerializeString(picture) + ")");
+                }
+
                 if (name == "body" && element.GetAttribute("text") is { } text && TryLegacyColor(text, out string tc))
                 {
                     Append(ref sb, "color", tc);
+                }
+
+                // HTML 15.3.8 "Tables": border is the width of all four borders (1px when it does not parse), cellspacing the border spacing.
+                if (name == "table" && element.GetAttribute("border") is { } frame)
+                {
+                    Append(ref sb, "border-width", (TryNonNegativeInteger(frame, out string bw) ? bw : "1") + "px");
+                }
+
+                if (name == "table" && element.GetAttribute("cellspacing") is { } spacing && TryNonNegativeInteger(spacing, out string sp))
+                {
+                    Append(ref sb, "border-spacing", sp + "px");
+                }
+
+                // HTML 15.3.8 "Tables": bordercolor colours all four borders.
+                if (name == "table" && element.GetAttribute("bordercolor") is { } edge && TryLegacyColor(edge, out string ec))
+                {
+                    foreach (string side in new[] { "top", "right", "bottom", "left" })
+                    {
+                        Append(ref sb, "border-" + side + "-color", ec);
+                    }
+                }
+
+                break;
+            case "hr":
+                // HTML 15.3.11 "The hr element".
+                if (element.GetAttribute("color") is { } rule && TryLegacyColor(rule, out string rc))
+                {
+                    Append(ref sb, "color", rc);
+                }
+
+                bool solid = element.HasAttribute("color") || element.HasAttribute("noshade");
+                if (solid)
+                {
+                    Append(ref sb, "border-style", "solid");
+                }
+
+                if (element.GetAttribute("width") is { } length && TryDimension(length, out string lengthValue))
+                {
+                    Append(ref sb, "width", lengthValue);
+                }
+
+                if (element.GetAttribute("size") is { } thickness && TryNonNegativeInteger(thickness, out string tv) && int.Parse(tv, CultureInfo.InvariantCulture) is > 0 and var px)
+                {
+                    // A shaded rule of size 1 keeps only its top border; a larger one has its two borders inside the size.
+                    if (solid)
+                    {
+                        Append(ref sb, "border-width", (px / 2.0).ToString(CultureInfo.InvariantCulture) + "px");
+                    }
+                    else if (px == 1)
+                    {
+                        Append(ref sb, "border-bottom-width", "0");
+                    }
+                    else
+                    {
+                        Append(ref sb, "height", (px - 2).ToString(CultureInfo.InvariantCulture) + "px");
+                    }
                 }
 
                 break;
@@ -276,12 +338,13 @@ internal static class PresentationalHints
         bool imageInput = name == "input" && element.GetAttribute("type") is { } inputType && string.Equals(inputType.Trim(), "image", StringComparison.OrdinalIgnoreCase);
         if (name is "img" or "video" or "iframe" or "embed" or "object" or "table" or "td" or "th" || imageInput)
         {
-            if (element.GetAttribute("width") is { } w && TryDimension(w, out string wv))
+            // HTML 15.3.8: the widths of a table and of a cell, and the height of a cell, ignore zero.
+            if (element.GetAttribute("width") is { } w && TryDimension(w, out string wv) && !(name is "table" or "td" or "th" && IsZero(wv)))
             {
                 Append(ref sb, "width", wv);
             }
 
-            if (element.GetAttribute("height") is { } h && TryDimension(h, out string hv))
+            if (element.GetAttribute("height") is { } h && TryDimension(h, out string hv) && !(name is "td" or "th" && IsZero(hv)))
             {
                 Append(ref sb, "height", hv);
             }
@@ -297,6 +360,34 @@ internal static class PresentationalHints
             && TryNonNegativeInteger(cw, out string cwv) && TryNonNegativeInteger(ch, out string chv))
         {
             Append(ref sb, "aspect-ratio", "auto " + cwv + " / " + chv);
+        }
+
+        if (name is "img" or "object" or "embed" || imageInput)
+        {
+            // HTML 15.4.3 "Images": hspace and vspace are margins, border a solid border.
+            if (element.GetAttribute("hspace") is { } hs && TryDimension(hs, out string hsv))
+            {
+                Append(ref sb, "margin-left", hsv);
+                Append(ref sb, "margin-right", hsv);
+            }
+
+            if (element.GetAttribute("vspace") is { } vs && TryDimension(vs, out string vsv))
+            {
+                Append(ref sb, "margin-top", vsv);
+                Append(ref sb, "margin-bottom", vsv);
+            }
+
+            if (name != "embed" && element.GetAttribute("border") is { } box && TryNonNegativeInteger(box, out string boxWidth) && boxWidth != "0")
+            {
+                Append(ref sb, "border-width", boxWidth + "px");
+                Append(ref sb, "border-style", "solid");
+            }
+        }
+
+        // HTML 15.4.1 "Embedded content": a frameborder that is zero or no number removes the border.
+        if (name == "iframe" && element.GetAttribute("frameborder") is { } border && !(TryNonNegativeInteger(border.Replace('-', ' ').TrimStart(), out string fb) && fb != "0"))
+        {
+            Append(ref sb, "border-width", "0");
         }
 
         if (name is "td" or "th" && element.HasAttribute("nowrap"))
@@ -391,6 +482,8 @@ internal static class PresentationalHints
     }
 
     /// <summary>HTML 2.3.5 "rules for parsing dimension values", reduced to a CSS length or percentage.</summary>
+    private static bool IsZero(string dimension) => !dimension.AsSpan().TrimEnd("px%").ContainsAnyExcept('0', '.');
+
     private static bool TryDimension(string input, out string css)
     {
         css = string.Empty;

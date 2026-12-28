@@ -1281,7 +1281,7 @@ public sealed partial class StyledTree : IStyleHolder
 
         _naturalW[idx] = w;
         _naturalH[idx] = h;
-        _naturalDefault[idx] = !known && kind == ReplacedKind.Embedded;
+        _naturalDefault[idx] = !known && kind is ReplacedKind.Embedded or ReplacedKind.Video;
         _naturalRatio[idx] = known && Resolver is not null && Resolver.TryGetNaturalRatio(kind, source, out double rr) && rr > 0 && double.IsFinite(rr) ? rr : 0;
         return known;
     }

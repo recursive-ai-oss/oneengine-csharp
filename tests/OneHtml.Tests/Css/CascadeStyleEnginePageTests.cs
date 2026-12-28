@@ -65,11 +65,13 @@ public sealed class CascadeStyleEnginePageTests
         Assert.Contains(restyled, r => r.Slot == p && ReferenceEquals(r.Previous, unsized));
         Assert.DoesNotContain(restyled, r => r.Slot == outside);
         Assert.DoesNotContain(outside, reached);
+        Assert.Equal(30, engine.Store.Styles[engine.EnsureStyle(s)].Width.Resolve(0));
 
         engine.SetContainerSizes([(box, new ContainerSize(300, 50))]);
         Assert.Empty(Take(engine).Reached);
 
         engine.SetContainerSizes([(box, new ContainerSize(100, 50))]);
+        Assert.Equal(10, engine.Store.Styles[engine.EnsureStyle(s)].Width.Resolve(0));
         Assert.Equal(unsized.GetComputedValue("color"), engine.CascadedStyle(p)!.GetComputedValue("color"));
     }
 
