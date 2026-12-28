@@ -25,6 +25,13 @@ public sealed class CascadeInvalidationTests
             if (doc.Store.IsElement(slot))
             {
                 all.Add(slot);
+                if (doc.Store.ShadowRoot(slot) is >= 0 and int shadow)
+                {
+                    for (int c = doc.Store.LastChild(shadow); c >= 0; c = doc.Store.PreviousSibling(c))
+                    {
+                        walk.Push(c);
+                    }
+                }
             }
 
             for (int c = doc.Store.LastChild(slot); c >= 0; c = doc.Store.PreviousSibling(c))
@@ -337,6 +344,147 @@ public sealed class CascadeInvalidationTests
                         AssertSame(copy.Store, copy.Store.Style(a), doc.Store, doc.Store.Style(b), where + " " + kind);
                     }
                 }
+            }
+        }
+    }
+
+    private const string ScopedPage =
+        "<!doctype html><style>div:has(.a) p{color:red}section:has(> p:hover)::before{content:'h'}p:has(+ .b){letter-spacing:9px}" +
+        "p:has(~ .c) span{text-indent:3px}body:has(.d) .e{visibility:hidden}#top:has(span.a) + p{word-spacing:1px}.a .b{font-size:20px}" +
+        ".c ~ .d p{text-transform:uppercase}div:has(x-h.a) .b{white-space-collapse:preserve}x-h::part(q){color:blue}.a x-h::part(q){color:green}" +
+        "ul:has(li:first-child.a) li{color:teal}</style>" +
+        "<body><section id=top><div><p>1</p><p><span>2</span></p><x-h><template shadowrootmode=open>" +
+        "<style>:host(.a) p{color:navy}:host(.b) .e{text-indent:7px}::slotted(.c){letter-spacing:2px}.d ::slotted(p){word-spacing:4px}" +
+        ":host(:has(.e)) i{color:olive}.a p{font-size:14px}div:has(.b) i{visibility:hidden}</style>" +
+        "<div><i>i</i><slot></slot><p part=q>s</p></div></template><p class=x>l</p><span>m</span></x-h></div></section>" +
+        "<ul><li>1</li><li>2</li></ul><p class=e>4</p>";
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Random_changes_under_has_and_shadow_trees_equal_a_fresh_cascade(int seed)
+    {
+        MutableDocument doc = MutableDocument.ParseFromString(ScopedPage, "text/html", declarativeShadowRoots: true);
+        using CascadeStyleEngine engine = Styled(doc);
+        var rng = new Random(seed);
+        string[] classes = ["", "a", "b", "c", "d", "e", "a b", "c d"];
+        int hover = -1;
+        for (int step = 0; step < 150; step++)
+        {
+            List<int> all = Elements(doc);
+            MutableNode node = Node(doc, all[rng.Next(all.Count)]);
+            if (node.LocalName is "html" or "head" or "style")
+            {
+                continue;
+            }
+
+            int op = rng.Next(9);
+            if (op < 4)
+            {
+                node.SetAttribute("class", classes[rng.Next(classes.Length)]);
+            }
+            else if (op == 4)
+            {
+                if (hover >= 0)
+                {
+                    doc.Store.SetState(hover, ElementState.Hover, false);
+                }
+
+                hover = node.Slot;
+                doc.Store.SetState(hover, ElementState.Hover, true);
+            }
+            else if (op == 5)
+            {
+                string[] names = ["p", "span", "li", "slot"];
+                MutableNode added = doc.CreateElement(names[rng.Next(names.Length)]);
+                added.SetAttribute("class", classes[rng.Next(classes.Length)]);
+                node.InsertBefore(added, rng.Next(2) == 0 ? node.FirstChild : default);
+            }
+            else if (op == 6)
+            {
+                MutableNode last = node.LastChild;
+                if (!last.IsNull && last.Kind == NodeKind.Element && last.LocalName is "p" or "span" or "li" or "slot")
+                {
+                    last.Remove();
+                    if (hover >= 0 && !doc.Store.IsElement(hover))
+                    {
+                        hover = -1;
+                    }
+                }
+            }
+            else if (op == 7)
+            {
+                if (node.LastChild is { IsNull: false, Kind: NodeKind.Text } text)
+                {
+                    text.SetData(text.Data.Length == 0 ? "t" : "");
+                }
+            }
+            else if (node.LocalName == "div" && node.ShadowRoot.IsNull && rng.Next(3) == 0)
+            {
+                node.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).SetInnerHtml("<style>:host{color:maroon}::slotted(*){text-indent:5px}</style><slot></slot>");
+            }
+
+            engine.Flush(0);
+            AssertFresh(doc, engine, hover, $"seed {seed} step {step}");
+        }
+    }
+
+    [Fact]
+    public void A_change_in_a_page_with_has_and_shadow_trees_cascades_a_few_elements()
+    {
+        string rows = string.Concat(Enumerable.Repeat("<div class=row><span>a</span><b>b</b></div>", 500));
+        MutableDocument doc = MutableDocument.ParseFromString(
+            "<!doctype html><style>body:has(.open) .menu{color:red}.form:has(input:focus) label{color:blue}.q .hint{color:green}</style>" +
+            "<body><div class=form><label>l</label><div id=q><b class=hint>h</b></div></div><x-h><template shadowrootmode=open><p>s</p></template></x-h>" + rows,
+            "text/html", declarativeShadowRoots: true);
+        using CascadeStyleEngine engine = Styled(doc);
+        MutableNode q = Id(doc, "q");
+
+        int before = engine.Visited;
+        q.SetAttribute("class", "q");
+        engine.Flush(0);
+        Assert.InRange(engine.Visited - before, 1, 5);
+
+        before = engine.Visited;
+        q.SetAttribute("class", "open");
+        engine.Flush(0);
+        Assert.InRange(engine.Visited - before, 1, 5);
+
+        before = engine.Visited;
+        q.AppendChild(doc.CreateElement("em"));
+        engine.Flush(0);
+        Assert.InRange(engine.Visited - before, 0, 8);
+        AssertFresh(doc, engine, -1, "large");
+    }
+
+    private static MutableNode Node(MutableDocument doc, int slot) => doc.NodeAt(slot);
+
+    private static void AssertFresh(MutableDocument doc, CascadeStyleEngine engine, int hover, string what)
+    {
+        doc.Commit();
+        MutableDocument copy = MutableDocument.Create(doc.Snapshot().Document);
+        using var fresh = new CascadeStyleEngine(copy);
+        List<int> mine = Elements(doc), theirs = Elements(copy);
+        Assert.Equal(theirs.Count, mine.Count);
+        if (mine.IndexOf(hover) is >= 0 and int at)
+        {
+            copy.Store.SetState(theirs[at], ElementState.Hover, true);
+        }
+
+        for (int i = 0; i < mine.Count; i++)
+        {
+            string where = $"{what} element {i} {doc.Store.Atoms.NameOf(doc.Store.Name(mine[i]))}";
+            AssertSame(copy.Store, fresh.EnsureStyle(theirs[i]), doc.Store, engine.EnsureStyle(mine[i]), where);
+            foreach (PseudoKind kind in new[] { PseudoKind.Before, PseudoKind.After })
+            {
+                int a = copy.Store.PseudoElement(theirs[i], kind), b = doc.Store.PseudoElement(mine[i], kind);
+                Assert.True((a < 0) == (b < 0), where + " " + kind);
             }
         }
     }

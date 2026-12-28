@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Dom;
@@ -67,8 +68,18 @@ public sealed partial class CascadeStyleEngine
         "selected", "size", "src", "step", "switch", "type", "value", "xml:lang",
     };
 
-    // Elements converted again by flushes, for the tests.
+    // Subtrees to look through once everything is derived: only elements a selector of a list could have as its subject are queued.
+    private readonly Dictionary<(int Root, bool ChildrenOnly), List<RuleIndex>> _searches = [];
+    private readonly List<List<RuleSel>> _candidates = [];
+
+    // The shadow hosts the rules were last gathered with, and those that are new since.
+    private readonly HashSet<NodeId> _hosts = [], _hostsNow = [];
+    private readonly List<int> _newHosts = [];
+
+    // Elements converted again and elements cascaded again by flushes, for the tests.
     internal int Restyled { get; private set; }
+
+    internal int Visited { get; private set; }
 
     /// <summary>
     /// Sets the media environment the document is styled in. The next flush restyles under it and marks what changed.
@@ -100,10 +111,8 @@ public sealed partial class CascadeStyleEngine
         bool first = _styles is null;
         bool treeMoved = !first && _document.TreeVersion != _treeVersion;
         bool recorded = ReadRecord();
-        // The rules lose a sheet with the element that carries it, and they name the trees of shadow roots.
-        bool gather = _gather || first || (_moves.Count > 0 && (_tree!.Shadow.HasRoots || _document.HasShadowRoots || LostSource()));
-        // A change of the tree that the record does not name can have changed anything.
-        _all |= gather || (treeMoved && !recorded);
+        // The rules lose a sheet with the element that carries it.
+        bool gather = _gather || first || (_moves.Count > 0 && LostSource());
         if (_nextContext is { } next)
         {
             (_context, _nextContext) = (next, null);
@@ -112,6 +121,12 @@ public sealed partial class CascadeStyleEngine
         DocumentStyles? earlier = _styles;
         Document tree = _document.CascadeDocument();
         _tree = tree;
+
+        // The rules name the trees of shadow roots. A new tree changes nothing outside its host.
+        FindNewHosts(tree);
+        // A change of the tree that the record does not name (a manual slot assignment) can have changed anything.
+        _all |= gather || (treeMoved && !recorded && _newHosts.Count == 0) || (treeMoved && tree.ManualSlotAssignments is not null);
+        gather |= _newHosts.Count > 0;
         StyleContext plain = _document.CascadeContext(tree, _context);
         Holders before = _holders;
         _holders = FindHolders();
@@ -144,6 +159,8 @@ public sealed partial class CascadeStyleEngine
             Restyle();
         }
 
+        _newHosts.Clear();
+        _searches.Clear();
         _attributes.Clear();
         _moves.Clear();
         _texts.Clear();
@@ -154,6 +171,27 @@ public sealed partial class CascadeStyleEngine
         _differs.Clear();
         _gather = _all = _forms = _convertAll = _emptied = false;
         CleanStyleBits();
+    }
+
+    // Hosts that were not connected the last time, whether the tree is new or back in the document.
+    private void FindNewHosts(Document tree)
+    {
+        _hostsNow.Clear();
+        foreach (int host in tree.Shadow.Hosts)
+        {
+            if (_document.IsConnectedSlot(host))
+            {
+                NodeId id = Store.IdOf(host);
+                _hostsNow.Add(id);
+                if (!_hosts.Contains(id))
+                {
+                    _newHosts.Add(host);
+                }
+            }
+        }
+
+        _hosts.Clear();
+        _hosts.UnionWith(_hostsNow);
     }
 
     // Takes in what happened since the last read. False when nothing was recorded.
@@ -435,14 +473,13 @@ public sealed partial class CascadeStyleEngine
 
     private void Restyle()
     {
-        if (!_all && _document.HasShadowRoots && (_attributes.Count + _moves.Count + _texts.Count + _states.Count) > 0)
-        {
-            // Selectors reach across tree boundaries in ways the sets below do not follow.
-            _all = true;
-        }
-
         if (!_all)
         {
+            foreach (int host in _newHosts)
+            {
+                QueueSubtree(host);
+            }
+
             Derive();
         }
 
@@ -453,6 +490,11 @@ public sealed partial class CascadeStyleEngine
         else if (_forms)
         {
             QueueForms();
+        }
+
+        if (!_all)
+        {
+            Search();
         }
 
         // The list grows as changed styles reach children.
@@ -496,27 +538,28 @@ public sealed partial class CascadeStyleEngine
             }
 
             DeriveShape(parent);
+            if (_document.HasShadowRoots)
+            {
+                DeriveAssignment(slot, parent);
+            }
         }
 
         foreach (int parent in _texts)
         {
-            if (Store.IsElement(parent))
+            if (!Store.IsElement(parent))
             {
-                Queue(parent);
-                Apply(parent, FeatureKind.Empty, string.Empty);
-                if (Has())
-                {
-                    _all = true;
-                }
-
-                if (Store.Parent(parent) is int up and >= 0)
-                {
-                    DeriveShape(up, ownChildren: false);
-                }
-
-                DeriveDirection(parent);
-                _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(parent)));
+                continue;
             }
+
+            Queue(parent);
+            Apply(parent, FeatureKind.Empty, string.Empty);
+            if (Store.Parent(parent) is int up and >= 0)
+            {
+                DeriveShape(up, ownChildren: false);
+            }
+
+            DeriveDirection(parent);
+            _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(parent)));
         }
 
     }
@@ -550,9 +593,17 @@ public sealed partial class CascadeStyleEngine
                 Apply(slot, FeatureKind.Id, now.ToLowerInvariant());
             }
         }
-        else if (lower is "slot" or "part" or "exportparts")
+        else if (_document.HasShadowRoots && lower is "part" or "exportparts")
         {
-            _all |= _document.HasShadowRoots;
+            _all = true;
+        }
+        else if (_document.HasShadowRoots && lower == "slot")
+        {
+            QueueSubtree(slot);
+        }
+        else if (lower == "name" && node.LocalName == "slot" && HostOf(slot) is >= 0 and int host)
+        {
+            QueueSubtree(host);
         }
 
         // Presentational hints and inherited languages reach below the element.
@@ -589,18 +640,19 @@ public sealed partial class CascadeStyleEngine
     // Children came or went: what the rules say of the ones that stayed, and of the parent.
     private void DeriveShape(int parent, bool ownChildren = true)
     {
-        if (parent < 0 || !Store.IsElement(parent) || NodeOf(parent).IsNull)
+        // The parent of the top of a shadow tree is its root, which is not an element: the elements beside are its children.
+        if (parent < 0 || (Store.IsElement(parent) && NodeOf(parent).IsNull))
         {
             return;
         }
 
-        if (Has())
+        bool element = Store.IsElement(parent);
+        if (ownChildren && Has())
         {
-            _all = true;
-            return;
+            ApplyHas(parent);
         }
 
-        if (ownChildren)
+        if (ownChildren && element)
         {
             Queue(parent);
             Apply(parent, FeatureKind.Empty, string.Empty);
@@ -622,11 +674,88 @@ public sealed partial class CascadeStyleEngine
             }
         }
 
-        if (ownChildren)
+        if (ownChildren && element)
         {
             DeriveDirection(parent);
             _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(parent)));
         }
+    }
+
+    // Something came or went below the parent: every :has() that can hold there, the anchor being at or above it, or beside
+    // one of those.
+    private void ApplyHas(int parent)
+    {
+        InvalidationMap map = _styles!.Engine.Db.Invalidation;
+        foreach (bool pseudo in (ReadOnlySpan<bool>)[false, true])
+        {
+            foreach (Invalidation set in map.Get(FeatureKind.Has, string.Empty, pseudo))
+            {
+                if (set.Reach.Outside || set.Reach.Up >= 3)
+                {
+                    if (set.Reach.Up != 4 || _document.HasShadowRoots)
+                    {
+                        _all = true;
+                    }
+
+                    continue;
+                }
+
+                // A later sibling relation: the anchor may stand beside what came or went.
+                if (set.Reach.Up == 2)
+                {
+                    for (int c = Store.FirstChild(parent); c >= 0; c = Store.NextSibling(c))
+                    {
+                        From(c, set, anchored: true);
+                    }
+                }
+
+                FromAbove(parent, set, depth: 0);
+            }
+        }
+    }
+
+    // Which light children a shadow tree's slots take, and so what they inherit, changes with the slots in it.
+    private void DeriveAssignment(int slot, int parent)
+    {
+        if (parent >= 0 && HostOf(parent) is >= 0 and int host && (slot < 0 || HoldsSlot(slot)))
+        {
+            QueueSubtree(host);
+        }
+    }
+
+    // The host of the shadow tree a node is in, or -1.
+    private int HostOf(int slot)
+    {
+        while (Store.Parent(slot) is int up and >= 0)
+        {
+            slot = up;
+        }
+
+        if (slot != 0)
+        {
+            foreach (int host in _tree!.Shadow.Hosts)
+            {
+                if (Store.ShadowRoot(host) == slot)
+                {
+                    return host;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private bool HoldsSlot(int root)
+    {
+        for (int at = root; at >= 0; at = Next(at, root))
+        {
+            if (Store.IsElement(at) && Store.Atoms.NameOf(Store.Name(at)) == "slot")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // An automatic direction is read from the text inside.
@@ -651,39 +780,196 @@ public sealed partial class CascadeStyleEngine
         Apply(slot, FeatureKind.State, InvalidationMap.Default);
     }
 
-    // Queues what the selectors that read a feature of an element can reach from it.
+    // Queues what the selectors that read a feature of an element can reach from it (see Reach).
     private void Apply(int slot, FeatureKind kind, string name)
     {
         InvalidationMap map = _styles!.Engine.Db.Invalidation;
-        Reach(map.Get(kind, name, false));
-        Reach(map.Get(kind, name, true));
-
-        void Reach(IReadOnlyList<Invalidation> sets)
+        foreach (bool pseudo in (ReadOnlySpan<bool>)[false, true])
         {
-            foreach (Invalidation set in sets)
+            foreach (Invalidation set in map.Get(kind, name, pseudo))
             {
-                Reach reach = set.Reach;
-                if (reach.Up != 0 || reach.Outside)
+                switch (set.Reach.Up)
                 {
-                    _all = true;
+                    case 0:
+                        From(slot, set, anchored: false);
+                        break;
+                    case 1 or 2:
+                        FromAbove(slot, set, set.Reach.Depth);
+                        break;
+                    case 3:
+                        _all = true;
+                        break;
+                    default:
+                        _all |= _document.HasShadowRoots;
+                        break;
                 }
-                else if (reach.Side != 0)
+            }
+        }
+    }
+
+    // A feature read inside :has(): the anchor is the element or an ancestor of it (that many levels up, when known), and for
+    // a sibling relation also an earlier sibling of one of those.
+    private void FromAbove(int slot, Invalidation set, int depth)
+    {
+        for (int at = slot, level = 0; at >= 0 && Store.IsElement(at); at = Store.Parent(at), level++)
+        {
+            if (depth != 0 && level != depth)
+            {
+                continue;
+            }
+
+            for (int s = at; s >= 0; s = set.Reach.Up == 2 ? Store.PreviousSibling(s) : -1)
+            {
+                From(s, set, anchored: true);
+            }
+        }
+    }
+
+    // The elements the rest of the selector reaches from the one that holds the feature, or from the anchor.
+    private void From(int slot, Invalidation set, bool anchored)
+    {
+        Reach reach = set.Reach;
+        if (!Store.IsElement(slot) || (anchored && !IsAnchor(slot, reach.Anchor)))
+        {
+            return;
+        }
+
+        if (reach.Side == 0)
+        {
+            Into(slot);
+            return;
+        }
+
+        for (int s = Store.NextSibling(slot); s >= 0; s = Store.NextSibling(s))
+        {
+            if (Store.IsElement(s))
+            {
+                Into(s);
+            }
+        }
+
+        void Into(int at)
+        {
+            if (reach.Cross)
+            {
+                QueueCross(at);
+            }
+            else if (reach.Down == 0)
+            {
+                if (MayBeSubject(at, set.Index))
                 {
-                    for (int s = Store.NextSibling(slot); s >= 0; s = Store.NextSibling(s))
+                    Queue(at);
+                }
+            }
+            else
+            {
+                ref List<RuleIndex>? list = ref CollectionsMarshal.GetValueRefOrAddDefault(_searches, (at, reach.Down == 1), out _);
+                list ??= [];
+                if (!list.Contains(set.Index))
+                {
+                    list.Add(set.Index);
+                }
+            }
+        }
+    }
+
+    private bool IsAnchor(int slot, string? anchor)
+    {
+        if (anchor is null)
+        {
+            return true;
+        }
+
+        if (anchor[0] == '#')
+        {
+            return Store.Id(slot) is var id && id != default && Store.Atoms.NameOf(id).AsSpan().Equals(anchor.AsSpan(1), StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (anchor[0] != '.')
+        {
+            return Store.Atoms.NameOf(Store.Name(slot)).Equals(anchor, StringComparison.OrdinalIgnoreCase);
+        }
+
+        foreach (Atom name in Store.Classes(slot))
+        {
+            if (Store.Atoms.NameOf(name).AsSpan().Equals(anchor.AsSpan(1), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // By the last compound alone, as rules are filed: no selector is matched.
+    private bool MayBeSubject(int slot, RuleIndex index)
+    {
+        Node node = NodeOf(slot);
+        if (node.IsNull)
+        {
+            return false;
+        }
+
+        _candidates.Clear();
+        index.Collect(node, _candidates);
+        return _candidates.Count > 0;
+    }
+
+    private void Search()
+    {
+        foreach (((int root, bool childrenOnly), List<RuleIndex> lists) in _searches)
+        {
+            for (int c = Store.FirstChild(root); c >= 0; c = childrenOnly ? Store.NextSibling(c) : NextAfter(c, root))
+            {
+                if (!Store.IsElement(c) || _queued.Contains(c))
+                {
+                    continue;
+                }
+
+                foreach (RuleIndex index in lists)
+                {
+                    if (MayBeSubject(c, index))
                     {
-                        if (reach.Down != 0)
-                        {
-                            QueueSubtree(s);
-                        }
-                        else if (Store.IsElement(s))
-                        {
-                            Queue(s);
-                        }
+                        Queue(c);
+                        break;
                     }
                 }
-                else if (reach.Down != 0)
+            }
+        }
+
+        int NextAfter(int at, int root) => Next(at, root);
+    }
+
+    // Everything inside an element, its shadow trees and what is slotted there.
+    private void QueueCross(int root)
+    {
+        _walk.Push(root);
+        while (_walk.TryPop(out int slot))
+        {
+            if (!Store.IsElement(slot))
+            {
+                continue;
+            }
+
+            Queue(slot);
+            if (Store.ShadowRoot(slot) is >= 0 and int shadow)
+            {
+                for (int c = Store.FirstChild(shadow); c >= 0; c = Store.NextSibling(c))
                 {
-                    QueueSubtree(slot);
+                    _walk.Push(c);
+                }
+            }
+
+            for (int c = Store.FirstChild(slot); c >= 0; c = Store.NextSibling(c))
+            {
+                _walk.Push(c);
+            }
+
+            if (Store.Atoms.NameOf(Store.Name(slot)) == "slot")
+            {
+                foreach (int child in Store.FlatChildren(slot))
+                {
+                    _walk.Push(child);
                 }
             }
         }
@@ -761,6 +1047,7 @@ public sealed partial class CascadeStyleEngine
 
     private void Restyle(int slot)
     {
+        Visited++;
         // An element no one has asked about has nothing below it that anyone has asked about either.
         if (Store.Style(slot).IsNone && _cascaded[slot] is null)
         {
