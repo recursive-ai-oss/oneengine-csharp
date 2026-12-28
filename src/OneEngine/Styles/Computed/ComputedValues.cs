@@ -14,7 +14,7 @@ internal enum QuirkyMargin : byte
 /// <summary>
 /// The computed values of every property the engine reads, for one distinct style (CSS Cascade 5 §4.4 "computed value").
 /// Lengths are CSS px; percentages, <c>auto</c> and calculations with percentages stay unresolved. Instances live in a
-/// <see cref="StyleTable"/>, shared by every node with the same style; read them through <c>ref readonly</c>.
+/// <c>StyleTable</c>, shared by every node with the same style; read them through <c>ref readonly</c>.
 /// </summary>
 public partial struct ComputedValues
 {
@@ -575,7 +575,7 @@ public partial struct ComputedValues
 
     /// <summary>
     /// True when the element's used color scheme is dark (CSS Color Adjust 1 §2.2): the list names <c>dark</c> and either not <c>light</c> or
-    /// the host prefers a dark scheme (<see cref="StyleTable.PrefersDarkScheme"/>). Controls, system colors and <c>light-dark()</c> follow it. Inherited.
+    /// the host prefers a dark scheme (<c>StyleTable.PrefersDarkScheme</c>). Controls, system colors and <c>light-dark()</c> follow it. Inherited.
     /// </summary>
     public bool DarkScheme { get; internal set; }
 

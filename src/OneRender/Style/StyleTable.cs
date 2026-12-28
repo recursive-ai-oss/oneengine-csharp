@@ -68,8 +68,8 @@ public sealed class StyleTable
 
     internal void SetUrlHosts(Painting.IImageSource? images, Tree.IResourceResolver? files)
     {
-        _computer.ImageKeys = images;
-        _computer.FileKeys = files;
+        _computer.ImageKeys = images is null ? null : images.AddressWithModifiers;
+        _computer.FileKeys = files is null ? null : files.AddressWithModifiers;
     }
 
     // Whether the document the styles are computed for is in quirks mode (CSS Values 4 appendix C).
@@ -290,8 +290,12 @@ public sealed class StyleTable
     /// <summary>The text service whose metrics resolve <c>ex</c>, <c>ch</c> and <c>ic</c>; set before building, since cached styles keep the numbers they were computed with.</summary>
     internal Layout.IFontProvider? Fonts
     {
-        get => _computer.Fonts;
-        set => _computer.Fonts = value;
+        get;
+        set
+        {
+            field = value;
+            _computer.Fonts = value is null ? null : value.GetMetrics;
+        }
     }
 
     /// <summary>Records which style is the root's, so <c>rem</c> units in later styles resolve against its font size.</summary>

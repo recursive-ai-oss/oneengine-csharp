@@ -107,7 +107,7 @@ public sealed partial class LayoutQueries
         Length l = entry.Resolved[(int)s];
         return l.Kind switch
         {
-            LengthKind.Px => ComputedStyleSerializer.Px(l.Value),
+            LengthKind.Px => SerializedText.Px(l.Value),
             LengthKind.Percent => l.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%",
             _ => null,
         };
@@ -252,10 +252,10 @@ public sealed partial class LayoutQueries
             double basis = horizontal ? bw : bh;
             if (!self.IsAuto)
             {
-                return ComputedStyleSerializer.Px(self.ResolveOr(basis, 0));
+                return SerializedText.Px(self.ResolveOr(basis, 0));
             }
 
-            return ComputedStyleSerializer.Px(other.IsAuto ? 0 : -other.ResolveOr(basis, 0));
+            return SerializedText.Px(other.IsAuto ? 0 : -other.ResolveOr(basis, 0));
         }
 
         Rect abs = _hits.AbsoluteBox(f.Index);
@@ -263,16 +263,16 @@ public sealed partial class LayoutQueries
 
         if (!self.IsAuto && !other.IsAuto)
         {
-            return ComputedStyleSerializer.Px(self.ResolveOr(horizontal ? cbW : cbH, 0));
+            return SerializedText.Px(self.ResolveOr(horizontal ? cbW : cbH, 0));
         }
 
         double mTop = v.MarginTop.ResolveOr(cbW, 0), mRight = v.MarginRight.ResolveOr(cbW, 0), mBottom = v.MarginBottom.ResolveOr(cbW, 0), mLeft = v.MarginLeft.ResolveOr(cbW, 0);
         return name switch
         {
-            "top" => ComputedStyleSerializer.Px(abs.Y - mTop - padY),
-            "left" => ComputedStyleSerializer.Px(abs.X - mLeft - padX),
-            "bottom" => ComputedStyleSerializer.Px(padY + cbH - (abs.Bottom + mBottom)),
-            _ => ComputedStyleSerializer.Px(padX + cbW - (abs.Right + mRight)),
+            "top" => SerializedText.Px(abs.Y - mTop - padY),
+            "left" => SerializedText.Px(abs.X - mLeft - padX),
+            "bottom" => SerializedText.Px(padY + cbH - (abs.Bottom + mBottom)),
+            _ => SerializedText.Px(padX + cbW - (abs.Right + mRight)),
         };
     }
 
@@ -335,7 +335,7 @@ public sealed partial class LayoutQueries
 
         Rect abs = _hits.AbsoluteBox(f.Index);
         ContainingGeometry(f, out double padX, out double padY, out double cbW, out double cbH);
-        return ComputedStyleSerializer.Px(name switch
+        return SerializedText.Px(name switch
         {
             "margin-top" => abs.Y - padY - v.Top.ResolveOr(cbH, 0),
             "margin-bottom" => padY + cbH - v.Bottom.ResolveOr(cbH, 0) - abs.Bottom,
