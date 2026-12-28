@@ -65,6 +65,9 @@ internal sealed class Arena
     // by root index. A present but empty value is the empty string; a root without one is not in the table.
     public Dictionary<int, string>? RefTargets;
 
+    // Controls the parser gave a form that is not their ancestor (HTML 13.2.6.1, the form element pointer), by index.
+    public Dictionary<int, int>? ParserForms;
+
     /// <summary>The reference target of a shadow root, or null.</summary>
     public string? RefTargetOf(int root) => RefTargets is not null && RefTargets.TryGetValue(root, out string? v) ? v : null;
 
@@ -150,7 +153,7 @@ internal sealed class Arena
             AttrStart = AttrStart, AttrCount = AttrCount, SrcStart = SrcStart, SrcEnd = SrcEnd, EndStart = EndStart, EndEnd = EndEnd,
             DataOff = DataOff, DataLen = DataLen, Aux = Aux, AttrTotal = AttrTotal, AName = AName, AFlags = AFlags, ANameStart = ANameStart,
             ANameEnd = ANameEnd, AValStart = AValStart, AValEnd = AValEnd, AValOff = AValOff, AValLen = AValLen, Uris = Uris, NodeUri = NodeUri,
-            NodePrefix = NodePrefix, AttrUri = AttrUri, AttrPrefix = AttrPrefix, Side = Side, SideLen = SideLen, RefTargets = RefTargets,
+            NodePrefix = NodePrefix, AttrUri = AttrUri, AttrPrefix = AttrPrefix, Side = Side, SideLen = SideLen, RefTargets = RefTargets, ParserForms = ParserForms,
             AdoptedSpecs = AdoptedSpecs,
         };
         return a;
@@ -201,6 +204,7 @@ internal sealed class Arena
         MovedAttributeRows = 0;
         SideLen = 0;
         RefTargets = null;
+        ParserForms = null;
         AdoptedSpecs = null;
     }
 

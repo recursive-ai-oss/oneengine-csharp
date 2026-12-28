@@ -150,11 +150,12 @@ public sealed partial class MutableDocument
     {
         // Only an element has form state, most have none, and most documents have none at all: a table that is empty is not asked.
         if (_kind[slot] != (byte)NodeKind.Element || (_formStates is not { Count: > 0 } && _formValues is not { Count: > 0 } && _formDirty is not { Count: > 0 } && _formPending is not { Count: > 0 }
-            && _formWaiting is not { Count: > 0 } && _topLayerChanges is null && _endsOnRemoval is null && _endedAt is null))
+            && _formWaiting is not { Count: > 0 } && _topLayerChanges is null && _endsOnRemoval is null && _endedAt is null && _parserForms is not { Count: > 0 }))
         {
             return;
         }
 
+        _parserForms?.Remove(slot);
         ulong key = Pack(slot, _gen[slot]);
         if (_formStates is not null && _formStates.Remove(key))
         {
@@ -585,6 +586,23 @@ public sealed partial class MutableDocument
         }
 
         int name = _name[e];
+        if (name != N.Form && _parserForms is { Count: > 0 } && atom == N.Form)
+        {
+            _parserForms.Remove(e); // HTML 4.10.18.3: a change of the form attribute resets the form owner
+        }
+
+        // HTML 4.10.5.1.16: a checked radio button that joins a group by its name, type or form owner unchecks the others of it.
+        if (name == N.Input && (atom == N.Name || atom == N.Type || atom == N.Form))
+        {
+            MutableNode input = Make(e);
+            if (BuiltInActivation.IsRadio(input) && input.Checked)
+            {
+                BuiltInActivation.UncheckGroupMembers(input);
+            }
+
+            return;
+        }
+
         if (!(atom == _atomChecked && name == N.Input) && !(atom == N.Selected && name == N.Option))
         {
             return;
@@ -605,6 +623,69 @@ public sealed partial class MutableDocument
         {
             BuiltInActivation.UncheckGroupMembers(node);
         }
+    }
+
+    // Controls whose form owner is the parser's form element pointer and no ancestor of theirs (a form in a table), by slot. An entry lasts
+    // until the control or the form is taken from where it is, or the control's form attribute changes (HTML 4.10.18.3 "reset the form owner").
+    private Dictionary<int, int>? _parserForms;
+
+    internal MutableNode ParserFormOf(MutableNode control) =>
+        _parserForms is not null && _parserForms.TryGetValue(control.Slot, out int form) ? Make(form) : default;
+
+    internal void AssociateWithParserForm(int control, int form)
+    {
+        for (int p = _parent[control]; p >= 0; p = _parent[p])
+        {
+            if (p == form)
+            {
+                return; // the nearest form ancestor says it already
+            }
+        }
+
+        // Both must be in one tree: a script may have moved the form away from where the parser is.
+        if (RootSlot(control) == RootSlot(form) && AttrValueOf(control, "form") is null)
+        {
+            (_parserForms ??= [])[control] = form;
+            _dirty = true;
+        }
+    }
+
+    private int RootSlot(int n)
+    {
+        while (_parent[n] >= 0)
+        {
+            n = _parent[n];
+        }
+
+        return n;
+    }
+
+    // A subtree is leaving its parent: the controls in it, and those of a form in it, have their form owner reset.
+    private void ResetParserForms(int removed)
+    {
+        List<int>? gone = null;
+        foreach ((int control, int form) in _parserForms!)
+        {
+            if (IsInclusiveAncestor(removed, control) || IsInclusiveAncestor(removed, form))
+            {
+                (gone ??= []).Add(control);
+            }
+        }
+
+        foreach (int control in gone ?? [])
+        {
+            _parserForms.Remove(control);
+        }
+    }
+
+    private bool IsInclusiveAncestor(int ancestor, int n)
+    {
+        while (n >= 0 && n != ancestor)
+        {
+            n = _parent[n];
+        }
+
+        return n >= 0;
     }
 
     internal bool ElementIs(int slot, int name) => _kind[slot] == (byte)NodeKind.Element && _ns[slot] == (byte)ElementNamespace.Html && _name[slot] == name;

@@ -2131,7 +2131,7 @@ internal static class SelectorMatcher
             case PseudoKind.Required:
                 return ElementState.RequiredOrOptionalApplies(n) && ElementState.Has(n, "required");
             case PseudoKind.Optional:
-                return ElementState.RequiredOrOptionalApplies(n) && !ElementState.Has(n, "required");
+                return ElementState.IsOptional(n);
             case PseudoKind.ReadOnly:
                 return a.Ns[el] == (byte)ElementNamespace.Html && !ElementState.IsReadWrite(n, c.State?.FormState);
             case PseudoKind.ReadWrite:

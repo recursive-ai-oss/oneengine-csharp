@@ -265,6 +265,11 @@ internal static class ElementState
             return IsHtml(target, "form") ? target.Index : -1;
         }
 
+        if (n.Document!.Arena.ParserForms is { } associated && associated.TryGetValue(n.Index, out int owner))
+        {
+            return owner;
+        }
+
         for (Node p = Parent(n); !p.IsNull; p = Parent(p))
         {
             if (IsHtml(p, "form"))
@@ -554,6 +559,10 @@ internal static class ElementState
         return t != InputType.NotInput ? RequiredApplies(t) : IsHtml(n, "select") || IsHtml(n, "textarea");
     }
 
+    // Every input, select and textarea that is not :required is :optional, as in browsers: also a hidden input, to which required does not apply.
+    public static bool IsOptional(Node n) =>
+        (IsHtml(n, "input") || IsHtml(n, "select") || IsHtml(n, "textarea")) && !(RequiredOrOptionalApplies(n) && Has(n, "required"));
+
     // ---- :read-write / :read-only ----
 
     public static bool IsReadWrite(Node n) => IsReadWrite(n, null);
@@ -771,7 +780,31 @@ internal static class ElementState
 
     /// <summary>The value a <c>textarea</c> has: what a user or script set, else its text with newlines normalized (HTML 4.10.11 API value).</summary>
     internal static string TextareaValue(Node n, FormStateOverrides? ov) =>
-        ov?.GetValue(n) is { } set ? set : NormalizeNewlines(n.TextContent ?? string.Empty);
+        ov?.GetValue(n) is { } set ? set : NormalizeNewlines(ChildText(n));
+
+    // The child text content: a textarea's default value is its own text, not what elements inside it hold.
+    private static string ChildText(Node n)
+    {
+        string? one = null;
+        System.Text.StringBuilder? more = null;
+        foreach (Node c in n.ChildNodes)
+        {
+            if (c.Kind == NodeKind.Text)
+            {
+                string text = c.TextContent ?? string.Empty;
+                if (one is null)
+                {
+                    one = text;
+                }
+                else
+                {
+                    (more ??= new System.Text.StringBuilder(one)).Append(text);
+                }
+            }
+        }
+
+        return more?.ToString() ?? one ?? string.Empty;
+    }
 
     internal static string NormalizeNewlines(string s) =>
         s.Contains('\r', StringComparison.Ordinal) ? s.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : s;
@@ -846,6 +879,8 @@ internal static class ElementState
                 return string.Join(',', parts);
             }
 
+            case InputType.Color when !(v.Length == 7 && v[0] == '#' && IsAllHex(v.AsSpan(1))):
+                return SimpleColor(v);
             case InputType.Color:
                 return v.Length == 7 && v[0] == '#' && IsAllHex(v.AsSpan(1)) ? v.ToLowerInvariant() : "#000000";
             case InputType.DatetimeLocal:
@@ -888,6 +923,18 @@ internal static class ElementState
         return date + "T" + time;
     }
 
+    // HTML 4.10.5.1.14: any CSS color becomes its lower-case #rrggbb in sRGB, without its alpha; anything else is black.
+    private static string SimpleColor(string v)
+    {
+        if (v.Length > 1024 || !Css.CssColor.TryParse(v, out Css.CssColor color) || color.DependsOnCurrentColor)
+        {
+            return "#000000";
+        }
+
+        (byte r, byte g, byte b, _) = color.ToRgba8();
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#{r:x2}{g:x2}{b:x2}");
+    }
+
     // HTML 4.10.5.1.13: an invalid value becomes the default (the middle of the range), then the value is clamped and moved to the nearest step.
     private static string SanitizeRange(Node n, string v)
     {
@@ -928,6 +975,8 @@ internal static class ElementState
             value = Math.Clamp(snapped, min, max);
         }
 
+        // Fifteen digits: the noise of the step arithmetic (0.6000000000000001) is not part of the value.
+        value = double.Parse(value.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
         return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
@@ -1009,7 +1058,8 @@ internal static class ElementState
         InputType t = GetInputType(n);
         if (t != InputType.NotInput)
         {
-            return t is InputType.Hidden or InputType.Reset or InputType.Button || (ReadonlyApplies(t) && Has(n, "readonly"));
+            // The readonly attribute bars every input, also the types it does not make read-only.
+            return t is InputType.Hidden or InputType.Reset or InputType.Button || Has(n, "readonly");
         }
 
         if (IsHtml(n, "textarea"))
@@ -1570,12 +1620,14 @@ internal static class ElementState
             return false;
         }
 
-        if (y < 1 || y > 9999 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(y, m))
+        // A year of more than four digits is a year too; the calendar repeats every 400, so DateTime stands in for any of them.
+        int near = 2001 + ((((y - 2001) % 400) + 400) % 400);
+        if (y < 1 || y > 275760 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(near, m))
         {
             return false;
         }
 
-        v = (new DateTime(y, m, d) - DateTime.UnixEpoch).TotalDays * 86400000d;
+        v = ((new DateTime(near, m, d) - DateTime.UnixEpoch).TotalDays + ((y - near) / 400 * 146097d)) * 86400000d;
         return true;
     }
 

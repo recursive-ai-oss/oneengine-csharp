@@ -1203,6 +1203,7 @@ internal static class SelectorParser
         // a document URL or a top layer.
         ["local-link"] = PseudoKind.Never,
         ["autofill"] = PseudoKind.Never,
+        ["-webkit-autofill"] = PseudoKind.Never,
         ["picture-in-picture"] = PseudoKind.Never,
         ["playing"] = PseudoKind.Playing,
         ["paused"] = PseudoKind.Paused,
