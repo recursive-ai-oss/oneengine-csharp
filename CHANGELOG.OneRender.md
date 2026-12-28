@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `LayoutQueries.IntersectionUnchanged`: tells an observer that nothing a target's intersection reads has changed, without computing it.
+- A change inside a block that keeps its size is laid out on that block alone when positioned boxes stand beside it.
+
 ### Changed
 
 - A disposed page’s host is no longer kept alive by the font catalog it shared.
