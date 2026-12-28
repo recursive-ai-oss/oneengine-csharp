@@ -30,6 +30,8 @@ public class LayerAllocationTests
         var strip = new RgbaImage(600, 200, new byte[600 * 200 * 4]);
 
         // The layer's tiles alone are over 300 KB; the middle of several drawings, since a pool now and then grows for another thread.
+        // The codec library pools under a process-wide cap that other tests may have filled with sizes this drawing does not use.
+        OneImage.ImageEngine.ReleaseCachedMemory();
         long[] allocated = new long[9];
         for (int i = -6; i < allocated.Length; i++)
         {
