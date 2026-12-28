@@ -100,7 +100,7 @@ internal sealed partial class StyleComputer
     /// The text service that answers font metrics for <c>ex</c>, <c>ch</c> and <c>ic</c> units, or null to use the fallbacks
     /// CSS Values 4 §6.1.1 gives (half an em for <c>ex</c> and <c>ch</c>, one em for <c>ic</c>).
     /// </summary>
-    internal Layout.IFontProvider? Fonts { get; set; }
+    internal Text.FontMetricsSource? Fonts { get; set; }
 
     // CSS Values 4 §6.1.1: ex is the x-height and ch the advance of "0" in the first available font of the element, ic the advance of
     // U+6C34; each falls back to the ratio the default context carries when the font has no such measure.
@@ -122,9 +122,9 @@ internal sealed partial class StyleComputer
                     return v.FontSize * 1.2;
                 }
 
-                Text.FontMetricsInfo m = Fonts.GetMetrics(in v);
+                Text.FontMetricsInfo m = Fonts(in v);
                 // line-height: normal is the line box's own whole-pixel ascent + descent + gap, so the lh unit equals the lines it measures.
-                Layout.InlineWorker.RoundMetrics(m, _env.DevicePixelRatio, out double asc, out double desc, out double gap);
+                LineMetrics.RoundMetrics(m, _env.DevicePixelRatio, out double asc, out double desc, out double gap);
                 return asc + desc + gap;
         }
     }
@@ -136,11 +136,11 @@ internal sealed partial class StyleComputer
             return ctx;
         }
 
-        Text.FontMetricsInfo m = Fonts.GetMetrics(in font);
+        Text.FontMetricsInfo m = Fonts(in font);
         double size = font.FontSize;
         // CSS Values 4 section 5.1.1: ch and ic are advance measures along the inline axis. In a vertical line the zero stands upright only with
         // text-orientation: upright (mixed sets it sideways), and an ideograph stands upright in mixed and upright text.
-        bool vertical = Text.TextFontProvider.VerticalOrientation && font.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.VerticalLr;
+        bool vertical = Text.FontMetricsInfo.VerticalOrientation && font.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.VerticalLr;
         float zero = vertical && font.TextOrientation == TextOrientationKind.Upright ? m.VerticalZeroAdvance : m.ZeroAdvance;
         float ideo = vertical && font.TextOrientation != TextOrientationKind.Sideways ? m.VerticalIdeographicAdvance : m.IdeographicAdvance;
         return ctx with
@@ -739,6 +739,13 @@ internal sealed partial class StyleComputer
 
     private void Finalize(bool isRoot)
     {
+        // The root element is a stacking context and a backdrop root whether named or not, and the user agent sheet names it `root` (CSS View
+        // Transitions 1 section 5): counting the name would give every page an effect on its root, and no paint of it could be patched.
+        if (isRoot)
+        {
+            _r.HasViewTransitionName = false;
+        }
+
         // Containment 2 §3.2: what a content-visibility: hidden element holds stays laid out (so geometry queries answer) but is not shown,
         // whatever visibility the descendant declares.
         if (_hasParent && (_parent.InSkippedSubtree || _parent.SkipsContents))

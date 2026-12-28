@@ -1681,6 +1681,7 @@ public sealed partial class MutableDocument
     // The elements whose custom element state or custom states changed in this transaction, in the order they changed.
     private void CeNoteChanged(int slot)
     {
+        _store.NoteState(slot);
         _ceTxnChanged ??= [];
         if (_ceTxnChanged.Add(slot))
         {
