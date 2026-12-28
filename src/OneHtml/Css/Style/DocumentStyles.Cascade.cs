@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
 
@@ -40,6 +42,62 @@ public sealed partial class DocumentStyles
 
     // Takes a style known to be current, so that it is not computed again.
     internal void Adopt(int element, ComputedStyle style) => _styles![element] = style;
+
+    // The styles after attributes alone changed, where the caller derives which elements the selectors can answer otherwise for.
+    // Everything after that is what a restyle does. Null where the change needs more: another shape of tree, the rules gathered
+    // again, shadow trees or a match limit.
+    internal RestyleResult? RestyleDerived(
+        Document newDocument, StyleChange change, StyleSourceOptions options, Func<DocumentStyles, HashSet<int>?> derive, CancellationToken ct)
+    {
+        if (_match.Budget is not null || change.SheetsChanged || _doc.Shadow.HasRoots || newDocument.Shadow.HasRoots || _doc.Mode != newDocument.Mode
+            || !SameShape(_doc, newDocument) || (OldToNewOf(newDocument, change) is { } map && !IsIdentity(map, newDocument.NodeCount))
+            || !string.Equals(PresentationalHints.BodyLinkColor(_doc), PresentationalHints.BodyLinkColor(newDocument), StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var view = new DocumentStyles(newDocument, NewContext(newDocument, change, null), options, _engine, this);
+        HashSet<int>? affected = derive(view);
+        if (affected is null)
+        {
+            return null;
+        }
+
+        HashSet<int>? pseudoAffected = _engine.Db.PseudoIndex.Count > 0 ? new HashSet<int>(affected) : null;
+        AddContainerAttributeReach(_engine.Db, newDocument, change, affected, pseudoAffected);
+        CarryFormAttributed(view, change);
+        if (StateChainsChanged(view, null) || FullscreenReachChanged(view, null) || change.EndedStates is not null)
+        {
+            AddStateReach(view, null, affected, pseudoAffected, ct);
+        }
+
+        ulong[]? customOnly = view.RunWorklist(affected, false, ct, inheritOnlyFrom: _doc, reinherit: MayReinherit(_engine), classify: true);
+        if (pseudoAffected is not null)
+        {
+            view.NameControls(pseudoAffected, ref customOnly);
+        }
+
+        var changed = new List<int>(view._overlay!.Keys);
+        changed.Sort();
+        List<int> pseudoList = [];
+        if (pseudoAffected is not null)
+        {
+            pseudoAffected.UnionWith(changed);
+            if (_engine.Db.PseudoIndex.ContainsKey("selection") || _engine.Db.PseudoIndex.ContainsKey("spelling-error") || _engine.Db.PseudoIndex.ContainsKey("grammar-error")
+                || _engine.Db.PseudoIndex.Keys.Any(PseudoNames.IsNamedHighlightIndex))
+            {
+                AddHighlightDescendants(view._doc.Arena, pseudoAffected);
+            }
+
+            pseudoList.AddRange(pseudoAffected);
+            pseudoList.Sort();
+        }
+
+        view.Flatten(changed);
+        view._pseudo = _pseudo.Carry(null, pseudoAffected is null ? changed : pseudoList, null);
+        var result = new RestyleResult(view, changed, false, pseudoList) { CustomPropertiesOnly = Marked(changed, customOnly) };
+        return result with { ClearedContexts = ClearedBy(_context, view._context) };
+    }
 
     // The elements whose dynamic rules match differently under another context over this tree.
     internal void StateDifferences(StyleContext other, HashSet<int> affected)
