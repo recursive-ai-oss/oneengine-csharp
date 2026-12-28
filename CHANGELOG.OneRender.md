@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `HandlePointer` no longer throws `ArgumentException` for a touch whose target a listener removed.
+- A button pressed or released while another is down fires `pointermove`; image map areas are hit by the pointer and can be focused.
 - `ComputeIntersection` answers for the elements an inline SVG draws, takes a table that asks to scroll as its border box, and reports nothing seen through an ancestor `clip-path` or `clip` with no area.
 - Top layer: an author can place and size a `::backdrop`; a top layer element with `position: static` or `relative` is absolute; hidden text areas and selects are not shown.
 - A `video` with no picture is 300 by 150 without that being an aspect ratio: `width: 400px` leaves it 150 high.

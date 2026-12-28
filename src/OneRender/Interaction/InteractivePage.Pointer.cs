@@ -1080,6 +1080,12 @@ public sealed partial class InteractivePage
 
     private bool FirePointerOnly(string type, bool bubbles, bool cancelable, Node target, in PointerInput p, Node related, int detail = 0)
     {
+        // A listener of an earlier event of the same input may have taken the target out: there is nothing left to fire at.
+        if (target.IsNull)
+        {
+            return true;
+        }
+
         PointerEvent e = _peByType[PointerEventSlot(type)];
         if (e.IsDispatching)
         {
@@ -1136,6 +1142,12 @@ public sealed partial class InteractivePage
 
     private bool FireMouseOnly(string type, bool bubbles, bool cancelable, Node target, in PointerInput p, int detail, Node related)
     {
+        // A listener of an earlier event of the same input may have taken the target out: there is nothing left to fire at.
+        if (target.IsNull)
+        {
+            return true;
+        }
+
         if (p.NotPrimary)
         {
             return true;
