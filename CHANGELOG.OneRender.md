@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Tab goes on from where an element lost the focus by `blur()`, by becoming unfocusable or by being removed.
 - A finger dragging over a frame that cannot scroll that way scrolls the page around it, and the frame gets `pointercancel`.
 - A CSS animation whose `@keyframes` rule is empty runs and fires its events.
 - A radio group with nothing checked is one tab stop at its first button in both directions (the focused one while focus is in the group).

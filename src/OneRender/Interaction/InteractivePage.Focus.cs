@@ -408,6 +408,12 @@ public sealed partial class InteractivePage
 
         // The page's own state is final before the events run, so listeners that query the page see the new focus.
         _focused = target;
+        // HTML §6.6.5: an element that loses the focus to blur() or the focus fixup stays where Tab goes on from.
+        if (target.IsNull && reason == FocusReason.Script)
+        {
+            _navigationStart = old;
+        }
+
         if (_mutable is null && !target.IsNull && !HostOf(target).IsNull)
         {
             // Text in an editing host is edited as DOM mutations, which a page made from parsed HTML has no document for yet.
