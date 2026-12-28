@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 namespace OneRender.Style;
 
 /// <summary>The keywords of <c>cursor</c> (CSS UI 4 §5.1), in the order of the specification's grammar.</summary>

@@ -740,10 +740,10 @@ internal struct TextExt
     internal static readonly string[] ContinueWords = ["normal", "discard", "collapse", "-webkit-legacy"];
     internal static readonly string[] BlockStepRoundWords = ["up", "down", "nearest"];
     internal static readonly string[] SkipInkWords = ["auto", "none", "all"];
-    internal static readonly string[] RubyAlignWords = ["space-around", "start", "center", "space-between"];
-    internal static readonly string[] RubyPositionWords = ["alternate", "alternate under", "over", "under", "inter-character"];
-    internal static readonly string[] RubyOverhangWords = ["auto", "none", "spaces"];
-    internal static readonly string[] RubyMergeWords = ["separate", "merge", "auto"];
+    internal static readonly string[] RubyAlignWords = TextWords.RubyAlign;
+    internal static readonly string[] RubyPositionWords = TextWords.RubyPosition;
+    internal static readonly string[] RubyOverhangWords = TextWords.RubyOverhang;
+    internal static readonly string[] RubyMergeWords = TextWords.RubyMerge;
 
     /// <summary>The keywords of <c>reading-flow</c>, indexed by <see cref="ReadingFlowKind"/>.</summary>
     internal static readonly string[] ReadingFlowWords = ["normal", "source-order", "flex-visual", "flex-flow", "grid-rows", "grid-columns", "grid-order"];

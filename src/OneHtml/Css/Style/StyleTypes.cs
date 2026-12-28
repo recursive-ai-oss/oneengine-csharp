@@ -385,6 +385,11 @@ public sealed class StyleValue
     private string? _text;
     private int _usesContainerUnits;
 
+    // The parsed form the typed style computes from, kept so that a declaration is parsed once; InvalidTyped for an
+    // invalid value. One reference, so documents on other threads that share a sheet may race to set it harmlessly.
+    internal static readonly object InvalidTyped = new();
+    internal object? TypedValue;
+
     private int _readsDifferently;
     private int _usesLineHeightUnit;
 
