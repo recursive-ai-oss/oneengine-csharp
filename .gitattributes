@@ -4,3 +4,10 @@
 *.ttc binary
 *.woff binary
 *.woff2 binary
+*.png binary
+*.gif binary
+*.jpg binary
+
+# Round-trip tests compare bytes, so test data is never converted.
+testdata/** -text
+**/testdata/** -text

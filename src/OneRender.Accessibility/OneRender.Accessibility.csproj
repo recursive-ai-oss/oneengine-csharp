@@ -5,17 +5,13 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <!-- Depends on a prerelease of OneHtml until its stable release carries the mutable document layer. -->
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <!-- Depends on a prerelease of OneHtml until its stable release carries shadow DOM. -->
+    <!-- A prerelease build of this repository depends on a prerelease OneHtml package. -->
     <NoWarn>$(NoWarn);NU5104</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../OneRender/OneRender.csproj" />
-    <PackageReference Include="RecursiveAI.OneHtml.Accessibility" />
+    <ProjectReference Include="../OneHtml.Accessibility/OneHtml.Accessibility.csproj" />
   </ItemGroup>
 
 </Project>

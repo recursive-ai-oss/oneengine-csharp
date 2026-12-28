@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/OneHtml.Accessibility.Validation/OneHtml.Accessibility.Validation.csproj" />
+    <Project Path="src/OneHtml.Accessibility/OneHtml.Accessibility.csproj" />
+    <Project Path="src/OneHtml/OneHtml.csproj" />
     <Project Path="src/OneRender/OneRender.csproj" />
     <Project Path="src/OneRender.Image/OneRender.Image.csproj" />
     <Project Path="src/OneRender.Pdf/OneRender.Pdf.csproj" />
@@ -39,6 +42,10 @@
     <Project Path="src/OneRender.Accessibility/OneRender.Accessibility.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/OneHtml.Accessibility.Tests/OneHtml.Accessibility.Tests.csproj" />
+    <Project Path="tests/OneHtml.Accessibility.Validation.Tests/OneHtml.Accessibility.Validation.Tests.csproj" />
+    <Project Path="tests/OneHtml.AotSmoke/OneHtml.AotSmoke.csproj" />
+    <Project Path="tests/OneHtml.Tests/OneHtml.Tests.csproj" />
     <Project Path="tests/OneRender.TestSupport/OneRender.TestSupport.csproj" />
     <Project Path="tests/OneRender.Tests/OneRender.Tests.csproj" />
     <Project Path="tests/OneRender.WptRunner.Tests/OneRender.WptRunner.Tests.csproj" />
@@ -53,6 +60,7 @@
     <Project Path="samples/InvoiceApp/InvoiceApp.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/OneHtml.Differential/OneHtml.Differential.csproj" />
     <Project Path="tools/OneRender.WptRunner/OneRender.WptRunner.csproj" />
     <Project Path="tools/emoji/OneRender.EmojiProbe/OneRender.EmojiProbe.csproj" />
     <Project Path="tools/OneRender.WptRunner.Chrome/OneRender.WptRunner.Chrome.csproj" />
@@ -63,10 +71,20 @@
     <Project Path="tools/bench/OneRender.PdfCli/OneRender.PdfCli.csproj" />
   </Folder>
   <Folder Name="/fuzz/">
+    <Project Path="fuzz/OneHtml.Fuzz/OneHtml.Fuzz.csproj" />
     <Project Path="fuzz/OneRender.Fuzz.Values/OneRender.Fuzz.Values.csproj" />
     <Project Path="fuzz/OneRender.Fuzz/OneRender.Fuzz.csproj" />
   </Folder>
   <Folder Name="/bench/">
+    <Project Path="bench/OneHtml.Benchmarks/OneHtml.Benchmarks.csproj" />
+    <Project Path="bench/AxBuildCost/AxBuildCost.csproj" />
+    <Project Path="bench/AxEditCost/AxEditCost.csproj" />
+    <Project Path="bench/CustomProperties/CustomProperties.csproj" />
+    <Project Path="bench/InsertRule/InsertRule.csproj" />
+    <Project Path="bench/PageLife/PageLife.csproj" />
+    <Project Path="bench/ReadPath/ReadPath.csproj" />
+    <Project Path="bench/RestyleCycle/RestyleCycle.csproj" />
+    <Project Path="bench/StyleMemory/StyleMemory.csproj" />
     <Project Path="bench/OneRender.Benchmarks/OneRender.Benchmarks.csproj" />
     <Project Path="bench/OneRender.Benchmarks.OneGameUi/OneRender.Benchmarks.OneGameUi.csproj" />
     <Project Path="bench/OneRender.Benchmarks.Documents/OneRender.Benchmarks.Documents.csproj" />

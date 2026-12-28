@@ -4,27 +4,40 @@
 
   <!-- Settings shared by every package under src/. -->
   <PropertyGroup>
-    <AssemblyName>$(MSBuildProjectName)</AssemblyName>
-    <RootNamespace>$(MSBuildProjectName)</RootNamespace>
-    <PackageId>$(PackagePrefix)$(MSBuildProjectName)</PackageId>
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
+    <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
-  </PropertyGroup>
-
-  <!-- Every package is checked against the last release for source and binary compatibility when it is packed. Raise the baseline
-       to the previous release after each release. -->
-  <PropertyGroup>
+    <!-- Every package is checked against the last release for source and binary compatibility when it is packed. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>1.13.1</PackageValidationBaselineVersion>
   </PropertyGroup>
 
-  <ItemGroup>
+  <PropertyGroup Condition="'$(LibName)' == 'OneHtml'">
+    <AssemblyName>$(PackagePrefix)$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(PackagePrefix)$(MSBuildProjectName)</RootNamespace>
+    <PackageId>$(PackagePrefix)$(MSBuildProjectName)</PackageId>
+    <PackageValidationBaselineVersion>1.15.0</PackageValidationBaselineVersion>
+    <PackageProjectUrl>https://recursiveai.org/onehtml/</PackageProjectUrl>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <!-- Every public type and member carries an XML doc comment; a missing one fails the build. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(LibName)' == 'OneRender'">
+    <AssemblyName>$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(MSBuildProjectName)</RootNamespace>
+    <PackageId>$(PackagePrefix)$(MSBuildProjectName)</PackageId>
+    <PackageValidationBaselineVersion>1.13.1</PackageValidationBaselineVersion>
+    <PackageProjectUrl>https://recursiveai.org/onerender/</PackageProjectUrl>
+    <PackageTags>html;css;html-to-pdf;html-to-image;pdf;png;rendering;layout;headless-chrome;puppeteer;wkhtmltopdf;onerender</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(LibName)' == 'OneRender'">
     <Using Include="System" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.Threading" />
@@ -33,9 +46,12 @@
   <ItemGroup>
     <!-- Each package has its own short README.md beside its project file. -->
     <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)../notices/$(LibName)/THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(LibName)' == 'OneRender'">
     <None Include="$(MSBuildThisFileDirectory)../LICENSE-MIT" Pack="true" PackagePath="licenses/" />
     <None Include="$(MSBuildThisFileDirectory)../LICENSE-APACHE" Pack="true" PackagePath="licenses/" />
-    <None Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

@@ -7,12 +7,13 @@
 !/global.json
 !/Directory.Build.props
 !/Directory.Packages.props
-!/OneRender.slnx
+!/OneEngine.slnx
 !/LICENSE-MIT
 !/LICENSE-APACHE
 !/README.md
-!/CHANGELOG.md
-!/THIRD-PARTY-NOTICES.md
+!/CHANGELOG.OneHtml.md
+!/CHANGELOG.OneRender.md
+!/notices/
 !/src/
 !/tests/
 !/samples/
