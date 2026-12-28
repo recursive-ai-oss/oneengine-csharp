@@ -4254,7 +4254,8 @@ internal sealed partial class RuleGatherer
                     ComplexSelector pseudo = list.Items[i];
                     if (dynamicRule && (pseudo.Deps & StateDeps) != 0)
                     {
-                        facts.NestedReach |= NestedStateReach(pseudo);
+                        // An anchor tests the selector alone, without the @scope around the rule.
+                        facts.NestedReach |= r.CssScope is not null || NestedStateReach(pseudo);
                         AddAnchors(r, pseudo, true, ref facts);
                     }
                 }
@@ -4272,7 +4273,7 @@ internal sealed partial class RuleGatherer
                 if ((cs.Deps & StateDeps) != 0)
                 {
 
-                    if (NestedStateReach(cs))
+                    if (NestedStateReach(cs, r.CssScope is not null))
                     {
                         facts.NestedReach = true;
                         Touch(ref _nested).AddSelector(rs, key);
@@ -4316,7 +4317,10 @@ internal sealed partial class RuleGatherer
                 AnchorReach reach = default(AnchorReach).Along(cs, j);
                 facts.Sideways |= sideways;
                 AddAnchor(r, new FocusAnchor(cs, cs.Compounds[j], reach.Below, reach.Beside, within, viaHas, sideways, reach.MaxDepth, r.ScopeRoot >= 0 ? r.ScopeRoot : -1, pseudo));
-                AddArgumentAnchors(r, cs, cs.Compounds[j], reach, pseudo);
+                if (r.CssScope is null)
+                {
+                    AddArgumentAnchors(r, cs, cs.Compounds[j], reach, pseudo);
+                }
             }
         }
     }
@@ -4713,7 +4717,7 @@ internal sealed partial class RuleGatherer
 
     // True when the anchors cannot find the elements a state change moves, so that it has to test every element: state inside the argument
     // of :host-context() (the element tested, the host, is not on the chain the state moved along), of :nth-*(of) (the positions of other
-    // siblings move), or of a logical argument inside :has() that has a combinator. Other logical arguments have anchors of their own.
+    // siblings move), or of a logical argument with a combinator inside :has() or in a rule under @scope. Other logical arguments have anchors of their own.
     private static bool NestedStateReach(ComplexSelector cs, bool inHas = false)
     {
         foreach (Compound c in cs.Compounds)
