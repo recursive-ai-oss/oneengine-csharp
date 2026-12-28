@@ -138,7 +138,7 @@ public sealed partial class BlockLayoutEngine
             return StructRefuse("rows: the container is not in a plain block flow");
         }
 
-        if (!ShiftChain(boxes, output, cb, out int cf, out int depth, out string? chainWhy, out _, out _))
+        if (!ShiftChain(boxes, output, cb, out int cf, out int depth, out string? chainWhy, out _, out _, out bool looseBeside) || looseBeside)
         {
             return StructRefuse(chainWhy ?? "rows: a box above the container is not in a plain block flow");
         }

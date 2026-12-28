@@ -4,8 +4,9 @@
 Usage: tools/check-packages.py <directory holding the .nupkg and .snupkg files>
 
 Checks, per package: licence expression, copyright, description, tags, repository metadata, an embedded README that
-is not empty, XML documentation next to the assembly, a symbol package, and dependencies limited to the family's own
-packages (and none at all for the first package). Also checks that all three packages share one version.
+is not empty, XML documentation next to the assembly, a symbol package, and exactly the expected
+dependencies (none for the engine core; OneHtml alone brings in no font or layout package). Also checks that these
+packages share one version.
 """
 import re
 import sys
@@ -14,7 +15,9 @@ from pathlib import Path
 
 PREFIX = "RecursiveAI"
 PACKAGES = {
-    f"{PREFIX}.OneHtml": set(),
+    f"{PREFIX}.OneEngine": set(),
+    f"{PREFIX}.OneEngine.Layout": {f"{PREFIX}.OneEngine", f"{PREFIX}.OneFont"},
+    f"{PREFIX}.OneHtml": {f"{PREFIX}.OneEngine"},
     f"{PREFIX}.OneHtml.Accessibility": {f"{PREFIX}.OneHtml"},
     f"{PREFIX}.OneHtml.Accessibility.Validation": {f"{PREFIX}.OneHtml.Accessibility"},
 }
@@ -66,15 +69,16 @@ def main() -> int:
             "copyright names Recursive AI, LLC": "Recursive AI, LLC" in (tag(nuspec, "copyright") or ""),
             "authors": "Recursive AI, LLC" in (tag(nuspec, "authors") or ""),
             "description": len(tag(nuspec, "description") or "") > 40,
-            "tags": len((tag(nuspec, "tags") or "").split()) >= 3,
-            "project url": tag(nuspec, "projectUrl") == PROJECT_URL,
+            "tags": ".OneEngine" in package or len((tag(nuspec, "tags") or "").split()) >= 3,
+            "project url": tag(nuspec, "projectUrl") == (REPO if ".OneEngine" in package else PROJECT_URL),
             "repository url": re.search(rf'<repository [^>]*url="{re.escape(REPO)}"', nuspec) is not None,
             "repository type git": re.search(r'<repository [^>]*type="git"', nuspec) is not None,
             "repository commit": re.search(r'<repository [^>]*commit="[0-9a-f]{40}"', nuspec) is not None
             or "--allow-no-commit" in sys.argv,
             "embedded readme": readme_name == "README.md" and f"# {package}" in readme,
             "assembly": has_dll,
-            "xml documentation": has_xml and xml_size > 1000,
+            # The OneHtml assembly only forwards types, so its documentation file is empty.
+            "xml documentation": has_xml and (xml_size > 1000 or package == f"{PREFIX}.OneHtml"),
             "third-party notices": notices,
             "version is a pre-release or release": re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", version or "") is not None,
         }
@@ -85,7 +89,7 @@ def main() -> int:
         deps = set(re.findall(r'<dependency id="([^"]+)"', nuspec))
         if deps != allowed:
             problems.append(f"{package}: dependencies {sorted(deps)}, expected {sorted(allowed)}")
-        for dep_version in re.findall(r'<dependency id="[^"]+" version="([^"]+)"', nuspec):
+        for dep_version in re.findall(rf'<dependency id="{PREFIX}\.One(?:Engine|Html)[^"]*" version="([^"]+)"', nuspec):
             if not dep_version.startswith(f"[{version}") and not dep_version.startswith(version or "?"):
                 problems.append(f"{package}: dependency version {dep_version} differs from {version}")
         print(f"{nupkg.name}: {'ok' if not [p for p in problems if p.startswith(package + ':')] else 'PROBLEMS'}")

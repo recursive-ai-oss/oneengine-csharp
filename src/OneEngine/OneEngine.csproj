@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>The core of the OneEngine browser engine: the node store, computed style and the change record. No dependency beyond .NET.</Description>
+    <Description>The core of the OneEngine browser engine: the HTML parser, DOM, CSS parser, selectors and cascade, the node store, computed style and the change record. No dependency beyond .NET.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <!-- OneHtml's sources are compiled here; the RecursiveAI.OneHtml assembly forwards its types to this one. -->
+    <Compile Include="../OneHtml/**/*.cs" Exclude="../OneHtml/Facade/**;../OneHtml/bin/**;../OneHtml/obj/**" LinkBase="OneHtml" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OneEngine.Tests" />
-    <InternalsVisibleTo Include="RecursiveAI.OneHtml" />
+    <!-- The tests drive the streaming tokenizer directly: it has no public surface of its own. -->
+    <InternalsVisibleTo Include="OneHtml.Tests" />
   </ItemGroup>
 </Project>
