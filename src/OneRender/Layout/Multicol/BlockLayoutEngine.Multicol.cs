@@ -81,6 +81,21 @@ public sealed partial class BlockLayoutEngine
         return false;
     }
 
+    // Whether the in-flow box before this one is a spanner. A few boxes out of flow between them are passed over.
+    private static bool FollowsSpanner(Box box)
+    {
+        Box before = box.PreviousSibling;
+        for (int steps = 0; !before.IsNull && steps < 8; before = before.PreviousSibling, steps++)
+        {
+            if ((before.Flags & BoxTraits.OutOfFlow) == 0)
+            {
+                return before.Values.ColumnSpan == ColumnSpanKind.All;
+            }
+        }
+
+        return false;
+    }
+
     private static void MulticolOpen(ref Frame nf, in ComputedValues v, double contentW)
     {
         ResolveColumns(in v, contentW, out double colW, out double gap, out int count);

@@ -320,7 +320,14 @@ internal sealed partial class Fragmenter
                 // column (it is a block formatting context root: Multicol 1 section 2; the margin is not truncated at the container's
                 // top) and a later column starts at the break (Fragmentation 3 section 5.2: margins at an unforced break are truncated).
                 double rs = r == 0 ? stripPos : cs;
-                _leadTop = r == 0 && !inp.Nested && !wrap ? cs : double.NegativeInfinity;
+                // The columns after a spanner start where its own margin ends, so the leading margin of what follows it is inside the first
+                // column too.
+                if (r > 0 && !wrap && _boxes.Make(_t.BoxOf(SpannerAt(r - 1).Frag)) is var before)
+                {
+                    rs = Math.Min(cs, SpannerAt(r - 1).Bottom + Math.Max(0, MarginPxOf(before.Values.MarginBottom, inp.ContentW)));
+                }
+
+                _leadTop = !inp.Nested && !wrap ? cs : double.NegativeInfinity;
                 if (!wrap)
                 {
                     cursor += rs - stripPos;
