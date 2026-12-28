@@ -16,7 +16,24 @@ public partial struct ComputedValues
             return Dirt.None;
         }
 
-        Dirt dirt = a.Visibility != b.Visibility || a.Inert != b.Inert ? Dirt.Accessibility : Dirt.None;
+        // Neither layout nor paint reads these: hit testing and input ask the style when they need them.
+        ComputedValues t = a;
+        t.PointerEvents = b.PointerEvents;
+        t.Cursor = b.Cursor;
+        t.CursorUrl = b.CursorUrl;
+        t.CursorHasHotspot = b.CursorHasHotspot;
+        t.CursorHotspotX = b.CursorHotspotX;
+        t.CursorHotspotY = b.CursorHotspotY;
+
+        Dirt dirt = a.Visibility != b.Visibility || a.Inert != b.Inert || a.Ext.InteractivityInert != b.Ext.InteractivityInert ? Dirt.Accessibility : Dirt.None;
+        t.Inert = b.Inert;
+        t.InertAttribute = b.InertAttribute;
+        t.Ext.InteractivityInert = b.Ext.InteractivityInert;
+        if (ValueEquals(in t, in b))
+        {
+            return dirt;
+        }
+
         if (!a.Display.Equals(b.Display) || a.Position != b.Position || a.Floating != b.Floating || a.OverflowX != b.OverflowX || a.OverflowY != b.OverflowY
             || a.WritingMode != b.WritingMode || a.WhiteSpaceCollapse != b.WhiteSpaceCollapse || a.ListStylePosition != b.ListStylePosition
             || !string.Equals(a.ListStyleType, b.ListStyleType, System.StringComparison.Ordinal) || a.Content != b.Content)
@@ -24,7 +41,23 @@ public partial struct ComputedValues
             return dirt | Dirt.Boxes | Dirt.Layout | Dirt.Paint;
         }
 
-        return dirt | (DiffersOnlyInPaint(in a, in b) ? Dirt.Paint : Dirt.Layout | Dirt.Paint);
+        // Values that move nothing, over what DiffersOnlyInPaint already allows. visibility: collapse takes a row or a flex item out
+        // of its line; visible and hidden lay out alike. z-index orders painting; to or from auto makes or unmakes a stacking context.
+        if (a.Visibility != VisibilityKind.Collapse && b.Visibility != VisibilityKind.Collapse)
+        {
+            t.Visibility = b.Visibility;
+        }
+
+        if (!a.ZIndexAuto && !b.ZIndexAuto)
+        {
+            t.ZIndex = b.ZIndex;
+        }
+
+        t.EmptyCells = b.EmptyCells;
+        t.Ext.ForcedColorAdjust = b.Ext.ForcedColorAdjust;
+        t.Ext.FontPalette = b.Ext.FontPalette;
+        t.Ext.SkipInk = b.Ext.SkipInk;
+        return dirt | (DiffersOnlyInPaint(in t, in b) ? Dirt.Paint : Dirt.Layout | Dirt.Paint);
     }
 
     /// <summary>

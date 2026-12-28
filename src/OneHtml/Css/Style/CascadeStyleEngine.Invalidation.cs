@@ -59,6 +59,15 @@ public sealed partial class CascadeStyleEngine
     // The table was emptied: the ids the slots hold say nothing about what they showed.
     private bool _emptied;
 
+    // The record lost entries: what changed is unknown.
+    private bool _lost;
+
+    // The form state overrides alone moved, and what they reach is queued.
+    private bool _formsFollowed;
+
+    // Elements whose whole subtree is cascaded anew.
+    private readonly HashSet<int> _deep = [];
+
     private const ElementState Pointed = ElementState.Hover | ElementState.Active | ElementState.Focus | ElementState.FocusVisible | ElementState.Target;
 
     private static readonly HashSet<string> s_stateAttributes = new(StringComparer.Ordinal)
@@ -125,7 +134,8 @@ public sealed partial class CascadeStyleEngine
         // The rules name the trees of shadow roots. A new tree changes nothing outside its host.
         FindNewHosts(tree);
         // A change of the tree that the record does not name (a manual slot assignment) can have changed anything.
-        _all |= gather || (treeMoved && !recorded && _newHosts.Count == 0) || (treeMoved && tree.ManualSlotAssignments is not null);
+        _all |= (treeMoved && !recorded && _newHosts.Count == 0) || (treeMoved && tree.ManualSlotAssignments is not null);
+        bool regathered = gather;
         gather |= _newHosts.Count > 0;
         StyleContext plain = _document.CascadeContext(tree, _context);
         Holders before = _holders;
@@ -147,10 +157,32 @@ public sealed partial class CascadeStyleEngine
         _treeVersion = _document.TreeVersion;
         // No id is held here but the slots' own, so rows no slot has any more can go.
         Store.Styles.ReclaimIfNeeded();
-        SetEnvironment(tree, !first);
+        (bool resized, bool recolored) = SetEnvironment(tree, !first);
+        if (!first && !_all)
+        {
+            if (regathered)
+            {
+                bool moved = _attributes.Count + _moves.Count + _texts.Count + _states.Count > 0;
+                _all = _lost || !_styles.TryReachAfterGather(earlier!, resized, recolored, moved, _affected, _deep);
+            }
+            else
+            {
+                _all = resized || recolored;
+            }
+
+            QueueReached();
+        }
+
         SetRootEnvironment(!first);
         if (!first)
         {
+            if (!_all && !gather && _states.Count > 0 && _attributes.Count + _moves.Count + _texts.Count == 0
+                && !ReferenceEquals(earlier!.Context.FormState, _styles.Context.FormState))
+            {
+                _formsFollowed = _styles.TryFormDifferences(earlier, _affected);
+                QueueReached();
+            }
+
             if (!_all && _holders != before)
             {
                 DeriveHolders(WithStates(plain, before), before);
@@ -169,7 +201,7 @@ public sealed partial class CascadeStyleEngine
         _queued.Clear();
         _deepened.Clear();
         _differs.Clear();
-        _gather = _all = _forms = _convertAll = _emptied = false;
+        _gather = _all = _forms = _convertAll = _emptied = _lost = _formsFollowed = false;
         CleanStyleBits();
     }
 
@@ -210,7 +242,7 @@ public sealed partial class CascadeStyleEngine
             if (read == ChangeRead.Lost)
             {
                 // What was missed is unknown: the cascade starts again from the document.
-                _gather = true;
+                _gather = _lost = true;
                 for (int slot = 0; slot < Store.Count; slot++)
                 {
                     NoteState(slot);
@@ -381,30 +413,69 @@ public sealed partial class CascadeStyleEngine
         {
             if (!id.IsNone && Held(id).IsNull)
             {
-                _all = true;
-                return;
+                _all |= !_styles!.TryStateSubjects(_affected);
+                break;
             }
         }
 
         _styles!.StateDifferences(old, _affected);
+        QueueReached();
+    }
+
+    private void QueueReached()
+    {
         foreach (int slot in _affected)
         {
             Queue(slot);
         }
 
+        // Nothing cascaded before is kept below these.
+        foreach (int root in _deep)
+        {
+            _walk.Push(root);
+            while (_walk.TryPop(out int slot))
+            {
+                _cascaded[slot] = null;
+                if (Store.IsElement(slot) && Store.ShadowRoot(slot) is >= 0 and int shadow)
+                {
+                    _walk.Push(shadow);
+                }
+
+                for (int c = Store.FirstChild(slot); c >= 0; c = Store.NextSibling(c))
+                {
+                    _walk.Push(c);
+                }
+            }
+
+            QueueSubtree(root);
+        }
+
         _affected.Clear();
+        _deep.Clear();
     }
 
-    // What the root element's font size is decides what rem means to every other element.
-    // The viewport and preferences the computed values are made under. A change empties the table.
-    private void SetEnvironment(Document tree, bool shown)
+    // The viewport and preferences the computed values are made under. After a change the table keeps its rows, so old and new
+    // compare. Says whether the size or the color scheme moved, which only some elements read; anything else is read by all.
+    private (bool Resized, bool Recolored) SetEnvironment(Document tree, bool shown)
     {
         StyleTable table = Store.Styles;
-        table.SetViewport(_context.Media.Width, _context.Media.Height);
-        table.PrefersDarkScheme = _context.Media.ColorScheme == PrefersColorScheme.Dark;
-        table.ForcedColors = _context.Media.ForcedColors;
-        table.DevicePixelRatio = _context.Media.DevicePixelRatio;
+        MediaFeatures media = _context.Media;
+        bool dark = media.ColorScheme == PrefersColorScheme.Dark;
+        double width = Math.Max(0, media.Width), height = Math.Max(0, media.Height);
+        double ratio = media.DevicePixelRatio > 0 && double.IsFinite(media.DevicePixelRatio) ? media.DevicePixelRatio : 1;
+        bool resized = shown && (width != table.ViewportWidth || height != table.ViewportHeight);
+        bool recolored = shown && dark != table.PrefersDarkScheme;
+        bool other = shown && (media.ForcedColors != table.ForcedColors || ratio != table.DevicePixelRatio);
+        if (resized || recolored || other || !shown)
+        {
+            table.SetEnvironmentKeepingRows(width, height, dark, media.ForcedColors, ratio);
+            ForgetTyped();
+            _all |= other;
+            _convertAll |= other;
+        }
+
         table.QuirkyLengths = tree.Mode == QuirksMode.Quirks;
+        // A table that something else emptied says nothing about what the slots showed.
         if (table.Generation != _tableGeneration)
         {
             _tableGeneration = table.Generation;
@@ -413,6 +484,8 @@ public sealed partial class CascadeStyleEngine
             _all |= shown;
             _convertAll |= shown;
         }
+
+        return (resized, recolored);
     }
 
     // The root's values decide what rem and the other root units mean to every other element.
@@ -511,7 +584,7 @@ public sealed partial class CascadeStyleEngine
             if (Store.IsElement(slot))
             {
                 Queue(slot);
-                _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(slot)));
+                _forms |= !_formsFollowed && IsFormName(Store.Atoms.NameOf(Store.Name(slot)));
                 ApplyState(slot);
             }
         }
@@ -559,7 +632,7 @@ public sealed partial class CascadeStyleEngine
             }
 
             DeriveDirection(parent);
-            _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(parent)));
+            _forms |= HoldsFormValue(parent);
         }
 
     }
@@ -593,9 +666,10 @@ public sealed partial class CascadeStyleEngine
                 Apply(slot, FeatureKind.Id, now.ToLowerInvariant());
             }
         }
-        else if (_document.HasShadowRoots && lower is "part" or "exportparts")
+        else if (_document.HasShadowRoots && lower == "exportparts")
         {
-            _all = true;
+            // ::part() rules outside reach the parts of the trees inside; a part's own change is the element's own.
+            QueueCross(slot);
         }
         else if (_document.HasShadowRoots && lower == "slot")
         {
@@ -677,7 +751,7 @@ public sealed partial class CascadeStyleEngine
         if (ownChildren && element)
         {
             DeriveDirection(parent);
-            _forms |= IsFormName(Store.Atoms.NameOf(Store.Name(parent)));
+            _forms |= HoldsFormValue(parent);
         }
     }
 
@@ -758,14 +832,23 @@ public sealed partial class CascadeStyleEngine
         return false;
     }
 
-    // An automatic direction is read from the text inside.
+    // An automatic direction is read from the text inside. What it gives the elements below is inherited, unless a selector
+    // reads it (:dir()), which shares its entry with the other state pseudo-classes.
     private void DeriveDirection(int slot)
     {
+        InvalidationMap map = _styles!.Engine.Db.Invalidation;
         for (Node at = NodeOf(slot); !at.IsNull && at.IsElement; at = at.Parent)
         {
             if (at.LocalName == "bdi" || string.Equals(at.GetAttribute("dir"), "auto", StringComparison.OrdinalIgnoreCase))
             {
-                QueueSubtree(at.Index);
+                if (map.Get(FeatureKind.State, string.Empty, false).Count + map.Get(FeatureKind.State, string.Empty, true).Count > 0)
+                {
+                    QueueSubtree(at.Index);
+                }
+                else
+                {
+                    Queue(at.Index);
+                }
             }
         }
     }
@@ -977,6 +1060,9 @@ public sealed partial class CascadeStyleEngine
 
     private static bool IsFormName(string name) =>
         name is "input" or "select" or "textarea" or "button" or "option" or "optgroup" or "fieldset" or "form" or "label" or "output";
+
+    // Whether a control's state is read from this element's content.
+    private bool HoldsFormValue(int slot) => Store.Atoms.NameOf(Store.Name(slot)) is "textarea" or "option" or "optgroup" or "select" or "fieldset";
 
     private bool HoldsForm(int root)
     {

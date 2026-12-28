@@ -274,6 +274,19 @@ public sealed class StyleTable
         }
     }
 
+    // As the setters above, but the rows stay: an id held keeps its values, so that its holder can compare them with what the
+    // element computes to now. What was computed is forgotten.
+    internal void SetEnvironmentKeepingRows(double width, double height, bool dark, bool forced, double devicePixelRatio)
+    {
+        _viewportWidth = double.IsNaN(width) ? 0 : Math.Max(0, width);
+        _viewportHeight = double.IsNaN(height) ? 0 : Math.Max(0, height);
+        _prefersDark = dark;
+        _forcedColors = forced;
+        _dpr = devicePixelRatio > 0 && double.IsFinite(devicePixelRatio) ? devicePixelRatio : 1;
+        _rootEnv = _rootEnv with { PrefersDark = _prefersDark, DevicePixelRatio = _dpr, ForcedColors = _forcedColors };
+        ForgetComputed();
+    }
+
     /// <summary>Drops every cached style. Handles obtained before the call must not be used afterwards.</summary>
     public void Reset()
     {

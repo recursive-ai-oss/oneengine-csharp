@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
 
@@ -47,7 +48,16 @@ public sealed partial class DocumentStyles
             AddScopedDifferences(before, null, affected, dynamicOnly: true, default);
         }
 
-        if (_engine.Db.DynamicIndex.Count == 0)
+        if (_engine.Db.HasDynamicScoped && _engine.Db.PseudoAnyDynamic)
+        {
+            before.AddScopedPseudoDifferences(this, null, affected, default);
+        }
+
+        // Where only the focused element moved, the rules' focus anchors say what to look at.
+        RuleIndex dynamic = _engine.Db.DynamicIndex;
+        bool elements = dynamic.Count > 0 && !before.TryFocusAffected(other, _context, _match, affected, default);
+        List<RuleIndex> pseudos = _engine.Db.PseudoAnyDynamic ? [.. _engine.Db.PseudoIndex.Values] : [];
+        if (!elements && pseudos.Count == 0)
         {
             return;
         }
@@ -57,15 +67,154 @@ public sealed partial class DocumentStyles
         var now = new List<RuleSel>();
         foreach (Node e in AllElements(_doc))
         {
-            foreach (bool pseudo in (System.ReadOnlySpan<bool>)[false, true])
+            if (elements)
             {
-                StyleEngine.MatchSet(e, _engine.Db.DynamicIndex, before._match, candidates, was, pseudo);
-                StyleEngine.MatchSet(e, _engine.Db.DynamicIndex, _match, candidates, now, pseudo);
+                Compare(e, dynamic, pseudo: false);
+            }
+
+            foreach (RuleIndex index in pseudos)
+            {
+                Compare(e, index, pseudo: true);
+            }
+        }
+
+        void Compare(Node e, RuleIndex index, bool pseudo)
+        {
+            if (!affected.Contains(e.Index))
+            {
+                StyleEngine.MatchSet(e, index, before._match, candidates, was, pseudo);
+                StyleEngine.MatchSet(e, index, _match, candidates, now, pseudo);
                 if (!SameMatches(was, now))
                 {
                     affected.Add(e.Index);
                 }
             }
+        }
+    }
+
+    // The elements a state rule could have as its subject: all that can change when a state is taken from elements no context can name.
+    internal bool TryStateSubjects(HashSet<int> affected)
+    {
+        if (_engine.Db.HasDynamicScoped)
+        {
+            return false;
+        }
+
+        var indexes = new List<RuleIndex> { _engine.Db.DynamicIndex };
+        if (_engine.Db.PseudoAnyDynamic)
+        {
+            indexes.AddRange(_engine.Db.PseudoIndex.Values);
+        }
+
+        AddSubjects(indexes, affected);
+        return true;
+    }
+
+    private void AddSubjects(List<RuleIndex> indexes, HashSet<int> affected)
+    {
+        var candidates = new List<List<RuleSel>>();
+        foreach (Node e in AllElements(_doc))
+        {
+            foreach (RuleIndex index in indexes)
+            {
+                candidates.Clear();
+                index.Collect(e, candidates);
+                if (candidates.Count > 0)
+                {
+                    affected.Add(e.Index);
+                    break;
+                }
+            }
+        }
+    }
+
+    // The form state overrides moved since `earlier` and nothing else did: the elements whose rules match differently. False when
+    // every form-kind element has to be looked at.
+    internal bool TryFormDifferences(DocumentStyles earlier, HashSet<int> affected)
+    {
+        DocumentStyles before = Over(_doc, _context with { FormState = earlier._context.FormState });
+        before._match.Custom = _match.Custom;
+        return before.TryFormStateAffected(this, affected, default)
+            && (_engine.Db.PseudoIndex.Count == 0 || before.TryFormStateAffected(this, affected, default, pseudo: true));
+    }
+
+    // This view's rules were gathered again after `earlier`'s. Adds the elements that can have another style for it to `affected`,
+    // and those whose whole subtree can to `deep`. False when any element can.
+    internal bool TryReachAfterGather(DocumentStyles earlier, bool resized, bool recolored, bool moved, HashSet<int> affected, HashSet<int> deep)
+    {
+        RuleDatabase old = earlier._engine.Db, db = _engine.Db;
+        StyleContext from = earlier._context, to = _context;
+        if (!ReferenceEquals(from.RegisteredProperties, to.RegisteredProperties) || !string.Equals(from.DefaultFontFamily, to.DefaultFontFamily, System.StringComparison.Ordinal)
+            || from.VisitedPass != to.VisitedPass || !from.DisabledScrollButtons.Equals(to.DisabledScrollButtons) || !from.ScrollPartStates.Equals(to.ScrollPartStates)
+            || !ReferenceEquals(from.ContainerSizes, to.ContainerSizes) || !from.Environment.Equals(to.Environment)
+            || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes) || FullReason(old, db) != FullRecomputeReason.None
+            || old.HasImplicitScopes || db.HasImplicitScopes || !SameRegistrations(old, db) || (_engine.ConditionsReadMedia && !from.Media.Equals(to.Media)))
+        {
+            return false;
+        }
+
+        MediaDependencies? reads = resized || recolored ? db.MediaDependencies : null;
+        if ((resized && (reads!.SizeEverywhere || to.RegisteredProperties.Any(static p => p.InitialValue is { } v && MediaDependencies.ReadsSize(v))))
+            || (recolored && reads!.SchemeEverywhere))
+        {
+            return false;
+        }
+
+        DocumentStyles before = earlier.Over(_doc, to);
+        before._match.Custom = _match.Custom;
+        RuleChanges changes = RuleChanges.Between(old.Rules, db.Rules);
+        var generated = new HashSet<int>();
+        if (moved && changes.Removed.Count > 0)
+        {
+            // What a rule that left matched can be gone from the tree too: every element it could have as its subject.
+            var index = new RuleIndex(db.Quirks);
+            foreach (StyleRule r in changes.Removed)
+            {
+                for (int s = 0; s < r.Selectors!.Count; s++)
+                {
+                    index.AddSelector(new RuleSel(r, s, r.Selectors.GetSpecificity(s)), r.Selectors.GetKey(s));
+                }
+            }
+
+            AddSubjects([index], affected);
+        }
+
+        before.AddRuleReach(this, db, changes, null, affected, generated, default);
+        if (_doc.Shadow.HasRoots && (changes.Removed.Count > 0 || changes.Added.Count > 0))
+        {
+            before.AddScopedDifferences(this, null, affected, dynamicOnly: false, default);
+            before.AddScopedPseudoDifferences(this, null, generated, default);
+        }
+
+        if (reads is not null)
+        {
+            List<StyleRule> size = resized ? reads.SizeRules : [], scheme = recolored ? reads.SchemeRules : [];
+            before.AddMediaReaders(this, size, scheme, resized, recolored, deep, default);
+            AddGeneratedReaders(size.Count == 0 ? scheme : [.. size, .. scheme], generated);
+        }
+
+        affected.UnionWith(generated);
+        return true;
+    }
+
+    // The elements whose pseudo-elements one of the rules styles.
+    private void AddGeneratedReaders(List<StyleRule> rules, HashSet<int> affected)
+    {
+        var index = new RuleIndex(_engine.Db.Quirks);
+        foreach (StyleRule r in rules)
+        {
+            for (int s = 0; s < r.Selectors!.Count; s++)
+            {
+                if (r.Selectors.HasPseudoElement(s))
+                {
+                    index.AddSelector(new RuleSel(r, s, r.Selectors.GetSpecificity(s)), r.Selectors.GetKey(s));
+                }
+            }
+        }
+
+        if (index.Count > 0)
+        {
+            AddSubjects([index], affected);
         }
     }
 }
