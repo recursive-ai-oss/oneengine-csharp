@@ -32,63 +32,6 @@ public enum ForcedColorAdjustKind : byte
     PreserveParentColor,
 }
 
-/// <summary>The computed value of <c>app-region</c>, the non-standard property application shells use to mark the parts of a frameless window that move it.</summary>
-public enum AppRegionKind : byte
-{
-    /// <summary><c>none</c>, the initial value: the element is not part of a drag region.</summary>
-    None,
-
-    /// <summary><c>drag</c>: the element's border box moves the window.</summary>
-    Drag,
-
-    /// <summary><c>no-drag</c>: the element's border box is cut out of a drag region.</summary>
-    NoDrag,
-}
-
-/// <summary>The computed value of <c>resize</c> (CSS UI 4 §5.1): which dimensions the user may change by dragging the box's resize handle.</summary>
-public enum ResizeKind : byte
-{
-    /// <summary><c>none</c>, the initial value: no handle.</summary>
-    None,
-
-    /// <summary><c>both</c>: width and height.</summary>
-    Both,
-
-    /// <summary><c>horizontal</c>: width only.</summary>
-    Horizontal,
-
-    /// <summary><c>vertical</c>: height only.</summary>
-    Vertical,
-
-    /// <summary><c>block</c>: the block dimension of the box's writing mode.</summary>
-    Block,
-
-    /// <summary><c>inline</c>: the inline dimension of the box's writing mode.</summary>
-    Inline,
-}
-
-/// <summary>The <c>appearance</c> property (CSS UI 4 §6.1).</summary>
-public enum AppearanceKind : byte
-{
-    /// <summary><c>auto</c> and the compatibility keywords: the control is drawn natively and sized by its widget rules.</summary>
-    Auto,
-
-    /// <summary><c>none</c>: the element is an ordinary box with its CSS border and background.</summary>
-    None,
-
-    /// <summary>
-    /// <c>menulist-button</c>: native like <see cref="Auto"/>, except that a drop-down select keeps its computed background (the button face)
-    /// instead of the field colour (CSS UI 4 §6.1.2: "CSS properties such as color, background-color, and border should not be disregarded").
-    /// </summary>
-    MenulistButton,
-
-    /// <summary>
-    /// <c>base</c> (CSS Forms 1, base appearance): native like <see cref="Auto"/> for the controls that have no base style yet; a button, text field,
-    /// text area or color input takes the plain base style (no native look), which author declarations still override.
-    /// </summary>
-    Base,
-}
-
 public partial struct ComputedValues
 {
     /// <summary>The computed <c>user-select</c> (CSS UI 4 §6.1): the specified keyword; <see cref="UserSelectKind.Auto"/> unless declared. Not inherited. The used value is <c>LayoutQueries.GetUsedUserSelect</c>.</summary>
@@ -98,10 +41,10 @@ public partial struct ComputedValues
     public ForcedColorAdjustKind ForcedColorAdjust => (ForcedColorAdjustKind)Ext.ForcedColorAdjust;
 
     /// <summary>The computed <c>app-region</c>. Not inherited; <see cref="AppRegionKind.None"/> unless declared. <c>LayoutQueries.GetAppRegion</c> answers it for a point.</summary>
-    public AppRegionKind AppRegion => (AppRegionKind)Ext.AppRegion;
+    public readonly AppRegionKind AppRegion => (AppRegionKind)Ext.AppRegion;
 
     /// <summary>The computed <c>resize</c> (CSS UI 4 §5.1). Not inherited; <see cref="ResizeKind.None"/> unless declared (a <c>textarea</c> declares <c>both</c> in the user agent style sheet).</summary>
-    public ResizeKind Resize => (ResizeKind)Ext.Resize;
+    public readonly ResizeKind Resize => (ResizeKind)Ext.Resize;
 
     private static void InitInteraction(ref ComputedValues v)
     {

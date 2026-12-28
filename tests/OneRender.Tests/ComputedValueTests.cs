@@ -37,6 +37,40 @@ public class ComputedValueTests
     }
 
     [Fact]
+    public void TheEngineRecordsCarryTheValuesAndCompareByValue()
+    {
+        ComputedValues v = Compute("width: 10px; position: absolute; opacity: 0.5; resize: both");
+        Assert.Equal(v.Width, v.ToBoxStyle().Width);
+        Assert.Equal(PositionKind.Absolute, v.ToBoxStyle().Position);
+        Assert.Equal(0.5, v.ToPaintStyle().Opacity);
+        Assert.Equal(ResizeKind.Both, v.ToRareStyle().Resize);
+        Assert.Equal(v.ToBoxStyle(), Compute("width: 10px; position: absolute").ToBoxStyle());
+        Assert.NotEqual(v.ToBoxStyle(), Compute("width: 11px; position: absolute").ToBoxStyle());
+    }
+
+    [Fact]
+    public void TheEngineRecordsStartWithTheInitialValues()
+    {
+        Same(RecursiveAI.OneEngine.BoxStyle.Initial, ComputedValues.Initial.ToBoxStyle());
+        Same(RecursiveAI.OneEngine.PaintStyle.Initial, ComputedValues.Initial.ToPaintStyle());
+        Same(RecursiveAI.OneEngine.RareStyle.Initial, ComputedValues.Initial.ToRareStyle());
+
+        static void Same<T>(T record, T values)
+        {
+            var differing = new List<string>();
+            foreach (var p in typeof(T).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+            {
+                if (p.Name != "EqualityContract" && !System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(p.GetValue(record), p.GetValue(values)))
+                {
+                    differing.Add(p.Name);
+                }
+            }
+
+            Assert.True(differing.Count == 0, string.Join(", ", differing));
+        }
+    }
+
+    [Fact]
     public void InitialValuesMatchTheSpecifications()
     {
         ComputedValues v = Compute(string.Empty);

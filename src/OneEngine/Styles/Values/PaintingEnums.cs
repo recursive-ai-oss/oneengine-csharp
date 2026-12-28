@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 namespace OneRender.Painting;
 
 /// <summary>
-/// What an item in a <see cref="DisplayList"/> is. The numeric values are part of the format and never change; new kinds only
+/// What an item in a <c>DisplayList</c> is. The numeric values are part of the format and never change; new kinds only
 /// get new numbers (see docs/display-list.md, "Versioning").
 /// </summary>
 public enum ItemKind : byte
