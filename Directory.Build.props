@@ -3,17 +3,15 @@
   <PropertyGroup Label="Name">
     <!-- The one place the package id prefix lives. -->
     <PackagePrefix>RecursiveAI.</PackagePrefix>
-    <!-- Which library a project belongs to. The two keep their own package versions. -->
+    <!-- Which library a project belongs to: names, notices and package metadata follow it. -->
     <LibName>OneRender</LibName>
     <LibName Condition="$(MSBuildProjectName.StartsWith('OneHtml'))">OneHtml</LibName>
     <LibName Condition="$(MSBuildProjectName.StartsWith('OneEngine'))">OneEngine</LibName>
   </PropertyGroup>
 
   <PropertyGroup Label="Versions">
-    <!-- The one place the package versions live. Pack with -p:VersionSuffix=... for a prerelease of both. -->
-    <VersionPrefix Condition="'$(LibName)' == 'OneHtml'">1.17.0</VersionPrefix>
-    <VersionPrefix Condition="'$(LibName)' == 'OneRender'">1.13.1</VersionPrefix>
-    <VersionPrefix Condition="'$(LibName)' == 'OneEngine'">1.17.0</VersionPrefix>
+    <!-- The one place the package version lives: every package is versioned together. Pack with -p:VersionSuffix=... for a prerelease. -->
+    <VersionPrefix>1.17.0</VersionPrefix>
   </PropertyGroup>
 
   <PropertyGroup Label="Output">
