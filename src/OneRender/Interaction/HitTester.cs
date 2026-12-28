@@ -4090,6 +4090,24 @@ public sealed partial class HitTester
     /// <exception cref="ArgumentException">The fragment is not in this tester's tree.</exception>
     public Rect ToViewport(Fragment fragment, Rect rect) => ToViewport(fragment, rect, ownTransform: true);
 
+    // Whether every transform between the fragment and the viewport only translates or scales up, in the plane.
+    internal bool KeepsShape(Fragment fragment)
+    {
+        EnsureAt(fragment.Index);
+        int count = GatherChain(fragment.Index, out _);
+        for (int k = 0; k < count; k++)
+        {
+            int a = _chain[k];
+            if ((_flags[a] & FlagTransform) != 0 && TransformOf(a, out System.Numerics.Matrix4x4 m)
+                && !(m.M12 == 0 && m.M21 == 0 && m.M11 >= 1 && m.M22 >= 1 && m.M14 == 0 && m.M24 == 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Without its own transform: a rectangle already given in the space the fragment is placed in.
     internal Rect ToViewport(Fragment fragment, Rect rect, bool ownTransform)
     {

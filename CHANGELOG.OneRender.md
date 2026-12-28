@@ -20,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `LayoutQueries.IsPaintUnobstructed`: whether anything hides part of an element, for Intersection Observer's `isVisible`.
 - `DisplayList.ReadsAroundRegion` is public.
 - `@starting-style`: an element with no style yet, or no box, transitions from the style those rules give it.
 
