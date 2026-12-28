@@ -106,6 +106,9 @@ public readonly struct PaintOptions
     // The canvas is painted in the canvas colour under the page background: a picture of the page has no host surface below it.
     internal bool OpaqueCanvas { get; init; }
 
+    // The page is a frame's: its canvas is clear where nothing paints it, and so is a picture of it.
+    internal bool InFrame { get; init; }
+
     // How unstyled form controls look (see HtmlPageOptions.FormTheme).
     internal Forms.FormTheme FormTheme { get; init; }
 }

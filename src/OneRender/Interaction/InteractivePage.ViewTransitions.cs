@@ -417,6 +417,7 @@ public sealed partial class InteractivePage
         TakeOldState(active, named, in options, ref bytes, cancellationToken);
 
         active.Paint.Frozen = frozen;
+        _visualEvents++;
         active.Transition.Phase = ViewTransitionPhase.UpdateCallbackCalled;
         HoldScopeSize(active, cancellationToken);
         _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.CallUpdateCallback));
@@ -522,6 +523,8 @@ public sealed partial class InteractivePage
         active.Overlay.CollectPictures(active.Paint.Pictures);
         active.Paint.Overlay = active.Overlay.Fragments;
         active.Transition.Phase = ViewTransitionPhase.Animating;
+        _generation++;
+        _visualEvents++;
         _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.Ready));
     }
 
@@ -666,7 +669,11 @@ public sealed partial class InteractivePage
         Frames = _page.NestedFrames,
         Form = _page.Form,
         FormTheme = _options.FormTheme,
+        InFrame = ShownInFrame,
     };
+
+    // Set once the page was painted as a frame of another.
+    internal bool ShownInFrame { get; set; }
 
     // Section 7.9: the transform maps the border box, placed at the viewport's origin and turned about its middle, to where it is.
     private ViewTransitionGeometry GeometryOf(ActiveTransition active, Captured c, Picture picture)
