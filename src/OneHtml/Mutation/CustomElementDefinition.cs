@@ -77,7 +77,7 @@ public abstract class CustomElementDefinition
     private bool _formAssociated;
     private object _identity = null!;
     internal CustomElementRegistry? Registry;
-    internal readonly List<int> ConstructionStack = [];
+    internal readonly List<MutableNode> ConstructionStack = [];
 
     /// <summary>Creates a definition for an autonomous custom element (<paramref name="extends"/> null) or a customized built-in element.</summary>
     /// <param name="name">The name the element is defined with: the tag name of an autonomous element, the <c>is</c> value of a customized built-in. Checked by <see cref="CustomElementRegistry.Define"/>.</param>

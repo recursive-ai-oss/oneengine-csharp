@@ -154,6 +154,7 @@ public sealed partial class MutableDocument
                     stack.Push((src._aux[sn], _aux[dn], withChildren));
                 }
 
+                (int Src, int Dst)? shadowRoot = null;
                 int sr = src.RootOfHost(sn);
                 if (sr >= 0 && RootOfHost(dn) < 0 && (!clonableOnly || (src._dataOff[sr] & ShadowBits.Clonable) != 0))
                 {
@@ -164,26 +165,35 @@ public sealed partial class MutableDocument
                     _owner[rd] = dn;
                     _aux[dn] = rd;
                     _rootCount++;
-                    stack.Push((sr, rd, true));
+                    shadowRoot = (sr, rd);
                 }
 
-                if (!withChildren)
+                // A clone makes the shadow tree's copy first; a move visits in shadow-including tree order, so there the shadow root is pushed last.
+                if (clonableOnly && shadowRoot is { } early)
                 {
-                    continue;
+                    stack.Push((early.Src, early.Dst, true));
                 }
 
-                // The children are made in order and pushed in reverse, so that they are handled in tree order after the shadow root (which was pushed last, so it is handled first).
-                kids.Clear();
-                for (int c = src._first[sn]; c >= 0; c = src._next[c])
+                if (withChildren)
                 {
-                    int cd = TransferShallow(src, c, attrPairs);
-                    AppendRaw(dn, cd);
-                    kids.Add((c, cd));
+                    // The children are made in order and pushed in reverse, so that they are handled in tree order after the shadow root (which was pushed last, so it is handled first).
+                    kids.Clear();
+                    for (int c = src._first[sn]; c >= 0; c = src._next[c])
+                    {
+                        int cd = TransferShallow(src, c, attrPairs);
+                        AppendRaw(dn, cd);
+                        kids.Add((c, cd));
+                    }
+
+                    for (int i = kids.Count - 1; i >= 0; i--)
+                    {
+                        stack.Push((kids[i].Src, kids[i].Dst, true));
+                    }
                 }
 
-                for (int i = kids.Count - 1; i >= 0; i--)
+                if (!clonableOnly && shadowRoot is { } late)
                 {
-                    stack.Push((kids[i].Src, kids[i].Dst, true));
+                    stack.Push((late.Src, late.Dst, true));
                 }
             }
         }
