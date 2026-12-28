@@ -352,7 +352,13 @@ public static class ComputedStyleSerializer
                 {
                     bool cols = property[14] == 'c';
                     GridTrackList template = cols ? node.Values.GridTemplateColumns : node.Values.GridTemplateRows;
-                    if (!template.IsSubgrid && fragment.Tree!.TryGridTracks(fragment.Index, cols ? 0 : 1, out ReadOnlySpan<double> sizes, out int before, out int explicitCount) && sizes.Length > 0)
+                    bool sized = fragment.Tree!.TryGridTracks(fragment.Index, cols ? 0 : 1, out ReadOnlySpan<double> sizes, out int before, out int explicitCount);
+                    if (template.IsSubgrid)
+                    {
+                        return !sized && explicitCount > 0 ? template.ResolvedSubgridText(explicitCount) : value;
+                    }
+
+                    if (sized && sizes.Length > 0)
                     {
                         return template.ResolvedText(sizes, before, explicitCount) ?? value;
                     }
