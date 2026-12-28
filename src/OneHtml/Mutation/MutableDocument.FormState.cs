@@ -81,6 +81,24 @@ public sealed partial class MutableDocument
     {
         _formWaiting?.Remove(key);
         (_formPending ??= [])[key] = ++_formChanges;
+        NoteElementState(key);
+    }
+
+    // Tells the change record that an element's state moved. The top layer states are only what the host set, so the store's bits hold
+    // them; the others also follow attributes and have three values, which readers ask the document for (GetFormState).
+    private void NoteElementState(ulong key)
+    {
+        MutableNode element = HandleOfKey(key);
+        if (element.IsNull || _gen[element.Slot] != (int)(key >> 32) || _kind[element.Slot] != (byte)NodeKind.Element)
+        {
+            return;
+        }
+
+        int slot = element.Slot;
+        _store.SetState(slot, OneEngine.ElementState.PopoverOpen, FormFlag(element, FormStateKind.PopoverOpen) is true);
+        _store.SetState(slot, OneEngine.ElementState.Modal, FormFlag(element, FormStateKind.Modal) is true);
+        _store.SetState(slot, OneEngine.ElementState.Fullscreen, FormFlag(element, FormStateKind.Fullscreen) is true);
+        _store.NoteState(slot);
     }
 
     // Whether a snapshot of the tree as it is now holds the slot: it is connected, or in the content of a connected template.

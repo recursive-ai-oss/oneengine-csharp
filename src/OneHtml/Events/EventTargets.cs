@@ -171,6 +171,7 @@ internal sealed class EventState
         {
             Focused = node;
             FocusGeneration++;
+            Document.ForwardFocus();
         }
     }
     public bool HasActivationRegistrations => _activation is { Count: > 0 };

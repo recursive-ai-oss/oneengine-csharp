@@ -224,3 +224,20 @@ public sealed partial record PaintStyle
     /// <summary><c>view-transition-name</c> is not <c>none</c>.</summary>
     internal bool HasViewTransitionName { get; set; }
 }
+
+public static partial class StyleProperties
+{
+    static partial void AddPaint(List<StyleProperty> to)
+    {
+        GroupAccess<PaintStyle> g = Groups.Paint;
+        const Dirt Both = Dirt.Layout | Dirt.Paint;
+        string[] styles = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"];
+        to.AddRange(
+        [
+            g.Keyword("border-top-style", Both, s => s.BorderTopStyle, (s, v) => s.BorderTopStyle = v, styles),
+            g.Keyword("border-right-style", Both, s => s.BorderRightStyle, (s, v) => s.BorderRightStyle = v, styles),
+            g.Keyword("border-bottom-style", Both, s => s.BorderBottomStyle, (s, v) => s.BorderBottomStyle = v, styles),
+            g.Keyword("border-left-style", Both, s => s.BorderLeftStyle, (s, v) => s.BorderLeftStyle = v, styles),
+        ]);
+    }
+}
