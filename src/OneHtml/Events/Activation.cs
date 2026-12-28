@@ -21,7 +21,14 @@ internal static class BuiltInActivation
             return false;
         }
 
-        if (n.Namespace == ElementNamespace.Html && n.LocalName is "a" or "area" or "input" or "button" or "label" or "summary")
+        // HTML 4.6.2: an a or area element without href is no hyperlink and has no activation behaviour, whatever a host registered on it:
+        // the click goes on to what is around it (a summary, a button).
+        if (n.Namespace == ElementNamespace.Html && n.LocalName is "a" or "area")
+        {
+            return n.HasAttribute("href");
+        }
+
+        if (n.Namespace == ElementNamespace.Html && n.LocalName is "input" or "button" or "label" or "summary")
         {
             return true;
         }
