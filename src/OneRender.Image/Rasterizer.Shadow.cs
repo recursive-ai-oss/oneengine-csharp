@@ -64,26 +64,52 @@ internal sealed partial class Rasterizer
 
         // Only the area outside the border box is shadowed (§7.1: the shadow is clipped inside the border-box edge).
         Path basis = _clip.Path ?? RectPaths.Get(region.X, region.Y, region.Width, region.Height);
-        Path clip = PathBoolean.Subtract(basis, boxDevice);
-        if (clip.IsEmpty)
-        {
-            return;
-        }
-
         if (!blurred)
         {
+            Path around = PathBoolean.Subtract(basis, boxDevice);
+            if (around.IsEmpty)
+            {
+                return;
+            }
+
             Brush solid = Brush.Solid(ToRgba(color));
-            _target.Fill(solid, shape, true, IntersectionRule.NonZero, 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.SrcOver, false, _ctm, clip, IntersectionRule.NonZero);
+            _target.Fill(solid, shape, true, IntersectionRule.NonZero, 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.SrcOver, false, _ctm, around, IntersectionRule.NonZero);
             return;
         }
 
-        if (!PayForBlurredShape(region))
+        // Under a clip that is a path, the border box is taken out of that path. Otherwise it is taken out of the mask once, and the
+        // mask is filled with no path to clip by.
+        bool cut = _clip.Path is null;
+        Path clip = cut ? basis : PathBoolean.Subtract(basis, boxDevice);
+        if (clip.IsEmpty || !PayForBlurredShape(region))
         {
             return;
         }
 
-        byte[] mask = BlurredMask(region, sigma, white: false, shape, _ctm);
-        FillMask(color, mask, region, clip);
+        region = Whole(dev, margin, region);
+        Matrix3x2 local = Matrix3x2.CreateTranslation(s.X, s.Y) * _ctm * Matrix3x2.CreateTranslation(-region.X, -region.Y);
+        CornerRadii grown = spread > 0f ? radii.Outset(spread, box.Width, box.Height) : GrowRadii(radii, spread);
+        var key = new ShadowKey(
+            false, cut, s.Width, s.Height, grown, Steady(local), sigma, region.Width, region.Height,
+            cut ? new RectF(Steady(box.X - s.X), Steady(box.Y - s.Y), box.Width, box.Height) : default, cut ? radii : default);
+        if (ShadowMasks.Find(key) is not { } mask)
+        {
+            byte[] drawn = BlurredMask(region, sigma, white: false, shape, _ctm);
+            if (cut)
+            {
+                CutOut(drawn, region, boxDevice);
+            }
+
+            mask = ShadowMasks.Keep(key, drawn, region.Width * region.Height);
+        }
+
+        if (cut)
+        {
+            clip = RectPaths.Get(region.X, region.Y, region.Width, region.Height);
+        }
+
+        FillMask(color, mask.Bytes, region, clip);
+        mask.Done();
     }
 
     private void DrawInsetShadow(in PaintColor color, in RectF box, in CornerRadii radii, float dx, float dy, float spread, float sigma, bool blurred, int margin)
@@ -128,8 +154,47 @@ internal sealed partial class Rasterizer
             return;
         }
 
-        byte[] mask = BlurredMask(region, sigma, white: true, holePath, _ctm);
-        FillMask(color, mask, region, clip);
+        region = Whole(padDev, margin, region);
+        Matrix3x2 local = Matrix3x2.CreateTranslation(hole.X, hole.Y) * _ctm * Matrix3x2.CreateTranslation(-region.X, -region.Y);
+        CornerRadii inner = hole.IsEmpty ? default : spread < 0f ? radii.Outset(-spread, box.Width, box.Height) : GrowRadii(radii, -spread);
+        var key = new ShadowKey(
+            true, false, hole.IsEmpty ? 0 : hole.Width, hole.IsEmpty ? 0 : hole.Height, inner, hole.IsEmpty ? default : Steady(local), sigma,
+            region.Width, region.Height, default, default);
+        if (ShadowMasks.Find(key) is not { } mask)
+        {
+            mask = ShadowMasks.Keep(key, BlurredMask(region, sigma, white: true, holePath, _ctm), region.Width * region.Height);
+        }
+
+        FillMask(color, mask.Bytes, region, clip);
+        mask.Done();
+    }
+
+    // A mask of the whole shadow, not only of what is on the surface, serves it wherever it is drawn next. A large one is left as cut.
+    private static RectI Whole(in RectF dev, int margin, in RectI cut)
+    {
+        double x0 = Math.Floor(dev.X) - margin, y0 = Math.Floor(dev.Y) - margin;
+        double w = Math.Ceiling(dev.Right) + margin - x0, h = Math.Ceiling(dev.Bottom) + margin - y0;
+        return w * h <= ShadowMasks.MaxEntry && Math.Abs(x0) < 1e8 && Math.Abs(y0) < 1e8 ? new RectI((int)x0, (int)y0, (int)w, (int)h) : cut;
+    }
+
+    // To a 64th of a pixel: the same shadow at the same place within its mask, whatever the arithmetic that put it there.
+    private static float Steady(float v) => MathF.Round(v * 64) / 64;
+
+    private static Matrix3x2 Steady(in Matrix3x2 m) => new(m.M11, m.M12, m.M21, m.M22, Steady(m.M31), Steady(m.M32));
+
+    private void CutOut(byte[] mask, in RectI region, Path boxDevice)
+    {
+        using Canvas layer = new(region.Width, region.Height, PixelFormat.Rgba8);
+        layer.Fill(new Rgba32(0, 0, 0, 255), 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.Src);
+        layer.Fill(new Rgba32(255, 255, 255, 255), boxDevice, true, IntersectionRule.NonZero, 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.Src, false, Matrix3x2.CreateTranslation(-region.X, -region.Y));
+        Rgba32[] px = EffectArrays<Rgba32>.Take(region.Width * region.Height);
+        layer.AsImage().CopyPixelsTo<Rgba32>(px, new OneImage.ImageRect(0, 0, region.Width, region.Height), 0, _ct);
+        for (int i = 0; i < region.Width * region.Height; i++)
+        {
+            mask[i] = (byte)(((mask[i] * (255 - px[i].R)) + 127) / 255);
+        }
+
+        EffectArrays<Rgba32>.Give(px);
     }
 
     // A spread moves every edge by the same distance, so radii change by it too; a corner with no radius stays square.
@@ -215,6 +280,5 @@ internal sealed partial class Rasterizer
         }
 
         _target.Fill(brush, RectPaths.Get(x0, y0, x1 - x0, y1 - y0), true, IntersectionRule.NonZero, 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.SrcOver, false, null, clip, IntersectionRule.NonZero);
-        EffectArrays<byte>.Give(mask);
     }
 }
