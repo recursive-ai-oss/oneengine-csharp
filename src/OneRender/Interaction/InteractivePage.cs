@@ -84,8 +84,10 @@ public sealed partial class InteractivePage : IDisposable
         styles = page.ContainerStyles ?? styles;
         var created = new InteractivePage(page, styles, options, interaction);
         created._motionNow = interaction.AnimationStartTime;
+        created.HookSvgAnimations(interaction.AnimationStartTime);
         created.ApplyInitialScrollTargets();
         created.SyncScrollControlsAtFlush(cancellationToken);
+        created.SnapshotNewScrollContainers(cancellationToken);
         // Events of the first frame (animationstart, transitionrun) stay queued until the first Advance, so listeners added after Create see them.
         return created;
     }
@@ -101,6 +103,7 @@ public sealed partial class InteractivePage : IDisposable
                 RefreshSpellingView();
             }
 
+            _page.Interactive = this;
             return _page;
         }
     }
@@ -235,7 +238,12 @@ public sealed partial class InteractivePage : IDisposable
     public Node ElementFromPoint(double x, double y, Node root)
     {
         FlushPending();
-        return _hits.HitTest(x, y, out HitResult r) ? Retarget(r.Node, root) : default;
+        if (!_hits.HitTest(x, y, out HitResult r))
+        {
+            return default;
+        }
+
+        return Retarget(r.Node, root);
     }
 
     // DOM 4.2.2 "retarget": while A's root is a shadow root that is not a shadow-including inclusive ancestor of B, A becomes that root's host.
@@ -389,7 +397,7 @@ public sealed partial class InteractivePage : IDisposable
 
     private HitTester NewHitTester(HtmlPage page)
     {
-        var h = new HitTester(page.Fragments, page.Scroll, _options.ViewportWidth, _options.ViewportHeight) { Fonts = page.Options.Fonts, SvgGeometry = page.Options.SvgGeometry };
+        var h = new HitTester(page.Fragments, page.Scroll, _options.ViewportWidth, _options.ViewportHeight) { Fonts = page.Options.Fonts, SvgGeometry = page.Options.SvgGeometry, Transitions = this };
         h.Rebuild();
         return h;
     }
@@ -651,10 +659,10 @@ public sealed partial class InteractivePage : IDisposable
     private InputOutcome ShowStyles(DocumentStyles styles, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false) =>
         ShowStyles(new StyleSource(styles), all ? [] : [.. styles.ChangedElements], all, edit, textElement, text, ct, rebuild);
 
-    private InputOutcome ShowStyles(StyleSource styles, ReadOnlySpan<int> changed, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false)
+    private InputOutcome ShowStyles(StyleSource styles, ReadOnlySpan<int> changed, bool all, bool edit, int textElement, string? text, CancellationToken ct, bool rebuild = false, IReadOnlySet<int>? customOnly = null)
     {
         _motionNow = Math.Max(_motionNow, _lastTime);
-        if (!rebuild && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyle(styles, changed, all, ct, _motionNow, edit, textElement, text))
+        if (!rebuild && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyle(styles, changed, all, ct, _motionNow, edit, textElement, text, customOnly: customOnly))
         {
             // The page object stays; its trees were updated in place, so the hit tester reads the new fragments. A restyle that changed only what
             // paint reads (a background on :hover) left every fragment where it was, and the index with it, unless the stacking order moved.
@@ -669,7 +677,7 @@ public sealed partial class InteractivePage : IDisposable
         }
         else
         {
-            _page = Rebuilt(_page, _live is not null ? CurrentView() : styles.ToSnapshot(), edit ? "edit" : "state change", ct);
+            _page = Rebuilt(_page, _live is not null ? CurrentView() : styles.ToSnapshot(), edit ? "edit" : customOnly is not null ? "registered properties" : "state change", ct);
             _hits = NewHitTester(_page);
             _queries = new LayoutQueries(_page, _hits, this);
             CarryPartFocusRing();

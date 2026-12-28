@@ -712,7 +712,7 @@ internal static class OffsetMotion
     }
 
     // The point and direction at a distance along the path; the end of the path when the distance is past it.
-    private static void Sample(PathBuffer p, double distance, out double x, out double y, out double dx, out double dy)
+    internal static void Sample(PathBuffer p, double distance, out double x, out double y, out double dx, out double dy)
     {
         var w = new Walker { Sampling = true, Target = distance };
         Run(p, ref w);

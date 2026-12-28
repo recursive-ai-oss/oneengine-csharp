@@ -167,6 +167,20 @@ public class InteractionResizeTests
     }
 
     [Fact]
+    public void AnIfThatAsksForMediaFeaturesIsAnsweredAgain()
+    {
+        InteractivePage p = Ix.Page("<div id=a>x</div>", 800, 600, "#a{height:if(media(max-width:500px): 30px; else: 10px)}");
+        Assert.Equal(10, p.Layout.OffsetHeight(Ix.Id(p, "a")));
+
+        InputOutcome o = p.Resize(400, 600);
+        Assert.True((o & InputOutcome.Relaid) != 0);
+        Assert.Equal(30, p.Layout.OffsetHeight(Ix.Id(p, "a")));
+
+        p.Resize(800, 600);
+        Assert.Equal(10, p.Layout.OffsetHeight(Ix.Id(p, "a")));
+    }
+
+    [Fact]
     public void ThePageObjectListenersAndHandlesSurvive()
     {
         InteractivePage p = Ix.Page("<button id=b style='width:50%'>go</button>", 400, 300);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
@@ -97,5 +98,58 @@ public class ScrollMarkerBoxTests
         p.Flush();
 
         Assert.Single(p.ScrollControlState.CurrentTargets);
+    }
+
+    [Fact]
+    public void TheMarkerUnderThePointerIsHoveredAndSoIsItsGroup()
+    {
+        InteractivePage p = Open("""
+            <style>
+              body { margin: 0 }
+              #s { scroll-marker-group: before; overflow: hidden; width: 100px; height: 40px }
+              #s::scroll-marker-group { display: block; height: 20px; position: absolute; top: 100px; width: 100px }
+              #s::scroll-marker-group:hover { background: blue }
+              #s div { height: 40px }
+              #s div::scroll-marker { content: ""; display: inline-block; width: 20px; height: 20px; background: red }
+              #s div::scroll-marker:hover { background: green }
+            </style>
+            <div id=s><div></div><div></div></div>
+            """);
+
+        p.HandlePointer(Ix.Move(5, 105));
+        Assert.Equal((1, 1), Hovered(p));
+
+        p.HandlePointer(Ix.Move(5, 10));
+        Assert.Equal((0, 0), Hovered(p));
+    }
+
+    // How many markers are drawn green and how many groups blue.
+    private static (int Markers, int Groups) Hovered(InteractivePage p)
+    {
+        var st = p.Page.Styled;
+        int markers = 0, groups = 0;
+        foreach ((int part, int _) in st.ScrollParts)
+        {
+            foreach (int node in Family(st, part))
+            {
+                var color = st.Styles[st.StyleOf(node)].BackgroundColor;
+                markers += st.KindOf(node) == (byte)StyledNodeKind.ScrollMarker && color.G > 0.4f && color.R == 0 ? 1 : 0;
+                groups += st.KindOf(node) == (byte)StyledNodeKind.ScrollMarkerGroup && color.B > 0.9f ? 1 : 0;
+            }
+        }
+
+        return (markers, groups);
+    }
+
+    private static IEnumerable<int> Family(StyledTree st, int part)
+    {
+        yield return part;
+        for (int child = st.FirstChildOf(part); child >= 0 && st.KindOf(part) == (byte)StyledNodeKind.ScrollMarkerGroup; child = st.NextSiblingOf(child))
+        {
+            if (!st.ScrollParts.Any(e => e.Key == child))
+            {
+                yield return child;
+            }
+        }
     }
 }
