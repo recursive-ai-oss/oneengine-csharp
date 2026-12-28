@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `MutableDocument.ShareCustomElementReactions`: the documents of one agent share a reactions stack; pending reactions move with an adopted element, and the adopting document hears connected and disconnected.
+
+### Fixed
+
+- A form-associated custom element disabled by its attribute or a fieldset matches `:disabled` and takes no focus or click.
+
 ### Fixed
 
 - Accessibility: names from content leave out what `aria-actions` names; an SVG `a` with `xlink:href` is a link named by its `xlink:title`; the `aria-label` of a slot in a shadow tree is ignored.
