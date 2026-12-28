@@ -87,6 +87,29 @@ internal sealed class ContainerCondition
     /// <summary>The prelude as written: what tells the conditions of two gathers apart.</summary>
     public string Text = string.Empty;
 
+    /// <summary>
+    /// True for the mark of an <c>@starting-style</c> block, which is kept in this chain so that it travels with the rules as their
+    /// conditions do: such a rule applies only when a starting style is being cascaded (CSS Transitions 2 §3.2).
+    /// </summary>
+    public bool Starting;
+
+    /// <summary>True when this condition or one around it is an <c>@starting-style</c> block.</summary>
+    public bool NeedsStarting
+    {
+        get
+        {
+            for (ContainerCondition? c = this; c is not null; c = c.Outer)
+            {
+                if (c.Starting)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public static bool SameAs(ContainerCondition? a, ContainerCondition? b)
     {
         for (; a is not null && b is not null; a = a.Outer, b = b.Outer)
@@ -859,7 +882,10 @@ internal static class ContainerQueryParser
 /// <summary>Evaluates container conditions for an element (CSS Conditional 5 §5.4, §6).</summary>
 internal static class ContainerEvaluator
 {
-    /// <summary>True when every wrapping <c>@container</c> condition is true for the element.</summary>
+    /// <summary>
+    /// True when every wrapping <c>@container</c> condition is true for the element. The marks of <c>@starting-style</c> blocks are passed
+    /// over: the caller has asked <see cref="ContainerCondition.NeedsStarting"/>.
+    /// </summary>
     /// <param name="chain">The innermost condition of the rule.</param>
     /// <param name="element">The element (or the originating element of a pseudo-element).</param>
     /// <param name="inclusive">True for a pseudo-element, whose originating element can be its container.</param>
@@ -870,6 +896,11 @@ internal static class ContainerEvaluator
     {
         for (ContainerCondition? c = chain; c is not null; c = c.Outer)
         {
+            if (c.Starting)
+            {
+                continue;
+            }
+
             if (!memo.TryGetValue(c, out bool ok))
             {
                 ok = false;

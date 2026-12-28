@@ -564,6 +564,35 @@ public sealed partial class DocumentStyles
     }
 
     /// <summary>
+    /// The starting style (CSS Transitions 2 §3.2) of an element or of one of its pseudo-elements: the cascade with the rules of
+    /// <c>@starting-style</c> blocks, inheriting from the ordinary style of the parent (of the element, for a pseudo-element).
+    /// <see langword="null"/> when no rule in such a block matches, and for highlight pseudo-elements; a document without the blocks answers
+    /// without matching anything. Computed on every call: ask when a transition is about to start on an element that had no style.
+    /// </summary>
+    /// <param name="element">An element of <see cref="Document"/>.</param>
+    /// <param name="pseudo">The pseudo-element, or null for the element.</param>
+    /// <exception cref="ArgumentException">The node is not an element of this document.</exception>
+    public ComputedStyle? GetStartingStyle(Node element, PseudoElementKind? pseudo = null)
+    {
+        ComputedStyle style = GetStyle(element);
+        if (!_engine.Db.HasStartingRules)
+        {
+            return null;
+        }
+
+        if (pseudo is { } kind)
+        {
+            return PseudoNames.IsHighlight(kind) || PseudoNames.IsMissingBox(element, kind)
+                ? null
+                : _engine.ComputeStarting(element, PseudoNames.Of(kind), style, _match);
+        }
+
+        int up = _doc.Shadow.HasRoots ? _doc.Shadow.FlatParent(_doc.Arena, element.Index) : _doc.Arena.Parent[element.Index];
+        ComputedStyle? parent = up >= 0 && _doc.Arena.Kind[up] == (byte)NodeKind.Element ? StyleOf(up) : null;
+        return _engine.ComputeStarting(element, null, parent, _match);
+    }
+
+    /// <summary>
     /// The properties whose <c>:visited</c> values take effect: the color-type ones (HTML Standard 4.16.3 and Selectors 4 section 8.3). Everything else a
     /// <c>:visited</c> rule sets is for layout and so is never read from <see cref="GetVisitedStyle"/>.
     /// </summary>

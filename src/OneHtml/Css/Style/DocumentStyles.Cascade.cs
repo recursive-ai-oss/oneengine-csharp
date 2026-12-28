@@ -146,7 +146,7 @@ public sealed partial class DocumentStyles
         StyleContext from = earlier._context, to = _context;
         if (!ReferenceEquals(from.RegisteredProperties, to.RegisteredProperties) || !string.Equals(from.DefaultFontFamily, to.DefaultFontFamily, System.StringComparison.Ordinal)
             || from.VisitedPass != to.VisitedPass || !from.DisabledScrollButtons.Equals(to.DisabledScrollButtons) || !from.ScrollPartStates.Equals(to.ScrollPartStates)
-            || !ReferenceEquals(from.ContainerSizes, to.ContainerSizes) || !from.Environment.Equals(to.Environment)
+            || !from.Environment.Equals(to.Environment)
             || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes) || FullReason(old, db) != FullRecomputeReason.None
             || old.HasImplicitScopes || db.HasImplicitScopes || !SameRegistrations(old, db) || (_engine.ConditionsReadMedia && !from.Media.Equals(to.Media)))
         {

@@ -37,6 +37,9 @@ internal readonly struct StyleSource
     /// <summary>The query container sizes the cascade was given.</summary>
     public ContainerSizes ContainerSizes => _live is not null ? _live.GetContext().ContainerSizes : _snapshot!.Context.ContainerSizes;
 
+    public ComputedStyle? GetStartingStyle(Node element, PseudoElementKind? pseudo) =>
+        _live is not null ? _live.GetStartingStyle(element, pseudo) : _snapshot!.GetStartingStyle(element, pseudo);
+
     public ComputedStyle GetStyle(Node element) => _live is not null ? _live.GetStyle(element) : _snapshot!.GetStyle(element);
 
     /// <summary>The style of an element when the caller supplies values for some custom properties (animation and transition origins).</summary>
