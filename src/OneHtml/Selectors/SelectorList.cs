@@ -339,6 +339,9 @@ public sealed class SelectorList
 
     internal ComplexSelector[] Items { get; }
 
+    // Whether a selector names :has-slotted, found when first asked.
+    internal bool? NamesHasSlotted { get; set; }
+
     /// <summary>This list with <paramref name="part"/> added to the subject compound of every selector, before its pseudo-element.</summary>
     internal SelectorList WithSubjectPart(Simple part)
     {
