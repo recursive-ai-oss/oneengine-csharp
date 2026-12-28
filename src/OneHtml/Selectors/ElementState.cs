@@ -1806,6 +1806,7 @@ internal static class ElementState
     {
         for (Node n = el; !n.IsNull; n = ParentAcrossRoot(n))
         {
+        Next:
             steps++;
             if (n.Namespace != ElementNamespace.Html)
             {
@@ -1826,7 +1827,16 @@ internal static class ElementState
             bool auto = LowerEquals(d, "auto") || (IsHtml(n, "bdi") && !(LowerEquals(d, "ltr") || LowerEquals(d, "rtl")));
             if (auto)
             {
-                return AutoIsRtl(n, ref steps, ov);
+                Node host = default;
+                int found = AutoDirection(n, ref host, ref steps, ov);
+                if (host.IsNull)
+                {
+                    return found == 2;
+                }
+
+                // A slot in the text asks for its host's directionality: go on there (no recursion, however deep the shadow trees nest).
+                n = host;
+                goto Next;
             }
 
             if (GetInputType(n) == InputType.Tel)
@@ -1838,14 +1848,64 @@ internal static class ElementState
         return false;
     }
 
-    private static bool AutoIsRtl(Node n, ref long steps, FormStateOverrides? ov)
+    // HTML "auto directionality": 0 none, 1 left-to-right, 2 right-to-left; or the shadow host whose directionality it takes.
+    private static int AutoDirection(Node n, ref Node host, ref long steps, FormStateOverrides? ov)
     {
         InputType t = GetInputType(n);
-        if (IsHtml(n, "textarea") || t is InputType.Text or InputType.Search or InputType.Tel or InputType.Url or InputType.Email)
+        if (IsHtml(n, "textarea") || t is InputType.Text or InputType.Hidden or InputType.Search or InputType.Tel or InputType.Url or InputType.Email
+            or InputType.Password or InputType.Submit or InputType.Reset or InputType.Button)
         {
             string text = IsHtml(n, "textarea") ? TextareaValue(n, ov) : InputValue(n, t, ov);
             steps += text.Length / 64;
-            return FirstStrong(text.AsSpan()) == 2;
+            return FirstStrong(text.AsSpan());
+        }
+
+        if (IsHtml(n, "slot") && !n.ContainingShadowRoot.IsNull)
+        {
+            bool assigned = false;
+            foreach (Node child in n.AssignedNodes())
+            {
+                assigned = true;
+                steps++;
+                int s = child.IsElement ? ContainedTextDirection(child, excludeRoot: true, ref host, ref steps) : FirstStrong(child.Data);
+                if (s != 0 || !host.IsNull)
+                {
+                    return s;
+                }
+            }
+
+            if (assigned)
+            {
+                return 0;
+            }
+        }
+
+        return ContainedTextDirection(n, excludeRoot: false, ref host, ref steps);
+    }
+
+    // Whether the text of an element and its subtree is left out of an ancestor's auto directionality.
+    private static bool HasOwnDirection(Node d)
+    {
+        if (d.Namespace != ElementNamespace.Html)
+        {
+            return false;
+        }
+
+        if (IsHtml(d, "bdi") || IsHtml(d, "script") || IsHtml(d, "style") || IsHtml(d, "textarea"))
+        {
+            return true;
+        }
+
+        ReadOnlySpan<char> dir = AttrSpan(d, "dir");
+        return LowerEquals(dir, "ltr") || LowerEquals(dir, "rtl") || LowerEquals(dir, "auto");
+    }
+
+    // HTML "contained text auto directionality".
+    private static int ContainedTextDirection(Node n, bool excludeRoot, ref Node host, ref long steps)
+    {
+        if (excludeRoot && HasOwnDirection(n))
+        {
+            return 0;
         }
 
         Arena a = n.Document!.Arena;
@@ -1854,18 +1914,15 @@ internal static class ElementState
         while (i >= 0)
         {
             var d = new Node(n.Document, i);
+            steps++;
             bool skip = false;
             if (a.Kind[i] == (byte)NodeKind.Element)
             {
-                if (d.Namespace == ElementNamespace.Html
-                    && (IsHtml(d, "bdi") || IsHtml(d, "script") || IsHtml(d, "style") || IsHtml(d, "textarea")))
+                skip = HasOwnDirection(d);
+                if (!skip && IsHtml(d, "slot") && d.ContainingShadowRoot is { IsNull: false } root)
                 {
-                    skip = true;
-                }
-                else
-                {
-                    ReadOnlySpan<char> dv = AttrSpan(d, "dir");
-                    skip = d.Namespace == ElementNamespace.Html && (LowerEquals(dv, "ltr") || LowerEquals(dv, "rtl") || LowerEquals(dv, "auto"));
+                    host = root.Host;
+                    return 0;
                 }
             }
             else if (a.Kind[i] == (byte)NodeKind.Text)
@@ -1873,7 +1930,7 @@ internal static class ElementState
                 int s = FirstStrong(d.Data);
                 if (s != 0)
                 {
-                    return s == 2;
+                    return s;
                 }
             }
 
@@ -1901,7 +1958,7 @@ internal static class ElementState
             }
         }
 
-        return false;
+        return 0;
     }
 
     /// <summary>0 none, 1 left-to-right, 2 right-to-left (a simplified Unicode bidi class: letters in the right-to-left scripts are R/AL).</summary>
