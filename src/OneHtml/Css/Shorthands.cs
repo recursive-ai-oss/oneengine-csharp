@@ -168,6 +168,7 @@ public static partial class Shorthands
             Kind.SideRadius => SideRadius(r, info, slots),
             Kind.Corner => Corner(r, info, slots),
             Kind.Gaps => Gaps(r, info.Name, slots),
+            Kind.Marker => Marker(r, info, slots),
             _ => false,
         };
         if (!ok)
@@ -239,6 +240,7 @@ public static partial class Shorthands
         SideRadius,
         Corner,
         Gaps,
+        Marker,
     }
 
     private struct Slot
@@ -286,6 +288,7 @@ public static partial class Shorthands
             case "grid-template": return Kind.GridTemplate;
             case "grid": return Kind.Grid;
             case "mask": return Kind.Mask;
+            case "marker": return Kind.Marker;
             case "page-break-after" or "page-break-before" or "page-break-inside": return Kind.PageBreak;
             case "offset": return Kind.Offset;
             case "border-radius": return Kind.BorderRadius;
