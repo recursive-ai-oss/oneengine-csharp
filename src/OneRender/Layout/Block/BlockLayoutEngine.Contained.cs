@@ -98,7 +98,7 @@ public sealed partial class BlockLayoutEngine
         // What follows needs the short list of changed boxes; the layout from the change reads the places off the dirty boxes themselves.
         string? listed = boxes.OwnDirtyCount == 0 || boxes.OwnDirtyOverflow ? "the change is not a change of boxes that changed themselves"
             : boxes.ReachLost ? "something no longer reaches outside its box"
-            : (boxes.HazardOf(0) & BoxTree.HazardColumns) != 0 ? "the page has columns"
+            : ChangedInColumns(boxes) ? "a change inside columns"
             : !DirtyIsAccountedFor(boxes) ? "something else was marked" : null;
         if (boxes.EnterFrameViews())
         {
@@ -148,6 +148,28 @@ public sealed partial class BlockLayoutEngine
         {
             boxes.ExitFrameViews();
         }
+    }
+
+    // Columns are cut after the layout that fills them, so nothing inside them is laid out alone. A change beside them leaves them as they are.
+    private static bool ChangedInColumns(BoxTree boxes)
+    {
+        if ((boxes.HazardOf(0) & BoxTree.HazardColumns) == 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < boxes.OwnDirtyCount; i++)
+        {
+            for (int b = boxes.OwnDirtyAt(i); b >= 0; b = boxes.ParentOf(b))
+            {
+                if (boxes.Make(b).Values.IsMulticol)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // Every dirty box is a box that changed itself or an ancestor of one: nothing was marked for another reason.
