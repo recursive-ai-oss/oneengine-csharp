@@ -8,6 +8,13 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OneEngine.Tests" />
+    <!-- Layout and the packages over it share the computed value types. -->
+    <InternalsVisibleTo Include="$(PackagePrefix)OneEngine.Layout" />
+    <InternalsVisibleTo Include="$(PackagePrefix)OneRender.Image" />
+    <InternalsVisibleTo Include="$(PackagePrefix)OneRender.Pdf" />
+    <InternalsVisibleTo Include="OneRender.Tests" />
+    <InternalsVisibleTo Include="OneRender.TestSupport" />
+    <InternalsVisibleTo Include="OneRender.Fuzz.Values" />
     <!-- The tests drive the streaming tokenizer directly: it has no public surface of its own. -->
     <InternalsVisibleTo Include="OneHtml.Tests" />
   </ItemGroup>
