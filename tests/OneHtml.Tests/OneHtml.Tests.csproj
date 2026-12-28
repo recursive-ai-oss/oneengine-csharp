@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>RecursiveAI.OneHtml.Tests</RootNamespace>
+    <!-- The zero-allocation tests count bytes allocated on their thread across calls into the library. With tiered
+         compilation a method moving from tier 0 to tier 1 during a measured pass adds a few KB of runtime allocation
+         on that thread (it fails 1 run in 40 on the allocation tests alone and never with tiering off), so the test
+         process runs every method fully optimized from its first call, which is also the code production steady state runs. -->
+    <TieredCompilation>false</TieredCompilation>
+    <DefineConstants>$(DefineConstants);ONEHTML_SHADOW_API</DefineConstants>
+    <!-- CA1707: test names use underscores. xUnit1051: the library calls under test are synchronous and finish in
+         microseconds, so there is nothing for the test run's cancellation token to cancel. -->
+    <NoWarn>$(NoWarn);CA1707;xUnit1051</NoWarn>
+    <DefineConstants>$(DefineConstants);ONEHTML_SHADOW_API</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../testdata/css/**/*" LinkBase="testdata/css" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../fuzz/OneHtml.Fuzz/CssTarget.cs" Link="Css/CssTarget.cs" />
+    <Compile Include="../../fuzz/OneHtml.Fuzz/ValueTarget.cs" Link="Css/ValueTarget.cs" />
+    <Compile Include="../../fuzz/OneHtml.Fuzz/SelectorTarget.cs" Link="Selectors/SelectorTarget.cs" />
+    <Compile Include="../../fuzz/OneHtml.Fuzz/EditTarget.cs" Link="Editing/EditTarget.cs" />
+    <Compile Include="../../fuzz/OneHtml.Fuzz/EditOracle.cs" Link="Editing/EditOracle.cs" />
+    <Compile Include="../../fuzz/OneHtml.Fuzz/StyleTarget.cs" Link="Style/StyleTarget.cs" />
+    <Compile Include="../../fuzz/OneHtml.Fuzz/EditJsonTarget.cs" Link="Editing/EditJsonTarget.cs" />
+    <Compile Include="../../tools/OneHtml.Differential/ReplayMutations.cs" Link="Editing/ReplayMutations.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OneHtml/OneHtml.csproj" />
+  </ItemGroup>
+</Project>

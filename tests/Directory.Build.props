@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'OneHtml.Tests' Or '$(MSBuildProjectName)' == 'OneHtml.Accessibility.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/ComputedCompare.cs" Link="Shared/ComputedCompare.cs" />
+  </ItemGroup>
+</Project>

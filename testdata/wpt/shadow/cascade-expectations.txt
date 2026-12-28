@@ -1,0 +1,20 @@
+# Cascade reftests that the translation harness (tests/OneHtml.Tests/WptShadowCascadeTests.cs) cannot judge, because their script builds or changes the tree.
+# Fields, separated by a tab: the WPT-relative path, the status. A page that now passes here must be removed.
+# "script host: passes" means the page passes when its script runs in a script host and the result is judged as the reftest runner judges it
+# (green and no red); that run is the one that counts for the page, and the C# tests named in earlier revisions stay as regression tests.
+css/css-shadow/css-scoping-shadow-nested-slot-display-override.html	script host: passes
+css/css-shadow/css-scoping-shadow-slot-fallback.html	script host: passes
+css/css-shadow/css-scoping-shadow-slotted-nested.html	script host: passes
+css/css-shadow/part/animation-part.html	script host: passes
+css/css-shadow/part/exportparts-different-scope.html	script host: passes
+css/css-shadow/part/interaction-with-nested-pseudo-class.html	script host: open; reftest-wait never clears although the focus listener fires (script host issue, not the cascade)
+css/css-shadow/part/interaction-with-placeholder.html	script host: passes
+css/css-shadow/part/part-after-combinator-invalidation.html	script host: passes
+css/css-shadow/reslot-text-inheritance.html	script host: passes
+css/css-shadow/shadow-directionality-002.tentative.html	script host: passes
+css/css-shadow/shadow-disabled-sheet-001.html	script host: passes
+css/css-shadow/shadow-fallback-dynamic-004.html	script host: passes
+css/css-shadow/shadow-host-with-before-after.html	script host: passes
+css/css-shadow/shadow-reassign-dynamic-004.html	script host: passes
+css/css-shadow/shadow-root-insert-into-document.html	script host: passes
+css/css-shadow/slotted-with-pseudo-element.html	script host: passes
