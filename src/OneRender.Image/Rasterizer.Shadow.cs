@@ -103,12 +103,14 @@ internal sealed partial class Rasterizer
             mask = ShadowMasks.Keep(key, drawn, region.Width * region.Height);
         }
 
+        RectI empty = default;
         if (cut)
         {
             clip = RectPaths.Get(region.X, region.Y, region.Width, region.Height);
+            empty = CutInterior(box, radii);
         }
 
-        FillMask(color, mask.Bytes, region, clip);
+        FillMask(color, mask.Bytes, region, clip, empty);
         mask.Done();
     }
 
@@ -269,16 +271,50 @@ internal sealed partial class Rasterizer
         return mask;
     }
 
-    private void FillMask(in PaintColor color, byte[] mask, in RectI region, Path clip)
+    // Whole pixels between the corner curves of the border box: the cut mask is zero there.
+    private RectI CutInterior(in RectF box, in CornerRadii radii)
+    {
+        if (_ctm.M12 != 0 || _ctm.M21 != 0)
+        {
+            return default;
+        }
+
+        float left = Math.Max(radii.TopLeftX, radii.BottomLeftX), right = Math.Max(radii.TopRightX, radii.BottomRightX);
+        RectF inner = new RectF(box.X + left, box.Y, box.Width - left - right, box.Height);
+        if (inner.IsEmpty)
+        {
+            return default;
+        }
+
+        RectF d = inner.Transform(_ctm);
+        int x0 = (int)Math.Clamp(Math.Ceiling(d.X), 0, _width), y0 = (int)Math.Clamp(Math.Ceiling(d.Y), 0, _height);
+        int x1 = (int)Math.Clamp(Math.Floor(d.Right), 0, _width), y1 = (int)Math.Clamp(Math.Floor(d.Bottom), 0, _height);
+        return x1 > x0 && y1 > y0 ? new RectI(x0, y0, x1 - x0, y1 - y0) : default;
+    }
+
+    // empty: a part of the surface where the mask is zero, left out so that a large box with a shadow costs only its edges.
+    private void FillMask(in PaintColor color, byte[] mask, in RectI region, Path clip, in RectI empty = default)
     {
         Brush brush = new MaskBrush(color, mask, region.X, region.Y, region.Width, region.Height);
         int x0 = Math.Max(region.X, 0), y0 = Math.Max(region.Y, 0);
         int x1 = Math.Min(region.Right, _width), y1 = Math.Min(region.Bottom, _height);
-        if (x1 <= x0 || y1 <= y0)
+        if (empty.IsEmpty || empty.X < x0 || empty.Y < y0 || empty.Right > x1 || empty.Bottom > y1)
         {
+            FillPart(brush, x0, y0, x1, y1, clip);
             return;
         }
 
-        _target.Fill(brush, RectPaths.Get(x0, y0, x1 - x0, y1 - y0), true, IntersectionRule.NonZero, 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.SrcOver, false, null, clip, IntersectionRule.NonZero);
+        FillPart(brush, x0, y0, x1, empty.Y, clip);
+        FillPart(brush, x0, empty.Bottom, x1, y1, clip);
+        FillPart(brush, x0, empty.Y, empty.X, empty.Bottom, clip);
+        FillPart(brush, empty.Right, empty.Y, x1, empty.Bottom, clip);
+    }
+
+    private void FillPart(Brush brush, int x0, int y0, int x1, int y1, Path clip)
+    {
+        if (x1 > x0 && y1 > y0)
+        {
+            _target.Fill(brush, RectPaths.Get(x0, y0, x1 - x0, y1 - y0), true, IntersectionRule.NonZero, 1f, OneImage.BlendMode.Normal, OneImage.AlphaComposition.SrcOver, false, null, clip, IntersectionRule.NonZero);
+        }
     }
 }
