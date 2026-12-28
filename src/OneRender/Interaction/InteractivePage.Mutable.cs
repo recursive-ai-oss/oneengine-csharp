@@ -979,11 +979,12 @@ public sealed partial class InteractivePage
     private static int[] Elements(Document document)
     {
         var list = new List<int>(document.NodeCount / 2);
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            if (document.GetNode(i).IsElement)
+            if (all[i] is { IsElement: true } element)
             {
-                list.Add(i);
+                list.Add(element.Index);
             }
         }
 

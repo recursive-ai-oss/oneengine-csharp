@@ -98,7 +98,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         // Document order puts a parent before its children.
-        ordered.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        ordered.Sort(static (a, b) => a.Document!.PlaceOf(a.Index).CompareTo(b.Document!.PlaceOf(b.Index)));
         tree.KeepSvgNodes(owner, needed);
 
         if (!rootMoves && ordered.Count == 0)

@@ -167,9 +167,10 @@ public sealed partial class InteractivePage
         Document doc = to.Document;
         if (step.Full)
         {
-            for (int i = 0; i < doc.NodeCount; i++)
+            var all = doc.InTreeOrder;
+            for (int i = 0; i < all.Count; i++)
             {
-                Node n = doc.GetNode(i);
+                Node n = all[i];
                 if (n.IsElement && !KeepsItsPlace(step, n, moving))
                 {
                     return false;

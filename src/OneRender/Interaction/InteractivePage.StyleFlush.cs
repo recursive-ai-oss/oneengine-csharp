@@ -466,9 +466,10 @@ public sealed partial class InteractivePage
         Document doc = step.To.Document;
         if (step.Last.FullRecompute)
         {
-            for (int i = 0; i < doc.NodeCount; i++)
+            var all = doc.InTreeOrder;
+            for (int i = 0; i < all.Count; i++)
             {
-                Node n = doc.GetNode(i);
+                Node n = all[i];
                 if (n.IsElement)
                 {
                     yield return n;
