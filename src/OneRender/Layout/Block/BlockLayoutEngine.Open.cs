@@ -734,6 +734,12 @@ public sealed partial class BlockLayoutEngine
             TransformOverflow(in v, borderW, bh, ref lOvL, ref lOvT, ref lOvR, ref lOvB);
             // A flex item whose blocks only stack the other way still has a baseline to share with its line (Flexbox 1 section 8.3).
             double shared = island && (_frames[pi].Flags & FrameFlags.Flex) != 0 ? _out.BaselineOf(rf.Index) : double.NaN;
+            if ((_frames[pi].Flags & FrameFlags.Flex) == 0)
+            {
+                _frames[pi].InflowEndX = Math.Max(_frames[pi].InflowEndX, x + borderW + mr);
+                _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x - ml);
+            }
+
             Attach(pi, x, y, borderW, bh, mb, QuirkyEnd(in v, false), shared, lOvL, lOvT, lOvR, lOvB, false, false, relDx, relDy);
             RecordTop(pi, rf, mt, mr, mb, ml);
             return;

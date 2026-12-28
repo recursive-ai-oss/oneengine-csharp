@@ -2424,7 +2424,9 @@ public sealed partial class HitTester
         Box box = _boxes.Make(boxIndex);
         ref readonly ComputedValues v = ref box.Values;
         // Columns and column groups only carry borders, backgrounds, width and visibility (CSS2 §17.3); the cells above them are the targets.
-        if (v.Visibility != VisibilityKind.Visible || v.PointerEvents == PointerEventsKind.None || box.Context is FormattingContext.TableColumn or FormattingContext.TableColumnGroup)
+        // Rows and row groups are not targets either: the cell or, between cells, the table is what a browser reports there.
+        if (v.Visibility != VisibilityKind.Visible || v.PointerEvents == PointerEventsKind.None
+            || box.Context is FormattingContext.TableColumn or FormattingContext.TableColumnGroup or FormattingContext.TableRow or FormattingContext.TableRowGroup)
         {
             return;
         }
@@ -2481,12 +2483,35 @@ public sealed partial class HitTester
         Node svgTarget = default;
         string? svgCursor = null;
         bool svgText = false;
-        if (kind != FragmentKind.Text && !box.Node.IsNull && box.Node.Replaced == ReplacedKind.Svg && SvgSceneOf(f, element, out double sox, out double soy) is { } scene)
+        SvgHitScene? scene = null;
+        double sox = 0, soy = 0;
+        int below = int.MaxValue;
+        if (kind != FragmentKind.Text && !box.Node.IsNull && box.Node.Replaced == ReplacedKind.Svg && (scene = SvgSceneOf(f, element, out sox, out soy)) is not null)
         {
-            scene.TryHit(lx - sox, ly - soy, out svgTarget, out svgCursor, out svgText);
+            scene.TryHitBelow(ref below, lx - sox, ly - soy, out svgTarget, out svgCursor, out svgText);
         }
 
         results[found++] = new HitResult(element, _tree.Make(f), lx, ly, textNode, textOffset, svgTarget, svgCursor, svgText);
+        if (scene is null || svgTarget.IsNull)
+        {
+            return;
+        }
+
+        // CSSOM View §5, elementsFromPoint: the shapes painted under the topmost one follow it, and then the svg element itself.
+        Node previous = svgTarget;
+        while (found < results.Length && scene.TryHitBelow(ref below, lx - sox, ly - soy, out Node next, out string? cursor, out bool isText))
+        {
+            if (next != previous)
+            {
+                results[found++] = new HitResult(element, _tree.Make(f), lx, ly, textNode, textOffset, next, cursor, isText);
+                previous = next;
+            }
+        }
+
+        if (found < results.Length && previous != element.Tree!.SourceDocument!.GetNode(element.SourceIndex))
+        {
+            results[found++] = new HitResult(element, _tree.Make(f), lx, ly, textNode, textOffset);
+        }
     }
 
     // SVG 2 §15.6: inside an inline svg the target is the shape under the point, found from the geometry of its markup; a point on no shape

@@ -910,7 +910,7 @@ public sealed partial class LayoutQueries
             {
                 reach = Math.Max(reach, ChildReach(c, ox + r.X, oy + r.Y, horizontal, depth + 1));
             }
-            else if (c.Kind == FragmentKind.Box)
+            else if (c.Kind == FragmentKind.Box && !IsPoint(c))
             {
                 reach = Math.Max(reach, horizontal ? ox + r.Right : oy + r.Bottom);
             }
@@ -918,6 +918,10 @@ public sealed partial class LayoutQueries
 
         return reach;
     }
+
+    // CSS Overflow 3 §2.2: a border box with no area does not extend the scrollable overflow. As browsers do, a box that is flat in one
+    // direction only still reaches along the other.
+    private static bool IsPoint(Fragment f) => f.BorderBox.Width <= 0 && f.BorderBox.Height <= 0;
 
     // CSS Overflow 3 §2.2: the scrollable overflow of a box holds the boxes it is in the containing block chain of. The stored area also
     // takes in the absolutely positioned descendants that are placed against a box further out, so where there are such boxes the reach is
@@ -950,7 +954,7 @@ public sealed partial class LayoutQueries
             Rect r = c.BorderBox;
             if (box)
             {
-                reach = Math.Max(reach, horizontal ? ox + r.Right : oy + r.Bottom);
+                reach = IsPoint(c) ? reach : Math.Max(reach, horizontal ? ox + r.Right : oy + r.Bottom);
                 if ((horizontal ? c.Box.Values.OverflowX : c.Box.Values.OverflowY) != OverflowKind.Visible)
                 {
                     continue;

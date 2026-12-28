@@ -1,3 +1,6 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -82,5 +85,28 @@ public class ScrollableOverflowExtentTests
             + ".m{column-count:2;column-fill:auto;column-gap:0;width:100px;height:100px}"
             + ".p{position:" + position + ";width:40px;height:40px}");
         Assert.Equal(100, h.ScrollHeightOf("s"));
+    }
+
+    [Theory]
+    // An empty block that has a width reaches across the area; one with no area at all does not.
+    [InlineData("overflow:hidden", "<div style=width:300px;height:0></div>", 300, 100)]
+    [InlineData("", "<div style=position:relative;width:0;height:0;left:500px;top:300px></div>", 100, 100)]
+    // A grid that scrolls nothing does not count its items' margins.
+    [InlineData("display:grid;overflow:clip", "<div style=width:50px;height:50px;margin-right:950px></div>", 100, 100)]
+    [InlineData("display:grid;overflow:hidden", "<div style=width:50px;height:50px;margin-right:950px></div>", 1000, 100)]
+    // The end padding follows the box where the flow put it, not where a relative offset moved it.
+    [InlineData("overflow:hidden;padding:0 5px", "<div style=width:200px;height:1px;margin-right:50px;position:relative;left:-1000px></div>", 260, 100)]
+    // A box wholly past the start edges cannot be scrolled to, on either axis.
+    [InlineData("overflow:hidden", "<div style='width:100px;height:100px;transform:translate(300px,-300px)'></div>", 100, 100)]
+    // A clipping child counts up to its overflow clip edge, which overflow-clip-margin moves out.
+    [InlineData("overflow:hidden", "<div style=overflow:clip;overflow-clip-margin:10px;width:100px;height:50px><div style=width:200px;height:10px></div></div>", 110, 100)]
+    // A transformed inline-block counts where it is drawn.
+    [InlineData("overflow:hidden", "<span style='display:inline-block;width:20px;height:20px;vertical-align:top;transform:translateY(180px)'></span>", 100, 200)]
+    public void TheScrollSizeFollowsTheBoxesThatExtendTheArea(string style, string inside, int width, int height)
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><body style=margin:0><div id=c style='width:100px;height:100px;box-sizing:border-box;" + style + "'>" + inside + "</div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        var c = md.Root.QuerySelector("#c");
+        Assert.Equal((width, height), (p.Layout.ScrollWidth(c), p.Layout.ScrollHeight(c)));
     }
 }
