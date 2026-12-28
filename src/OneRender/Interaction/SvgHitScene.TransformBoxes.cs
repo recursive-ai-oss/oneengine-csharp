@@ -5,6 +5,7 @@ using OneRender.Layout;
 using OneRender.Painting;
 using OneRender.Style;
 using OneRender.Tree;
+using RecursiveAI.OneHtml;
 
 namespace OneRender.Interaction;
 
@@ -112,8 +113,6 @@ internal sealed partial class SvgHitScene
     // The matrix of every marked element, in document order.
     private List<string?> ResolveMarked(StyleTable styles)
     {
-        var info = new BoxInfo[_count];
-        var bounds = new Bounds[_count];
         var matrices = new string?[_count];
         for (int i = 0; i < _count; i++)
         {
@@ -123,7 +122,49 @@ internal sealed partial class SvgHitScene
             }
         }
 
-        Prepare(info);
+        Measure(styles, matrices, 0, 0, out _);
+
+        var inOrder = new List<string?>();
+        for (int i = 0; i < _count; i++)
+        {
+            if (_nodes[i].Attrs is { } a && Array.IndexOf(a, TransformMarker) >= 0)
+            {
+                inOrder.Add(matrices[i]);
+            }
+        }
+
+        return inOrder;
+    }
+
+    /// <summary>
+    /// The size of the box <c>transform-box</c> names for an element of the drawing: what a percentage in its <c>transform</c> or
+    /// <c>transform-origin</c> is of (CSS Transforms 1 section 6). False when the drawing does not have the element.
+    /// </summary>
+    public bool TryReferenceBox(Node element, TransformBoxKind kind, out double width, out double height)
+    {
+        width = height = 0;
+        for (int i = 0; i < _count; i++)
+        {
+            if (_nodes[i].Name != "#text" && !_nodes[i].Dom.IsNull && _nodes[i].Dom.Index == element.Index)
+            {
+                Bounds[] bounds = Measure(null, null, Width, Height, out BoxInfo[] info);
+                Extent box = ReferenceExtent(kind, in bounds[i], in info[i]);
+                width = box.Any ? box.X1 - box.X0 : 0;
+                height = box.Any ? box.Y1 - box.Y0 : 0;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The bounds of every element. With styles, a marked element's matrix is worked out on the way and written into its attributes.
+    // rootWidth and rootHeight are the outermost svg's viewport where its attributes do not say.
+    private Bounds[] Measure(StyleTable? styles, string?[]? matrices, double rootWidth, double rootHeight, out BoxInfo[] info)
+    {
+        info = new BoxInfo[_count];
+        var bounds = new Bounds[_count];
+        Prepare(info, rootWidth, rootHeight);
 
         // Children and use targets first: a container's bounds are the union of its children's, each under its own transform.
         var state = new byte[_count]; // 0 new, 1 waiting for what it depends on, 2 done
@@ -150,7 +191,7 @@ internal sealed partial class SvgHitScene
                 stack.Pop();
                 state[i] = 2;
                 bounds[i] = BoundsOf(i, info, bounds);
-                if (Attr(i, TransformMarker) is { } marker)
+                if (styles is not null && matrices is not null && Attr(i, TransformMarker) is { } marker)
                 {
                     matrices[i] = MatrixOf(marker, styles, in bounds[i], in info[i]);
                     SetTransform(i, matrices[i]);
@@ -158,16 +199,7 @@ internal sealed partial class SvgHitScene
             }
         }
 
-        var inOrder = new List<string?>();
-        for (int i = 0; i < _count; i++)
-        {
-            if (_nodes[i].Attrs is { } a && Array.IndexOf(a, TransformMarker) >= 0)
-            {
-                inOrder.Add(matrices[i]);
-            }
-        }
-
-        return inOrder;
+        return bounds;
     }
 
     // The marker stays in place under another name, so that the element is still counted and Transform reads the new value.
@@ -194,7 +226,7 @@ internal sealed partial class SvgHitScene
     }
 
     // Document order, so a parent comes before its children: inherited stroke properties and the viewport percentages refer to.
-    private void Prepare(BoxInfo[] info)
+    private void Prepare(BoxInfo[] info, double rootWidth, double rootHeight)
     {
         var initial = new BoxInfo
         {
@@ -221,7 +253,7 @@ internal sealed partial class SvgHitScene
                 else if (p == "svg")
                 {
                     // The outermost svg: its view box, else its width and height attributes.
-                    (b.VpW, b.VpH) = ViewBoxSize(parent, Len(Attr(parent, "width"), 0, 0), Len(Attr(parent, "height"), 0, 0));
+                    (b.VpW, b.VpH) = ViewBoxSize(parent, Len(Attr(parent, "width"), rootWidth, rootWidth), Len(Attr(parent, "height"), rootHeight, rootHeight));
                 }
                 else if (p == "symbol")
                 {
@@ -544,6 +576,13 @@ internal sealed partial class SvgHitScene
         }
     }
 
+    private static Extent ReferenceExtent(TransformBoxKind kind, in Bounds bounds, in BoxInfo info) => kind switch
+    {
+        TransformBoxKind.FillBox or TransformBoxKind.ContentBox => bounds.Fill,
+        TransformBoxKind.StrokeBox or TransformBoxKind.BorderBox => bounds.Stroke,
+        _ => new Extent { X1 = info.VpW, Y1 = info.VpH, Any = true },
+    };
+
     private static string? MatrixOf(string marker, StyleTable styles, in Bounds bounds, in BoxInfo info)
     {
         string[] parts = marker.Split('|');
@@ -557,12 +596,7 @@ internal sealed partial class SvgHitScene
         bool cssOrigin = parts[1].Contains('o', StringComparison.Ordinal);
 
         // fill-box and content-box are the geometry's bounds, stroke-box and border-box include the stroke, view-box is the viewport.
-        Extent box = v.TransformBox switch
-        {
-            TransformBoxKind.FillBox or TransformBoxKind.ContentBox => bounds.Fill,
-            TransformBoxKind.StrokeBox or TransformBoxKind.BorderBox => bounds.Stroke,
-            _ => new Extent { X1 = info.VpW, Y1 = info.VpH, Any = true },
-        };
+        Extent box = ReferenceExtent(v.TransformBox, in bounds, in info);
         double x = box.Any ? box.X0 : 0, y = box.Any ? box.Y0 : 0;
         double w = box.Any ? box.X1 - box.X0 : 0, h = box.Any ? box.Y1 - box.Y0 : 0;
 
@@ -598,7 +632,7 @@ internal sealed partial class SvgHitScene
             ref readonly ComputedValues p = ref styles[new StyleId(outer)];
             var at = new Vector3((float)p.PerspectiveOrigin.X.Resolve(info.VpW), (float)p.PerspectiveOrigin.Y.Resolve(info.VpH), 0);
             Matrix4x4 perspective = Matrix4x4.Identity;
-            perspective.M34 = (float)(-1 / p.Perspective);
+            perspective.M34 = (float)(-1 / Math.Max(1, p.Perspective));
             m = m * Matrix4x4.CreateTranslation(-at) * perspective * Matrix4x4.CreateTranslation(at);
         }
 

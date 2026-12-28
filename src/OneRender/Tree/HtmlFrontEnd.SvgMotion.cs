@@ -14,6 +14,8 @@ public sealed partial class HtmlFrontEnd
     private readonly PathBuffer _motionPath = new();
 
     // The computed values of an element of an inline svg, as the index of its style: what a transform about its bounds is worked out from.
+    internal ComputedValues ComputeDetached(ComputedStyle style) => _tree.Styles[Resolve(style, default, false, false)];
+
     private Func<Node, ComputedStyle, int> SvgStyleOf(StyleId rootStyle) =>
         (_, cs) => Resolve(cs, rootStyle, !rootStyle.IsNone, false).Index;
 

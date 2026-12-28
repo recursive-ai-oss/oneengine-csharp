@@ -300,7 +300,7 @@ internal static class CounterStyleParser
 
     private static bool IsMathFunction(TokenRange r, int i) =>
         r.Kind(i) == CssTokenKind.Function && r.Close(i) < r.To
-        && r.IdentString(i).AsciiLower() is "calc" or "min" or "max" or "clamp" or "round" or "mod" or "rem" or "abs" or "sign" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "atan2" or "pow" or "sqrt" or "hypot" or "log" or "exp";
+        && r.IdentString(i).AsciiLower() is "calc" or "min" or "max" or "clamp" or "round" or "mod" or "rem" or "abs" or "sign" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "atan2" or "pow" or "sqrt" or "hypot" or "log" or "exp" or "progress";
 
     private static string? SystemValue(TokenRange r)
     {
