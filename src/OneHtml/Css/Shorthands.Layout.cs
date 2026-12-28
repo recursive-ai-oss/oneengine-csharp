@@ -85,6 +85,32 @@ public static partial class Shorthands
     }
 
     // <'flex-direction'> || <'flex-wrap'>
+    // CSS Anchor Positioning 1 section 6: [ <'position-try-order'>? <'position-try-fallbacks'> ].
+    private static bool PositionTry(TokenRange r, Dictionary<string, Slot> slots)
+    {
+        if (r.IsEmpty)
+        {
+            return false;
+        }
+
+        TokenRange list = r;
+        int next = r.SkipWs(r.Next(r.From));
+        if (next < r.To && r.Kind(r.From) == CssTokenKind.Ident
+            && r.IdentString(r.From).AsciiLower() is "normal" or "most-width" or "most-height" or "most-block-size" or "most-inline-size")
+        {
+            slots["position-try-order"] = new Slot { From = r.From, To = r.Next(r.From) };
+            list = r.Sub(next, r.To);
+        }
+
+        if (ValueGrammar.Validate("<'position-try-fallbacks'>", list, 0) == ValueGrammar.Outcome.NoMatch)
+        {
+            return false;
+        }
+
+        slots["position-try-fallbacks"] = new Slot { From = list.From, To = list.To };
+        return true;
+    }
+
     private static bool FlexFlow(TokenRange r, Dictionary<string, Slot> slots)
     {
         List<(int From, int To)> c = Components(r);

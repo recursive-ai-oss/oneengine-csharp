@@ -195,7 +195,7 @@ internal static partial class ValueGrammar
         ["compat-auto"] = "searchfield | textarea | checkbox | radio | menulist | listbox | meter | progress-bar | button",
         ["compat-special"] = "textfield | menulist-button",
         ["try-size"] = "most-width | most-height | most-block-size | most-inline-size",
-        ["try-tactic"] = "flip-block || flip-inline || flip-start",
+        ["try-tactic"] = "flip-block || flip-inline || flip-start || flip-x || flip-y",
         // CSS Shapes 1 section 3.1 (the shapes the rectangle forms of basic-shape name).
         ["basic-shape-rect"] = "inset(<length-percentage>{1,4} [ round <'border-radius'> ]?) | rect([ <length-percentage> | auto ]{4} [ round <'border-radius'> ]?) | xywh(<length-percentage>{2} <length-percentage [0,\u221E]>{2} [ round <'border-radius'> ]?)",
     };
@@ -339,7 +339,7 @@ internal static partial class ValueGrammar
         // CSS Anchor Positioning 1.
         ["anchor-name"] = "none | <dashed-ident>#",
         ["anchor-scope"] = "none | all | <dashed-ident>#",
-        ["position-anchor"] = "auto | <dashed-ident> | none | match-parent",
+        ["position-anchor"] = "normal | auto | <dashed-ident> | none | match-parent",
         ["position-area"] = "<position-area>",
         ["position-try"] = "<'position-try-order'>? <'position-try-fallbacks'>",
         ["position-try-fallbacks"] = "none | [ [ <dashed-ident> || <try-tactic> ] | <position-area> ]#",

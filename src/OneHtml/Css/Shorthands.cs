@@ -154,6 +154,7 @@ public static partial class Shorthands
             Kind.FontSynthesis => FontSynthesis(r, slots),
             Kind.Flex => Flex(r, slots),
             Kind.FlexFlow => FlexFlow(r, slots),
+            Kind.PositionTry => PositionTry(r, slots),
             Kind.Size => Size(r, slots),
             Kind.Container => ContainerShorthand(r, slots),
             Kind.AnimationRange => AnimationRange(r, slots),
@@ -208,6 +209,7 @@ public static partial class Shorthands
         PageBreak,
         Sides,
         Container,
+        PositionTry,
         LineLike,
         TextDecoration,
         ListStyle,
@@ -280,6 +282,7 @@ public static partial class Shorthands
             case "font-synthesis": return Kind.FontSynthesis;
             case "flex": return Kind.Flex;
             case "flex-flow": return Kind.FlexFlow;
+            case "position-try": return Kind.PositionTry;
             case "size": return Kind.Size;
             case "container": return Kind.Container;
             case "animation-range": return Kind.AnimationRange;

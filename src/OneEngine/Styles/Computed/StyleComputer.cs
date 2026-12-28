@@ -761,6 +761,12 @@ internal sealed partial class StyleComputer
             _r.Contain |= ContainParts.Style | (_r.Ext.ContainerType == 2 ? ContainParts.Size : ContainParts.InlineSize);
         }
 
+        // CSS Anchor Positioning 2 §2.1: an anchored container has style containment.
+        if (_r.Ext.AnchoredContainer)
+        {
+            _r.Contain |= ContainParts.Style;
+        }
+
         // CSS Backgrounds 3 §4.1: a border whose style is none or hidden has a computed width of 0.
         // The scalar column-rule values are the first item of each list; multi-column layout and its single rule read them.
         // CSS Backgrounds 4 §4.2 (line width snapping): a border width is a whole number of device pixels, rounded down, and a visible

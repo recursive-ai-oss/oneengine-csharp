@@ -18,6 +18,7 @@ public sealed partial class HtmlPage
     private double[] _cqW = [];
     private double[] _cqH = [];
     private ContainerScroll[] _cqScroll = [];
+    private AppliedFallback?[] _cqAnchored = [];
     private int _cqCount;
 
     /// <summary>How many of the measured containers answer <c>scroll-state()</c> queries.</summary>
@@ -132,8 +133,8 @@ public sealed partial class HtmlPage
 
             ref readonly ComputedValues v = ref st.Styles[st.StyleOf(i)];
             // An SVG foreignObject is not a size query container (CSS Conditional 5, size containers).
-            bool stateful = v.Ext.ScrollStateContainer;
-            if ((!v.IsSizeQueryContainer && !stateful) || st.Make(i).TagName.Equals("foreignObject", StringComparison.OrdinalIgnoreCase))
+            bool stateful = v.Ext.ScrollStateContainer, anchored = v.Ext.AnchoredContainer;
+            if ((!v.IsSizeQueryContainer && !stateful && !anchored) || st.Make(i).TagName.Equals("foreignObject", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -188,6 +189,7 @@ public sealed partial class HtmlPage
                 Array.Resize(ref _cqW, size);
                 Array.Resize(ref _cqH, size);
                 Array.Resize(ref _cqScroll, size);
+                Array.Resize(ref _cqAnchored, size);
             }
 
             ContainerScroll scroll = ContainerScroll.None;
@@ -205,7 +207,8 @@ public sealed partial class HtmlPage
                 }
             }
 
-            if (n >= _cqCount || _cqNode[n] != i || _cqW[n] != w || _cqH[n] != h || _cqScroll[n] != scroll)
+            AppliedFallback? applied = anchored ? AppliedFallbackOf(i, in box.Values) : null;
+            if (n >= _cqCount || _cqNode[n] != i || _cqW[n] != w || _cqH[n] != h || _cqScroll[n] != scroll || !Equals(_cqAnchored[n], applied))
             {
                 changed = true;
                 _cqChanged.Add(st.SourceIndexOf(i));
@@ -215,6 +218,7 @@ public sealed partial class HtmlPage
             _cqW[n] = w;
             _cqH[n] = h;
             _cqScroll[n] = scroll;
+            _cqAnchored[n] = applied;
             n++;
         }
 
@@ -222,6 +226,13 @@ public sealed partial class HtmlPage
         _cqCount = n;
         ScrollStateContainerCount = states;
         return changed;
+    }
+
+    // The option the anchor positioned box uses, when it is one of those its style has now.
+    private AppliedFallback AppliedFallbackOf(int node, in ComputedValues values)
+    {
+        bool placed = values.Position is PositionKind.Absolute or PositionKind.Fixed && values.AnchorData?.Fallbacks is not null;
+        return placed && Scroll.PositionChoices.Find(node, Styled.GenerationOf(node))?.Applied is { } applied ? applied : BlockLayoutEngine.AnchoredFallback.None;
     }
 
     /// <summary>True when <paramref name="sizes"/> holds exactly the remembered containers at their remembered sizes. Allocates nothing.</summary>
@@ -278,7 +289,8 @@ public sealed partial class HtmlPage
     }
 
     private bool HasSize(ContainerSizes sizes, Document doc, int k) =>
-        sizes.TryGetSize(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), out ContainerSize size) && size.Width == _cqW[k] && size.Height == _cqH[k] && size.Scroll == _cqScroll[k];
+        sizes.TryGetSize(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), out ContainerSize size) && size.Width == _cqW[k] && size.Height == _cqH[k] && size.Scroll == _cqScroll[k]
+        && Equals(size.Anchored, _cqAnchored[k]);
 
     /// <summary>The remembered container sizes as the table the cascade takes.</summary>
     internal ContainerSizes RememberedContainerSizes()
@@ -292,7 +304,7 @@ public sealed partial class HtmlPage
         var list = new List<KeyValuePair<Node, ContainerSize>>(_cqCount);
         for (int k = 0; k < _cqCount; k++)
         {
-            list.Add(new KeyValuePair<Node, ContainerSize>(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), new ContainerSize(_cqW[k], _cqH[k]) { Scroll = _cqScroll[k] }));
+            list.Add(new KeyValuePair<Node, ContainerSize>(doc.GetNode(Styled.SourceIndexOf(_cqNode[k])), new ContainerSize(_cqW[k], _cqH[k]) { Scroll = _cqScroll[k], Anchored = _cqAnchored[k] }));
         }
 
         return ContainerSizes.Create(list);
@@ -311,6 +323,7 @@ public sealed partial class HtmlPage
         _cqW = from._cqW;
         _cqH = from._cqH;
         _cqScroll = from._cqScroll;
+        _cqAnchored = from._cqAnchored;
         _cqCount = from._cqCount;
         ScrollStateContainerCount = from.ScrollStateContainerCount;
     }

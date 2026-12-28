@@ -150,7 +150,7 @@ internal sealed partial class StyleComputer
             {
                 // CSS Conditional 5 section 5: normal | [ size | inline-size ] || scroll-state.
                 int type = 0, seen = 0;
-                bool normal = false, scrollState = false;
+                bool normal = false, scrollState = false, anchored = false;
                 foreach (ComponentValue c in v)
                 {
                     if (c.IsWhitespace)
@@ -158,7 +158,7 @@ internal sealed partial class StyleComputer
                         continue;
                     }
 
-                    if (!IsIdent(c) || ++seen > 2)
+                    if (!IsIdent(c) || ++seen > 3)
                     {
                         return false;
                     }
@@ -168,6 +168,7 @@ internal sealed partial class StyleComputer
                     else if (w.Equals("size", StringComparison.OrdinalIgnoreCase) && type == 0) { type = 2; }
                     else if (w.Equals("inline-size", StringComparison.OrdinalIgnoreCase) && type == 0) { type = 1; }
                     else if (w.Equals("scroll-state", StringComparison.OrdinalIgnoreCase) && !scrollState) { scrollState = true; }
+                    else if (w.Equals("anchored", StringComparison.OrdinalIgnoreCase) && !anchored) { anchored = true; }
                     else { return false; }
                 }
 
@@ -178,6 +179,7 @@ internal sealed partial class StyleComputer
 
                 _r.Ext.ContainerType = (byte)type;
                 _r.Ext.ScrollStateContainer = scrollState;
+                _r.Ext.AnchoredContainer = anchored;
                 return true;
             }
 

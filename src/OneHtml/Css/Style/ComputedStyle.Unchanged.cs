@@ -42,7 +42,7 @@ public sealed partial class ComputedStyle
             "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end",
 
             // Written out from their longhands although the table does not file them as shorthands.
-            "border-spacing", "background-position", "container", "columns",
+            "border-spacing", "background-position", "container", "columns", "container-type", "position-try-fallbacks",
         })
         {
             int id = PropertyIds.Get(name);

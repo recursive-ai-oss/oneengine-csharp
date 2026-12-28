@@ -597,6 +597,9 @@ public sealed partial class ComputedStyle
                 return OverflowName(ComputedOverflowY);
             case "overflow":
                 return ComputedOverflowX == ComputedOverflowY ? OverflowName(ComputedOverflowX) : OverflowName(ComputedOverflowX) + " " + OverflowName(ComputedOverflowY);
+            case "position-try-fallbacks" or "container-type" when concreteColors && Get(id).Text.Trim() is { Length: > 0 } listed:
+                // CSS Anchor Positioning 1 section 6 and Conditional 5 section 5.1: the computed value is written in the grammar's order.
+                return CanonicalValueText.Apply(name, listed);
             case "position-visibility":
                 return TypedProperties.PositionVisibilityText(Get(id).Tokens) ?? Get(id).Text;
             case "outline-style":
