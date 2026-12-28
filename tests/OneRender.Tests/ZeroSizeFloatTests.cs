@@ -27,10 +27,10 @@ public class ZeroSizeFloatTests
     }
 
     [Fact]
-    public void AFloatOfNoWidthStopsANegativeMargin()
+    public void AFloatOfNoWidthLeavesANegativeMargin()
     {
         InteractivePage p = Ix.Page("<style>body{margin:0}</style><div style='width:125px'><div style='float:left;width:0;height:50px'></div><div id=t style='display:flow-root;margin-left:-50px;height:100px'></div></div>", 800, 600);
-        Assert.Equal((0, 125), (Box(p, "t").X, Box(p, "t").Width));
+        Assert.Equal((-50, 175), (Box(p, "t").X, Box(p, "t").Width));
     }
 
     [Fact]

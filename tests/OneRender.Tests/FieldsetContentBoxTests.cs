@@ -59,4 +59,13 @@ public class FieldsetContentBoxTests
         p.SetAttribute(Ix.Id(p, "a"), "class", "f");
         Assert.Equal(10, Of(p, "a").Y);
     }
+
+    // A display: contents element generates no box, so a legend inside one is the fieldset's rendered legend.
+    [Fact]
+    public void ALegendInsideADisplayContentsElementSitsOnTheTopBorder()
+    {
+        InteractivePage p = Page("<fieldset><div style='display:contents'><legend id=a style='height:30px'></legend></div><div id=b style='height:5px'></div></fieldset>");
+        Assert.Equal((0, 30), (Of(p, "a").Y, Of(p, "a").Height));
+        Assert.Equal(30, Of(p, "b").Y);
+    }
 }

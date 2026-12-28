@@ -344,6 +344,10 @@ public sealed partial class HtmlFrontEnd
                     {
                         _tree.MoveBefore(idx, f.Wrap);
                     }
+                    else if (idx >= 0)
+                    {
+                        HoistRenderedLegend(styles, child, idx);
+                    }
 
                     if (idx >= 0 && ShouldDescend(idx))
                     {

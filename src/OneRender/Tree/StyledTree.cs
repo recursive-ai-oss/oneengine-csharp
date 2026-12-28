@@ -1159,7 +1159,7 @@ public sealed partial class StyledTree : IStyleHolder
         return i;
     }
 
-    // Moves a parent's last child in front of its sibling `before`.
+    // Moves a parent's last child in front of `before`, which may be a child of another node.
     internal void MoveBefore(int i, int before)
     {
         int parent = _parent[i];
@@ -1183,6 +1183,8 @@ public sealed partial class StyledTree : IStyleHolder
             _last[parent] = -1;
         }
 
+        parent = _parent[before];
+        _parent[i] = parent;
         int before2 = -1;
         for (int c = _first[parent]; c >= 0; c = _next[c])
         {

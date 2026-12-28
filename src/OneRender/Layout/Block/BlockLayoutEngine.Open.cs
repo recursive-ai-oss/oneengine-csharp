@@ -1465,7 +1465,6 @@ public sealed partial class BlockLayoutEngine
         double containing = fr.ContentWidth;
         double cbL = fr.BfcLeft, cbR = cbL + containing;
         double mlFixed = mlAuto ? 0 : mlv, mrFixed = mrAuto ? 0 : mrv;
-        double negL = Math.Min(0, mlFixed), negR = Math.Min(0, mrFixed);
         double bandLeft = cbL;
         // CSS2 §9.5: the border box may not overlap a float anywhere along its height, so a definite height widens the band that is checked.
         double bandH = 0;
@@ -1486,18 +1485,6 @@ public sealed partial class BlockLayoutEngine
             double by = fr.BfcTop + (y - fr.ContentTop);
             BandAll(ref s, by, bandH, cbL, cbR, out bandLeft, out double bandRight, out double next);
             bool intrudes = bandLeft != cbL || bandRight != cbR;
-            if (!intrudes && !s.Capped && (negL < 0 || negR < 0))
-            {
-                // A negative margin would carry the border box over a float that narrows nothing by itself: one of no width, or
-                // one outside the containing block (CSS2 §9.5).
-                BandAll(ref s, by, bandH, cbL + negL, cbR - negR, out double wideLeft, out double wideRight, out double wideNext);
-                if (wideLeft != cbL + negL || wideRight != cbR - negR)
-                {
-                    intrudes = true;
-                    next = wideNext;
-                }
-            }
-
             double fill = intrudes ? Math.Max(0, bandRight - bandLeft) : containing;
             // CSS2 §9.5: only the border box of a box that establishes a block formatting context must stay clear of a float's margin
             // box; its own margin may overlap the float, so just the part of a margin reaching beyond the float counts.

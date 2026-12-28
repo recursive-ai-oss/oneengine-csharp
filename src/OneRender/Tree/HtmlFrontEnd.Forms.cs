@@ -1444,8 +1444,15 @@ public sealed partial class HtmlFrontEnd
     // between the fieldset and its content box.
     private void NoteRenderedLegend(StyledTree tree, Node element, int node, int parent)
     {
-        if (parent < 0 || !IsHtmlTag(element, "legend") || !IsHtmlTag(element.Parent, "fieldset"))
+        if (parent < 0 || !IsHtmlTag(element, "legend"))
         {
+            return;
+        }
+
+        if (!IsHtmlTag(element.Parent, "fieldset"))
+        {
+            // A legend moved out of display: contents elements no longer takes its style from the node above it here.
+            _generatedStale |= FieldsetOrig.ContainsKey(parent) && IsRenderedLegend(_current, element);
             return;
         }
 
@@ -1453,6 +1460,25 @@ public sealed partial class HtmlFrontEnd
         if ((direct || (_wrapperOf.TryGetValue(parent, out int owner) && FieldsetOrig.ContainsKey(owner))) && direct != IsFlowLegend(_current, element))
         {
             _generatedStale = true;
+        }
+    }
+
+    // A rendered legend inside display: contents elements is still the fieldset's own child box (HTML §15.3.13), so it leaves the content
+    // box for the fieldset. It keeps the style it inherited from its parent element.
+    private void HoistRenderedLegend(StyleSource styles, LayoutNode element, int node)
+    {
+        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") || !IsFlowLegend(styles, element))
+        {
+            return;
+        }
+
+        for (int p = _tree.ParentOf(node); p >= 0; p = _tree.ParentOf(p))
+        {
+            if (_tree.Styles[_tree.StyleOf(p)].IsFieldsetContent)
+            {
+                _tree.MoveBefore(node, p);
+                return;
+            }
         }
     }
 

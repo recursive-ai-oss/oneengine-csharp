@@ -110,6 +110,9 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         _generatedStale |= element.LocalName == "select" && element.Namespace == ElementNamespace.Html
             && _baseSelects.ContainsKey(node) != (tree.Styles[resolved].Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base) && tree.FirstChildOf(node) >= 0;
         NoteRenderedLegend(tree, element, node, parent);
+        // A legend may have left these display: contents elements for the fieldset, out of reach of a restyle from here.
+        _generatedStale |= parent >= 0 && tree.Styles[resolved].Display.IsContents && tree.Styles[tree.StyleOf(parent)].IsFieldsetContent
+            && resolved.Index != tree.StyleOf(node).Index;
         tree.SetUnvisitedStyle(node, _unvisitedStyle);
         if (tree.Styles[resolved].Control == Forms.ControlKind.Range)
         {
