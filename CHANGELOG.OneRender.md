@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- A change of insets or transforms that only places a box moves its fragment without a layout.
 - `LayoutQueries.IntersectionUnchanged`: tells an observer that nothing a target's intersection reads has changed, without computing it.
 - A change inside a block that keeps its size is laid out on that block alone when positioned boxes stand beside it.
 
