@@ -1,3 +1,4 @@
+using OneRender.Style;
 using OneRender.Layout;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
@@ -128,7 +129,7 @@ public sealed partial class LayoutQueries
     {
         StyledNode t = StyledOf(target);
         StyledNode r = root.IsNull ? default : StyledOf(root);
-        return Intersect(t, !root.IsNull, r, in rootMargin, in scrollMargin, out result);
+        return Intersect(t, !root.IsNull, r, in rootMargin, in scrollMargin, out result, target);
     }
 
     /// <summary><see cref="ComputeIntersection(Node, Node, in IntersectionMargin, in IntersectionMargin, out IntersectionResult)"/> for styled nodes.</summary>
@@ -170,10 +171,10 @@ public sealed partial class LayoutQueries
 
         // A root that was given but is not attached or not of this document still means "an element root": it has no box.
         StyledNode rs = r.IsNull ? default : q.StyledOf(r);
-        return q.Intersect(q.StyledOf(t), !root.IsNull, rs, in rootMargin, in scrollMargin, out result);
+        return q.Intersect(q.StyledOf(t), !root.IsNull, rs, in rootMargin, in scrollMargin, out result, t);
     }
 
-    private bool Intersect(StyledNode target, bool hasRoot, StyledNode root, in IntersectionMargin rootMargin, in IntersectionMargin scrollMargin, out IntersectionResult result)
+    private bool Intersect(StyledNode target, bool hasRoot, StyledNode root, in IntersectionMargin rootMargin, in IntersectionMargin scrollMargin, out IntersectionResult result, Node element = default)
     {
         Rect rootBounds = default;
         int rootFragment = -1;
@@ -193,7 +194,9 @@ public sealed partial class LayoutQueries
             {
                 rootFragment = rf.Index;
                 // The root intersection rectangle: the padding area of a root that clips, else its bounding box.
-                rootBounds = _hits.ClipsContent(rootFragment) ? ScrollportOf(rootFragment) : GetBoundingClientRect(root);
+                // CSS Tables: overflow does not make a table scroll, so auto and scroll leave its bounding box.
+                bool table = root.Values.Display.Inside == InnerDisplay.Table && root.Values.OverflowX is not (OverflowKind.Hidden or OverflowKind.Clip);
+                rootBounds = _hits.ClipsContent(rootFragment) && !table ? ScrollportOf(rootFragment) : GetBoundingClientRect(root);
                 rootBounds = rootMargin.Expand(rootBounds);
                 if (_hits.IsScrollContainer(rootFragment))
                 {
@@ -203,6 +206,11 @@ public sealed partial class LayoutQueries
         }
 
         Fragment tf = target.IsNull ? default : FirstFragment(target);
+        if (tf.IsNull && rootHasBox && !element.IsNull && TrySvgRect(element, out Rect shape, out StyledNode svg))
+        {
+            return IntersectShape(shape, svg, hasRoot, rootFragment, rootBounds, in scrollMargin, out result);
+        }
+
         if (tf.IsNull || !rootHasBox)
         {
             result = new IntersectionResult(default, rootBounds, default, false, 0);
@@ -235,6 +243,29 @@ public sealed partial class LayoutQueries
         double targetArea = targetRect.Width * targetRect.Height;
         double ratio = targetArea > 0 ? Math.Clamp(rect.Width * rect.Height / targetArea, 0, 1) : 1;
         result = new IntersectionResult(targetRect, rootBounds, rect, true, ratio);
+        return true;
+    }
+
+    // An element drawn by an inline svg: its bounding rectangle, cut by the svg's own box when that clips and then as the svg is.
+    private bool IntersectShape(Rect targetRect, StyledNode svg, bool hasRoot, int rootFragment, Rect rootBounds, in IntersectionMargin scrollMargin, out IntersectionResult result)
+    {
+        Rect rect = targetRect;
+        bool empty = svg.Values.OverflowX != OverflowKind.Visible && !IntersectRects(rect, GetBoundingClientRect(svg), out rect);
+        int fragment = FirstFragment(svg).Index;
+        bool reachedRoot = true;
+        if (!empty && !(hasRoot && fragment == rootFragment))
+        {
+            empty = !ApplyClips(fragment, hasRoot ? rootFragment : -1, in scrollMargin, ref rect, out reachedRoot);
+        }
+
+        if (!reachedRoot || empty || !IntersectRects(rect, rootBounds, out rect))
+        {
+            result = new IntersectionResult(reachedRoot ? targetRect : default, rootBounds, default, false, 0);
+            return false;
+        }
+
+        double area = targetRect.Width * targetRect.Height;
+        result = new IntersectionResult(targetRect, rootBounds, rect, true, area > 0 ? Math.Clamp(rect.Width * rect.Height / area, 0, 1) : 1);
         return true;
     }
 

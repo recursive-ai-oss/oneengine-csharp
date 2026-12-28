@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `ComputeIntersection` answers for the elements an inline SVG draws, takes a table that asks to scroll as its border box, and reports nothing seen through an ancestor `clip-path` or `clip` with no area.
 - Top layer: an author can place and size a `::backdrop`; a top layer element with `position: static` or `relative` is absolute; hidden text areas and selects are not shown.
 - A `video` with no picture is 300 by 150 without that being an aspect ratio: `width: 400px` leaves it 150 high.
 - A click or Enter that submits a form asks the document's own `EventHooks.BeforeSubmit`, so a host that submits forms itself now does so for real input.

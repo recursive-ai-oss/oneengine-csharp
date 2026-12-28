@@ -138,7 +138,8 @@ public sealed partial class LayoutQueries
 
             if ((FragmentKind)_fragments.KindOf(p) == FragmentKind.Box && EffectClipOf(p, out Rect clip))
             {
-                empty = !IntersectRects(rect, clip, out rect);
+                // A shape with no area shows nothing, though its edge may lie on the box.
+                empty = clip.Width <= 0 || clip.Height <= 0 || !IntersectRects(rect, clip, out rect);
             }
         }
 
