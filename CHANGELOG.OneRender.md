@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `@starting-style`: an element with no style yet, or no box, transitions from the style those rules give it.
+
+### Added
+
 - View transitions: the element of a scoped transition takes part as `root`, names and classes are tree-scoped, fragmented elements take no part, captured elements stay flat in 3D, pictures land on whole pixels, and the user agent keyframes can be named by any animation.
 - Responsively sized iframes (CSS Sizing 4 §5.3): all `frame-sizing` values, `InteractivePage.SetFrameContentSize` and `LockInitialContainingBlock` for hosts that run frames; documents the engine shows must now opt in with an `allow-origins=` list.
 - `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).

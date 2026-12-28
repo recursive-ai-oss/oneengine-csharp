@@ -587,8 +587,11 @@ internal sealed partial class AnimationController : IStyleHolder
         {
             // Every node: one element with long keyframes takes milliseconds.
             Cancellation.ThrowIfCancellationRequested();
+            _firstStyle = previous is null;
             RecalcNode(tree, i, previous, false, default, now);
         }
+
+        _firstStyle = false;
 
         // The walk above has looked at every node of a drawing that can move.
         SvgSeen(tree);
@@ -880,7 +883,9 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
         bool wantsTransitions = HasTransitionsConfigured(in after);
         bool wantsAnimations = after.HasAnimations;
-        if (e is null && !wantsAnimations && (!wantsTransitions || (kept is null && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))))
+        ComputedValues starting = default;
+        bool hasStarting = wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle) && TryStartingStyle(tree, i, out starting);
+        if (e is null && !wantsAnimations && !hasStarting && (!wantsTransitions || (kept is null && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))))
         {
             return;
         }
@@ -896,13 +901,13 @@ internal sealed partial class AnimationController : IStyleHolder
             _effects[key] = e;
         }
 
-        RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, now);
+        RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, hasStarting, in starting, now);
     }
 
     // Apart from RecalcNode: a method clears its large value locals on entry, and most elements a change names or adds have no effect to
     // bring up to date, so they must not pay for two computed styles.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void RecalcEffects(StyledTree tree, int i, ElementEffects e, StyledTree? previous, bool useOld, StyleId oldStyle, BeforeChange? kept, bool shownRow, bool wantsTransitions, double now)
+    private void RecalcEffects(StyledTree tree, int i, ElementEffects e, StyledTree? previous, bool useOld, StyleId oldStyle, BeforeChange? kept, bool shownRow, bool wantsTransitions, bool hasStarting, in ComputedValues starting, double now)
     {
         ref readonly ComputedValues after = ref shownRow ? ref e.Cascaded : ref tree.Styles[tree.StyleOf(i)];
         e.Stamp = _stamp;
@@ -937,6 +942,13 @@ internal sealed partial class AnimationController : IStyleHolder
         {
             before = tree.Styles[oldStyle];
             beforeCustom = tree.OldCustomOf(i);
+            hasBefore = true;
+        }
+
+        if (hasStarting)
+        {
+            before = starting;
+            beforeCustom = tree.CustomOf(i);
             hasBefore = true;
         }
 

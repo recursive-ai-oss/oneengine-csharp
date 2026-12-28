@@ -895,6 +895,36 @@ internal sealed class RuleDatabase
     /// <summary>True when an <c>@container</c> rule holds style rules, so every element's rules are checked against its query containers.</summary>
     public bool HasContainerRules;
 
+    private int _starting;
+
+    /// <summary>True when a rule is inside <c>@starting-style</c>. Looked for on first use.</summary>
+    public bool HasStartingRules
+    {
+        get
+        {
+            int known = Volatile.Read(ref _starting);
+            if (known == 0)
+            {
+                known = 1;
+                if (HasContainerRules)
+                {
+                    foreach (StyleRule rule in Rules)
+                    {
+                        if (rule.Container is { NeedsStarting: true })
+                        {
+                            known = 2;
+                            break;
+                        }
+                    }
+                }
+
+                Volatile.Write(ref _starting, known);
+            }
+
+            return known == 2;
+        }
+    }
+
     /// <summary>True when an <c>@container</c> condition reads custom properties of the container: a <c>style()</c> query, or a size compared with a function.</summary>
     public bool HasContainerCustomReaders;
 
@@ -3324,6 +3354,10 @@ internal sealed partial class RuleGatherer
                 {
                     ScopeRule(frames, f, n);
                 }
+                else if (string.Equals(n.Name, "starting-style", StringComparison.OrdinalIgnoreCase))
+                {
+                    StartingStyleRule(frames, f, n);
+                }
 
                 break;
         }
@@ -3589,6 +3623,25 @@ internal sealed partial class RuleGatherer
         }
 
         PushGroup(frames, f, n, f.Layer, cond);
+    }
+
+    // CSS Transitions 2 §3.2: `@starting-style { <rule-list> }`, with no prelude. The mark goes down the chain of conditions, which already
+    // travels through nesting, @layer, @media, @scope and @container, and makes the cascade filter these rules.
+    private void StartingStyleRule(Stack<Frame> frames, Frame f, CssNode n)
+    {
+        if (!n.HasBlock || !n.Prelude.Trimmed().Raw.IsEmpty)
+        {
+            return;
+        }
+
+        var mark = new ContainerCondition { Id = _db.NextConditionId(), Outer = f.Container, Starting = true, Text = "@starting-style" };
+        _db.HasContainerRules = true;
+        if (_segment is { } segment)
+        {
+            segment.HasContainerRules = true;
+        }
+
+        PushGroup(frames, f, n, f.Layer, mark);
     }
 
     internal static bool KnownBlockAtRule(string name) =>

@@ -64,6 +64,12 @@ internal sealed class CascadeScratch
     public readonly Cand[] Best = new Cand[PropertyIds.Count];
     public readonly int[] Stamp = new int[PropertyIds.Count];
     public int Epoch;
+
+    /// <summary>True while a starting style is cascaded, when the rules of <c>@starting-style</c> apply.</summary>
+    public bool Starting;
+
+    /// <summary>Set when such a rule applied.</summary>
+    public bool SawStarting;
     public readonly List<int> Touched = [];
 
     /// <summary>The custom properties declared for the element being cascaded; empty it with <see cref="ClearCustom"/>.</summary>
@@ -1300,6 +1306,32 @@ internal sealed partial class StyleEngine
 
     // ---- the cascade for one element ----
 
+    /// <summary>
+    /// The starting style (CSS Transitions 2 §3.2) of an element, or of its pseudo-element when <paramref name="pseudo"/> names one: the
+    /// cascade with the rules of <c>@starting-style</c> blocks, inheriting from <paramref name="parent"/>. Null when none of those rules
+    /// matches, found without a cascade when the sheets have no such block.
+    /// </summary>
+    public ComputedStyle? ComputeStarting(Node el, string? pseudo, ComputedStyle? parent, SelectorMatchOptions options)
+    {
+        if (!Db.HasStartingRules)
+        {
+            return null;
+        }
+
+        CascadeScratch s = GetScratch();
+        s.Starting = true;
+        s.SawStarting = false;
+        try
+        {
+            ComputedStyle? style = pseudo is null ? Compute(el, parent, options) : ComputePseudo(el, pseudo, parent!, options, false, null, false, out _);
+            return s.SawStarting ? style : null;
+        }
+        finally
+        {
+            s.Starting = false;
+        }
+    }
+
     /// <summary>Computes (or finds the shared) style of an element, given its parent element's style.</summary>
     public ComputedStyle Compute(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches = null, List<(StyleValue Value, bool Transition)>? overrides = null) =>
         options?.Budget is { } budget
@@ -2033,9 +2065,24 @@ internal sealed partial class StyleEngine
         for (int i = 0; i < s.Sources.Count; i++)
         {
             (StyleRule rule, long spec) = s.Sources[i];
-            if (rule.Container is null || (env is not null && ContainerEvaluator.Holds(rule.Container, el.Index, inclusive, env, s.CondMemo, meter)))
+            if (rule.Container is not { } condition)
             {
                 s.Sources[w++] = (rule, spec);
+                continue;
+            }
+
+            // A rule of @starting-style is part of the starting style only. The mark alone needs no container environment.
+            bool starting = condition.NeedsStarting;
+            if (starting && !s.Starting)
+            {
+                continue;
+            }
+
+            if (condition is { Starting: true, Outer: null }
+                || (env is not null && ContainerEvaluator.Holds(condition, el.Index, inclusive, env, s.CondMemo, meter)))
+            {
+                s.Sources[w++] = (rule, spec);
+                s.SawStarting |= starting;
             }
         }
 
