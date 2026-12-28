@@ -134,6 +134,7 @@ public sealed partial class MutableDocument
     internal void ParserSetDoctype(QuirksMode mode, string publicId, string systemId)
     {
         _mode = mode;
+        _store.LowercaseNames = mode == QuirksMode.Quirks;
         _publicId = publicId;
         _systemId = systemId;
     }

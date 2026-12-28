@@ -40,8 +40,18 @@ public sealed partial class MutableDocument
     private string _contentType = "text/html";
     private readonly List<string?> _uris = [null];
     private readonly Dictionary<string, int> _uriIndex = new(StringComparer.Ordinal);
-    private int[]? _uriOf;
-    private int[]? _pfxOf;
+    private int[]? _uriOf
+    {
+        get => _store.NodeUris;
+        set => _store.NodeUris = value;
+    }
+
+    private int[]? _pfxOf
+    {
+        get => _store.NodePrefixes;
+        set => _store.NodePrefixes = value;
+    }
+
     private AttrExtRec[] _aext = new AttrExtRec[4];
     private int _aextTop = 1;
     private readonly Stack<int> _aextFree = new();

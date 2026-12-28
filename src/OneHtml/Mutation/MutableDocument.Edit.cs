@@ -1343,6 +1343,7 @@ public sealed partial class MutableDocument
 
         SetAttrRow(_attrStart[e] + _attrCount[e], atom, ns, off, value.Length, uriIdx, prefixPlus1);
         _attrCount[e]++;
+        _store.AttributesChanged(e);
         _attrLive++;
         if (_search is not null)
         {
@@ -1455,6 +1456,7 @@ public sealed partial class MutableDocument
             PoolKill(_aLen[i]);
             _aOff[i] = off;
             _aLen[i] = value.Length;
+            _store.AttributesChanged(e);
             if (_search is not null)
             {
                 SearchAttributeWritten(e, atom, ns, value);
@@ -1575,6 +1577,7 @@ public sealed partial class MutableDocument
         int count = _attrCount[e];
         CopyAttrRows(i + 1, i, count - idx - 1);
         _attrCount[e] = count - 1;
+        _store.AttributesChanged(e);
         _attrLive--;
         _attrDead++;
         _dirty = true;
@@ -1909,6 +1912,7 @@ public sealed partial class MutableDocument
 
             ForgetKeptState(s, key);
 
+            _store.ClearSlot(s);
             _gen[s]++;
             _flags[s] = 0;
             _live--;

@@ -55,7 +55,7 @@ public sealed partial class NodeStore
     private void MarkAncestors(int slot, uint bits)
     {
         uint below = bits << BelowShift;
-        for (int p = _flatParent[slot]; p >= 0 && (_dirty[p] & below) != below; p = _flatParent[p])
+        for (int p = FlatParent(slot); p >= 0 && (_dirty[p] & below) != below; p = FlatParent(p))
         {
             _dirty[p] |= below;
         }
