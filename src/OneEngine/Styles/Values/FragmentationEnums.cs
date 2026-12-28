@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 namespace OneRender.Style;
 
 /// <summary>A value of <c>break-before</c> or <c>break-after</c> (CSS Fragmentation 3 §3.1). <c>always</c> is accepted as <see cref="Page"/>, the way the legacy <c>page-break-*</c> properties map it (§3.4).</summary>

@@ -1,3 +1,7 @@
+using System.Text;
+using System;
+using System.Collections.Generic;
+using System.Threading;
 using System.Numerics;
 using OneRender.Painting;
 
@@ -176,10 +180,50 @@ internal sealed class TransformSpec : IEquatable<TransformSpec>
                 sb.Append(' ');
             }
 
-            StyleComputer.DescribeTransform(Functions[i], sb);
+            DescribeTransform(Functions[i], sb);
         }
 
         return sb.ToString();
+    }
+
+    internal static void DescribeTransform(TransformFunction f, StringBuilder sb)
+    {
+        switch (f.Kind)
+        {
+            case TransformKind.Translate:
+                sb.Append("translate3d(").Append(f.X.ToCss()).Append(", ").Append(f.Y.ToCss()).Append(", ").Append(CssText.Px(f.Z)).Append(')');
+                break;
+            case TransformKind.Scale:
+                sb.Append("scale3d(").Append(CssText.Number(f.A)).Append(", ").Append(CssText.Number(f.B)).Append(", ").Append(CssText.Number(f.C)).Append(')');
+                break;
+            case TransformKind.Rotate:
+                sb.Append("rotate3d(").Append(CssText.Number(f.A)).Append(", ").Append(CssText.Number(f.B)).Append(", ").Append(CssText.Number(f.C)).Append(", ").Append(CssText.Number(f.Angle)).Append("rad)");
+                break;
+            case TransformKind.Skew:
+                sb.Append("skew(").Append(CssText.Number(f.A)).Append("rad, ").Append(CssText.Number(f.B)).Append("rad)");
+                break;
+            case TransformKind.Perspective:
+                sb.Append("perspective(").Append(f.Z > 0 ? CssText.Px(f.Z) : "none").Append(')');
+                break;
+            default:
+                {
+                    Matrix4x4 m = f.M;
+                    sb.Append("matrix3d(");
+                    Span<float> x = [m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24, m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44];
+                    for (int i = 0; i < 16; i++)
+                    {
+                        if (i > 0)
+                        {
+                            sb.Append(", ");
+                        }
+
+                        sb.Append(CssText.Number(x[i]));
+                    }
+
+                    sb.Append(')');
+                    break;
+                }
+        }
     }
 
     public bool IsNone => Functions.Length == 0;
