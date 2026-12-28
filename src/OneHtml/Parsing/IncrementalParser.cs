@@ -643,6 +643,7 @@ public sealed class IncrementalParser
             case LiveStatus.EndOfDocument:
                 _finished = true;
                 ReleaseInput();
+                _doc.Store.TrimExcess();
                 return Result(ParserStatus.EndOfDocument);
             default:
                 return Result(ParserStatus.NeedMoreInput);
