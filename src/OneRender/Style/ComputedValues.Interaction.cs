@@ -87,6 +87,12 @@ public enum AppearanceKind : byte
     /// text area or color input takes the plain base style (no native look), which author declarations still override.
     /// </summary>
     Base,
+
+    /// <summary>
+    /// <c>base-select</c> (CSS Forms 1; HTML rendering of the select element): a select has its base appearance, an ordinary box with a picker that
+    /// pops out of it. Other elements treat it as <see cref="Auto"/>.
+    /// </summary>
+    BaseSelect
 }
 
 public partial struct ComputedValues

@@ -22,7 +22,7 @@ public partial struct ComputedValues
     internal readonly bool UsesPreserve3D =>
         TransformStyle == TransformStyleKind.Preserve3D && OverflowX == OverflowKind.Visible && OverflowY == OverflowKind.Visible
         && Opacity >= 1.0 && Filter.IsNone && BackdropFilter.IsNone && ClipPath.Kind == ClipPathKind.None && !Mask.HasImages
-        && MixBlendMode == BlendMode.Normal && !Isolate;
+        && MixBlendMode == BlendMode.Normal && !Isolate && !HasViewTransitionName;
 
     /// <summary>True when the element paints as a stacking context because of opacity, transforms, filters, masking or compositing (Compositing 1 §3, Transforms 1 §2, Filter Effects 1 §3, Masking 1 §5 and §6).</summary>
     /// <summary>True when the box clips everything painted inside it, out-of-flow descendants included: paint containment
@@ -35,7 +35,7 @@ public partial struct ComputedValues
 
     internal readonly bool CreatesEffectContext =>
         Opacity < 1.0 || AnimatesOpacity || CreatesTransformContext || !Filter.IsNone || !BackdropFilter.IsNone
-        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || WillChangeEffects || WillChangePosition || HasHostScope;
+        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || HasViewTransitionName || WillChangeEffects || WillChangePosition || HasHostScope;
 
     /// <summary>
     /// True when a filter, a backdrop filter or a will-change naming a property that does so makes the element the containing block of its
@@ -53,7 +53,7 @@ public partial struct ComputedValues
     /// </summary>
     internal readonly bool CreatesEffectContextOnInline =>
         Opacity < 1.0 || AnimatesOpacity || !Filter.IsNone || !BackdropFilter.IsNone
-        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || WillChangeGroup;
+        || ClipPath.Kind != ClipPathKind.None || Mask.HasImages || MixBlendMode != BlendMode.Normal || Isolate || HasViewTransitionName || WillChangeGroup;
 
     private static void InitEffects(ref ComputedValues v)
     {
@@ -101,6 +101,7 @@ public partial struct ComputedValues
         a.Mask.Equals(b.Mask) &&
         a.MixBlendMode == b.MixBlendMode &&
         a.Isolate == b.Isolate &&
+        a.HasViewTransitionName == b.HasViewTransitionName &&
         string.Equals(a.WillChange, b.WillChange, StringComparison.Ordinal) &&
         a.WillChangeContainingBlock == b.WillChangeContainingBlock &&
         a.WillChangeEffects == b.WillChangeEffects &&
@@ -125,6 +126,7 @@ public partial struct ComputedValues
         h.Add(v.ClipRect);
         h.Add(v.MixBlendMode);
         h.Add(v.Isolate);
+        h.Add(v.HasViewTransitionName);
         h.Add(v.WillChange);
         h.Add(v.ImageOrientationNone);
         h.Add(v.FontVariationSettings);
