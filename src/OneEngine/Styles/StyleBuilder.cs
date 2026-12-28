@@ -119,13 +119,8 @@ public sealed class StyleBuilder
             return;
         }
 
-        if (!value.TypedRead)
-        {
-            value.TypedValue = property.Parse(value.Tokens);
-            value.TypedRead = true;
-        }
-
-        if (value.TypedValue is { } specified)
+        object specified = value.TypedValue ??= property.Parse(value.Tokens) ?? StyleValue.InvalidTyped;
+        if (specified != StyleValue.InvalidTyped)
         {
             _declared.Add((property, specified, CssWideKeyword.None));
         }

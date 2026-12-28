@@ -385,10 +385,10 @@ public sealed class StyleValue
     private string? _text;
     private int _usesContainerUnits;
 
-    // The parsed form the typed style computes from, kept so that a declaration is parsed once. TypedRead with a null
-    // TypedValue means the value is invalid. Written on the page thread only.
+    // The parsed form the typed style computes from, kept so that a declaration is parsed once; InvalidTyped for an
+    // invalid value. One reference, so documents on other threads that share a sheet may race to set it harmlessly.
+    internal static readonly object InvalidTyped = new();
     internal object? TypedValue;
-    internal bool TypedRead;
 
     private int _readsDifferently;
     private int _usesLineHeightUnit;
