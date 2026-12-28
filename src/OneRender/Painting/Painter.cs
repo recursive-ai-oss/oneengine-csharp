@@ -2429,27 +2429,27 @@ public sealed partial class Painter : IBoxMatrixSource
 
     // The offsets come through floats, so a position that should fall on a half pixel may miss it by a little either way: it goes up
     // all the same, or a stuck box would jump between two rows as the page scrolls.
-    private double ShiftSnapped(double from, double shift) =>
-        shift == 0 ? 0 : (Math.Floor(((from + shift) * _dpr) + 0.5 + (1.0 / 1024)) - Math.Floor((from * _dpr) + 0.5 + (1.0 / 1024))) / _dpr;
+    private static double ShiftSnapped(double from, double shift, double dpr) =>
+        shift == 0 ? 0 : (Math.Floor(((from + shift) * dpr) + 0.5 + (1.0 / 1024)) - Math.Floor((from * dpr) + 0.5 + (1.0 / 1024))) / dpr;
 
-    private void OffsetOf(int entry, out double x, out double y)
+    private static void OffsetOf(PatchEntry[] patch, int entry, ScrollState? scroll, out double x, out double y)
     {
         x = y = 0;
-        if (entry < 0 || _scroll is null)
+        if (entry < 0 || scroll is null)
         {
             return;
         }
 
-        ref PatchEntry e = ref _patch[entry];
+        ref PatchEntry e = ref patch[entry];
         if (e.Kind == PatchViewportKind)
         {
-            x = e.Range.ClampX(_scroll.ViewportX);
-            y = e.Range.ClampY(_scroll.ViewportY);
+            x = e.Range.ClampX(scroll.ViewportX);
+            y = e.Range.ClampY(scroll.ViewportY);
         }
         else
         {
-            x = e.Range.ClampX(_scroll.RequestedX(e.Node, e.Generation));
-            y = e.Range.ClampY(_scroll.RequestedY(e.Node, e.Generation));
+            x = e.Range.ClampX(scroll.RequestedX(e.Node, e.Generation));
+            y = e.Range.ClampY(scroll.RequestedY(e.Node, e.Generation));
         }
     }
 
@@ -2553,40 +2553,12 @@ public sealed partial class Painter : IBoxMatrixSource
         double x, y;
         switch (e.Kind)
         {
-            case PatchStickyKind:
-                double bx = 0, by = 0;
-                if (e.ParentEntry >= 0)
-                {
-                    bx = _patch[e.ParentEntry].TotalX;
-                    by = _patch[e.ParentEntry].TotalY;
-                }
-
-                double cbx = 0, cby = 0;
-                if (e.BlockEntry >= 0)
-                {
-                    cbx = _patch[e.BlockEntry].TotalX;
-                    cby = _patch[e.BlockEntry].TotalY;
-                }
-
-                OffsetOf(e.ScrollerEntry, out double sx, out double sy);
-                if (e.ScrollerEntryY != e.ScrollerEntry)
-                {
-                    OffsetOf(e.ScrollerEntryY, out _, out sy);
-                }
-
-                StickyPositioning.Offset(
-                    e.BorderBox.Translate(bx, by), e.MarginTop, e.MarginRight, e.MarginBottom, e.MarginLeft,
-                    e.Cb.Translate(cbx, cby), e.Port, sx, sy, e.Top, e.Right, e.Bottom, e.Left, out x, out y, e.EndWinsX, e.EndWinsY);
-                // The box was painted snapped where it stands, so it moves by whole device pixels to land snapped where it sticks.
-                x = ShiftSnapped(e.BorderBox.X + bx, x);
-                y = ShiftSnapped(e.BorderBox.Y + by, y);
-                e.TotalX = bx + x;
-                e.TotalY = by + y;
+            case PatchAnchorShiftKind:
+                AnchorShiftOf(e.Fragment, out x, out y);
                 break;
-            case PatchFixedKind:
-                x = e.Range.ClampX(_scroll!.ViewportX);
-                y = e.Range.ClampY(_scroll.ViewportY);
-                if (e.Shifts)
+            default:
+                ScrollShiftOf(_patch, k, _scroll, _dpr, out x, out y);
+                if (e.Kind == PatchFixedKind && e.Shifts)
                 {
                     AnchorShiftOf(e.Fragment, out double fx, out double fy);
                     x += fx;
@@ -2594,8 +2566,51 @@ public sealed partial class Painter : IBoxMatrixSource
                 }
 
                 break;
-            case PatchAnchorShiftKind:
-                AnchorShiftOf(e.Fragment, out x, out y);
+        }
+
+        tx = (float)Math.Clamp(x, -5e8, 5e8);
+        ty = (float)Math.Clamp(y, -5e8, 5e8);
+    }
+
+    // What follows from the entries and the scroll positions alone, so a compositor can work it out from a copy of them.
+    private static void ScrollShiftOf(PatchEntry[] patch, int k, ScrollState? scroll, double dpr, out double x, out double y)
+    {
+        ref PatchEntry e = ref patch[k];
+        switch (e.Kind)
+        {
+            case PatchStickyKind:
+                double bx = 0, by = 0;
+                if (e.ParentEntry >= 0)
+                {
+                    bx = patch[e.ParentEntry].TotalX;
+                    by = patch[e.ParentEntry].TotalY;
+                }
+
+                double cbx = 0, cby = 0;
+                if (e.BlockEntry >= 0)
+                {
+                    cbx = patch[e.BlockEntry].TotalX;
+                    cby = patch[e.BlockEntry].TotalY;
+                }
+
+                OffsetOf(patch, e.ScrollerEntry, scroll, out double sx, out double sy);
+                if (e.ScrollerEntryY != e.ScrollerEntry)
+                {
+                    OffsetOf(patch, e.ScrollerEntryY, scroll, out _, out sy);
+                }
+
+                StickyPositioning.Offset(
+                    e.BorderBox.Translate(bx, by), e.MarginTop, e.MarginRight, e.MarginBottom, e.MarginLeft,
+                    e.Cb.Translate(cbx, cby), e.Port, sx, sy, e.Top, e.Right, e.Bottom, e.Left, out x, out y, e.EndWinsX, e.EndWinsY);
+                // The box was painted snapped where it stands, so it moves by whole device pixels to land snapped where it sticks.
+                x = ShiftSnapped(e.BorderBox.X + bx, x, dpr);
+                y = ShiftSnapped(e.BorderBox.Y + by, y, dpr);
+                e.TotalX = bx + x;
+                e.TotalY = by + y;
+                break;
+            case PatchFixedKind:
+                x = e.Range.ClampX(scroll!.ViewportX);
+                y = e.Range.ClampY(scroll.ViewportY);
                 break;
             case PatchThumbKind:
             {
@@ -2605,11 +2620,11 @@ public sealed partial class Painter : IBoxMatrixSource
                 double pos;
                 if (e.OnViewport)
                 {
-                    pos = vertical ? e.Range.ClampY(_scroll!.ViewportY) : e.Range.ClampX(_scroll!.ViewportX);
+                    pos = vertical ? e.Range.ClampY(scroll!.ViewportY) : e.Range.ClampX(scroll!.ViewportX);
                 }
                 else
                 {
-                    pos = vertical ? e.Range.ClampY(_scroll!.RequestedY(e.Node, e.Generation)) : e.Range.ClampX(_scroll!.RequestedX(e.Node, e.Generation));
+                    pos = vertical ? e.Range.ClampY(scroll!.RequestedY(e.Node, e.Generation)) : e.Range.ClampX(scroll!.RequestedX(e.Node, e.Generation));
                 }
 
                 double fraction = max > min ? (pos - min) / (max - min) : 0;
@@ -2620,14 +2635,11 @@ public sealed partial class Painter : IBoxMatrixSource
             }
 
             default:
-                OffsetOf(k, out x, out y);
+                OffsetOf(patch, k, scroll, out x, out y);
                 x = 0.0 - x;
                 y = 0.0 - y;
                 break;
         }
-
-        tx = (float)Math.Clamp(x, -5e8, 5e8);
-        ty = (float)Math.Clamp(y, -5e8, 5e8);
     }
 
     /// <summary>

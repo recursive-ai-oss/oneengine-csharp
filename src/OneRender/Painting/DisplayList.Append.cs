@@ -48,48 +48,99 @@ public sealed partial class DisplayList
                 throw new DisplayListLimitException("Clips, transforms, groups and tags nest at most " + DisplayListLimits.MaxNestingDepth + " deep.");
             }
 
-            ItemRecord rec = from;
-            if (images is not null && rec.Kind == ItemKind.Image)
-            {
-                if (!images.TryGetValue(rec.A, out int handle))
-                {
-                    continue;
-                }
+            AppendRecord(source, from, id, images);
+        }
+    }
 
-                rec.ContentHash = Mix(rec.ContentHash, (ulong)(uint)handle);
-                rec.A = handle;
+    // One item that is not a pop, inside the scopes open here; a push opens its scope.
+    private void AppendRecord(DisplayList source, ItemRecord from, ulong id, IReadOnlyDictionary<int, int>? images)
+    {
+        ItemRecord rec = from;
+        if (images is not null && rec.Kind == ItemKind.Image)
+        {
+            if (!images.TryGetValue(rec.A, out int handle))
+            {
+                return;
             }
 
-            rec.Id = id;
-            rec.Parent = _top;
-            rec.Match = -1;
-            rec.State = -1;
-            _items.Grow(_count + 1);
-            Grow(ref _num, _numCount + from.NumN);
-            Array.Copy(source._num, from.Num, _num, _numCount, from.NumN);
-            rec.Num = _numCount;
-            _numCount += from.NumN;
-            CopyPayload(source, ref rec);
-            Insert(id, _count);
-            ref readonly PushState state = ref StateOf(_top);
-            rec.CtxHash = state.Ctx;
-            _items[_count] = rec;
-            if (IsPush(rec.Kind))
+            rec.ContentHash = Mix(rec.ContentHash, (ulong)(uint)handle);
+            rec.A = handle;
+        }
+
+        rec.Id = id;
+        rec.Parent = _top;
+        rec.Match = -1;
+        rec.State = -1;
+        _items.Grow(_count + 1);
+        Grow(ref _num, _numCount + from.NumN);
+        Array.Copy(source._num, from.Num, _num, _numCount, from.NumN);
+        rec.Num = _numCount;
+        _numCount += from.NumN;
+        CopyPayload(source, ref rec);
+        Insert(id, _count);
+        ref readonly PushState state = ref StateOf(_top);
+        rec.CtxHash = state.Ctx;
+        _items[_count] = rec;
+        if (IsPush(rec.Kind))
+        {
+            _states.Grow(_stateCount + 1);
+            PushState pushed = ComputePush(_count, state);
+            _items[_count].State = _stateCount;
+            _states[_stateCount++] = pushed;
+            _top = _count;
+            _depth++;
+        }
+        else
+        {
+            SetBounds(ref _items[_count], in state);
+        }
+
+        _count++;
+    }
+
+    // The items [from, to) of a finished list as a list of their own, inside copies of the scopes named by `ancestors` (outermost first), with
+    // the same ids. Tags are left out. A scope opened inside the range closes inside it.
+    internal static DisplayList Slice(DisplayList source, ReadOnlySpan<int> ancestors, int from, int to)
+    {
+        var list = new DisplayList
+        {
+            SystemFonts = source.SystemFonts,
+            PageFonts = source.PageFonts,
+            ReadsAroundRegion = source.ReadsAroundRegion,
+            _spreads = source._spreads,
+            _requiredMinor = source._requiredMinor,
+        };
+        foreach (int a in ancestors)
+        {
+            ItemRecord push = source._items[a];
+            list.AppendRecord(source, push, push.Id, null);
+        }
+
+        for (int i = from; i < to; i++)
+        {
+            ItemRecord rec = source._items[i];
+            if (rec.Kind is ItemKind.BeginTag or ItemKind.EndTag)
             {
-                _states.Grow(_stateCount + 1);
-                PushState pushed = ComputePush(_count, state);
-                _items[_count].State = _stateCount;
-                _states[_stateCount++] = pushed;
-                _top = _count;
-                _depth++;
+                continue;
+            }
+
+            if (IsPop(rec.Kind))
+            {
+                list.Pop(rec.Kind, source._items[rec.Match].Kind);
             }
             else
             {
-                SetBounds(ref _items[_count], in state);
+                list.AppendRecord(source, rec, rec.Id, null);
             }
-
-            _count++;
         }
+
+        for (int k = ancestors.Length - 1; k >= 0; k--)
+        {
+            ItemRecord push = source._items[ancestors[k]];
+            list.Pop(source._items[push.Match].Kind, push.Kind);
+        }
+
+        return list;
     }
 
     // About the memory the items and what they keep take, for a bound on lists that outlive their page.
