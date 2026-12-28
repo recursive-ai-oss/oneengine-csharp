@@ -37,6 +37,26 @@ public sealed partial class HtmlPage : ITimelineGeometry
         return default;
     }
 
+    // The key a display list commit gives the scroller of a styled node; null when the node does not scroll.
+    internal long? ScrollFrameKeyOf(int node)
+    {
+        Box box = TimelineBoxOf(node);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        if (f.IsNull)
+        {
+            return null;
+        }
+
+        if (f.Index == 0)
+        {
+            return 0;
+        }
+
+        ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
+        int of = Boxes.NodeIndexOf(box.Index);
+        return ScrollsItsContent(box, source) ? Painting.Painter.ScrollerKey(viewport: false, of, Styled.GenerationOf(of)) : null;
+    }
+
     int ITimelineGeometry.ScrollerOf(int node)
     {
         Box box = TimelineBoxOf(node);

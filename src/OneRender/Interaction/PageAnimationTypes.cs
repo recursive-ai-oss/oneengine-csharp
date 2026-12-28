@@ -201,6 +201,13 @@ public sealed class PageTimeline
     /// <summary>The scroll container whose position drives a progress timeline (the document element for the viewport); null when it has none.</summary>
     public Node Source => _page.SourceOf(this);
 
+    /// <summary>
+    /// The key of the scroll container a scroll or view progress timeline measures, as <c>ScrollFrame.Key</c> in a frame commit names it: 0 for the
+    /// viewport. Null for a document timeline and when the timeline has no scroll container. A container with nothing to scroll has a key
+    /// but no frame in a commit.
+    /// </summary>
+    public long? SourceKey => _page.SourceKeyOf(this);
+
     /// <summary>The element a view timeline follows; null for other timelines.</summary>
     public Node Subject => _page.SubjectOf(this);
 

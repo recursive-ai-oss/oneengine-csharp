@@ -71,7 +71,7 @@ public sealed partial class Painter
         return new CopiedScrollMotion(_patch.AsSpan(0, _patchCount).ToArray(), [.. moved], state, _dpr, needsPage);
     }
 
-    private static long ScrollerKey(bool viewport, int node, int generation) =>
+    internal static long ScrollerKey(bool viewport, int node, int generation) =>
         viewport ? 0 : ((long)(node + 1) << 32) | (uint)generation;
 
     private sealed class CopiedScrollMotion : ScrollMotion

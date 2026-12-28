@@ -1,5 +1,7 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Painting;
+using RecursiveAI.OneEngine.Layout;
 using OneRender.Style;
 using RecursiveAI.OneHtml;
 
@@ -132,6 +134,24 @@ public class ScrollTimelineTests
         }
 
         Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void ATimelineNamesItsScrollContainerAsACommitDoes()
+    {
+        using var page = Page("#s{scroll-timeline:--x}", "<div id=s><div id=t></div><div style='height:190px'></div></div><div style='height:900px'></div>");
+        Node scroller = page.Page.Document.GetElementById("s");
+        PageTimeline element = page.CreateScrollTimeline(scroller);
+        PageTimeline view = page.CreateViewTimeline(page.Page.Document.GetElementById("t"));
+        PageTimeline viewport = page.CreateScrollTimeline(page.Page.Document.DocumentElement);
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        page.Repaint(painter, list, new PaintOptions(800, 600) { Scroll = page.Page.Scroll });
+        FrameCommit commit = new FrameCommitter().Commit(painter, list, new System.Numerics.Vector2(800, 600));
+        Assert.Equal(0, viewport.SourceKey);
+        Assert.Contains(commit.Scrollers, s => s.Key != 0 && s.Key == element.SourceKey);
+        Assert.Equal(element.SourceKey, view.SourceKey);
+        Assert.Null(page.CreateScrollTimeline(page.Page.Document.GetElementById("t")).SourceKey);
     }
 
     [Fact]

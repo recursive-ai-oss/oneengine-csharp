@@ -28,6 +28,9 @@ internal sealed partial class AnimationController
         }
     }
 
+    /// <summary>The styled node of an element key, or a negative number.</summary>
+    internal int StyledNodeOf(int key) => _tree is null ? -1 : NodeOfKey(key);
+
     /// <summary>The element key of the scroll container that holds an element's box.</summary>
     internal int ScrollerKeyOfElement(int key)
     {

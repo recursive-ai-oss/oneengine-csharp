@@ -102,6 +102,22 @@ public sealed partial class InteractivePage
     internal Node SubjectOf(PageTimeline timeline) =>
         timeline.Progress is { Kind: ProgressTimelineKind.View } p ? NodeOfElementKey(p.Key) : default;
 
+    internal long? SourceKeyOf(PageTimeline timeline)
+    {
+        if (timeline.Progress is not { } p || _page.Motion is not { } motion)
+        {
+            return null;
+        }
+
+        int key = p.Kind == ProgressTimelineKind.View ? motion.ScrollerKeyOfElement(p.Key) : p.Key;
+        if (key == ProgressTimeline.ViewportKey)
+        {
+            return 0;
+        }
+
+        return key == ProgressTimeline.NoKey ? null : _page.ScrollFrameKeyOf(motion.StyledNodeOf(key));
+    }
+
     internal Node SourceOf(PageTimeline timeline)
     {
         if (timeline.Progress is not { } p)
