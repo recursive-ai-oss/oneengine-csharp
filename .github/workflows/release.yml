@@ -41,6 +41,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::$TAG is not a version tag such as v1.2.3 or v1.2.3-preview.1"; exit 1; }
+      - name: No preview packages are left
+        run: |
+          # A published package must not depend on anything that is only in feed/.
+          if compgen -G 'feed/*.nupkg' > /dev/null; then echo "::error::feed/ still holds preview packages"; exit 1; fi
       - name: Tag is on main
         run: |
           # Only commits that are already on main are published.
