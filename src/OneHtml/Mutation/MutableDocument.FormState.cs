@@ -101,6 +101,15 @@ public sealed partial class MutableDocument
         _store.NoteState(slot);
     }
 
+    // The slots of the elements that have form state set on the document.
+    internal IEnumerable<int> FormStateSlots()
+    {
+        foreach (ulong key in _formStates?.Keys ?? Enumerable.Empty<ulong>())
+        {
+            yield return HandleOfKey(key).Slot;
+        }
+    }
+
     // Whether a snapshot of the tree as it is now holds the slot: it is connected, or in the content of a connected template.
     private bool IsInSnapshotTree(int slot)
     {

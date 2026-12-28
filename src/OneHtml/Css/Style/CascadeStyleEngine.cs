@@ -15,13 +15,13 @@ namespace RecursiveAI.OneEngine;
 /// </summary>
 /// <remarks>
 /// It matches and cascades over the store itself, pending changes included, and computes what a read needs: an element and
-/// those it inherits from. After a change every style is computed again when next read; elements whose parent style and rules
-/// are those of an element cascaded before share its style. Reading a style that is current allocates nothing.
+/// those it inherits from. After a change it computes again the elements the change record names and those the rules derive
+/// from them. Reading a style that is current allocates nothing.
 /// </remarks>
-public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
+public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
 {
     private readonly MutableDocument _document;
-    private readonly StyleContext _context;
+    private StyleContext _context;
     private readonly StyleSourceOptions? _options;
     // Reads a cascaded style as the declarations the computed values are made from.
     private readonly OneHtmlSource _source = new();
@@ -31,11 +31,14 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
 
     private readonly List<OneHtml.Css.ComputedStyle> _chain = [];
 
-    // The generation of the styles a slot's style was taken from.
+    // Non-zero while the slot's style is current.
     private readonly NodeColumn<int> _current;
     private int _generation = 1;
 
     private readonly Atom _style, _link, _base;
+    // What the computed values were last made under: the root's units, and the table's own generation (a new one empties it).
+    private ComputeEnvironment _root;
+    private long _tableGeneration;
 
     // Where the change record and the tree stood when the styles were last dropped.
     private long _cursor;
@@ -62,13 +65,13 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
         _style = document.Store.Atoms.Intern("style");
         _link = document.Store.Atoms.Intern("link");
         _base = document.Store.Atoms.Intern("base");
+        _cascaded = document.Store.CreateColumn<OneHtml.Css.ComputedStyle?>();
+        _kept = document.Store.CreateColumn<int>();
+        document.Store.StyleEngine = this;
     }
 
     /// <summary>The store whose <see cref="NodeStore.Style"/> this engine writes.</summary>
     public NodeStore Store => _document.Store;
-
-    /// <inheritdoc/>
-    public void Flush(int slot) => EnsureStyle(slot);
 
     /// <summary>
     /// The current style of an element, computing it and what it inherits from if needed. No style for a slot that is not an
@@ -92,9 +95,11 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
             return default;
         }
 
+        Cascaded(node);
         StyleId id = Typed(node);
         Store.SetStyle(slot, id);
         _current[slot] = _generation;
+        SyncPseudo(slot, node, id, mark: false);
         return id;
     }
 
@@ -132,14 +137,20 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
         }
 
         Node node = NodeOf(slot);
-        return !node.IsNull && _styles!.GetStyle(node).IsDeclared(propertyId);
+        return !node.IsNull && Cascaded(node).IsDeclared(propertyId);
     }
 
     /// <summary>Releases the styles the engine holds.</summary>
     public void Dispose()
     {
-        _typed.Clear();
+        ForgetTyped();
         _current.Dispose();
+        _cascaded.Dispose();
+        _kept.Dispose();
+        if (ReferenceEquals(Store.StyleEngine, this))
+        {
+            Store.StyleEngine = null;
+        }
     }
 
     private bool IsStale => _styles is null || Store.Changes.Version != _cursor || _document.TreeVersion != _treeVersion;
@@ -157,6 +168,12 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
             return null;
         }
 
+        Cascaded(element);
+        return PseudoStyleOf(element, kind, state);
+    }
+
+    private OneHtml.Css.ComputedStyle? PseudoStyleOf(Node element, PseudoElementKind kind, ScrollbarState state)
+    {
         if (kind is PseudoElementKind.Before or PseudoElementKind.After && !_styles!.HasGeneratedContent(element, kind))
         {
             return null;
@@ -170,105 +187,6 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
 
     /// <summary>For a host that edited the rules of an adopted or element sheet in place: they are gathered again.</summary>
     public void SheetsChanged() => Store.NoteSheets(0);
-
-    private void Update()
-    {
-        bool gather = ReadRecord() || _styles is null;
-        DocumentStyles? earlier = _styles;
-        Document tree = _document.CascadeDocument();
-        StyleContext context = _document.CascadeContext(tree, _context);
-        OneHtml.Css.ComputedStyle? root = null;
-        if (!gather && !_tree!.DocumentElement.IsNull && tree.DocumentElement.Index == _tree.DocumentElement.Index)
-        {
-            root = earlier!.GetStyle(_tree.DocumentElement);
-        }
-
-        _tree = tree;
-        _styles = gather
-            ? DocumentStyles.Gathered(tree, context, _document.CascadeSourceOptions(tree, _options ?? new StyleSourceOptions()), earlier)
-            : earlier!.Over(tree, context);
-        _styles.SetCustomElementProbe(_document.CascadeProbe);
-        if (gather)
-        {
-            FindSources();
-            _typed.Clear();
-        }
-
-        _generation++;
-        _cursor = Store.StyleCursor = Store.Changes.Version;
-        _treeVersion = _document.TreeVersion;
-
-        // No id is held here now but the nodes' own, so rows no node has any more can go.
-        Store.Styles.ReclaimIfNeeded();
-        SetEnvironment(tree);
-        SetRoot(root);
-    }
-
-    // Whether what happened since the last read can have changed the rules.
-    private bool ReadRecord()
-    {
-        bool gather = false, moved = false;
-        while (true)
-        {
-            ChangeRead read = Store.Changes.Read(ref _cursor, out Change change);
-            if (read == ChangeRead.End)
-            {
-                break;
-            }
-
-            if (read == ChangeRead.Lost)
-            {
-                return true;
-            }
-
-            switch (change.Kind)
-            {
-                case ChangeKind.Sheets or ChangeKind.Environment:
-                    gather = true;
-                    break;
-                // The parent too: replacing a style element's text takes a node out and puts one in.
-                case ChangeKind.Inserted:
-                    moved = true;
-                    gather = gather || IsGathered(change.Parent) || (Store.IsAlive(change.Node) && HasSource(change.Node.Slot));
-                    break;
-                case ChangeKind.Removed:
-                    moved = true;
-                    gather = gather || IsGathered(change.Parent);
-                    break;
-                case ChangeKind.Attribute:
-                    gather = gather || _sources.Contains(change.Node);
-                    break;
-                case ChangeKind.Text:
-                    gather = gather || (Store.IsAlive(change.Node) && IsGathered(Store.Parent(change.Node.Slot)));
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        if (gather || _styles is null)
-        {
-            return true;
-        }
-
-        // Trees of shadow roots are named by the rules, so a change of shape gathers them again. So does the loss of a source.
-        if (moved && (_tree!.Shadow.HasRoots || _document.HasShadowRoots))
-        {
-            return true;
-        }
-
-        foreach (NodeId source in _sources)
-        {
-            if (moved && (!Store.IsAlive(source) || !_document.IsConnectedSlot(source.Slot)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private bool IsGathered(int slot) => slot >= 0 && _sources.Contains(Store.IdOf(slot));
 
     private bool IsSource(int slot) => Store.IsElement(slot) && Store.Name(slot) is Atom name && (name == _style || name == _link || name == _base);
 
@@ -331,27 +249,7 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
         }
     }
 
-    // The viewport and preferences the computed values are made under. A change empties the table.
-    private void SetEnvironment(Document tree)
-    {
-        StyleTable table = Store.Styles;
-        table.SetViewport(_context.Media.Width, _context.Media.Height);
-        table.PrefersDarkScheme = _context.Media.ColorScheme == PrefersColorScheme.Dark;
-        table.ForcedColors = _context.Media.ForcedColors;
-        table.DevicePixelRatio = _context.Media.DevicePixelRatio;
-        table.QuirkyLengths = tree.Mode == QuirksMode.Quirks;
-    }
-
-    // The root's values decide what rem and the other root units mean, so they are made first.
-    private void SetRoot(OneHtml.Css.ComputedStyle? earlier)
-    {
-        Node root = _tree!.DocumentElement;
-        if (!root.IsNull)
-        {
-            _styles!.Keep(root.Index, earlier);
-            Typed(root);
-        }
-    }
+    private void ForgetTyped() => _typed.Clear();
 
     void IStyleHolder.MarkStyles(StyleTable table)
     {
@@ -367,7 +265,7 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
         // Styles of dropped states pile up in the map: past a point they cost more than converting again.
         if (_typed.Count > 4096 + (Store.Count * 2))
         {
-            _typed.Clear();
+            ForgetTyped();
         }
 
         _chain.Clear();
@@ -401,17 +299,8 @@ public sealed class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDisposable
             return held;
         }
 
-        StyleTable table = Store.Styles;
-        if (!table.TryGetCached(style, 0, parent, out StyleId id))
-        {
-            _source.Reset(style);
-            id = table.Compute(style, 0, _source, parent, !parent.IsNone, parent.IsNone);
-        }
-        else if (parent.IsNone)
-        {
-            table.NoteRoot(id);
-        }
-
+        _source.Reset(style);
+        StyleId id = Store.Styles.Compute(style, 0, _source, parent, !parent.IsNone, parent.IsNone);
         _typed.Add(style, id);
         return id;
     }

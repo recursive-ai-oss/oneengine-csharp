@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Selectors;
 
@@ -34,5 +35,37 @@ public sealed partial class DocumentStyles
 
         _styles![element] = earlier;
         return earlier;
+    }
+
+    // The elements whose dynamic rules match differently under another context over this tree.
+    internal void StateDifferences(StyleContext other, HashSet<int> affected)
+    {
+        DocumentStyles before = Over(_doc, other);
+        before._match.Custom = _match.Custom;
+        if (_engine.Db.HasDynamicScoped)
+        {
+            AddScopedDifferences(before, null, affected, dynamicOnly: true, default);
+        }
+
+        if (_engine.Db.DynamicIndex.Count == 0)
+        {
+            return;
+        }
+
+        var candidates = new List<List<RuleSel>>();
+        var was = new List<RuleSel>();
+        var now = new List<RuleSel>();
+        foreach (Node e in AllElements(_doc))
+        {
+            foreach (bool pseudo in (System.ReadOnlySpan<bool>)[false, true])
+            {
+                StyleEngine.MatchSet(e, _engine.Db.DynamicIndex, before._match, candidates, was, pseudo);
+                StyleEngine.MatchSet(e, _engine.Db.DynamicIndex, _match, candidates, now, pseudo);
+                if (!SameMatches(was, now))
+                {
+                    affected.Add(e.Index);
+                }
+            }
+        }
     }
 }

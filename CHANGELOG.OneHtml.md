@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `CascadeStyleEngine` restyles only what a change reaches, follows `ElementState` from the node store, keeps `::before`, `::after` and `::marker` slots, and marks boxes, layout, paint and accessibility dirt from the difference of the styles.
 - `LiveDocumentStyles.TryGetPseudoElementReach` names the elements whose pseudo-elements a change of state can have moved; state inside `:is()`, `:where()` and `:not()` arguments with combinators no longer tests every element.
 - The `marker` shorthand sets `marker-start`, `marker-mid` and `marker-end`; `paint-order` serializes in its shortest form.
 - `dir=auto` on a slot reads what is assigned to it, a slot in the text stands for its host, and password, hidden and button inputs read their value.
