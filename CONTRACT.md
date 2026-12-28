@@ -7,9 +7,9 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 - A node is a slot plus generation (`NodeId`) from creation to release. Slot 0 is the document. Adopting a node into another document gives it a slot there. -1 means no node.
 - Columns are paged (`Column<T>`, 1024 slots a page; the first page grows from 16). No `ref` into a column survives the creation of a node.
 - `MutableDocument` is the DOM face of the store: its node columns move into `NodeStore` under the same names and index syntax, and it exposes `Store`. Only it writes the tree, running the DOM Standard's algorithms. `MutableNode` (document, slot, generation) stays.
-- To move with it, not yet declared: attribute rows, the character pool, the rest of the node columns. Reads to offer: `ReadOnlySpan<char> Text(slot)`, `bool TryGetAttribute(slot, Atom name, out ReadOnlySpan<char> value)`, `int AttributeCount(slot)` with `AttributeAt(slot, i)`, `IsElement(slot)`, `ShadowRoot(slot)`, `FlatChildren(slot)`.
+- Still to move with it: attribute rows, the character pool, the rest of the node columns. `Text`, `TryGetAttribute`, `AttributeCount`, `AttributeAt`, `ShadowRoot`, `FlatChildren` and `PseudoElement` are declared and throw until then.
 - Atoms (`AtomTable`) cover tag and attribute names, ids and classes, one table per family of documents. Today's fixed names are seeded first, so a known name is a constant. `Id(slot)` and `Classes(slot)` are written when the attribute is; in quirks mode the DOM face stores them lower-cased for matching.
-- Pseudo-elements are slots outside the child list, made by style only when a rule can match. `FlatParent` is the originating element; the owner reaches them by `PseudoElement(slot, kind)` (to add with the cascade).
+- Pseudo-elements are slots outside the child list, made by style only when a rule can match. `FlatParent` is the originating element; the owner reaches them by `PseudoElement(slot, kind)`.
 - `ElementState` is the selector-visible state not in the tree. Its owner (input, forms, navigation) calls `SetState`.
 - Other data: `CreateColumn<T>()` for what most nodes have, `CreateSideTable<T>()` for what few have (listeners, scroll offsets, isolated-world wrappers). Both clear a slot when it is released.
 
