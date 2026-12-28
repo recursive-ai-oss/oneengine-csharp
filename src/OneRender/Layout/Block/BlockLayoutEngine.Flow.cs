@@ -1376,7 +1376,7 @@ public sealed partial class BlockLayoutEngine
         else if (nw > 0 && nh > 0 && !contained && !node.NaturalIsDefault)
         {
             // A zero side is a degenerate ratio, so the one from the viewBox stands instead (SVG 2 section 8.2).
-            // HTML Standard section 15.4: the 300 by 150 of a frame or of an embedded resource with no size of its own is a default size, not an aspect ratio.
+            // HTML Standard section 15.4: the 300 by 150 of a frame, a video or an embedded resource with no size of its own is a default size, not an aspect ratio.
             ratio = nw / nh;
         }
         else if (node.NaturalRatio > 0 && !contained)

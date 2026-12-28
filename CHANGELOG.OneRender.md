@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A `video` with no picture is 300 by 150 without that being an aspect ratio: `width: 400px` leaves it 150 high.
 - A click or Enter that submits a form asks the document's own `EventHooks.BeforeSubmit`, so a host that submits forms itself now does so for real input.
 
 ### Added

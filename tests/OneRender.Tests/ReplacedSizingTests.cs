@@ -11,6 +11,14 @@ public class ReplacedSizingTests
     private static InteractivePage Page(string css, string body) =>
         InteractivePage.Create("<!DOCTYPE html><style>" + css + "</style><body style='margin:0'>" + body, new HtmlPageOptions(FontProviders.CreateDefault()) { Scrollbars = Layout.ScrollbarMode.Hidden });
 
+    [Fact]
+    public void AVideoWithNoPictureKeepsNoRatioFromItsDefaultSize()
+    {
+        InteractivePage p = Ix.Page("<video id=v style='width:400px'></video><video id=h style='height:100px'></video>", 800, 600, "");
+        Assert.Equal((400, 150), (Box(p, "v").Width, Box(p, "v").Height));
+        Assert.Equal((300, 100), (Box(p, "h").Width, Box(p, "h").Height));
+    }
+
     private static Layout.Rect Box(InteractivePage p, string id) => p.Layout.GetBoundingClientRect(Ix.Id(p, id));
 
     [Fact]
