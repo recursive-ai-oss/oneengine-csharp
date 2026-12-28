@@ -25,6 +25,11 @@ public sealed partial class HtmlPage
     // The families whose faces the last sheet change replaced, with the catalog's version from before it.
     private (HashSet<string> Families, int VersionBefore)? _fontChange;
 
+    private int _sheetWalks;
+
+    /// <summary>How many times the rules of a parsed sheet were walked for what a build reads from them.</summary>
+    internal int SheetRuleWalks => _sheetWalks;
+
     // Set when the sheets turned counting on for a page that was built without it: every count is then worked out once.
     private bool _countAfterSheets;
 
@@ -35,8 +40,8 @@ public sealed partial class HtmlPage
     internal string? TakeSheets(DocumentStyles before, DocumentStyles after, CancellationToken cancellationToken)
     {
         // What was read of the new sheets the last time is what the old ones hold now.
-        SheetRules was = _lastSheetRules is { } last && ReferenceEquals(last.Sheets, before.Sheets) ? last.Rules : SheetRules.Read(before, cancellationToken);
-        SheetRules now = SheetRules.Read(after, cancellationToken);
+        SheetRules was = _lastSheetRules is { } last && ReferenceEquals(last.Sheets, before.Sheets) ? last.Rules : SheetRules.Read(before, ref _sheetWalks, cancellationToken);
+        SheetRules now = SheetRules.Read(after, ref _sheetWalks, cancellationToken);
         _lastSheetRules = (after.Sheets, now);
         _changedKeyframes = SheetRules.ChangedNames(was.Keyframes, now.Keyframes);
 
@@ -45,15 +50,16 @@ public sealed partial class HtmlPage
         // their text: a page that may use a family they name is built again.
         _changedFontRules = null;
         _fontChange = null;
-        if (!was.Fonts.SequenceEqual(now.Fonts, StringComparer.Ordinal))
+        if (!SheetRules.Same(was.Fonts, now.Fonts))
         {
             int version = Options.Fonts.Catalog.Version;
             _fontChange = (ReplaceFontFaces(after, cancellationToken), version);
             Styled.Styles.ForgetComputed();
-            var moved = new HashSet<string>(was.Fonts, StringComparer.Ordinal);
-            moved.SymmetricExceptWith(now.Fonts);
+            List<string> current = [.. now.Fonts.Select(static rule => rule.Text)];
+            var moved = new HashSet<string>(was.Fonts.Select(static rule => rule.Text), StringComparer.Ordinal);
+            moved.SymmetricExceptWith(current);
             // Rules that only changed places may have changed which of two values wins.
-            List<string> values = [.. (moved.Count == 0 ? now.Fonts : moved.AsEnumerable()).Where(IsFontValuesRule)];
+            List<string> values = [.. (moved.Count == 0 ? current : moved.AsEnumerable()).Where(IsFontValuesRule)];
             if (values.Count > 0)
             {
                 // A name written with escapes cannot be looked for.
@@ -248,26 +254,42 @@ public sealed partial class HtmlPage
         return touched;
     }
 
-    // One rule of a name with the conditions it stands under. The same parsed rule comes back for every sheet set and every tree that holds
-    // its sheet, so most comparisons end without looking at the text.
-    private readonly record struct RuleText(string Conditions, CssNode Rule)
+    // One rule with the sheet it is in and the conditions it stands under there. The same parsed rule comes back for every sheet set and
+    // every tree that holds its sheet, so most comparisons end without looking at the text.
+    private readonly record struct RuleText(string Url, string Media, string Conditions, CssNode Rule)
     {
-        public bool Same(in RuleText other) => Conditions.Equals(other.Conditions, StringComparison.Ordinal)
+        public string Text => string.Concat(Url + "\n" + Media + "\n", Conditions, Rule.Raw.ToString());
+
+        public bool Same(in RuleText other) => Url.Equals(other.Url, StringComparison.Ordinal) && Media.Equals(other.Media, StringComparison.Ordinal)
+            && Conditions.Equals(other.Conditions, StringComparison.Ordinal)
             && ((ReferenceEquals(Rule.Tree, other.Rule.Tree) && Rule.Index == other.Rule.Index) || Rule.Raw.SequenceEqual(other.Rule.Raw));
     }
 
-    private readonly record struct SheetRules(List<string> Fonts, Dictionary<string, List<RuleText>> CounterStyles, Dictionary<string, List<RuleText>> Keyframes)
+    private enum SheetRuleKind
+    {
+        Font,
+        CounterStyle,
+        Keyframes,
+    }
+
+    // What one parsed sheet has of the rules a build reads, in order. A parse never changes and conditions are not judged here, so the
+    // answer is kept with it: a sheet is walked once in its life, however often the set of sheets changes.
+    private readonly record struct SheetRule(SheetRuleKind Kind, string Name, string Conditions, CssNode Rule);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CssTree, SheetRule[]> s_sheetRules = [];
+
+    private readonly record struct SheetRules(List<RuleText> Fonts, Dictionary<string, List<RuleText>> CounterStyles, Dictionary<string, List<RuleText>> Keyframes)
     {
         private static readonly string[] s_words = ["@font-", "@counter-style", "keyframes"];
 
-        public static SheetRules Read(DocumentStyles styles, CancellationToken cancellationToken)
+        public static SheetRules Read(DocumentStyles styles, ref int walks, CancellationToken cancellationToken)
         {
-            var fonts = new List<string>();
+            var fonts = new List<RuleText>();
             var counters = new Dictionary<string, List<RuleText>>(StringComparer.Ordinal);
             var keyframes = new Dictionary<string, List<RuleText>>(StringComparer.Ordinal);
-            var stack = new Stack<(IEnumerator<CssNode> Rules, string Conditions)>();
             foreach (StyleSheetInfo info in styles.Sheets)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 bool relevant = false;
                 foreach (string word in s_words)
                 {
@@ -279,48 +301,76 @@ public sealed partial class HtmlPage
                     continue;
                 }
 
-                string media = info.Owner.IsNull ? string.Empty : info.Owner.GetAttribute("media") ?? string.Empty;
-                stack.Push((((IEnumerable<CssNode>)info.Sheet.Rules).GetEnumerator(), info.Url + "\n" + media + "\n"));
-                while (stack.Count > 0)
+                CssTree tree = info.Sheet.Tree;
+                if (!s_sheetRules.TryGetValue(tree, out SheetRule[]? rules))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    (IEnumerator<CssNode> rules, string conditions) = stack.Peek();
-                    if (!rules.MoveNext())
-                    {
-                        rules.Dispose();
-                        stack.Pop();
-                        continue;
-                    }
+                    walks++;
+                    s_sheetRules.AddOrUpdate(tree, rules = Walk(info.Sheet, cancellationToken));
+                }
 
-                    CssNode node = rules.Current;
-                    if (node.Kind != CssNodeKind.AtRule)
+                string url = info.Url ?? string.Empty;
+                string media = info.Owner.IsNull ? string.Empty : info.Owner.GetAttribute("media") ?? string.Empty;
+                foreach (SheetRule rule in rules)
+                {
+                    var text = new RuleText(url, media, rule.Conditions, rule.Rule);
+                    if (rule.Kind == SheetRuleKind.Font)
                     {
-                        continue;
+                        fonts.Add(text);
                     }
-
-                    AtRuleKind kind = node.AtRuleKind;
-                    if (kind == AtRuleKind.Keyframes)
+                    else
                     {
-                        string name = node.PreludeText.Trim().ToString().Trim('"', '\'');
-                        Add(keyframes, name, new RuleText(conditions, node));
-                    }
-                    else if (node.NameEqualsIgnoreCase("font-face") || node.NameEqualsIgnoreCase("font-feature-values") || node.NameEqualsIgnoreCase("font-palette-values"))
-                    {
-                        fonts.Add(string.Concat(conditions, node.Raw));
-                    }
-                    else if (node.NameEqualsIgnoreCase("counter-style"))
-                    {
-                        string name = node.PreludeText.Trim().ToString();
-                        Add(counters, name, new RuleText(conditions, node));
-                    }
-                    else if (node.HasBlock && stack.Count < MaxSheetRuleDepth)
-                    {
-                        stack.Push((node.Rules.GetEnumerator(), conditions + node.Name + " " + node.PreludeText.ToString() + "\n"));
+                        Add(rule.Kind == SheetRuleKind.Keyframes ? keyframes : counters, rule.Name, text);
                     }
                 }
             }
 
             return new SheetRules(fonts, counters, keyframes);
+        }
+
+        private static SheetRule[] Walk(Stylesheet sheet, CancellationToken cancellationToken)
+        {
+            var found = new List<SheetRule>();
+            var stack = new Stack<(IEnumerator<CssNode> Rules, string Conditions)>();
+            stack.Push((((IEnumerable<CssNode>)sheet.Rules).GetEnumerator(), string.Empty));
+            while (stack.Count > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                (IEnumerator<CssNode> rules, string conditions) = stack.Peek();
+                if (!rules.MoveNext())
+                {
+                    rules.Dispose();
+                    stack.Pop();
+                    continue;
+                }
+
+                CssNode node = rules.Current;
+                if (node.Kind != CssNodeKind.AtRule)
+                {
+                    continue;
+                }
+
+                AtRuleKind kind = node.AtRuleKind;
+                if (kind == AtRuleKind.Keyframes)
+                {
+                    string name = node.PreludeText.Trim().ToString().Trim('"', '\'');
+                    found.Add(new SheetRule(SheetRuleKind.Keyframes, name, conditions, node));
+                }
+                else if (node.NameEqualsIgnoreCase("font-face") || node.NameEqualsIgnoreCase("font-feature-values") || node.NameEqualsIgnoreCase("font-palette-values"))
+                {
+                    found.Add(new SheetRule(SheetRuleKind.Font, string.Empty, conditions, node));
+                }
+                else if (node.NameEqualsIgnoreCase("counter-style"))
+                {
+                    string name = node.PreludeText.Trim().ToString();
+                    found.Add(new SheetRule(SheetRuleKind.CounterStyle, name, conditions, node));
+                }
+                else if (node.HasBlock && stack.Count < MaxSheetRuleDepth)
+                {
+                    stack.Push((node.Rules.GetEnumerator(), conditions + node.Name + " " + node.PreludeText.ToString() + "\n"));
+                }
+            }
+
+            return [.. found];
         }
 
         // Every shadow tree that adopts a sheet lists its rules again: they are collected, never joined to one text, which would take time
@@ -335,7 +385,7 @@ public sealed partial class HtmlPage
             list.Add(rule);
         }
 
-        private static bool Same(List<RuleText> was, List<RuleText> now)
+        public static bool Same(List<RuleText> was, List<RuleText> now)
         {
             if (was.Count != now.Count)
             {

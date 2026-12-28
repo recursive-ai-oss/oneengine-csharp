@@ -1108,9 +1108,19 @@ public sealed partial class Painter
         }
 
         // What one piece shows depends on the sizes of the others, which a patch of the list would not see change.
+        // A full paint marks the pieces, so that a change to one of them paints the page again while changes elsewhere are still
+        // patched: one broken link with a background image would otherwise have every frame of the page painted in full.
         if (first != f || _tree.NextOfBoxOf(first) >= 0)
         {
-            _noPatch = true;
+            if (_fullPaint)
+            {
+                _jflags[f] |= JWhole;
+                _hasWhole = true;
+            }
+            else
+            {
+                _noPatch = true;
+            }
         }
 
         // Pieces cut by a column or page break follow each other along the block axis; the pieces of an inline box broken across lines

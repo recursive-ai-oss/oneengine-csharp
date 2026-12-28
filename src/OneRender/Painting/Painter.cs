@@ -91,6 +91,21 @@ public readonly struct PaintOptions
     // Whether no resize handle is drawn at all (a host whose platform has none, see HtmlPageOptions.ResizeHandles).
     internal bool NoResizeHandle { get; init; }
 
+    // The view transition painted over this page, or null when none is active.
+    internal ViewTransitionPaint? Transition { get; init; }
+
+    // The captured pictures that replaced boxes of this tree show, by styled node.
+    internal Dictionary<int, Picture>? Pictures { get; init; }
+
+    // Elements (styled nodes) left out of the paint with everything they hold.
+    internal HashSet<int>? Hidden { get; init; }
+
+    // The fragment whose stacking context alone is painted, without its ancestors' effects and its own transform, plus one; zero for the page.
+    internal int CapturePlusOne { get; init; }
+
+    // The canvas is painted in the canvas colour under the page background: a picture of the page has no host surface below it.
+    internal bool OpaqueCanvas { get; init; }
+
     // How unstyled form controls look (see HtmlPageOptions.FormTheme).
     internal Forms.FormTheme FormTheme { get; init; }
 }
@@ -371,6 +386,24 @@ public sealed partial class Painter : IBoxMatrixSource
         ShareSystemFonts(list, options.Fonts, options.Images);
         bool remapped = list.RemapClashes;
         list.RemapClashes = true;
+        if (options.Transition is { } transition)
+        {
+            try
+            {
+                PaintTransition(transition, fragments, list, options with { Transition = null }, cancellationToken);
+            }
+            finally
+            {
+                list.RemapClashes = remapped;
+                _tree = null!;
+                _list = null!;
+                _boxes = null!;
+                _journalPending = false;
+            }
+
+            return;
+        }
+
         try
         {
             // The whole pixels of the x origin shift the list; what is left of it, and all of the y origin, move the boxes before their
@@ -538,6 +571,10 @@ public sealed partial class Painter : IBoxMatrixSource
         _smallResizeHandle = options.SmallResizeHandle;
         _noResizeHandle = options.NoResizeHandle;
         _formTheme = options.FormTheme;
+        _hidden = options.Hidden;
+        _pictures = options.Pictures;
+        _captureRoot = options.CapturePlusOne - 1;
+        _opaqueCanvas = options.OpaqueCanvas;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         Diagnostics.Clear();
         _scopeLimitReported = false;
@@ -555,7 +592,7 @@ public sealed partial class Painter : IBoxMatrixSource
         ResolveSpelling(in options);
         ResolveHighlights(in options);
         PrepareTags(in options);
-        _cullOn = !DisableCulling && !options.Tags && Observer is null && _hostEdit is null && _highlights is null && !_tree.HasTableBorders && !_tree.HasGapRules;
+        _cullOn = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _hostEdit is null && _highlights is null && !_tree.HasTableBorders && !_tree.HasGapRules;
         _cullUsed = false;
         _cullEditFirst = -2;
         if (!reuse)
@@ -565,7 +602,11 @@ public sealed partial class Painter : IBoxMatrixSource
 
         _canvasStart = _list.Count;
         _canvasInRoot = RootGroupsCanvas();
-        if (_canvasInRoot)
+        if (_captureRoot >= 0)
+        {
+            _canvasInRoot = false;
+        }
+        else if (_canvasInRoot)
         {
             // Compositing 1 §3 and Filter Effects 1 §5: opacity, a blend mode or a filter on the root element applies to the canvas background too.
             _canvasRect = CanvasRect(options.ViewportWidth, options.ViewportHeight);
@@ -592,13 +633,15 @@ public sealed partial class Painter : IBoxMatrixSource
         _prepassTags = options.Tags;
         _prepassClean = Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0;
         _running = true;
+        _fullPaint = true;
         try
         {
-            Execute(ct);
+            Execute(ct, Math.Max(_captureRoot, 0));
         }
         finally
         {
             _running = false;
+            _fullPaint = false;
         }
 
         while (_list.TopIsTag)
@@ -608,7 +651,11 @@ public sealed partial class Painter : IBoxMatrixSource
 
         _vbStart = _list.Count;
         _vbEntry = _patchCount;
-        PaintViewportScrollbars();
+        if (_captureRoot < 0 && !_barsAbove && !options.OpaqueCanvas)
+        {
+            PaintViewportScrollbars();
+        }
+
         _vbCount = _list.Count - _vbStart;
         _vbEntries = _patchCount - _vbEntry;
 
@@ -906,11 +953,17 @@ public sealed partial class Painter : IBoxMatrixSource
 
         // CSS Anchor Positioning 1 §6.6: a box hidden by position-visibility, and everything in it, takes no part in painting.
         _hid[i] = (byte)((parent >= 0 && _hid[parent] != 0) || (_tree.AnyHidden && (_tree.TraitsOf(i) & (byte)FragmentTraits.Hidden) != 0) ? 1 : 0);
-        if (_hid[i] != 0)
+        if (_hidden is not null && _tree.BoxOf(i) is int shown && shown >= 0 && _hidden.Contains(_boxes.NodeIndexOf(shown)))
         {
-            return;
+            _hid[i] = 1;
         }
 
+        if (i == _captureRoot)
+        {
+            _hid[i] = 0;
+        }
+
+        // Before the hidden test: a captured inline box of a block that is itself left out of the picture still stands on its line.
         if (kind == FragmentKind.Line)
         {
             // A line cut into a column hangs under the column fragment: its frame is the multi-column container's.
@@ -934,6 +987,11 @@ public sealed partial class Painter : IBoxMatrixSource
                 _baseY[i] = lineFrame == FlowFrame.SidewaysLr ? _absX[i] + _tree.BaselineOf(i) : _absX[i] + bb.Width - _tree.BaselineOf(i);
             }
 
+            return;
+        }
+
+        if (_hid[i] != 0)
+        {
             return;
         }
 
@@ -1029,6 +1087,10 @@ public sealed partial class Painter : IBoxMatrixSource
         bool stacking = (positioned && (v.Position is PositionKind.Fixed or PositionKind.Sticky || !v.ZIndexAuto)) || (item && !v.ZIndexAuto) || ((positioned || item) && v.WillChangeZIndex) || (box.IsTransformable ? v.CreatesEffectContext : v.CreatesEffectContextOnInline || v.HasHostScope || v.WillChangePosition)
             || v.HasLayoutOrPaintContainment // Containment 2 §3.2, §3.3: layout and paint containment make a stacking context
             || v.TopLayerOrder > 0
+            // CSS View Transitions 1 section 3.1: a captured element is a stacking context, so its picture holds its positioned descendants.
+            || i == _captureRoot
+            // CSS View Transitions 2 section 4: a scope holds its pseudo-elements above everything in it.
+            || ScopedViewTransitionOf(i) is not null
             // Transforms 2 §4.1.5: hiding the back face gives a participant in a 3D rendering context a plane of its own.
             || (v.BackfaceHidden && ThreeDimensional.Participates(this, i))
             // Transforms 2 §4.1.2: a positioned box of a 3D rendering context that no transform above it moves sorts among the planes, so it
@@ -1460,7 +1522,7 @@ public sealed partial class Painter : IBoxMatrixSource
     }
 
     // Filter Effects 2 §2: the backdrop of a backdrop-filter stops at the nearest ancestor that is a backdrop root (opacity below 1, a filter,
-    // a mask, a clip path, blending or a backdrop filter of its own). Those with a layer of their own already stop it; the others get one.
+    // a mask, a clip path, blending, a view transition name or a backdrop filter of its own). Those with a layer of their own already stop it; the others get one.
     private void MarkBackdropRoot(int parent)
     {
         for (int p = parent; p > 0; p = _tree.ParentOf(p))
@@ -1483,7 +1545,7 @@ public sealed partial class Painter : IBoxMatrixSource
                 return;
             }
 
-            if (pv.Opacity < 1.0 || !pv.Filter.IsNone || pv.Mask.HasImages || pv.MixBlendMode != BlendMode.Normal || pv.WillChangeEffects)
+            if (pv.Opacity < 1.0 || !pv.Filter.IsNone || pv.Mask.HasImages || pv.MixBlendMode != BlendMode.Normal || pv.WillChangeEffects || pv.HasViewTransitionName)
             {
                 return;
             }
@@ -1520,6 +1582,12 @@ public sealed partial class Painter : IBoxMatrixSource
         _canvasRect = CanvasRect(_vw, _vh);
 
         ref readonly ComputedValues rv = ref rootBox.Values;
+        if (_opaqueCanvas)
+        {
+            // The picture of the whole page holds the canvas the host would otherwise draw under it.
+            _list.FillRect(ItemId.Of(0, 5, 1), _canvasRect, ToColor(Style.SystemColors.Canvas(rv.DarkScheme, HostColors), rv.Color));
+        }
+
         ColorValue bg = rv.BackgroundColor;
         ComputedValues bgValues = rv;
         // Masking 1 §5.1 applies clip-path to the element and everything it paints; browsers include the root's background, which then
@@ -1682,6 +1750,12 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 int enterStart = _list.Count;
                 int entries = _patchCount;
+                if (_scopedViewTransitions is not null && PaintScopeInstead(top))
+                {
+                    _stack[top].Phase = PhaseCount;
+                    continue;
+                }
+
                 Enter(top);
                 RecordEnter(top, enterStart, entries);
                 _stack[top].Phase = 0;
@@ -1801,21 +1875,23 @@ public sealed partial class Painter : IBoxMatrixSource
             _stack[top].ClampClip = true;
         }
 
-        if (_scroll is not null && PushOuterTransform(f, in v))
+        if (_scroll is not null && f != _captureRoot && PushOuterTransform(f, in v))
         {
             _stack[top].Outer = true;
         }
 
-        if ((v.CreatesEffectContext || v.BackfaceHidden) && (_flags[f] & FlagStackingContext) != 0)
+        if ((v.CreatesEffectContext || v.BackfaceHidden) && f != _captureRoot && (_flags[f] & FlagStackingContext) != 0)
         {
             _stack[top].FxOuter = EnterTransform(f, in v);
         }
 
+        // A view transition name groups an element so that it can be captured; the root element (which the user agent sheet names) is
+        // already the whole picture, and a group around it would cut the canvas background off from backdrop filters and blending.
         // Filter Effects 2 §2: an element with a backdrop filter is a backdrop root, so what it contains composites as one unit even when
         // no descendant reads the backdrop. That is only visible where the element clips what it contains (the antialiased edge of a
         // rounded overflow clip rasterizes through the group), so the group is made there and a plain backdrop filter keeps drawing directly.
         bool backdropRoot = !v.BackdropFilter.IsNone && (_flags[f] & FlagClips) != 0 && _tree.FirstChildOf(f) >= 0 && _tree.ParentOf(f) >= 0;
-        if ((v.Opacity < 1.0 || v.AnimatesOpacity || v.MixBlendMode != BlendMode.Normal || v.Isolate || v.WillChangeGroup || _blendInside[f] || backdropRoot) && (_flags[f] & FlagStackingContext) != 0 && ScopeRoom())
+        if ((v.Opacity < 1.0 || v.AnimatesOpacity || v.MixBlendMode != BlendMode.Normal || v.Isolate || (v.HasViewTransitionName && f != 0) || v.WillChangeGroup || _blendInside[f] || backdropRoot) && (_flags[f] & FlagStackingContext) != 0 && ScopeRoom())
         {
             ItemId gid = Id(f, 4);
             _list.PushGroup(gid, (float)Math.Clamp(v.Opacity, 0.0, 1.0), v.MixBlendMode);
@@ -1860,7 +1936,7 @@ public sealed partial class Painter : IBoxMatrixSource
                     }
 
                     ref readonly ComputedValues av = ref _boxes.Make(_tree.BoxOf(af.Fragment)).Values;
-                    if (af.Fragment == 0 || av.Opacity < 1.0 || av.AnimatesOpacity || av.MixBlendMode != BlendMode.Normal || av.WillChangeEffects
+                    if (af.Fragment == 0 || av.Opacity < 1.0 || av.AnimatesOpacity || av.MixBlendMode != BlendMode.Normal || av.WillChangeEffects || av.HasViewTransitionName
                         || av.ClipPath.Kind != ClipPathKind.None || !av.BackdropFilter.IsNone)
                     {
                         break;
@@ -1984,6 +2060,12 @@ public sealed partial class Painter : IBoxMatrixSource
         {
             _list.PopGroup();
             _scopes--;
+        }
+
+        // The pseudo-elements lie over the scope, clear of its scrolling, clip and effects, inside its transforms.
+        if (ScopedViewTransitionOf(frag) is { Frozen: null, HideDocument: false } viewTransition)
+        {
+            PaintScopeOverlay(frag, viewTransition);
         }
 
         ExitTransform(_stack[top].FxOuter);
@@ -2293,8 +2375,10 @@ public sealed partial class Painter : IBoxMatrixSource
         return double.IsNaN(m) ? 0 : m;
     }
 
+    // The offsets come through floats, so a position that should fall on a half pixel may miss it by a little either way: it goes up
+    // all the same, or a stuck box would jump between two rows as the page scrolls.
     private double ShiftSnapped(double from, double shift) =>
-        shift == 0 ? 0 : (Math.Floor(((from + shift) * _dpr) + 0.5) - Math.Floor((from * _dpr) + 0.5)) / _dpr;
+        shift == 0 ? 0 : (Math.Floor(((from + shift) * _dpr) + 0.5 + (1.0 / 1024)) - Math.Floor((from * _dpr) + 0.5 + (1.0 / 1024))) / _dpr;
 
     private void OffsetOf(int entry, out double x, out double y)
     {

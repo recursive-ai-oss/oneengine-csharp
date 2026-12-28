@@ -1618,7 +1618,14 @@ public sealed partial class HitTester
     // A page with a foreignObject may need results below the topmost one to order them (see OrderForeignHits), so a short buffer is widened.
     private readonly HitResult[] _wide = new HitResult[64];
 
-    private int Collect(double x, double y, Span<HitResult> results)
+    // The page whose view transitions decide what can be hit; null for a tester of its own.
+    internal InteractivePage? Transitions { get; set; }
+
+    private int Collect(double x, double y, Span<HitResult> results) =>
+        Transitions is { HasViewTransitions: true } page ? page.CollectInTransition(this, x, y, results) : CollectPage(x, y, results);
+
+    // What the page itself has at a point, whatever lies over it.
+    internal int CollectPage(double x, double y, Span<HitResult> results)
     {
         if (results.Length >= _wide.Length || results.IsEmpty || !_boxes.Styled.HasForeign)
         {
@@ -2726,6 +2733,22 @@ public sealed partial class HitTester
         int axes = _tree.ScrollShiftAxesOf(f);
         dx = (axes & 1) != 0 ? sx - usedX : 0;
         dy = (axes & 2) != 0 ? sy - usedY : 0;
+    }
+
+    /// <summary>The shift of a sticky box by its own stickiness, without that of the sticky boxes it sits in.</summary>
+    internal void OwnStickyShiftOf(int fragment, out double dx, out double dy)
+    {
+        EnsureAt(fragment);
+        dx = dy = 0;
+        int count = GatherChain(fragment, out _);
+        if (count <= 0 || _chain[0] != fragment || (_flags[fragment] & FlagSticky) == 0)
+        {
+            return;
+        }
+
+        ComputeStickyShifts(count);
+        dx = _chainDx[0];
+        dy = _chainDy[0];
     }
 
     /// <summary>The distance sticky positioning (CSS Position 3 §3.4) currently shifts a fragment from where layout put it, counting the sticky boxes it sits in; (0, 0) for one that is not shifted.</summary>
