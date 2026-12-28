@@ -43,57 +43,20 @@ public sealed partial class DocumentStyles
     // Takes a style known to be current, so that it is not computed again.
     internal void Adopt(int element, ComputedStyle style) => _styles![element] = style;
 
-    // The styles of another state of the tree under the same rules, where the caller derives from what changed which elements the
-    // selectors can answer otherwise for. Everything after that is what a restyle does. Null where the change needs more than the
-    // caller's derivation: the rules gathered again or a match limit.
+    // The styles after attributes alone changed, where the caller derives which elements the selectors can answer otherwise for.
+    // Everything after that is what a restyle does. Null where the change needs more: another shape of tree, the rules gathered
+    // again, shadow trees or a match limit.
     internal RestyleResult? RestyleDerived(
         Document newDocument, StyleChange change, StyleSourceOptions options, Func<DocumentStyles, HashSet<int>?> derive, CancellationToken ct)
     {
-        if (_match.Budget is not null || change.SheetsChanged || _doc.Mode != newDocument.Mode
+        if (_match.Budget is not null || change.SheetsChanged || _doc.Shadow.HasRoots || newDocument.Shadow.HasRoots || _doc.Mode != newDocument.Mode
+            || !SameShape(_doc, newDocument) || (OldToNewOf(newDocument, change) is { } map && !IsIdentity(map, newDocument.NodeCount))
             || !string.Equals(PresentationalHints.BodyLinkColor(_doc), PresentationalHints.BodyLinkColor(newDocument), StringComparison.Ordinal))
         {
             return null;
         }
 
-        int[]? oldToNew = OldToNewOf(newDocument, change);
-        bool sameShape = SameShape(_doc, newDocument);
-        if (!sameShape && oldToNew is null)
-        {
-            return null;
-        }
-
-        if (oldToNew is not null && sameShape && IsIdentity(oldToNew, newDocument.NodeCount))
-        {
-            oldToNew = null;
-        }
-
-        // A scope without a scope-start starts at its style sheet's owner node, which is looked up where the sheets were gathered.
-        if (_engine.Db.HasImplicitScopes && (oldToNew is not null || !sameShape))
-        {
-            return null;
-        }
-
-        bool roots = _doc.Shadow.HasRoots || newDocument.Shadow.HasRoots;
-        if (roots && !TryFollowFrame(newDocument, change, oldToNew, options) && (oldToNew is not null || !sameShape))
-        {
-            return null;
-        }
-
-        StyleContext context = NewContext(newDocument, change, oldToNew);
-        int[]? newToOld = null;
-        DocumentStyles fallback = this;
-        if (oldToNew is not null)
-        {
-            newToOld = Inverse(oldToNew, newDocument.NodeCount);
-            fallback = Remapped(newDocument, context, _engine, newToOld, oldToNew);
-        }
-
-        var view = new DocumentStyles(newDocument, context, options, _engine, fallback);
-        if (!ReferenceEquals(fallback, this))
-        {
-            view._match.Budget = fallback._match.Budget;
-        }
-
+        var view = new DocumentStyles(newDocument, NewContext(newDocument, change, null), options, _engine, this);
         HashSet<int>? affected = derive(view);
         if (affected is null)
         {
@@ -103,18 +66,12 @@ public sealed partial class DocumentStyles
         HashSet<int>? pseudoAffected = _engine.Db.PseudoIndex.Count > 0 ? new HashSet<int>(affected) : null;
         AddContainerAttributeReach(_engine.Db, newDocument, change, affected, pseudoAffected);
         CarryFormAttributed(view, change);
-        // An element removed and put back looks as before in the tree and has lost its top layer state.
-        if (StateChainsChanged(view, oldToNew) || FullscreenReachChanged(view, oldToNew) || change.EndedStates is not null)
+        if (StateChainsChanged(view, null) || FullscreenReachChanged(view, null) || change.EndedStates is not null)
         {
-            AddStateReach(view, newToOld, affected, pseudoAffected, ct);
+            AddStateReach(view, null, affected, pseudoAffected, ct);
         }
 
-        if (roots)
-        {
-            AddShadowReach(view, change, null, oldToNew, newToOld, affected, pseudoAffected, ct);
-        }
-
-        ulong[]? customOnly = view.RunWorklist(affected, false, ct, inheritOnlyFrom: _doc, newToOld: newToOld, reinherit: MayReinherit(_engine), classify: true);
+        ulong[]? customOnly = view.RunWorklist(affected, false, ct, inheritOnlyFrom: _doc, reinherit: MayReinherit(_engine), classify: true);
         if (pseudoAffected is not null)
         {
             view.NameControls(pseudoAffected, ref customOnly);
@@ -126,25 +83,20 @@ public sealed partial class DocumentStyles
         if (pseudoAffected is not null)
         {
             pseudoAffected.UnionWith(changed);
-            AddHighlightReach(_engine.Db, view._doc.Arena, pseudoAffected);
+            if (_engine.Db.PseudoIndex.ContainsKey("selection") || _engine.Db.PseudoIndex.ContainsKey("spelling-error") || _engine.Db.PseudoIndex.ContainsKey("grammar-error")
+                || _engine.Db.PseudoIndex.Keys.Any(PseudoNames.IsNamedHighlightIndex))
+            {
+                AddHighlightDescendants(view._doc.Arena, pseudoAffected);
+            }
+
             pseudoList.AddRange(pseudoAffected);
             pseudoList.Sort();
         }
 
         view.Flatten(changed);
-        view._pseudo = _pseudo.Carry(oldToNew, pseudoAffected is null ? changed : pseudoList, newDocument.Shadow.HasRoots ? i => !PseudoNames.InShadowScope(newDocument, i) : null);
+        view._pseudo = _pseudo.Carry(null, pseudoAffected is null ? changed : pseudoList, null);
         var result = new RestyleResult(view, changed, false, pseudoList) { CustomPropertiesOnly = Marked(changed, customOnly) };
         return result with { ClearedContexts = ClearedBy(_context, view._context) };
-    }
-
-    // A highlight pseudo-element's style is inherited by those of the descendants, so theirs may differ with it.
-    private static void AddHighlightReach(RuleDatabase db, Arena arena, HashSet<int> pseudoAffected)
-    {
-        if (db.PseudoIndex.ContainsKey("selection") || db.PseudoIndex.ContainsKey("spelling-error") || db.PseudoIndex.ContainsKey("grammar-error")
-            || db.PseudoIndex.Keys.Any(PseudoNames.IsNamedHighlightIndex))
-        {
-            AddHighlightDescendants(arena, pseudoAffected);
-        }
     }
 
     // The elements whose dynamic rules match differently under another context over this tree.

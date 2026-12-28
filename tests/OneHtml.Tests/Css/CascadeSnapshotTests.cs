@@ -15,13 +15,13 @@ public sealed class CascadeSnapshotTests
     private const string Body =
         "<body><div id=e0><div id=e1><p id=e2>1</p><p id=e3><span>2</span></p></div><div id=e4><span id=e5>3</span></div></div><div id=e6></div><p id=e7>4</p>";
 
-    // No rule reads a place among siblings, so the engine also takes what comes and goes.
+    // No rule reads a place among siblings, so more of the attribute changes reach one element.
     private const string Plain =
         "<!doctype html><style>div > p::after{content:'a'}[data-x] p{word-spacing:1px}div:not(.c) > span{text-transform:uppercase}" +
         ".b{--w:3px;color:green}p{text-indent:var(--w, 1px)}.c::before{content:'c';color:inherit}:is(.d, [data-x]) > span::before{content:'x'}" +
         "[dir=rtl] > span{font-weight:bold}p:empty{visibility:hidden}.a{font-size:20px}</style>" + Body;
 
-    // Sibling and structural rules: what comes and goes is left to the styles' own restyle.
+    // Sibling and structural rules.
     private const string Page =
         "<!doctype html><style>p:first-child{color:red}p:last-child{letter-spacing:9px}p:nth-child(2) span{text-indent:3px}.a ~ div{white-space-collapse:preserve}" +
         "p:empty{visibility:hidden}.b > p::after{content:'a'}[data-x] p{word-spacing:1px}div:not(.c) > span{text-transform:uppercase}.a + p{font-size:20px}" +
@@ -139,6 +139,9 @@ public sealed class CascadeSnapshotTests
     {
         MutableDocument doc = MutableDocument.Parse("<!doctype html><style>.a{color:red}p:first-child{color:blue}</style><body><p id=p>1</p><p id=q>2</p>");
         using var engine = CascadeStyleEngine.ForSnapshots(doc);
+        // The parser's own tree numbers its nodes otherwise than the snapshots built from the store, so start from one of those.
+        Id(doc, "p").SetAttribute("data-x", "1");
+        doc.Commit();
         WorkingSnapshot from = doc.Snapshot();
         DocumentStyles styles = DocumentStyles.Create(from.Document);
         styles.ComputeAll();

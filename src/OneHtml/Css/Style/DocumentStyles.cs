@@ -2039,9 +2039,17 @@ public sealed partial class DocumentStyles
         bool reindexed = roots && (oldToNew is not null || !sameShape);
         // A scope without a scope-start starts at its style sheet's owner node, which is looked up where the sheets were gathered.
         bool gather = change.SheetsChanged || engine.Db.HasImplicitScopes && (oldToNew is not null || !sameShape);
-        if (roots && !gather && !TryFollowFrame(newDocument, change, oldToNew, options))
+        if (roots && !gather)
         {
-            gather = reindexed;
+            if (_doc.Shadow.HasRoots && newDocument.Shadow.HasRoots && TreeFrame.TryFollow(_doc, engine.FrameOf(_doc), newDocument, oldToNew, engine.Db, options, out TreeFrame? frame)
+                && (change.Seed is { Moved.Length: 0 } || TreeFrame.KeepsSheetOrder(_doc, newDocument, oldToNew, options)))
+            {
+                engine.SetFrame(newDocument, frame);
+            }
+            else
+            {
+                gather = reindexed;
+            }
         }
 
         RuleChanges? gathered = null;
@@ -2251,7 +2259,42 @@ public sealed partial class DocumentStyles
 
         if (roots)
         {
-            AddShadowReach(view, change, ruleChanges, oldToNew, newToOld, affected, pseudoAffected, cancellationToken);
+            if (change.FlatSeeds is { Count: > 0 } flatSeeds)
+            {
+                AddFlatSeeds(newDocument, flatSeeds, affected);
+            }
+
+            // A moved host takes its shadow tree to other ancestors, which :host-context() there reads.
+            foreach (int moved in change.Seed?.Moved ?? [])
+            {
+                foreach (int i in Subtree(newDocument, moved))
+                {
+                    affected.Add(i);
+                    pseudoAffected?.Add(i);
+                }
+            }
+
+            bool inPlace = newToOld is null || change.Seed is not null;
+            bool compareScoped = MayMatchScopedRulesOtherwise(view, change, ruleChanges, oldToNew, newToOld);
+            AddFlatParentChanges(view, newToOld, inPlace, affected);
+            if (pseudoAffected is not null)
+            {
+                // ::slotted()::before and the like follow the slot: an element can keep its own style and lose its pseudo-element's.
+                AddFlatParentChanges(view, newToOld, inPlace, pseudoAffected);
+                if (compareScoped)
+                {
+                    AddScopedPseudoDifferences(view, newToOld, pseudoAffected, cancellationToken);
+                }
+            }
+
+            if (compareScoped)
+            {
+                AddScopedDifferences(view, newToOld, affected, dynamicOnly: false, cancellationToken);
+            }
+            if (change.FlatSeeds is { Count: > 0 } || change.Seed is { Inserted.Length: > 0 } or { Moved.Length: > 0 } or { Parents.Length: > 0 })
+            {
+                AddHasSlottedReach(view, newToOld, affected, cancellationToken);
+            }
         }
 
         // HTML 15.3.1: the hint of every link reads an attribute of the body element, so a change of it is a change of theirs.
@@ -2305,7 +2348,11 @@ public sealed partial class DocumentStyles
         if (pseudoAffected is not null)
         {
             pseudoAffected.UnionWith(changed);
-            AddHighlightReach(engine.Db, view._doc.Arena, pseudoAffected);
+            if (engine.Db.PseudoIndex.ContainsKey("selection") || engine.Db.PseudoIndex.ContainsKey("spelling-error") || engine.Db.PseudoIndex.ContainsKey("grammar-error")
+                || engine.Db.PseudoIndex.Keys.Any(PseudoNames.IsNamedHighlightIndex))
+            {
+                AddHighlightDescendants(view._doc.Arena, pseudoAffected);
+            }
 
             pseudoList.AddRange(pseudoAffected);
             pseudoList.Sort();
@@ -2326,62 +2373,6 @@ public sealed partial class DocumentStyles
         NodeSetPool.Return(every);
         NodeSetPool.Return(pseudoAffected);
         return new RestyleResult(view, changed, false, pseudoList) { CustomPropertiesOnly = Marked(changed, customOnly) };
-    }
-
-    // What a restyle reaches because of shadow trees, beyond what the selectors of the light tree do.
-    private void AddShadowReach(
-        DocumentStyles view, StyleChange change, RuleChanges? ruleChanges, int[]? oldToNew, int[]? newToOld, HashSet<int> affected, HashSet<int>? pseudoAffected, CancellationToken ct)
-    {
-        if (change.FlatSeeds is { Count: > 0 } flatSeeds)
-        {
-            AddFlatSeeds(view._doc, flatSeeds, affected);
-        }
-
-        // A moved host takes its shadow tree to other ancestors, which :host-context() there reads.
-        foreach (int moved in change.Seed?.Moved ?? [])
-        {
-            foreach (int i in Subtree(view._doc, moved))
-            {
-                affected.Add(i);
-                pseudoAffected?.Add(i);
-            }
-        }
-
-        bool inPlace = newToOld is null || change.Seed is not null;
-        bool compareScoped = MayMatchScopedRulesOtherwise(view, change, ruleChanges, oldToNew, newToOld);
-        AddFlatParentChanges(view, newToOld, inPlace, affected);
-        if (pseudoAffected is not null)
-        {
-            // ::slotted()::before and the like follow the slot: an element can keep its own style and lose its pseudo-element's.
-            AddFlatParentChanges(view, newToOld, inPlace, pseudoAffected);
-            if (compareScoped)
-            {
-                AddScopedPseudoDifferences(view, newToOld, pseudoAffected, ct);
-            }
-        }
-
-        if (compareScoped)
-        {
-            AddScopedDifferences(view, newToOld, affected, dynamicOnly: false, ct);
-        }
-        if (change.FlatSeeds is { Count: > 0 } || change.Seed is { Inserted.Length: > 0 } or { Moved.Length: > 0 } or { Parents.Length: > 0 })
-        {
-            AddHasSlottedReach(view, newToOld, affected, ct);
-        }
-    }
-
-    // Keeps the rules for a document with shadow trees whose nodes have other indices, by mapping its trees' roots; false where the trees
-    // cannot be followed.
-    private bool TryFollowFrame(Document newDocument, StyleChange change, int[]? oldToNew, StyleSourceOptions options)
-    {
-        if (_doc.Shadow.HasRoots && newDocument.Shadow.HasRoots && TreeFrame.TryFollow(_doc, _engine.FrameOf(_doc), newDocument, oldToNew, _engine.Db, options, out TreeFrame? frame)
-            && (change.Seed is { Moved.Length: 0 } || TreeFrame.KeepsSheetOrder(_doc, newDocument, oldToNew, options)))
-        {
-            _engine.SetFrame(newDocument, frame);
-            return true;
-        }
-
-        return false;
     }
 
     // Pairs of old and new styles found alike while restyling; a power of two. A pair that was pushed out is compared again.
