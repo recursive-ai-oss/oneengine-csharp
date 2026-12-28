@@ -384,6 +384,9 @@ public sealed partial class DisplayList
 
     internal RectF DeviceBoundsOf(int i) => _items[i].Device;
 
+    // What the item can draw on, in root space, before any clip.
+    internal RectF ReachOf(int i) => _items[i].Rel;
+
     internal PayloadMark MarkPayload() => new(_numCount, _glyphCount, _textCount, _coordCount, _stopCount, _stateCount, _gradientCount, _stringCount, _verbCount, _pathCount, _handleCount);
 
     /// <summary>
