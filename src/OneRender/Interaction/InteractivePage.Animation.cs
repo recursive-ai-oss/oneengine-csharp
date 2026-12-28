@@ -67,7 +67,6 @@ public sealed partial class InteractivePage
     /// <list type="bullet">
     /// <item><description>Only <c>transform</c>, the individual transform properties or <c>opacity</c> changed: the result has
     /// <see cref="InputOutcome.Animated"/> and not <see cref="InputOutcome.Relaid"/>. Call <see cref="PatchAnimations"/> to update the display list in place;
-
     /// nothing is laid out again and the call allocates nothing.</description></item>
     /// <item><description>A paint-only property changed (a color, a shadow, a filter): <see cref="InputOutcome.Animated"/> with
     /// <see cref="InputOutcome.Relaid"/>; paint the page again. Layout is not run.</description></item>
