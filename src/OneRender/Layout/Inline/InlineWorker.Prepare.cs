@@ -1607,11 +1607,16 @@ internal sealed partial class InlineWorker
             e.NoLine = double.IsNaN(rowBase);
             e.Over = m.Top + rowTop;
             e.Under = Math.Max(0, bb.Height - rowTop - rowHeight) + m.Bottom;
-            RubyOverhang(in e, b, bb.Width, out double ohLeft, out double ohRight);
-            e.Ml -= ohLeft;
-            e.W -= ohLeft + ohRight;
+            ApplyRubyOverhang(ref e, b, bb.Width);
             return;
         }
+
+        // Overhang runs along the line, whichever way the line runs; the max-content contribution already counts it in every writing mode.
+        if ((b.Flags & BoxTraits.RubyColumn) != 0)
+        {
+            ApplyRubyOverhang(ref e, b, bb.Width);
+        }
+
         if (bv.IsFlowRoot && bv.Frame != FlowFrame.HorizontalTb && bv.OwnFrame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container
             && b.Context is FormattingContext.Block or FormattingContext.FlowRoot && !bv.IsScrollContainer && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, out double centreX, out bool nested, out _)) && nested)
         {
@@ -1719,6 +1724,13 @@ internal sealed partial class InlineWorker
                 e.Base = m.Top + bor.Top + pad.Top + bv.InnerBaseline;
             }
         }
+    }
+
+    private void ApplyRubyOverhang(ref Elem e, Box table, double tableWidth)
+    {
+        RubyOverhang(in e, table, tableWidth, out double left, out double right);
+        e.Ml -= left;
+        e.W -= left + right;
     }
 
     // CSS Ruby 1 section 4.4 (ruby-overhang): where an annotation reaches past its base, the ruby may overlap the text next to it. The
