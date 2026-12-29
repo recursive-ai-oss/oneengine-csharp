@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
