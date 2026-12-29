@@ -56,24 +56,12 @@ public sealed partial class Painter
         FontMetricsInfo mm = _fonts.GetMetrics(in mv);
         double ma = Math.Round(mm.Ascent * _dpr, MidpointRounding.AwayFromZero) / _dpr, md = Math.Round(mm.Descent * _dpr, MidpointRounding.AwayFromZero) / _dpr;
         double rowHeight = mv.FontSize;
-        double lineHeight = v.LineHeight.Kind switch
-        {
-            LengthKind.Number => Math.Floor(v.LineHeight.Value * v.FontSize),
-            LengthKind.Px => Math.Floor(v.LineHeight.Value),
-            LengthKind.Percent => Math.Floor(v.LineHeight.Value / 100 * v.FontSize),
-            LengthKind.Calc => Math.Floor(v.LineHeight.Resolve(v.FontSize)),
-            _ => a + d + m.LineGap,
-        };
-        double leading = lineHeight - (a + d);
-        double halfTop = Math.Floor((leading * _dpr / 2) + 1e-9) / _dpr;
-        double halfBottom = leading - halfTop;
         double inRow = (Math.Floor(((rowHeight - (ma + md)) * _dpr / 2) + 1e-9) / _dpr) + ma;
-        // The row sits directly against the content area of the characters, inside the half-leading (as a ruby annotation does); in vertical
-        // text the row belongs to the line and lies outside the line-height box.
+        // The row sits directly against the content area of the characters, inside the half-leading (as a ruby annotation does).
         bool horizontal = v.OwnFrame == FlowFrame.HorizontalTb;
         // As a ruby annotation row does in browsers, an over row in horizontal text ends 0.8 em above the baseline rather than at the content area.
         double inset = over && horizontal ? a - (Math.Round(v.FontSize * 0.8 * _dpr, MidpointRounding.AwayFromZero) / _dpr) : 0;
-        double markBaseline = over ? oy - a - (horizontal ? 0 : halfTop) - rowHeight + inRow + inset : oy + d + (horizontal ? 0 : halfBottom) + inRow;
+        double markBaseline = over ? oy - a - rowHeight + inRow + inset : oy + d + inRow;
         PaintColor color = _maskText ? PaintColor.Black : ToColor(ext.EmphasisColor, textColor);
         if (color.IsTransparent)
         {
