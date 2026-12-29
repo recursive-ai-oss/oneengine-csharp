@@ -915,7 +915,8 @@ public sealed partial class BlockLayoutEngine
             MinH = minH,
             MaxH = maxH,
             RatioH = ratioH,
-            QuirkPass = _quirks && v.Height.Kind == LengthKind.Auto && (c.Context is FormattingContext.Block or FormattingContext.FlowRoot) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed) && !KeepsPercentagesInside(in v),
+            // A flex item ends the quirk's walk up: its stretched or flexed height is the basis (measured in Chrome).
+            QuirkPass = _quirks && !parentIsFlex && v.Height.Kind == LengthKind.Auto && (c.Context is FormattingContext.Block or FormattingContext.FlowRoot) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed) && !KeepsPercentagesInside(in v),
             QuirkH = _quirks ? QuirkBasisBelow(in f, c, mt + mb + bt + bb + pt + pb) : double.NaN,
             QuirkFill = quirkFill,
             Cursor = 0,
@@ -1773,9 +1774,14 @@ public sealed partial class BlockLayoutEngine
     /// initial containing block at the top, skipping the auto-height ones in between.
     /// </summary>
     private double PercentBasisFor(in Frame f, in ComputedValues childValues) =>
-        _quirks && f.QuirkPass && childValues.Height.Kind is LengthKind.Percent or LengthKind.Stretch && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
+        _quirks && f.QuirkPass && (childValues.Height.Kind == LengthKind.Percent || childValues.Height.Kind == LengthKind.Stretch && FillsInQuirks(f.Box)) && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
             ? f.QuirkH
             : PercentBasisThroughAnonymous(in f);
+
+    // A stretch height takes the quirk only where the box it is in fills the viewport (the root and body quirks); elsewhere an auto height
+    // behaves as usual (Sizing 4 §4.2).
+    private bool FillsInQuirks(int box) =>
+        box <= 0 || _boxes.Make(box) is var b && b.Parent.Index == 0 && !b.Node.IsNull && b.Node.TagName.Equals("body", StringComparison.OrdinalIgnoreCase);
 
     // CSS2 §10.5 leaves anonymous block boxes out of the percentage chain in practice: the box around inline-level siblings of a block child
     // passes its parent's definite height on, so `height: stretch` or a percentage resolves as if the wrapper were not there.
