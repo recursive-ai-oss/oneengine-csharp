@@ -85,4 +85,27 @@ public class SizingConformanceTests
         ComputedStyle style = styles.GetStyle(md.Snapshot().ToNode(md.GetElementById("a")!))!;
         Assert.Equal("auto 10px auto 20px", style.GetComputedValue("contain-intrinsic-size"));
     }
+
+    // A cubic-bezier(0, y, 1, y) easing is at 0.75 y + 0.125 half way, outside 0 to 1 for these.
+    [Theory]
+    [InlineData("-0.5", -0.25)]
+    [InlineData("1.5", 1.25)]
+    public void AnAspectRatioExtrapolatesPastItsKeyframes(string y, double progress)
+    {
+        InteractivePage p = Page("<style>@keyframes r{from{aspect-ratio:1/2}to{aspect-ratio:2/1}}</style><div id=a style='width:100px;animation:r 100s cubic-bezier(0," + y + ",1," + y + ") -50s paused'></div>");
+        p.Advance(0);
+        Assert.Equal(100 / (0.5 * Math.Pow(4, progress)), RectOf(p, "a").Height, 1.0);
+    }
+
+    [Theory]
+    [InlineData("contain", "style layout paint", "content")]
+    [InlineData("contain", "size style layout paint", "strict")]
+    [InlineData("margin-trim", "block-end block-start", "block")]
+    public void ShorterFormsAreComputed(string property, string declared, string computed)
+    {
+        MutableDocument md = MutableDocument.Parse(Head + "<div id=a style='" + property + ":" + declared + "'></div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()));
+        ComputedStyle style = p.FlushStyles().GetStyle(md.Snapshot().ToNode(md.GetElementById("a")!))!;
+        Assert.Equal(computed, style.GetComputedValue(property));
+    }
 }

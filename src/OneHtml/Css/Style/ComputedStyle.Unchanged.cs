@@ -37,7 +37,7 @@ public sealed partial class ComputedStyle
             "visibility", "opacity", "zoom", "position", "top", "right", "bottom", "left", "overflow-x", "overflow-y", "overflow", "position-visibility",
             "outline-style", "outline-width", "outline-offset", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
             "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "column-rule-color", "text-decoration-color",
-            "contain-intrinsic-width", "contain-intrinsic-height", "contain-intrinsic-block-size", "contain-intrinsic-inline-size",
+            "contain", "margin-trim", "contain-intrinsic-width", "contain-intrinsic-height", "contain-intrinsic-block-size", "contain-intrinsic-inline-size",
             "text-emphasis-color", "-webkit-text-fill-color", "-webkit-text-stroke-color", "caret-color", "accent-color", "fill", "stroke", "flood-color",
             "stop-color", "lighting-color", "scrollbar-color", "column-rule-width", "line-height", "-webkit-border-horizontal-spacing",
             "-webkit-border-vertical-spacing", "font-stretch", "font-width", "column-width", "column-count", "background-repeat",
