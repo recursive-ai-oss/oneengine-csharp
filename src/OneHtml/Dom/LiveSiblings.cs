@@ -72,7 +72,7 @@ internal sealed class LiveSiblings
             }
             else
             {
-                long key = ((long)a.Ns[x] << 32) | (uint)a.Name[x];
+                long key = a.TypeKey(x);
                 counts.TryGetValue(key, out int before);
                 counts[key] = before + 1;
                 At(pages, x, Position) = before + 1;
@@ -83,7 +83,7 @@ internal sealed class LiveSiblings
         {
             if (a.Kind[x] == (byte)NodeKind.Element)
             {
-                At(pages, x, Total) = counts is null ? k : counts[((long)a.Ns[x] << 32) | (uint)a.Name[x]];
+                At(pages, x, Total) = counts is null ? k : counts[a.TypeKey(x)];
             }
         }
     }

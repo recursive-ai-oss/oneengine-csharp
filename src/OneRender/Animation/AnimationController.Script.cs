@@ -187,14 +187,23 @@ internal sealed partial class AnimationController
         MotionLevel level = MotionLevel.None;
         if (_pendingTasks.Count > 0)
         {
+            int waiting = 0;
             for (int i = 0; i < _pendingTasks.Count; i++)
             {
                 TimedAnimation t = _pendingTasks[i];
+
+                // An animation whose progress timeline is inactive stays pending until the timeline has a time.
+                if (t.Progress is { } p && double.IsNaN(p.Time) && t.Pending != PendingKind.None)
+                {
+                    _pendingTasks[waiting++] = t;
+                    continue;
+                }
+
                 t.InPendingList = false;
                 t.RunPendingTask();
             }
 
-            _pendingTasks.Clear();
+            _pendingTasks.RemoveRange(waiting, _pendingTasks.Count - waiting);
         }
 
         for (int i = 0; i < _registry.Count; i++)
@@ -222,7 +231,7 @@ internal sealed partial class AnimationController
     // ------------------------------------------------------------------------------------------------------------ relevance and replace
 
     private static EffectSample SampleOf(AnimationInstance a) =>
-        EffectTiming.Sample(a.CurrentTime, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0);
+        EffectTiming.Sample(a.CurrentTime, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
 
     /// <summary>Web Animations 1 §4.5.6: the effect is current or in effect, and the animation was not replaced.</summary>
     internal static bool IsRelevant(AnimationInstance a)
@@ -234,6 +243,12 @@ internal sealed partial class AnimationController
 
         // A CSS animation is pending only as far as script sees (its times already run), so its phase decides.
         if (a.IsScript && a.Pending != PendingKind.None)
+        {
+            return true;
+        }
+
+        // Web Animations 2: a progress timeline can run back, so the animation stays current while it is not idle.
+        if (a.Progress is not null && a.PlayState != PlayStateKind.Idle)
         {
             return true;
         }
@@ -251,7 +266,7 @@ internal sealed partial class AnimationController
     }
 
     private static bool Replaceable(AnimationInstance b) =>
-        b.IsScript && b.Replace != ReplaceStateKind.Removed && b.PlayState == PlayStateKind.Finished && SampleOf(b).InEffect;
+        b.IsScript && b.Progress is null && b.Replace != ReplaceStateKind.Removed && b.PlayState == PlayStateKind.Finished && SampleOf(b).InEffect;
 
     private static bool HasTrack(AnimationInstance b, PropertyId id)
     {
@@ -354,14 +369,8 @@ internal sealed partial class AnimationController
                 return -1;
             }
 
-            StyledNodeKind want = AnimationKeys.IsAfter(key) ? StyledNodeKind.After : StyledNodeKind.Before;
-            StyledNode c = owner.FirstChild;
-            while (!c.IsNull && c.Kind != want)
-            {
-                c = c.NextSibling;
-            }
-
-            return c.IsNull ? -1 : c.Index;
+            StyledNode box = tree.FindPseudoBox(owner, AnimationKeys.PseudoOf(key));
+            return box.IsNull ? -1 : box.Index;
         }
 
         if (key >= 0)

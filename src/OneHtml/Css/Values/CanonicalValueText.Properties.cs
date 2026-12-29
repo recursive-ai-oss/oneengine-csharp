@@ -486,7 +486,7 @@ internal static partial class CanonicalValueText
         {
             switch (x.Word)
             {
-                case "block" or "inline" or "run-in" when outside is null: outside = x.Word; break;
+                case "block" or "inline" when outside is null: outside = x.Word; break;
                 case "flow" or "flow-root" or "table" or "flex" or "grid" or "grid-lanes" or "ruby" or "math" when inside is null: inside = x.Word; break;
                 case "list-item": listItem = true; break;
                 default: return null;
@@ -518,14 +518,12 @@ internal static partial class CanonicalValueText
             ("block", "flow-root") => "flow-root",
             ("inline", "flow") => "inline",
             ("inline", "flow-root") => "inline-block",
-            ("run-in", "flow") => "run-in",
             ("inline", "ruby") => "ruby",
             ("inline", "math") => "math",
             ("inline", "grid-lanes") => "inline grid-lanes",
             ("block", "ruby" or "math") => "block " + inside,
             ("block", _) => inside,
-            ("inline", _) => "inline-" + inside,
-            _ => outside + " " + inside,
+            _ => "inline-" + inside,
         };
     }
 

@@ -13,12 +13,12 @@ internal static class SvgValues
     // In ordinal order.
     public static readonly string[] Names =
     [
-        "clip-rule", "color-interpolation", "color-interpolation-filters", "cx", "cy", "fill", "fill-opacity", "fill-rule", "height", "r", "rx", "ry", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity",
+        "clip-rule", "color-interpolation", "color-interpolation-filters", "cx", "cy", "d", "fill", "fill-opacity", "fill-rule", "height", "r", "rx", "ry", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity",
         "stroke-width", "width", "x", "y",
     ];
 
     // Properties kept as text in the same way, for elements outside a drawing only: nothing in a drawing's markup carries them.
-    public static readonly string[] TextNames = ["baseline-shift", "d", "scrollbar-color", "text-size-adjust"];
+    public static readonly string[] TextNames = ["baseline-shift", "scrollbar-color", "text-size-adjust"];
 
     // Longest list a repeated dash array may reach.
     private const int MaxList = 256;
@@ -51,9 +51,14 @@ internal static class SvgValues
             return text;
         }
 
-        if (name is "d" or "text-size-adjust")
+        if (name is "text-size-adjust")
         {
             return text;
+        }
+
+        if (name == "d")
+        {
+            return PathData(text) is { } data ? Path(data) : "none";
         }
 
         if (name == "scrollbar-color")
@@ -124,7 +129,7 @@ internal static class SvgValues
     /// </summary>
     public static string Add(string name, string underlying, string value)
     {
-        if (name is "fill" or "stroke" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
+        if (name is "d" or "fill" or "stroke" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
         {
             return value;
         }
@@ -172,6 +177,20 @@ internal static class SvgValues
 
         return sb.ToString();
     }
+
+    // The path data of a d value, written as path("...") or, in the attribute, bare.
+    private static string? PathData(string value)
+    {
+        if (value.Equals("none", StringComparison.OrdinalIgnoreCase) || value.Length > PathInterpolation.MaxLength)
+        {
+            return null;
+        }
+
+        int open = value.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && value.EndsWith(')') ? 5 : 0;
+        return open == 0 ? value : value.Substring(open, value.Length - open - 1).Trim().Trim('\"', '\'');
+    }
+
+    private static string Path(string data) => "path(\"" + SvgPathCommands.Canonical(data) + "\")";
 
     public static bool CanInterpolate(string name, string from, string to) =>
         name switch
@@ -245,10 +264,6 @@ internal static class SvgValues
     private static string Rgb(CssColor color, bool dark) => SvgSerializer.Rgb(SvgSerializer.ToColorValue(in color, dark));
 
     // The data of path("..."), or null.
-    private static string? PathData(string text) =>
-        text.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && text.Length <= 65536 && text.IndexOfAny(['"', '\'']) is var open and > 0
-        && text.LastIndexOf(text[open]) is var close && close > open ? text[(open + 1)..close] : null;
-
     private static bool TwoColors(string text, bool dark, out CssColor thumb, out CssColor track)
     {
         thumb = track = default;

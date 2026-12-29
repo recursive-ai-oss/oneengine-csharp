@@ -1764,7 +1764,7 @@ internal static class SelectorMatcher
             }
 
             case SimpleKind.Dir:
-                return ElementState.IsRtl(new Node(c.Doc, el), ref c.Steps, c.State?.FormState) == (s.Value == "rtl");
+                return s.Value is "ltr" or "rtl" && ElementState.IsRtl(new Node(c.Doc, el), ref c.Steps, c.State?.FormState) == (s.Value == "rtl");
 
             case SimpleKind.Heading:
             {
@@ -2081,12 +2081,12 @@ internal static class SelectorMatcher
                     return stateProbe.HasCustomState(n, s.Value!);
                 return n.Document!.CustomFacts is { } facts && facts.HasState(n.Index, s.Value);
             case PseudoKind.AnyLink:
-                return ElementState.IsLink(n);
+                return ElementState.IsSelectorLink(n);
             case PseudoKind.Link:
                 // Without a visited pass every link is unvisited; in the pass a link the host calls visited is not :link (Selectors 4 section 8.3).
-                return ElementState.IsLink(n) && !(c.State is { VisitedPass: true } lp && lp.IsVisited(n));
+                return ElementState.IsSelectorLink(n) && !(c.State is { VisitedPass: true } lp && lp.IsVisited(n));
             case PseudoKind.Visited:
-                return c.State is { VisitedPass: true } vp && ElementState.IsLink(n) && vp.IsVisited(n);
+                return c.State is { VisitedPass: true } vp && ElementState.IsSelectorLink(n) && vp.IsVisited(n);
 
             case PseudoKind.Hover:
             {

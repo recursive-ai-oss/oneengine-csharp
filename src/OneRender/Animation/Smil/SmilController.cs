@@ -201,6 +201,7 @@ internal sealed partial class SmilController
         var fresh = new List<SmilElement>();
         var order = new Dictionary<SmilTimeline, List<SmilElement>>();
         var containers = new Dictionary<ulong, SmilTimeline>();
+        var chosen = new Dictionary<int, int>();
         for (int i = first; i < all.Count && found.Count < MaxAnimations; i++)
         {
             Node n = all[i];
@@ -234,7 +235,8 @@ internal sealed partial class SmilController
                 order[timeline] = [];
             }
 
-            if (svg)
+            // SVG 2 section 5.7: an animation element that conditional processing leaves out does not run. Its drawing still has a timeline.
+            if (svg || !PassesConditions(n, chosen))
             {
                 continue;
             }
@@ -289,6 +291,72 @@ internal sealed partial class SmilController
         }
 
         return true;
+    }
+
+    // An element is left out when it or an element around it fails a test attribute, or is a child of a switch that chose another.
+    private static bool PassesConditions(Node n, Dictionary<int, int> chosen)
+    {
+        for (; !n.IsNull && IsSvg(n); n = n.Parent)
+        {
+            if (!TestsHold(n))
+            {
+                return false;
+            }
+
+            Node parent = n.Parent;
+            if (parent.IsNull || !IsSvg(parent) || parent.LocalName != "switch")
+            {
+                continue;
+            }
+
+            // Remembered for each switch: its animated children are as many as the document likes.
+            if (!chosen.TryGetValue(parent.Index, out int first))
+            {
+                first = -1;
+                for (Node child = parent.FirstChild; !child.IsNull; child = child.NextSibling)
+                {
+                    if (IsSvg(child) && child.LocalName is not ("title" or "desc" or "metadata" or "script" or "style") && TestsHold(child))
+                    {
+                        first = child.Index;
+                        break;
+                    }
+                }
+
+                chosen[parent.Index] = first;
+            }
+
+            if (first != n.Index)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The same answers as the renderer of the drawing gives: no extensions are supported and the language is English.
+    private static bool TestsHold(Node n)
+    {
+        if (n.HasAttribute("requiredExtensions") || n.GetAttribute("requiredFeatures") is { } features && features.AsSpan().Trim().IsEmpty)
+        {
+            return false;
+        }
+
+        if (n.GetAttribute("systemLanguage") is not { } languages)
+        {
+            return true;
+        }
+
+        foreach (Range range in languages.AsSpan().Split(','))
+        {
+            ReadOnlySpan<char> tag = languages.AsSpan(range).Trim();
+            if (tag.Equals("en", StringComparison.OrdinalIgnoreCase) || tag.StartsWith("en-", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsAttached(Node n)

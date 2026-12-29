@@ -151,7 +151,13 @@ internal abstract class TimedAnimation
     public double EffectiveRate => double.IsNaN(PendingRate) ? Rate : PendingRate;
 
     /// <summary>The timeline's current time.</summary>
-    public double TimelineTime => Owner.Clock - TimelineOrigin;
+    public double TimelineTime => Progress is { } p ? p.Time : Owner.Clock - TimelineOrigin;
+
+    /// <summary>Set for an animation on a progress timeline: its times are then percentages of that timeline, not milliseconds.</summary>
+    public ProgressBinding? Progress;
+
+    /// <summary>The current time the last reading of the timelines left.</summary>
+    public double SampledTime = double.NaN;
 
     /// <summary>The current time (§4.4.3) when the host clock reads <paramref name="clock"/>; NaN when unresolved.</summary>
     public double CurrentTimeAt(double clock)
@@ -166,7 +172,7 @@ internal abstract class TimedAnimation
             return double.NaN;
         }
 
-        return (clock - TimelineOrigin - StartTime) * Rate;
+        return ((Progress is { } p ? p.Time : clock - TimelineOrigin) - StartTime) * Rate;
     }
 
     /// <summary>The current time now.</summary>
@@ -237,6 +243,11 @@ internal abstract class TimedAnimation
     /// <summary>§4.4.4 "set the current time of an animation".</summary>
     public void SetCurrentTime(double seek)
     {
+        if (Progress is { } p)
+        {
+            p.AutoAlign = false;
+        }
+
         SilentSetCurrentTime(seek);
         if (Pending == PendingKind.Pause)
         {
@@ -253,6 +264,11 @@ internal abstract class TimedAnimation
     /// <summary>§4.4.5 "set the start time of an animation".</summary>
     public void SetStartTime(double newStart)
     {
+        if (Progress is { } p)
+        {
+            p.AutoAlign = false;
+        }
+
         double previous = CurrentTime;
         ApplyPendingRate();
         StartTime = newStart;
@@ -532,7 +548,16 @@ internal abstract class TimedAnimation
         }
 
         Pending = PendingKind.None;
-        if (kind == PendingKind.Play)
+        if (kind == PendingKind.Play && Progress is { AutoAlign: true } aligned)
+        {
+            ApplyPendingRate();
+            StartTime = Rate >= 0 ? aligned.RangeStart : aligned.RangeEnd;
+            if (Rate != 0)
+            {
+                HoldTime = double.NaN;
+            }
+        }
+        else if (kind == PendingKind.Play)
         {
             if (!double.IsNaN(HoldTime))
             {
