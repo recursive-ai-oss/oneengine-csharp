@@ -77,20 +77,40 @@ internal sealed class FormStateFeed
     // back in the same batch, or elsewhere, comes back as neither, while a state-preserving move runs no removing steps.
     private sealed class TopLayerRemoval(MutableDocument doc, FormStateFeed feed) : MutationHooks
     {
+        // Where the removed elements are noted: the lists of the pages that note removals, asked once for all that one removal takes out.
+        private readonly List<List<MutableNode>> _noting = [];
+
         // Named, so that the document prepares none of the other steps for every edit.
         public override MutationSteps Steps => MutationSteps.Removing;
 
+        // This runs for every node that leaves the tree: what has no state here must cost next to nothing.
         public override void RemovingSteps(MutableNode removed, MutableNode oldParent)
         {
+            // The root of what is removed comes first, and only it has its old parent.
+            if (!oldParent.IsNull)
+            {
+                feed.FindNoting(_noting);
+            }
+
             if (removed.Kind != NodeKind.Element)
             {
                 return;
             }
 
-            feed.NoteRemoved(removed);
+            if (_noting.Count > 0)
+            {
+                feed.NoteRemoved(removed, _noting);
+            }
+
             bool raised = feed.Forget(removed);
-            bool modal = doc.GetFormState(removed, FormStateKind.Modal) is not null;
-            bool popover = doc.GetFormState(removed, FormStateKind.PopoverOpen) is not null;
+            uint state = doc.FormStateFlags(removed);
+            if (state == 0 && !raised)
+            {
+                return;
+            }
+
+            bool modal = FormStateOverrides.Decode(state, FormStateKind.Modal) is not null;
+            bool popover = FormStateOverrides.Decode(state, FormStateKind.PopoverOpen) is not null;
             if (modal)
             {
                 doc.SetFormState(removed, FormStateKind.Modal, null);
@@ -102,7 +122,7 @@ internal sealed class FormStateFeed
             }
 
             // HTML select removing steps: the picker is hidden.
-            if (removed.LocalName == "select" && doc.GetFormState(removed, FormStateKind.Open) is not null)
+            if (FormStateOverrides.Decode(state, FormStateKind.Open) is not null && removed.LocalName == "select")
             {
                 doc.SetFormState(removed, FormStateKind.Open, null);
             }
@@ -115,16 +135,29 @@ internal sealed class FormStateFeed
         }
     }
 
-    private void NoteRemoved(MutableNode element)
+    // The lists, not the pages, so that nothing here keeps a dropped page alive.
+    private void FindNoting(List<List<MutableNode>> into)
     {
+        into.Clear();
         lock (_gate)
         {
             foreach (WeakReference<Subscription> w in _pages)
             {
                 if (w.TryGetTarget(out Subscription? s) && s.NotesRemovals?.Invoke() == true)
                 {
-                    s.Removed.Add(element);
+                    into.Add(s.Removed);
                 }
+            }
+        }
+    }
+
+    private void NoteRemoved(MutableNode element, List<List<MutableNode>> into)
+    {
+        lock (_gate)
+        {
+            foreach (List<MutableNode> removed in into)
+            {
+                removed.Add(element);
             }
         }
     }
@@ -140,9 +173,15 @@ internal sealed class FormStateFeed
 
     private bool Forget(MutableNode element)
     {
+        // Empty unless something was modal or a popover showed, and it is filled on the thread that edits.
+        if (_raised.Count == 0)
+        {
+            return false;
+        }
+
         lock (_gate)
         {
-            return _raised.Count > 0 && _raised.Remove(element);
+            return _raised.Remove(element);
         }
     }
 
