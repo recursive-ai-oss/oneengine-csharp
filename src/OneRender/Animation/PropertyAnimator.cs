@@ -95,6 +95,7 @@ internal static partial class PropertyAnimator
         k[(int)PropertyId.BlockStepSize] = k[(int)PropertyId.BlockStepInsert] = k[(int)PropertyId.BlockStepAlign] = k[(int)PropertyId.BlockStepRound] = Kind.None;
         k[(int)PropertyId.MarginTrim] = Kind.None; // discrete in the spec
         k[(int)PropertyId.ContainerType] = Kind.None; // discrete in the spec; it only adds containment
+        k[(int)PropertyId.InterpolateSize] = Kind.None; // discrete in the spec
         k[(int)PropertyId.ScrollMarkerGroup] = Kind.None; // discrete in the spec; it only decides whether a scroller is keyboard focusable here
         k[(int)PropertyId.ReadingOrder] = Kind.None; // animatable by computed value in the spec; it only orders focus navigation, so the engine does not interpolate it
 

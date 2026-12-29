@@ -295,8 +295,10 @@ public sealed class ResolvedFontList
     // The first listed family that draws the character, or the fallback; kept unless a face is still loading.
     private ResolvedFace ListedFaceFor(int codePoint, ResolvedFace fallback, ref ResolvedFace? kept)
     {
+        // Only a unicode-range that leaves the character out sends it elsewhere. A first available font that simply has no such glyph keeps the
+        // stand-in measure (CSS Values 4 section 6.1.1; WPT ch-unit-019).
         ResolvedFace found = fallback;
-        for (int i = 0; i < ListedSlots && i < Slots.Length; i++)
+        for (int i = 0; !fallback.Entry.InRange(codePoint) && i < ListedSlots && i < Slots.Length; i++)
         {
             if (Slots[i].Select(codePoint, this) is { } f)
             {

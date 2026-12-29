@@ -24,4 +24,11 @@ public sealed class ValueUnitTests
         const string Counted = "<style>#a{counter-reset:a calc(3 + 5)}#a::before{content:counter(a)}#b{counter-reset:b 0;counter-increment:b calc(5 / 2 + 7)}#b::before{content:counter(b)}</style><div id=a></div><div id=b></div>";
         Assert.Equal(Dump("<div>8</div><div>10</div>").Split('\n').Where(l => l.Contains('"')), Dump(Counted).Split('\n').Where(l => l.Contains('"')));
     }
+
+    [Fact]
+    public void ChIsMeasuredInTheFamilyAUnicodeRangeSendsTheZeroTo() =>
+        Assert.Contains(
+            "box div [0, 0, 120",
+            Dump("<style>@font-face{font-family:caps;src:local('Liberation Sans');unicode-range:U+41-5A,U+20}</style><div style=\"font:20px caps,'Liberation Mono';width:10ch;height:5px\"></div>"),
+            StringComparison.Ordinal);
 }
