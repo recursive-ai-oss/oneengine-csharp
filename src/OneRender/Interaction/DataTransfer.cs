@@ -390,7 +390,8 @@ public sealed class ClipboardEvent : DomEvent
 
 /// <summary>
 /// A clipboard that holds more than text. A host that sets <see cref="InteractivePage.Clipboard"/> to an object implementing it gives
-/// <c>paste</c> listeners the clipboard's other formats and files, and receives what a <c>copy</c> or <c>cut</c> listener put in
+/// <c>paste</c> listeners the clipboard's other formats and files, pastes its <c>text/html</c> into editing hosts (without scripts, event
+/// handlers or <c>javascript:</c> addresses), and receives the markup of a copied selection and what a <c>copy</c> or <c>cut</c> listener put in
 /// <see cref="ClipboardEvent.ClipboardData"/>.
 /// </summary>
 public interface IDataClipboard : ITextClipboard
@@ -399,7 +400,7 @@ public interface IDataClipboard : ITextClipboard
     /// <param name="data">The data of the event, open for adding.</param>
     void Read(DataTransfer data);
 
-    /// <summary>Receives the data a <c>copy</c> or <c>cut</c> listener supplied after it canceled the event. <see cref="ITextClipboard.SetText"/> is not called in that case.</summary>
+    /// <summary>Receives the data a <c>copy</c> or <c>cut</c> listener supplied after it canceled the event, or the <c>text/plain</c> and <c>text/html</c> of a copied selection of the document. <see cref="ITextClipboard.SetText"/> is not called in either case.</summary>
     /// <param name="data">The data, readable only for the duration of the call.</param>
     void Write(DataTransfer data);
 }

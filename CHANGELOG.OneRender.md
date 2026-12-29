@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (rich copy and paste)
+
+- With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers or `javascript:` addresses. `IDataClipboard.Write` now also receives these default copies.
+
 ### Security
 
 - A `filter: url()` is not applied to a frame element that shows another origin's document, when the host says so with `IFrameHost.ShowsCrossOriginContent`.

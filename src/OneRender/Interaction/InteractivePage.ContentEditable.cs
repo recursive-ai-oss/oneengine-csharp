@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OneRender.Forms;
 using OneRender.Layout;
 using OneRender.Painting;
@@ -290,7 +291,7 @@ public sealed partial class InteractivePage
 
     // ------------------------------------------------------------------ the editing operations
 
-    private bool FireHostInput(string type, bool cancelable, string inputType, string? data, bool composing, Node target, double time, IReadOnlyList<StaticRange>? ranges = null, string? transferText = null)
+    private bool FireHostInput(string type, bool cancelable, string inputType, string? data, bool composing, Node target, double time, IReadOnlyList<StaticRange>? ranges = null, string? transferText = null, string? transferHtml = null)
     {
         InputEvent e = _ie.IsDispatching ? new InputEvent("input") : _ie;
         e.Reset(type, true, cancelable, time);
@@ -300,10 +301,15 @@ public sealed partial class InteractivePage
         e.Data = data;
         e.IsComposing = composing;
         DataTransfer? transfer = null;
-        if (transferText is not null)
+        if (transferText is not null || transferHtml is not null)
         {
             var store = new DragDataStore { Mode = DragDataMode.ReadOnly, AllowedEffects = "none" };
-            store.Put("text/plain", transferText);
+            store.Put("text/plain", transferText ?? string.Empty);
+            if (transferHtml is not null)
+            {
+                store.Put("text/html", transferHtml);
+            }
+
             transfer = new DataTransfer(store, "none");
         }
 
@@ -343,13 +349,13 @@ public sealed partial class InteractivePage
 
     private bool FireHostClipboard(string type, Node target, double time) => FireClipboard(type, target, time);
 
-    private InputOutcome HostEdit(string inputType, string? data, double time, Func<HostDom, DomPoint, DomPoint, DomPoint> edit, CancellationToken ct, string? transferText = null, bool atSelection = false)
+    private InputOutcome HostEdit(string inputType, string? data, double time, Func<HostDom, DomPoint, DomPoint, DomPoint> edit, CancellationToken ct, string? transferText = null, bool atSelection = false, string? transferHtml = null)
     {
         _upstreamOffset = -1;
         _hostEditDepth++;
         try
         {
-            return HostEditCore(inputType, data, time, edit, ct, transferText, atSelection);
+            return HostEditCore(inputType, data, time, edit, ct, transferText, atSelection, transferHtml);
         }
         finally
         {
@@ -357,7 +363,7 @@ public sealed partial class InteractivePage
         }
     }
 
-    private InputOutcome HostEditCore(string inputType, string? data, double time, Func<HostDom, DomPoint, DomPoint, DomPoint> edit, CancellationToken ct, string? transferText = null, bool atSelection = false)
+    private InputOutcome HostEditCore(string inputType, string? data, double time, Func<HostDom, DomPoint, DomPoint, DomPoint> edit, CancellationToken ct, string? transferText = null, bool atSelection = false, string? transferHtml = null)
     {
         if (!TryHostContext(out HostCtx c))
         {
@@ -368,7 +374,7 @@ public sealed partial class InteractivePage
         _goalX = double.NaN;
         MutableNode host = c.Host;
         // Input Events §5.1: beforeinput first; a listener that cancels it stops the edit, which is how an editor that keeps its own model works.
-        if (!FireHostInput("beforeinput", true, inputType, data, false, atSelection ? ClipboardTarget(c) : c.HostNode, time, TargetRangesFor(inputType, in c), transferText))
+        if (!FireHostInput("beforeinput", true, inputType, data, false, atSelection ? ClipboardTarget(c) : c.HostNode, time, TargetRangesFor(inputType, in c), transferText, transferHtml))
         {
             return InputOutcome.DefaultPrevented | FlushStates(ct);
         }
@@ -660,8 +666,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        string text = SelectionText(rendered: true);
-        Clipboard?.SetText(text);
+        CopySelection(SelectionText(rendered: true), ofPage: false, empty: true);
         return cut ? HostEdit("deleteByCut", null, time, (d, s, e) => d.DeleteRange(s, e), ct) : InputOutcome.None;
     }
 
@@ -694,9 +699,9 @@ public sealed partial class InteractivePage
         {
             outcome = InputOutcome.DefaultPrevented;
         }
-        else if (SelectionText(rendered: true, ofPage: true) is { Length: > 0 } text)
+        else
         {
-            Clipboard?.SetText(text);
+            CopySelection(SelectionText(rendered: true, ofPage: true), ofPage: true, empty: false);
         }
 
         return true;
@@ -716,15 +721,15 @@ public sealed partial class InteractivePage
             return InputOutcome.DefaultPrevented;
         }
 
-        if (string.IsNullOrEmpty(text))
+        bool plain = c.Dom.Plain;
+        string? html = plain ? null : _pastedHtml;
+        string? pasted = text;
+        text = (text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        if (text.Length == 0 && html is null)
         {
             return InputOutcome.None;
         }
-
-        string pasted = text;
-        text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         // The pasted data travels as dataTransfer and the event's data is null (Input Events 2, insertFromPaste in an editing host).
-        bool plain = c.Dom.Plain;
         return HostEdit("insertFromPaste", plain ? text : null, time, (d, s, e) =>
         {
             if (Clipboard?.GetText() != pasted)
@@ -732,7 +737,24 @@ public sealed partial class InteractivePage
                 return e;
             }
 
+            // Markup that is more than its text goes in as markup.
+            List<MutableNode>? nodes = html is null || d.Plain || asPlainText ? null : SafeNodes(html);
+            if (nodes is not null && !nodes.Exists(n => n.Kind == NodeKind.Element))
+            {
+                nodes = null;
+            }
+
+            if (nodes is null && text.Length == 0)
+            {
+                return e;
+            }
+
             DomPoint at = ReplaceSelection(d, s, e);
+            if (nodes is not null)
+            {
+                return d.InsertNodes(at, nodes, splitParagraph: nodes.Exists(n => n.Kind == NodeKind.Element && IsBlockTag(n.LocalName)));
+            }
+
             if (d.Plain || (asPlainText && d.PreservesBreaks(at.Node)))
             {
                 // Where line feeds show as line breaks the pasted text stays one string, as pages that read it back expect.
@@ -753,7 +775,7 @@ public sealed partial class InteractivePage
                 at = d.InsertParagraph(at);
                 from = nl + 1;
             }
-        }, ct, plain ? null : pasted, atSelection: true);
+        }, ct, plain ? null : pasted, atSelection: true, transferHtml: html);
     }
 
     // ------------------------------------------------------------------ moving the caret
