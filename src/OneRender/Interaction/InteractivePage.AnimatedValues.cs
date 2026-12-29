@@ -89,6 +89,36 @@ public sealed partial class InteractivePage
             : text;
     }
 
+    /// <summary>
+    /// <see cref="GetAnimatedValue(Node, string, PseudoElementTarget)"/> as the computed value rather than the resolved one, as
+    /// <c>computedStyleMap()</c> reads it (CSS Typed OM 1 section 3). The two differ for <c>transform</c>, whose computed value is the
+    /// list of functions.
+    /// </summary>
+    /// <param name="element">An element of the page.</param>
+    /// <param name="property">A longhand property name, ASCII case-insensitive.</param>
+    /// <param name="pseudo">The generated box to ask about; default the element itself.</param>
+    /// <returns>The value, or null when no animation or transition drives the property of this element.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="property"/> is null.</exception>
+    public string? GetAnimatedComputedValue(Node element, string property, PseudoElementTarget pseudo = PseudoElementTarget.None)
+    {
+        string? value = GetAnimatedValue(element, property, pseudo);
+        if (value is null || pseudo != PseudoElementTarget.None || !property.Equals("transform", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        StyledNode s = _page.Styled.FindBySource(element.Index);
+        return s.IsNull ? value : ComputedValueText.TransformListText(s.Values.Transform);
+    }
+
+    /// <summary><see cref="GetAnimatedComputedValue(Node, string, PseudoElementTarget)"/> for a node of the mutable document.</summary>
+    /// <param name="element">An element of the document.</param>
+    /// <param name="property">A longhand property name.</param>
+    /// <param name="pseudo">The generated box to ask about.</param>
+    /// <returns>The value, or null when nothing animates it.</returns>
+    public string? GetAnimatedComputedValue(MutableNode element, string property, PseudoElementTarget pseudo = PseudoElementTarget.None) =>
+        GetAnimatedComputedValue(NodeOf(element), property, pseudo);
+
     // CSS Backgrounds 3 section 2.1: a background list is repeated or cut to the number of background images. The computed values of a
     // style read that way, so a value an animation makes does too.
     private static string RepeatToLayers(string list, int layers)
