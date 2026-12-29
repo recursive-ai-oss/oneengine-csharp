@@ -878,7 +878,7 @@ internal sealed partial class Fragmenter
                 return;
             }
 
-            int k = FindK(cTop, p.KStart, p.KEnd, in p);
+            int k = PulledPastBreak(FindK(cTop, p.KStart, p.KEnd, in p), box, c, in p);
             bool pushedFloat = _kind == FragmentationKind.Column && !box.IsNull && (box.Flags & BoxTraits.OutOfFlow) != 0 && box.Values.Floating != FloatKind.None
                 && AvoidInside(box.Values.BreakInside) && k < p.KEnd && FindKEnd(cBot, p.KStart, p.KEnd, in p) > k && cBot - cTop <= ColumnHeightOf(k) + Eps;
             if (pushedFloat)
@@ -1032,7 +1032,7 @@ internal sealed partial class Fragmenter
         bool oof = IsAbsolute(box) && SplitsHere(c, pi);
         int rs = oof ? _af[0].KStart : p.KStart, re = oof ? _af[0].KEnd : p.KEnd;
         AFrame rangeFrame = oof ? default : p;
-        int kS = FindK(cTop, rs, re, in rangeFrame);
+        int kS = PulledPastBreak(FindK(cTop, rs, re, in rangeFrame), box, c, in p);
         bool staticMoved = false;
         if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind == LengthKind.Auto
             && !ParentIsFlexOrGrid(c) && cTop >= p.LastFlowBottom - Eps)
@@ -1422,6 +1422,19 @@ internal sealed partial class Fragmenter
 
     // Static positions inside flex and grid containers depend on how the container fragments its items, which the strip cut does not
     // model; those boxes stay whole in the fragmentainer where they start.
+    // Break 3 section 3: a break between two siblings falls between their boxes, so a later sibling that a negative margin pulls back
+    // over that break still belongs to the fragmentainer after it, above its top edge.
+    private int PulledPastBreak(int k, Box box, int c, in AFrame p)
+    {
+        if (_kind != FragmentationKind.Column || !p.HasLast || box.IsNull || box.Level != BoxLevel.Block || (box.Flags & BoxTraits.OutOfFlow) != 0
+            || BlockMargin(box.Values.MarginTop, 0) >= 0 || ParentIsFlexOrGrid(c))
+        {
+            return k;
+        }
+
+        return Math.Max(k, FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p));
+    }
+
     private bool ParentIsFlexOrGrid(int c)
     {
         int parent = _t.ParentOf(c);

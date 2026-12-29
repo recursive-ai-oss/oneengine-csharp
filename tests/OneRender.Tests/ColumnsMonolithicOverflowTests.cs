@@ -1,3 +1,4 @@
+using OneRender.Layout;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -18,5 +19,17 @@ public class ColumnsMonolithicOverflowTests
         Rect d = Assert.Single(l.Pieces("d"));
         Assert.Equal(c.X + 50, d.X, 2);
         Assert.Equal(100, d.Height, 2);
+    }
+
+    [Fact]
+    public void ASiblingPulledBackOverABreakByANegativeMarginStaysAfterIt()
+    {
+        // Break 3 section 3: the break falls between the two siblings, so the later one is in the second column, above its top edge.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:70px;width:100px'><div id=a style='height:80px'></div>"
+            + "<div id=c style='margin-top:-40px;height:30px'></div></div>");
+        Rect c = Assert.Single(l.Pieces("c"));
+        Assert.Equal(l.Pieces("a")[1].X, c.X, 2);
+        Assert.Equal(l.Pieces("a")[1].Y - 30, c.Y, 2);
     }
 }
