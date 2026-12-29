@@ -59,7 +59,7 @@ internal static class SvgSerializer
                     {
                         written = running;
                     }
-                    else if (cascaded is not null && cascaded.IsDeclared("clip-path") && cascaded.GetValue("clip-path") is { IsInitial: false } cv)
+                    else if (cascaded is not null && cascaded.IsDeclared(ClipPathId) && cascaded.GetValue(ClipPathId) is { IsInitial: false } cv)
                     {
                         written = cv.Text;
                     }
@@ -122,7 +122,7 @@ internal static class SvgSerializer
                 if (motion is not null && !styles.IsNull && n.Index != rootIndex && n.Namespace == ElementNamespace.Svg)
                 {
                     ComputedStyle cs = styles.GetStyle(n);
-                    if (cs.IsDeclared("offset-path") || cs.IsDeclared("offset"))
+                    if (cs.IsDeclared(OffsetPathId) || cs.IsDeclared(OffsetId))
                     {
                         offsetTransform = motion(n, cs);
                     }
@@ -168,10 +168,10 @@ internal static class SvgSerializer
                 if (styleOf is not null && cascaded is not null && n.Index != rootIndex && n.Namespace == ElementNamespace.Svg && offsetTransform is null
                     && NeedsOwnTransform(n, cascaded, cssTransformDeclared, cssTransform))
                 {
-                    marker = string.Create(CultureInfo.InvariantCulture, $"{styleOf(n, cascaded)}|{(cssTransformDeclared ? "c" : "")}{(cascaded.IsDeclared("transform-origin") ? "o" : "")}|{(cssTransformDeclared ? null : n.GetAttribute("transform"))?.Replace('|', ' ')}|{n.GetAttribute("transform-origin")?.Replace('|', ' ')}");
+                    marker = string.Create(CultureInfo.InvariantCulture, $"{styleOf(n, cascaded)}|{(cssTransformDeclared ? "c" : "")}{(cascaded.IsDeclared(TransformOriginId) ? "o" : "")}|{(cssTransformDeclared ? null : n.GetAttribute("transform"))?.Replace('|', ' ')}|{n.GetAttribute("transform-origin")?.Replace('|', ' ')}");
                     // Transforms 2 §7: the perspective of the outermost svg reaches its child elements. Without a view box its lengths
                     // are user units, which is the only case handled.
-                    if (n.Parent.Index == rootIndex && styles.GetStyle(n.Parent) is { } outer && outer.IsDeclared("perspective") && n.Parent.GetAttribute("viewBox") is null)
+                    if (n.Parent.Index == rootIndex && styles.GetStyle(n.Parent) is { } outer && outer.IsDeclared(PerspectiveId) && n.Parent.GetAttribute("viewBox") is null)
                     {
                         marker = string.Create(CultureInfo.InvariantCulture, $"{marker}|{styleOf(n.Parent, outer)}");
                     }
@@ -184,8 +184,8 @@ internal static class SvgSerializer
                 // An animated transform, or origin, is worked out the same way from the animated values.
                 if (moving is { Transforms: true } && cascaded is not null && n.Index != rootIndex && offsetTransform is null)
                 {
-                    bool declared = moving.TransformDeclared || cascaded.IsDeclared("transform");
-                    bool origin = moving.OriginDeclared || cascaded.IsDeclared("transform-origin");
+                    bool declared = moving.TransformDeclared || cascaded.IsDeclared(TransformId);
+                    bool origin = moving.OriginDeclared || cascaded.IsDeclared(TransformOriginId);
                     marker = string.Create(CultureInfo.InvariantCulture, $"{moving.AnimatedStyle.Index}|{(declared ? "c" : "")}{(origin ? "o" : "")}|{(declared ? null : n.GetAttribute("transform"))?.Replace('|', ' ')}|{n.GetAttribute("transform-origin")?.Replace('|', ' ')}");
                     cssTransformDeclared = true;
                     cssTransform = null;
@@ -625,7 +625,7 @@ internal static class SvgSerializer
         return shown.ToString();
     }
 
-    private static bool MayHaveCssMask(ComputedStyle style) => style.IsDeclared("mask-image") || style.IsDeclared("mask");
+    private static bool MayHaveCssMask(ComputedStyle style) => style.IsDeclared(MaskImageId) || style.IsDeclared(MaskId);
 
     private static bool IsContents(Node n, StyleSource styles)
     {
@@ -635,7 +635,7 @@ internal static class SvgSerializer
         }
 
         string? text = null;
-        if (!styles.IsNull && styles.GetStyle(n) is { } cs && cs.IsDeclared("display") && cs.GetValue("display") is { IsInitial: false } v)
+        if (!styles.IsNull && styles.GetStyle(n) is { } cs && cs.IsDeclared(DisplayId) && cs.GetValue(DisplayId) is { IsInitial: false } v)
         {
             text = v.Text;
         }
@@ -778,9 +778,10 @@ internal static class SvgSerializer
     private static List<(string Name, string Value)>? CssGeometry(ComputedStyle style, string tag, Dictionary<string, string>? animatedAttributes)
     {
         List<(string, string)>? found = null;
-        foreach (string name in GeometryProperties)
+        for (int i = 0; i < GeometryProperties.Length; i++)
         {
-            if (!GeometryApplies(name, tag) || !style.IsDeclared(name) || style.GetValue(name) is not { IsInitial: false } v)
+            string name = GeometryProperties[i];
+            if (!GeometryApplies(name, tag) || !style.IsDeclared(GeometryIds[i]) || style.GetValue(GeometryIds[i]) is not { IsInitial: false } v)
             {
                 continue;
             }
@@ -933,31 +934,32 @@ internal static class SvgSerializer
     }
 
     private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "d"];
+    private static readonly int[] GeometryIds = Array.ConvertAll(GeometryProperties, static name => PropertyIds.Get(name));
 
     // True when the element is transformed and the matrix or its origin is more than the attribute and two pixel values can say: a
     // transform-box other than the view box, translate, rotate or scale, or an origin or a transform that depends on a size.
     private static bool NeedsOwnTransform(Node element, ComputedStyle style, bool cssDeclared, string? cssMatrix)
     {
-        bool individual = style.IsDeclared("translate") || style.IsDeclared("rotate") || style.IsDeclared("scale");
+        bool individual = style.IsDeclared(TranslateId) || style.IsDeclared(RotateId) || style.IsDeclared(ScaleId);
         if (!individual && (cssDeclared ? cssMatrix is null : !element.HasAttribute("transform")))
         {
             return false;
         }
 
         if (individual || element.HasAttribute("transform-origin")
-            || (style.IsDeclared("transform-box") && style.GetValue("transform-box") is { IsInitial: false } box && !box.Text.Trim().Equals("view-box", StringComparison.OrdinalIgnoreCase)))
+            || (style.IsDeclared(TransformBoxId) && style.GetValue(TransformBoxId) is { IsInitial: false } box && !box.Text.Trim().Equals("view-box", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
 
         // A three-dimensional function needs the full matrix before it is flattened.
-        if (cssDeclared && style.GetValue("transform") is { } t && (t.Text.Contains('%', StringComparison.Ordinal) || t.Text.Contains('(', StringComparison.Ordinal) && t.Text.Contains("calc", StringComparison.OrdinalIgnoreCase)
+        if (cssDeclared && style.GetValue(TransformId) is { } t && (t.Text.Contains('%', StringComparison.Ordinal) || t.Text.Contains('(', StringComparison.Ordinal) && t.Text.Contains("calc", StringComparison.OrdinalIgnoreCase)
             || t.Text.Contains("3d(", StringComparison.OrdinalIgnoreCase) || t.Text.Contains("perspective(", StringComparison.OrdinalIgnoreCase) || t.Text.Contains("translateZ(", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
 
-        if (!style.IsDeclared("transform-origin") || style.GetValue("transform-origin") is not { IsInitial: false } o)
+        if (!style.IsDeclared(TransformOriginId) || style.GetValue(TransformOriginId) is not { IsInitial: false } o)
         {
             return false;
         }
@@ -981,7 +983,7 @@ internal static class SvgSerializer
     {
         matrix = null;
         originApplied = false;
-        if (!style.IsDeclared("transform") || style.GetValue("transform") is not { IsInitial: false } v)
+        if (!style.IsDeclared(TransformId) || style.GetValue(TransformId) is not { IsInitial: false } v)
         {
             return false;
         }
@@ -999,7 +1001,7 @@ internal static class SvgSerializer
         }
 
         Interaction.SvgHitScene.M m = Interaction.SvgHitScene.ParseTransform(text, refW, refH);
-        if (style.IsDeclared("transform-origin") && style.GetValue("transform-origin") is { IsInitial: false } o)
+        if (style.IsDeclared(TransformOriginId) && style.GetValue(TransformOriginId) is { IsInitial: false } o)
         {
             (string across, string down) = OriginAxes(o.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
             if (TryOrigin(across, refW, out double ox) && TryOrigin(down, refH, out double oy))
@@ -1140,6 +1142,47 @@ internal static class SvgSerializer
         "vector-effect", "visibility", "word-spacing", "writing-mode",
     ];
 
+    // Property ids of the names above and of those asked about for every element, so none is looked up by name each time.
+    private static readonly int[] CascadedIds = Array.ConvertAll(CascadedProperties, static name => PropertyIds.Get(name));
+
+    // By property id: one more than the index in CascadedProperties, or zero.
+    private static readonly byte[] CascadedIndex = IndexCascaded();
+
+    private static readonly int ClipPathId = PropertyIds.Get("clip-path"), DisplayId = PropertyIds.Get("display"), MaskId = PropertyIds.Get("mask"),
+        MaskImageId = PropertyIds.Get("mask-image"), OffsetId = PropertyIds.Get("offset"), OffsetPathId = PropertyIds.Get("offset-path"),
+        PerspectiveId = PropertyIds.Get("perspective"), RotateId = PropertyIds.Get("rotate"), ScaleId = PropertyIds.Get("scale"),
+        TransformId = PropertyIds.Get("transform"), TransformBoxId = PropertyIds.Get("transform-box"),
+        TransformOriginId = PropertyIds.Get("transform-origin"), TranslateId = PropertyIds.Get("translate");
+
+    private static byte[] IndexCascaded()
+    {
+        var index = new byte[PropertyIds.Count];
+        for (int i = 0; i < CascadedIds.Length; i++)
+        {
+            if (CascadedIds[i] >= 0)
+            {
+                index[CascadedIds[i]] = (byte)(i + 1);
+            }
+        }
+
+        return index;
+    }
+
+    // Bit i: the cascade decided CascadedProperties[i]. An element declares a few properties, so this walks those rather than the whole list.
+    private static ulong DeclaredCascaded(ComputedStyle style)
+    {
+        ulong declared = 0;
+        foreach (int id in style.DeclaredIds)
+        {
+            if (CascadedIndex[id] is > 0 and var index)
+            {
+                declared |= 1UL << (index - 1);
+            }
+        }
+
+        return declared;
+    }
+
     private static readonly List<string> BoxBackground = ["background", "background-color"];
 
     // What the painter does to the box of an outermost svg as a whole. None of them is inherited.
@@ -1164,8 +1207,10 @@ internal static class SvgSerializer
         List<string>? decided = null;
         bool open = false;
         bool colorWritten = false;
-        foreach (string name in CascadedProperties)
+        ulong declared = DeclaredCascaded(style);
+        for (int i = 0; i < CascadedProperties.Length; i++)
         {
+            string name = CascadedProperties[i];
             if ((boxed && Array.IndexOf(BoxEffects, name) >= 0) || (dropMask && name == "mask"))
             {
                 (decided ??= []).Add(name); // and out of the element's own style text
@@ -1196,13 +1241,14 @@ internal static class SvgSerializer
                 continue;
             }
 
-            StyleValue? v = style.GetValue(name);
-            if (v is null || v.IsInitial || v.Source is not { } src || src.Origin == StyleOrigin.UserAgent)
+            // What the cascade did not decide for the element goes out only on the outermost svg, which also takes what it inherits.
+            if ((declared & (1UL << i)) == 0 && (!isRoot || element.HasAttribute(name)))
             {
                 continue;
             }
 
-            if (!style.IsDeclared(name) && (!isRoot || element.HasAttribute(name)))
+            StyleValue? v = style.GetValue(CascadedIds[i]);
+            if (v is null || v.IsInitial || v.Source is not { } src || src.Origin == StyleOrigin.UserAgent)
             {
                 continue;
             }
