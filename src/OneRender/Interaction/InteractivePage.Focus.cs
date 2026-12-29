@@ -12,6 +12,9 @@ namespace OneRender.Interaction;
 public sealed partial class InteractivePage
 {
     private Node _navigationStart;
+
+    // Where keys scroll from with no focus: as the navigation start, but blur() does not move it.
+    private Node _scrollStart;
     private int _focusToken;
 
     private Node[] _order = new Node[64];
@@ -123,7 +126,7 @@ public sealed partial class InteractivePage
             throw new ArgumentException("The node belongs to another document.", nameof(node));
         }
 
-        _navigationStart = node;
+        _navigationStart = _scrollStart = node;
     }
 
     /// <summary>Removes focus from the focused element (<c>blur()</c>).</summary>
@@ -185,7 +188,7 @@ public sealed partial class InteractivePage
         {
             // Past the end of a frame's document: the embedding page takes over.
             _leftByTab = true;
-            _navigationStart = default;
+            _navigationStart = _scrollStart = default;
             return SetFocus(default, FocusReason.Keyboard, scroll: false) | FlushStates(cancellationToken);
         }
 
@@ -196,7 +199,7 @@ public sealed partial class InteractivePage
             // agent's own interface, so the element blurs and so does the window. A page with no interface of its own (the default host) gets
             // the focus straight back when going backwards, at the last stop; going forwards the page stays unfocused until the next Tab.
             Node leaving = current;
-            _navigationStart = default;
+            _navigationStart = _scrollStart = default;
             o = SetFocus(default, FocusReason.Keyboard, scroll: false);
             if (!_windowLeftForFrame)
             {
@@ -243,7 +246,7 @@ public sealed partial class InteractivePage
         o = SetFocus(next, FocusReason.Keyboard, scroll: true);
         if (!next.IsNull)
         {
-            _navigationStart = default;
+            _navigationStart = _scrollStart = default;
             EnterScrollParts(next, forward);
         }
 

@@ -68,7 +68,7 @@ public sealed partial class InteractivePage
         // A press has already taken the focus away. A marker the keyboard activates keeps it, as in the reference browser.
         if (_focusPart < 0)
         {
-            _navigationStart = Renode(owner);
+            _navigationStart = _scrollStart = Renode(owner);
         }
     }
 
