@@ -13,6 +13,10 @@ public sealed partial class ComputedStyle
     // The computed text of the initial value of the other properties, where it is not a keyword: it depends on nothing of the element.
     private static readonly string?[] InitialTexts = new string?[PropertyIds.Count];
 
+    // Written out in their grammar's order, which leaves a single lowercase word as it is: only that is answered here.
+    private static readonly int ContainerType = PropertyIds.Get("container-type");
+    private static readonly int PositionTryFallbacks = PropertyIds.Get("position-try-fallbacks");
+
     private static bool[] BuildRewritten()
     {
         var rewritten = new bool[PropertyIds.Count];
@@ -44,7 +48,7 @@ public sealed partial class ComputedStyle
             "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end",
 
             // Written out from their longhands although the table does not file them as shorthands.
-            "border-spacing", "background-position", "container", "columns", "container-type", "position-try-fallbacks",
+            "border-spacing", "background-position", "container", "columns",
         })
         {
             int id = PropertyIds.Get(name);
@@ -84,6 +88,11 @@ public sealed partial class ComputedStyle
 
         if (letters && !other)
         {
+            if ((physical == ContainerType || physical == PositionTryFallbacks) && (text.Contains(' ') || text.AsSpan().ContainsAnyInRange('A', 'Z')))
+            {
+                return null;
+            }
+
             return text;
         }
 
