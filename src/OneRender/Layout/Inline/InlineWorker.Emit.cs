@@ -1224,7 +1224,10 @@ internal sealed partial class InlineWorker
                         BlockLayoutEngine.RelativeOffset(in _boxes.Make(el.Box).Values, _availW, ContainerDefiniteHeight(), _container.Values.Direction == DirectionKind.Rtl, out double adx, out double ady);
                         _out.SetBorderBox(af, new Rect(p.X + el.Dx + el.Ml - ox + adx, p.Base - el.Base + el.Mt - oy + ady, bb.Width, bb.Height));
                         double ax = p.X + el.Dx + el.Ml + adx, ay = p.Base - el.Base + el.Mt + ady;
-                        AddOverflow(ax, ay, bb.Width, bb.Height);
+                        // CSS Transforms 1 §3 with CSS Overflow 3 §2.2: a transformed box counts where it is drawn.
+                        double al = 0, at = 0, ar = bb.Width, ab = bb.Height;
+                        BlockLayoutEngine.TransformOverflow(in _boxes.Make(el.Box).Values, bb.Width, bb.Height, ref al, ref at, ref ar, ref ab);
+                        AddOverflow(ax + al, ay + at, ar - al, ab - at);
                         // CSS Overflow 3 section 2.2: what an inline-block overflows (text of a zero-width box, say) is scrollable overflow of its container too.
                         Rect aov = af.ScrollableOverflow;
                         ref readonly ComputedValues atv = ref _boxes.Make(el.Box).Values;
