@@ -84,13 +84,14 @@ public sealed partial class FragmentTree
         int rowAt = at + 3 + Math.Max(colN, 0);
         int start = axis == 0 ? at : rowAt;
         int n = (int)_gt[start];
+        explicitCount = (int)_gt[start + 2];
         if (n < 0)
         {
+            // A subgrid's axis records no sizes, only the number of tracks it spans.
             return false;
         }
 
         before = (int)_gt[start + 1];
-        explicitCount = (int)_gt[start + 2];
         sizes = _gt.AsSpan(start + 3, n);
         return true;
     }

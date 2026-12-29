@@ -23,6 +23,7 @@ public sealed partial class Document
         System.Threading.Volatile.Write(ref _shadow, null);
         _liveSiblings?.Forget();
         ResetIndex();
+        _order = null;
     }
 
     /// <summary>The slot assignments and flat tree navigation of this snapshot; built on first use.</summary>

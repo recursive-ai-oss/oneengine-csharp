@@ -466,9 +466,10 @@ public sealed partial class InteractivePage
         Document doc = step.To.Document;
         if (step.Last.FullRecompute)
         {
-            for (int i = 0; i < doc.NodeCount; i++)
+            var all = doc.InTreeOrder;
+            for (int i = 0; i < all.Count; i++)
             {
-                Node n = doc.GetNode(i);
+                Node n = all[i];
                 if (n.IsElement)
                 {
                     yield return n;
@@ -723,11 +724,12 @@ public sealed partial class InteractivePage
         }
 
         WorkingSnapshot from = _snap!;
+        var shown = new ShownTree(changes, _page.Styled, from, to);
         bool Leaves(Node node)
         {
-            for (Node n = node; !n.IsNull; n = n.FlatParent)
+            for (MutableNode n = node.IsNull ? default : from.ToMutable(node); !n.IsNull; n = shown.FlatParent(n))
             {
-                if (!to.Contains(from.ToMutable(n)) || WasMoved(n, from, changes))
+                if (!to.Contains(n) || WasMoved(n, changes))
                 {
                     return true;
                 }
