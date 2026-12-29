@@ -51,6 +51,8 @@ public sealed partial class BlockLayoutEngine
         LayoutIndependent(box, parent, containingWidth, _atomicCbHeight, true, out margins);
 
     /// <inheritdoc />
+    double IColumnBaselines.ContainerLastBaseline(Fragment container) => LastBaselineFromFragment(container, container.BorderBox.Height);
+
     double IColumnBaselines.ColumnLastBaseline(Fragment container)
     {
         int plan = _frag.PlanOf(container.Index);

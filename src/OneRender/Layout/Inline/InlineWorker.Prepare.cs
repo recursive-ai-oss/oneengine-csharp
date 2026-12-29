@@ -1701,14 +1701,21 @@ internal sealed partial class InlineWorker
             return;
         }
 
-        if (b.Kind == BoxKind.Container && b.Context is FormattingContext.Flex or FormattingContext.Grid && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
+        // CSS Inline 3 §5 (baseline-source): auto takes the first baseline of a flex or grid container and a table, and the last of any other box.
+        byte source = bv.Ext.BaselineSource;
+        if (source == 2 && b.Kind == BoxKind.Container && b.Context is FormattingContext.Flex or FormattingContext.Grid or FormattingContext.Table
+            && !bv.HidesBaseline && _host is IColumnBaselines containers && containers.ContainerLastBaseline(f) is var lastSet && !double.IsNaN(lastSet))
+        {
+            e.Base = m.Top + (bv.IsScrollContainer ? Math.Clamp(lastSet, 0, bb.Height) : lastSet);
+        }
+        else if (b.Kind == BoxKind.Container && b.Context is FormattingContext.Flex or FormattingContext.Grid && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
         {
             // Flexbox §8.5 and Grid §11.6: an inline flex or grid container sits on the first baseline set it computed, whatever its
             // overflow. Reading it from the container keeps it right when the container was only measured, with no line boxes of its
             // items to look at (evidence: docs/layout-conventions.md, inline flex baseline).
             e.Base = m.Top + f.Baseline;
         }
-        else if (b.Kind == BoxKind.Container && (!b.Values.IsScrollContainer || bv.Control == OneRender.Forms.ControlKind.Button) && (!bv.HidesBaseline || bv.Control is not (OneRender.Forms.ControlKind.None or OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.Fieldset)))
+        else if (b.Kind == BoxKind.Container && (!b.Values.IsScrollContainer || source != 0 || bv.Control == OneRender.Forms.ControlKind.Button) && (!bv.HidesBaseline || bv.Control is not (OneRender.Forms.ControlKind.None or OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.Fieldset)))
         {
             // CSS Containment 2 §3.2: a layout containment box has no baseline of its own, so it sits on its bottom margin edge (the default above); a button, a menu and the
             // other widgets keep the baseline they have (an empty button and a contained one align alike), but a text field and a fieldset do not.
@@ -1718,7 +1725,7 @@ internal sealed partial class InlineWorker
             // A button keeps the baseline of its text whatever its overflow, as browsers do for widgets that scroll nothing.
             // An inline-table sits on its first row's baseline, which the table layout worked out (CSS2 section 17.5.3 and 10.8.1); any other
             // inline-block on its last line box.
-            double last = b.Context == FormattingContext.Table ? f.Baseline : LastLineBaseline(f);
+            double last = b.Context == FormattingContext.Table ? f.Baseline : LastLineBaseline(f, source == 1);
             if (double.IsNaN(last) && b.Context == FormattingContext.Table)
             {
                 last = LastLineBaseline(f, true);
@@ -1733,7 +1740,8 @@ internal sealed partial class InlineWorker
 
             if (!double.IsNaN(last))
             {
-                e.Base = m.Top + last;
+                // A scrolled-away baseline is held to the border box (CSS Align 3 §9.1).
+                e.Base = m.Top + (bv.IsScrollContainer && source != 0 ? Math.Clamp(last, 0, bb.Height) : last);
             }
             else if (bv.Control == OneRender.Forms.ControlKind.Button)
             {
