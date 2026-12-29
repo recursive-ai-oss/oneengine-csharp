@@ -71,9 +71,67 @@ public sealed partial class BlockLayoutEngine
         public int Alone; // the layout from a change (BlockLayoutEngine.Relayout.cs) that wrote the record, 0 when a layout of the page did
     }
 
+    // The records by box number. Text, inline boxes and boxes laid out as part of their container have none, so a box costs the place of its
+    // record, and a record is made when one is first written.
+    private struct MemoTable
+    {
+        private PagedArray<int, Blocks1024> _at; // 1 + the box's place in _records, or 0
+        private PagedArray<MemoEntry, Blocks128> _records;
+        private int _count;
+
+        // The records start as one whole block, which no later growth moves: a reference to a record stays good.
+        public static MemoTable Empty() => new() { _at = new(0), _records = new(0) };
+
+        public readonly int Length => _at.Length;
+
+        public void Grow(int boxes) => _at.Grow(boxes);
+
+        // The box's record, made when it has none.
+        public ref MemoEntry this[int box]
+        {
+            get
+            {
+                ref int at = ref _at[box];
+                if (at == 0)
+                {
+                    at = ++_count;
+                    _records.Grow(Math.Max(128, _count));
+                }
+
+                return ref _records[at - 1];
+            }
+        }
+
+        public readonly bool IsValid(int box) => _at[box] is > 0 and int at && _records[at - 1].Valid;
+
+        public readonly int GenerationOf(int box) => _at[box] is > 0 and int at ? _records[at - 1].Gen : 0;
+
+        public readonly void Invalidate(int box)
+        {
+            if (_at[box] is > 0 and int at)
+            {
+                _records[at - 1].Valid = false;
+            }
+        }
+
+        public void Clear()
+        {
+            _at.Clear();
+            _records.Clear();
+            _count = 0;
+        }
+
+        public void Release()
+        {
+            _at.Release();
+            _records.Release();
+            _count = 0;
+        }
+    }
+
     private const FrameFlags MemoFlagMask = ~(FrameFlags.TopPending | FrameFlags.Cleared | FrameFlags.ClearsFloats | FrameFlags.HasContent | FrameFlags.AnyChild);
 
-    private PagedArray<MemoEntry, Blocks128> _m = new(0);
+    private MemoTable _m = MemoTable.Empty();
     private int[] _log = new int[64];
     private int _logCount;
     private int _gen;
@@ -154,10 +212,10 @@ public sealed partial class BlockLayoutEngine
             // What the boxes that changed laid out to is no longer described by their records.
             for (int i = 0; i < boxes.DirtyCount; i++)
             {
-                ref MemoEntry dirty = ref _m[boxes.DirtyAt(i)];
-                if (_passGen == 0 || dirty.Gen != _passGen)
+                int dirty = boxes.DirtyAt(i);
+                if (_passGen == 0 || _m.GenerationOf(dirty) != _passGen)
                 {
-                    dirty.Valid = false;
+                    _m.Invalidate(dirty);
                 }
             }
         }
@@ -275,7 +333,7 @@ public sealed partial class BlockLayoutEngine
     private int _passGen;
 
     // A box that changed is laid out again, unless the pass before this one has just done that.
-    private bool IsStale(int box) => _boxes.IsDirty(box) && (_passGen == 0 || _m[box].Gen != _passGen);
+    private bool IsStale(int box) => _boxes.IsDirty(box) && (_passGen == 0 || _m.GenerationOf(box) != _passGen);
 
     // The records and content sizes that hold a box whose scroll bars changed in the pass just made: its own and those of the boxes
     // around it.
@@ -286,7 +344,7 @@ public sealed partial class BlockLayoutEngine
         {
             for (int b = _sbTouched[i]; b >= 0; b = boxes.ParentOf(b))
             {
-                _m[b].Valid = false;
+                _m.Invalidate(b);
                 if (b < _lost.Length)
                 {
                     // Measured, and dropped here: what was sized by it is not known any more unless this pass measures it again.
@@ -457,7 +515,7 @@ public sealed partial class BlockLayoutEngine
     // A small layout that is refused, or only asks, leaves the records of the page as they are.
     private void DropRecord(int box)
     {
-        if (_asking || !_m[box].Valid)
+        if (_asking || !_m.IsValid(box))
         {
             return;
         }
@@ -467,7 +525,7 @@ public sealed partial class BlockLayoutEngine
             KeepRecord(box);
         }
 
-        _m[box].Valid = false;
+        _m.Invalidate(box);
     }
 
     private bool LeafEligible(Box c, in Frame f, int ni)
@@ -540,9 +598,14 @@ public sealed partial class BlockLayoutEngine
     private bool MemoTake(int ni, Box c)
     {
         ref Frame f = ref _frames[ni];
+        if (!_m.IsValid(c.Index))
+        {
+            return false;
+        }
+
         ref MemoEntry e = ref _m[c.Index];
         MemoKey key = f.MemoKey;
-        if (!e.Valid || e.Gen < _base || e.Gen == _gen || !e.Key.Equals(key))
+        if (e.Gen < _base || e.Gen == _gen || !e.Key.Equals(key))
         {
             return false;
         }
@@ -629,7 +692,7 @@ public sealed partial class BlockLayoutEngine
     {
         if (box < _m.Length)
         {
-            _m[box].Valid = false;
+            _m.Invalidate(box);
         }
     }
 
@@ -714,7 +777,7 @@ public sealed partial class BlockLayoutEngine
                 break;
             }
 
-            _m[box].Valid = false;
+            _m.Invalidate(box);
             _logCount--;
         }
     }
