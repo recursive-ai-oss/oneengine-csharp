@@ -58,11 +58,27 @@ public class ScrollButtonSkipTests
                     Assert.Equal(matched is null, answered is null);
                     Assert.Equal(matched?.GetPropertyValue("content"), answered?.GetPropertyValue("content"));
                     _ = matched is null ? unstyled++ : styled++;
+
+                    // A renderer asks for no button style at all when this is false, so no element may then have a box.
+                    if (matched?.GetPropertyValue("content") is { } content && content != "normal" && content != "none")
+                    {
+                        Assert.True(styles.Engine.MayHaveScrollButtons, content);
+                    }
                 }
             }
         }
 
         Assert.True(styled > 50 && unstyled > 50, styled + " " + unstyled);
+    }
+
+    [Theory]
+    [InlineData("::scroll-button(*){color:red} ::scroll-button(*):disabled{opacity:.5}", false)]
+    [InlineData("ul::scroll-button(down){content:'v'}", true)]
+    [InlineData("@media screen { ::scroll-button(*){all:unset} }", true)]
+    public void Only_a_rule_giving_content_can_make_a_button(string css, bool expected)
+    {
+        DocumentStyles styles = DocumentStyles.Create(Document.Parse("<!doctype html><style>" + css + "</style><ul><li>a</ul>"));
+        Assert.Equal(expected, styles.Engine.MayHaveScrollButtons);
     }
 
     private static string Some(Random random, string[] rules)
