@@ -534,7 +534,8 @@ public sealed partial class BlockLayoutEngine
             }
 
             // The content box of a fieldset is not one of the boxes a quirks-mode percentage passes through.
-            double basisH = v.IsFieldsetContent ? PercentBasisH(in f) : PercentBasisFor(in f, in v);
+            // Nor does a height that only a preferred ratio gives: the content still has to push the fieldset past it (Sizing 4 §4.1).
+            double basisH = !v.IsFieldsetContent ? PercentBasisFor(in f, in v) : double.IsNaN(f.SpecH) ? double.NaN : PercentBasisH(in f);
             if (v.IsFieldsetContent)
             {
                 // HTML §15.3.13: the legend's margin box that spills past the border comes out of the fieldset's block size.
@@ -546,7 +547,11 @@ public sealed partial class BlockLayoutEngine
             {
                 // A fieldset of automatic height still holds its content box to its own limits.
                 maxH = Math.Min(maxH, Math.Max(0, f.MaxH - f.Cursor));
-                minH = Math.Max(minH, f.MinH - f.Cursor);
+                // A column's items are not moved about by a minimum height the fieldset alone has (measured in Chrome).
+                if (!(c.Context == FormattingContext.Flex && v.FlexDirection is FlexDirectionKind.Column or FlexDirectionKind.ColumnReverse))
+                {
+                    minH = Math.Max(minH, f.MinH - f.Cursor);
+                }
             }
             if (c.Index == _contentBlockRoot)
             {
@@ -774,6 +779,12 @@ public sealed partial class BlockLayoutEngine
             TransformOverflow(in v, borderW, bh, ref lOvL, ref lOvT, ref lOvR, ref lOvB);
             // A flex item whose blocks only stack the other way still has a baseline to share with its line (Flexbox 1 section 8.3).
             double shared = island && (_frames[pi].Flags & FrameFlags.Flex) != 0 ? _out.BaselineOf(rf.Index) : double.NaN;
+            if ((_frames[pi].Flags & FrameFlags.Flex) == 0)
+            {
+                _frames[pi].InflowEndX = Math.Max(_frames[pi].InflowEndX, x + borderW + mr);
+                _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x - ml);
+            }
+
             Attach(pi, x, y, borderW, bh, mb, QuirkyEnd(in v, false), shared, lOvL, lOvT, lOvR, lOvB, false, false, relDx, relDy);
             RecordTop(pi, rf, mt, mr, mb, ml);
             return;
@@ -915,7 +926,8 @@ public sealed partial class BlockLayoutEngine
             MinH = minH,
             MaxH = maxH,
             RatioH = ratioH,
-            QuirkPass = _quirks && v.Height.Kind == LengthKind.Auto && (c.Context is FormattingContext.Block or FormattingContext.FlowRoot) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed) && !KeepsPercentagesInside(in v),
+            // A flex item ends the quirk's walk up: its stretched or flexed height is the basis (measured in Chrome).
+            QuirkPass = _quirks && (!parentIsFlex || IsControlPart(c)) && v.Height.Kind == LengthKind.Auto && (c.Context is FormattingContext.Block or FormattingContext.FlowRoot) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed) && !KeepsPercentagesInside(in v),
             QuirkH = _quirks ? QuirkBasisBelow(in f, c, mt + mb + bt + bb + pt + pb) : double.NaN,
             QuirkFill = quirkFill,
             Cursor = 0,
@@ -1773,9 +1785,17 @@ public sealed partial class BlockLayoutEngine
     /// initial containing block at the top, skipping the auto-height ones in between.
     /// </summary>
     private double PercentBasisFor(in Frame f, in ComputedValues childValues) =>
-        _quirks && f.QuirkPass && childValues.Height.Kind is LengthKind.Percent or LengthKind.Stretch && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
+        _quirks && f.QuirkPass && (childValues.Height.Kind == LengthKind.Percent || childValues.Height.Kind == LengthKind.Stretch && FillsInQuirks(f.Box)) && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
             ? f.QuirkH
             : PercentBasisThroughAnonymous(in f);
+
+    // Parts a control or a pseudo-element makes (no tag of their own) may be flex items the quirk walks through like the page's blocks.
+    private static bool IsControlPart(Box c) => c.Node.IsNull || c.Node.TagName.Length == 0;
+
+    // A stretch height takes the quirk only where the box it is in fills the viewport (the root and body quirks); elsewhere an auto height
+    // behaves as usual (Sizing 4 §4.2).
+    private bool FillsInQuirks(int box) =>
+        box <= 0 || _boxes.Make(box) is var b && b.Parent.Index == 0 && !b.Node.IsNull && b.Node.TagName.Equals("body", StringComparison.OrdinalIgnoreCase);
 
     // CSS2 §10.5 leaves anonymous block boxes out of the percentage chain in practice: the box around inline-level siblings of a block child
     // passes its parent's definite height on, so `height: stretch` or a percentage resolves as if the wrapper were not there.
@@ -1803,6 +1823,9 @@ public sealed partial class BlockLayoutEngine
 
     /// <summary>The height children's percentages resolve against (CSS2 §10.5): the specified height, or the one a preferred aspect ratio gives (CSS Sizing 4 §5.1), or NaN when the box's height is indefinite.</summary>
     private static double PercentBasisH(in Frame f) => (f.Flags & FrameFlags.PercentHeightIndefinite) != 0 ? double.NaN : double.IsNaN(f.SpecH) ? f.RatioH : f.SpecH;
+
+    /// <summary>The height percentages inside <paramref name="container"/> resolve against while its inline content is laid out, or NaN.</summary>
+    internal double DefiniteHeightOf(Box container) => _sp > 0 && _frames[_sp - 1].Box == container.Index ? PercentBasisH(in _frames[_sp - 1]) : double.NaN;
 
     // Grid 2 §6.2: a percentage on a grid item resolves against its grid area, which is unknown (cyclic) while the rows are being
     // sized, not against the grid container's own height.

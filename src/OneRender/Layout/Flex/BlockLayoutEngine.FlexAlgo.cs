@@ -123,6 +123,20 @@ public sealed partial class BlockLayoutEngine
 
     private static double Clamp(double v, double min, double max) => Math.Max(min, Math.Min(max, v));
 
+    // HTML §15.3.13: a fieldset's overflow is that of its content box, and it takes the automatic minimum size down with it.
+    private static bool HasScrollingContentBox(Box fieldset)
+    {
+        for (Box c = fieldset.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (c.Values.IsFieldsetContent)
+            {
+                return c.Values.IsScrollContainer;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Flexbox §9.1 to §9.2: collects the items and settles everything about them that needs no layout.</summary>
     private void FlexInit(int fi)
     {
@@ -252,6 +266,15 @@ public sealed partial class BlockLayoutEngine
         fx.Cursor = 0;
     }
 
+    // What a child is ordered, grows and shrinks by. In a -webkit-box these are -webkit-box-ordinal-group and -webkit-box-flex alone
+    // (Compatibility Standard section 3.4.4, and browsers ignore order, flex-grow and flex-shrink there).
+    private static void FlexFactors(in ComputedValues v, bool legacy, out int order, out double grow, out double shrink)
+    {
+        order = legacy ? v.Ext.BoxOrdinalM1 : v.Order;
+        grow = legacy ? Math.Max(0, v.Ext.BoxFlex) : v.FlexGrow;
+        shrink = legacy ? Math.Max(0, v.Ext.BoxFlex) : v.FlexShrink;
+    }
+
     /// <summary>Flexbox §5.4: a stable sort of the items by <c>order</c>; already-sorted input (the common case) is left alone.</summary>
     private void FlexSortByOrder(int start, int n)
     {
@@ -319,9 +342,8 @@ public sealed partial class BlockLayoutEngine
         double cw = fx.CW;
         bool row = fx.Row;
         it.Box = k.Index;
-        it.Order = iv.Order;
-        it.Grow = iv.FlexGrow;
-        it.Shrink = iv.FlexShrink;
+        bool legacy = cv.Ext.LegacyBox;
+        FlexFactors(in iv, legacy, out it.Order, out it.Grow, out it.Shrink);
         bool borderBox = iv.BoxSizing == BoxSizingKind.BorderBox;
         double pl = Pad(iv.PaddingLeft, cw), pr = Pad(iv.PaddingRight, cw), pt = BlockPad(iv.PaddingTop, cw), pb = BlockPad(iv.PaddingBottom, cw);
         double gutter = GutterWidth(k.Index, in iv);
@@ -460,7 +482,7 @@ public sealed partial class BlockLayoutEngine
 
         // An element whose content is an image (CSS Content 3 §2) is drawn by browsers as a block container around the image, so a scroll
         // value of overflow does not take its automatic minimum size down to 0 (Flexbox 1 §4.5); svg and img items still do.
-        bool scroll = iv.IsScrollContainer && !(replaced && iv.ContentImage.Kind != ImageSourceKind.None);
+        bool scroll = (iv.IsScrollContainer || iv.Control == Forms.ControlKind.Fieldset && HasScrollingContentBox(k)) && !(replaced && iv.ContentImage.Kind != ImageSourceKind.None);
         if (scroll)
         {
             it.Flags |= ScrollFlag;
@@ -512,6 +534,8 @@ public sealed partial class BlockLayoutEngine
         bool minAuto = row ? iv.MinWidth.Kind == LengthKind.Auto : iv.MinHeight.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent or LengthKind.FitContentPx or LengthKind.FitContentPercent;
         // CSS Values 5: min-width: calc-size(auto, ...) works on the automatic minimum size, so that is computed first and the calculation applied to it.
         minAuto |= AutoBasedCalcMin(row ? iv.MinWidth : iv.MinHeight);
+        // A child of a -webkit-box has no automatic minimum: its flex factor alone lets it shrink (browsers, and WPT compat).
+        minAuto &= !legacy || (row ? iv.MinWidth : iv.MinHeight).Kind != LengthKind.Auto;
         if (!row && iv.MinHeight.Kind is LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent or LengthKind.FitContentPx or LengthKind.FitContentPercent)
         {
             // An explicit intrinsic minimum is the content size, which a smaller max-height does not hold down (CSS Sizing 3 §5.1: it is not the

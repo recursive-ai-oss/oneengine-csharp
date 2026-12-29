@@ -324,11 +324,62 @@ public sealed partial class BlockLayoutEngine
             ovB = h;
         }
 
+        if ((p.Flags & FrameFlags.ScrollContainer) != 0 && p.Box >= 0 && WhollyUnreachable(in p, x + dx + ovL, y + dy + ovT, x + dx + ovR, y + dy + ovB))
+        {
+            return;
+        }
+
         // A relatively positioned box overflows where it is drawn, not where it sat in the flow (Overflow 3 §2.2).
         p.OvL = Math.Min(p.OvL, x + dx + ovL);
         p.OvT = Math.Min(p.OvT, y + dy + ovT);
         p.OvR = Math.Max(p.OvR, x + dx + ovR);
         p.OvB = Math.Max(p.OvB, y + dy + ovB);
+    }
+
+    // CSS Overflow 3 §2.2 and Overflow 4 §3.2: what a clipping box holds counts for the boxes around it up to its overflow clip edge, which
+    // overflow-clip-margin moves out from the padding box. Only a layout-contained box keeps everything in (Containment 2 §3.2).
+    private void ApplyClipMargin(in Frame t, double bh, ref double ovL, ref double ovT, ref double ovR, ref double ovB, ref bool clipX, ref bool clipY)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
+        if ((v.Contain & ContainParts.Layout) != 0 && v.HasLayoutOrPaintContainment)
+        {
+            return;
+        }
+
+        Insets border = _out.BorderOf(t.Frag), padding = _out.PaddingOf(t.Frag);
+        if (clipX && v.ClipMarginAppliesX)
+        {
+            v.ClipMarginFor(v.OverflowX, out ClipMarginBoxKind box, out double margin);
+            double start = box == ClipMarginBoxKind.BorderBox ? 0 : border.Left + (box == ClipMarginBoxKind.ContentBox ? padding.Left : 0);
+            double end = box == ClipMarginBoxKind.BorderBox ? 0 : border.Right + (box == ClipMarginBoxKind.ContentBox ? padding.Right : 0);
+            ovL = Math.Min(0, Math.Max(ovL, start - margin));
+            ovR = Math.Max(t.W, Math.Min(ovR, t.W - end + margin));
+            clipX = false;
+        }
+
+        if (clipY && v.ClipMarginAppliesY)
+        {
+            v.ClipMarginFor(v.OverflowY, out ClipMarginBoxKind box, out double margin);
+            double start = box == ClipMarginBoxKind.BorderBox ? 0 : border.Top + (box == ClipMarginBoxKind.ContentBox ? padding.Top : 0);
+            double end = box == ClipMarginBoxKind.BorderBox ? 0 : border.Bottom + (box == ClipMarginBoxKind.ContentBox ? padding.Bottom : 0);
+            ovT = Math.Min(0, Math.Max(ovT, start - margin));
+            ovB = Math.Max(bh, Math.Min(ovB, bh - end + margin));
+            clipY = false;
+        }
+    }
+
+    // CSS Overflow 3 §2.2: a box that lies wholly past the scroll origin edge of its scroll container cannot be scrolled to, and takes no
+    // part in the scrollable overflow on either axis.
+    private bool WhollyUnreachable(in Frame p, double left, double top, double right, double bottom)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(p.Box).Values;
+        if (v.Frame != FlowFrame.HorizontalTb || v.WritingMode != WritingModeKind.HorizontalTb)
+        {
+            return false;
+        }
+
+        Insets border = _out.BorderOf(p.Frag);
+        return (v.Direction == DirectionKind.Rtl ? left >= p.W - border.Right : right <= border.Left) || bottom <= border.Top;
     }
 
     // CSS Lists 3 §3.1: an outside marker sits beside the first line box of its item, wherever the item's block children put it (a flow-root
@@ -487,6 +538,18 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 RecordTop(pi, fragment, t.MarginTop, t.MarginRight, t.MarginBottom, t.MarginLeft);
+                if (t.W > 0 && !_boxes.Make(t.Box).IsAnonymous)
+                {
+                    // CSS Overflow 3 §2.2: an empty block with a width still reaches across its containing block's scrollable area.
+                    double left = t.X + t.RelDx, top = y + t.RelDy;
+                    pp.OvL = Math.Min(pp.OvL, left);
+                    pp.OvT = Math.Min(pp.OvT, top);
+                    pp.OvR = Math.Max(pp.OvR, left + t.W);
+                    pp.OvB = Math.Max(pp.OvB, top);
+                    pp.InflowEndX = Math.Max(pp.InflowEndX, t.X + t.W + t.MarginRight);
+                    pp.InflowStartX = Math.Min(pp.InflowStartX, t.X - t.MarginLeft);
+                }
+
                 if (HasDeferred && (pp.Flags & FrameFlags.TopPending) == 0)
                 {
                     // Floats inside the box that collapsed through sit where the box sits.
@@ -673,6 +736,15 @@ public sealed partial class BlockLayoutEngine
             NoteAnswer(in t, bh);
         }
 
+        // CSS Overflow 3 §2.2: a scroll container with no height, holding nothing with a height, has nothing to scroll to; a box that is flat
+        // along its top edge does not give it a horizontal range.
+        if ((t.Flags & FrameFlags.ScrollContainer) != 0 && t.Box >= 0 && _boxes.Make(t.Box).Values is { Direction: DirectionKind.Rtl, WritingMode: WritingModeKind.HorizontalTb }
+            && bh - _out.BorderOf(t.Frag).Vertical - t.GutB <= 0 && t.OvB <= _out.BorderOf(t.Frag).Top)
+        {
+            t.OvL = 0;
+            t.OvR = t.W;
+        }
+
         double ovB, ovR = t.OvR;
         if (padEnd)
         {
@@ -705,26 +777,22 @@ public sealed partial class BlockLayoutEngine
 
             ovB = Math.Max(bh - border.Bottom - t.GutB, ovB);
             Box sb = _boxes.Make(t.Box);
-            if (sb.Context == FormattingContext.Flex && sb.Values.WritingMode == WritingModeKind.HorizontalTb)
+            // Overflow 3 §2.2 with Flexbox 1 §5.1: where the content starts at the far end of an axis (a right-to-left direction, a reversed main
+            // axis, wrap-reverse), the end of the scrollable area is the near edge, and the padding there follows the in-flow content. This is
+            // the frame's own axes: a vertical box is laid out as a horizontal one and turned afterwards.
+            bool flex = sb.Context == FormattingContext.Flex;
+            bool row = sb.Values.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+            bool wrapReversed = flex && sb.Values.FlexWrap == FlexWrapKind.WrapReverse;
+            bool startsBottom = flex && sb.Values.FlexDirection == FlexDirectionKind.ColumnReverse || wrapReversed && row;
+            bool startsRight = ScrollRange.RightToLeftOrigin(in sb.Values) ^ (flex && sb.Values.FlexDirection == FlexDirectionKind.RowReverse || wrapReversed && !row);
+            if (startsBottom && t.InflowStartY < t.ContentTop)
             {
-                // Overflow 3 §2.2 with Flexbox 1 §5.1: in a reversed flex container the start edge is the end of the main axis, so items that
-                // overflow past the content box's start edge get that side's padding added too, as items overflowing the end edge do elsewhere.
-                if (sb.Values.FlexDirection == FlexDirectionKind.ColumnReverse && t.InflowStartY < t.ContentTop)
-                {
-                    t.OvT = Math.Min(t.OvT, t.InflowStartY - padding.Top);
-                }
+                t.OvT = Math.Min(t.OvT, t.InflowStartY - padding.Top);
             }
 
-            if (sb.Values.WritingMode == WritingModeKind.HorizontalTb)
+            if (startsRight && t.OvL < t.ContentLeft && t.InflowStartX < double.PositiveInfinity)
             {
-                ScrollRange.Origin(in sb.Values, sb.Context == FormattingContext.Flex, out bool startsRight, out _);
-                if (startsRight && t.OvL < t.ContentLeft && t.InflowStartX < double.PositiveInfinity)
-                {
-                    // Overflow 3 §2.2 and CSSOM View §6: where the content starts at the right edge (a right-to-left direction, or a reversed row)
-                    // the end of the scrollable area is its left edge, and the padding there follows the in-flow content as the right padding
-                    // does for a left-to-right box.
-                    t.OvL = t.OvL >= t.InflowStartX ? t.OvL - padding.Left : Math.Min(t.OvL, t.InflowStartX - padding.Left);
-                }
+                t.OvL = t.OvL >= t.InflowStartX ? t.OvL - padding.Left : Math.Min(t.OvL, t.InflowStartX - padding.Left);
             }
         }
         else
@@ -779,6 +847,11 @@ public sealed partial class BlockLayoutEngine
             clipX = clipY = true;
         }
 
+        if ((clipX || clipY) && t.Box >= 0 && (_boxes.Make(t.Box).Values.OverflowClipMarginPx != 0 || _boxes.Make(t.Box).Values.OverflowClipMarginBox != ClipMarginBoxKind.PaddingBox))
+        {
+            ApplyClipMargin(in t, bh, ref ovL, ref ovT, ref ovR, ref ovB, ref clipX, ref clipY);
+        }
+
         double rdx = t.RelDx, rdy = t.RelDy;
         if ((fl & FrameFlags.Float) != 0)
         {
@@ -830,8 +903,9 @@ public sealed partial class BlockLayoutEngine
 
         if (pi >= 0)
         {
-            _frames[pi].InflowEndX = Math.Max(_frames[pi].InflowEndX, x + rdx + wd + (tv.MarginRight.Kind == LengthKind.Px ? tv.MarginRight.Value : 0));
-            _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x + rdx - (tv.MarginLeft.Kind == LengthKind.Px ? tv.MarginLeft.Value : 0));
+            // CSS Overflow 3 §2.2: the end padding follows the in-flow boxes where the flow put them; a relative offset moves the box, not this edge.
+            _frames[pi].InflowEndX = Math.Max(_frames[pi].InflowEndX, x + wd + (tv.MarginRight.Kind == LengthKind.Px ? tv.MarginRight.Value : 0));
+            _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x - (tv.MarginLeft.Kind == LengthKind.Px ? tv.MarginLeft.Value : 0));
         }
 
         double legendEnd = double.NaN;

@@ -87,6 +87,8 @@ internal sealed partial class AnimationController
                     // A rule with no animatable declarations still runs (its events fire), just without values.
                 }
 
+                inst.AwaitFrame(PendingKind.Play);
+                inst.Home = e;
                 e.Animations.Add(inst);
             }
             else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)
@@ -107,6 +109,7 @@ internal sealed partial class AnimationController
             inst.Seen = true;
             inst.ListIndex = i;
             TimingMembers set = inst.TimingOverridden;
+            LeaveTimelineTiming(inst, after.Timelines, i);
             inst.Delay = (set & TimingMembers.Delay) != 0 ? inst.Delay : delayMs;
             inst.Duration = (set & TimingMembers.Duration) != 0 ? inst.Duration : durationMs;
             inst.Iterations = (set & TimingMembers.Iterations) != 0 ? inst.Iterations : iterations;
@@ -118,6 +121,9 @@ internal sealed partial class AnimationController
                 inst.Easing = easing;
             }
 
+            // The animation shorthand writes an omitted duration as 0s, so on a progress timeline that means auto.
+            bool durationAuto = (set & TimingMembers.Duration) != 0 ? inst.DurationAuto : double.IsNaN(duration) || duration == 0;
+            BindTimeline(inst, after.Timelines, i, durationAuto);
             if (inst.PlayStateOverridden)
             {
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.
@@ -127,6 +133,12 @@ internal sealed partial class AnimationController
             {
                 // CSS Animations 2 §4.5: the procedures to play or pause run when the resolved value is newly running or paused.
                 inst.CssRunning = running;
+                // A finished or cancelled animation has nothing to wait for, and a task would bring a cancelled one back.
+                if (inst.Pending != PendingKind.None || inst.PlayState is not (PlayStateKind.Finished or PlayStateKind.Idle))
+                {
+                    inst.AwaitFrame(running ? PendingKind.Play : PendingKind.Pause);
+                }
+
                 if (!running)
                 {
                     double current = inst.CurrentTimeAt(now);
@@ -135,10 +147,17 @@ internal sealed partial class AnimationController
                         inst.HoldTime = current;
                         inst.StartTime = double.NaN;
                     }
+                    else if (inst.Progress is not null)
+                    {
+                        // Its timeline has not been read yet: it is held where its range begins.
+                        inst.HoldTime = 0;
+                        inst.StartTime = double.NaN;
+                    }
                 }
                 else if (!double.IsNaN(inst.HoldTime))
                 {
-                    inst.StartTime = inst.Rate == 0 ? now : now - (inst.HoldTime / inst.Rate);
+                    double time = inst.Progress is { } p ? p.Time : now;
+                    inst.StartTime = inst.Rate == 0 ? time : time - (inst.HoldTime / inst.Rate);
                     inst.HoldTime = double.NaN;
                 }
             }
@@ -224,14 +243,18 @@ internal sealed partial class AnimationController
             return null;
         }
 
-        byte kind = tree.KindOf(node);
-        if (kind is (byte)StyledNodeKind.Before or (byte)StyledNodeKind.After)
+        if (tree.PseudoTargetOf(node) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
-            // A generated box takes the cascade of the pseudo-element of the element it belongs to.
+            // A pseudo-element's box takes the cascade of the pseudo-element of the element it belongs to.
             int owner = tree.ParentOf(node);
             int os = owner < 0 ? -1 : tree.SourceIndexOf(owner);
             RecursiveAI.OneHtml.Node on = os < 0 ? default : _styles.Document.GetNode(os);
-            return on.IsNull ? null : _styles.GetPseudoStyle(on, kind == (byte)StyledNodeKind.After ? PseudoElementKind.After : PseudoElementKind.Before);
+            return on.IsNull ? null : _styles.GetPseudoStyle(on, pseudo switch
+            {
+                Interaction.PseudoElementTarget.Before => PseudoElementKind.Before,
+                Interaction.PseudoElementTarget.After => PseudoElementKind.After,
+                _ => tree.PseudoOf(node),
+            });
         }
 
         int source = tree.SourceIndexOf(node);
@@ -846,6 +869,7 @@ internal sealed partial class AnimationController
             AllowDiscrete = allowDiscrete,
             Order = _order++,
         };
+        t.AwaitFrame(PendingKind.Play);
         e.Transitions.Add(t);
     }
 }

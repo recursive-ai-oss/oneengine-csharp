@@ -150,6 +150,9 @@ internal sealed class AnimationInstance : TimedAnimation
     public string Name = string.Empty;
     public int ListIndex;
 
+    /// <summary>The effects of the element the style sheet gave the animation to; null for a script animation.</summary>
+    public ElementEffects? Home;
+
     /// <summary>A script animation made since the page was last brought up to date: its element has not been given it.</summary>
     public bool Waiting;
 
@@ -245,6 +248,13 @@ internal sealed class AnimationInstance : TimedAnimation
     public bool StartSent;
     public bool EndSent;
     public double LastIteration = double.NaN;
+
+    // The range a script gave before the animation was on a progress timeline, or since.
+    public OneRender.Style.TimelineRangeEdge? ScriptRangeStart;
+    public OneRender.Style.TimelineRangeEdge? ScriptRangeEnd;
+
+    // The phase the events of an animation on a progress timeline were last sent for.
+    public EffectPhase EventPhase = EffectPhase.Idle;
     public double LastStart;
     public bool WasInEffect;
     public double LastProgress = double.NaN;
@@ -259,9 +269,9 @@ internal sealed class AnimationInstance : TimedAnimation
     public override double EffectEnd => EffectTiming.EndTime(Delay, Duration, Iterations, EndDelay);
 
     /// <summary>True while the animation's value can still change with time without any call from script.</summary>
-    public bool Progressing => IsScript
+    public bool Progressing => Progress is not null || (IsScript
         ? Pending != PendingKind.None || (!double.IsNaN(StartTime) && double.IsNaN(HoldTime) && Rate != 0)
-        : !Finished;
+        : !Finished);
 }
 
 /// <summary>Everything the animation controller tracks for one element.</summary>

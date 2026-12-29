@@ -106,16 +106,15 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         bool rtl = v.Direction == DirectionKind.Rtl;
         flowsLeft = vertical ? v.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl : RightToLeftOrigin(in v);
         flowsUp = vertical && (rtl != (v.WritingMode == WritingModeKind.SidewaysLr));
-        if (flexContainer && !vertical)
+        if (flexContainer)
         {
-            if (v.FlexDirection == FlexDirectionKind.RowReverse)
-            {
-                flowsLeft = !flowsLeft;
-            }
-            else if (v.FlexDirection == FlexDirectionKind.ColumnReverse)
-            {
-                flowsUp = true;
-            }
+            // The main axis is the inline axis of a row, the block axis of a column; wrap-reverse turns the cross axis around.
+            bool row = v.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+            bool mainReversed = v.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
+            bool crossReversed = v.FlexWrap == FlexWrapKind.WrapReverse;
+            bool xIsMain = row != vertical;
+            flowsLeft ^= xIsMain ? mainReversed : crossReversed;
+            flowsUp ^= xIsMain ? crossReversed : mainReversed;
         }
     }
 
@@ -152,7 +151,8 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         ScrollbarBits.PhysicalGuttersOf(tree.Boxes, tree.BoxOf(fragment), in v, out double gutL, out double gutR, out double gutB);
         if (v.OverflowX != OverflowKind.Visible && v.OverflowX != OverflowKind.Clip)
         {
-            double portW = bb.Width - border.Left - border.Right - gutL - gutR;
+            // A scroll bar wider than the box leaves no scrollport, not a negative one (CSSOM View: clientWidth is then 0).
+            double portW = Math.Max(0, bb.Width - border.Left - border.Right - gutL - gutR);
             maxX = ScrollRange.Reach(ov.Right - border.Left - gutL, portW);
             if (flowsLeft)
             {
@@ -163,7 +163,7 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
 
         if (v.OverflowY != OverflowKind.Visible && v.OverflowY != OverflowKind.Clip)
         {
-            double portH = bb.Height - border.Top - border.Bottom - gutB;
+            double portH = Math.Max(0, bb.Height - border.Top - border.Bottom - gutB);
             maxY = ScrollRange.Reach(ov.Bottom - border.Top, portH);
             if (flowsUp)
             {
@@ -192,6 +192,9 @@ public sealed class ScrollState
 {
     /// <summary>The column scroll markers' counts and current columns, kept with the scroll positions so a page built again starts from them.</summary>
     internal ColumnMarkerState Columns { get; } = new();
+
+    /// <summary>What progress timelines remember of the boxes within one frame; kept here so a frame allocates nothing.</summary>
+    internal TimelineWalk? TimelineWalk { get; set; }
 
     private double[] _x = new double[16];
     private double[] _y = new double[16];

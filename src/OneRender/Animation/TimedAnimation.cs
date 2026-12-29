@@ -105,6 +105,12 @@ internal abstract class TimedAnimation
     /// <summary>The task waiting for the next frame.</summary>
     public PendingKind Pending;
 
+    /// <summary>
+    /// True for a play the style made (a new CSS animation or transition, or <c>animation-play-state</c>): it takes effect at once, but
+    /// script sees no start time until the animation is ready.
+    /// </summary>
+    public bool StartUnreported;
+
     /// <summary>The previous current time of §4.4.12, NaN when unresolved.</summary>
     public double PreviousCurrentTime = double.NaN;
 
@@ -145,7 +151,13 @@ internal abstract class TimedAnimation
     public double EffectiveRate => double.IsNaN(PendingRate) ? Rate : PendingRate;
 
     /// <summary>The timeline's current time.</summary>
-    public double TimelineTime => Owner.Clock - TimelineOrigin;
+    public double TimelineTime => Progress is { } p ? p.Time : Owner.Clock - TimelineOrigin;
+
+    /// <summary>Set for an animation on a progress timeline: its times are then percentages of that timeline, not milliseconds.</summary>
+    public ProgressBinding? Progress;
+
+    /// <summary>The current time the last reading of the timelines left.</summary>
+    public double SampledTime = double.NaN;
 
     /// <summary>The current time (§4.4.3) when the host clock reads <paramref name="clock"/>; NaN when unresolved.</summary>
     public double CurrentTimeAt(double clock)
@@ -160,7 +172,7 @@ internal abstract class TimedAnimation
             return double.NaN;
         }
 
-        return (clock - TimelineOrigin - StartTime) * Rate;
+        return ((Progress is { } p ? p.Time : clock - TimelineOrigin) - StartTime) * Rate;
     }
 
     /// <summary>The current time now.</summary>
@@ -231,6 +243,11 @@ internal abstract class TimedAnimation
     /// <summary>§4.4.4 "set the current time of an animation".</summary>
     public void SetCurrentTime(double seek)
     {
+        if (Progress is { } p)
+        {
+            p.AutoAlign = false;
+        }
+
         SilentSetCurrentTime(seek);
         if (Pending == PendingKind.Pause)
         {
@@ -247,6 +264,11 @@ internal abstract class TimedAnimation
     /// <summary>§4.4.5 "set the start time of an animation".</summary>
     public void SetStartTime(double newStart)
     {
+        if (Progress is { } p)
+        {
+            p.AutoAlign = false;
+        }
+
         double previous = CurrentTime;
         ApplyPendingRate();
         StartTime = newStart;
@@ -278,6 +300,7 @@ internal abstract class TimedAnimation
     public void Play(bool autoRewind)
     {
         bool abortedPause = Pending == PendingKind.Pause;
+        StartUnreported = false;
         bool hadReady = false;
         double seek = double.NaN;
         double rate = EffectiveRate;
@@ -504,6 +527,14 @@ internal abstract class TimedAnimation
 
     // ------------------------------------------------------------------------------------------------------------ frame steps
 
+    /// <summary>Makes a change the style made pending until the next frame (CSS Animations 2 §2, CSS Transitions 2): script sees it wait, the timing does not.</summary>
+    public void AwaitFrame(PendingKind kind)
+    {
+        Pending = kind;
+        StartUnreported = kind == PendingKind.Play;
+        Owner.AddPending(this);
+    }
+
     /// <summary>
     /// Runs the task that was waiting for the animation to be ready; the animation is ready at the first frame after the call (§4.4.8, §4.4.9).
     /// </summary>
@@ -517,7 +548,16 @@ internal abstract class TimedAnimation
         }
 
         Pending = PendingKind.None;
-        if (kind == PendingKind.Play)
+        if (kind == PendingKind.Play && Progress is { AutoAlign: true } aligned)
+        {
+            ApplyPendingRate();
+            StartTime = Rate >= 0 ? aligned.RangeStart : aligned.RangeEnd;
+            if (Rate != 0)
+            {
+                HoldTime = double.NaN;
+            }
+        }
+        else if (kind == PendingKind.Play)
         {
             if (!double.IsNaN(HoldTime))
             {

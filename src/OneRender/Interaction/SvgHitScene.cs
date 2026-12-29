@@ -87,6 +87,22 @@ internal sealed partial class SvgHitScene
         return s;
     }
 
+    /// <summary>The matrix from the user space of a text content element to the content box; false when it draws no text.</summary>
+    internal bool TryTextMatrix(Node element, out M matrix)
+    {
+        foreach (Item it in _items)
+        {
+            if (it.Shape == ShapeText && it.Owners.Contains(element.Index))
+            {
+                matrix = it.Forward;
+                return true;
+            }
+        }
+
+        matrix = M.Identity;
+        return false;
+    }
+
     /// <summary>The element's place among the markup's elements, as <see cref="Painting.SvgElementRect.Element"/> counts, or -1.</summary>
     internal int HandleOf(Node element)
     {
@@ -187,6 +203,13 @@ internal sealed partial class SvgHitScene
 
     internal bool TryHit(double x, double y, out Node target, out string? cursor, out bool isText)
     {
+        int from = int.MaxValue;
+        return TryHitBelow(ref from, x, y, out target, out cursor, out isText);
+    }
+
+    // The topmost shape at the point among those painted before item `below`, which becomes that shape's index.
+    internal bool TryHitBelow(ref int below, double x, double y, out Node target, out string? cursor, out bool isText)
+    {
         target = default;
         cursor = null;
         isText = false;
@@ -195,7 +218,7 @@ internal sealed partial class SvgHitScene
             return false;
         }
 
-        for (int i = _items.Count - 1; i >= 0; i--)
+        for (int i = Math.Min(below, _items.Count) - 1; i >= 0; i--)
         {
             Item it = _items[i];
             if (it.Events == Pe.None)
@@ -209,6 +232,7 @@ internal sealed partial class SvgHitScene
                 target = it.Target;
                 cursor = it.Cursor;
                 isText = it.Shape == ShapeText;
+                below = i;
                 return true;
             }
         }

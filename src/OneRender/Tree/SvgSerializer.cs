@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height)?>? pictureSize = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -148,7 +148,7 @@ internal static class SvgSerializer
                 if (cascaded is not null && cssCarried)
                 {
                     cssTransformDeclared = CssTransform(cascaded, n.GetAttribute("transform"), refW, refH, out cssTransform, out originApplied);
-                    geometry = CssGeometry(cascaded, n.LocalName);
+                    geometry = CssGeometry(cascaded, n.LocalName, timed?.Attributes);
                 }
 
                 if (overrides is not null && n.Index != rootIndex)
@@ -758,7 +758,8 @@ internal static class SvgSerializer
 
     // The geometry properties declared for a shape (SVG 2 §10.4, which elements each applies to), as attribute values.
     // auto and values the renderer cannot read as a length are left to the attribute.
-    private static List<(string Name, string Value)>? CssGeometry(ComputedStyle style, string tag)
+    // An animated attribute is the property's presentational hint as well, so what the hint declared before the animation is not used.
+    private static List<(string Name, string Value)>? CssGeometry(ComputedStyle style, string tag, Dictionary<string, string>? animatedAttributes)
     {
         List<(string, string)>? found = null;
         foreach (string name in GeometryProperties)
@@ -768,7 +769,23 @@ internal static class SvgSerializer
                 continue;
             }
 
+            if (animatedAttributes is not null && animatedAttributes.ContainsKey(name) && v.Source is { Kind: DeclarationKind.PresentationalHint })
+            {
+                continue;
+            }
+
             string text = v.Text.Trim();
+            if (name == "d")
+            {
+                // SVG 2 section 9.3.1: a style rule's path replaces the attribute's.
+                if (PathAttribute(text) is { } data)
+                {
+                    (found ??= []).Add((name, data));
+                }
+
+                continue;
+            }
+
             // SVG 2 section 7.8: the size of an image set to auto, or to a keyword that sizes it by its contents, is the picture's own,
             // whatever its attribute says.
             if (tag == "image" && name is "width" or "height" && (text.ToLowerInvariantAscii() is "auto" or "min-content" or "max-content" or "fit-content"))
@@ -790,16 +807,19 @@ internal static class SvgSerializer
 
     // SVG 2 section 7.8: an image's width or height that is auto is the picture's natural one, density corrected as an img's is (HTML,
     // "preferred density-corrected dimensions"). The renderer of the markup only knows the pixels of the file, so the size is written out.
-    private static List<(string Name, string Value)>? WithPictureSize(Node image, List<(string Name, string Value)>? geometry, Func<Node, (double Width, double Height)?> pictureSize)
+    private static List<(string Name, string Value)>? WithPictureSize(Node image, List<(string Name, string Value)>? geometry, Func<Node, (double Width, double Height, double Ratio)?> pictureSize)
     {
         string? width = Declared("width"), height = Declared("height");
         bool autoWidth = IsAuto(width), autoHeight = IsAuto(height);
-        if ((!autoWidth && !autoHeight) || pictureSize(image) is not { Width: > 0, Height: > 0 } natural)
+        if ((!autoWidth && !autoHeight) || pictureSize(image) is not { } natural)
         {
             return geometry;
         }
 
-        double w = natural.Width, h = natural.Height;
+        // CSS Images 3 section 5.2, the default sizing algorithm, with the default object size of 300 by 150.
+        bool sized = natural.Width > 0 && natural.Height > 0;
+        double ratio = sized ? natural.Width / natural.Height : natural.Ratio;
+        double w = 300, h = 150;
         if (!autoWidth)
         {
             if (!TryPx(width!.Trim(), out w))
@@ -807,7 +827,7 @@ internal static class SvgSerializer
                 return geometry;
             }
 
-            h = w * natural.Height / natural.Width;
+            h = ratio > 0 ? w / ratio : sized ? natural.Height : 150;
         }
         else if (!autoHeight)
         {
@@ -816,7 +836,15 @@ internal static class SvgSerializer
                 return geometry;
             }
 
-            w = h * natural.Width / natural.Height;
+            w = ratio > 0 ? h * ratio : 300;
+        }
+        else if (sized)
+        {
+            (w, h) = (natural.Width, natural.Height);
+        }
+        else if (ratio > 0)
+        {
+            (w, h) = ratio >= 2 ? (300d, 300 / ratio) : (150 * ratio, 150d);
         }
 
         geometry ??= [];
@@ -858,7 +886,7 @@ internal static class SvgSerializer
             {
                 declared ??= [];
                 declared.RemoveAll(d => d.Name == name);
-                declared.Add((name, value));
+                declared.Add((name, name == "d" ? PathAttribute(value) ?? value : value));
             }
         }
 
@@ -872,10 +900,23 @@ internal static class SvgSerializer
         "width" or "height" => tag is "rect" or "image" or "foreignObject",
         "rx" or "ry" => tag is "rect" or "ellipse",
         "cx" or "cy" => tag is "circle" or "ellipse",
+        "d" => tag == "path",
         _ => tag == "circle", // r
     };
 
-    private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"];
+    // The path data a d value draws: what path() holds, or nothing for none. Null for a value that is not one of these.
+    internal static string? PathAttribute(string value)
+    {
+        value = value.Trim();
+        if (value.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        return value.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && value.EndsWith(')') ? value[5..^1].Trim().Trim('\"', '\'') : null;
+    }
+
+    private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "d"];
 
     // True when the element is transformed and the matrix or its origin is more than the attribute and two pixel values can say: a
     // transform-box other than the view box, translate, rotate or scale, or an origin or a transform that depends on a size.
@@ -1043,19 +1084,19 @@ internal static class SvgSerializer
     [
         "clip-path", "clip-rule", "color", "cursor", "mask-type", "color-interpolation", "color-rendering", "direction", "display", "dominant-baseline", "fill", "fill-opacity",
         "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size", "font-stretch", "font-style", "font-variant", "font-weight",
-        "image-rendering", "letter-spacing", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask", "opacity", "paint-order",
+        "image-rendering", "isolation", "letter-spacing", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask", "mix-blend-mode", "opacity", "paint-order",
         "pointer-events", "shape-rendering", "stop-color", "stop-opacity", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
         "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-rendering",
         "vector-effect", "visibility", "word-spacing", "writing-mode",
     ];
 
     // What the painter does to the box of an outermost svg as a whole. None of them is inherited.
-    private static readonly string[] BoxEffects = ["clip-path", "filter", "mask", "opacity"];
+    private static readonly string[] BoxEffects = ["clip-path", "filter", "isolation", "mask", "mix-blend-mode", "opacity"];
 
     // The cascaded properties above that are not inherited.
     private static readonly string[] NotInherited =
     [
-        "clip-path", "mask-type", "display", "filter", "flood-color", "flood-opacity", "lighting-color", "mask", "opacity", "stop-color",
+        "clip-path", "mask-type", "display", "filter", "flood-color", "flood-opacity", "isolation", "lighting-color", "mask", "mix-blend-mode", "opacity", "stop-color",
         "stop-opacity", "text-decoration", "vector-effect",
     ];
 

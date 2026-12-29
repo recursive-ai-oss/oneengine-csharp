@@ -34,6 +34,9 @@ internal sealed partial class Fragmenter
     // Where the in-flow content of the row being sliced ends; the row's end may lie beyond it when absolutely positioned boxes reach further.
     private double _inEnd = double.PositiveInfinity;
 
+    // The row being sliced is one of a wrapped container: its columns are column-height tall, even when that is zero.
+    private bool _wrappedRows;
+
     // Where the first child of the first row of columns starts: the room above it is its margin.
     private double _leadTop = double.NegativeInfinity;
     private readonly double[] _one = new double[1];
@@ -140,7 +143,7 @@ internal sealed partial class Fragmenter
             double cut = limit - f.CloneBottom;
             // Monolithic content that fits a fragmentainer is moved, never cut. A box that is taller than the column it already starts is
             // not cut either: it overflows, and the flow goes on at the first break after it (CSS Break 4 section 4.1).
-            if (f.Mono && ((_kind == FragmentationKind.Column && !f.Avoidable && (k + 1 >= _maxCols || _nestMode)) || (_kind == FragmentationKind.Column && !f.Avoidable && !f.Float && f.Top <= start + Eps && h > 1) || (!f.BreakableFloat && Math.Max(f.Bottom - f.Top, f.Span) <= Math.Max(h, _monoH) + Eps)))
+            if (f.Mono && ((_kind == FragmentationKind.Column && !f.Avoidable && (k + 1 >= _maxCols || _nestMode)) || (_kind == FragmentationKind.Column && !f.Avoidable && !f.Float && f.Top <= start + Eps && (h > 1 || _wrappedRows)) || (!f.BreakableFloat && Math.Max(f.Bottom - f.Top, f.Span) <= Math.Max(h, _monoH) + Eps)))
             {
                 continue;
             }

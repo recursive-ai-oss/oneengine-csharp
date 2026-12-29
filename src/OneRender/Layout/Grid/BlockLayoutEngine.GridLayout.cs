@@ -96,7 +96,7 @@ public sealed partial class BlockLayoutEngine
             GridAxis tcols = L.AxisOf(0, 0), trows = L.AxisOf(0, 1);
             double tw = tcols.Count == 0 ? 0 : tcols.End[tcols.Count - 1], th = trows.Count == 0 ? 0 : trows.End[trows.Count - 1];
             ref readonly ComputedValues rootV = ref _boxes.Make(root.Box).Values;
-            if ((tw > 0 || th > 0) && (rootV.OverflowX != OverflowKind.Visible || rootV.OverflowY != OverflowKind.Visible))
+            if ((tw > 0 || th > 0) && rootV.IsScrollContainer)
             {
                 double cwid = double.IsNaN(root.CW) ? 0 : root.CW;
                 // Reversed track or fill order puts the first tracks at the other edge (Grid 3 section 2.3).
@@ -306,7 +306,7 @@ public sealed partial class BlockLayoutEngine
             else
             {
                 h = it.MeasH;
-                if (!it.Replaced && !v.HeightIsIntrinsic && (v.MinHeight.Kind == LengthKind.Percent || v.MaxHeight.Kind == LengthKind.Percent) && !double.IsNaN(minH) && !double.IsNaN(maxH))
+                if (!it.Replaced && !v.HeightIsIntrinsic && (v.MinHeight.IsPercentage || v.MaxHeight.IsPercentage) && !double.IsNaN(minH) && !double.IsNaN(maxH))
                 {
                     // Sizing 3 section 5.2.1: a percentage min or max height unresolved while the row was sized applies to the content height
                     // against the area the row ended up with.

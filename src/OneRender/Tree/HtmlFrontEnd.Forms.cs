@@ -1455,15 +1455,13 @@ public sealed partial class HtmlFrontEnd
             return;
         }
 
-        if (!IsHtmlTag(element.Parent, "fieldset"))
+        bool direct = FieldsetOrig.ContainsKey(parent);
+        if (direct && !IsHtmlTag(element.Parent, "fieldset"))
         {
             // A legend moved out of display: contents elements no longer takes its style from the node above it here.
-            _generatedStale |= FieldsetOrig.ContainsKey(parent) && IsRenderedLegend(_current, element);
-            return;
+            _generatedStale = true;
         }
-
-        bool direct = FieldsetOrig.ContainsKey(parent);
-        if ((direct || (_wrapperOf.TryGetValue(parent, out int owner) && FieldsetOrig.ContainsKey(owner))) && direct != IsFlowLegend(_current, element))
+        else if ((direct || (_wrapperOf.TryGetValue(parent, out int owner) && FieldsetOrig.ContainsKey(owner))) && direct != IsRenderedLegend(_current, element))
         {
             _generatedStale = true;
         }
@@ -1473,7 +1471,7 @@ public sealed partial class HtmlFrontEnd
     // box for the fieldset. It keeps the style it inherited from its parent element.
     private void HoistRenderedLegend(StyleSource styles, LayoutNode element, int node)
     {
-        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") || !IsFlowLegend(styles, element))
+        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") || !IsRenderedLegend(styles, element))
         {
             return;
         }
@@ -1498,7 +1496,8 @@ public sealed partial class HtmlFrontEnd
         }
 
         ComputedValues o = table[new StyleId(origIndex)];
-        InnerDisplay inside = o.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes ? o.Display.Inside : InnerDisplay.FlowRoot;
+        // A -webkit-box is not a flex display to the fieldset (HTML §15.3.13 names flex and grid): its content box stays a block.
+        InnerDisplay inside = !o.Ext.LegacyBox && o.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes ? o.Display.Inside : InnerDisplay.FlowRoot;
         StyleId anon = table.GetAnonymous(fieldsetStyle, new DisplayType(OuterDisplay.Block, inside));
         ComputedValues v = table[anon];
         v.IsFieldsetContent = true;
@@ -1717,15 +1716,9 @@ public sealed partial class HtmlFrontEnd
         return table.Derive(style, in v);
     }
 
-    // HTML §15.3.13: the rendered legend must be in flow; a floated or absolutely positioned legend is laid out as any other box.
-    private static bool IsFlowLegend(StyleSource styles, LayoutNode element)
+    private static bool IsInFlow(StyleSource styles, LayoutNode legend)
     {
-        if (!IsRenderedLegend(styles, element))
-        {
-            return false;
-        }
-
-        ComputedStyle cs = styles.GetStyle(element);
+        ComputedStyle cs = styles.GetStyle(legend);
         return !(Declared(cs, "float", "none") || Declared(cs, "position", "absolute", "fixed"));
     }
 
@@ -1740,9 +1733,9 @@ public sealed partial class HtmlFrontEnd
         return other is null ? !string.Equals(value, none, StringComparison.Ordinal) : string.Equals(value, none, StringComparison.Ordinal) || string.Equals(value, other, StringComparison.Ordinal);
     }
 
-    // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset. A display: contents element generates no box, so its
-    // children count as the fieldset's own: a display: contents legend is skipped and the first legend that has a box is the rendered one,
-    // whether it sits directly in the fieldset or inside display: contents elements.
+    // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset that is neither floated nor absolutely positioned. A
+    // display: contents element generates no box, so its children count as the fieldset's own: a display: contents legend is skipped and the
+    // first legend that has a box is the rendered one, whether it sits directly in the fieldset or inside display: contents elements.
     private static bool IsRenderedLegend(StyleSource styles, LayoutNode element)
     {
         if (!IsHtmlTag(element, "legend") || styles.IsNull)
@@ -1768,7 +1761,7 @@ public sealed partial class HtmlFrontEnd
             if (n.Kind == NodeKind.Element)
             {
                 bool contents = IsContents(styles, n);
-                if (IsHtmlTag(n, "legend") && !contents)
+                if (IsHtmlTag(n, "legend") && !contents && IsInFlow(styles, n))
                 {
                     return n.Equals(element);
                 }

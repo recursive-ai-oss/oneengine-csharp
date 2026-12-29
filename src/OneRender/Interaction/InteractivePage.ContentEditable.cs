@@ -175,6 +175,12 @@ public sealed partial class InteractivePage
             return true;
         }
 
+        // With nothing focused, keys are the body's, which an editable root element makes editable (Chrome; an editable body alone takes none).
+        if (_focused.IsNull && host.Equals(_page.Document.DocumentElement))
+        {
+            return true;
+        }
+
         // A command acts on the selection whether or not its host has focus (execCommand draft, "active range"),
         // unless the focus is in a text control, which the command is then about.
         return _scriptCommand > 0 && (_focused.IsNull || !FocusRules.IsTextEntry(_focused));
@@ -654,17 +660,21 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        string text = GetDocumentSelectionText();
+        string text = SelectionText(rendered: true);
         Clipboard?.SetText(text);
         return cut ? HostEdit("deleteByCut", null, time, (d, s, e) => d.DeleteRange(s, e), ct) : InputOutcome.None;
     }
+
+    // A focused field's own selection is what copies, unless it has none and the page's was set after the field got the focus.
+    private bool PageSelectionIsWhatCopies() => Active() is not { } s
+        || (s.Editor.IsCollapsed && _selectionSinceFocus && !_selAnchor.IsNull && !(_selAnchor.Equals(_selFocus) && _selAnchorOffset == _selFocusOffset));
 
     // Ctrl or Cmd with C over text that no field or editing host holds copies the page's selection (Clipboard API, the copy action).
     private bool TryCopyPageSelection(in KeyInput input, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
         if ((input.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) != 0
-            || !input.ShortcutKey.Equals("c", StringComparison.OrdinalIgnoreCase) || Active() is not null || _selFocus.IsNull)
+            || !input.ShortcutKey.Equals("c", StringComparison.OrdinalIgnoreCase) || _selFocus.IsNull || !PageSelectionIsWhatCopies())
         {
             return false;
         }
@@ -684,7 +694,7 @@ public sealed partial class InteractivePage
         {
             outcome = InputOutcome.DefaultPrevented;
         }
-        else if (GetDocumentSelectionText() is { Length: > 0 } text)
+        else if (SelectionText(rendered: true, ofPage: true) is { Length: > 0 } text)
         {
             Clipboard?.SetText(text);
         }
@@ -1616,6 +1626,7 @@ public sealed partial class InteractivePage
         RefreshHighlightsAfterEdit();
         RefreshHostView(_lastTime, restart: false);
         SpellAfterFlush();
+        CloseStaleSelectPicker();
     }
 
     // Focusing a host that holds no selection puts the caret at its start (HTML §6.6.3 focusing steps, as browsers do).
