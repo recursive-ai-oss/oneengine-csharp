@@ -95,8 +95,10 @@ public sealed partial class HtmlFrontEnd
             ? n => n.Index == element.Index ? tree.SvgStateOf(node) : tree.SvgStateOf(tree.SvgMotionNodeOf(n.Index))
             : null;
         bool dark = tree.Styles[style].DarkScheme;
-        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, lengths: SvgLengthsOf(tree, style), visitedStyle: VisitedSvgStyles(element, styles), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone));
+        var percent = new List<SvgPercentTransform>();
+        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, percent, lengths: SvgLengthsOf(tree, style), visitedStyle: VisitedSvgStyles(element, styles), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone));
         markup = WithSvgReferences(element, node, markup, styles, dark);
+        SvgPercentTransforms.Attach(markup, percent);
         tree.NoteSvgInk(node, markup, tree.Styles[style].Color);
         if (sync && (_svgMoving.Count > 0 || tree.HasSvgMotion))
         {
@@ -301,7 +303,7 @@ public sealed partial class HtmlFrontEnd
             double vw = double.IsNaN(w) ? 300 : w, vh = double.IsNaN(h) ? 150 : h;
             motion = (n, cs) => OffsetTransformOf(n, cs, style, vw, vh);
             string? markup = SvgMarkup(tree, node, element, styles, style, motion, sync: false);
-            if (!string.Equals(markup, tree.ReplacedSourceOf(node), StringComparison.Ordinal))
+            if (!SvgPercentTransforms.Same(markup, tree.ReplacedSourceOf(node)))
             {
                 tree.SetReplacedSource(node, markup);
                 if (noteChange)

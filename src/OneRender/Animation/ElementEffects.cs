@@ -73,6 +73,9 @@ internal sealed class TransitionInstance : TimedAnimation
     public double Duration; // ms
     public double Delay; // ms
     public EasingFunction Easing = EasingFunction.Ease;
+
+    // Set by script (updateTiming with a forwards fill): the transition then stays in effect after its end.
+    public bool FillsForwards;
     public bool AllowDiscrete;
     public bool Interpolable;
     public bool RunSent;
