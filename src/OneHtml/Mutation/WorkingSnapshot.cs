@@ -281,11 +281,22 @@ public sealed partial class MutableDocument
         int context = _kind[slot] == (byte)NodeKind.ShadowRoot ? _owner[slot] : slot;
         MutableNode frag = xml ? ParseXmlFragment(html, context) : ParseFragmentCore(html, context, declarative, CeContextSel(slot));
         int target = AuxOf(slot) >= 0 ? _aux[slot] : slot;
-        if (MoOn)
+        if (MoOn || _hooks is not null)
         {
             // Replace all with the fragment itself, as the innerHTML setter does, so the record lists the parsed nodes.
+            CheckDepth(target, frag.Slot);
             MoPrecheck();
-            ReplaceAllObserved(target, [frag.Slot]);
+            // The XML parser inserts with the DOM's own steps, so only the HTML parser's nodes are unseen.
+            _parsedFragment = xml ? -1 : frag.Slot;
+            try
+            {
+                ReplaceAllObserved(target, [frag.Slot]);
+            }
+            finally
+            {
+                _parsedFragment = -1;
+            }
+
             ReleaseDetached(frag.Slot);
             return;
         }
@@ -296,25 +307,29 @@ public sealed partial class MutableDocument
             count++;
         }
 
-        // The buffer is taken out while in use: replacing the children can run hooks, and a hook may set inner HTML too.
-        int[] kids = _innerKids ?? new int[Math.Max(count, 8)];
-        _innerKids = null;
-        if (kids.Length < count)
+        // Nothing calls out from here without hooks and observers, so one buffer serves.
+        if (_innerKids is null || _innerKids.Length < count)
         {
-            kids = new int[count];
+            _innerKids = new int[Math.Max(count, 8)];
         }
 
+        int[] kids = _innerKids;
         int k = 0;
         for (int c = _first[frag.Slot]; c >= 0; c = _next[c])
         {
             kids[k++] = c;
         }
 
+        if (!xml)
+        {
+            DetachChildren(frag.Slot);
+        }
+
         ReplaceAllChildren(target, kids.AsSpan(0, count));
         ReleaseDetached(frag.Slot);
-        if (kids.Length <= 1024)
+        if (kids.Length > 1024)
         {
-            _innerKids = kids;
+            _innerKids = null;
         }
     }
 
@@ -356,7 +371,16 @@ public sealed partial class MutableDocument
             InsertPosition.BeforeEnd => -1,
             _ => _next[slot],
         };
-        InsertNode(parent, frag.Slot, reference);
+        _parsedFragment = xml ? -1 : frag.Slot;
+        try
+        {
+            InsertNode(parent, frag.Slot, reference);
+        }
+        finally
+        {
+            _parsedFragment = -1;
+        }
+
         ReleaseDetached(frag.Slot);
     }
 

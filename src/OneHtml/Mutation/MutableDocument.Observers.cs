@@ -490,12 +490,16 @@ public sealed partial class MutableDocument
             if (IsFragmentLike(n))
             {
                 MutableNode[]? addedH = observed ? HandlesOf(added) : null;
-                foreach (int c in added)
+                bool parsed = TakeParsed(n);
+                if (!parsed)
                 {
-                    MoRemoveNode(c, true);
+                    foreach (int c in added)
+                    {
+                        MoRemoveNode(c, true);
+                    }
                 }
 
-                if (added.Count > 0)
+                if (!parsed && added.Count > 0)
                 {
                     MoQueueChildList(n, null, added, -1, -1, addedH);
                 }

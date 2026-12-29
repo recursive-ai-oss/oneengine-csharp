@@ -703,12 +703,16 @@ public sealed partial class MutableDocument
                 }
 
                 MutableNode[]? kidsH = observed ? HandlesOf(kids) : null;
-                foreach (int c in kids)
+                bool parsed = TakeParsed(node);
+                if (!parsed)
                 {
-                    MoRemoveNode(c, true);
+                    foreach (int c in kids)
+                    {
+                        MoRemoveNode(c, true);
+                    }
                 }
 
-                if (observed && kids.Count > 0)
+                if (!parsed && observed && kids.Count > 0)
                 {
                     MoQueueChildList(node, null, kids, -1, -1, kidsH);
                 }

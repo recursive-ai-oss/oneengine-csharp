@@ -49,6 +49,17 @@ public sealed partial class MutableDocument
     private MutableNode TakeFragment(string html, FragmentContext context, ParseOptions options, RegSel registry, bool tplCtx)
     {
         SourceText source = SourceText.FromString(html, options.Limits);
+        WroteFragmentDirectly = false;
+        if (!ImportsFragments && !tplCtx && IsDocDefault(registry) && ParsesInBody(context))
+        {
+            MutableNode written = TryWriteFragment(source, options);
+            if (!written.IsNull)
+            {
+                WroteFragmentDirectly = true;
+                return written;
+            }
+        }
+
         FragmentScratch scratch = FragmentScratch.Rent();
         var builder = new TreeBuilder(source, options, context, scratch.Arena, scratch.Names);
         Document? shadowed = builder.RunFragment(ImportsFragments, CancellationToken.None);
@@ -93,6 +104,37 @@ public sealed partial class MutableDocument
 
         scratch.Return();
         return fragment;
+    }
+
+    // The fragment of parsed markup about to be put into the tree by innerHTML or insertAdjacentHTML, or -1. No script can reach it and
+    // its nodes were never inserted, so leaving it runs no removing steps.
+    private int _parsedFragment = -1;
+
+    private bool TakeParsed(int fragment)
+    {
+        if (fragment != _parsedFragment)
+        {
+            return false;
+        }
+
+        _parsedFragment = -1;
+        DetachChildren(fragment);
+        return true;
+    }
+
+    private void DetachChildren(int fragment)
+    {
+        for (int c = _first[fragment]; c >= 0;)
+        {
+            int next = _next[c];
+            _parent[c] = -1;
+            _prev[c] = -1;
+            _next[c] = -1;
+            c = next;
+        }
+
+        _first[fragment] = -1;
+        _last[fragment] = -1;
     }
 
     private bool IsLiveDetached(int slot) => (_flags[slot] & FLive) != 0 && _parent[slot] < 0;

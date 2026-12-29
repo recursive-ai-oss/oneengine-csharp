@@ -345,6 +345,25 @@ internal sealed partial class AnimationController
 
     internal int NodeOf(int key) => NodeOfKey(key);
 
+    // Whether the element an effect applies to lies in the skipped contents of a content-visibility box.
+    internal bool InSkippedContents(int key)
+    {
+        if (_tree is null || NodeOfKey(key) is not (>= 0 and int node))
+        {
+            return false;
+        }
+
+        for (StyledNode a = _tree.Make(node).Parent; !a.IsNull; a = a.Parent)
+        {
+            if (a.Values.SkipsContents || a.Values.AutoSkipped)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Lists the script animations whose element the page has not placed them on.</summary>
     internal void CollectUnplaced(List<AnimationInstance> into)
     {
