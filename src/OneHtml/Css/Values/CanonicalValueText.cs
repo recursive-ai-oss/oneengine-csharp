@@ -366,7 +366,9 @@ internal static partial class CanonicalValueText
             {
                 // ellipse and farthest-corner are the defaults, and a single length already says circle.
                 head.RemoveAll(x => x.Word is "ellipse" or "farthest-corner");
-                if (head.Exists(x => x.Kind is CssTokenKind.Dimension or CssTokenKind.Function && x.Word != "at")
+                // Only what stands before the position is a size.
+                int size = head.FindIndex(x => x.Word == "at");
+                if (head.FindIndex(0, size < 0 ? head.Count : size, x => x.Kind is CssTokenKind.Dimension or CssTokenKind.Function) >= 0
                     && head.FindIndex(x => x.Word == "circle") is >= 0 and int circle)
                 {
                     head.RemoveAt(circle);
