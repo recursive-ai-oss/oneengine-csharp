@@ -307,6 +307,7 @@ public sealed partial class StyledTree : IStyleHolder
 
         if (!string.Equals(_src[node.Index], source, StringComparison.Ordinal))
         {
+            ReplacedChanges++;
             _src[node.Index] = source;
             NoteReplaced(node.Index);
         }
@@ -510,7 +511,17 @@ public sealed partial class StyledTree : IStyleHolder
         _src[i] = s;
     }
 
-    internal void SetReplacedSource(int i, string? source) => _src[i] = source;
+    internal void SetReplacedSource(int i, string? source)
+    {
+        if (!string.Equals(_src[i], source, StringComparison.Ordinal))
+        {
+            ReplacedChanges++;
+            _src[i] = source;
+        }
+    }
+
+    // Counts the changes of what replaced elements show, the markup of an inline drawing among them.
+    internal int ReplacedChanges { get; private set; }
 
     internal double NaturalWidthOf(int i) => _naturalW[i];
 
