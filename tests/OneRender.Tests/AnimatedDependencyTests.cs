@@ -25,6 +25,13 @@ public class AnimatedDependencyTests
     }
 
     [Fact]
+    public void AnAnimationOfTheReservedNameDoesNotFail()
+    {
+        InteractivePage p = Page("@keyframes a{from{--:1;--length:1px}to{--:2;--length:3px}}#target{--:0;width:var(--length);animation:a 10s -5s linear paused}");
+        Assert.NotNull(Read(p, "width"));
+    }
+
+    [Fact]
     public void AShorthandWithVarFollowsAnAnimatedProperty()
     {
         InteractivePage p = Page("@property --angle{syntax:'<angle>';inherits:false;initial-value:0deg}@keyframes a{from{--angle:0deg}to{--angle:180deg}}"

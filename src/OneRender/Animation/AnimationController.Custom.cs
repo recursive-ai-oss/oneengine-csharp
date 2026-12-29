@@ -496,7 +496,9 @@ internal sealed partial class AnimationController
         return tracks;
     }
 
-    // What CustomPropertyOverrides.Set takes (CSS Variables 1 section 2).
+    // What CustomPropertyOverrides.Set takes (CSS Variables 1 section 2): a name other than the reserved "--", and a declaration value.
+    private static bool IsCustomName(string name) => name.Length > 2 && name.StartsWith("--", StringComparison.Ordinal);
+
     private static bool IsCustomValue(string text)
     {
         RecursiveAI.OneHtml.Css.ComponentValueList tokens = CssTree.ParseComponentValueList(text).Values.Trimmed();
@@ -521,7 +523,7 @@ internal sealed partial class AnimationController
 
         bool reads = attributes || raw.Contains("var(", StringComparison.OrdinalIgnoreCase);
         bool typed = track.Syntax is { IsUniversal: false };
-        if (node.IsNull || !(reads || typed))
+        if (node.IsNull || !(reads || typed) || !IsCustomName(track.Name))
         {
             return raw;
         }
@@ -531,7 +533,7 @@ internal sealed partial class AnimationController
         {
             foreach (KeyValuePair<string, string> kv in running)
             {
-                if (kv.Key[0] == '-')
+                if (IsCustomName(kv.Key))
                 {
                     overrides.Set(node, kv.Key, kv.Value, RecursiveAI.OneHtml.Css.CustomPropertyOverrideOrigin.Animation);
                 }

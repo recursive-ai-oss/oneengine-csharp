@@ -322,6 +322,12 @@ internal sealed partial class AnimationController
         var overrides = new RecursiveAI.OneHtml.Css.CustomPropertyOverrides();
         foreach (KeyValuePair<string, string> kv in e.CustomNow ?? [])
         {
+            // Animated svg attributes are held beside the custom properties, and the reserved name "--" names none.
+            if (!IsCustomName(kv.Key))
+            {
+                continue;
+            }
+
             bool transition = false;
             for (int i = 0; i < e.Transitions.Count && !transition; i++)
             {
