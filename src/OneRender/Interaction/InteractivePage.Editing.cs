@@ -143,11 +143,12 @@ public sealed partial class InteractivePage
         return k is ControlKind.TextField or ControlKind.Password or ControlKind.TextArea;
     }
 
-    // :placeholder-shown follows what the control holds (HTML §4.16.3), so the cascade is told when it becomes empty or stops being so.
+    // :placeholder-shown follows what the control holds (HTML §4.16.3), so the cascade is told when it becomes empty or stops being so;
+    // with dir=auto the value also decides the direction (HTML §3.2.6.4), so it is told of every value.
     private void ShowEmptiness(Node control, TextEditSession s)
     {
         bool empty = s.Editor.Length == 0;
-        if (empty == s.CascadeEmpty || !IsEditableText(control))
+        if (!IsEditableText(control) || (empty == s.CascadeEmpty && !"auto".Equals(control.GetAttribute("dir"), StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }

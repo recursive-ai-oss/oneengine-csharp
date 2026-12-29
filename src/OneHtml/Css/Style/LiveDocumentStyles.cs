@@ -1677,7 +1677,8 @@ public sealed class LiveDocumentStyles
             _bulk?.InvalidateInteraction();
             RuleDatabase db = _engine.Db;
             _stateVersion++;
-            if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
+            bool turned = ValueTurnedDirection();
+            if (!turned && db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
             {
                 _pseudoReachKnown = true;
                 return;
@@ -1744,6 +1745,21 @@ public sealed class LiveDocumentStyles
             }
 
             AddScopedPseudoReached();
+            if (turned)
+            {
+                // :dir() can stand anywhere in a selector and is not anchored to the element, and a turn is rare (the first strong
+                // character of a value changes): every element is matched again.
+                for (int i = 0; i < _styles.Length; i++)
+                {
+                    if (_a.Kind[i] == (byte)NodeKind.Element)
+                    {
+                        // The matches kept from rules that no state moves were made with the old direction.
+                        _staticMatches[i] = null;
+                        AddAffected(i);
+                    }
+                }
+            }
+
             Restyle();
         }
         finally
@@ -1801,6 +1817,32 @@ public sealed class LiveDocumentStyles
 
             _epoch = 1;
         }
+    }
+
+    // HTML 3.2.6.4: with dir=auto a text control takes its direction from its value, so a new value can turn it.
+    private bool ValueTurnedDirection()
+    {
+        for (int i = 0; i < _formTouchedIndex.Count; i++)
+        {
+            if (_formTouchedKind[i] != FormStateKind.Value)
+            {
+                continue;
+            }
+
+            var x = new Node(_doc, _formTouchedIndex[i]);
+            if (!"auto".Equals(x.GetAttribute("dir"), StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            long steps = 0;
+            if (ElementState.IsRtl(x, ref steps, _formPrev) != ElementState.IsRtl(x, ref steps, _formCur))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void AddAffected(int index)

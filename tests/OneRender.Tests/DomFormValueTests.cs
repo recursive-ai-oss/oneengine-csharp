@@ -89,6 +89,9 @@ public class DomFormValueTests
     [InlineData("<textarea id=t>old</textarea>", "one\r\ntwo", "<textarea id=t>one\ntwo</textarea>")]
     [InlineData("<textarea id=t placeholder=hint>old</textarea>", "", "<textarea id=t placeholder=hint></textarea>")]
     [InlineData("<textarea id=t placeholder=hint></textarea>", "text", "<textarea id=t placeholder=hint>text</textarea>")]
+    [InlineData("<input id=t dir=auto value=&#x5D0;>", "123abc", "<input id=t dir=auto value=123abc>")]
+    [InlineData("<input id=t dir=auto value=abc>", "123\u05D0\u05D1", "<input id=t dir=auto value=123&#x5D0;&#x5D1;>")]
+    [InlineData("<textarea id=t dir=auto>&#x5D0;</textarea>", "abc.", "<textarea id=t dir=auto>abc.</textarea>")]
     public void AValueSetOnTheDocumentIsDrawn(string before, string value, string after)
     {
         (MutableDocument md, InteractivePage p) = Make(before);
@@ -98,6 +101,35 @@ public class DomFormValueTests
         AssertDrawnLike(p, after);
         Find(md, "t").ResetFormState();
         AssertDrawnLike(p, before, "reset");
+    }
+
+    [Theory]
+    [InlineData("<input id=t dir=auto value=&#x5D0;>", "abc")]
+    [InlineData("<input id=t dir=auto>", "\u05D0\u05D1")]
+    [InlineData("<textarea id=t dir=auto>abc</textarea>", "\u05D0")]
+    public void ATypedValueTurnsAnAutoDirection(string before, string typed)
+    {
+        (MutableDocument md, InteractivePage p) = Make(before);
+        p.Flush();
+        p.SetValue(Of(p, md, "t"), typed);
+        p.Flush();
+        string direction = typed[0] > '\u0590' ? "rtl" : "ltr";
+        Assert.Equal(direction, p.GetResolvedValue(Of(p, md, "t"), "direction"));
+    }
+
+    [Fact]
+    public void ASelectorReadingTheTurnedDirectionMatchesAgain()
+    {
+        (MutableDocument md, InteractivePage p) = Make("<style>input:dir(rtl) + p{width:123px}</style><input id=t dir=auto value=abc><p id=p>x</p>");
+        p.Flush();
+        Find(md, "t").Value = "\u05D0";
+        p.Flush();
+        Assert.Equal("123px", p.GetResolvedValue(Of(p, md, "p"), "width"));
+        Assert.Equal("rtl", p.GetResolvedValue(Of(p, md, "t"), "direction"));
+        Find(md, "t").Value = "abc";
+        p.Flush();
+        Assert.Equal("ltr", p.GetResolvedValue(Of(p, md, "t"), "direction"));
+        Assert.NotEqual("123px", p.GetResolvedValue(Of(p, md, "p"), "width"));
     }
 
     [Theory]
