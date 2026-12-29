@@ -547,6 +547,20 @@ public class MulticolTests
         Assert.Equal(2, l.Pieces("i").Length);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("height:10px;max-height:10px")]
+    public void ColumnsInATableCellAreCutByTheOuterColumns(string height)
+    {
+        // The cell starts 50px down a 100px outer column and its height is a minimum (CSS2 section 17.5.3): its columns fill the 50px left,
+        // then a row in the next outer column.
+        string body = "<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='height:50px'></div>"
+            + "<div id=cell style='display:table-cell;columns:2;column-gap:0;width:50px;" + height + "'><div id=a style='height:200px'></div></div></div>";
+        Lay l = Run(body, "");
+        Assert.Equal(2, l.Pieces("cell").Length);
+        Assert.Equal(4, l.Pieces("a").Length);
+    }
+
     // ---------------------------------------------------------------- column-span, rules, gaps, direction
 
     [Fact]

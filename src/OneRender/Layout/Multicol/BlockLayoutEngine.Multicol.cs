@@ -208,6 +208,14 @@ public sealed partial class BlockLayoutEngine
             input.NestMinH = t.MinH;
             input.NestSpecH = t.SpecH;
             input.NestAvoidBefore = v.BreakBefore is BreakKind.Avoid or BreakKind.AvoidColumn;
+            if (_boxes.Make(t.Box).Context == FormattingContext.TableCell && !double.IsNaN(t.SpecH))
+            {
+                // CSS2 section 17.5.3: a cell's height is a minimum, so it does not limit the columns and max-height does not apply.
+                input.Height = double.NaN;
+                input.HeightIsMax = false;
+                input.NestSpecH = double.NaN;
+                input.NestMinH = t.SpecH;
+            }
         }
 
         input.CutRows = wrap && NestedContext(ti, out _, out _);
@@ -307,6 +315,7 @@ public sealed partial class BlockLayoutEngine
         firstH = outerH = 0;
         int m = -1;
         int oof = -1;
+        double spacing = 0;
         for (int j = ti; j >= 0; j--)
         {
             ref Frame f = ref _frames[j];
@@ -322,7 +331,27 @@ public sealed partial class BlockLayoutEngine
             }
 
             Box b = _boxes.Make(f.Box);
-            if (b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
+            if (b.Context == FormattingContext.TableCell)
+            {
+                // The cell's table lies beyond the frame that stands for its row. Where a cell of the first row starts is known before the
+                // rows are sized: below the table's edge and one spacing.
+                int k = j - 1;
+                while (k > 0 && _frames[k].Box < 0)
+                {
+                    k--;
+                }
+
+                if (k <= 0 || _boxes.Make(_frames[k].Box) is var table && (table.Context != FormattingContext.Table || !InFirstRow(b, table)))
+                {
+                    return false;
+                }
+
+                spacing = table.Values.BorderCollapse == BorderCollapseKind.Collapse ? 0 : table.Values.BorderSpacingV;
+                j = k + 1;
+                continue;
+            }
+
+            if (b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Table))
             {
                 return false;
             }
@@ -380,10 +409,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         // The container's content top in the outer container's strip (which starts at the outer content box).
-        double y = -o.ContentTop;
+        double y = spacing - o.ContentTop;
         for (int j = m + 1; j <= ti; j++)
         {
-            y += _frames[j].Y + _frames[j].ContentTop;
+            // A frame without a box stands for a table row, which adds nothing for the first one.
+            y += _frames[j].Box < 0 ? 0 : _frames[j].Y + _frames[j].ContentTop;
         }
 
         double rem = y - (Math.Floor((y + Fragmenter.Eps) / h) * h);
@@ -399,6 +429,30 @@ public sealed partial class BlockLayoutEngine
         }
 
         outerH = h;
+        return true;
+    }
+
+    // Whether the cell lies in the first row of its table: nothing but columns and column groups comes before its row or row group.
+    private static bool InFirstRow(Box cell, Box table)
+    {
+        int steps = 0;
+        for (Box b = cell.Parent; !b.IsNull && b.Index != table.Index && ++steps <= 3; b = b.Parent)
+        {
+            for (Box before = table.FirstChild; b.Parent.Index == table.Index && !before.IsNull && before.Index != b.Index; before = before.NextSibling)
+            {
+                if (before.Context is FormattingContext.TableRow or FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup
+                    or FormattingContext.TableFooterGroup or FormattingContext.FlowRoot or FormattingContext.Block || ++steps > 1000)
+                {
+                    return false;
+                }
+            }
+
+            if (b.Context == FormattingContext.TableRow && b.Parent.Index != table.Index && b.Parent.FirstChild.Index != b.Index)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 

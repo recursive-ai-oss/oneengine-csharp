@@ -563,6 +563,9 @@ internal sealed partial class Fragmenter
             SplitRunLines(frag, ref lineBase, ref lines);
         }
 
+        // A row of one cell that holds columns of its own is cut between their rows, as nothing stands beside them.
+        bool cutsAsRow = box.Context == FormattingContext.TableRow
+            && !(_t.FirstChildOf(frag) is >= 0 and int only && _t.NextSiblingOf(only) < 0 && IsNested(only));
         var w = new Walk
         {
             Frag = frag,
@@ -578,7 +581,7 @@ internal sealed partial class Fragmenter
             ContentW = Math.Max(0, bb.Width - border.Horizontal - pad.Horizontal),
             IsRoot = isRoot,
             ClipBottom = isRoot || _kind != FragmentationKind.Column ? double.PositiveInfinity : Math.Min(parent.ClipBottom, top + bb.Height),
-            Overlapping = box.Context is FormattingContext.Flex or FormattingContext.Grid or FormattingContext.TableRow,
+            Overlapping = box.Context is FormattingContext.Flex or FormattingContext.Grid || cutsAsRow,
             LineCand = -1,
             PrevLineFrag = -1,
             FloatBottom = double.NegativeInfinity,
@@ -606,7 +609,7 @@ internal sealed partial class Fragmenter
             bool fits = avoids && FitsAPage(bb.Height);
             w.KeptWhole = parent.KeptWhole || fits;
             (w.InTall, w.TallTop) = !parent.InTall && avoids && !fits ? (true, top) : (parent.InTall, parent.TallTop);
-            w.RowUp = parent.RowUp || box.Context == FormattingContext.TableRow;
+            w.RowUp = parent.RowUp || cutsAsRow;
             w.PlainRow = box.Context == FormattingContext.TableRow ? !SpannedFromAbove(frag) && PlainContent(frag) : parent.PlainRow;
             w.RowBottom = box.Context == FormattingContext.TableRow ? top + bb.Height : parent.RowBottom;
             w.RowH = box.Context == FormattingContext.TableRow ? bb.Height : parent.RowH;
