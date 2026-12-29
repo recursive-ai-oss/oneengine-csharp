@@ -532,6 +532,27 @@ internal sealed partial class Fragmenter
 
     private double ColumnHeightRaw(int k) => _rNest ? NestedColumnHeight(in _rPlan, _rPlan.Definite ? Math.Min(k / _rPlan.PerRow, _rPlan.SubRows - 1) : k / _rPlan.PerRow) : BalancedRowColumn(k / Math.Max(1, _rPlan.PerRow)) ? _rLastH : _rPlan.Wrap && k < _rPlan.PerRow && _rFirstH > 0 ? _rFirstH : _rH;
 
+    // How far down a box that continues past column k fills it: the column's height, but in a wrapped container that balances
+    // (Multicol 2 section 4.2) each row's columns are only as tall as the content of the tallest one, which forced breaks can
+    // leave far short of the column-height.
+    private double FillHeight(int k, in AFrame f)
+    {
+        double h = ColumnHeightOf(k);
+        int per = _rPlan.PerRow;
+        if (_rNest || !_rPlan.Wrap || !_rPlan.Balanced || per < 1 || per > 64)
+        {
+            return h;
+        }
+
+        double tallest = 0;
+        for (int q = k / per * per, end = Math.Min(_rCount, q + per); q < end; q++)
+        {
+            tallest = Math.Max(tallest, YeV(q, in f) - YsV(q, in f) + TV(q, in f));
+        }
+
+        return Math.Min(h, tallest);
+    }
+
     // Multicol 2 section 4.2: the columns of the last row of a wrapped container are balanced inside the column height, so they are shorter than the rows above.
     private bool BalancedRowColumn(int subRow) => !double.IsNaN(_rLastH) && subRow == (_rCount - 1) / Math.Max(1, _rPlan.PerRow);
 
@@ -1196,7 +1217,7 @@ internal sealed partial class Fragmenter
                 topCol = TV(k, in p);
             }
 
-            double botCol = k > kBox ? topCol : k == kBox ? cBot - YsV(k, in p) + TV(k, in p) : ColumnHeightOf(k) - p.AccBottom;
+            double botCol = k > kBox ? topCol : k == kBox ? cBot - YsV(k, in p) + TV(k, in p) : FillHeight(k, in p) - p.AccBottom;
             if (k < kBox && _kind == FragmentationKind.Column)
             {
                 // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes
