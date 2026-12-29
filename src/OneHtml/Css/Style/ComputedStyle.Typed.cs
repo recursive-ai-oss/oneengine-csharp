@@ -531,7 +531,7 @@ public sealed partial class ComputedStyle
             "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
                 && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
             _ when HoldsColors(pname) => GradientCentres(NormalizeColors(text)),
-            _ => text,
+            _ => TextValue(pid, pname, text),
         };
         return ComputedNumbers.Round(text);
     }
@@ -601,6 +601,9 @@ public sealed partial class ComputedStyle
                 return OverflowName(ComputedOverflowY);
             case "overflow":
                 return ComputedOverflowX == ComputedOverflowY ? OverflowName(ComputedOverflowX) : OverflowName(ComputedOverflowX) + " " + OverflowName(ComputedOverflowY);
+            case "position-try-fallbacks" or "container-type" when concreteColors && Get(id).Text.Trim() is { Length: > 0 } listed:
+                // CSS Anchor Positioning 1 section 6 and Conditional 5 section 5.1: the computed value is written in the grammar's order.
+                return CanonicalValueText.Apply(name, listed);
             case "position-visibility":
                 return TypedProperties.PositionVisibilityText(Get(id).Tokens) ?? Get(id).Text;
             case "outline-style":

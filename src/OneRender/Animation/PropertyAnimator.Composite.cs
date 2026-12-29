@@ -297,7 +297,7 @@ internal static partial class PropertyAnimator
     // identity 1; translations, angles and skews are summed either way, and rotations about different axes are composed.
     private static TransformFunction CombineOne(TransformFunction x, TransformFunction y, bool accumulate)
     {
-        var f = new TransformFunction { Kind = x.Kind };
+        var f = new TransformFunction { Kind = x.Kind, Name = NameOfPair(x, y) };
         switch (x.Kind)
         {
             case TransformKind.Translate:

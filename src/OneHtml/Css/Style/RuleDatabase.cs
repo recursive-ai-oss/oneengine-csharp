@@ -1047,6 +1047,55 @@ internal sealed class RuleDatabase
         }
     }
 
+    private HashSet<string>? _scopedAttributes;
+    private bool _scopedInScope;
+
+    /// <summary>
+    /// Whether a <c>:host</c>, <c>::slotted()</c> or <c>::part()</c> rule can match otherwise when the attribute of this name changes, for a
+    /// name no pseudo-class reads (<c>style</c>, <c>data-*</c>): one of their selectors names it, or a rule stands in an <c>@scope</c> block.
+    /// </summary>
+    public bool ScopedRulesMayRead(string attribute)
+    {
+        if (_scopedAttributes is not { } names)
+        {
+            names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (List<RuleSel> list in HostRules.Values.Concat(SlottedRules.Values).Concat(PartRules.Values).Concat(ScopedPseudoRules.Values))
+            {
+                foreach (RuleSel rs in list)
+                {
+                    _scopedInScope |= rs.Rule.CssScope is not null;
+                    AddAttributeNames(rs.Rule.Selectors!, names);
+                }
+            }
+
+            _scopedAttributes = names;
+        }
+
+        return _scopedInScope || names.Contains(attribute);
+
+        static void AddAttributeNames(SelectorList selectors, HashSet<string> into)
+        {
+            foreach (ComplexSelector complex in selectors.Items)
+            {
+                foreach (Compound compound in complex.Compounds)
+                {
+                    foreach (Simple s in compound.Parts)
+                    {
+                        if (s.Kind == SimpleKind.Attribute)
+                        {
+                            into.Add(s.LowerName);
+                        }
+
+                        if (s.Sub is { } inner)
+                        {
+                            AddAttributeNames(inner, into);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>True when a scoped rule reads interaction state, so a state change can restyle across trees.</summary>
     public bool HasDynamicScoped;
 

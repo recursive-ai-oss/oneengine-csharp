@@ -311,6 +311,26 @@ public class ImageArrivalTests
         Assert.Equal(fresh.Paint(), painted);
     }
 
+    // CSS Sizing 3 §3.2: a given size does not hold against a minimum or maximum in a content keyword, which the arriving file changes.
+    [Theory]
+    [InlineData("min-width:min-content")]
+    [InlineData("min-width:max-content")]
+    [InlineData("max-width:max-content")]
+    public void AnImageWhoseMinimumOrMaximumComesFromTheFileIsLaidOutAgain(string limit)
+    {
+        string html = "<!DOCTYPE html><style>body{margin:0}</style><body><div style='display:flow-root'><img src=a.png style='width:30px;height:40px;" + limit + "'></div><p>after</p>";
+        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var page = new Surface(html, bytes);
+        bytes["a.png"] = Png(60, 60, 2);
+        page.Store.Forget("a.png");
+        page.Page.ImageAvailable();
+        byte[] painted = page.Paint();
+
+        var fresh = new Surface(html, bytes);
+        Assert.Equal(fresh.Describe(), page.Describe());
+        Assert.Equal(fresh.Paint(), painted);
+    }
+
     // The picture is larger than the store holds, so it is drawn from a smaller decoding; its size, and so the layout, is the file's.
     [Fact]
     public void AnImageOverTheDecodedPixelLimitIsStillOnlyPainted()

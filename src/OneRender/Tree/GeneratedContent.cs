@@ -200,6 +200,7 @@ internal sealed class GeneratedContent
     private static readonly CascadeProperty ContentProperty = new("content");
     private static readonly CascadeProperty PositionProperty = new("position");
     private static readonly CascadeProperty ContainProperty = new("contain");
+    private static readonly CascadeProperty ContentVisibilityProperty = new("content-visibility");
     private static readonly CascadeProperty ContainerTypeProperty = new("container-type");
     private static readonly CascadeProperty DisplayProperty = new("display");
 
@@ -926,10 +927,14 @@ internal sealed class GeneratedContent
         StyleValue? v = ContainProperty.ValueIn(cs);
         bool contain = v is not null && !v.IsInitial;
 
+        // CSS Containment 2 section 4: content-visibility other than visible turns style containment on.
+        StyleValue? visibility = ContentVisibilityProperty.ValueIn(cs);
+        bool skippable = visibility is not null && !visibility.IsInitial && (visibility.Text.Equals("hidden", StringComparison.OrdinalIgnoreCase) || visibility.Text.Equals("auto", StringComparison.OrdinalIgnoreCase));
+
         // CSS Conditional 5 section 4: a size query container has style containment too.
         StyleValue? type = ContainerTypeProperty.ValueIn(cs);
         bool container = type is not null && !type.IsInitial && type.Text.Contains("size", StringComparison.OrdinalIgnoreCase);
-        if (!contain && !container)
+        if (!contain && !container && !skippable)
         {
             return false;
         }
@@ -941,7 +946,7 @@ internal sealed class GeneratedContent
             return false;
         }
 
-        if (container)
+        if (container || skippable)
         {
             return true;
         }
