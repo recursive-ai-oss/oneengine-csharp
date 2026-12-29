@@ -17,6 +17,8 @@ public class TableCellPercentHeightTests
 
     [Theory]
     // A scroll container counts as 0 while the row is sized, so its minimum height sizes it; then it fills the row.
+    // A percentage height of nothing definite leaves ordinary content alone.
+    [InlineData("<div style='display:table;height:100%;width:100px'><div id=a style='height:50%'><div style='height:100px'></div></div></div>", 100)]
     [InlineData("<table style='height:100%'><td><div id=a style='width:100px;min-height:100px;height:100%;overflow:auto'><div style='height:200px'></div></div></td></table>", 100)]
     [InlineData("<div style='display:table;height:100px'><div style='height:100%;overflow:auto'><div id=a style='height:100%;overflow:auto'><div style='height:500px'></div></div></div></div>", 100)]
     // Another box counts as auto while the row is sized, then takes the row's height.

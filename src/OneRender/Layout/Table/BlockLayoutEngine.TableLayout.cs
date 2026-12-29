@@ -324,7 +324,7 @@ public sealed partial class BlockLayoutEngine
                 Box cellBox = _boxes.Make(cell.Box);
                 bool orthogonal = IsOrthogonalCell(L, in cellBox.Values);
                 bool percentChild = !orthogonal && _tableDepth <= MaxPercentRelayoutDepth
-                    && !(double.IsNaN(specH) && _boxes.Make(L.BoxIndex).Values.Height.IsAuto) && cellBox.Values.Height.Kind == LengthKind.Auto && HasPercentHeightChild(cellBox);
+                    && !(double.IsNaN(specH) && _boxes.Make(L.BoxIndex).Values.Height.IsAuto) && cellBox.Values.Height.Kind == LengthKind.Auto && HasPercentHeightChild(cellBox, scrollersOnly: double.IsNaN(specH));
                 if (!orthogonal && !percentChild)
                 {
                     continue;
@@ -621,11 +621,12 @@ public sealed partial class BlockLayoutEngine
     // A second pass lays every cell of a table out again, so each nested level that needs one doubles the work: only this many may.
     private const int MaxPercentRelayoutDepth = 4;
 
-    private static bool HasPercentHeightChild(Box cell)
+    // Against a table height that is a percentage of nothing definite, only the scroll containers measured as 0 are sized again.
+    private static bool HasPercentHeightChild(Box cell, bool scrollersOnly)
     {
         for (Box child = cell.FirstChild; !child.IsNull; child = child.NextSibling)
         {
-            if ((child.Flags & BoxTraits.OutOfFlow) == 0 && child.Values.Height.Kind == LengthKind.Percent)
+            if ((child.Flags & BoxTraits.OutOfFlow) == 0 && child.Values.Height.Kind == LengthKind.Percent && (!scrollersOnly || ScrollbarBits.Applies(in child.Values)))
             {
                 return true;
             }
