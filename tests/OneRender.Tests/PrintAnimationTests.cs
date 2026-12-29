@@ -24,3 +24,30 @@ public class PrintAnimationTests
         }
     }
 }
+
+/// <summary>CSS Logical 1 in page margin boxes: logical sizes and margins follow the box's writing mode.</summary>
+public class MarginBoxLogicalPropertyTests
+{
+    [Fact]
+    public void LogicalSizeAndMarginsFollowTheBoxWritingMode()
+    {
+        PagedDocument d = PagedDocument.Create("<!DOCTYPE html><style>@page{size:300px 300px;margin:100px;@right-top{writing-mode:vertical-rl;content:'x';"
+            + "font:16px/1 monospace;margin:auto;block-size:20px;inline-size:30px;background:#00f;print-color-adjust:exact}}</style><p>a</p>",
+            new PagedOptions(FontProviders.CreateDefault()));
+        DisplayList list = d.GetPageLayer(0)!;
+        RgbaImage image = DisplayListRasterizer.Render(list, 300, 300);
+        int left = 300, right = -1;
+        for (int x = 0; x < 300; x++)
+        {
+            int p = ((110 * 300) + x) * 4;
+            if (image.Pixels[p] == 0 && image.Pixels[p + 2] == 255)
+            {
+                left = Math.Min(left, x);
+                right = Math.Max(right, x);
+            }
+        }
+
+        // Auto margins centre the 20px wide box in the 100px right margin.
+        Assert.Equal((240, 259), (left, right));
+    }
+}
