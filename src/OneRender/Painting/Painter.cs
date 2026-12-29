@@ -106,6 +106,9 @@ public readonly struct PaintOptions
     // The canvas is painted in the canvas colour under the page background: a picture of the page has no host surface below it.
     internal bool OpaqueCanvas { get; init; }
 
+    // The page is a frame's: its canvas is clear where nothing paints it, and so is a picture of it.
+    internal bool InFrame { get; init; }
+
     // How unstyled form controls look (see HtmlPageOptions.FormTheme).
     internal Forms.FormTheme FormTheme { get; init; }
 }
@@ -2759,6 +2762,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _companionCount = 0;
         _counterCount = 0;
         bool alone = damage is not null && damage.IsEmpty;
+        bool looked = alone, moved = false;
         for (int k = 0; k < _patchCount && alone; k++)
         {
             byte kind = _patch[k].Kind;
@@ -2773,6 +2777,7 @@ public sealed partial class Painter : IBoxMatrixSource
                 continue;
             }
 
+            moved = true;
             if (kind is PatchScrollKind or PatchViewportKind && primary < 0)
             {
                 primary = k;
@@ -2804,6 +2809,12 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 alone = false;
             }
+        }
+
+        // A host asks on every frame: when the pass above saw every entry standing where it was, there is nothing to patch.
+        if (looked && alone && !moved)
+        {
+            return 0;
         }
 
         for (int c = 0; c < _counterCount && alone && primary >= 0; c++)

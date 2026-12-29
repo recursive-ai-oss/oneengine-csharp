@@ -540,7 +540,7 @@ public sealed partial class Painter
         ref readonly ComputedValues kv = ref blockStyle;
         int other = before == InlineWorker.AsIdeograph ? after : before;
         if (_fonts is null || (other == InlineWorker.AsLetter && (kv.Ext.Autospace & 1) != 0) || (other == InlineWorker.AsNumeral && (kv.Ext.Autospace & 2) != 0)
-            || (kv.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent && kv.LetterSpacing.Value != 0))
+            || kv.LetterSpacing.Kind == LengthKind.Calc || (kv.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent && kv.LetterSpacing.Value != 0))
         {
             return 0;
         }
