@@ -331,7 +331,8 @@ public sealed partial class InteractivePage
         // their animations.
         // A document element with no box has no pseudo-elements to animate.
         if (_transition?.Overlay is { } overlay && (keys is null || (keys.Count > 1 && keys.Contains(ViewTransitionOverlay.DocumentElement(_page.Document).Index)))
-            && CurrentStyleSource() is var styles && styles.GetStyle(ViewTransitionOverlay.DocumentElement(styles.Document)).GetPropertyValue("display") != "none")
+            && CurrentStyleSource() is var styles && ViewTransitionOverlay.DocumentElement(styles.Document) is { IsNull: false } shown
+            && styles.GetStyle(shown).GetPropertyValue("display") != "none")
         {
             overlay.Motion.CollectAnimations(null, cores);
         }

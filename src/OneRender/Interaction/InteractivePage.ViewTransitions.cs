@@ -596,10 +596,14 @@ public sealed partial class InteractivePage
 
         void Refresh(ActiveTransition? active)
         {
-            if (active?.Overlay is { } overlay && active.Cascaded != _generation)
+            // A scope or document element that is gone ends the transition at the next rendering update; there is nothing to cascade.
+            if (active?.Overlay is { } overlay && active.Cascaded != _generation && (active.Scope.IsNull || !ScopeElement(active).IsNull))
             {
                 (Node root, double width, double height) = OverlayBox(active);
-                Recascade(active, overlay, root, width, height);
+                if (!root.IsNull)
+                {
+                    Recascade(active, overlay, root, width, height);
+                }
             }
         }
     }

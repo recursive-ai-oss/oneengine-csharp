@@ -118,6 +118,22 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void ScriptMayAskForAnimationsAfterTheScopeWasRemoved()
+    {
+        var page = new Page(Paused);
+        MutableNode box = page.Box;
+        page.Live.StartViewTransition(box);
+        page.Frame(0);
+        page.Live.GetActiveViewTransition(box)!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        box.Remove();
+
+        _ = page.Live.GetAnimations();
+        Assert.Equal(string.Empty, page.Live.GetViewTransitionValue("::view-transition-group(absent)", "--x"));
+    }
+
+    [Fact]
     public void APointIsOnAPseudoElementOrOnWhatThePageStillShows()
     {
         var page = new Page(Paused + "::view-transition{pointer-events:none}::view-transition-group(*){pointer-events:auto}");
