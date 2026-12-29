@@ -1194,6 +1194,12 @@ public sealed partial class HtmlFrontEnd
             }
             case ControlKind.TextArea:
             {
+                // A textarea keeps every space and line break of its value, whatever collapsing was asked for (HTML rendering, textarea).
+                if (v.WhiteSpaceCollapse is not (WhiteSpaceCollapseKind.Preserve or WhiteSpaceCollapseKind.BreakSpaces))
+                {
+                    v.WhiteSpaceCollapse = WhiteSpaceCollapseKind.Preserve;
+                }
+
                 int cols = 20, rows = 2;
                 string? ca = element.GetAttribute("cols");
                 if (ca is not null && TryParsePositive(ca, out int c))
