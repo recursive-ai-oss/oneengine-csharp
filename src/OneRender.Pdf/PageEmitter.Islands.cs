@@ -8,7 +8,7 @@ namespace OneRender.Pdf;
 internal sealed partial class PageEmitter
 {
     internal static bool IsLeaf(ItemKind k) =>
-        k is ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow or ItemKind.Image or ItemKind.GlyphRun
+        k is ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow or ItemKind.Image or ItemKind.GlyphRun or ItemKind.StrokeGlyphRun
             or ItemKind.SvgImage or ItemKind.BackdropFilter;
 
     private int CountLeaves(int from, int to, int limit)

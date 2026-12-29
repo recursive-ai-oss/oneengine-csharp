@@ -542,9 +542,10 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        // Floats beside the block (or deferred until its position is known) would shorten its lines.
+        // Floats beside the block (or deferred until its position is known) would shorten its lines. One that ends above the block is not beside it:
+        // no line of the block starts higher than its content box (CSS 2 section 9.5).
         ref BfcState s = ref _bfcs[_bsp - 1];
-        return _floatCount == s.FloatBase && _defCount == s.DefBase && ClampFrameOf(ni) < 0;
+        return (_floatCount == s.FloatBase || s.MaxBottom <= f.BfcTop) && _defCount == s.DefBase && ClampFrameOf(ni) < 0;
     }
 
     // The records of long preformatted paragraphs (see HardLineMemo), by the index of the container box.

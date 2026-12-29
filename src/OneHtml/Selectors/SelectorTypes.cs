@@ -219,6 +219,9 @@ public sealed class SelectorParseOptions
     public SelectorLimits? Limits { get; init; }
 
     internal bool UserAgent { get; init; }
+
+    // Where equal selectors are shared; null makes each anew.
+    internal SelectorInterner? Interner { get; init; }
 }
 
 /// <summary>The selector text is not a valid selector list (DOM <c>SyntaxError</c>), or is beyond a limit.</summary>
