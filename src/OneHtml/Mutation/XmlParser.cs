@@ -92,6 +92,13 @@ internal sealed class XmlParser
     private readonly MutableNode _fragmentContext;
     private readonly bool _fragment;
 
+    // Reading a document in steps (XmlDocumentParser): where the next step goes on, and the script element that ended this one.
+    private bool _stopAtScripts;
+    private bool _prologDone;
+    private bool _rootDone;
+    private bool _doctypeSeen;
+    private MutableNode _script;
+
     private XmlParser(MutableDocument document, string normalized, MutableNode fragmentContext, bool fragment)
     {
         _d = document;
@@ -137,6 +144,54 @@ internal sealed class XmlParser
         catch (Failure f)
         {
             return p.ErrorAt(f.Message, f.Offset);
+        }
+    }
+
+    /// <summary>A parser of <paramref name="text"/> into the empty XML document <paramref name="document"/> that <see cref="Step"/> runs.</summary>
+    internal static XmlParser ForSteps(MutableDocument document, string text) => new(document, Normalize(text), default, false) { _stopAtScripts = true };
+
+    /// <summary>Reads on to the end of the next script element, which is returned, or to the end of the document (the null node).</summary>
+    internal XmlParseError? Step(out MutableNode script)
+    {
+        _script = default;
+        try
+        {
+            foreach (Open open in _open)
+            {
+                if (open.Target.IsStale)
+                {
+                    throw Fail("An element that is still open was released");
+                }
+            }
+
+            ParseDocument();
+            script = _script;
+            return null;
+        }
+        catch (Failure f)
+        {
+            script = default;
+            return ErrorAt(f.Message, f.Offset);
+        }
+    }
+
+    /// <summary>The elements whose end tags have not been read, outermost first.</summary>
+    internal List<MutableNode> OpenElements()
+    {
+        var open = new List<MutableNode>(_open.Count);
+        foreach (Open o in _open)
+        {
+            open.Add(o.Node);
+        }
+
+        return open;
+    }
+
+    private void EndedScript(MutableNode element)
+    {
+        if (_stopAtScripts && element.LocalName == "script" && element.Namespace is ElementNamespace.Html or ElementNamespace.Svg)
+        {
+            _script = element;
         }
     }
 
@@ -315,7 +370,7 @@ internal sealed class XmlParser
 
     // ---- the document ----
 
-    private void ParseDocument()
+    private void ParseProlog(MutableNode root)
     {
         if (_p < _t.Length && _t[_p] == '\uFEFF')
         {
@@ -323,8 +378,6 @@ internal sealed class XmlParser
         }
 
         ParseXmlDecl();
-        MutableNode root = _d.Root;
-        bool doctype = false;
         while (true)
         {
             SkipS();
@@ -348,12 +401,12 @@ internal sealed class XmlParser
             }
             else if (StartsWith("<!DOCTYPE"))
             {
-                if (doctype)
+                if (_doctypeSeen)
                 {
                     throw Fail("Extra content at the end of the document");
                 }
 
-                doctype = true;
+                _doctypeSeen = true;
                 ParseDoctype(root);
             }
             else if (_p + 1 < _t.Length && _t[_p + 1] != '!' && _t[_p + 1] != '/')
@@ -365,11 +418,34 @@ internal sealed class XmlParser
                 throw Fail("StartTag: invalid element name");
             }
         }
+    }
 
-        ParseStartTag();
-        if (_open.Count > 0)
+    private void ParseDocument()
+    {
+        MutableNode root = _d.Root;
+        if (!_prologDone)
         {
-            ParseContent();
+            ParseProlog(root);
+            _prologDone = true;
+            ParseStartTag();
+            if (!_script.IsNull)
+            {
+                return;
+            }
+        }
+
+        if (!_rootDone)
+        {
+            if (_open.Count > 0)
+            {
+                ParseContent();
+                if (!_script.IsNull)
+                {
+                    return;
+                }
+            }
+
+            _rootDone = true;
         }
 
         while (true)
@@ -1143,6 +1219,7 @@ internal sealed class XmlParser
         if (empty)
         {
             Unbind(mark);
+            EndedScript(el);
             return;
         }
 
@@ -1390,7 +1467,7 @@ internal sealed class XmlParser
 
     private void ParseContent()
     {
-        while (true)
+        while (_script.IsNull)
         {
             if (!More())
             {
@@ -1496,6 +1573,7 @@ internal sealed class XmlParser
         FlushText();
         _open.RemoveAt(_open.Count - 1);
         Unbind(top.BindMark);
+        EndedScript(top.Node);
     }
 
     private void ParseCData()
