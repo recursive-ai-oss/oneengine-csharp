@@ -80,6 +80,13 @@ public class SvgPresentationAttributeTests
         Assert.Equal("block", Prop("<svg><g id=x display=block></g></svg>", "x", "display"));
     }
 
+    [Fact]
+    public void PathDataComputesToAbsoluteCommandsOfSixDigits()
+    {
+        DocumentStyles s = Of("<svg><path id=x d='M 29.985 29.985 l -59.97 -29.985 v -29.985'></path></svg>");
+        Assert.Equal("path(\"M 29.985 29.985 L -29.985 0 V -29.985\")", s.GetStyle(s.Document.GetElementById("x")).GetComputedValue("d"));
+    }
+
     [Theory]
     [InlineData("rect", "fill", "bogus")]
     [InlineData("rect", "fill", "red !important")]

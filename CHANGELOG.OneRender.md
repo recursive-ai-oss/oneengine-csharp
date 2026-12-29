@@ -48,6 +48,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
 - List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
 - Floats of no width or height take their place.
+- The `d` property takes `path()`: style rules replace a path's attribute, its computed value has absolute commands, and it animates and transitions.
+- SVG animation elements that conditional processing leaves out do not run, and an element added to a running timeline is not told of repeats before it.
 - `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
 - `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
 - `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.
