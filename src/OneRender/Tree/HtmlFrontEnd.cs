@@ -162,6 +162,23 @@ public sealed partial class HtmlFrontEnd
         }
 
         int rootIdx = AddElement(styles, rootElement, -1, 0);
+        if (rootIdx >= 0 && !ShouldDescend(rootIdx) && _pendingForeign is { } foreignList)
+        {
+            // A document whose root is an svg: its foreignObject elements have boxes, as those of an inline svg do.
+            _pendingForeign = null;
+            _stack[0] = new Frame(default, rootIdx, rootElement) { Foreign = foreignList };
+            if (_eff.Length < _stack.Length)
+            {
+                _eff = new int[_stack.Length];
+            }
+
+            _eff[0] = 0;
+            RunFrames(styles, 0, cancellationToken);
+            ApplyFirstLines(styles);
+            return;
+        }
+
+        _pendingForeign = null;
         if (rootIdx < 0 || !ShouldDescend(rootIdx))
         {
             return;
