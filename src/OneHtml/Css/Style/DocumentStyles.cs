@@ -598,6 +598,15 @@ public sealed partial class DocumentStyles
         return _engine.ComputeStarting(element, null, parent, _match);
     }
 
+    // The style of an element without its author-origin declarations; made on each call.
+    internal ComputedStyle GetRevertedStyle(Node element)
+    {
+        GetStyle(element);
+        int up = _doc.Shadow.HasRoots ? _doc.Shadow.FlatParent(_doc.Arena, element.Index) : _doc.Arena.Parent[element.Index];
+        ComputedStyle? parent = up >= 0 && _doc.Arena.Kind[up] == (byte)NodeKind.Element ? StyleOf(up) : null;
+        return _engine.ComputeReverted(element, parent, _match);
+    }
+
     /// <summary>
     /// The properties whose <c>:visited</c> values take effect: the color-type ones (HTML Standard 4.16.3 and Selectors 4 section 8.3). Everything else a
     /// <c>:visited</c> rule sets is for layout and so is never read from <see cref="GetVisitedStyle"/>.
@@ -629,9 +638,13 @@ public sealed partial class DocumentStyles
             return GetStyle(element);
         }
 
-        DocumentStyles pass = _visitedPass ??= Create(_doc, _context with { VisitedPass = true }, _options);
-        return pass.GetStyle(element);
+        return VisitedPass.GetStyle(element);
     }
+
+    private DocumentStyles VisitedPass => _visitedPass ??= Create(_doc, _context with { VisitedPass = true }, _options);
+
+    // A highlight pseudo-element's style where links the host accepts match :visited. It paints only: nothing script can read comes from it.
+    internal ComputedStyle GetVisitedHighlightStyle(Node element, string name) => VisitedPass.GetHighlightStyle(element, name);
 
     /// <summary>
     /// The computed style of an element when the caller supplies values for some custom properties (see <see cref="CustomPropertyOverrides"/>):
@@ -1632,7 +1645,7 @@ public sealed partial class DocumentStyles
         // In a document with shadow trees the walk follows the flat tree, and a selector that looks sideways or reads focus through a
         // combinator inside a logical argument takes the full scan, as do the cases below.
         bool flat = _doc.Shadow.HasRoots;
-        if (anchors is null || (_engine.Db.StateNestedReach && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState) || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes))
+        if (anchors is null || ((_engine.Db.StateNestedReach || _engine.Db.PseudoNestedReach) && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState) || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes))
         {
             return false;
         }
@@ -1824,6 +1837,24 @@ public sealed partial class DocumentStyles
         if (!affected.Contains(e.Index) && SelectorMatcher.MatchesComplex(e, a.Selector, _match, a.ScopeRoot) != SelectorMatcher.MatchesComplex(e, a.Selector, toOptions, a.ScopeRoot))
         {
             affected.Add(e.Index);
+        }
+    }
+
+    private static void AddDescendants(Node root, HashSet<int> affected, HashSet<int>? pseudoAffected)
+    {
+        var walk = new Stack<Node>();
+        walk.Push(root);
+        while (walk.TryPop(out Node node))
+        {
+            for (Node child = node.FirstChild; !child.IsNull; child = child.NextSibling)
+            {
+                if (child.IsElement)
+                {
+                    affected.Add(child.Index);
+                    pseudoAffected?.Add(child.Index);
+                    walk.Push(child);
+                }
+            }
         }
     }
 
@@ -2202,6 +2233,12 @@ public sealed partial class DocumentStyles
                         {
                             affected.Add(child.Index);
                             pseudoAffected?.Add(child.Index);
+
+                            // A query below counts its container's siblings, and the container's own style may not move.
+                            if (_engine.Db.ContainersCountTree)
+                            {
+                                AddDescendants(child, affected, pseudoAffected);
+                            }
                         }
                     }
                 }

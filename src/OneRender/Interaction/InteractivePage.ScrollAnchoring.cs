@@ -1009,18 +1009,23 @@ public sealed partial class InteractivePage
             }
         }
 
-        if (haveX && haveY && !AreaShown(r.Viewport, fragment, in range, ax, tx, ty) && !AreaShown(r.Viewport, fragment, in range, ay, tx, ty))
+        if (haveX && haveY && ax != ay && !(AreaShown(r.Viewport, fragment, in range, ax, tx, ty) && AreaShown(r.Viewport, fragment, in range, ay, tx, ty)))
         {
-            // §4.1.2: the focused box is kept in view first, then the targeted one; with neither the block axis wins.
-            if (IsFocusedArea(ax) != IsFocusedArea(ay) ? IsFocusedArea(ax) : IsTargetArea(ax) && !IsTargetArea(ay))
+            // §4.1.2: boxes whose snap positions no longer coincide give way to one, on both axes: the focused box, then the targeted one;
+            // with neither, the one snapped on the block axis.
+            bool keepX = IsFocusedArea(ax) != IsFocusedArea(ay) ? IsFocusedArea(ax)
+                : IsTargetArea(ax) != IsTargetArea(ay) ? IsTargetArea(ax)
+                : ScrollBoxValues(r.Viewport, fragment).WritingMode != WritingModeKind.HorizontalTb;
+            AreaPositions(r.Viewport, fragment, in range, keepX ? ax : ay, out double px, out double py, out bool pinsX, out bool pinsY);
+            if (keepX)
             {
-                haveY = false;
-                ty = oy;
+                haveY = pinsY;
+                ty = pinsY ? py : oy;
             }
             else
             {
-                haveX = false;
-                tx = ox;
+                haveX = pinsX;
+                tx = pinsX ? px : ox;
             }
         }
 

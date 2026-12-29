@@ -1278,6 +1278,7 @@ public sealed partial class StyledTree
         }
 
         _style[n] = next.Index;
+        NoteImages(next);
         Note(n, (byte)NodeChanges.Style);
         if ((StyledNodeKind)_kind[n] == StyledNodeKind.Element && _styler is null)
         {

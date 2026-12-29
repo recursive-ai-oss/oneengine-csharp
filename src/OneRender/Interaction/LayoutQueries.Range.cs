@@ -227,7 +227,7 @@ public sealed partial class LayoutQueries
                     continue;
                 }
 
-                rects[n++] = f.TextLength == 1 && text.Data[s] == '\u00AD' ? WholeOf(f) : SliceOf(f, lo, hi);
+                rects[n++] = f.TextLength == 1 && text.Data[s] == '\u00AD' ? WholeOf(f) : SliceOf(f, lo, hi, text.Data);
             }
         }
 
@@ -293,7 +293,7 @@ public sealed partial class LayoutQueries
                 continue;
             }
 
-            rects[0] = SliceOf(f, offset, offset);
+            rects[0] = SliceOf(f, offset, offset, data);
             return 1;
         }
 
@@ -321,7 +321,7 @@ public sealed partial class LayoutQueries
 
     // The viewport rectangle of the characters [lo, hi) of one text fragment, from the glyphs' source offsets: the left edge of the first glyph
     // at or after an offset (the fragment's end when there is none).
-    private Rect SliceOf(Fragment f, int lo, int hi)
+    private Rect SliceOf(Fragment f, int lo, int hi, ReadOnlySpan<char> text)
     {
         Rect abs = _hits.AbsoluteBox(f.Index);
         GlyphRunId id = f.GlyphRun;
@@ -333,6 +333,12 @@ public sealed partial class LayoutQueries
             ReadOnlySpan<int> cl = _fragments.GlyphClusters(in run);
             x0 = EdgeAt(xs, cl, lo, abs.Width, run.RightToLeft);
             x1 = EdgeAt(xs, cl, hi, abs.Width, run.RightToLeft);
+            if (!run.RightToLeft)
+            {
+                double em = f.Box.Values.FontSize;
+                x0 += TrimmedBefore(xs, cl, lo, text, em);
+                x1 += TrimmedBefore(xs, cl, hi, text, em);
+            }
             if (x1 < x0)
             {
                 (x0, x1) = (x1, x0);
@@ -340,6 +346,29 @@ public sealed partial class LayoutQueries
         }
 
         return _hits.ToViewport(f, new Rect(abs.X + x0, abs.Y, x1 - x0, abs.Height));
+    }
+
+    // An opening mark whose blank half text-spacing-trim took (CSS Text 4 section 8.6) is drawn half an em before its pen position, so that
+    // the boundary before it is where the pen was: at the run's start, or closer to the full-width character before it than that one is wide.
+    private static double TrimmedBefore(ReadOnlySpan<double> xs, ReadOnlySpan<int> clusters, int offset, ReadOnlySpan<char> text, double em)
+    {
+        int k = 0;
+        while (k < clusters.Length && clusters[k] < offset)
+        {
+            k++;
+        }
+
+        if (k == clusters.Length || (uint)clusters[k] >= (uint)text.Length || !InlineWorker.IsOpeningMark(text[clusters[k]]))
+        {
+            return 0;
+        }
+
+        if (k == 0)
+        {
+            return xs[0] < -0.25 * em ? -xs[0] : 0;
+        }
+
+        return (uint)clusters[k - 1] < (uint)text.Length && text[clusters[k - 1]] >= '\u3000' && xs[k] - xs[k - 1] < 0.75 * em ? em / 2 : 0;
     }
 
     // The x of the boundary before the character at a source offset. Glyphs are stored in visual order; a left-to-right run reaches an offset

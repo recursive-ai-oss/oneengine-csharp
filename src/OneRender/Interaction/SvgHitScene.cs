@@ -294,6 +294,34 @@ internal sealed partial class SvgHitScene
         return true;
     }
 
+    /// <summary>
+    /// Widens what <see cref="TryBounds"/> gave for an element by what its stroke adds around its fill, at the scale the element is drawn at.
+    /// </summary>
+    public void WidenToStroke(Node element, ref double x, ref double y, ref double width, ref double height)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (_nodes[i].Name == "#text" || _nodes[i].Dom.IsNull || _nodes[i].Dom.Index != element.Index)
+            {
+                continue;
+            }
+
+            Bounds b = Measure(null, null, Width, Height, out _)[i];
+            double fillWidth = b.Fill.X1 - b.Fill.X0, fillHeight = b.Fill.Y1 - b.Fill.Y0;
+            if (!b.Fill.Any || !b.Stroke.Any || !(fillWidth > 0) || !(fillHeight > 0))
+            {
+                return;
+            }
+
+            double sx = width / fillWidth, sy = height / fillHeight;
+            x -= (b.Fill.X0 - b.Stroke.X0) * sx;
+            y -= (b.Fill.Y0 - b.Stroke.Y0) * sy;
+            width = (b.Stroke.X1 - b.Stroke.X0) * sx;
+            height = (b.Stroke.Y1 - b.Stroke.Y0) * sy;
+            return;
+        }
+    }
+
     /// <summary>The union of everything the document draws, in content-box coordinates; false when it draws nothing.</summary>
     public bool TryContentBounds(out double x, out double y, out double width, out double height)
     {

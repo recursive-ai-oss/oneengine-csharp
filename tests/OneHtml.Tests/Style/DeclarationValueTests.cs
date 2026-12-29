@@ -64,4 +64,14 @@ public class UnclosedMathTests
     [InlineData("var(--a, [(x", "var(--a, [(x)])")]
     public void It_is_written_closed_and_simplified(string value, string expected) =>
         Assert.Equal(expected, SpecifiedValueText.Serialize("left", CssTree.ParseComponentValueList(value).Values));
+
+    [Fact]
+    public void A_wide_keyword_from_a_var_fallback_acts_as_written()
+    {
+        DocumentStyles styles = DocumentStyles.Create(Document.Parse(
+            "<style>#o{color:red;width:7px}#t{color:var(--none,initial);width:var(--none,inherit)}</style><div id=o><div id=t></div></div>"));
+        ComputedStyle t = styles.GetStyle(styles.Document.GetElementById("t"));
+        Assert.Equal("rgb(0, 0, 0)", t.GetComputedValue("color"));
+        Assert.Equal("7px", t.GetComputedValue("width"));
+    }
 }

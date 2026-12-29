@@ -206,6 +206,39 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.AlignmentBaseline:
+            {
+                if (!Word(v, TextExt.AlignmentBaselineWords, out int ab))
+                {
+                    return false;
+                }
+
+                _r.Ext.AlignmentBaseline = (byte)ab;
+                return true;
+            }
+
+            case PropertyId.DominantBaseline:
+            {
+                if (!Word(v, TextExt.DominantBaselineWords, out int db))
+                {
+                    return false;
+                }
+
+                _r.Ext.DominantBaseline = (byte)db;
+                return true;
+            }
+
+            case PropertyId.BaselineSource:
+            {
+                if (!Word(v, TextExt.BaselineSourceWords, out int bsr))
+                {
+                    return false;
+                }
+
+                _r.Ext.BaselineSource = (byte)bsr;
+                return true;
+            }
+
             case PropertyId.BlockStepInsert:
             {
                 if (!Word(v, TextExt.BlockStepInsertWords, out int bi))
