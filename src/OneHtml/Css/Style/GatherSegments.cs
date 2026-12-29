@@ -114,7 +114,7 @@ internal sealed class GatherSegment
 
 /// <summary>What the rules of one segment add to the flags of a database that holds them.</summary>
 internal sealed record SegmentFacts(
-    StyleEngine.RuleSummary Summary, bool StateNestedReach, bool PseudoElementDynamic, bool PseudoAnyDynamic, bool SidewaysFocus, StyleRule[] Scoped)
+    StyleEngine.RuleSummary Summary, bool StateNestedReach, bool PseudoNestedReach, bool PseudoElementDynamic, bool PseudoAnyDynamic, bool SidewaysFocus, StyleRule[] Scoped)
 {
-    public static readonly SegmentFacts None = new(new StyleEngine.RuleSummary(), false, false, false, false, []);
+    public static readonly SegmentFacts None = new(new StyleEngine.RuleSummary(), false, false, false, false, false, []);
 }
