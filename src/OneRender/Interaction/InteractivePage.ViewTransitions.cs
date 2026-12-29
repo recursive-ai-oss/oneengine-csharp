@@ -727,7 +727,35 @@ public sealed partial class InteractivePage
 
         linear.Translation = centre - new Vector2(width / 2, height / 2);
         (string edges, Vector2 edgeStart) = BorderOf(c);
-        return new(width, height, linear, properties.ToString(), edges, edgeStart);
+        Matrix4x4? spatial = scope < 0 && !c.Root ? SpatialTransform(active, c, width, height, shown) : null;
+        return new(width, height, linear, properties.ToString(), edges, edgeStart) { Spatial = spatial };
+    }
+
+    // The group's transform, about the middle of the box, for an element that 3D transforms or perspective put where it is.
+    private Matrix4x4? SpatialTransform(ActiveTransition active, Captured c, float width, float height, Layout.Rect shown)
+    {
+        if (!active.Paint.CapturePainter.SpatialMapOf(_page.Fragments, c.Fragment, out Matrix4x4 map))
+        {
+            return null;
+        }
+
+        // The page's and its scroll containers' scrolling is what lies between the map's bounds and the box shown.
+        float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+        foreach (Vector2 corner in (ReadOnlySpan<Vector2>)[default, new(width, 0), new(0, height), new(width, height)])
+        {
+            var p = Vector4.Transform(new Vector4(corner, 0, 1), map);
+            if (p.W <= 0)
+            {
+                return null;
+            }
+
+            (left, right) = (Math.Min(left, p.X / p.W), Math.Max(right, p.X / p.W));
+            (top, bottom) = (Math.Min(top, p.Y / p.W), Math.Max(bottom, p.Y / p.W));
+        }
+
+        var scrolled = new Vector2((float)(shown.X + (shown.Width / 2)) - ((left + right) / 2), (float)(shown.Y + (shown.Height / 2)) - ((top + bottom) / 2));
+        var middle = new Vector3(width / 2, height / 2, 0);
+        return Matrix4x4.CreateTranslation(middle) * map * Matrix4x4.CreateTranslation(new Vector3(scrolled, 0)) * Matrix4x4.CreateTranslation(-middle);
     }
 
     // The rotation, scale and skew a fragment and its ancestors up to <paramref name="stop"/> give it, and whether any of them is

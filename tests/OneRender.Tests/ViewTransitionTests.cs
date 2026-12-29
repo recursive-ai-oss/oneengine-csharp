@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Painting;
@@ -590,5 +591,22 @@ public class ViewTransitionTests
         page.Frame(16);
 
         Assert.Equal((0, 0, 255), page.Pixel(130, 60));
+    }
+
+    // CSS View Transitions 1 section 7.9: the group's transform puts the picture where perspective showed the element.
+    [Fact]
+    public void AGroupStandsWhereThreeDimensionalTransformsPutItsElement()
+    {
+        var page = new Page("body{perspective:100px}#box{margin:20px 0 0 60px;transform:rotateX(45deg)}" + Paused
+            + "::view-transition-new(box){animation:unset}::view-transition-old(box){animation:unset;opacity:0}");
+        page.Frame(0);
+        (int X, int Y)[] points = [(62, 26), (58, 52), (99, 40), (101, 26), (80, 58)];
+        var before = points.Select(p => page.Pixel(p.X, p.Y)).ToList();
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(before, points.Select(p => page.Pixel(p.X, p.Y)).ToList());
     }
 }
