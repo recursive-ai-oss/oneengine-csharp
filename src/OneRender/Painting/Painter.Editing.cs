@@ -127,6 +127,11 @@ public sealed partial class Painter
     private void PaintBoxDecoration(int f)
     {
         PaintBoxDecorationCore(f);
+        if (_edit is { SpinButtons: true } && _tree.BoxOf(f) == _editControlBox)
+        {
+            PaintSpinButtons(f);
+        }
+
         if (_hostEdit is not null)
         {
             PaintHostEmptyCaret(f);
@@ -136,6 +141,26 @@ public sealed partial class Painter
         {
             PaintEmptyCaret(f);
         }
+    }
+
+    // Two grey triangles, up over down, in a 15 px column at the end of the content box.
+    private void PaintSpinButtons(int f)
+    {
+        Box box = _boxes.Make(_tree.BoxOf(f));
+        if (!EditGeometry(0).TryContentRect(out Rect content))
+        {
+            return;
+        }
+
+        float z = (float)box.Values.Zoom;
+        float x = (float)(box.Values.Direction == DirectionKind.Rtl ? content.X : content.X + content.Width - (15 * z)) + (7.5f * z);
+        float y = (float)(content.Y + (content.Height / 2));
+        PaintColor grey = new(0.54f, 0.54f, 0.54f, 1f);
+        Span<byte> verbs = [(byte)PathVerb.Move, (byte)PathVerb.Line, (byte)PathVerb.Line, (byte)PathVerb.Close];
+        Span<float> up = [x, y - (6 * z), x + (4 * z), y - (2 * z), x - (4 * z), y - (2 * z)];
+        Span<float> down = [x, y + (6 * z), x - (4 * z), y + (2 * z), x + (4 * z), y + (2 * z)];
+        _list.FillPath(ControlId(f, 8), verbs, up, grey);
+        _list.FillPath(ControlId(f, 9), verbs, down, grey);
     }
 
     // Whether the placeholder shown has a fragment under fragment f.

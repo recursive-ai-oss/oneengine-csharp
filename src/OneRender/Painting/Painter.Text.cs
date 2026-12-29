@@ -2204,8 +2204,11 @@ public sealed partial class Painter
                 break;
         }
 
-        double dx = cr.X + (imageDocument ? (cr.Width - dw) / 2 : v.ObjectPosition.X.Resolve(cr.Width - dw));
-        double dy = cr.Y + (imageDocument ? (cr.Height - dh) / 2 : v.ObjectPosition.Y.Resolve(cr.Height - dh));
+        // Whole device pixels, size first and then offset, as for a background drawn once.
+        dw = SnapLength(dw);
+        dh = SnapLength(dh);
+        double dx = Snap(cr.X + (imageDocument ? (cr.Width - dw) / 2 : v.ObjectPosition.X.Resolve(cr.Width - dw)));
+        double dy = Snap(cr.Y + (imageDocument ? (cr.Height - dh) / 2 : v.ObjectPosition.Y.Resolve(cr.Height - dh)));
         var dest = new RectF(C(dx), C(dy), C(dw), C(dh));
         if (viewed)
         {

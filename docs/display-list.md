@@ -376,6 +376,8 @@ What the backend builds around oneimage, because oneimage has no direct equivale
 ## Choices the specs leave open
 
 - **Pixel snapping (painter, checked against Chrome 156 output):** each edge of a background, border, outline, clip and decoration rectangle is placed at `round(x · dpr) / dpr`, half rounding up, and a rectangle's far edge is snapped on its own, so a 10.4 px box at 10.4 px covers device pixels 10 to 20 inclusive and two boxes that meet on a fractional edge share one pixel edge with no blended column. Border widths are floored to whole device pixels with a minimum of one (1.6 px paints 1 px at scale 1, 3 device pixels at scale 2 for 1.6 px; 0.4 px paints 1). Glyph positions are not snapped. Evidence: `tools/snap/probe.py`, results in the Paint section of `architecture.md`.
+- **Images drawn once:** on an axis where a background layer does not repeat, and for `object-fit` content, the size is rounded to whole device pixels first and the offset then, against the snapped box. A repeated axis keeps its exact size and phase.
+- **Under a rounded opaque border:** where all four borders are opaque and solid (or inset or outset) and the box is not broken across lines or columns, a background clipped to the border box stops one pixel inside it (half the thinnest border, if that is less), so its antialiased edge leaves no fringe around the border.
 
 These are choices of the reference rasterizer where CSS does not decide. None has been compared with Chrome's output yet; each is a proposal to revisit with differential evidence.
 

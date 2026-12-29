@@ -21,6 +21,9 @@ public sealed class TextEditView
     /// <summary>True for a multi-line control (<c>textarea</c>).</summary>
     public bool Multiline { get; internal set; }
 
+    // A number field draws its spin buttons while it is edited.
+    internal bool SpinButtons { get; set; }
+
     /// <summary>Start of the selected text; equal to <see cref="SelectionEnd"/> when nothing is selected.</summary>
     public int SelectionStart { get; internal set; }
 

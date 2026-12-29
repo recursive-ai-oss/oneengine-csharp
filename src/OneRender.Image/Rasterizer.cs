@@ -334,7 +334,7 @@ internal sealed partial class Rasterizer : IDisposable
                 if (Visible(it) && PayForPaint(it))
                 {
                     Brush b = MakeBrush(it);
-                    DrawPath(b, Shapes.RoundedRect(it.Rect, it.Radii), IntersectionRule.NonZero);
+                    DrawPath(b, Unturned(Shapes.RoundedRect(it.Rect, it.Radii), it.Rect, it.Radii), IntersectionRule.NonZero);
                 }
 
                 break;
@@ -648,6 +648,21 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         _target.Fill(brush, local, true, rule, opacity, blend, comp, false, _ctm, ClipFor(local), IntersectionRule.NonZero);
+    }
+
+    // A turned circle covers what an unturned one does, but its curves flatten at other points and its edge pixels come out a shade off.
+    // Its outline is turned back about its centre, so that the current transform leaves it upright.
+    private Path Unturned(Path path, in RectF r, in CornerRadii c)
+    {
+        float half = r.Width / 2, least = half - 0.001f;
+        bool turned = _ctm.M12 != 0 && MathF.Abs(_ctm.M11 - _ctm.M22) < 1e-4f && MathF.Abs(_ctm.M12 + _ctm.M21) < 1e-4f;
+        if (!turned || MathF.Abs(r.Width - r.Height) > 0.001f || c.TopLeftX < least || c.TopLeftY < least || c.TopRightX < least || c.TopRightY < least
+            || c.BottomRightX < least || c.BottomRightY < least || c.BottomLeftX < least || c.BottomLeftY < least)
+        {
+            return path;
+        }
+
+        return path.Transform(Matrix3x2.CreateRotation(-MathF.Atan2(_ctm.M12, _ctm.M11), new Vector2(r.X + half, r.Y + half)));
     }
 
     // Every filled path has its clip rasterized and multiplied in tile by tile. A rectangle that holds all of what is drawn changes
