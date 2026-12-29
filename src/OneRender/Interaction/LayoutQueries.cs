@@ -309,6 +309,30 @@ public sealed partial class LayoutQueries
         return false;
     }
 
+    // CSSOM section 9 with CSS Transforms 1 section 6: the reference box of an element inside an inline svg, for its resolved values.
+    internal bool TrySvgReferenceBox(Node element, TransformBoxKind kind, out double width, out double height)
+    {
+        width = height = 0;
+        for (Node a = element.Parent; !a.IsNull; a = a.Parent)
+        {
+            if (!a.IsElement || a.Namespace != ElementNamespace.Svg || !a.LocalName.Equals("svg", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            StyledNode svg = _styled.FindBySource(a.Index);
+            if (svg.IsNull || svg.Replaced != ReplacedKind.Svg)
+            {
+                continue;
+            }
+
+            Fragment first = FirstFragment(svg);
+            return !first.IsNull && _hits.SvgSceneOf(first.Index, svg, out _, out _) is { } scene && scene.TryReferenceBox(element, kind, out width, out height);
+        }
+
+        return false;
+    }
+
     /// <summary><see cref="GetBoundingClientRect(Node)"/> for a styled node.</summary>
     /// <param name="element">The styled element.</param>
     /// <returns>The rectangle.</returns>
@@ -781,7 +805,7 @@ public sealed partial class LayoutQueries
     public int ScrollWidth(Node element)
     {
         StyledNode s = StyledOf(element);
-        Fragment f = FirstFragment(s);
+        Fragment f = FirstFragment(_styled.ScrollBox(s));
         // CSSOM View: an inline box has no scrolling area, whatever it holds.
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
@@ -855,7 +879,7 @@ public sealed partial class LayoutQueries
     public int ScrollHeight(Node element)
     {
         StyledNode s = StyledOf(element);
-        Fragment f = FirstFragment(s);
+        Fragment f = FirstFragment(_styled.ScrollBox(s));
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
             return 0;
@@ -989,6 +1013,7 @@ public sealed partial class LayoutQueries
             return (r.ClampX(_scroll.ViewportX), r.ClampY(_scroll.ViewportY));
         }
 
+        s = _styled.ScrollBox(s);
         if (_owner is not null && !element.IsNull)
         {
             // A single-line field being edited scrolls its text inside itself (HTML §15.5.1); that offset is its scrollLeft.

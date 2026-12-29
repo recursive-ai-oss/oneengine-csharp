@@ -276,6 +276,15 @@ internal sealed partial class StyleComputer
                 }
 
                 return false;
+            case PropertyId.ImageAnimation:
+                if (IsWord(v, "normal") || IsWord(v, "paused") || IsWord(v, "stopped") || IsWord(v, "running"))
+                {
+                    _r.ImageAnimation = IsWord(v, "paused") ? ImageAnimationKind.Paused : IsWord(v, "stopped") ? ImageAnimationKind.Stopped
+                        : IsWord(v, "running") ? ImageAnimationKind.Running : ImageAnimationKind.Normal;
+                    return true;
+                }
+
+                return false;
             case PropertyId.ImageOrientation:
                 if (IsWord(v, "from-image") || IsWord(v, "none"))
                 {
@@ -455,6 +464,7 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange: d.WillChange = s.WillChange; d.WillChangeEffects = s.WillChangeEffects; d.WillChangeContainingBlock = s.WillChangeContainingBlock; d.WillChangeFilterContainingBlock = s.WillChangeFilterContainingBlock; d.WillChangeGroup = s.WillChangeGroup; d.WillChangeZIndex = s.WillChangeZIndex; d.WillChangePosition = s.WillChangePosition; break;
             case PropertyId.BackgroundBlendMode: d.BackgroundBlendModes = s.BackgroundBlendModes; break;
             case PropertyId.ImageOrientation: d.ImageOrientationNone = s.ImageOrientationNone; break;
+            case PropertyId.ImageAnimation: d.ImageAnimation = s.ImageAnimation; break;
             case PropertyId.FontVariationSettings: d.FontVariationSettings = s.FontVariationSettings; break;
             case PropertyId.FontOpticalSizing: d.FontOpticalSizingNone = s.FontOpticalSizingNone; break;
             case PropertyId.WritingMode: d.WritingMode = s.WritingMode; break;
@@ -524,9 +534,10 @@ internal sealed partial class StyleComputer
             return true;
         }
 
-        if (seg.Length == 1 && TryLengthPart(seg[0], LengthAllow.Percent, out Length l) && l.Kind == LengthKind.Percent)
+        // A percentage in a calculation with a factor that needs this element, such as sign(1em - 1px), is kept as a calculation; 100% is 1.
+        if (seg.Length == 1 && TryLengthPart(seg[0], LengthAllow.Percent, out Length l) && l.Kind is LengthKind.Percent or LengthKind.Calc)
         {
-            factor = l.Value / 100;
+            factor = l.ResolveOr(100, 0) / 100;
             return double.IsFinite(factor);
         }
 
@@ -830,12 +841,13 @@ internal sealed partial class StyleComputer
         Span<double> s = [1, 1, 1];
         for (int i = 0; i < n; i++)
         {
-            if (!TryLengthPart(_parts[i], LengthAllow.Percent | LengthAllow.Number, out Length l) || l.Kind is not (LengthKind.Number or LengthKind.Percent))
+            if (!TryLengthPart(_parts[i], LengthAllow.Percent | LengthAllow.Number, out Length l) || l.Kind is not (LengthKind.Number or LengthKind.Percent or LengthKind.Calc))
             {
                 return false;
             }
 
-            s[i] = l.Kind == LengthKind.Percent ? l.Value / 100 : l.Value;
+            // A percentage left in a calculation is of 1, as a plain one is.
+            s[i] = l.Kind switch { LengthKind.Percent => l.Value / 100, LengthKind.Calc => l.ResolveOr(100, 0) / 100, _ => l.Value };
         }
 
         if (n == 1)

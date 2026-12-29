@@ -220,7 +220,7 @@ public sealed partial class InteractivePage
         if (_page.Form.MediaCount > 0)
         {
             var tracked = new List<HtmlMediaElement>(_page.Form.MediaElements);
-            tracked.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+            tracked.Sort((a, b) => _page.Document.PlaceOf(a.Index).CompareTo(_page.Document.PlaceOf(b.Index)));
             foreach (HtmlMediaElement m in tracked)
             {
                 if (MediaNode(m).IsNull)
@@ -256,7 +256,7 @@ public sealed partial class InteractivePage
         }
 
         _mediaChanged.Clear();
-        sources.Sort();
+        sources.Sort((a, b) => _page.Document.PlaceOf(a).CompareTo(_page.Document.PlaceOf(b)));
         _motionNow = Math.Max(_motionNow, _lastTime);
         StyleSource styles = _live is not null ? new(_live) : new(CurrentView());
         if (!DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRebuildMedia(styles, sources, default))

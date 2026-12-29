@@ -185,6 +185,11 @@ public sealed partial class InteractivePage
         if (level != MotionLevel.None)
         {
             _motionMoved |= level == MotionLevel.Layout || motion.MovedBoxes;
+            if (level == MotionLevel.Layout || motion.MovedBoxes)
+            {
+                _motionGeometry++;
+            }
+
             _visualEvents++;
         }
 
@@ -561,11 +566,20 @@ public sealed partial class InteractivePage
 
             bool layoutRan = fragments.Version != painter.JournalVersion;
             list.Current.ImagesRewritten = swapped;
-            if ((painter.TryPatch(fragments, list, in framed, layoutRan ? updater.LayoutDelta : null, layoutRan)
-                    || painter.TryRepaintUnit(fragments, list, in framed, layoutRan ? updater.LayoutDelta : null, layoutRan))
+            LayoutDelta? delta = layoutRan ? updater.LayoutDelta : null;
+            int layouts = 1;
+            if (layoutRan && updater.History.Since(painter.JournalVersion, fragments.Version) is { } sum && fragments.Version > painter.JournalVersion + 1)
+            {
+                delta = sum;
+                layouts = fragments.Version - painter.JournalVersion;
+            }
+
+            if ((painter.TryPatch(fragments, list, in framed, delta, layoutRan, layouts)
+                    || painter.TryRepaintUnit(fragments, list, in framed, delta, layoutRan, layouts))
                 && (_patchCount == 0 || painter.PatchAnimated(list, new ReadOnlySpan<int>(_patchBoxes, 0, _patchCount), QuietBoxes()) >= 0))
             {
                 _page.Boxes.ClearTouched();
+                updater.History.Painted(fragments.Version);
                 _unpainted = false;
                 _imagePaint = false;
                 TakePatches();
@@ -591,6 +605,7 @@ public sealed partial class InteractivePage
         }
 
         _page.Boxes.ClearTouched();
+        updater?.History.Painted(fragments.Version);
         _unpainted = false;
         TakePatches();
         _repaintPainter = painter;

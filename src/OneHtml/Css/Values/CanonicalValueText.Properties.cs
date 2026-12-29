@@ -89,6 +89,8 @@ internal static partial class CanonicalValueText
             case "text-indent": return TextIndent(items);
             case "offset-rotate": return OffsetRotate(items);
             case "rotate": return Rotate(items);
+            case "clip-path": return ShapeAndBox(items, "border-box");
+            case "shape-outside": return ShapeAndBox(items, "margin-box");
             case "scale": return Scale(items);
             case "opacity" or "shape-image-threshold" or "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity":
                 return items.Count == 1 && AsNumber(items[0]) is { } alpha ? alpha : null;
@@ -98,6 +100,7 @@ internal static partial class CanonicalValueText
             case "display": return Display(items);
             case "font-style": return items.Count == 2 && items[0].Word == "oblique" && items[1].Text == "0deg" ? "normal" : null;
             case "flex-flow": return FlexFlow(items);
+            case "flex-wrap": return FlexWrap(items);
             case "paint-order": return PaintOrder(items);
             case "grid-auto-flow": return GridAutoFlow(items);
             case "flex": return Flex(items);
@@ -326,8 +329,32 @@ internal static partial class CanonicalValueText
             ( > 0, 0, 0) => "x " + angle,
             (0, > 0, 0) => "y " + angle,
             (0, 0, > 0) => angle,
+            // An axis pointing the other way turns the angle round (CSS Transforms 2 section 5).
+            ( < 0, 0, 0) when Negated(angle) is { } a => "x " + a,
+            (0, < 0, 0) when Negated(angle) is { } a => "y " + a,
+            (0, 0, < 0) when Negated(angle) is { } a => a,
             _ => Join(items) + " " + angle,
         };
+    }
+
+    // Null for a calculation, whose sign is not in its text.
+    private static string? Negated(string angle) => angle.EndsWith(')') ? null : angle[0] == '-' ? angle[1..] : "-" + angle.TrimStart('+');
+
+    // CSS Shapes 1 section 3 and CSS Masking 1: the shape comes before its reference box, and the box a property takes by itself is left out.
+    private static string? ShapeAndBox(List<Item> items, string initial)
+    {
+        if (items.Count != 2)
+        {
+            return null;
+        }
+
+        int box = items.FindIndex(x => x.Kind == CssTokenKind.Ident && x.Word.EndsWith("-box", StringComparison.Ordinal));
+        if (box < 0 || items[1 - box].Kind == CssTokenKind.Ident)
+        {
+            return null;
+        }
+
+        return items[box].Word == initial ? items[1 - box].Text : items[1 - box].Text + " " + items[box].Word;
     }
 
     private static string? Scale(List<Item> items)
@@ -501,18 +528,41 @@ internal static partial class CanonicalValueText
 
     private static string? FlexFlow(List<Item> items)
     {
-        string direction = "row", wrap = "nowrap";
+        string direction = "row";
+        List<Item> wraps = [];
+        foreach (Item x in items)
+        {
+            if (x.Word is "row" or "row-reverse" or "column" or "column-reverse")
+            {
+                direction = x.Word;
+            }
+            else
+            {
+                wraps.Add(x);
+            }
+        }
+
+        string? wrap = wraps.Count == 0 ? "nowrap" : FlexWrap(wraps);
+        return wrap is null ? null : wrap == "nowrap" ? direction : direction == "row" ? wrap : direction + " " + wrap;
+    }
+
+    // Flexbox 2 section 5.2: balance implies wrap, and wrap-reverse goes before it.
+    private static string? FlexWrap(List<Item> items)
+    {
+        bool balance = false, reverse = false;
         foreach (Item x in items)
         {
             switch (x.Word)
             {
-                case "row" or "row-reverse" or "column" or "column-reverse": direction = x.Word; break;
-                case "nowrap" or "wrap" or "wrap-reverse": wrap = x.Word; break;
+                case "balance": balance = true; break;
+                case "wrap-reverse": reverse = true; break;
+                case "wrap": break;
+                case "nowrap" when items.Count == 1: return "nowrap";
                 default: return null;
             }
         }
 
-        return wrap == "nowrap" ? direction : direction == "row" ? wrap : direction + " " + wrap;
+        return balance ? (reverse ? "wrap-reverse balance" : "balance") : reverse ? "wrap-reverse" : "wrap";
     }
 
     private static string? GridAutoFlow(List<Item> items)

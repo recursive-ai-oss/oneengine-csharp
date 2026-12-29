@@ -471,6 +471,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _journalRecoverable = false;
         _journalPending = false;
         _caretValid = false;
+        _caretFixed = false;
         _edCaretItem = -1;
         _edSlotFirst = -1;
         _edSlotsOk = false;
@@ -2758,6 +2759,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _companionCount = 0;
         _counterCount = 0;
         bool alone = damage is not null && damage.IsEmpty;
+        bool looked = alone, moved = false;
         for (int k = 0; k < _patchCount && alone; k++)
         {
             byte kind = _patch[k].Kind;
@@ -2772,6 +2774,7 @@ public sealed partial class Painter : IBoxMatrixSource
                 continue;
             }
 
+            moved = true;
             if (kind is PatchScrollKind or PatchViewportKind && primary < 0)
             {
                 primary = k;
@@ -2803,6 +2806,12 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 alone = false;
             }
+        }
+
+        // A host asks on every frame: when the pass above saw every entry standing where it was, there is nothing to patch.
+        if (looked && alone && !moved)
+        {
+            return 0;
         }
 
         for (int c = 0; c < _counterCount && alone && primary >= 0; c++)
@@ -3165,7 +3174,8 @@ public sealed partial class Painter : IBoxMatrixSource
     private bool FormsFixedBlock(int a)
     {
         ref readonly ComputedValues av = ref _boxes.Make(_tree.BoxOf(a)).Values;
-        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0);
+        // A fieldset that is one passes it on to its anonymous content box.
+        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0) || (av.IsFieldsetContent && FormsFixedBlock(_tree.ParentOf(a)));
     }
 
     private int ContainingBlockOf(int f)

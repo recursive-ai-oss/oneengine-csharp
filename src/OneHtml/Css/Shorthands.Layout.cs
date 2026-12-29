@@ -84,7 +84,6 @@ public static partial class Shorthands
         return true;
     }
 
-    // <'flex-direction'> || <'flex-wrap'>
     // CSS Anchor Positioning 1 section 6: [ <'position-try-order'>? <'position-try-fallbacks'> ].
     private static bool PositionTry(TokenRange r, Dictionary<string, Slot> slots)
     {
@@ -111,45 +110,52 @@ public static partial class Shorthands
         return true;
     }
 
+
+    // <'flex-direction'> || <'flex-wrap'>, where flex-wrap is nowrap | [ wrap | wrap-reverse ] || balance (Flexbox 2 section 5.2)
     private static bool FlexFlow(TokenRange r, Dictionary<string, Slot> slots)
     {
         List<(int From, int To)> c = Components(r);
-        if (c.Count is 0 or > 2)
+        if (c.Count is 0 or > 3)
         {
             return false;
         }
 
-        foreach ((int from, int to) in c)
+        int directions = 0, wraps = 0, balances = 0, nowraps = 0, lastWrap = -1;
+        for (int i = 0; i < c.Count; i++)
         {
+            (int from, int to) = c[i];
             if (r.Kind(from) != CssTokenKind.Ident)
             {
                 return false;
             }
 
             string w = r.IdentString(from).AsciiLower();
-            string name;
             if (w is "row" or "row-reverse" or "column" or "column-reverse")
             {
-                name = "flex-direction";
+                directions++;
+                slots["flex-direction"] = new Slot { From = from, To = to };
+                continue;
             }
-            else if (w is "nowrap" or "wrap" or "wrap-reverse")
+
+            switch (w)
             {
-                name = "flex-wrap";
+                case "nowrap": nowraps++; break;
+                case "wrap" or "wrap-reverse": wraps++; break;
+                case "balance": balances++; break;
+                default: return false;
             }
-            else
+
+            // The two words of one flex-wrap value stand next to each other.
+            if (lastWrap >= 0 && lastWrap != i - 1)
             {
                 return false;
             }
 
-            if (slots.ContainsKey(name))
-            {
-                return false;
-            }
-
-            slots[name] = new Slot { From = from, To = to };
+            slots["flex-wrap"] = lastWrap < 0 ? new Slot { From = from, To = to } : new Slot { From = c[lastWrap].From, To = to };
+            lastWrap = i;
         }
 
-        return true;
+        return directions <= 1 && wraps <= 1 && balances <= 1 && nowraps <= 1 && (nowraps == 0 || wraps + balances == 0);
     }
 
     // <'width'> <'height'>?  (the second value is a copy of the first when omitted).

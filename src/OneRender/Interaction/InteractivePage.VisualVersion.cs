@@ -115,6 +115,45 @@ public sealed partial class InteractivePage
         }
     }
 
+    private readonly record struct GeometryStamp(HtmlPage? Page, int Fragments, int Boxes, int Scroll, int Drawings, int Motion);
+
+    private long _geometryVersion;
+    private GeometryStamp _geometrySeen;
+
+    // Ticks of animations that may have moved a box or what cuts it.
+    private int _motionGeometry;
+
+    /// <summary>
+    /// A number that changes when a box of this document may have moved, changed size or been cut differently, so that a host that watches
+    /// where elements are (an intersection or resize observer) can skip the work while nothing did. Reading it does no styling or layout.
+    /// </summary>
+    /// <remarks>
+    /// <para>While a later read gives the same value, <see cref="LayoutQueries"/> gives the same rectangles and intersections. It covers layout,
+    /// scrolling, the viewport, transforms, clips and the shapes of inline drawings. Edits that only change paint (colors, backgrounds,
+    /// shadows, opacity that stays on one side of 1) leave it as it is, as does text replaced by the same text. It may change when nothing moved;
+    /// like <see cref="VisualVersion"/> it changes at each read while the document has changes that are not applied yet. It does not say
+    /// whether a node is still in the document, and it does not cover the insides of frames: each of their pages has its own.</para>
+    /// </remarks>
+    public long GeometryVersion
+    {
+        get
+        {
+            if (_disposed)
+            {
+                return _geometryVersion;
+            }
+
+            var now = new GeometryStamp(_page, _page.Fragments.Version, _page.Boxes.GeometryStamp, _page.Scroll.Version, _page.Styled.ReplacedChanges, _motionGeometry);
+            if (HasPendingChanges || _statesDirty || !now.Equals(_geometrySeen))
+            {
+                _geometrySeen = now;
+                _geometryVersion++;
+            }
+
+            return _geometryVersion;
+        }
+    }
+
     private long CurrentVisualVersion(int depth)
     {
         if (_disposed)

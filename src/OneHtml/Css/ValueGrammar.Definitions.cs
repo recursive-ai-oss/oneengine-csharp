@@ -30,9 +30,9 @@ internal static partial class ValueGrammar
         ["mask-layer"] = "[ none | <image> ] || <position> [ / <bg-size> ]? || <repeat-style> || <coord-box> || [ <coord-box> | no-clip ] || <compositing-operator> || <masking-mode>",
         // CSS Images 4 sections 2 and 3: <image> and the functions it lists. A prefixed legacy function takes any arguments.
         ["image"] = "<url> | <image-function>",
-        ["image-function"] = "<gradient> | image(<color>) | <image-set-fn> | cross-fade(<cf-image>#) | light-dark(<image> , <image>) | -webkit-cross-fade() | element() | -moz-element() | paint() | src()",
+        ["image-function"] = "<gradient> | image(<color>) | <image-set-fn> | cross-fade(<cf-image>#) | light-dark([ <image> | none ] , [ <image> | none ]) | -webkit-cross-fade() | element() | -moz-element() | paint() | src()",
         ["image-set-fn"] = "image-set(<image-set-option>#) | -webkit-image-set(<image-set-option>#)",
-        ["image-set-option"] = "[ <image> | <string> ] [ <resolution> || type(<string>) ]?",
+        ["image-set-option"] = "[ <image> | <string> ] [ <resolution [0,∞]> || type(<string>) ]?",
         ["cursor-image"] = "<url> | <image-set-fn> | light-dark(<cursor-leaf> , <cursor-leaf>)",
         ["cursor-leaf"] = "<url> | <image-set-fn>",
         ["cf-image"] = "[ <image> | <color> ] && <percentage [0,100]>?",
@@ -83,7 +83,7 @@ internal static partial class ValueGrammar
         // CSS Motion Path 1 section 2.1: path() inside offset-path has no fill rule.
         ["offset-shape"] = "<basic-shape-base> | path(<svg-path>)",
         ["coordinate-pair"] = "[ left | center | right | x-start | x-end | <length-percentage> ] [ top | center | bottom | y-start | y-end | <length-percentage> ]",
-        ["shape-command"] = "move <by-to> <coordinate-pair> | line <by-to> <coordinate-pair> | hline <by-to> [ <length-percentage> | left | center | right | x-start | x-end ] | vline <by-to> [ <length-percentage> | top | center | bottom | y-start | y-end ] | curve <by-to> <coordinate-pair> with <coordinate-pair> [ / <coordinate-pair> ]? | smooth <by-to> <coordinate-pair> [ with <coordinate-pair> ]? | arc <by-to> <coordinate-pair> of <length-percentage>{1,2} [ [ cw | ccw ] || [ small | large ] || [ rotate <angle-strict> ] ]? | close",
+        ["shape-command"] = "move <by-to> <coordinate-pair> | line <by-to> <coordinate-pair> | hline <by-to> [ <length-percentage> | left | center | right | x-start | x-end ] | vline <by-to> [ <length-percentage> | top | center | bottom | y-start | y-end ] | curve <by-to> <coordinate-pair> with [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] [ / [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] ]? | smooth <by-to> <coordinate-pair> [ with [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] ]? | arc <by-to> <coordinate-pair> of <length-percentage>{1,2} [ [ cw | ccw ] || [ small | large ] || [ rotate <angle-strict> ] ]? | close",
         ["by-to"] = "by | to",
         // CSS Motion Path 1.
         ["ray-fn"] = "ray([ <angle-strict> && [ closest-side | closest-corner | farthest-side | farthest-corner | sides ]? && contain? && [ at <position> ]? ])",

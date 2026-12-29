@@ -526,7 +526,7 @@ public sealed partial class ComputedStyle
             "text-shadow" => ShadowText(text, false),
             "aspect-ratio" => AspectRatioText(text),
             "text-decoration-line" => DecorationLineText(text),
-            _ when HoldsColors(pname) => NormalizeColors(text),
+            _ when HoldsColors(pname) => GradientCentres(NormalizeColors(text)),
             _ => text,
         };
         return ComputedNumbers.Round(text);

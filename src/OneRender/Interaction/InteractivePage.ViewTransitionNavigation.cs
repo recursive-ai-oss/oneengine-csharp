@@ -277,6 +277,17 @@ public sealed partial class InteractivePage
 
         public bool TryGetCanvas(Node element, out ImageInfo image) => inner.TryGetCanvas(element, out image);
 
+        public bool TryGetStillImage(ImageHandle shown, bool first, out ImageHandle still)
+        {
+            bool found = inner.TryGetStillImage(shown, first, out still);
+            if (found && Asked.TryGetValue(shown.Value, out (string Address, bool Stored) asked))
+            {
+                Asked.TryAdd(still.Value, asked);
+            }
+
+            return found;
+        }
+
         private void Note(bool found, string address, bool stored, in ImageInfo image)
         {
             if (found)

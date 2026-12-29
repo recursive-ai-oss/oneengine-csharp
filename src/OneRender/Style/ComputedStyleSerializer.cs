@@ -45,7 +45,7 @@ public static class ComputedStyleSerializer
     // paint effect) are read from the OneHtml computed style the node came from.
     private static string? Modeled(string property, StyledNode node)
     {
-        ref readonly ComputedValues values = ref node.Values;
+        ref readonly ComputedValues values = ref node.CascadedValues;
         RecursiveAI.OneHtml.Css.ComputedStyle? sourceStyle = node.Tree!.ComputedSourceOf(node.Index);
         // --host-scope is an ordinary custom property to a style reader (CSS Variables 1 §2): it reads as written; the engine's number is
         // only the host's scope id.
@@ -317,6 +317,13 @@ public static class ComputedStyleSerializer
             return null;
         }
 
+        // CSSOM §9: a color resolves to the used value, so a color-mix() or relative color that uses currentcolor is evaluated.
+        if (property != "color" && property.EndsWith("-color", StringComparison.Ordinal) && value != "currentcolor"
+            && value.Contains("currentcolor", StringComparison.Ordinal) && RecursiveAI.OneHtml.Css.CssColor.TryParse(value, out RecursiveAI.OneHtml.Css.CssColor function))
+        {
+            return new ColorValue(function).Resolve(node.Values.Color).ToCss();
+        }
+
         bool box = !fragment.IsNull && fragment.Kind == FragmentKind.Box;
         switch (property)
         {
@@ -352,7 +359,15 @@ public static class ComputedStyleSerializer
                 {
                     bool cols = property[14] == 'c';
                     GridTrackList template = cols ? node.Values.GridTemplateColumns : node.Values.GridTemplateRows;
-                    if (!template.IsSubgrid && fragment.Tree!.TryGridTracks(fragment.Index, cols ? 0 : 1, out ReadOnlySpan<double> sizes, out int before, out int explicitCount) && sizes.Length > 0)
+                    bool sized = fragment.Tree!.TryGridTracks(fragment.Index, cols ? 0 : 1, out ReadOnlySpan<double> sizes, out int before, out int explicitCount);
+                    if (template.IsSubgrid)
+                    {
+                        // A grid that has no parent grid to share with sized tracks of its own: its `subgrid` computes to `none`.
+                        return !sized ? (explicitCount > 0 ? template.ResolvedSubgridText(explicitCount) : value)
+                            : sizes.Length == 0 ? "none" : template.ResolvedText(sizes, before, explicitCount) ?? "none";
+                    }
+
+                    if (sized && sizes.Length > 0)
                     {
                         return template.ResolvedText(sizes, before, explicitCount) ?? value;
                     }
@@ -370,13 +385,13 @@ public static class ComputedStyleSerializer
 
                 break;
             case "padding-top":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingTop.IsPx ? Px(fragment.Padding.Top) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingTop.IsPx ? Px(fragment.Padding.Top) : Numbers(value);
             case "padding-right":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingRight.IsPx ? Px(fragment.Padding.Right) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingRight.IsPx ? Px(fragment.Padding.Right) : Numbers(value);
             case "padding-bottom":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingBottom.IsPx ? Px(fragment.Padding.Bottom) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingBottom.IsPx ? Px(fragment.Padding.Bottom) : Numbers(value);
             case "padding-left":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingLeft.IsPx ? Px(fragment.Padding.Left) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingLeft.IsPx ? Px(fragment.Padding.Left) : Numbers(value);
             case "margin-left":
             case "margin-right":
                 if (box && fragment.Box.Kind != BoxKind.Inline && (property[7] == 'l' ? node.Values.MarginLeft : node.Values.MarginRight) is { IsPx: false } side)

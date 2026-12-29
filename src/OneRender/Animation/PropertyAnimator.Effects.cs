@@ -434,13 +434,8 @@ internal static partial class PropertyAnimator
             FilterKind kind = i < a.Functions.Length ? a.Functions[i].Kind : b.Functions[i].Kind;
             FilterFunction x = i < a.Functions.Length ? a.Functions[i] : Identity(kind);
             FilterFunction y = i < b.Functions.Length ? b.Functions[i] : Identity(kind);
+            // The sum is not clamped here: interpolation runs between the sums, and its result is what the range applies to.
             double amount = x.Amount + y.Amount - NeutralAmount(kind);
-            amount = kind switch
-            {
-                FilterKind.Grayscale or FilterKind.Invert or FilterKind.Opacity or FilterKind.Sepia => Math.Clamp(amount, 0, 1),
-                FilterKind.HueRotate => amount,
-                _ => Math.Max(0, amount),
-            };
             fns[i] = new FilterFunction(kind, amount, x.OffsetX + y.OffsetX, x.OffsetY + y.OffsetY, x.Color, null);
             if (i > 0)
             {
@@ -657,6 +652,20 @@ internal static partial class PropertyAnimator
         return CssQuantity.TryParse(CssTree.ParseComponentValueList(text).Values, QuantityKinds.LengthPercentage, out CssQuantity q)
             ? new Length(LengthKind.Calc, 0, new CalcValue(q, LengthContext.Default, AnimZoom))
             : Length.Zero;
+    }
+
+    // CSS Borders 4, border-shape: two values of as many shapes interpolate shape by shape, as clip-path does.
+    private static bool BorderShapesInterpolable(in ComputedValues a, in ComputedValues b) =>
+        a.Ext.BorderShapeOuter is { } outer && b.Ext.BorderShapeOuter is { } other && ClipPathsInterpolable(outer, other)
+        && (a.Ext.BorderShapeInner is null
+            ? b.Ext.BorderShapeInner is null
+            : b.Ext.BorderShapeInner is { } inner && ClipPathsInterpolable(a.Ext.BorderShapeInner, inner));
+
+    private static ClipPathSpec LerpBorderShape(ClipPathSpec a, ClipPathSpec b, double t)
+    {
+        ClipPathSpec mixed = LerpClipPaths(a, b, t);
+        string written = a.Text[(a.Text.LastIndexOf(')') + 1)..]; // the reference box, where the value names one
+        return written.Length == 0 ? mixed : mixed.Rebox(a.Box, mixed.Text + written);
     }
 
     private static ClipPathSpec LerpClipPaths(ClipPathSpec a, ClipPathSpec b, double t) => MixClipPaths(a, b, t, add: false);

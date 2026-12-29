@@ -19,7 +19,7 @@ internal sealed class DeferredColor(TokenRange source, int index, bool darkSchem
     }
 
     // A color argument as it appears in a computed value: absolute, the keyword, or a function that still depends on it.
-    private static string Argument(CssColor c) => c.DependsOnCurrentColor ? c.ToCss() : ComputedStyle.Concrete(c).ToCss();
+    internal static string Argument(CssColor c) => c.DependsOnCurrentColor ? c.ToCss() : ComputedStyle.Concrete(c).ToCss();
 
     public static string Contrast(CssColor argument) => "contrast-color(" + Argument(argument) + ")";
 
@@ -79,7 +79,7 @@ internal sealed class DeferredColor(TokenRange source, int index, bool darkSchem
         return sb.Append(')').ToString();
     }
 
-    private static string Channel(TokenRange r, int i, bool isSpace)
+    internal static string Channel(TokenRange r, int i, bool isSpace)
     {
         switch (r.Kind(i))
         {

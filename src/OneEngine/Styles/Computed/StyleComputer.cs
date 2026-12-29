@@ -566,6 +566,7 @@ internal sealed partial class StyleComputer
         v.TextShadow = p.TextShadow;
         v.ImageRendering = p.ImageRendering;
         v.ImageOrientationNone = p.ImageOrientationNone;
+        v.ImageAnimation = p.ImageAnimation;
         v.FontVariationSettings = p.FontVariationSettings;
         v.FontOpticalSizingNone = p.FontOpticalSizingNone;
         v.WritingMode = p.WritingMode;
@@ -728,7 +729,8 @@ internal sealed partial class StyleComputer
             return width;
         }
 
-        return Math.Max(1.0, Math.Floor((width * dpr) + 1e-6)) / dpr;
+        // The slack also covers an interpolated width whose progress was read from a number written with six digits.
+        return Math.Max(1.0, Math.Floor((width * dpr) + 1e-4)) / dpr;
     }
 
     /// <summary>
