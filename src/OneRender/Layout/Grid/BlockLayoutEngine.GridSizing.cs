@@ -2192,6 +2192,32 @@ public sealed partial class BlockLayoutEngine
     // ---- items: measuring ----
 
     /// <summary>Lays an item out at its inline size to learn its block size and baseline, then discards the fragments.</summary>
+    // Grid 2 §11.6: a subgrid of columns only has rows of its own, so it lines up on the first baseline of its first row like any grid. Read
+    // from what sizing those rows measured; NaN, for one to be synthesized, when the item that gives it was not measured for a baseline.
+    private static double ColumnSubgridBaseline(GridLevel L, int k)
+    {
+        ref GCtx cx = ref L.Ctx[k];
+        int best = -1;
+        for (int i = 0; i < cx.ItemCount; i++)
+        {
+            ref GItem it = ref L.Item[cx.FirstItem + i];
+            ref GItem b = ref L.Item[best < 0 ? cx.FirstItem + i : best];
+            if (best < 0 || it.O1 < b.O1 || (it.O1 == b.O1 && (it.Baseline && !b.Baseline || it.Baseline == b.Baseline && it.O0 < b.O0)))
+            {
+                best = cx.FirstItem + i;
+            }
+        }
+
+        if (best < 0)
+        {
+            return double.NaN;
+        }
+
+        ref GItem first = ref L.Item[best];
+        GridAxis rows = L.AxisOf(cx.Owner1, 1);
+        return first.Measured && first.O1 >= 0 && first.O1 < rows.Count ? cx.BpT + rows.Start[first.O1] + first.MT + first.Shim + first.MeasBase : double.NaN;
+    }
+
     private void MeasureItem(GridLevel L, int ii, bool needBaseline, bool needLast = false)
     {
         needBaseline |= needLast;
@@ -2214,7 +2240,7 @@ public sealed partial class BlockLayoutEngine
             {
                 // A subgrid in columns only: its height is its own rows plus its edges.
                 it.MeasH = child.CH + child.BpT + child.BpB;
-                it.MeasBase = double.NaN;
+                it.MeasBase = needBaseline ? ColumnSubgridBaseline(L, it.Child) : double.NaN;
                 it.Measured = true;
                 return;
             }
