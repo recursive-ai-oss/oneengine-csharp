@@ -310,6 +310,11 @@ internal sealed class OneHtmlSource : DeclarationSource
             candidates[id >> 6] |= 1UL << id;
         }
 
+        if (_forcedFontSize > 0)
+        {
+            candidates[(int)PropertyId.FontSize >> 6] |= 1UL << (int)PropertyId.FontSize;
+        }
+
         if (_hasOverride)
         {
             for (int id = 0; id < _originOverride.Length; id++)
@@ -332,8 +337,14 @@ internal sealed class OneHtmlSource : DeclarationSource
         return true;
     }
 
+    // The animated font size that stands for the declared one, in CSS pixels before zoom; 0 is none.
+    private double _forcedFontSize;
+
+    internal void ForceFontSize(double px) => _forcedFontSize = px;
+
     public void Reset(ComputedStyle? style, bool inheritUndeclared = false)
     {
+        _forcedFontSize = 0;
         _style = style;
         _inheritUndeclared = inheritUndeclared;
         _hasOverride = false;
@@ -692,6 +703,12 @@ internal sealed class OneHtmlSource : DeclarationSource
         if (id == PropertyId.HostScope)
         {
             return GetHostScope(out value);
+        }
+
+        if (id == PropertyId.FontSize && _forcedFontSize > 0)
+        {
+            value = CssTree.ParseComponentValueList(CssText.Px(_forcedFontSize)).Values;
+            return ValueOrigin.Specified;
         }
 
         CascadeProperty property = Declared(id);

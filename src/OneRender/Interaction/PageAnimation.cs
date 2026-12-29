@@ -312,11 +312,15 @@ public sealed class PageAnimation
         get => Instance?.Composite ?? AnimationComposite.Replace;
         set
         {
-            if (Instance is { IsScript: true } a && a.Composite != value)
+            if (Instance is { } a && a.Composite != value)
             {
                 _page.PrepareAnimationOperation(_core);
                 a.Composite = value;
-                _page.RebuildScriptEffect(a);
+                // The keyframes of a CSS animation carry the style sheet's own composite operations until script replaces them.
+                if (a.IsScript || a.KeyframesOverridden)
+                {
+                    _page.RebuildScriptEffect(a);
+                }
             }
         }
     }
@@ -332,7 +336,11 @@ public sealed class PageAnimation
     public IReadOnlyList<KeyValuePair<string, string>> ComputeCommitStyles() => _page.CommitStylesOf(_core);
 
     /// <summary>The effect's timing as it was set (<c>getTiming()</c>): the CSS values for a CSS animation or transition.</summary>
-    public AnimationTiming GetTiming() => InteractivePage.TimingOf(_core);
+    public AnimationTiming GetTiming()
+    {
+        _page.PrepareTimingRead(_core);
+        return InteractivePage.TimingOf(_core);
+    }
 
     /// <summary>Changes the effect's timing (<c>updateTiming()</c>); every field of <paramref name="timing"/> is applied.</summary>
     /// <param name="timing">The new timing.</param>
@@ -355,23 +363,22 @@ public sealed class PageAnimation
     /// <summary>The effect's keyframes with their computed offsets (<c>getKeyframes()</c>); for a CSS transition the two keyframes it runs between.</summary>
     public IReadOnlyList<AnimationKeyframe> GetKeyframes()
     {
+        _page.PrepareTimingRead(_core);
         List<AnimationKeyframe> keyframes = InteractivePage.KeyframesOf(_core);
         _page.CompleteViewTransitionKeyframes(_core, keyframes);
         return keyframes;
     }
 
-    /// <summary>Replaces the effect's keyframes (<c>setKeyframes()</c>); script animations only.</summary>
+    /// <summary>
+    /// Replaces the effect's keyframes (<c>setKeyframes()</c>). A CSS animation then ignores later changes to its <c>@keyframes</c> rule and
+    /// <c>animation-timing-function</c>; a CSS transition keeps its times and property name and shows the new keyframes.
+    /// </summary>
     /// <param name="keyframes">The new keyframes.</param>
-    /// <exception cref="ArgumentException">Offsets or easings are invalid, or this is a CSS animation or transition.</exception>
+    /// <exception cref="ArgumentException">Offsets or easings are invalid.</exception>
     public void SetKeyframes(IReadOnlyList<AnimationKeyframe> keyframes)
     {
         ArgumentNullException.ThrowIfNull(keyframes);
-        if (Instance is not { IsScript: true } a)
-        {
-            throw new ArgumentException("The keyframes of a CSS animation or transition belong to the style sheet.", nameof(keyframes));
-        }
-
         _page.PrepareAnimationOperation(_core);
-        _page.SetScriptKeyframes(a, keyframes);
+        _page.SetScriptKeyframes(_core, keyframes);
     }
 }

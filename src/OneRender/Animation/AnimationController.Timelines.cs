@@ -423,18 +423,36 @@ internal sealed partial class AnimationController
         return found;
     }
 
-    // Gives a CSS animation the timeline and range its style names at this place of animation-name, or takes them away again.
-    private void BindTimeline(AnimationInstance a, TimelineStyle? style, int index, bool durationAuto, bool timingWritten)
+    // Before the style writes an animation's timing again: back to the timing as written, and off the timeline where the style names none.
+    private void LeaveTimelineTiming(AnimationInstance a, TimelineStyle? style, int index)
     {
-        TimelineRef named = style is null ? TimelineRef.Auto : style.Timelines[index % style.Timelines.Length];
+        if (a.Progress is not { } binding)
+        {
+            return;
+        }
+
+        if (NamedTimeline(style, index).Kind == TimelineRefKind.Auto && !binding.TimelineFromScript)
+        {
+            Unbind(a, binding, timingWritten: false);
+        }
+        else
+        {
+            a.Delay = binding.Delay;
+            a.EndDelay = binding.EndDelay;
+            a.Duration = binding.Duration;
+        }
+    }
+
+    private static TimelineRef NamedTimeline(TimelineStyle? style, int index) =>
+        style is null ? TimelineRef.Auto : style.Timelines[index % style.Timelines.Length];
+
+    // Gives a CSS animation the timeline and range its style names at this place of animation-name, or takes them away again.
+    private void BindTimeline(AnimationInstance a, TimelineStyle? style, int index, bool durationAuto)
+    {
+        TimelineRef named = NamedTimeline(style, index);
         ProgressBinding? binding = a.Progress;
         if (named.Kind == TimelineRefKind.Auto && binding?.TimelineFromScript != true)
         {
-            if (binding is not null)
-            {
-                Unbind(a, binding, timingWritten);
-            }
-
             return;
         }
 
@@ -451,7 +469,7 @@ internal sealed partial class AnimationController
                 a.StartTime = 0;
             }
         }
-        else if (timingWritten)
+        else
         {
             binding.DurationAuto = durationAuto;
             KeepTiming(a, binding);
@@ -499,28 +517,28 @@ internal sealed partial class AnimationController
             a.EventPhase = now;
             if (was == EffectPhase.Before)
             {
-                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, first, Clock, a.Order);
+                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, first, Clock, a.Order, a);
                 if (now == EffectPhase.After)
                 {
-                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, Clock, a.Order);
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, Clock, a.Order, a);
                 }
             }
             else if (was == EffectPhase.After)
             {
-                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, active, Clock, a.Order);
+                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, active, Clock, a.Order, a);
                 if (now == EffectPhase.Before)
                 {
-                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, first, Clock, a.Order);
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, first, Clock, a.Order, a);
                 }
             }
             else
             {
-                Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, now == EffectPhase.Before ? first : active, Clock, a.Order);
+                Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, now == EffectPhase.Before ? first : active, Clock, a.Order, a);
             }
         }
         else if (now == EffectPhase.Active && s.Iteration != a.LastIteration)
         {
-            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, Clock, a.Order);
+            Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, Clock, a.Order, a);
         }
 
         a.LastIteration = s.Iteration;
