@@ -13,6 +13,10 @@ public sealed partial class MutableDocument
 {
     private MutableDocument? _templateOwner;
 
+    // Fragments with a host (template contents) that adoptNode gave another node document than the template contents owner, by node key.
+    // The nodes stay in this arena, since the template still holds them.
+    private Dictionary<ulong, MutableDocument>? _adoptedContents;
+
     /// <summary>
     /// The document template contents belong to (HTML 4.12.3, "appropriate template contents owner document"): an inert HTML document made on first use, with
     /// no browsing context and no custom element registry. The nodes of a <c>template</c>'s content stay in the arena of the template's own document, so
@@ -45,7 +49,38 @@ public sealed partial class MutableDocument
     {
         int s = Check(node);
         int root = TreeRootOf(s);
-        return _kind[root] == (byte)NodeKind.DocumentFragment && _owner[root] >= 0 ? TemplateContentsOwnerDocument : this;
+        if (_kind[root] != (byte)NodeKind.DocumentFragment || _owner[root] < 0)
+        {
+            return this;
+        }
+
+        return _adoptedContents is { } adopted && adopted.TryGetValue(KeyOf(root), out MutableDocument? document) ? document : TemplateContentsOwnerDocument;
+    }
+
+    // DOM 4.5 adoptNode of a fragment with a host: the fragment keeps its place as the template's contents and gets a new node document.
+    private void AdoptContents(int fragment, MutableDocument target)
+    {
+        if (ReferenceEquals(target, TemplateContentsOwnerDocument))
+        {
+            _adoptedContents?.Remove(KeyOf(fragment));
+            return;
+        }
+
+        (_adoptedContents ??= [])[KeyOf(fragment)] = target;
+        if (!ReferenceEquals(target, this) || _ceData is null)
+        {
+            return;
+        }
+
+        // Elements that come to the template's own document leave the template contents owner's registries.
+        for (int c = _first[fragment]; c >= 0; c = _next[c])
+        {
+            if ((_flags[c] & FLive) != 0 && CeGet(c) is { TemplateDocument: true })
+            {
+                CeAdoptRegistries(c);
+                LeaveTemplateDocument(c);
+            }
+        }
     }
 
     // ---- the copying primitive ----
@@ -459,9 +494,10 @@ public sealed partial class MutableDocument
         try
         {
             int s = node.Slot;
-            // DOM 4.5 adoptNode: a fragment with a host, such as a template's contents, stays where it is.
+            // DOM 4.5 adoptNode: a fragment with a host, such as a template's contents, is adopted where it is (a shadow root was refused above).
             if (src._kind[s] == (byte)NodeKind.DocumentFragment && src._owner[s] >= 0)
             {
+                src.AdoptContents(s, this);
                 return node;
             }
 

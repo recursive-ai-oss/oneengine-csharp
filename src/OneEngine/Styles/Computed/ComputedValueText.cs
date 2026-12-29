@@ -120,9 +120,9 @@ internal static partial class ComputedValueText
             case PropertyId.Width: return v.Width.ToCss();
             case PropertyId.Height: return v.Height.ToCss();
             case PropertyId.MinWidth: return v.MinWidth.ToCss();
-            case PropertyId.MinHeight: return v.MinHeight.ToCss();
+            case PropertyId.MinHeight: return v.Ext.PermissionBounds ? "calc(" + v.MinHeight.ToCss() + ")" : v.MinHeight.ToCss();
             case PropertyId.MaxWidth: return v.MaxWidth.ToCss();
-            case PropertyId.MaxHeight: return v.MaxHeight.ToCss();
+            case PropertyId.MaxHeight: return v.Ext.PermissionBounds ? "calc(" + v.MaxHeight.ToCss() + ")" : v.MaxHeight.ToCss();
             case PropertyId.AspectRatio: return AspectRatioText(in v);
             case PropertyId.MarginTop: return v.MarginTop.ToCss();
             case PropertyId.MarginRight: return v.MarginRight.ToCss();
