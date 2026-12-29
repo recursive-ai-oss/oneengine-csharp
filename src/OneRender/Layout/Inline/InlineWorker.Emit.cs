@@ -709,9 +709,8 @@ internal sealed partial class InlineWorker
                 bool textRow = FindRubyBaseRow(colFrag, out _, out _, out _, out double rowH) && rowH <= Math.Max(ob.A + ob.D + ob.HL + ob.HB, LineHeightOf(in av, ra, rd, rgap)) + 0.001;
                 double inset = !textRow || HoldsRubyColumn(colFrag) ? 0 : ra - (Math.Round(av.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr);
                 double room = !textRow ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
-                // The same goes for the bottom edge: under rows hang from the bottom of a base row an atomic inline made taller, and below
-                // an atomic inline that reaches under the content area.
-                double under = textRow ? Math.Min(ob.HB, rowH - BaseAtomicBottom(colFrag)) : 0;
+                // Under rows hang from the content area's bottom edge, also when an atomic inline in the base makes the base row taller.
+                double under = BaseAtomicBottom(colFrag) > 0 ? rowH - (ob.HL + ob.A + ob.D) : ob.HB;
                 RubyOverlap(_out.Make(el.Frag), ob.HL, under, inset, room, ref el);
                 FitUnderAnnotationBoxes(_out.Make(el.Frag));
             }
