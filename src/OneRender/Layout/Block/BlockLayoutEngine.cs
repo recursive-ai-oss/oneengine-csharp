@@ -225,6 +225,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         public bool MemoRec;
         public bool MemoHit; // the children were copied from the earlier layout, already in their final places
         public MemoKey MemoKey;
+        public long MemoFloats; // the floats beside a leaf block's lines, see FloatsBeside
 
         // The layout from the change (BlockLayoutEngine.Relayout.cs): the inputs of an independent box are noted when it opens, and its answer when it closes.
         public bool Asked;
