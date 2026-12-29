@@ -172,6 +172,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A document whose styles a thread computed last, and a snapshot that a live page's styles read last, are no longer kept in memory by the
   style caches.
 
+### Removed
+
+- `display: run-in` is an invalid value, as in browsers. `DisplayOutside.RunIn` is removed.
+
 ## [1.15.0] - 2026-12-26
 
 ### Security

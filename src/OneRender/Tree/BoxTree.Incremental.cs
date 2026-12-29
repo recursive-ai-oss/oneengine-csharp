@@ -768,11 +768,10 @@ public sealed partial class BoxTree
     // Whether what happened to a node can neither add a box nor take one away: it has none, nothing below it has one, and it is not rendered
     // now (CSS Display 3 §2.5: a display: none element and its descendants generate no boxes), as with a script or a style sheet that is
     // inserted. A list of children that changed needs no look of its own: each child that came or went is in the change set itself.
-    // Run-ins are left out: whether one joins the block after it depends on what stands between them.
     private bool MakesNoBox(int node)
     {
         StyledTree st = Styled;
-        if (_runInSeen || node == 0)
+        if (node == 0)
         {
             return false;
         }
