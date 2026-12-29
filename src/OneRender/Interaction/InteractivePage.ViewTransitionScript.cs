@@ -86,6 +86,7 @@ public sealed partial class InteractivePage
         }
 
         FlushPending();
+        RefreshViewTransitionStyles();
         MutableNode element = scope.IsNull ? default : ScopeOf(scope);
         if (Find(element)?.Overlay is { } overlay && overlay.NodeOf(part, name) is >= 0 and var node)
         {
@@ -99,9 +100,22 @@ public sealed partial class InteractivePage
             return string.Empty;
         }
 
-        var pseudo = new ViewTransitionPseudoElement(part, name);
-        return styles.GetViewTransitionStyle(root, pseudo, styles.GetStyle(root), ViewTransitionOverlay.UserAgentOf(part)).GetPropertyValue(property);
+        // The pseudo-elements inherit down their tree (section 5), so the ones above are cascaded first.
+        ComputedStyle style = styles.GetStyle(root);
+        foreach (ViewTransitionPart above in PathTo(part))
+        {
+            style = styles.GetViewTransitionStyle(root, new ViewTransitionPseudoElement(above, name), style, ViewTransitionOverlay.UserAgentOf(above));
+        }
+
+        return style.GetPropertyValue(property);
     }
+
+    private static ViewTransitionPart[] PathTo(ViewTransitionPart part) => part switch
+    {
+        ViewTransitionPart.Root or ViewTransitionPart.Group => [part],
+        ViewTransitionPart.GroupChildren or ViewTransitionPart.ImagePair => [ViewTransitionPart.Group, part],
+        _ => [ViewTransitionPart.Group, ViewTransitionPart.ImagePair, part],
+    };
 
     internal static bool TryParseViewTransitionPseudo(string text, out ViewTransitionPart part, out string? name)
     {

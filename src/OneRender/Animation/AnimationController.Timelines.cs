@@ -81,7 +81,7 @@ internal sealed partial class AnimationController
     /// </summary>
     internal bool UpdateTimelines()
     {
-        if (ProgressCount == 0 && _registry.Count == 0 && ScriptTimelines.Count == 0)
+        if (ProgressCount == 0 && TriggeredCount == 0 && _registry.Count == 0 && ScriptTimelines.Count == 0)
         {
             return false;
         }
@@ -95,7 +95,7 @@ internal sealed partial class AnimationController
         geometry.BeginPass();
 
         bool changed = false;
-        int bound = 0;
+        int bound = 0, triggered = 0;
         foreach (ProgressTimeline made in ScriptTimelines)
         {
             double before = made.Time;
@@ -114,10 +114,17 @@ internal sealed partial class AnimationController
                     bound++;
                     changed |= Refresh(geometry, e, a, binding);
                 }
+
+                if (a.Trigger is { } trigger)
+                {
+                    triggered++;
+                    changed |= RefreshTrigger(geometry, e, a, trigger);
+                }
             }
         }
 
         ProgressCount = bound;
+        TriggeredCount = triggered;
         _updatePass = _timelinePass;
 
         // Script animations without an element keep their times all the same.
@@ -148,19 +155,28 @@ internal sealed partial class AnimationController
         }
     }
 
+    // Once a pass for each timeline.
+    private void Read(ITimelineGeometry geometry, ProgressTimeline timeline)
+    {
+        if (timeline.Stamp != _timelinePass)
+        {
+            timeline.Stamp = _timelinePass;
+            int node = timeline.Key == ProgressTimeline.ViewportKey ? -1 : NodeOfKey(timeline.Key);
+            timeline.Measure(geometry, node, timeline.Key == ProgressTimeline.ViewportKey || node >= 0);
+        }
+    }
+
     private bool Refresh(ITimelineGeometry geometry, ElementEffects? e, AnimationInstance a, ProgressBinding binding)
     {
-        ProgressTimeline? timeline = binding.TimelineFromScript || e is null ? binding.Timeline : TimelineFor(e, in binding.Named);
+        ProgressTimeline? timeline = binding.TimelineFromScript || e is null ? binding.Timeline : TimelineFor(e.Key, e.NodeIndex, in binding.Named);
         if (timeline is not null)
         {
             timeline.Seen = _timelinePass;
         }
 
-        if (timeline is not null && timeline.Stamp != _timelinePass)
+        if (timeline is not null)
         {
-            timeline.Stamp = _timelinePass;
-            int node = timeline.Key == ProgressTimeline.ViewportKey ? -1 : NodeOfKey(timeline.Key);
-            timeline.Measure(geometry, node, timeline.Key == ProgressTimeline.ViewportKey || node >= 0);
+            Read(geometry, timeline);
         }
 
         bool changed = !ReferenceEquals(binding.Timeline, timeline);
@@ -232,7 +248,7 @@ internal sealed partial class AnimationController
         }
     }
 
-    private ProgressTimeline? TimelineFor(ElementEffects e, in TimelineRef named)
+    private ProgressTimeline? TimelineFor(int element, int node, in TimelineRef named)
     {
         switch (named.Kind)
         {
@@ -241,16 +257,16 @@ internal sealed partial class AnimationController
                 int key = named.Scroller switch
                 {
                     TimelineScrollerKind.Root => ProgressTimeline.ViewportKey,
-                    TimelineScrollerKind.Self => e.Key,
-                    _ => ScrollerKeyOf(e.NodeIndex),
+                    TimelineScrollerKind.Self => element,
+                    _ => ScrollerKeyOf(node),
                 };
                 return SharedTimeline(ProgressTimelineKind.Scroll, key, named.Axis, Length.Auto, Length.Auto);
             }
 
             case TimelineRefKind.View:
-                return SharedTimeline(ProgressTimelineKind.View, e.Key, named.Axis, named.InsetStart, named.InsetEnd);
+                return SharedTimeline(ProgressTimelineKind.View, element, named.Axis, named.InsetStart, named.InsetEnd);
             case TimelineRefKind.Name:
-                return Lookup(e.NodeIndex, named.Name!);
+                return Lookup(node, named.Name!);
             default:
                 return null;
         }
@@ -309,7 +325,24 @@ internal sealed partial class AnimationController
         _timelines.Clear();
         _lookups.Clear();
         _declarers.Clear();
+        _triggers.Clear();
+        _triggerLookups.Clear();
+        _triggerDeclarers.Clear();
         _lookupsFor = default;
+    }
+
+    private void ForgetStaleLookups()
+    {
+        var now = (_tree!, _tree!.StructureEpoch, _tree.TimelineEpoch);
+        if (_lookupsFor != now)
+        {
+            _lookupsFor = now;
+            _lookups.Clear();
+            _declarers.Clear();
+            _triggerLookups.Clear();
+            _triggerDeclarers.Clear();
+            _searched = 0;
+        }
     }
 
     private TimelineStyle? TimelineStyleOf(int node) => _tree!.Styles[_tree.StyleOf(node)].Timelines;
@@ -343,14 +376,7 @@ internal sealed partial class AnimationController
     private ProgressTimeline? Lookup(int node, string name)
     {
         StyledTree tree = _tree!;
-        var now = (tree, tree.StructureEpoch, tree.TimelineEpoch);
-        if (_lookupsFor != now)
-        {
-            _lookupsFor = now;
-            _lookups.Clear();
-            _declarers.Clear();
-            _searched = 0;
-        }
+        ForgetStaleLookups();
 
         if (_lookups.TryGetValue((node, name), out ProgressTimeline? found))
         {
@@ -542,5 +568,8 @@ internal sealed partial class AnimationController
         }
 
         a.LastIteration = s.Iteration;
+
+        // A triggered animation on the document's timeline comes to rest at either end, and then asks for no more frames.
+        a.Finished = a.Progress is null && (s.Phase == EffectPhase.After || a.PlayState == PlayStateKind.Finished);
     }
 }

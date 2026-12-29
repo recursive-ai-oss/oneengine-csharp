@@ -431,6 +431,11 @@ public static class DeclarationSupport
             return true;
         }
 
+        if (definedFor.Name == "dynamic-range-limit")
+        {
+            return DynamicRangeLimit.TryParse(value, out _);
+        }
+
         // Chrome 156 takes the three-part positions of background-position under -webkit-mask-position, and not under mask-position.
         string? written = info.Name == "-webkit-mask-position" ? "[ <position> | [ center | [ left | right ] <length-percentage>? ] && [ center | [ top | bottom ] <length-percentage>? ] ]#"
             : strict ? ValueGrammar.PropertyDefinition(definedFor.Name) : ValueGrammar.ParseTimeDefinition(definedFor.Name);
