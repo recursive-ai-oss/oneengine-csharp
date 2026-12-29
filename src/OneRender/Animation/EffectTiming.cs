@@ -93,8 +93,9 @@ internal static class EffectTiming
     /// <param name="endDelay">The end delay in ms; may be negative.</param>
     /// <param name="iterationStart">The iteration the effect starts at, at least 0.</param>
     /// <param name="backwards">True when the owning animation's playback rate is below 0 (the phase boundaries then belong to the earlier phase).</param>
+    /// <param name="atBoundary">True when a progress timeline stands at its start or end.</param>
     public static EffectSample Sample(double localTime, double delay, double duration, double iterations, AnimationDirectionKind direction, AnimationFillKind fill,
-        double endDelay = 0, double iterationStart = 0, bool backwards = false)
+        double endDelay = 0, double iterationStart = 0, bool backwards = false, bool atBoundary = false)
     {
         if (double.IsNaN(localTime))
         {
@@ -107,6 +108,13 @@ internal static class EffectTiming
         double afterBoundary = Math.Max(Math.Min(delay + active, end), 0);
 
         EffectPhase phase;
+        // Web Animations 2: where the timeline stands at its own start or end, the boundary it reaches there still belongs to the effect.
+        if (atBoundary)
+        {
+            localTime = Math.Abs(localTime - beforeBoundary) < 1e-6 ? beforeBoundary : Math.Abs(localTime - afterBoundary) < 1e-6 ? afterBoundary : localTime;
+            backwards = localTime == afterBoundary && localTime != beforeBoundary;
+        }
+
         if (localTime < beforeBoundary || (backwards && localTime == beforeBoundary))
         {
             phase = EffectPhase.Before;

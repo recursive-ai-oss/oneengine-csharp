@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Numerics;
+using OneRender.Animation;
 using OneRender.Layout;
 using OneRender.Painting;
 using OneRender.Style;
@@ -18,6 +19,7 @@ public sealed partial class InteractivePage
     private const int MaxViewTransitionNames = 1024;
 
     private readonly Queue<ViewTransitionEvent> _transitionEvents = new();
+    private readonly List<AnimationController> _endedMotions = [];
     // The document's transition, and those of single elements (CSS View Transitions 2 section 4), which run beside it.
     private ActiveTransition? _transition;
     private readonly List<ActiveTransition> _scoped = [];
@@ -30,6 +32,8 @@ public sealed partial class InteractivePage
         public Node Element;
         public MutableNode Mutable;
         public bool Root;
+        // The ::backdrop of Element, whose box the styled node then is.
+        public bool Backdrop;
         public int Styled;
         public int Fragment;
         public string? Container;
@@ -383,6 +387,18 @@ public sealed partial class InteractivePage
         }
 
         ReleaseScopeSize(active);
+        if (active.Overlay is { } overlay)
+        {
+            overlay.Motion.CancelEverything();
+            // Script hears of the cancel from TryDequeueAnimationEvent; a host that never asks keeps only the latest few.
+            if (_endedMotions.Count == 4)
+            {
+                _endedMotions.RemoveAt(0);
+            }
+
+            _endedMotions.Add(overlay.Motion);
+        }
+
         _generation++;
         _visualEvents++;
         if (active == _transition)
@@ -591,6 +607,11 @@ public sealed partial class InteractivePage
         {
             Node element = _mutable is null ? c.Element : _bridge.ToNode(c.Mutable);
             StyledNode node = element.IsNull || !ReferenceEquals(element.Document, styles.Document) ? default : _page.Styled.FindBySource(element.Index);
+            if (c.Backdrop && !node.IsNull)
+            {
+                node = _page.BackdropOf(node.Index) is >= 0 and int backdrop ? _page.Styled.Make(backdrop) : default;
+            }
+
             if (node.IsNull)
             {
                 return false;
@@ -678,7 +699,7 @@ public sealed partial class InteractivePage
     // Section 7.9: the transform maps the border box, placed at the viewport's origin and turned about its middle, to where it is.
     private ViewTransitionGeometry GeometryOf(ActiveTransition active, Captured c, Picture picture)
     {
-        ComputedStyle style = CurrentStyleSource().GetStyle(c.Element);
+        ComputedStyle style = StyleOf(c, CurrentStyleSource());
         var properties = new System.Text.StringBuilder();
         foreach (string name in (ReadOnlySpan<string>)["writing-mode", "direction", "text-orientation", "mix-blend-mode", "backdrop-filter", "color-scheme"])
         {
@@ -720,7 +741,35 @@ public sealed partial class InteractivePage
 
         linear.Translation = centre - new Vector2(width / 2, height / 2);
         (string edges, Vector2 edgeStart) = BorderOf(c);
-        return new(width, height, linear, properties.ToString(), edges, edgeStart);
+        Matrix4x4? spatial = scope < 0 && !c.Root ? SpatialTransform(active, c, width, height, shown) : null;
+        return new(width, height, linear, properties.ToString(), edges, edgeStart) { Spatial = spatial };
+    }
+
+    // The group's transform, about the middle of the box, for an element that 3D transforms or perspective put where it is.
+    private Matrix4x4? SpatialTransform(ActiveTransition active, Captured c, float width, float height, Layout.Rect shown)
+    {
+        if (!active.Paint.CapturePainter.SpatialMapOf(_page.Fragments, c.Fragment, out Matrix4x4 map))
+        {
+            return null;
+        }
+
+        // The page's and its scroll containers' scrolling is what lies between the map's bounds and the box shown.
+        float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+        foreach (Vector2 corner in (ReadOnlySpan<Vector2>)[default, new(width, 0), new(0, height), new(width, height)])
+        {
+            var p = Vector4.Transform(new Vector4(corner, 0, 1), map);
+            if (p.W <= 0)
+            {
+                return null;
+            }
+
+            (left, right) = (Math.Min(left, p.X / p.W), Math.Max(right, p.X / p.W));
+            (top, bottom) = (Math.Min(top, p.Y / p.W), Math.Max(bottom, p.Y / p.W));
+        }
+
+        var scrolled = new Vector2((float)(shown.X + (shown.Width / 2)) - ((left + right) / 2), (float)(shown.Y + (shown.Height / 2)) - ((top + bottom) / 2));
+        var middle = new Vector3(width / 2, height / 2, 0);
+        return Matrix4x4.CreateTranslation(middle) * map * Matrix4x4.CreateTranslation(new Vector3(scrolled, 0)) * Matrix4x4.CreateTranslation(-middle);
     }
 
     // The rotation, scale and skew a fragment and its ancestors up to <paramref name="stop"/> give it, and whether any of them is
@@ -823,6 +872,17 @@ public sealed partial class InteractivePage
                 }
             }
 
+            // CSS View Transitions 1 section 7.3: pseudo-elements are captured as elements are; a ::backdrop has a box of its own.
+            if (_page.Styled.FindBySource(element.Index) is { IsNull: false } owner && _page.BackdropOf(owner.Index) is >= 0 and int backdrop
+                && styles.GetPseudoStyle(element, PseudoElementKind.Backdrop) is { } behind
+                && behind.GetPropertyValue("view-transition-name") is not ("none" or "" or "auto" or "match-element") and { } backdropName
+                && DeclaredInTree(behind, "view-transition-name", element, root))
+            {
+                var backdropGroup = new ViewTransitionGroup(CssNames.Unescape(backdropName)) { Classes = ClassesOf(behind, element, root) };
+                MutableNode source = _mutable is null ? default : _bridge.ToMutable(element);
+                named[backdrop] = new Captured { Group = backdropGroup, Element = element, Mutable = source, Backdrop = true, Styled = backdrop };
+            }
+
             // A scope takes part in its own transition as "root" unless a declaration says otherwise, as the document element does.
             bool scopeRoot = !active.Scope.IsNull && element.Index == root.Index;
             string value = style.GetPropertyValue("view-transition-name");
@@ -853,12 +913,7 @@ public sealed partial class InteractivePage
                 "auto" or "match-element" => "-ua-auto-" + IdentityOf(mutable, element),
                 _ => CssNames.Unescape(value),
             };
-            string classes = DeclaredInTree(style, "view-transition-class", element, root) ? style.GetPropertyValue("view-transition-class") : "none";
-            var group = new ViewTransitionGroup(name);
-            if (classes is not ("none" or ""))
-            {
-                group.Classes = Array.ConvertAll(classes.Split(' ', StringSplitOptions.RemoveEmptyEntries), CssNames.Unescape);
-            }
+            var group = new ViewTransitionGroup(name) { Classes = ClassesOf(style, element, root) };
 
             if (scopeRoot)
             {
@@ -912,6 +967,15 @@ public sealed partial class InteractivePage
         return result;
     }
 
+    private static string[] ClassesOf(ComputedStyle style, Node element, Node root)
+    {
+        string classes = DeclaredInTree(style, "view-transition-class", element, root) ? style.GetPropertyValue("view-transition-class") : "none";
+        return classes is "none" or "" ? [] : Array.ConvertAll(classes.Split(' ', StringSplitOptions.RemoveEmptyEntries), CssNames.Unescape);
+    }
+
+    private static ComputedStyle StyleOf(Captured c, StyleSource styles) =>
+        c.Backdrop ? styles.GetPseudoStyle(c.Element, PseudoElementKind.Backdrop)! : styles.GetStyle(c.Element);
+
     // A view transition name or class is a tree-scoped name (CSS View Transitions 1 section 2.1): a transition reads those declared in
     // the node tree of its root element, so a shadow tree's own sheets do not name anything for a transition outside it. A value with
     // no style sheet element of its own (the user agent sheet, a constructed sheet) counts.
@@ -939,6 +1003,12 @@ public sealed partial class InteractivePage
         var participants = new Dictionary<int, (Captured Element, string Group)>(captured.Count);
         foreach (Captured c in captured)
         {
+            // A ::backdrop holds no groups, and stays at the top level.
+            if (c.Backdrop)
+            {
+                continue;
+            }
+
             ComputedStyle style = styles.GetStyle(c.Element);
             string value = style.GetPropertyValue("view-transition-group");
             // The user agent style sheet: a scope holds the groups of what is in it.
@@ -947,6 +1017,11 @@ public sealed partial class InteractivePage
 
         foreach (Captured c in captured)
         {
+            if (c.Backdrop)
+            {
+                continue;
+            }
+
             string group = participants[c.Element.Index].Group;
             string? containing = null, nearest = null, named = null;
             string wanted = group is "" or "none" or "normal" or "contain" or "nearest" ? string.Empty : CssNames.Unescape(group);

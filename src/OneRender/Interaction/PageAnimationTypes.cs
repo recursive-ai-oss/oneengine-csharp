@@ -1,3 +1,6 @@
+using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
+using OneRender.Animation;
 namespace OneRender.Interaction;
 
 /// <summary>The play state of an animation (Web Animations 1 §4.4.17).</summary>
@@ -136,9 +139,25 @@ public sealed class AnimationStateException : InvalidOperationException
     }
 }
 
+/// <summary>The axis a scroll or view progress timeline measures (Scroll-driven Animations 1 section 2.3.2).</summary>
+public enum TimelineAxis
+{
+    /// <summary>The block axis of the scroll container.</summary>
+    Block,
+
+    /// <summary>Its inline axis.</summary>
+    Inline,
+
+    /// <summary>The horizontal axis.</summary>
+    X,
+
+    /// <summary>The vertical axis.</summary>
+    Y,
+}
+
 /// <summary>
-/// A document timeline (Web Animations 1 §6.3): its time is the page's animation clock, which the host drives with
-/// <see cref="InteractivePage.Advance"/>, minus an origin.
+/// A timeline of a page: a document timeline, which runs with the page's clock (Web Animations 1 section 6), or a scroll or view progress
+/// timeline, which runs with a scroll position (Scroll-driven Animations 1).
 /// </summary>
 public sealed class PageTimeline
 {
@@ -150,13 +169,56 @@ public sealed class PageTimeline
         OriginTime = originTime;
     }
 
+    internal PageTimeline(InteractivePage page, ProgressTimeline progress)
+    {
+        _page = page;
+        Progress = progress;
+    }
+
     internal InteractivePage Page => _page;
 
-    /// <summary>The origin of the timeline in the page's clock, in ms. The default document timeline has 0.</summary>
+    internal ProgressTimeline? Progress { get; }
+
+    // The element a script made the timeline with, so that its key can be found again after the document changed.
+    internal MutableNode MutableElement;
+
+    /// <summary>The origin of a document timeline in the page's clock, in ms. The default document timeline has 0, as has a progress timeline.</summary>
     public double OriginTime { get; }
 
-    /// <summary>The current time of the timeline: <see cref="InteractivePage.AnimationTime"/> minus <see cref="OriginTime"/>, in ms.</summary>
-    public double CurrentTime => _page.AnimationTime - OriginTime;
+    /// <summary>
+    /// The current time. A document timeline: <see cref="InteractivePage.AnimationTime"/> minus <see cref="OriginTime"/>, in ms. A progress
+    /// timeline: the percent of its range that was scrolled past (below 0 and above 100 outside a view timeline's cover range), as of the
+    /// last frame; NaN while the timeline is inactive.
+    /// </summary>
+    public double CurrentTime => Progress is { } p ? p.Time : _page.AnimationTime - OriginTime;
+
+    /// <summary>Whether this is a scroll or view progress timeline: its times, and those of its animations, are percentages.</summary>
+    public bool IsProgressBased => Progress is not null;
+
+    /// <summary>Whether this is a view progress timeline.</summary>
+    public bool IsViewTimeline => Progress is { Kind: ProgressTimelineKind.View };
+
+    /// <summary>The scroll container whose position drives a progress timeline (the document element for the viewport); null when it has none.</summary>
+    public Node Source => _page.SourceOf(this);
+
+    /// <summary>
+    /// The key of the scroll container a scroll or view progress timeline measures, as <c>ScrollFrame.Key</c> in a frame commit names it: 0 for the
+    /// viewport. Null for a document timeline and when the timeline has no scroll container. A container with nothing to scroll has a key
+    /// but no frame in a commit.
+    /// </summary>
+    public long? SourceKey => _page.SourceKeyOf(this);
+
+    /// <summary>The element a view timeline follows; null for other timelines.</summary>
+    public Node Subject => _page.SubjectOf(this);
+
+    /// <summary>The axis a progress timeline measures.</summary>
+    public TimelineAxis Axis => Progress is { } p ? (TimelineAxis)(byte)p.Axis : TimelineAxis.Block;
+
+    /// <summary>The scroll distance in px at which a progress timeline reads 0: for a view timeline the start of its cover range. NaN while inactive.</summary>
+    public double StartOffset => Progress is { Active: true } p ? p.StartOffset : double.NaN;
+
+    /// <summary>The scroll distance in px at which a progress timeline reads 100. NaN while inactive.</summary>
+    public double EndOffset => Progress is { Active: true } p ? p.EndOffset : double.NaN;
 }
 
 /// <summary>
