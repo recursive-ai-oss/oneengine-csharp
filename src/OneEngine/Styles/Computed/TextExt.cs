@@ -844,7 +844,7 @@ internal struct TextExt
         return block.Length == 0 ? inline : inline.Length == 0 ? block : block + " " + inline;
     }
 
-    internal static readonly string[] AlignmentBaselineWords = ["baseline", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "text-top"];
+    internal static readonly string[] AlignmentBaselineWords = ["baseline", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "text-top", "hanging"];
     internal static readonly string[] DominantBaselineWords = ["auto", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "hanging", "text-top"];
     internal static readonly string[] BaselineSourceWords = ["auto", "first", "last"];
     internal static readonly string[] BlockStepInsertWords = ["margin-box", "padding-box", "content-box"];
