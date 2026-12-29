@@ -70,8 +70,9 @@ public sealed partial class BlockLayoutEngine
         cell.Skip = false;
         cell.Fixed = double.NaN;
         cell.Percent = double.NaN;
-        // A percentage padding adds nothing to the column's min and max contribution: it needs the table's width, which is not known yet.
-        double ph = Pad(cv.PaddingLeft, double.NaN) + Pad(cv.PaddingRight, double.NaN) + cell.Bl + cell.Br;
+        // A percentage padding adds nothing to the column's min and max contribution (the length in a calc() does): it needs the
+        // table's width, which is not known yet.
+        double ph = Pad(cv.PaddingLeft, 0) + Pad(cv.PaddingRight, 0) + cell.Bl + cell.Br;
         cell.Extra = ph;
         double imin = 0, imax = 0;
         if (!fixedLayout)

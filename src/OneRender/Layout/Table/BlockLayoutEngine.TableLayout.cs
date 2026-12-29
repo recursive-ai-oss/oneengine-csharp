@@ -232,7 +232,8 @@ public sealed partial class BlockLayoutEngine
             for (int k = 0; k < row.CellCount; k++)
             {
                 ref TableCell cell = ref L.Cells[row.FirstCell + k];
-                MeasureCell(L, ref cell, rowFrag, contentW);
+                // A cell's percentage padding is of the columns and the spacing between them (CSS Tables 3 section 3.10).
+                MeasureCell(L, ref cell, rowFrag, rowW);
                 if (cell.Frag < 0)
                 {
                     continue;
