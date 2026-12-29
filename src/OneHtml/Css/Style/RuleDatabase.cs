@@ -1090,6 +1090,24 @@ internal sealed class RuleDatabase
     /// <summary>The registrations of valid <c>@property</c> rules by name; of several rules for one name, the last.</summary>
     public readonly Dictionary<string, RegisteredProperty> PropertyRules = new(StringComparer.Ordinal);
 
+    /// <summary>Every @property rule that registers, in the order they were gathered.</summary>
+    public readonly List<(string Name, RegisteredProperty Property, StyleOrigin Origin, int Layer)> PropertyEntries = [];
+
+    // Of several @property rules for one name: the later origin, then the later layer, then the later rule (CSS Cascade 5 section 6.4).
+    public void BuildPropertyWinners()
+    {
+        var best = new Dictionary<string, (StyleOrigin Origin, int Rank)>(StringComparer.Ordinal);
+        foreach ((string name, RegisteredProperty property, StyleOrigin origin, int layer) in PropertyEntries)
+        {
+            int rank = Layers.RankOf(layer);
+            if (!best.TryGetValue(name, out var held) || (origin != held.Origin ? origin > held.Origin : rank >= held.Rank))
+            {
+                best[name] = (origin, rank);
+                PropertyRules[name] = property;
+            }
+        }
+    }
+
     /// <summary>The valid <c>@function</c> rules in the order met.</summary>
     public readonly List<FunctionRule> FunctionEntries = [];
 
@@ -1742,6 +1760,7 @@ internal sealed partial class RuleGatherer
         _db.BuildKeyframeWinners();
         _db.BuildFunctionWinners();
         _db.BuildCounterStyleWinners();
+        _db.BuildPropertyWinners();
         BuildOrder();
         BuildIndexes();
         foreach (GatherSegment s in _db.Segments)
@@ -3418,8 +3437,9 @@ internal sealed partial class RuleGatherer
 
         if (RegisteredProperty.TryCreate(name, syntax, inherits.Value, initial, out RegisteredProperty? rp, out _) && rp is not null)
         {
-            _db.PropertyRules[name] = rp;
-            _segment?.Properties.Add((name, rp));
+            var entry = (name, rp, f.Sheet.Origin, f.Layer);
+            _db.PropertyEntries.Add(entry);
+            _segment?.Properties.Add(entry);
         }
     }
 
@@ -4003,10 +4023,7 @@ internal sealed partial class RuleGatherer
             _db.CounterStyleEntries.Add(e.At(_db.CounterStyleEntries.Count, owner));
         }
 
-        foreach ((string name, RegisteredProperty property) in s.Properties)
-        {
-            _db.PropertyRules[name] = property;
-        }
+        _db.PropertyEntries.AddRange(s.Properties);
 
         // The queries answer as they did (PrepareReuse checked), so the answers are copied, not worked out again.
         foreach (MediaQueryList query in s.Queries)
