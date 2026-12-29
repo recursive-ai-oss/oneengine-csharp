@@ -46,8 +46,13 @@ public sealed partial class InteractivePage
     /// </summary>
     public double AnimationTime => _motionNow;
 
+    // The layout and scroll position the progress timelines were last read from; a frame is wanted when the page has moved since.
+    private (FragmentTree? Tree, int Version, int Scrolled) _timelinesReadAt;
+
+    private bool TimelinesStale => _page.Motion is { } m && (m.ProgressCount > 0 || m.ScriptTimelines.Count > 0) && _timelinesReadAt != (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
+
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || (_page.Motion?.Smil.IsRunning() ?? false);
+    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -172,6 +177,8 @@ public sealed partial class InteractivePage
         long before = CurrentVisualVersion(0);
         _quietCount = 0;
         LookBeforeTick(motion, before);
+        RefreshTimelineKeys();
+        _timelinesReadAt = (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
         MotionLevel level = motion.Tick(_motionNow);
         InputOutcome outcome = caret | ApplyMotionLevel(motion, level, cancellationToken) | _carryOutcome;
         if (level != MotionLevel.None)

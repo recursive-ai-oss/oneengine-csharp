@@ -556,10 +556,17 @@ internal sealed partial class AnimationController
     private MotionLevel SampleAnimation(StyleTable table, ElementEffects e, AnimationInstance a, double now, ref ComputedValues row, in InterpolationContext ctx)
     {
         double local = a.CurrentTimeAt(now);
-        EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0);
+        EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
         if (!a.IsScript)
         {
-            EmitCssAnimationEvents(e, a, in s);
+            if (a.Progress is null)
+            {
+                EmitCssAnimationEvents(e, a, in s);
+            }
+            else
+            {
+                EmitProgressEvents(e, a, in s);
+            }
         }
 
         double progress = s.Progress;
@@ -634,7 +641,7 @@ internal sealed partial class AnimationController
             Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, startAt + active, a.Order, a);
         }
 
-        a.Finished = s.Phase is EffectPhase.After or EffectPhase.Idle;
+        a.Finished = a.Progress is null && s.Phase is EffectPhase.After or EffectPhase.Idle;
     }
 
     private static void SampleTrack(StyleTable table, ElementEffects e, AnimationInstance a, PropertyTrack track, in EffectSample s, ref ComputedValues row, in InterpolationContext ctx)

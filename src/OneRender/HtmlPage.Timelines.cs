@@ -1,0 +1,235 @@
+using OneRender.Animation;
+using OneRender.Layout;
+using OneRender.Style;
+using OneRender.Tree;
+
+namespace OneRender;
+
+// What scroll and view progress timelines read of the layout (Scroll-driven Animations 1 sections 2 and 3). Positions are layout positions:
+// transforms do not move a timeline.
+public sealed partial class HtmlPage : ITimelineGeometry
+{
+    private Box TimelineBoxOf(int node) => node < 0 || node >= Styled.Count ? default : Boxes.PrincipalBox(Styled.Make(node));
+
+    private TimelineWalk Walk => Scroll.TimelineWalk ??= new TimelineWalk();
+
+    void ITimelineGeometry.BeginPass() => Walk.Restart();
+
+    // The key a display list commit gives the scroller of a styled node; null when the node does not scroll.
+    internal long? ScrollFrameKeyOf(int node)
+    {
+        Box box = TimelineBoxOf(node);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        if (f.IsNull)
+        {
+            return null;
+        }
+
+        if (f.Index == 0)
+        {
+            return 0;
+        }
+
+        ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
+        int of = Boxes.NodeIndexOf(box.Index);
+        return TimelineWalk.ScrollsItsContent(box, source) ? Painting.Painter.ScrollerKey(viewport: false, of, Styled.GenerationOf(of)) : null;
+    }
+
+    int ITimelineGeometry.ScrollerOf(int node)
+    {
+        Box box = TimelineBoxOf(node);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        if (f.IsNull)
+        {
+            return -2;
+        }
+
+        int scroller = Walk.Of(f, Fragments).Scroller;
+        return scroller < 0 ? -1 : Boxes.NodeIndexOf(Fragments.Make(scroller).Box.Index);
+    }
+
+    // The scroll range, position and scrollport of a container along one axis, turned so that distances run from the scroll origin.
+    private readonly record struct ScrollAlong(double Distance, double Length, double Port, bool Horizontal, bool Reversed);
+
+    private bool TryReadScroll(Fragment scroller, TimelineAxisKind axis, out ScrollAlong along)
+    {
+        along = default;
+        ScrollRange range;
+        double x, y, width, height;
+        ref readonly ComputedValues v = ref (scroller.IsNull ? ref Fragments.Make(0).Box.Values : ref scroller.Box.Values);
+        bool horizontalWriting = v.WritingMode == WritingModeKind.HorizontalTb;
+        bool horizontal = axis == TimelineAxisKind.X || (axis == TimelineAxisKind.Inline && horizontalWriting) || (axis == TimelineAxisKind.Block && !horizontalWriting);
+        if (scroller.IsNull)
+        {
+            range = ScrollState.GetViewportRange(Fragments, Options.ViewportWidth, Options.ViewportHeight);
+            x = Scroll.ViewportX;
+            y = Scroll.ViewportY;
+            (double barWidth, double barHeight) = ScrollbarBits.ViewportSize(Boxes);
+            byte bars = Boxes.ViewportBars;
+            width = Options.ViewportWidth - ((bars & ScrollbarBits.Vertical) != 0 ? barWidth : 0);
+            height = Options.ViewportHeight - ((bars & ScrollbarBits.Horizontal) != 0 ? barHeight : 0);
+        }
+        else
+        {
+            Box box = scroller.Box;
+            range = ScrollState.GetRange(Fragments, box);
+            (x, y) = Scroll.GetOffset(Fragments, box);
+            ScrollbarBits.PhysicalGuttersOf(Boxes, box.Index, in v, out double left, out double right, out double bottom);
+            width = scroller.BorderBox.Width - scroller.Border.Horizontal - left - right;
+            height = scroller.BorderBox.Height - scroller.Border.Vertical - bottom;
+        }
+
+        double min = horizontal ? range.MinX : range.MinY, max = horizontal ? range.MaxX : range.MaxY;
+        double at = Math.Clamp(horizontal ? x : y, min, max);
+        bool reversed = min < 0;
+        along = new ScrollAlong(reversed ? max - at : at - min, max - min, horizontal ? width : height, horizontal, reversed);
+        return true;
+    }
+
+    bool ITimelineGeometry.TryMeasureScroll(int scroller, TimelineAxisKind axis, out double distance, out double length)
+    {
+        distance = length = 0;
+        if (Fragments.Count == 0)
+        {
+            return false;
+        }
+
+        Fragment f = default;
+        if (scroller >= 0)
+        {
+            Box box = TimelineBoxOf(scroller);
+            ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
+            f = box.IsNull ? default : Fragments.FragmentOf(box);
+
+            // The root element stands for the viewport.
+            if (!f.IsNull && f.Index != 0 && !TimelineWalk.ScrollsItsContent(box, source))
+            {
+                return false;
+            }
+
+            if (f.IsNull)
+            {
+                return false;
+            }
+
+            if (f.Index == 0)
+            {
+                f = default;
+            }
+        }
+
+        if (!TryReadScroll(f, axis, out ScrollAlong along))
+        {
+            return false;
+        }
+
+        distance = along.Distance;
+        length = along.Length;
+        return true;
+    }
+
+    bool ITimelineGeometry.TryMeasureView(int subject, TimelineAxisKind axis, Length insetStart, Length insetEnd, out ViewMeasure measure)
+    {
+        measure = default;
+        Box box = TimelineBoxOf(subject);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        if (f.IsNull)
+        {
+            return false;
+        }
+
+        TimelineWalk walk = Walk;
+        int source = walk.ViewportSource(Fragments);
+        TimelineWalk.Step step = walk.Of(f, Fragments);
+        Fragment scroller = step.Scroller < 0 ? default : Fragments.Make(step.Scroller);
+        if (!TryReadScroll(scroller, axis, out ScrollAlong along) || along.Length <= 0)
+        {
+            return false;
+        }
+
+        // The subject's place in the scroller's content, from the scrollport's corner before any scrolling.
+        double position = along.Horizontal ? step.X : step.Y;
+
+        if (!scroller.IsNull)
+        {
+            ScrollbarBits.PhysicalGuttersOf(Boxes, scroller.Box.Index, in scroller.Box.Values, out double left, out _, out _);
+            position -= along.Horizontal ? scroller.Border.Left + left : scroller.Border.Top;
+        }
+
+        double size = along.Horizontal ? f.BorderBox.Width : f.BorderBox.Height;
+        if (along.Reversed)
+        {
+            position = along.Port - position - size;
+        }
+
+        // view-timeline-inset: auto is the scroll container's scroll-padding on that side (section 3.4.3).
+        ref readonly ComputedValues v = ref (scroller.IsNull ? ref Fragments.Make(0).Box.Values : ref scroller.Box.Values);
+        double startInset = Inset(insetStart, along.Horizontal ? (along.Reversed ? v.ScrollPaddingRight : v.ScrollPaddingLeft) : (along.Reversed ? v.ScrollPaddingBottom : v.ScrollPaddingTop), along.Port);
+        double endInset = Inset(insetEnd, along.Horizontal ? (along.Reversed ? v.ScrollPaddingLeft : v.ScrollPaddingRight) : (along.Reversed ? v.ScrollPaddingTop : v.ScrollPaddingBottom), along.Port);
+        double viewStart = startInset, viewEnd = along.Port - endInset;
+        int sticky = step.Sticky, insetsOf = step.InsetsOf;
+        if (sticky < 0)
+        {
+            measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart);
+            return true;
+        }
+
+        if (!walk.TrySticky(step.Depth))
+        {
+            return false;
+        }
+
+        // Scroll-driven Animations 1 §3.2: a sticky box moves as the container scrolls, so each end of a range is the distance at which the
+        // moved subject gets there. Its place on screen only falls as the distance grows, which makes each one a search.
+        var moved = new StickySubject(sticky, insetsOf, source, along, scroller.IsNull ? ScrollState.GetViewportRange(Fragments, Options.ViewportWidth, Options.ViewportHeight) : ScrollState.GetRange(Fragments, scroller.Box), position);
+        measure = new ViewMeasure(
+            along.Distance,
+            DistanceAt(in moved, viewEnd, last: true),
+            DistanceAt(in moved, viewStart - size, last: false),
+            DistanceAt(in moved, viewEnd - size, last: false),
+            DistanceAt(in moved, viewStart, last: true));
+        return true;
+    }
+
+    private readonly record struct StickySubject(int Fragment, int InsetsOf, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);
+
+    // Where the subject's start edge is in the scrollport after scrolling a distance from the scroll origin.
+    private double PlaceAt(in StickySubject subject, double distance)
+    {
+        ScrollAlong along = subject.Along;
+        double min = along.Horizontal ? subject.Range.MinX : subject.Range.MinY, max = along.Horizontal ? subject.Range.MaxX : subject.Range.MaxY;
+        double offset = along.Reversed ? max - distance : min + distance;
+        AnchorScroll.StickyOffsetAt(Fragments, Scroll, subject.Fragment, subject.ViewportSource, Options.ViewportWidth, Options.ViewportHeight,
+            along.Horizontal ? offset : double.NaN, along.Horizontal ? double.NaN : offset, subject.InsetsOf, out double dx, out double dy);
+        double shift = along.Horizontal ? dx : dy;
+        return subject.Position + (along.Reversed ? -shift : shift) - distance;
+    }
+
+    // The first distance at which the subject's start edge is at or before a place, or the last at which it is still at or after it.
+    private double DistanceAt(in StickySubject subject, double place, bool last)
+    {
+        const double Far = 1e7, Slack = 1e-6;
+        double low = subject.Position - place - Far, high = subject.Position - place + Far;
+        for (int i = 0; i < 48; i++)
+        {
+            double middle = (low + high) / 2;
+            double at = PlaceAt(in subject, middle);
+            if (last ? at >= place - Slack : at > place + Slack)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return Math.Round((low + high) / 2, 4);
+    }
+
+    private static double Inset(Length inset, Length padding, double port)
+    {
+        Length used = inset.Kind == LengthKind.Auto ? padding : inset;
+        return used.Kind == LengthKind.Auto ? 0 : used.Resolve(port);
+    }
+}
