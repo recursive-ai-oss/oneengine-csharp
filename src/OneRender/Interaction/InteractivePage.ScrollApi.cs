@@ -223,6 +223,15 @@ public sealed partial class InteractivePage
             return viewport ? ScrollViewportTo(tx, ty) : SetContainerScroll(fragment, SnapScroll(tx), SnapScroll(ty));
         }
 
+        // Asking again for where a moving scroll is going leaves it moving.
+        for (int i = 0; i < _smoothCount; i++)
+        {
+            if (_smooth[i].Viewport == viewport && (viewport || _smooth[i].Target.Equals(node)) && _smooth[i].ToX == tx && _smooth[i].ToY == ty)
+            {
+                return false;
+            }
+        }
+
         // A smooth scroll to where the box already is does nothing, and ends one that was moving (CSSOM View §7: "abort any ongoing smooth scroll").
         CancelSmooth(viewport, node);
         if (tx == ox && ty == oy)

@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
+- Animations, transitions and `Animate` on `::picker(select)`, `::picker-icon` and `::checkmark`; `PseudoElementTarget` has `Picker`, `PickerIcon` and `Checkmark`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
@@ -19,6 +20,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
 - A value a script or the user gives a `dir=auto` text control turns its direction.
 - Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
+- The focus ring follows browsers: script focus after a press on nothing shows it, and a key press or a change to a text control shows it.
+- `:user-valid` and `:user-invalid` match once the user commits a change or submits the form, and no longer after a reset.
+- The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.
+- A `textarea` whose text does not fit gets scrollbars.
 - Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
 - Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
 - `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
@@ -128,6 +133,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The rendered legend of a multi-column fieldset stays in the border, above the columns.
 - Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.
 - Inline SVG: 3D transforms and `perspective()` on SVG elements scale them by their distance, and the `perspective` of an `svg` without a view box reaches its child elements.
+- Scrollable overflow: empty blocks with a width count, boxes with no area or wholly before the scroll origin do not, end padding follows the flow position of relatively positioned boxes, a clipping child counts up to its `overflow-clip-margin` edge, transformed inline-blocks count where they are drawn, and a grid with `overflow: clip` no longer counts its item margins.
+- Hit testing: table rows and row groups are no longer targets, and `elementsFromPoint` lists the SVG shapes under the point and the `svg` element.
+- `scroll-axis-lock: none` on a scroll container lets a touch drag move it on both axes.
+- Scroll anchoring passes over boxes wholly beside the viewing region; an inline whose descendant is off the baseline reports its own client rectangles.
+- `rem` and other root-relative lengths are no longer zoomed twice when the root element has `zoom`; `zoom: normal` parses; `scroll-marker-group` takes its placement before `links` or `tabs`.
+- Range rectangles take whole surrogate pairs and measure text of an inline `svg`.
+- Inline `svg`: each axis is clipped on its own, `overflow-clip-margin` and paint containment move or set the clip edge, and corners are rounded only when both axes clip.
 - A scroller with `perspective` is painted again after it scrolls, so its perspective origin stays with the box.
 - Animations: `unset` in an `element.animate()` keyframe stands for the property's unset value, nothing is added to `perspective: none`, an interpolated `rotate` axis is a unit vector, and the `rotate` axis takes math functions.
 - Animations: `element.animate()` keyframes in `em` or with `var()` follow the element when its font size or custom properties change; `skewX()` and `skewY()` no longer pair with each other or with `skew()`, and an extrapolated `perspective()` under 1px counts as 1px.
