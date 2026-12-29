@@ -159,6 +159,13 @@ internal sealed partial class SmilController
         _document = document;
         _overrides.Clear(); // by node index, which another document numbers anew
 
+        // With nothing known from before and no animation element anywhere, there is nothing to take in: seen without a walk.
+        if (_timelines.Count == 0 && _elements.Count == 0 && !HoldsAnimationElement(document))
+        {
+            _timelineOf.Clear();
+            return true;
+        }
+
         // A document without animation elements, the common one, is only walked, after every edit: a page of svg icons must not pay for
         // their timelines. A drawing's timeline is then made when it is asked for.
         int first = -1;
@@ -291,6 +298,24 @@ internal sealed partial class SmilController
         }
 
         return true;
+    }
+
+    // Whether any node the document holds, attached or not, is an SVG animation element. Only the SVG elements are looked at: the
+    // namespaces are searched several at a time, and this is asked after every edit.
+    private static bool HoldsAnimationElement(Document document)
+    {
+        ReadOnlySpan<byte> namespaces = document.Arena.Ns.AsSpan(0, document.NodeCount);
+        for (int i = 0, at; (at = namespaces[i..].IndexOf((byte)ElementNamespace.Svg)) >= 0; i++)
+        {
+            i += at;
+            Node n = document.GetNode(i);
+            if (IsSvg(n) && KindOf(n) != SmilKind.None)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // An element is left out when it or an element around it fails a test attribute, or is a child of a switch that chose another.

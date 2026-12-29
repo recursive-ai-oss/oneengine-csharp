@@ -18,27 +18,45 @@ internal static class SvgValues
     ];
 
     // Properties kept as text in the same way, for elements outside a drawing only: nothing in a drawing's markup carries them.
-    public static readonly string[] TextNames = ["baseline-shift", "dynamic-range-limit", "scrollbar-color", "text-size-adjust"];
+    public static readonly string[] TextNames =
+    [
+        "baseline-shift", "buffered-rendering", "dynamic-range-limit", "flood-color", "flood-opacity", "lighting-color", "marker-end", "marker-mid",
+        "marker-start", "mask-type", "math-shift", "scrollbar-color", "shape-rendering", "stop-color", "stop-opacity", "stroke-linecap",
+        "stroke-linejoin", "stroke-miterlimit", "text-anchor", "text-rendering", "text-size-adjust", "vector-effect",
+    ];
+
+    private static bool IsColor(string name) => name is "fill" or "stroke" or "flood-color" or "lighting-color" or "stop-color";
+
+    private static bool IsAlpha(string name) => name is "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity";
 
     // Longest list a repeated dash array may reach.
     private const int MaxList = 256;
 
     public static bool IsName(string name) => Array.IndexOf(Names, name) >= 0 || Array.IndexOf(TextNames, name) >= 0;
 
-    public static bool IsInherited(string name) => name is "clip-rule" or "color-interpolation" or "color-interpolation-filters" or "fill-rule" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "scrollbar-color" or "text-size-adjust" or "dynamic-range-limit";
+    public static bool IsInherited(string name) => name is "marker-end" or "marker-mid" or "marker-start" or "math-shift" or "shape-rendering"
+        or "stroke-linecap" or "stroke-linejoin" or "stroke-miterlimit" or "text-anchor" or "text-rendering" or "clip-rule" or "color-interpolation" or "color-interpolation-filters" or "fill-rule" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "scrollbar-color" or "text-size-adjust" or "dynamic-range-limit";
 
     public static bool IsGeometry(string name) => name is "cx" or "cy" or "r" or "rx" or "ry" or "x" or "y" or "width" or "height";
 
     public static string Initial(string name) => name switch
     {
-        "fill" => "rgb(0, 0, 0)",
-        "stroke" or "stroke-dasharray" or "d" => "none",
+        "fill" or "flood-color" or "stop-color" => "rgb(0, 0, 0)",
+        "lighting-color" => "rgb(255, 255, 255)",
+        "stroke" or "stroke-dasharray" or "d" or "marker-end" or "marker-mid" or "marker-start" or "vector-effect" => "none",
+        "buffered-rendering" or "shape-rendering" or "text-rendering" => "auto",
+        "mask-type" => "luminance",
+        "math-shift" => "normal",
+        "stroke-linecap" => "butt",
+        "stroke-linejoin" => "miter",
+        "stroke-miterlimit" => "4",
+        "text-anchor" => "start",
         "baseline-shift" => "0",
         "dynamic-range-limit" => DynamicRangeLimit.Initial,
         "clip-rule" or "fill-rule" => "nonzero",
         "color-interpolation" => "srgb",
         "color-interpolation-filters" => "linearrgb",
-        "fill-opacity" or "stroke-opacity" or "stroke-width" => "1",
+        "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity" or "stroke-width" => "1",
         "stroke-dashoffset" or "cx" or "cy" or "r" or "x" or "y" => "0",
         _ => string.Empty, // auto
     };
@@ -75,7 +93,17 @@ internal static class SvgValues
             return TwoColors(text, dark, out CssColor thumb, out CssColor track) ? Rgb(thumb, dark) + " " + Rgb(track, dark) : text;
         }
 
-        if (name is "fill" or "stroke")
+        if (IsAlpha(name))
+        {
+            // SVG 2 section 13: the computed value of an opacity is a number held to the range 0 to 1.
+            bool percentage = text.EndsWith('%');
+            if (double.TryParse(percentage ? text.AsSpan(0, text.Length - 1) : text, NumberStyles.Float, CultureInfo.InvariantCulture, out double alpha) && double.IsFinite(alpha))
+            {
+                return Math.Clamp(percentage ? alpha / 100 : alpha, 0, 1).ToString("0.#####", CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (IsColor(name))
         {
             if (text.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
             {
@@ -138,7 +166,14 @@ internal static class SvgValues
     /// </summary>
     public static string Add(string name, string underlying, string value)
     {
-        if (name is "d" or "fill" or "stroke" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
+        if (IsColor(name))
+        {
+            return TryColor(underlying, false, out CssColor under) && TryColor(value, false, out CssColor over)
+                ? AddColor(Channels(in under), Channels(in over))
+                : value;
+        }
+
+        if (name == "d" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
         {
             return value;
         }
@@ -161,10 +196,30 @@ internal static class SvgValues
         return sb.ToString();
     }
 
+    // The sRGB channels of a color, not mapped into the gamut: a sum stays out of range until the interpolation clamps it.
+    private static ColorValue Channels(in CssColor c) => c.Space == ColorSpace.Srgb && c.SystemName is null
+        ? new ColorValue((float)c.C1, (float)c.C2, (float)c.C3, (float)c.Alpha)
+        : SvgSerializer.ToColorValue(in c, false);
+
+    // Premultiplied addition, written as color(srgb) so that channels out of range reach the interpolation that clamps them.
+    private static string AddColor(ColorValue a, ColorValue b)
+    {
+        float alpha = Math.Clamp(a.A + b.A, 0f, 1f);
+        if (!(alpha > 0))
+        {
+            return "rgba(0, 0, 0, 0)";
+        }
+
+        static string N(float v) => v.ToString("0.######", CultureInfo.InvariantCulture);
+        float Channel(float x, float y) => ((x * a.A) + (y * b.A)) / alpha;
+        return "color(srgb " + N(Channel(a.R, b.R)) + " " + N(Channel(a.G, b.G)) + " " + N(Channel(a.B, b.B)) + " / " + N(alpha) + ")";
+    }
+
     /// <summary>The value as <c>getComputedStyle</c> writes it: lengths with their unit (CSSOM section 9).</summary>
     public static string Resolved(string name, string value)
     {
-        if (name is "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "d" or "scrollbar-color" or "text-size-adjust" or "dynamic-range-limit")
+        if (name is not ("cx" or "cy" or "r" or "rx" or "ry" or "x" or "y" or "width" or "height" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "baseline-shift"
+            or "clip-rule" or "fill-rule" or "color-interpolation" or "color-interpolation-filters"))
         {
             return value;
         }
@@ -204,7 +259,7 @@ internal static class SvgValues
     public static bool CanInterpolate(string name, string from, string to) =>
         name switch
         {
-            "fill" or "stroke" => TryColor(from, false, out _) && TryColor(to, false, out _),
+            "fill" or "stroke" or "flood-color" or "lighting-color" or "stop-color" => TryColor(from, false, out _) && TryColor(to, false, out _),
             "d" => PathData(from) is { } a && PathData(to) is { } b && PathInterpolation.Matches(a, b),
             "dynamic-range-limit" => DynamicRangeLimit.TryParse(from, out _) && DynamicRangeLimit.TryParse(to, out _),
             "scrollbar-color" => TwoColors(from, false, out _, out _) && TwoColors(to, false, out _, out _),
@@ -236,11 +291,11 @@ internal static class SvgValues
                     + SvgSerializer.Rgb(Mix(SvgSerializer.ToColorValue(in track, false), SvgSerializer.ToColorValue(in track2, false), t));
             }
         }
-        else if (name is "fill" or "stroke")
+        else if (IsColor(name))
         {
             if (TryColor(from, false, out CssColor a) && TryColor(to, false, out CssColor b))
             {
-                return SvgSerializer.Rgb(Mix(SvgSerializer.ToColorValue(in a, false), SvgSerializer.ToColorValue(in b, false), t));
+                return SvgSerializer.Rgb(Mix(Channels(in a), Channels(in b), t));
             }
         }
         else if (TryPairs(name, from, to, out double[] x, out double[] y, out bool[] percent, out int n))
@@ -255,7 +310,7 @@ internal static class SvgValues
                     v = 0;
                 }
 
-                if (name is "fill-opacity" or "stroke-opacity")
+                if (IsAlpha(name))
                 {
                     v = Math.Min(v, 1);
                 }

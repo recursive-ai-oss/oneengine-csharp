@@ -1997,12 +1997,13 @@ internal sealed partial class StyleComputer
                 continue;
             }
 
-            if (!TryLengthPart(p, LengthAllow.Percent | LengthAllow.Number | LengthAllow.NonNegative, out Length l) || l.Kind is not (LengthKind.Number or LengthKind.Percent))
+            if (!TryLengthPart(p, LengthAllow.Percent | LengthAllow.Number | LengthAllow.NonNegative, out Length l) || l.Kind is not (LengthKind.Number or LengthKind.Percent or LengthKind.Calc))
             {
                 return false;
             }
 
-            values.Add(l);
+            // A math function still holding its percentages (sign() of a length beside one) is a percentage: nothing else can be in it.
+            values.Add(l.Kind == LengthKind.Calc ? Length.FromPercent(Math.Max(0, l.ResolveOr(100, 0))) : l);
         }
 
         if (values.Count is < 1 or > 4)
