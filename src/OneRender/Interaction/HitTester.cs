@@ -1142,7 +1142,29 @@ public sealed partial class HitTester
     /// Styles were rewritten without laying anything out: a box may have gained or lost a transform, a clip path or a stacking
     /// context, or moved in the stacking order. The next query looks, and indexes again where one did.
     /// </summary>
-    internal void StylesMoved() => _stylesMoved = true;
+    internal void StylesMoved()
+    {
+        _stylesMoved = true;
+        _reach?.Clear();
+    }
+
+    // What LayoutQueries measured of boxes' content, for one version of the fragment tree and until styles move.
+    private Dictionary<int, double>? _reach;
+    private (int Version, int Count) _reachStamp;
+
+    internal bool TryGetReach(int key, out double reach)
+    {
+        reach = 0;
+        if (_reachStamp != (_tree.Version, _tree.Count))
+        {
+            _reach?.Clear();
+            _reachStamp = (_tree.Version, _tree.Count);
+        }
+
+        return _reach is not null && _reach.TryGetValue(key, out reach);
+    }
+
+    internal void KeepReach(int key, double reach) => (_reach ??= [])[key] = reach;
 
     // Everything Visit reads from a box's style, packed: the flags, the paint phase, the stacking context and the containing blocks follow from it.
     private static long IndexedStyle(in ComputedValues v)
@@ -4159,10 +4181,17 @@ public sealed partial class HitTester
         int f = fragment.Index;
         int count = GatherChain(f, out bool selfFirst);
         ComputeStickyShifts(count);
+        bool anyMoves = false;
         for (int k = 0; k < count; k++)
         {
             int a = _chain[k];
             _chainMoves[k] = (_flags[a] & FlagTransform) != 0 && (ownTransform || !(selfFirst && k == 0)) && TransformOf(a, out _chainMatrix[k]);
+            anyMoves |= _chainMoves[k];
+        }
+
+        if (!anyMoves)
+        {
+            return ShiftToViewport(rect, count, selfFirst);
         }
 
         double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
@@ -4204,6 +4233,42 @@ public sealed partial class HitTester
         }
 
         return new Rect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    // With no transform on the chain the two axes and the four corners are independent: one walk moves both edges of each axis, by the same
+    // steps in the same order as the corner by corner walk.
+    private Rect ShiftToViewport(Rect rect, int count, bool selfFirst)
+    {
+        double left = rect.X, right = rect.Right, top = rect.Y, bottom = rect.Bottom;
+        for (int k = 0; k < count; k++)
+        {
+            int a = _chain[k];
+            if (!(selfFirst && k == 0) && (_flags[a] & FlagScrollable) != 0)
+            {
+                ScrollOffset(a, out double sx, out double sy);
+                left -= sx;
+                right -= sx;
+                top -= sy;
+                bottom -= sy;
+            }
+
+            double dx = _chainDx[k], dy = _chainDy[k];
+            left += dx;
+            right += dx;
+            top += dy;
+            bottom += dy;
+            if (a == 0 && _vpRange.CanScroll)
+            {
+                double vx = _vpRange.ClampX(_scroll!.ViewportX), vy = _vpRange.ClampY(_scroll.ViewportY);
+                left -= vx;
+                right -= vx;
+                top -= vy;
+                bottom -= vy;
+            }
+        }
+
+        double minX = Math.Min(left, right), minY = Math.Min(top, bottom);
+        return new Rect(minX, minY, Math.Max(left, right) - minX, Math.Max(top, bottom) - minY);
     }
 
     /// <summary>
