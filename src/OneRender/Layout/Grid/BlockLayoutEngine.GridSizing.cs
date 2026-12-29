@@ -1324,12 +1324,43 @@ public sealed partial class BlockLayoutEngine
 
         // The gutters between the rows it spans belong to its grid area (Grid 2 §7.5).
         double gap = L.Ctx[it.Ctx].Eff1;
-        if (it.Span1 > 1 && double.IsFinite(gap) && gap > 0)
+        gap = double.IsFinite(gap) ? Math.Max(0, gap) : 0;
+        if (it.Span1 > 1)
         {
-            length += gap * (it.Span1 - 1);
+            length += (gap + DistributedGap(L.Ctx[L.Ctx[it.Ctx].Owner1], rows, gap)) * (it.Span1 - 1);
         }
 
         return true;
+    }
+
+    // Grid 2 §12.1 step 1: the estimate of an area takes in what align-content will put between fixed rows of a grid of definite height.
+    private double DistributedGap(in GCtx grid, GridTrackList rows, double gap)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(grid.Box).Values;
+        int count = rows.Head.Length;
+        int around = v.AlignContent switch { AlignKind.SpaceBetween => -1, AlignKind.SpaceAround => 0, AlignKind.SpaceEvenly => 1, _ => -2 };
+        // While the grid's content sizes are measured its height is not set up yet; a length it states is as definite then.
+        double height = double.IsFinite(grid.CH) ? grid.CH
+            : !v.Height.IsPx ? double.NaN
+            : v.BoxSizing == BoxSizingKind.BorderBox ? v.Height.Value - grid.BpT - grid.BpB : v.Height.Value;
+        if (around == -2 || count < 2 || !double.IsFinite(height) || LogicalAxis(in grid, 1) != 1)
+        {
+            return 0;
+        }
+
+        double free = height - gap * (count - 1);
+        for (int r = 0; r < count; r++)
+        {
+            GridTrackSize t = rows.Head[r];
+            if (t.Min.Kind != GridBreadthKind.Length || t.Max.Kind != GridBreadthKind.Length || !t.Max.Length.IsPx)
+            {
+                return 0;
+            }
+
+            free -= t.Max.Length.Value;
+        }
+
+        return Math.Max(0, free) / (count + around);
     }
 
     // The length of the columns an item spans, when all of them are fixed lengths.
@@ -2192,6 +2223,32 @@ public sealed partial class BlockLayoutEngine
     // ---- items: measuring ----
 
     /// <summary>Lays an item out at its inline size to learn its block size and baseline, then discards the fragments.</summary>
+    // Grid 2 §11.6: a subgrid of columns only has rows of its own, so it lines up on the first baseline of its first row like any grid. Read
+    // from what sizing those rows measured; NaN, for one to be synthesized, when the item that gives it was not measured for a baseline.
+    private static double ColumnSubgridBaseline(GridLevel L, int k)
+    {
+        ref GCtx cx = ref L.Ctx[k];
+        int best = -1;
+        for (int i = 0; i < cx.ItemCount; i++)
+        {
+            ref GItem it = ref L.Item[cx.FirstItem + i];
+            ref GItem b = ref L.Item[best < 0 ? cx.FirstItem + i : best];
+            if (best < 0 || it.O1 < b.O1 || (it.O1 == b.O1 && (it.Baseline && !b.Baseline || it.Baseline == b.Baseline && it.O0 < b.O0)))
+            {
+                best = cx.FirstItem + i;
+            }
+        }
+
+        if (best < 0)
+        {
+            return double.NaN;
+        }
+
+        ref GItem first = ref L.Item[best];
+        GridAxis rows = L.AxisOf(cx.Owner1, 1);
+        return first.Measured && first.O1 >= 0 && first.O1 < rows.Count ? cx.BpT + rows.Start[first.O1] + first.MT + first.Shim + first.MeasBase : double.NaN;
+    }
+
     private void MeasureItem(GridLevel L, int ii, bool needBaseline, bool needLast = false)
     {
         needBaseline |= needLast;
@@ -2214,7 +2271,7 @@ public sealed partial class BlockLayoutEngine
             {
                 // A subgrid in columns only: its height is its own rows plus its edges.
                 it.MeasH = child.CH + child.BpT + child.BpB;
-                it.MeasBase = double.NaN;
+                it.MeasBase = needBaseline ? ColumnSubgridBaseline(L, it.Child) : double.NaN;
                 it.Measured = true;
                 return;
             }

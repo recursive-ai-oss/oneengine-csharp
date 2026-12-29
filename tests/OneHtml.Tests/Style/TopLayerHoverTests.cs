@@ -83,6 +83,40 @@ public sealed class TopLayerHoverTests
         Assert.True(checkedProbes > 0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Focus_within_ends_at_the_top_layer(bool focusFirst)
+    {
+        // Selectors 4 section 9: the chain runs up to and including the first top-layer element.
+        Document doc = Document.Parse("<style>:focus-within{outline-offset:3px}</style><div id=outer><div id=pop popover><input id=in></div></div>");
+        LiveDocumentStyles live = LiveDocumentStyles.Create(DocumentStyles.Create(doc));
+        Node input = doc.GetElementById("in");
+        Node popover = doc.GetElementById("pop");
+        if (focusFirst)
+        {
+            live.ApplyState(ElementStateChange.Focus(input));
+        }
+
+        foreach (bool open in new[] { true, false, true })
+        {
+            live.ApplyFormState([FormStateChange.PopoverOpen(popover, open)]);
+            if (!focusFirst)
+            {
+                live.ApplyState(ElementStateChange.Focus(input));
+            }
+
+            DocumentStyles fresh = DocumentStyles.Create(doc, live.GetContext());
+            foreach (Node e in doc.Root.DescendantElements.Where(e => e.LocalName is "html" or "body" or "div" or "input"))
+            {
+                string id = e.GetAttribute("id") ?? e.LocalName;
+                bool expected = !open || id is "in" or "pop";
+                Assert.True(expected == (live.GetStyle(e).GetPropertyValue("outline-offset") == "3px"), $"{id}, popover open: {open}");
+                Assert.Null(live.GetStyle(e).FirstComputedDifference(fresh.GetStyle(e)));
+            }
+        }
+    }
+
     private static FormStateChange[] Steps(Document doc, string[] setup)
     {
         var list = new List<FormStateChange>();

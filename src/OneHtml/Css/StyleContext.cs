@@ -96,11 +96,17 @@ public sealed record MediaFeatures
     /// <summary>Screen or print.</summary>
     public MediaType Type { get; init; } = MediaType.Screen;
 
-    /// <summary>Viewport width in CSS px (<c>width</c>, and <c>device-width</c>).</summary>
+    /// <summary>Viewport width in CSS px (<c>width</c>).</summary>
     public double Width { get; init; } = 1280;
 
-    /// <summary>Viewport height in CSS px (<c>height</c>, and <c>device-height</c>).</summary>
+    /// <summary>Viewport height in CSS px (<c>height</c>).</summary>
     public double Height { get; init; } = 720;
+
+    /// <summary>The screen's width in CSS px (<c>device-width</c>); null, the default, answers with <see cref="Width"/>.</summary>
+    public double? DeviceWidth { get; init; }
+
+    /// <summary>The screen's height in CSS px (<c>device-height</c>); null, the default, answers with <see cref="Height"/>.</summary>
+    public double? DeviceHeight { get; init; }
 
     /// <summary>Device pixels per CSS pixel (<c>resolution</c>).</summary>
     public double DevicePixelRatio { get; init; } = 1;

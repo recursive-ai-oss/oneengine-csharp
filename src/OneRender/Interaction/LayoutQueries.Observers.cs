@@ -111,6 +111,19 @@ public sealed partial class LayoutQueries
         return true;
     }
 
+    private static bool InSkippedContents(StyledNode s)
+    {
+        for (StyledNode a = s.Parent; !a.IsNull; a = a.Parent)
+        {
+            if (a.Values.SkipsContents || a.Values.AutoSkipped)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // ------------------------------------------------------------------ Intersection Observer
 
     /// <summary>
@@ -219,7 +232,8 @@ public sealed partial class LayoutQueries
             return IntersectShape(shape, clip, svg, hasRoot, rootFragment, rootBounds, in scrollMargin, out result);
         }
 
-        if (tf.IsNull || !rootHasBox)
+        // Containment 2 section 4: what a skipped subtree holds is not shown, so it intersects nothing.
+        if (tf.IsNull || !rootHasBox || InSkippedContents(target))
         {
             result = new IntersectionResult(default, rootBounds, default, false, 0);
             return false;

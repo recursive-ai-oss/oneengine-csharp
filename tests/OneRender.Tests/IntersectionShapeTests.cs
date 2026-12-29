@@ -43,6 +43,13 @@ public class IntersectionShapeTests
     }
 
     [Fact]
+    public void WhatASkippedSubtreeHoldsIntersectsNothing()
+    {
+        var (hit, _) = Of("<div style='content-visibility:hidden;width:100px;height:100px'><div id=t style='width:50px;height:50px'></div></div>");
+        Assert.False(hit);
+    }
+
+    [Fact]
     public void TheTargetsOwnClipPathCutsIt()
     {
         (bool hit, IntersectionResult r) = Of("<div id=t style='width:100px;height:100px;clip-path:inset(30%)'></div>");
