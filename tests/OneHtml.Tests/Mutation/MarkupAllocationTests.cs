@@ -123,6 +123,21 @@ public class MarkupAllocationTests
         Assert.True(bytes <= 96, "bytes per call: " + bytes);
     }
 
+    [Theory]
+    [InlineData("<p data-v='&quot;1&amp;2'>a &lt; b\u00A0c</p>")]
+    [InlineData("<p is=x-p>custom</p><x-y>z</x-y>")]
+    public void Serializing_a_large_subtree_allocates_the_result_and_little_more(string item)
+    {
+        MutableDocument d = Doc("<div id=p></div>");
+        MutableNode p = Find(d, "p");
+        p.SetInnerHtml(string.Concat(Enumerable.Repeat(item, 4000)));
+        long bytes = Steady(() => SerializePass(d, p));
+
+        long result = 2L * d.SerializeChildren(p).Length;
+        Assert.True(result > 100_000);
+        Assert.True(bytes <= result + 1024, "bytes per call: " + bytes + ", result: " + result);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static long SerializePass(MutableDocument d, MutableNode p)
     {

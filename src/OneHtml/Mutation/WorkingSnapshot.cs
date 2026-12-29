@@ -367,14 +367,8 @@ public sealed partial class MutableDocument
     public string SerializeChildren(MutableNode node, bool scriptingEnabled = false)
     {
         int s = Check(node);
-        if (LiveSerializable())
-        {
-            Document live = LiveDocument();
-            return live.SerializeChildren(new Node(live, s), scriptingEnabled);
-        }
-
-        Document d = BuildArena(s, false, default, out _, out _);
-        return d.SerializeChildren(d.GetNode(0), scriptingEnabled);
+        Document live = LiveDocument();
+        return live.SerializeChildren(new Node(live, s), scriptingEnabled);
     }
 
     /// <summary>
@@ -415,14 +409,8 @@ public sealed partial class MutableDocument
     public string SerializeNode(MutableNode node, bool scriptingEnabled = false)
     {
         int s = Check(node);
-        if (LiveSerializable())
-        {
-            Document live = LiveDocument();
-            return live.SerializeNode(new Node(live, s), scriptingEnabled);
-        }
-
-        Document d = BuildArena(s, false, default, out _, out _);
-        return d.SerializeNode(d.GetNode(0), scriptingEnabled);
+        Document live = LiveDocument();
+        return live.SerializeNode(new Node(live, s), scriptingEnabled);
     }
 
     // ---- snapshots ----
