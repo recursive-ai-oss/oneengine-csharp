@@ -612,6 +612,32 @@ public sealed partial class BlockLayoutEngine
     // auto size fit-content so there is room to align in.
     private static bool AlignsAwayFromStretch(AlignKind k) => k is not (AlignKind.Normal or AlignKind.Auto or AlignKind.Stretch);
 
+    // CSS Align 3 section 4.3: stretch, unlike normal, also fills an absolutely positioned replaced box's automatic sizes; an axis it
+    // leaves alone follows the other through the natural ratio.
+    private static void StretchReplaced(in ComputedValues v, double roomW, double roomH, ref double width, ref double height)
+    {
+        bool w = v.JustifySelf == AlignKind.Stretch && v.Width.IsAuto && !double.IsNaN(roomW);
+        bool h = v.AlignSelf == AlignKind.Stretch && v.Height.IsAuto && !double.IsNaN(roomH);
+        double ratio = width > 0 && height > 0 ? width / height : 0;
+        if (w)
+        {
+            width = Math.Max(0, roomW);
+            if (!h && v.Height.IsAuto && ratio > 0)
+            {
+                height = width / ratio;
+            }
+        }
+
+        if (h)
+        {
+            height = Math.Max(0, roomH);
+            if (!w && v.Width.IsAuto && ratio > 0)
+            {
+                width = height * ratio;
+            }
+        }
+    }
+
     private void ResolveCore(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
     {
         AbsEntry a = _abs[e];
@@ -800,7 +826,7 @@ public sealed partial class BlockLayoutEngine
                 // CSS Position 3 §5.3: an auto size with both insets given fills what they leave, whichever way the content flows, unless a
                 // self-alignment other than normal or stretch keeps it at its content size so there is room to align it in.
                 bool fillW = v.Width.Kind == LengthKind.Auto && !double.IsNaN(left) && !double.IsNaN(right)
-                    && (!AlignsAwayFromStretch(v.JustifySelf) || v.JustifySelf is AlignKind.Baseline or AlignKind.LastBaseline);
+                    && !AlignsAwayFromStretch(v.JustifySelf);
                 bool fillH = v.Height.Kind == LengthKind.Auto && !double.IsNaN(top) && !double.IsNaN(bottom) && !AlignsAwayFromStretch(v.AlignSelf);
                 if (fillW)
                 {
@@ -832,6 +858,7 @@ public sealed partial class BlockLayoutEngine
             else
             {
                 ReplacedContentSize(c, in v, cbw, cbh, ph, pv, availW, out sizeW, out replacedH, availH);
+                StretchReplaced(in v, cbw - left - right - (double.IsNaN(mlv) ? 0 : mlv) - (double.IsNaN(mrv) ? 0 : mrv) - ph, cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv, ref sizeW, ref replacedH);
             }
 
         }
@@ -877,7 +904,11 @@ public sealed partial class BlockLayoutEngine
                 double explicitMin = minW, explicitMax = maxW;
                 minW = Math.Max(minW, Math.Min(tMin, explicitMax));
                 maxW = Math.Min(maxW, Math.Max(tMax, explicitMin));
-                bool stretchedW = !double.IsNaN(left) && !double.IsNaN(right);
+                // CSS Align 3 section 4.3: between two insets a width fills only under normal or stretch, and under normal it gives way to a
+                // height that align-self stretches; a height follows from the insets only when align-self does not keep the content size.
+                bool stretchesH = !double.IsNaN(top) && !double.IsNaN(bottom) && v.AlignSelf == AlignKind.Stretch;
+                bool stretchedW = !double.IsNaN(left) && !double.IsNaN(right) && !AlignsAwayFromStretch(v.JustifySelf)
+                    && (v.JustifySelf == AlignKind.Stretch || !stretchesH);
                 if (!stretchedW || !double.IsNaN(ratioW))
                 {
                     if (!double.IsNaN(ratioW))
@@ -889,7 +920,7 @@ public sealed partial class BlockLayoutEngine
                             sizeW = Math.Max(sizeW, rmin);
                         }
                     }
-                    else if (!double.IsNaN(top) && !double.IsNaN(bottom) && v.Height.Kind == LengthKind.Auto)
+                    else if (!double.IsNaN(top) && !double.IsNaN(bottom) && v.Height.Kind == LengthKind.Auto && !AlignsAwayFromStretch(v.AlignSelf))
                     {
                         double room = cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv;
                         double rh = Math.Max(0, room);
@@ -959,6 +990,12 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
+            if (v.AlignSelf == AlignKind.Stretch && v.Height.Kind == LengthKind.Auto && !double.IsNaN(top) && !double.IsNaN(bottom))
+            {
+                // A stretched height comes from the insets, not from a preferred aspect ratio.
+                ratioH = double.NaN;
+            }
+
             sizeH = !double.IsNaN(specH) ? specH : (!double.IsNaN(ratioH) ? ratioH : double.NaN);
             // CSS Sizing 4 §5.2: the content-based minimum size of a box with a preferred aspect ratio holds its height up, so the
             // layout finds the height itself from the ratio and its content instead of being forced to the ratio's.
@@ -1013,7 +1050,7 @@ public sealed partial class BlockLayoutEngine
             }
 
         }
-        else if (v.Width.Kind == LengthKind.Stretch || v.Height.Kind == LengthKind.Stretch)
+        else if (v.Width.Kind == LengthKind.Stretch || v.Height.Kind == LengthKind.Stretch || v.JustifySelf == AlignKind.Stretch || v.AlignSelf == AlignKind.Stretch)
         {
             // A stretched replaced box is sized from the insets here; the box layout takes the size as given.
             _gridReplacedForce = true;
@@ -1152,7 +1189,9 @@ public sealed partial class BlockLayoutEngine
     // nearest such inline box between it and the block. Its rectangle becomes relative to the new parent; the origins columns stay absolute.
     private void MoveToEffectInline(in AbsEntry a, Fragment frag)
     {
-        if (a.Fixed)
+        // In columns the box is cut by the column breaks as a flow of its own (CSS Fragmentation 3 section 5.1), which it could not be as
+        // part of a line, so it stays under the block it was queued in.
+        if (a.Fixed || InColumns(a.Box))
         {
             return;
         }
@@ -1475,6 +1514,19 @@ public sealed partial class BlockLayoutEngine
     // still to move them.
     private readonly List<(int Box, Rect Overflow)> _movedByColumns = [];
 
+    private bool InColumns(int box)
+    {
+        for (int x = _boxes.ParentOf(box), n = 0; x >= 0 && n < 100_000; x = _boxes.ParentOf(x), n++)
+        {
+            if (_boxes.Make(x).Values.IsMulticol)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Whether a multi-column container lies between a positioned box and its containing block.
     private bool InColumnsBelow(int box, int cbBox)
     {
@@ -1634,7 +1686,7 @@ public sealed partial class BlockLayoutEngine
                 continue;
             }
 
-            if (_boxes.Make(_out.BoxOf(target)) is { Values.IsMulticol: true, Context: FormattingContext.Block or FormattingContext.FlowRoot })
+            if (_boxes.Make(_out.BoxOf(target)) is { Values.IsMulticol: true } mc && HoldsColumns(mc.Context))
             {
                 // What a multi-column container holds is still in the coordinates of the uncut strip here; applying the columns
                 // adds what the fragments reach (CSS Multi-column 1 §8).

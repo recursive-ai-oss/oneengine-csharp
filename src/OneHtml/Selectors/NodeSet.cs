@@ -44,7 +44,7 @@ internal sealed class NodeSet : IReadOnlyCollection<Node>, IEquatable<NodeSet>
             return Empty;
         }
 
-        list.Sort((a, b) => a.Index.CompareTo(b.Index));
+        list.Sort((a, b) => a.Document!.PlaceOf(a.Index).CompareTo(b.Document!.PlaceOf(b.Index)));
         var unique = new List<Node>(list.Count);
         foreach (Node n in list)
         {

@@ -20,10 +20,11 @@ public sealed partial class InteractivePage
         if (TryCurrentScrollTarget(scroller, viewport, fragment, out int made, out int column) && column < 0)
         {
             // The first target met walking back in tree order from the current scroll target, else the first one.
-            int at = 0;
+            int at = 0, from = targets[0].Document!.PlaceOf(made);
             for (int i = 0; i < targets.Count; i++)
             {
-                at = targets[i].Index <= made && (targets[at].Index > made || targets[i].Index > targets[at].Index) ? i : at;
+                int place = targets[i].Document!.PlaceOf(targets[i].Index), best = targets[at].Document!.PlaceOf(targets[at].Index);
+                at = place <= from && (best > from || place > best) ? i : at;
             }
 
             return at;

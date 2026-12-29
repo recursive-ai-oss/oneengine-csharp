@@ -276,6 +276,15 @@ internal sealed partial class StyleComputer
                 }
 
                 return false;
+            case PropertyId.ImageAnimation:
+                if (IsWord(v, "normal") || IsWord(v, "paused") || IsWord(v, "stopped") || IsWord(v, "running"))
+                {
+                    _r.ImageAnimation = IsWord(v, "paused") ? ImageAnimationKind.Paused : IsWord(v, "stopped") ? ImageAnimationKind.Stopped
+                        : IsWord(v, "running") ? ImageAnimationKind.Running : ImageAnimationKind.Normal;
+                    return true;
+                }
+
+                return false;
             case PropertyId.ImageOrientation:
                 if (IsWord(v, "from-image") || IsWord(v, "none"))
                 {
@@ -287,6 +296,13 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange:
                 return ParseWillChange(v);
             case PropertyId.WritingMode:
+                // CSS Writing Modes 4 section 3.2.1: the SVG 1.1 spellings map to the current values.
+                if (Word(v, LegacyWritingModeWords, out int legacy))
+                {
+                    _r.WritingMode = legacy >= 4 ? WritingModeKind.VerticalRl : WritingModeKind.HorizontalTb;
+                    return true;
+                }
+
                 if (Word(v, WritingModeWords, out int wmk))
                 {
                     _r.WritingMode = (WritingModeKind)wmk;
@@ -455,6 +471,7 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange: d.WillChange = s.WillChange; d.WillChangeEffects = s.WillChangeEffects; d.WillChangeContainingBlock = s.WillChangeContainingBlock; d.WillChangeFilterContainingBlock = s.WillChangeFilterContainingBlock; d.WillChangeGroup = s.WillChangeGroup; d.WillChangeZIndex = s.WillChangeZIndex; d.WillChangePosition = s.WillChangePosition; break;
             case PropertyId.BackgroundBlendMode: d.BackgroundBlendModes = s.BackgroundBlendModes; break;
             case PropertyId.ImageOrientation: d.ImageOrientationNone = s.ImageOrientationNone; break;
+            case PropertyId.ImageAnimation: d.ImageAnimation = s.ImageAnimation; break;
             case PropertyId.FontVariationSettings: d.FontVariationSettings = s.FontVariationSettings; break;
             case PropertyId.FontOpticalSizing: d.FontOpticalSizingNone = s.FontOpticalSizingNone; break;
             case PropertyId.WritingMode: d.WritingMode = s.WritingMode; break;

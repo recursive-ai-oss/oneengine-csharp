@@ -78,17 +78,34 @@ internal sealed partial class SmilController
         foreach (SmilTimeline t in _timelines.Values)
         {
             t.Origin = host;
+            t.Restart();
         }
     }
 
     /// <summary>True when there are SVG animations to read from a document not yet looked at.</summary>
     public bool IsStale(Document document) => !ReferenceEquals(document, _document);
 
+    /// <summary>
+    /// Takes in a document that differs from the one looked at (<paramref name="from"/>) in text nodes alone, without walking it: where that
+    /// document had no animation and no timeline, this one has none. False when it has to be read with <see cref="Sync"/>.
+    /// </summary>
+    public bool TryCarry(Document from, Document to)
+    {
+        if (!ReferenceEquals(_document, from) || _timelines.Count != 0 || _elements.Count != 0 || _timelineOf.Count != 0)
+        {
+            return false;
+        }
+
+        _document = to;
+        _overrides.Clear();
+        return true;
+    }
+
     public bool IsRunning()
     {
         foreach (SmilTimeline t in _timelines.Values)
         {
-            if (t.Events.Count > 0 || t.IsRunning())
+            if (t.Events.Count > 0 || t.Sought || t.IsRunning())
             {
                 return true;
             }
@@ -146,9 +163,10 @@ internal sealed partial class SmilController
         // their timelines. A drawing's timeline is then made when it is asked for.
         int first = -1;
         bool animates = false;
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            Node n = document.GetNode(i);
+            Node n = all[i];
             if (IsSvg(n))
             {
                 first = first < 0 ? i : first;
@@ -183,9 +201,9 @@ internal sealed partial class SmilController
         var fresh = new List<SmilElement>();
         var order = new Dictionary<SmilTimeline, List<SmilElement>>();
         var containers = new Dictionary<ulong, SmilTimeline>();
-        for (int i = first; i < document.NodeCount && found.Count < MaxAnimations; i++)
+        for (int i = first; i < all.Count && found.Count < MaxAnimations; i++)
         {
-            Node n = document.GetNode(i);
+            Node n = all[i];
             if (!IsSvg(n))
             {
                 continue;
@@ -423,12 +441,15 @@ internal sealed partial class SmilController
     }
 
     /// <summary>An event reached <paramref name="target"/>: the conditions that wait for it get an instance time.</summary>
-    public void OnEvent(string type, Node target, bool bubbles, string? key, double host)
+    /// <returns>True when an element was waiting for it.</returns>
+    public bool OnEvent(string type, Node target, bool bubbles, string? key, double host)
     {
         if (_document is null || target.IsNull || !ReferenceEquals(target.Document, _document))
         {
-            return;
+            return false;
         }
+
+        bool heard = false;
 
         foreach (SmilElement e in _elements.Values)
         {
@@ -446,10 +467,13 @@ internal sealed partial class SmilController
                         double now = timeline.DocumentTime(host);
                         timeline.AdvanceTo(now);
                         timeline.AddInstance(e, list == 0, now + c.Offset);
+                        heard = true;
                     }
                 }
             }
         }
+
+        return heard;
     }
 
     // True when a listener on `at` hears an event aimed at `target`.

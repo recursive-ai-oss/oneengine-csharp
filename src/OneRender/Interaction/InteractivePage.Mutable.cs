@@ -207,7 +207,7 @@ public sealed partial class InteractivePage
     {
         CheckMutableNode(node);
         FlushPending();
-        _navigationStart = node.IsNull ? default : _snap!.ToNode(node);
+        _navigationStart = _scrollStart = node.IsNull ? default : _snap!.ToNode(node);
     }
 
     /// <summary>The mutable node a page node stands for, for a node of the current snapshot or of the one before the latest flush.</summary>
@@ -558,6 +558,46 @@ public sealed partial class InteractivePage
         return true;
     }
 
+    private static bool OnlyTextNodes(DocumentChanges c, WorkingSnapshot from, WorkingSnapshot to)
+    {
+        if (c.Moved.Count != 0 || c.Attributes.Count != 0 || c.ShadowRootsAttached.Count != 0 || c.CustomElementsChanged.Count != 0)
+        {
+            return false;
+        }
+
+        foreach (InsertedNode i in c.Inserted)
+        {
+            if (to.ToNode(i.Node) is not { IsNull: false, Kind: NodeKind.Text })
+            {
+                return false;
+            }
+        }
+
+        foreach (RemovedNode r in c.Removed)
+        {
+            if (from.ToNode(r.Node) is not { IsNull: false, Kind: NodeKind.Text })
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Every node that stayed has the index it had.
+    private static bool KeepsElementIndices(int[] oldToNew)
+    {
+        for (int i = 0; i < oldToNew.Length; i++)
+        {
+            if (oldToNew[i] != i && oldToNew[i] >= 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private int[]? _identityMap;
 
     // A commit that only changed text, attributes or classes: no node came, left or moved, so every index is as it was. Not so after the
@@ -649,6 +689,26 @@ public sealed partial class InteractivePage
                 outcome |= InputOutcome.Scrolled;
             }
 
+            // Nor is the pointer over it any more (Pointer Events 3): it is over the parent until the boundary events say otherwise.
+            if (gone is not null && !_hovered.IsNull)
+            {
+                Node stays = _hovered;
+                for (Node a = _hovered; !a.IsNull; a = a.FlatParent)
+                {
+                    if (gone.Contains(a.Index))
+                    {
+                        stays = a.FlatParent;
+                    }
+                }
+
+                if (!stays.Equals(_hovered) && stays.IsElement)
+                {
+                    _hovered = stays;
+                    _hoverDetached = true;
+                    SettleDetachedHover();
+                }
+            }
+
             // Edits that cancelled out (an insert and its removal): the page shows the same document, so nothing is restyled or laid out.
             return outcome;
         }
@@ -657,7 +717,7 @@ public sealed partial class InteractivePage
 
         // Interaction that names a node that leaves is settled while the page still has the old numbering, so the events go to nodes
         // that are still in the page's document: focus fixup (HTML), and hover and press fall back to the nearest node that stays.
-        outcome |= SettleLeavingStates(from, to, ct);
+        outcome |= SettleLeavingStates(from, to, changes, ct);
         outcome |= FlushStates(ct);
 
         // A state that changed just now is in the page's styles and not in the step's.
@@ -780,6 +840,11 @@ public sealed partial class InteractivePage
 
         // New rules can restyle what only painting reads (::selection, spelling marks), which no box that was touched shows.
         _imagePaint |= newRules;
+        if (applied && ChangesInert(changes))
+        {
+            _page.RefreshInert(source);
+        }
+
         if (applied)
         {
             if (!everyStyle && !newRules && _page.Fragments.Version == laidOut)
@@ -820,9 +885,22 @@ public sealed partial class InteractivePage
             _queries = new LayoutQueries(_page, _hits, this);
         }
 
+        // Text nodes taken out and put in (textContent set again and again, as a countdown does) add no element and no animation.
+        bool textOnly = !changes.IsApproximate && OnlyTextNodes(changes, from, to);
+        if (textOnly)
+        {
+            _page.Motion?.Smil.TryCarry(from.Document, to.Document);
+        }
+
         // The new snapshot may have other scroll parts while every scroll position stayed: their states are worked out again.
         _controlsVersion = -1;
-        SettleContainers(ct);
+        // With no element renumbered, no style or box changed and nothing laid out, the query containers measure as they did.
+        if (!(textOnly && applied && !everyStyle && !newRules && restyled.Count == 0 && _page.Fragments.Version == laidOut
+            && _page.Boxes.ChangeStamp == touched && KeepsElementIndices(oldToNew)))
+        {
+            SettleContainers(ct);
+        }
+
         _generation++;
         outcome |= InputOutcome.Relaid;
 
@@ -871,6 +949,22 @@ public sealed partial class InteractivePage
     // A component brings its style sheet with it: a sheet in the shadow tree of a host that is itself new reaches only that host and what it holds
     // (CSS Scoping 2.1), all of which is styled as it is inserted. The elements that were there keep their rules, and the cascade has named those
     // whose styles moved. False whenever an edit could have changed any other sheet.
+    private static bool ChangesInert(DocumentChanges changes)
+    {
+        foreach (AttributeChange a in changes.Attributes)
+        {
+            foreach (AttributeDelta d in a.Deltas)
+            {
+                if (d.LocalName == "inert")
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool SheetsOnlyInNewShadowTrees(DocumentChanges changes, WorkingSnapshot to)
     {
         if (changes.IsApproximate || changes.ShadowRootsAttached.Count == 0 || changes.AdoptedStyleSheetsChanged.Count > 0 || changes.Removed.Count > 0 || changes.Moved.Count > 0)
@@ -979,11 +1073,12 @@ public sealed partial class InteractivePage
     private static int[] Elements(Document document)
     {
         var list = new List<int>(document.NodeCount / 2);
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            if (document.GetNode(i).IsElement)
+            if (all[i] is { IsElement: true } element)
             {
-                list.Add(i);
+                list.Add(element.Index);
             }
         }
 
@@ -1019,18 +1114,19 @@ public sealed partial class InteractivePage
     }
 
     // Hover, press and focus on a node that is not in the new snapshot.
-    private InputOutcome SettleLeavingStates(WorkingSnapshot from, WorkingSnapshot to, CancellationToken ct)
+    private InputOutcome SettleLeavingStates(WorkingSnapshot from, WorkingSnapshot to, DocumentChanges changes, CancellationToken ct)
     {
         InputOutcome outcome = InputOutcome.None;
+        var shown = new ShownTree(changes, _page.Styled, from, to);
         bool Gone(Node n) => !n.IsNull && !to.Contains(from.ToMutable(n));
         Node Survivor(Node n)
         {
             // The flat tree (a shadow root is not an element the style state can name; its host stands in for it).
-            for (Node a = n; !a.IsNull; a = a.FlatParent)
+            for (MutableNode a = n.IsNull ? default : from.ToMutable(n); !a.IsNull; a = shown.FlatParent(a))
             {
-                if (a.IsElement && to.Contains(from.ToMutable(a)))
+                if (to.Contains(a) && a.Kind == NodeKind.Element)
                 {
-                    return a;
+                    return from.ToNode(a);
                 }
             }
 
@@ -1038,30 +1134,33 @@ public sealed partial class InteractivePage
         }
 
         // The node that now stands before where a removed one was: the end of what precedes its removed subtree, else that subtree's parent.
-        Node PlaceOf(Node n)
+        Node PlaceOf(Node node)
         {
-            while (!n.Parent.IsNull && Gone(n.Parent))
+            MutableNode n = from.ToMutable(node);
+            bool Left(MutableNode m) => !m.IsNull && !to.Contains(m);
+            while (Left(shown.Parent(n)))
             {
-                n = n.Parent;
+                n = shown.Parent(n);
             }
 
-            Node before = n.PreviousSibling;
-            while (!before.IsNull && Gone(before))
+            MutableNode before = shown.PreviousSibling(n);
+            while (Left(before))
             {
-                before = before.PreviousSibling;
+                before = shown.PreviousSibling(before);
             }
 
             if (before.IsNull)
             {
-                return Survivor(n.Parent);
+                MutableNode parent = shown.Parent(n);
+                return parent.IsNull ? default : Survivor(from.ToNode(parent));
             }
 
-            for (Node last = before.LastChild; !last.IsNull && !Gone(last); last = last.LastChild)
+            for (MutableNode last = shown.LastChild(before); !last.IsNull && to.Contains(last); last = shown.LastChild(last))
             {
                 before = last;
             }
 
-            return before;
+            return from.ToNode(before);
         }
 
         if (Gone(_focused))
@@ -1105,6 +1204,11 @@ public sealed partial class InteractivePage
         if (Gone(_navigationStart))
         {
             _navigationStart = PlaceOf(_navigationStart);
+        }
+
+        if (Gone(_scrollStart))
+        {
+            _scrollStart = PlaceOf(_scrollStart);
         }
 
         int open = _page.Form.OpenIndex;
@@ -1158,18 +1262,20 @@ public sealed partial class InteractivePage
         {
             Node survivor = default;
             bool detached = false;
-            for (Node cur = from.Document.GetNode(_hovered.Index); !cur.IsNull; cur = cur.FlatParent)
+            var shown = new ShownTree(changes, _page.Styled, from, to);
+            for (MutableNode cur = from.ToMutable(from.Document.GetNode(_hovered.Index)); !cur.IsNull; cur = shown.FlatParent(cur))
             {
-                bool gone = cur.Index >= oldToNew.Length || oldToNew[cur.Index] < 0;
-                if (gone || WasMoved(cur, from, changes))
+                bool gone = !to.Contains(cur);
+                // Removed and put back where it was, it is no change to the tree, but the pointer left it all the same.
+                if (gone || (left is not null && from.Contains(cur) && left.Contains(from.ToNode(cur).Index)) || WasMoved(cur, changes))
                 {
                     detached = true;
                     continue;
                 }
 
-                if (cur.IsElement)
+                if (to.Contains(cur) && cur.Kind == NodeKind.Element)
                 {
-                    survivor = doc.GetNode(oldToNew[cur.Index]);
+                    survivor = to.ToNode(cur);
                     break;
                 }
             }
@@ -1187,6 +1293,7 @@ public sealed partial class InteractivePage
         _editElement = Re(_editElement);
         SpellRemapControls(Re);
         _navigationStart = Re(_navigationStart);
+        _scrollStart = Re(_scrollStart);
         _lastDownNode = Re(_lastDownNode);
         _dragRange = Re(_dragRange);
         RemapPointers(Re);
@@ -1252,14 +1359,14 @@ public sealed partial class InteractivePage
     }
 
     // True when the node is one of the batch's moved nodes (removed from where it was and inserted elsewhere, or at the same place again).
-    private static bool WasMoved(Node oldNode, WorkingSnapshot from, DocumentChanges changes)
+    private static bool WasMoved(MutableNode node, DocumentChanges changes)
     {
         if (changes.Moved.Count == 0)
         {
             return false;
         }
 
-        ulong key = from.ToMutable(oldNode).Key;
+        ulong key = node.Key;
         foreach (MovedNode m in changes.Moved)
         {
             if (m.Node.Key == key)

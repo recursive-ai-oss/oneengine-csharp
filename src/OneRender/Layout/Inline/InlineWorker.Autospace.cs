@@ -172,7 +172,7 @@ internal sealed partial class InlineWorker
                 continue; // upright characters in vertical text get no automatic space
             }
 
-            if (v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent && v.LetterSpacing.Value != 0)
+            if (v.LetterSpacing.Kind == LengthKind.Calc || v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent && v.LetterSpacing.Value != 0)
             {
                 continue; // as the reference browser does, letter-spacing replaces the automatic space (the tests of letter-spacing expect it)
             }

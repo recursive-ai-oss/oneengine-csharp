@@ -29,7 +29,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         ref readonly ComputedValues v = ref box.Values;
-        if (v.IsGridLanes || v.OwnFrame != FlowFrame.HorizontalTb || v.Frame != FlowFrame.HorizontalTb || v.HidesBaseline)
+        if (v.IsGridLanes || v.OwnFrame != v.Frame || v.HidesBaseline)
         {
             return double.NaN;
         }
@@ -48,7 +48,9 @@ public sealed partial class BlockLayoutEngine
             return double.NaN;
         }
 
-        return r.Y + (double.IsNaN(inner) ? r.Height : WithinScroller(item.Box, inner, r.Height));
+        // Box Alignment 3 section 9.1: an item with no baseline gives the one of its border box, central where the text is.
+        double synthesized = InlineWorker.CentralBaseline(in v) ? r.Height / 2 : r.Height;
+        return r.Y + (double.IsNaN(inner) ? synthesized : WithinScroller(item.Box, inner, r.Height));
     }
 
     /// <summary>
