@@ -156,6 +156,32 @@ public class SvgAnimationTests
         Assert.Equal([0, 255, 0, 255], shown.Pixels.AsSpan(0, 4).ToArray());
     }
 
+    // A frame of a moving drawing changes its item alone; the document it writes there is the one a full paint writes.
+    [Theory]
+    [InlineData("")]
+    [InlineData(";overflow:visible")]
+    public void APatchedDrawingEqualsAFreshPaintOfIt(string style)
+    {
+        string body = "<svg width=400 height=400 style='display:block;width:200px;height:200px" + style + "'><rect width=100 height=100 fill=red>"
+            + "</rect></svg><style>rect{animation:c 1s linear forwards}@keyframes c{from{fill:red}to{fill:lime}}</style>";
+        var options = new PaintOptions(400, 300) { Fonts = FontProviders.CreateDefault() };
+        RgbaImage Raster(RetainedDisplayList list) => DisplayListRasterizer.Render(list.Current, 250, 250);
+        InteractivePage patched = Ix.Page(body), fresh = Ix.Page(body);
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        patched.Advance(0);
+        patched.Repaint(painter, list, options);
+        patched.Advance(500);
+        Assert.True(patched.PatchAnimations(painter, list) > 0);
+        fresh.Advance(0);
+        fresh.Advance(500);
+        var whole = new RetainedDisplayList();
+        fresh.Repaint(new Painter(), whole, options);
+        RgbaImage after = Raster(list);
+        Assert.Equal(0, after.Pixels[(((99 * 250) + 99) * 4) + 2]);
+        Assert.Equal(Raster(whole).Pixels, after.Pixels);
+    }
+
     [Fact]
     public void LaterBeginsWinAndSumOnEarlierOnes()
     {

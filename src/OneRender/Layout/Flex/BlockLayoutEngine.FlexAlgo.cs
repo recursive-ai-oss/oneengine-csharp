@@ -791,6 +791,13 @@ public sealed partial class BlockLayoutEngine
                 // A form control's own height is its content size (it has no children to measure), so it is its automatic minimum.
                 it.MinM = ApplyCalcMin(in it, row, Math.Min(mainS, it.MaxM));
             }
+            else if (!double.IsNaN(mainS) && IsOrthogonalFlowRoot(k))
+            {
+                // Flexbox 1 section 4.5: the content size suggestion of a box whose lines run along the column is its min-content line
+                // length, which the height it was given (a percentage of the column) has no part in.
+                GetOrthogonalInner(k, out double lineMin, out _);
+                it.MinM = ApplyCalcMin(in it, row, Math.Min(Math.Min(mainS, lineMin), it.MaxM));
+            }
             else
             {
                 it.Flags |= NeedMinTrial;
