@@ -162,6 +162,23 @@ public sealed partial class HtmlFrontEnd
         }
 
         int rootIdx = AddElement(styles, rootElement, -1, 0);
+        if (rootIdx >= 0 && !ShouldDescend(rootIdx) && _pendingForeign is { } foreignList)
+        {
+            // A document whose root is an svg: its foreignObject elements have boxes, as those of an inline svg do.
+            _pendingForeign = null;
+            _stack[0] = new Frame(default, rootIdx, rootElement) { Foreign = foreignList };
+            if (_eff.Length < _stack.Length)
+            {
+                _eff = new int[_stack.Length];
+            }
+
+            _eff[0] = 0;
+            RunFrames(styles, 0, cancellationToken);
+            ApplyFirstLines(styles);
+            return;
+        }
+
+        _pendingForeign = null;
         if (rootIdx < 0 || !ShouldDescend(rootIdx))
         {
             return;
@@ -1138,6 +1155,7 @@ public sealed partial class HtmlFrontEnd
         if (box >= 0)
         {
             _backdropOwners[box] = idx;
+            _tree.SetBackdropOwner(box, idx);
             _tree.SetComputedSource(box, styles.GetPseudoStyle(element, PseudoElementKind.Backdrop)); // what it declares itself
         }
     }
@@ -1562,7 +1580,8 @@ public sealed partial class HtmlFrontEnd
             };
         }
 
-        return text.Length == 0 ? MarkerKind.None : MarkerKind.Text;
+        // An empty marker is still a box its own animations and transitions run on (CSS Pseudo-Elements 4 section 4.1).
+        return text.Length == 0 && !(mv.HasAnimations || Animation.AnimationController.HasTransitionsConfigured(in mv)) ? MarkerKind.None : MarkerKind.Text;
     }
 
     private static bool IsAuthorGenerated(StyleSource styles, Node element) =>

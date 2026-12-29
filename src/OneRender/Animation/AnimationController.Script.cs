@@ -56,7 +56,10 @@ internal sealed partial class AnimationController
     }
 
     /// <summary>True while an animation waits for the next frame or a notification waits to be taken.</summary>
-    public bool HasPendingWork => _pendingTasks.Count > 0 || _microtasks.Count > 0;
+    public bool HasPendingWork => _pendingTasks.Count > _parkedTasks || _microtasks.Count > 0;
+
+    // The tasks the last frame left waiting for an inactive timeline: a layout or a scroll gives it a time, not another frame.
+    private int _parkedTasks;
 
     /// <summary>The number of notifications waiting to be taken.</summary>
     public int NotificationCount => _noteCount;
@@ -78,6 +81,7 @@ internal sealed partial class AnimationController
 
     internal void AddPending(TimedAnimation a)
     {
+        _parkedTasks = 0;
         if (!a.InPendingList)
         {
             a.InPendingList = true;
@@ -204,6 +208,7 @@ internal sealed partial class AnimationController
             }
 
             _pendingTasks.RemoveRange(waiting, _pendingTasks.Count - waiting);
+            _parkedTasks = waiting;
         }
 
         for (int i = 0; i < _registry.Count; i++)
@@ -432,6 +437,13 @@ internal sealed partial class AnimationController
 
         if (_effects.TryGetValue(t.Key, out ElementEffects? ce))
         {
+            // A finished transition left the element's list; one script plays again takes its place back, unless a newer one has it.
+            if (t is TransitionInstance again && again.PlayState is PlayStateKind.Running or PlayStateKind.Paused && !HasTransitionLike(ce, again))
+            {
+                ce.Transitions.Add(again);
+                RebuildTouched(ce);
+            }
+
             SampleElement(ce, Clock, true);
             AddChanged(ce.NodeIndex);
             _opsLevel = MotionLevel.Layout;
@@ -440,6 +452,19 @@ internal sealed partial class AnimationController
                 _active.Add(ce);
             }
         }
+    }
+
+    private static bool HasTransitionLike(ElementEffects e, TransitionInstance t)
+    {
+        foreach (TransitionInstance other in e.Transitions)
+        {
+            if (other == t || (other.Property == t.Property && string.Equals(other.CustomName, t.CustomName, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Tries to put a script animation into its element's effect list; false when the element is not in the styled tree.</summary>

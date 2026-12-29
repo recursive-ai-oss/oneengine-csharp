@@ -41,4 +41,22 @@ public class IntersectionShapeTests
     {
         Assert.False(Of("<div style='padding:8px;width:0;height:0;clip-path:inset(1000px)'><div id=t style='width:100px;height:100px'></div></div>").Hit);
     }
+
+    [Fact]
+    public void TheTargetsOwnClipPathCutsIt()
+    {
+        (bool hit, IntersectionResult r) = Of("<div id=t style='width:100px;height:100px;clip-path:inset(30%)'></div>");
+        Assert.True(hit);
+        Assert.Equal(40, r.IntersectionRect.Width);
+        Assert.Equal(100, r.TargetRect.Width);
+    }
+
+    [Fact]
+    public void AStrokeWidensTheObservedShape()
+    {
+        (bool hit, IntersectionResult r) = Of("<svg width=400 height=300 style='display:block'><rect id=t x=50 y=50 width=100 height=100 stroke=green stroke-width=30 /></svg>");
+        Assert.True(hit);
+        Assert.Equal(35, r.TargetRect.X);
+        Assert.Equal(130, r.TargetRect.Width);
+    }
 }

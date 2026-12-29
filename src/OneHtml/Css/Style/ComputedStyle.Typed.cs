@@ -670,6 +670,10 @@ public sealed partial class ComputedStyle
                 return Basis.DefaultFontFamily;
             case "display":
                 return Display.ToCss();
+            // CSS Sizing 4 section 5.2.1: content-visibility: auto adds auto to contain-intrinsic-size, so there is a last remembered size.
+            case "contain-intrinsic-width" or "contain-intrinsic-height" when GetComputedValue("content-visibility", concreteColors: false) == "auto"
+                && Get(id).Text.Trim() is var size && !size.StartsWith("auto", StringComparison.OrdinalIgnoreCase):
+                return "auto " + (size.Length == 0 ? "none" : size);
             case "-webkit-box-orient":
                 // inline-axis and block-axis are the same orientations as horizontal and vertical (Compatibility Standard section 5.2).
                 return Get(id).Text.Trim() switch { "inline-axis" => "horizontal", "block-axis" => "vertical", var t => t.Length == 0 ? "horizontal" : t };
@@ -695,7 +699,10 @@ public sealed partial class ComputedStyle
                 return OverflowName(ComputedOverflowY);
             case "overflow":
                 return ComputedOverflowX == ComputedOverflowY ? OverflowName(ComputedOverflowX) : OverflowName(ComputedOverflowX) + " " + OverflowName(ComputedOverflowY);
-            case "position-try-fallbacks" or "container-type" when concreteColors && Get(id).Text.Trim() is { Length: > 0 } listed:
+            case "contain" when concreteColors && Get(id).Text.Trim() is { Length: > 0 } parts:
+                // CSS Containment 3 section 2: the computed value names the keyword that stands for the same containment.
+                return CanonicalValueText.Apply(name, parts) switch { "size layout style paint" => "strict", "layout style paint" => "content", var t => t };
+            case "position-try-fallbacks" or "container-type" or "margin-trim" when concreteColors && Get(id).Text.Trim() is { Length: > 0 } listed:
                 // CSS Anchor Positioning 1 section 6 and Conditional 5 section 5.1: the computed value is written in the grammar's order.
                 return CanonicalValueText.Apply(name, listed);
             case "position-visibility":
@@ -753,7 +760,7 @@ public sealed partial class ComputedStyle
                 double offset = OutlineOffsetPx;
                 return CssUnits.FormatNumber(offset == 0 ? 0 : Math.CopySign(Math.Max(1, Math.Floor(Math.Abs(offset))), offset)) + "px";
             }
-            case "shape-image-threshold" when TypedProperties.TryParseOpacity(Get(id).Tokens, out double threshold):
+            case "shape-image-threshold" or "flood-opacity" or "stop-opacity" when TypedProperties.TryParseOpacity(Get(id).Tokens, out double threshold):
                 // CSS Shapes 1 section 3.3: the computed value is the specified number clamped to [0,1]; a percentage (the opacity-value of the
                 // table) is that fraction as a number.
                 return CssUnits.FormatNumber(threshold);

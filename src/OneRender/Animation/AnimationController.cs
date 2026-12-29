@@ -380,8 +380,8 @@ internal sealed partial class AnimationController : IStyleHolder
     {
         if (tree.PseudoTargetOf(i) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
-            int parent = tree.ParentOf(i);
-            int ps = parent >= 0 ? tree.SourceIndexOf(parent) : -1;
+            int owner = pseudo == Interaction.PseudoElementTarget.Backdrop ? tree.BackdropOwnerOf(i) : tree.ParentOf(i);
+            int ps = owner >= 0 ? tree.SourceIndexOf(owner) : -1;
             if (ps >= 0)
             {
                 return AnimationKeys.PseudoKey(ps, pseudo);
@@ -392,7 +392,7 @@ internal sealed partial class AnimationController : IStyleHolder
         return s >= 0 ? s : -2 - i;
     }
 
-    private static bool IsAnimatable(byte kind) => kind is (byte)StyledNodeKind.Element or (byte)StyledNodeKind.Before or (byte)StyledNodeKind.After or StyledTree.SvgMotionKind;
+    private static bool IsAnimatable(byte kind) => kind is (byte)StyledNodeKind.Element or (byte)StyledNodeKind.Before or (byte)StyledNodeKind.After or (byte)StyledNodeKind.Marker or StyledTree.SvgMotionKind;
 
     // Whether showing or hiding this element takes more than building it again where it stands: a transition of display (CSS Transitions 2
     // section 3) holds or starts its box, or a CSS animation on it or under it is to start where it is shown. Only a restyle of the whole
@@ -519,6 +519,20 @@ internal sealed partial class AnimationController : IStyleHolder
         }
 
         return false;
+    }
+
+    // CSS Transitions 2 section 3: while display is in transition the element stays shown, so what else runs on it goes on.
+    private static bool ShownByDisplayTransition(ElementEffects e, in ComputedValues before, bool hasBefore, in ComputedValues after, bool wantsTransitions)
+    {
+        foreach (TransitionInstance t in e.Transitions)
+        {
+            if (t.CustomName is null && t.Property == PropertyId.Display && t.PlayState != PlayStateKind.Finished)
+            {
+                return true;
+            }
+        }
+
+        return hasBefore && wantsTransitions && !before.Display.IsNone && TransitionsDisplay(in after);
     }
 
     private static bool TransitionsDisplay(in ComputedValues v)
@@ -962,7 +976,7 @@ internal sealed partial class AnimationController : IStyleHolder
 
         InheritAnimated(tree, i, ref baseValues, ref before, hasBefore);
         e.Base = baseValues;
-        if (after.Display.IsNone)
+        if (after.Display.IsNone && !ShownByDisplayTransition(e, in before, hasBefore, in after, wantsTransitions))
         {
             // CSS Transitions 2 §3.1 / CSS Display 4 §2.7: an element with display: none runs no animations and no transitions, except
             // a transition of display itself, which keeps the element shown until it ends.
@@ -1006,8 +1020,8 @@ internal sealed partial class AnimationController : IStyleHolder
     }
 
     // For an element with no effects yet and no animations: true when the style change starts no transition, so that it costs no more than a
-    // comparison (a restyle names many elements whose values stayed, and "transition: all" covers every property).
-    private static bool NothingCanTransition(StyledTree tree, int i, StyledTree? previous, bool useOld, StyleId oldStyle, in ComputedValues after)
+    // comparison of what the element transitions (a restyle names many elements whose transitioned properties stayed).
+    private bool NothingCanTransition(StyledTree tree, int i, StyledTree? previous, bool useOld, StyleId oldStyle, in ComputedValues after)
     {
         // By reference: an added node has no before-change style, and must not pay for clearing a place to copy one into.
         int prevNode = previous is null ? -1 : MapNode(tree, previous, i);
@@ -1020,7 +1034,100 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues before = ref prevNode >= 0 ? ref previous!.Styles[previous.StyleOf(prevNode)] : ref tree.Styles[oldStyle];
 
         // CSS Transitions 1 section 3: with no box before there is no before-change style, and equal styles give equal values.
-        return before.Display.IsNone || (ReferenceEquals(beforeCustom, tree.CustomOf(i)) && ComputedValues.ValueEquals(in before, in after));
+        if (before.Display.IsNone)
+        {
+            return true;
+        }
+
+        // Anchored values are taken up for later transitions at their first use, and SVG elements have properties of their own: both are
+        // left to the full update.
+        if (Interleaved(in after) || (tree.HasSvgMotion && tree.SvgStateOf(i) is not null))
+        {
+            return ReferenceEquals(beforeCustom, tree.CustomOf(i)) && ComputedValues.ValueEquals(in before, in after);
+        }
+
+        IReadOnlyDictionary<string, string>? afterCustom = tree.CustomOf(i);
+        bool customStayed = ReferenceEquals(beforeCustom, afterCustom);
+        bool equal = ComputedValues.ValueEquals(in before, in after);
+        if (equal && customStayed)
+        {
+            return true;
+        }
+
+        foreach (TransitionTarget t in after.TransitionProperty)
+        {
+            switch (t.Kind)
+            {
+                case TransitionTargetKind.All:
+                    if (!equal || (!customStayed && !RegisteredStayed(beforeCustom, afterCustom)))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case TransitionTargetKind.Property:
+                    if (!equal && !PropertyStayed(tree.Styles, t.Property, in before, in after))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case TransitionTargetKind.Shorthand:
+                    if (!equal && TransitionShorthands.TryExpand(t.Name, in after, out PropertyId[] longs))
+                    {
+                        foreach (PropertyId l in longs)
+                        {
+                            if (!PropertyStayed(tree.Styles, l, in before, in after))
+                            {
+                                return false;
+                            }
+                        }
+                    }
+
+                    break;
+                case TransitionTargetKind.Unknown:
+                    if (!customStayed && t.Name.StartsWith("--", StringComparison.Ordinal) && ValueOf(beforeCustom, t.Name) != ValueOf(afterCustom, t.Name))
+                    {
+                        return false;
+                    }
+
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    private bool RegisteredStayed(IReadOnlyDictionary<string, string>? before, IReadOnlyDictionary<string, string>? after)
+    {
+        foreach (string name in Registry().Keys)
+        {
+            if (ValueOf(before, name) != ValueOf(after, name))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool PropertyStayed(StyleTable table, PropertyId id, in ComputedValues before, in ComputedValues after)
+    {
+        if (!PropertyAnimator.ValuesEqual(table, id, in before, in after))
+        {
+            return false;
+        }
+
+        // A border width transitions between the specified widths, which can change while the computed one stays.
+        if (id is not (PropertyId.BorderTopWidth or PropertyId.BorderRightWidth or PropertyId.BorderBottomWidth or PropertyId.BorderLeftWidth))
+        {
+            return true;
+        }
+
+        ComputedValues b = before, a = after;
+        SpecifiedWidth(ref b, id);
+        SpecifiedWidth(ref a, id);
+        return PropertyAnimator.ValuesEqual(table, id, in b, in a);
     }
 
     private void FinishRecalc(StyledTree tree, ElementEffects e, int node, bool hadRow, double now)

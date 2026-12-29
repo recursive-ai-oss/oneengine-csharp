@@ -49,6 +49,8 @@ public sealed partial class BlockLayoutEngine
         LayoutIndependent(box, parent, containingWidth, _atomicCbHeight, true, out margins);
 
     /// <inheritdoc />
+    double IColumnBaselines.ContainerLastBaseline(Fragment container) => LastBaselineFromFragment(container, container.BorderBox.Height);
+
     double IColumnBaselines.ColumnLastBaseline(Fragment container)
     {
         int plan = _frag.PlanOf(container.Index);
@@ -1012,7 +1014,9 @@ public sealed partial class BlockLayoutEngine
                 // width with only a ratio takes the 300 px default object width (CSS2 section 10.3.2, CSS Sizing 3 section 5.2.2).
                 max = 300;
             }
-            if (v.Width.IsPercentage || (v.MaxWidth.IsPercentage && v.Width.Kind == LengthKind.Auto && v.OwnFrame == v.Frame))
+            // Only on the box's own inline axis: a percentage block size does not compress the contribution (CSS Sizing 3 section 5.2.1).
+            bool orthogonal = (v.OwnFrame == FlowFrame.HorizontalTb) != (v.Frame == FlowFrame.HorizontalTb);
+            if ((v.Width.IsPercentage && !orthogonal) || (v.MaxWidth.IsPercentage && v.Width.Kind == LengthKind.Auto && v.OwnFrame == v.Frame))
             {
                 // CSS Sizing 3 §5.2.2: a percentage width or maximum width on a replaced box is zero for its min-content contribution.
                 min = 0;

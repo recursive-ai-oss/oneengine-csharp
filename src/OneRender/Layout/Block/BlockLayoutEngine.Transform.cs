@@ -18,6 +18,24 @@ public sealed partial class BlockLayoutEngine
             return;
         }
 
+        // The transform is a physical one, so in a vertical flow the box and its overflow are turned to the page's axes and back.
+        FlowFrame frame = v.Frame;
+        if (frame != FlowFrame.HorizontalTb)
+        {
+            Rect own = FragmentTree.ConvertRect(new Rect(ovL, ovT, ovR - ovL, ovB - ovT), w, h, frame, FlowFrame.HorizontalTb);
+            (ovL, ovT, ovR, ovB, w, h) = (own.X, own.Y, own.Right, own.Bottom, h, w);
+        }
+
+        TransformPhysical(in v, w, h, ref ovL, ref ovT, ref ovR, ref ovB);
+        if (frame != FlowFrame.HorizontalTb)
+        {
+            Rect back = FragmentTree.ConvertRect(new Rect(ovL, ovT, ovR - ovL, ovB - ovT), w, h, FlowFrame.HorizontalTb, frame);
+            (ovL, ovT, ovR, ovB) = (back.X, back.Y, back.Right, back.Bottom);
+        }
+    }
+
+    private static void TransformPhysical(in ComputedValues v, double w, double h, ref double ovL, ref double ovT, ref double ovR, ref double ovB)
+    {
         var border = new RectF(0, 0, (float)w, (float)h);
         if (!TransformGeometry.Compute(in v, in border, in border, out Matrix4x4 m))
         {

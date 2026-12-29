@@ -320,6 +320,10 @@ internal sealed partial class Fragmenter
                     overflowEnd = ce;
                 }
 
+                // What overflows a block before the spanner is a flow beside the row's own (CSS Break 3 section 5.1): once the row's own
+                // content has ended, a column is cut at its full height through the overflow.
+                _inEnd = double.IsNaN(overflowEnd) ? double.PositiveInfinity : RowLast(r);
+
                 // The first row's columns start at the container's content edge, so the first child's leading margin is inside the first
                 // column (it is a block formatting context root: Multicol 1 section 2; the margin is not truncated at the container's
                 // top) and a later column starts at the break (Fragmentation 3 section 5.2: margins at an unforced break are truncated).
@@ -329,6 +333,13 @@ internal sealed partial class Fragmenter
                 if (r > 0 && !wrap && _boxes.Make(_t.BoxOf(SpannerAt(r - 1).Frag)) is var before && before.Values.ColumnSpan == ColumnSpanKind.All)
                 {
                     rs = Math.Min(cs, SpannerAt(r - 1).Bottom + Math.Max(0, MarginPxOf(before.Values.MarginBottom, inp.ContentW)));
+                }
+
+                // A negative margin pulls what follows a spanner up over it; the columns still start below the spanner, and what lies above
+                // that line lies above their top edge (CSS Break 3 section 5.2).
+                if (r > 0 && !wrap && rs < SpannerAt(r - 1).Bottom - Eps && ce > SpannerAt(r - 1).Bottom + Eps)
+                {
+                    rs = SpannerAt(r - 1).Bottom;
                 }
 
                 _leadTop = !inp.Nested && !wrap && (r == 0 || rs < cs) ? cs : double.NegativeInfinity;
@@ -591,6 +602,7 @@ internal sealed partial class Fragmenter
             cursor += Math.Max(0, inp.StripH - Math.Max(stripPos, stripReach));
         }
 
+        _inEnd = double.PositiveInfinity;
         plan.OutH = cursor;
         plan.Columns = colBase;
         if (inp.Nested && spans > 0 && !wrap || inp.CutRows && wrap && spans == 0)

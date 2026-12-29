@@ -79,7 +79,7 @@ internal sealed partial class AnimationController
                     Recount(tree, node, inst);
                 }
 
-                ResolveKeyframes(tree, e, node, inst, resolved, cascade!, in after, Cancellation);
+                ResolveKeyframes(tree, e, node, inst, resolved, cascade!, RevertedFor(tree, node, resolved), in after, Cancellation);
                 ResolveCustomKeyframes(tree, node, inst, resolved);
                 ResolveSvgKeyframes(tree, e, inst, resolved);
                 if (inst.Tracks.Length == 0 && !HasTimingEffect(inst))
@@ -101,7 +101,7 @@ internal sealed partial class AnimationController
                 _keyframeBlocks += changed;
                 inst.KeyframeBlocks += changed;
                 inst.CssKeyframes = substituted;
-                ResolveKeyframes(tree, e, node, inst, substituted, current, in after, Cancellation);
+                ResolveKeyframes(tree, e, node, inst, substituted, current, RevertedFor(tree, node, substituted), in after, Cancellation);
                 ResolveCustomKeyframes(tree, node, inst, substituted);
                 ResolveSvgKeyframes(tree, e, inst, substituted);
             }
@@ -246,13 +246,14 @@ internal sealed partial class AnimationController
         if (tree.PseudoTargetOf(node) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
             // A pseudo-element's box takes the cascade of the pseudo-element of the element it belongs to.
-            int owner = tree.ParentOf(node);
+            int owner = pseudo == Interaction.PseudoElementTarget.Backdrop ? tree.BackdropOwnerOf(node) : tree.ParentOf(node);
             int os = owner < 0 ? -1 : tree.SourceIndexOf(owner);
             RecursiveAI.OneHtml.Node on = os < 0 ? default : _styles.Document.GetNode(os);
             return on.IsNull ? null : _styles.GetPseudoStyle(on, pseudo switch
             {
                 Interaction.PseudoElementTarget.Before => PseudoElementKind.Before,
                 Interaction.PseudoElementTarget.After => PseudoElementKind.After,
+                Interaction.PseudoElementTarget.Marker => PseudoElementKind.Marker,
                 _ => tree.PseudoOf(node),
             });
         }
@@ -274,7 +275,39 @@ internal sealed partial class AnimationController
         : text.Equals("accumulate", StringComparison.OrdinalIgnoreCase) ? AnimationComposite.Accumulate
         : AnimationComposite.Replace;
 
-    private static void ResolveKeyframes(StyledTree tree, ElementEffects e, int node, AnimationInstance inst, ResolvedKeyframes resolved, ComputedStyle cascade, in ComputedValues after, CancellationToken cancellationToken)
+    // CSS Cascade 5 section 7.3.4: in a keyframe, revert gives what the element would have without author styles. Cascaded only for
+    // keyframes that say it, and not for pseudo-elements, which keep their own value.
+    private ComputedStyle? RevertedFor(StyledTree tree, int node, ResolvedKeyframes resolved)
+    {
+        if (_styles.IsNull || PseudoCascade is not null || tree.PseudoTargetOf(node) != Interaction.PseudoElementTarget.None || !Says(resolved, "revert"))
+        {
+            return null;
+        }
+
+        int source = tree.SourceIndexOf(node);
+        RecursiveAI.OneHtml.Node element = source < 0 ? default : _styles.Document.GetNode(source);
+        return element.IsNull ? null : _styles.GetRevertedStyle(element);
+    }
+
+    private static bool Says(ResolvedKeyframes resolved, string keyword)
+    {
+        foreach (ResolvedKeyframe frame in resolved.Keyframes)
+        {
+            foreach (KeyframeValue v in frame.Values)
+            {
+                if (IsKeyword(v.Value, keyword))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsKeyword(string value, string keyword) => value.AsSpan().Trim().Equals(keyword, StringComparison.OrdinalIgnoreCase);
+
+    private static void ResolveKeyframes(StyledTree tree, ElementEffects e, int node, AnimationInstance inst, ResolvedKeyframes resolved, ComputedStyle cascade, ComputedStyle? reverted, in ComputedValues after, CancellationToken cancellationToken)
     {
         StyleTable table = tree.Styles;
         inst.ContainerW = after.ContainerW;
@@ -339,9 +372,15 @@ internal sealed partial class AnimationController
                 }
 
                 string text = Counted(v.Value, inst);
+                if (reverted is not null && IsKeyword(text, "revert"))
+                {
+                    text = reverted.GetComputedValue(name);
+                }
+
                 inst.ContextBound |= !frame.IsImplicit && DependsOnContext(name, v.Value);
                 // An added or accumulated value equal to the element's own still changes what it is combined with.
-                if (frame.IsImplicit || (frameComposite[b] == AnimationComposite.Replace && !v.InvalidAtComputedValueTime && text.Equals(cascade.GetComputedValue(name), StringComparison.Ordinal)))
+                // revert-layer and revert-rule roll back the animation's own declaration, which leaves the element's value.
+                if (frame.IsImplicit || IsKeyword(text, "revert-layer") || IsKeyword(text, "revert-rule") || (frameComposite[b] == AnimationComposite.Replace && !v.InvalidAtComputedValueTime && text.Equals(cascade.GetComputedValue(name), StringComparison.Ordinal)))
                 {
                     // The element's own value: read from the base style when sampled.
                     if (PropertyAnimator.IsAnimatable(pid))
@@ -623,6 +662,11 @@ internal sealed partial class AnimationController
                 continue;
             }
 
+            if (!IsTransitioning(e, id) && AnimationHolds(e, id, now, script: true))
+            {
+                continue;
+            }
+
             double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, ti) * 1000);
             double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, ti) * 1000);
             EasingFunction easing = Pick(after.TransitionTimingFunction, ti);
@@ -726,12 +770,14 @@ internal sealed partial class AnimationController
     }
 
     /// <summary>True when a CSS animation on the element sets <paramref name="id"/> at <paramref name="now"/> (active, or filling).</summary>
-    private static bool AnimationHolds(ElementEffects e, PropertyId id, double now)
+    // A script animation in effect is part of the before-change and the after-change style alike, so nothing new starts under it; a
+    // transition already running goes on, as it does in browsers.
+    private static bool AnimationHolds(ElementEffects e, PropertyId id, double now, bool script = false)
     {
         for (int i = 0; i < e.Animations.Count; i++)
         {
             AnimationInstance a = e.Animations[i];
-            if (a.IsScript)
+            if (a.IsScript != script)
             {
                 continue;
             }

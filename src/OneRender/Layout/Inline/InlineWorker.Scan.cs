@@ -57,7 +57,13 @@ internal sealed partial class InlineWorker
             }
         }
 
-        if (sum <= 0 || j >= _elN || _el[j].Kind != EK.Text || _el[j].Len == 0)
+        // Where the content or the line ends right after, there is no later break to leave the edges to.
+        if (sum > 0 && (j >= _elN || _el[j].Kind == EK.Newline))
+        {
+            return sum;
+        }
+
+        if (sum <= 0 || _el[j].Kind != EK.Text || _el[j].Len == 0)
         {
             return 0;
         }

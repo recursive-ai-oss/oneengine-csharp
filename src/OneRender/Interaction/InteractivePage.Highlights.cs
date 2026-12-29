@@ -279,6 +279,25 @@ public sealed partial class InteractivePage
         return HighlightView.Position(child.IsNull ? after[node.Index] : ordinal[child.Index], 0);
     }
 
+    // The rules of a highlight pseudo-element for an element. In a visited link those of :visited apply too (CSS Pseudo-Elements 4
+    // section 3, Selectors 4 section 8.3), for painting alone.
+    private ComputedStyle HighlightStyle(Node inSnapshot, string name)
+    {
+        if (_view.Context.VisitedLinks is { } visited)
+        {
+            for (Node n = inSnapshot; n.IsElement; n = n.Parent)
+            {
+                if (n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n))
+                {
+                    DocumentStyles view = CurrentView();
+                    return view.GetVisitedHighlightStyle(view.Document.GetNode(inSnapshot.Index), name);
+                }
+            }
+        }
+
+        return _live is not null ? _live.GetHighlightStyle(inSnapshot, name) : _view.GetHighlightStyle(inSnapshot, name);
+    }
+
     // What a highlight pseudo-element's rules give an element, or null when they change nothing.
     private HighlightPaint? HighlightPaintOf(StyledNode element, string name)
     {
@@ -288,7 +307,7 @@ public sealed partial class InteractivePage
             return null;
         }
 
-        ComputedStyle style = _live is not null ? _live.GetHighlightStyle(node, name) : _view.GetHighlightStyle(node, name);
+        ComputedStyle style = HighlightStyle(node, name);
         bool color = style.IsDeclared("color"), background = style.IsDeclared("background-color");
         bool decorated = style.IsDeclared("text-decoration-line"), shadowed = style.IsDeclared("text-shadow");
 
