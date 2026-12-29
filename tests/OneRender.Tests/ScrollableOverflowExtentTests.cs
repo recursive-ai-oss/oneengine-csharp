@@ -128,4 +128,14 @@ public class ScrollableOverflowExtentTests
         InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
         Assert.Equal(p.Layout.ScrollHeight(md.Root.QuerySelector("#b")), p.Layout.ScrollHeight(md.Root.QuerySelector("#a")));
     }
+
+    [Fact]
+    public void AScrollBarWiderThanTheBoxDoesNotLengthenTheScroll()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><div id=c style='overflow:scroll;width:5px;height:300px'><div style='width:100px;height:1px'></div></div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        var c = md.Root.QuerySelector("#c");
+        p.ScrollTo(c, new ScrollToOptions { Left = 1000 });
+        Assert.Equal(p.Layout.ScrollWidth(c) - p.Layout.ClientWidth(c), p.Layout.ScrollLeft(c));
+    }
 }
