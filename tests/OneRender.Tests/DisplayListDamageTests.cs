@@ -1,4 +1,5 @@
 using System.Numerics;
+using OneRender.Image;
 using OneRender.Painting;
 using OneRender.TestSupport;
 
@@ -109,8 +110,64 @@ public class DisplayListDamageTests
         DisplayList b = new();
         b.FillRect(Id(2), new RectF(10, 0, 20, 20), Blue);
         b.FillRect(Id(1), new RectF(0, 0, 20, 20), Red);
-        // Item 1 now paints over item 2, which changes the overlap; the overlap lies inside item 1's rectangle.
-        Assert.Equal(new RectF(0, 0, 20, 20), Diff(a, b).Bounds);
+        // Item 1 now paints over item 2, which changes the overlap; one of the two counts as moved, and the overlap lies inside both.
+        RectF damaged = Diff(a, b).Bounds;
+        Assert.True(damaged == new RectF(0, 0, 20, 20) || damaged == new RectF(10, 0, 20, 20), damaged.ToString());
+    }
+
+    // An image that ends a fade goes back from the positioned layer to its place in the flow: only it changed places.
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 4)]
+    [InlineData(4, 1)]
+    public void OneItemThatChangesPlaceIsTheOnlyDamage(int from, int to)
+    {
+        var order = new List<uint> { 0, 1, 2, 3, 4 };
+        DisplayList List()
+        {
+            DisplayList l = new();
+            foreach (uint n in order)
+            {
+                l.FillRect(Id(n + 1), new RectF(30 * n, 30 * n, 10, 10), Red);
+            }
+
+            return l;
+        }
+
+        DisplayList before = List();
+        uint moved = order[from];
+        order.RemoveAt(from);
+        order.Insert(to, moved);
+
+        DamageRegion d = Diff(before, List());
+        Assert.Equal(new RectF(30 * moved, 30 * moved, 10, 10), d.Bounds);
+    }
+
+    // A page that grows by a line moves one edge of its background: the rest of it is the same pixels.
+    [Theory]
+    [InlineData(0, 0, 400, 504.5f, 1f)]
+    [InlineData(0, -6, 400, 500.25f, 1.5f)]
+    [InlineData(0, 2.25f, 400, 480, 0.5f)]
+    public void ASolidFillThatChangesSizeDamagesOnlyItsMovedEdges(float x, float y, float width, float height, float scale)
+    {
+        static DisplayList Fill(RectF r)
+        {
+            DisplayList l = new();
+            l.FillRect(Id(1), r, Red);
+            return l;
+        }
+
+        DisplayList before = Fill(new RectF(0, 0, 400, 500)), after = Fill(new RectF(x, y, width, height));
+        DamageRegion d = Diff(before, after);
+        for (int i = 0; i < d.Count; i++)
+        {
+            Assert.False(d[i].Y <= 250 && d[i].Bottom > 250, "the middle of the fill did not change");
+        }
+
+        var options = new RasterOptions { DevicePixelRatio = scale, Background = PaintColor.White };
+        var kept = DisplayListRasterizer.Render(before, 500, 600, options);
+        DisplayListRasterizer.RenderDamage(after, kept, d, options, System.Threading.CancellationToken.None);
+        Assert.Equal(DisplayListRasterizer.Render(after, 500, 600, options).Pixels, kept.Pixels);
     }
 
     [Fact]
