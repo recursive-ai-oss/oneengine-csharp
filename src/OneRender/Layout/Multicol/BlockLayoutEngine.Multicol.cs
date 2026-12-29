@@ -325,12 +325,20 @@ public sealed partial class BlockLayoutEngine
                 break;
             }
 
-            if ((f.Flags & (FrameFlags.Float | FrameFlags.Flex | FrameFlags.ScrollContainer | FrameFlags.TopPending | FrameFlags.Marker)) != 0 || f.Box < 0)
+            // A flex container's first item starts where the container's content does, so it is placed like a first block child.
+            bool flexStart = j < ti && (f.Flags & FrameFlags.Flex) != 0 && f.Box >= 0 && StartsFlexContainer(_frames[j + 1].Box, _boxes.Make(f.Box));
+            FrameFlags blocking = FrameFlags.Float | FrameFlags.ScrollContainer | FrameFlags.TopPending | FrameFlags.Marker | (flexStart ? 0 : FrameFlags.Flex);
+            if ((f.Flags & blocking) != 0 || f.Box < 0)
             {
                 return false;
             }
 
             Box b = _boxes.Make(f.Box);
+            if (flexStart)
+            {
+                continue;
+            }
+
             if (b.Context == FormattingContext.TableCell)
             {
                 // The cell's table lies beyond the frame that stands for its row. Where a cell of the first row starts is known before the
@@ -430,6 +438,25 @@ public sealed partial class BlockLayoutEngine
 
         outerH = h;
         return true;
+    }
+
+    // Whether the box is the first item of a flex container that stacks from its start, so nothing comes before it.
+    private static bool StartsFlexContainer(int item, Box flex)
+    {
+        if (item < 0 || flex.Context != FormattingContext.Flex)
+        {
+            return false;
+        }
+
+        ref readonly ComputedValues v = ref flex.Values;
+        if (v.FlexDirection is FlexDirectionKind.ColumnReverse or FlexDirectionKind.RowReverse || v.FlexWrap == FlexWrapKind.WrapReverse
+            || v.JustifyContent is not (AlignKind.Normal or AlignKind.Start or AlignKind.FlexStart))
+        {
+            return false;
+        }
+
+        Box first = flex.FirstChild;
+        return !first.IsNull && first.Index == item && first.Values.Order == 0;
     }
 
     // Whether the cell lies in the first row of its table: nothing but columns and column groups comes before its row or row group.

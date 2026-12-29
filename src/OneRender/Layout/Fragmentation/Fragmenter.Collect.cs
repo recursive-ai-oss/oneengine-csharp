@@ -214,6 +214,26 @@ internal sealed partial class Fragmenter
     private double _tallestKept;
     private double _shortestTooTall = double.PositiveInfinity;
 
+    // A single-line column flex container that holds columns of its own stacks its items like blocks, so the breaks inside them
+    // (between their rows of columns, before a spanner) are its own.
+    private bool StacksColumns(int frag, in ComputedValues v)
+    {
+        if (v.FlexDirection != FlexDirectionKind.Column || v.FlexWrap != FlexWrapKind.NoWrap)
+        {
+            return false;
+        }
+
+        for (int c = _t.FirstChildOf(frag); c >= 0; c = _t.NextSiblingOf(c))
+        {
+            if (IsNested(c) || IsSpanNested(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static int AvoidLevel(in Walk w) => w.AvoidTwice ? 3 : w.AvoidUp || w.RowUp ? 2 : 0;
 
     private bool FitsAPage(double height)
@@ -581,7 +601,7 @@ internal sealed partial class Fragmenter
             ContentW = Math.Max(0, bb.Width - border.Horizontal - pad.Horizontal),
             IsRoot = isRoot,
             ClipBottom = isRoot || _kind != FragmentationKind.Column ? double.PositiveInfinity : Math.Min(parent.ClipBottom, top + bb.Height),
-            Overlapping = box.Context is FormattingContext.Flex or FormattingContext.Grid || cutsAsRow,
+            Overlapping = box.Context == FormattingContext.Flex && !StacksColumns(frag, in v) || box.Context == FormattingContext.Grid || cutsAsRow,
             LineCand = -1,
             PrevLineFrag = -1,
             FloatBottom = double.NegativeInfinity,
@@ -1391,7 +1411,8 @@ internal sealed partial class Fragmenter
                 carry = ChainBits(sp.Frag, false, out _);
                 first = false;
                 bool empty = _t.FirstChildOf(sp.Frag) < 0;
-                AddPieceFiller(top, top + (sp.Bottom - sp.Top), !empty, in w);
+                // An empty box can be cut anywhere, unless it asks not to be (Break 3 section 3.3).
+                AddPieceFiller(top, top + (sp.Bottom - sp.Top), !empty || AvoidInside(_boxes.Make(_t.BoxOf(sp.Frag)).Values.BreakInside), in w);
             }
         }
     }

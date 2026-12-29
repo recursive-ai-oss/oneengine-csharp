@@ -541,7 +541,7 @@ internal sealed partial class Fragmenter
             };
         }
 
-        if (n2 == 0)
+        if (n2 == 0 || StacksColumns(fFrag, in fv))
         {
             return 0;
         }

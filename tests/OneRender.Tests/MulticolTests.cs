@@ -561,6 +561,20 @@ public class MulticolTests
         Assert.Equal(4, l.Pieces("a").Length);
     }
 
+    [Theory]
+    [InlineData("block")]
+    [InlineData("flex;flex-direction:column")]
+    public void ANestedSpannerThatMustStayWholeStartsTheNextOuterColumn(string display)
+    {
+        // 160px of content balances to 80px before the spanner, which does not fit the 20px left of the outer column; the two boxes
+        // after it follow it in the second column.
+        string css = "#o{columns:2;column-gap:0;column-fill:auto;width:100px;height:100px}#i{columns:2;column-gap:0;column-fill:auto}";
+        Lay l = Run("<div id=o><div style='display:" + display + "'><div id=i><div style='height:160px'></div><div id=s style='column-span:all;height:30px;break-inside:avoid'></div></div>"
+            + "<div id=a style='height:50px'></div></div></div>", css);
+        Assert.Equal(1, Assert.Single(l.PieceColumns("s")));
+        Assert.Equal(1, Assert.Single(l.PieceColumns("a")));
+    }
+
     // ---------------------------------------------------------------- column-span, rules, gaps, direction
 
     [Fact]
