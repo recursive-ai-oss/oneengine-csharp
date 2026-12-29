@@ -76,4 +76,7 @@ internal interface IColumnBaselines
 {
     /// <summary>The last baseline of the columns of a multi-column container, from its border-box top; NaN when <paramref name="container"/> is not one or has no line.</summary>
     double ColumnLastBaseline(Fragment container);
+
+    /// <summary>The last baseline of a flex, grid or table container, from its border-box top; NaN when it has none.</summary>
+    double ContainerLastBaseline(Fragment container);
 }

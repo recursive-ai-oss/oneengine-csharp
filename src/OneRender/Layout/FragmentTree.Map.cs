@@ -108,7 +108,8 @@ public sealed partial class FragmentTree
     /// Pairs this tree (just laid out) with <paramref name="old"/> (the published one) when their fragments are not at the same indices, and fills <paramref name="delta"/>:
     /// the old index of every fragment, the fragments that are new and the old ones that are gone, the paired fragments whose values differ, and runs of later siblings
     /// that only moved along the block axis with everything below them unchanged. Returns false (the delta is left unaligned and not mapped) when the trees do not
-    /// pair up: a box in two places, siblings in another order, table borders, gap rules, grid tracks or fragments reserved for reuse.
+    /// pair up: a box in another place or in another number of fragments, siblings in another order, table borders or gap rules. Slots of <paramref name="old"/> that
+    /// wait for reuse stand for nothing. Grid track sizes are not compared: a consumer of the pairing reads none.
     /// </summary>
     internal bool TryMapAgainst(FragmentTree old, LayoutDelta delta)
     {
@@ -118,8 +119,8 @@ public sealed partial class FragmentTree
         }
 
         int n = _count, m = old._count;
-        if (n == 0 || m == 0 || !ReferenceEquals(Boxes, old.Boxes) || _tbCount != 0 || old._tbCount != 0 || _grTotal != 0 || old._grTotal != 0 || _gtTotal != 0 || old._gtTotal != 0
-            || _freeCount != 0 || old._freeCount != 0 || _f[0].Kind != old._f[0].Kind || _f[0].Parent >= 0 || old._f[0].Parent >= 0)
+        if (n == 0 || m == 0 || !ReferenceEquals(Boxes, old.Boxes) || _tbCount != 0 || old._tbCount != 0 || _grTotal != 0 || old._grTotal != 0
+            || _freeCount != 0 || _f[0].Kind != old._f[0].Kind || _f[0].Parent >= 0 || old._f[0].Parent >= 0)
         {
             return delta.MapFail();
         }
@@ -164,27 +165,31 @@ public sealed partial class FragmentTree
                     int cand = box < old._boxFirst.Length ? old._boxFirst[box] : -1;
                     if (cand >= 0)
                     {
-                        // The same box in the earlier tree: it has to be one fragment there and here, under the paired parent, and not behind where we are.
-                        if (old._nextOfBox[cand] >= 0 || _nextOfBox[c] >= 0 || old._f[cand].Parent != o || old._f[cand].Kind != _f[c].Kind)
+                        // The same box in the earlier tree. A box in one fragment there and here has to stand under the paired parent; a split box (an inline
+                        // box over several lines) is paired only when it is in as many fragments as before, each with the next of its own under the paired
+                        // parent, so that a fragment keeps its number among the box's fragments. Neither may lie behind where we are.
+                        bool single = old._nextOfBox[cand] < 0 && _nextOfBox[c] < 0;
+                        if (single ? old._f[cand].Parent != o || old._f[cand].Kind != _f[c].Kind : FragmentsOfBox(box) != old.FragmentsOfBox(box))
                         {
                             return delta.MapFail();
                         }
 
                         int hops = 0;
                         int q = oc;
-                        while (q >= 0 && q != cand && hops++ < 64)
+                        while (q >= 0 && (single ? q != cand : old._f[q].Box != box || old._f[q].Kind != _f[c].Kind) && hops++ < 64)
                         {
                             q = old._f[q].Next;
                         }
 
-                        if (q != cand)
+                        if (q < 0 || (single ? q != cand : old._f[q].Box != box || old._f[q].Kind != _f[c].Kind))
                         {
                             return delta.MapFail();
                         }
 
-                        ob = cand;
+                        ob = q;
                     }
-                    else if (oc >= 0 && old._f[oc].Kind == _f[c].Kind && (old._f[oc].Box >= _boxFirst.Length || _boxFirst[old._f[oc].Box] < 0) && _nextOfBox[c] < 0)
+                    else if (oc >= 0 && old._f[oc].Kind == _f[c].Kind && (old._f[oc].Box >= _boxFirst.Length || _boxFirst[old._f[oc].Box] < 0) && _nextOfBox[c] < 0
+                        && old._nextOfBox[oc] < 0)
                     {
                         // A box with no counterpart standing where a box that has no counterpart stood: the node was replaced.
                         ob = oc;
@@ -242,7 +247,7 @@ public sealed partial class FragmentTree
 
         for (int o = 0; o < m; o++)
         {
-            if (_pairSeen[o] != _pairSeenStamp)
+            if (_pairSeen[o] != _pairSeenStamp && !old.IsDead(o))
             {
                 delta.AddMapRemoved(o);
             }
@@ -293,6 +298,17 @@ public sealed partial class FragmentTree
 
         delta.EndMap();
         return true;
+    }
+
+    private int FragmentsOfBox(int box)
+    {
+        int count = 0;
+        for (int f = box < _boxFirst.Length ? _boxFirst[box] : -1; f >= 0; f = _nextOfBox[f])
+        {
+            count++;
+        }
+
+        return count;
     }
 
     private void PushMap(ref int sp, int v)

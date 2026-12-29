@@ -116,6 +116,7 @@ public sealed partial class InteractivePage
             _spacePressedOn = _focused;
         }
 
+        _ke = _ke.KeptByScript ? new KeyboardEvent("keydown") : _ke;
         KeyboardEvent e = _ke.IsDispatching ? new KeyboardEvent("keydown") : _ke;
         bool cancelable = true;
         if (DataListPickPending(in input))
@@ -292,6 +293,7 @@ public sealed partial class InteractivePage
 
     private bool FireKeyPress(Node target, in KeyInput input, string key, int charCode)
     {
+        _kp = _kp.KeptByScript ? new KeyboardEvent("keypress") : _kp;
         KeyboardEvent e = _kp.IsDispatching ? new KeyboardEvent("keypress") : _kp;
         e.Reset("keypress", true, true, input.Time);
         e.Detail = 0;
@@ -412,7 +414,7 @@ public sealed partial class InteractivePage
     private InputOutcome Activate(Node target, double time, KeyModifiers modifiers = KeyModifiers.None)
     {
         var p = new PointerInput { Action = PointerAction.Up, X = 0, Y = 0, Button = 0, Buttons = MouseButtons.None, Modifiers = modifiers, Time = time };
-        PointerEvent e = _pc.IsDispatching ? new PointerEvent("click", true, true) : _pc;
+        PointerEvent e = ClickEvent();
         e.Reset("click", true, true, time);
         FillMouse(e, in p, 0, default);
         e.PointerId = -1;
