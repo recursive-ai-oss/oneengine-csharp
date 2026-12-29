@@ -207,7 +207,7 @@ public sealed partial class InteractivePage
     {
         CheckMutableNode(node);
         FlushPending();
-        _navigationStart = node.IsNull ? default : _snap!.ToNode(node);
+        _navigationStart = _scrollStart = node.IsNull ? default : _snap!.ToNode(node);
     }
 
     /// <summary>The mutable node a page node stands for, for a node of the current snapshot or of the one before the latest flush.</summary>
@@ -649,6 +649,26 @@ public sealed partial class InteractivePage
                 outcome |= InputOutcome.Scrolled;
             }
 
+            // Nor is the pointer over it any more (Pointer Events 3): it is over the parent until the boundary events say otherwise.
+            if (gone is not null && !_hovered.IsNull)
+            {
+                Node stays = _hovered;
+                for (Node a = _hovered; !a.IsNull; a = a.FlatParent)
+                {
+                    if (gone.Contains(a.Index))
+                    {
+                        stays = a.FlatParent;
+                    }
+                }
+
+                if (!stays.Equals(_hovered) && stays.IsElement)
+                {
+                    _hovered = stays;
+                    _hoverDetached = true;
+                    SettleDetachedHover();
+                }
+            }
+
             // Edits that cancelled out (an insert and its removal): the page shows the same document, so nothing is restyled or laid out.
             return outcome;
         }
@@ -780,6 +800,11 @@ public sealed partial class InteractivePage
 
         // New rules can restyle what only painting reads (::selection, spelling marks), which no box that was touched shows.
         _imagePaint |= newRules;
+        if (applied && ChangesInert(changes))
+        {
+            _page.RefreshInert(source);
+        }
+
         if (applied)
         {
             if (!everyStyle && !newRules && _page.Fragments.Version == laidOut)
@@ -871,6 +896,22 @@ public sealed partial class InteractivePage
     // A component brings its style sheet with it: a sheet in the shadow tree of a host that is itself new reaches only that host and what it holds
     // (CSS Scoping 2.1), all of which is styled as it is inserted. The elements that were there keep their rules, and the cascade has named those
     // whose styles moved. False whenever an edit could have changed any other sheet.
+    private static bool ChangesInert(DocumentChanges changes)
+    {
+        foreach (AttributeChange a in changes.Attributes)
+        {
+            foreach (AttributeDelta d in a.Deltas)
+            {
+                if (d.LocalName == "inert")
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool SheetsOnlyInNewShadowTrees(DocumentChanges changes, WorkingSnapshot to)
     {
         if (changes.IsApproximate || changes.ShadowRootsAttached.Count == 0 || changes.AdoptedStyleSheetsChanged.Count > 0 || changes.Removed.Count > 0 || changes.Moved.Count > 0)
@@ -1112,6 +1153,11 @@ public sealed partial class InteractivePage
             _navigationStart = PlaceOf(_navigationStart);
         }
 
+        if (Gone(_scrollStart))
+        {
+            _scrollStart = PlaceOf(_scrollStart);
+        }
+
         int open = _page.Form.OpenIndex;
         if (open >= 0 && Gone(from.Document.GetNode(open)))
         {
@@ -1167,7 +1213,8 @@ public sealed partial class InteractivePage
             for (MutableNode cur = from.ToMutable(from.Document.GetNode(_hovered.Index)); !cur.IsNull; cur = shown.FlatParent(cur))
             {
                 bool gone = !to.Contains(cur);
-                if (gone || WasMoved(cur, changes))
+                // Removed and put back where it was, it is no change to the tree, but the pointer left it all the same.
+                if (gone || (left is not null && from.Contains(cur) && left.Contains(from.ToNode(cur).Index)) || WasMoved(cur, changes))
                 {
                     detached = true;
                     continue;
@@ -1193,6 +1240,7 @@ public sealed partial class InteractivePage
         _editElement = Re(_editElement);
         SpellRemapControls(Re);
         _navigationStart = Re(_navigationStart);
+        _scrollStart = Re(_scrollStart);
         _lastDownNode = Re(_lastDownNode);
         _dragRange = Re(_dragRange);
         RemapPointers(Re);

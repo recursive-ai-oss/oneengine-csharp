@@ -899,10 +899,11 @@ public sealed partial class Painter
 
 public sealed partial class Painter
 {
-    // HTML §15.3.13 (fieldset and legend): the fieldset's top border is drawn through the middle of the rendered legend, and the part of it
-    // behind the legend is left out. Probe: Chrome 156 draws a 2 px groove top border at legend top + (legend height - 2) / 2, with the gap
-    // exactly as wide as the legend's border box.
-    private bool FindLegend(int fieldset, out Rect legend)
+    // HTML §15.3.13 (fieldset and legend): the top border is drawn centred on the rendered legend, inside the space the legend's margin box
+    // takes, and it is left out behind the legend. `legend` is the legend's border box where layout put it, ignoring relative positioning and
+    // transforms; `shift` is how far down from the fieldset's edge the border is drawn; `end` is the bottom of the legend's margin box, down to
+    // which no border is painted behind the legend.
+    private bool FindLegend(int fieldset, double borderTop, out Rect legend, out double shift, out double end)
     {
         for (int c = _tree.FirstChildOf(fieldset); c >= 0; c = _tree.NextSiblingOf(c))
         {
@@ -910,13 +911,26 @@ public sealed partial class Painter
             int bx = _tree.BoxOf(c);
             if (bx >= 0 && _boxes.Make(bx).Values.Control == ControlKind.Legend)
             {
+                ref readonly ComputedValues v = ref _boxes.Make(bx).Values;
                 Rect bb = _tree.BorderBoxOf(c);
-                legend = new Rect(_absX[c], _absY[c], bb.Width, bb.Height);
+                double width = _tree.BorderBoxOf(fieldset).Width;
+                double x = _absX[c], y = _absY[c];
+                if (v.Position == PositionKind.Relative)
+                {
+                    x -= v.Left.IsAuto ? -v.Right.ResolveOr(width, 0) : v.Left.ResolveOr(width, 0);
+                    y -= v.Top.IsAuto ? -v.Bottom.ResolveOr(0, 0) : v.Top.ResolveOr(0, 0);
+                }
+
+                legend = new Rect(x, y, bb.Width, bb.Height);
+                end = y + bb.Height + v.MarginBottom.ResolveOr(width, 0);
+                double outer = v.MarginTop.ResolveOr(width, 0) + bb.Height + v.MarginBottom.ResolveOr(width, 0);
+                shift = Math.Max(0, Math.Floor(Math.Min(y - _absY[fieldset] + ((bb.Height - borderTop) / 2), outer - borderTop)));
                 return true;
             }
         }
 
         legend = default;
+        shift = end = 0;
         return false;
     }
 }

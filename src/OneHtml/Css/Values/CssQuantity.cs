@@ -169,7 +169,16 @@ public readonly struct CssQuantity : IEquatable<CssQuantity>
         return TryParse(r, r.From, accept, null, out quantity, out _);
     }
 
-    internal static bool TryParse(TokenRange r, int i, QuantityKinds accept, Dictionary<string, double>? symbols, out CssQuantity q, out int next)
+    /// <summary>As <see cref="TryParse(ComponentValueList, QuantityKinds, out CssQuantity)"/>, for a property whose percentages can resolve against a
+    /// negative value: which of two percentages is smaller is not known before that, so <c>min()</c> and <c>max()</c> keep them (CSS Values 4 §10.10).</summary>
+    internal static bool TryParseSignedBasis(ComponentValueList value, QuantityKinds accept, out CssQuantity quantity)
+    {
+        quantity = default;
+        TokenRange r = TokenRange.Of(value).Trim();
+        return !r.IsEmpty && r.Next(r.From) == r.To && TryParse(r, r.From, accept, null, out quantity, out _, keepPercentLists: true);
+    }
+
+    internal static bool TryParse(TokenRange r, int i, QuantityKinds accept, Dictionary<string, double>? symbols, out CssQuantity q, out int next, bool keepPercentLists = false)
     {
         q = default;
         next = r.Next(i);
@@ -235,7 +244,7 @@ public readonly struct CssQuantity : IEquatable<CssQuantity>
 
             case CssTokenKind.Function:
             {
-                if (!CalcParser.TryParse(r, i, symbols, out CalcParser.Result res))
+                if (!CalcParser.TryParse(r, i, symbols, out CalcParser.Result res, keepPercentLists: keepPercentLists))
                 {
                     return false;
                 }

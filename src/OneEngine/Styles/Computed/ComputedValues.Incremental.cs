@@ -145,7 +145,6 @@ public partial struct ComputedValues
         t.ObjectFit = b.ObjectFit;
         t.ObjectPosition = b.ObjectPosition;
         t.ImageRendering = b.ImageRendering;
-        t.ListStyleImage = b.ListStyleImage;
         t.Opacity = b.Opacity;
         t.Ext.EmphasisColor = b.Ext.EmphasisColor;
         t.Ext.FillColor = b.Ext.FillColor;
