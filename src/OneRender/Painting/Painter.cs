@@ -2987,9 +2987,11 @@ public sealed partial class Painter : IBoxMatrixSource
 
                 ComputeBoxMatrix(e.Fragment, in v, out Matrix4x4 m);
                 bool perspective = m.M14 != 0f || m.M24 != 0f;
-                if (perspective != (e.LastX != 0f) || (!perspective && !(m.M44 > 0f)) || !MatrixFitsList(in m, !perspective))
+                if (perspective != (e.LastX != 0f) || (!perspective && !(m.M44 > 0f)) || !MatrixFitsList(in m, !perspective)
+                    || ShowsNothing(e.Fragment, in v, false) != (e.LastY != 0f))
                 {
-                    // The item was written as the other kind of transform (planar or with perspective); it cannot be patched into that shape.
+                    // The item was written as the other kind of transform (planar or with perspective), or the box has become visible or
+                    // stopped being so (a scale of zero, a turned back face); it cannot be patched into that shape.
                     needsRepaint = true;
                     continue;
                 }
