@@ -34,6 +34,11 @@ public sealed partial class Painter
             return false;
         }
 
+        if (!CulledStayAway(fragments, delta, layoutRan))
+        {
+            return false;
+        }
+
         bool reshaped = layoutRan && delta is not null && delta.ReshapeRoot >= 0;
         // A block of plain flow that was reshaped may be an editing host, whose caret and selection come from the host's view.
         bool plain = reshaped && delta!.ReshapeRoot < _n && !fragments.IsDead(delta.ReshapeRoot) && (_flags[delta.ReshapeRoot] & (FlagAtomic | FlagClips | FlagStackingContext)) == 0;
@@ -400,8 +405,8 @@ public sealed partial class Painter
             _edFirst = -1;
         }
 
-        bool cull = _cullOn;
-        _cullOn = false;
+        bool cull = _cullOn, cullClipped = _cullClippedOn;
+        _cullOn = _cullClippedOn = false;
         _elAny = false;
         int patchBefore = _patchCount;
         int newFirst = _list.Count;
@@ -414,6 +419,7 @@ public sealed partial class Painter
         finally
         {
             _cullOn = cull;
+            _cullClippedOn = cullClipped;
         }
 
         ref Frame fr = ref _stack[0];

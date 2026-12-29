@@ -688,6 +688,33 @@ internal sealed partial class Fragmenter
         _nestedDidNotFit |= res.Overflow || res.MaxExtent > rest + Eps;
     }
 
+    // The columns planned for the container with fragment frag, when they are all the same height after the first: where the content box
+    // starts below the fragment's top, the height of the first column and of the later ones.
+    internal bool TryColumnsOf(int frag, out double contentTop, out double first, out double rest)
+    {
+        contentTop = first = rest = 0;
+        for (int i = _planN - 1, seen = 0; i >= 0 && seen < 256; i--, seen++)
+        {
+            ref readonly PlanRecord plan = ref _plans[i];
+            if (plan.Frag != frag)
+            {
+                continue;
+            }
+
+            if (plan.RowCount != 1 || plan.SpanCount != 0 || (plan.Balanced && !plan.DefiniteH) || (plan.Wrap && !plan.Nested))
+            {
+                return false;
+            }
+
+            contentTop = plan.ContentTop;
+            first = plan.Nested ? plan.FirstH : _rows[plan.RowStart].H;
+            rest = plan.Nested ? plan.RestH : first;
+            return first >= 1 && rest >= 1 && !double.IsInfinity(rest);
+        }
+
+        return false;
+    }
+
     internal bool IsNested(int frag) => frag < _nm.Length && _nm[frag] > 0;
 
     // A container with spanners inside a column-filling container: its rows of columns and its spanners are what the outer columns cut.

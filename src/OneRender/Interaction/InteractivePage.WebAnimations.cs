@@ -195,6 +195,12 @@ public sealed partial class InteractivePage
             return;
         }
 
+        PlaceWaitingAnimations(motion, look);
+    }
+
+    // A method of its own, so that asking before every query does not pay for setting up its loops.
+    private void PlaceWaitingAnimations(AnimationController motion, bool look)
+    {
         motion.AdvanceClock(_motionNow);
         _placedVersion = _seenVersion;
         bool changed = _waiting.Count > 0 || _changedPending.Count > 0;

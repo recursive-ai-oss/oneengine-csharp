@@ -868,6 +868,6 @@ internal static class KeyframeResolver
             return;
         }
 
-        into[slot] = new KeyframeValue(slotName, rewritten ? value.Trimmed().Raw.ToString() : r.Text.Trim());
+        into[slot] = new KeyframeValue(slotName, rewritten || r.ClosedAtEnd ? value.Trimmed().Raw.ToString() : r.Text.Trim());
     }
 }

@@ -2,14 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Xunit;
 using RecursiveAI.OneHtml.Mutation;
 using RecursiveAI.OneHtml.Tests.Html5lib;
 
 namespace RecursiveAI.OneHtml.Tests.Mutation;
 
-// Markup written into the working document goes from the parser's columns into the document's. It has to give what parsing into a snapshot
-// document and importing its nodes gives: that path is kept behind a switch and the two are compared on random documents and writes.
+// Markup written into the working document is written as it is tokenized, or goes from the parser's columns into the document's. Either has
+// to give what parsing into a snapshot document and importing its nodes gives: that path is kept behind a switch and they are compared on
+// random documents and writes.
 public sealed class FragmentWriteTests
 {
     private static readonly string[] s_contexts =
@@ -133,7 +135,9 @@ public sealed class FragmentWriteTests
 
             Node root = Document.Commit().Snapshot.Document.Root;
             s.Append('\n').Append(root.Document!.SerializeChildren(root));
-            return s.ToString();
+            // The paths take slots in different orders: a node is named by where it is first mentioned.
+            var names = new Dictionary<string, int>();
+            return Regex.Replace(s.ToString(), @"\d+\.\d+", m => "#" + (names.TryGetValue(m.Value, out int n) ? n : names[m.Value] = names.Count));
         }
 
         private void Dump(StringBuilder s, MutableNode root)
@@ -228,6 +232,74 @@ public sealed class FragmentWriteTests
                 Assert.True(expected == actual, $"seed {seed} write {write} context {context} shape {shape} how {how}: {markup}\n--- imported\n{expected}\n--- taken\n{actual}");
             }
         }
+    }
+
+    private static readonly string[] s_plain =
+    [
+        "div", "ul", "ol", "li", "span", "label", "button", "p", "h1", "h3", "dl", "dt", "dd", "a", "b", "i", "em", "section", "x-a",
+        "x-b", "sup", "address",
+    ];
+
+    private static readonly string[] s_leaves =
+    [
+        "text ", " ", "\r\n", "&amp;&#x41;&notin;", "a<b", "<!--c-->", "<br>", "<hr>", "<img src=x>", "<input type=radio name=r checked>",
+        "<input value='&amp;x' value=y>", "<wbr/>", "<source>", "<i a=1 A=2 b is=x-c></i>", "<div/></div>", "<p customelementregistry></p>",
+    ];
+
+    // Mostly balanced markup of the kind that is written directly, with now and then what hands it to the tree builder.
+    private static void Balanced(Random r, StringBuilder s, int depth)
+    {
+        for (int i = r.Next(0, 5); i > 0; i--)
+        {
+            if (r.Next(40) == 0)
+            {
+                s.Append(s_pieces[r.Next(s_pieces.Length)]);
+            }
+            else if (depth < 4 && r.Next(2) == 0)
+            {
+                string name = s_plain[r.Next(s_plain.Length)];
+                s.Append('<').Append(name).Append(r.Next(3) == 0 ? " class='k l' data-id=7 id=n" : "").Append('>');
+                Balanced(r, s, depth + 1);
+                if (r.Next(12) != 0)
+                {
+                    s.Append("</").Append(name).Append('>');
+                }
+            }
+            else
+            {
+                s.Append(s_leaves[r.Next(s_leaves.Length)]);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void RandomPlainWritesMatchImporting(int part)
+    {
+        int direct = 0;
+        for (int seed = part * 2000; seed < (part + 1) * 2000; seed++)
+        {
+            var r = new Random(seed);
+            string context = r.Next(4) == 0 ? s_contexts[r.Next(s_contexts.Length)] : r.Next(2) == 0 ? "div" : "ul";
+            int shape = r.Next(64);
+            var taken = new World(false, context, shape, true);
+            var imported = new World(true, context, shape, true);
+            for (int write = 0; write < 3; write++)
+            {
+                var s = new StringBuilder();
+                Balanced(r, s, 0);
+                string markup = s.ToString();
+                int how = r.Next(8);
+                Assert.Equal(Write(imported, markup, how), Write(taken, markup, how));
+                direct += taken.Document.WroteFragmentDirectly ? 1 : 0;
+                string expected = imported.Observed();
+                string actual = taken.Observed();
+                Assert.True(expected == actual, $"seed {seed} write {write} context {context} shape {shape} how {how}: {markup}\n--- imported\n{expected}\n--- taken\n{actual}");
+            }
+        }
+
+        Assert.True(direct > 1500, "written directly: " + direct);
     }
 
     private static string? Write(World w, string markup, int how)

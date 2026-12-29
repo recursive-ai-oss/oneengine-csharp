@@ -3,6 +3,7 @@ using System.Text;
 using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Text;
+using OneRender.Tree;
 
 namespace OneRender.Painting;
 
@@ -23,7 +24,11 @@ public sealed partial class Painter
             return;
         }
 
-        string mark = EmphasisMark(in ext, v.OwnFrame != FlowFrame.HorizontalTb);
+        // CSS Writing Modes 4 §9.1: combined upright text is treated as one glyph of its vertical line, so it takes one mark, on the side of
+        // the line, and not one for each of its characters.
+        bool combined = CombinedCell(f, out Rect cell, out ComputedValues line);
+        FlowFrame lineFrame = combined ? line.OwnFrame : v.OwnFrame;
+        string mark = EmphasisMark(in ext, lineFrame != FlowFrame.HorizontalTb);
         if (mark.Length == 0)
         {
             return;
@@ -33,6 +38,11 @@ public sealed partial class Painter
         mv.FontSize = v.FontSize / 2;
         mv.LetterSpacing = Length.Zero;
         mv.WordSpacing = Length.Zero;
+        if (combined)
+        {
+            mv.WritingMode = line.WritingMode;
+        }
+
         // A string mark stands upright in vertical text (CSS Text Decoration 4 section 3.1: marks are set as ruby annotations with text-orientation upright).
         if (ext.EmphasisShape == 6)
         {
@@ -49,16 +59,21 @@ public sealed partial class Painter
         double a = Math.Round(m.Ascent * _dpr, MidpointRounding.AwayFromZero) / _dpr;
         double d = Math.Round(m.Descent * _dpr, MidpointRounding.AwayFromZero) / _dpr;
         bool chinese = (ext.EmphasisPosition & TextExt.EmphasisAuto) != 0 && _boxes.Styled.LanguageOf(_boxes.Make(_tree.BoxOf(f)).Node.Index).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        bool over = TextExt.EmphasisOver(in v, chinese);
+        ComputedValues sided = v;
+        if (combined)
+        {
+            sided.WritingMode = line.WritingMode;
+        }
+
+        bool over = TextExt.EmphasisOver(in sided, chinese);
         // CSS Text Decoration 4 section 3.4: the marks are drawn as if each character had the mark as its ruby annotation. The annotation
-        // row lies outside the box's inline box (its line-height, half-leading included), has the mark font's line-height of 1 and
-        // centers the mark's own ascent and descent in it.
+        // row has the mark font's line-height of 1 and centers the mark's own ascent and descent in it.
         FontMetricsInfo mm = _fonts.GetMetrics(in mv);
         double ma = Math.Round(mm.Ascent * _dpr, MidpointRounding.AwayFromZero) / _dpr, md = Math.Round(mm.Descent * _dpr, MidpointRounding.AwayFromZero) / _dpr;
         double rowHeight = mv.FontSize;
         double inRow = (Math.Floor(((rowHeight - (ma + md)) * _dpr / 2) + 1e-9) / _dpr) + ma;
         // The row sits directly against the content area of the characters, inside the half-leading (as a ruby annotation does).
-        bool horizontal = v.OwnFrame == FlowFrame.HorizontalTb;
+        bool horizontal = lineFrame == FlowFrame.HorizontalTb;
         // As a ruby annotation row does in browsers, an over row in horizontal text ends 0.8 em above the baseline rather than at the content area.
         double inset = over && horizontal ? a - (Math.Round(v.FontSize * 0.8 * _dpr, MidpointRounding.AwayFromZero) / _dpr) : 0;
         double markBaseline = over ? oy - a - rowHeight + inRow + inset : oy + d + inRow;
@@ -92,6 +107,9 @@ public sealed partial class Painter
             bool draw = (uint)cluster < (uint)text.Length && Rune.DecodeFromUtf16(text.Slice(cluster), out Rune r, out _) == System.Buffers.OperationStatus.Done && !(Rune.IsWhiteSpace(r) || Rune.IsControl(r) || Rune.IsSeparator(r) || Rune.IsPunctuation(r) || Rune.GetUnicodeCategory(r) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.OtherNotAssigned);
             if (draw)
             {
+                // The one mark of a composition: its row is centered this far to the side of the line's central baseline.
+                double aside = ((a + d) / 2) + (rowHeight / 2);
+                double markX = cell.X + (cell.Width / 2) + (over ? aside : -aside), markY = cell.Y + (cell.Height / 2);
                 sink.Verbs.Clear();
                 sink.Coords.Clear();
                 // The outline is kept around the glyph's origin and the position is carried by a transform, as a glyph run of the same
@@ -118,7 +136,21 @@ public sealed partial class Painter
                         }
 
                         float sc = st.Size / Math.Max(1, face.UnitsPerEm);
-                        if (seg.IsUpright)
+                        if (combined)
+                        {
+                            // Page coordinates: a mark that stands upright in the vertical line has its offsets turned with the line.
+                            double cx = Q4096(seg.IsUpright ? markX - st.Y[gi] : markX - (st.Width / 2) + st.X[gi]);
+                            double cy = Q4096(seg.IsUpright ? markY - (st.Width / 2) + st.X[gi] : markY + ((ma - md) / 2) + st.Y[gi]);
+                            if (!hasBase)
+                            {
+                                hasBase = true;
+                                baseX = cx;
+                                baseY = cy;
+                            }
+
+                            outline.Write(sink, new System.Numerics.Matrix3x2(sc, 0, 0, -sc, C(cx - baseX), C(cy - baseY)));
+                        }
+                        else if (seg.IsUpright)
                         {
                             // A mark that stands upright in a vertical line (a geometric shape, as in the annotation a ruby would give it): its
                             // outline point (u, v) lies at frame offset (-v, -u) times the scale from its origin, which sits on the central
@@ -180,8 +212,50 @@ public sealed partial class Painter
             }
 
             k = k2;
+            if (combined && draw)
+            {
+                break;
+            }
         }
 
+    }
+
+    // The combined upright text cell the text fragment sits in, with the style of the line the cell is part of.
+    private bool CombinedCell(int f, out Rect cell, out ComputedValues line)
+    {
+        cell = default;
+        line = default;
+        if (_boxes.Make(_tree.BoxOf(f)).Values.OwnFrame != FlowFrame.HorizontalTb)
+        {
+            return false;
+        }
+
+        int a = _tree.ParentOf(f);
+        for (int depth = 0; a >= 0 && depth < 8; depth++, a = _tree.ParentOf(a))
+        {
+            if (_tree.KindOf(a) != (byte)FragmentKind.Box)
+            {
+                continue;
+            }
+
+            Box b = _boxes.Make(_tree.BoxOf(a));
+            if (b.Kind != BoxKind.Container)
+            {
+                continue;
+            }
+
+            if ((b.Flags & BoxTraits.CombinedText) == 0 || b.Parent.IsNull)
+            {
+                return false;
+            }
+
+            line = b.Parent.Values;
+            Rect r = _tree.BorderBoxOf(a);
+            cell = new Rect(_absX[a], _absY[a], r.Width, r.Height);
+            return line.OwnFrame != FlowFrame.HorizontalTb;
+        }
+
+        return false;
     }
 
     // §3.1: the character of a style; a shape alone is filled, and neither gives the shape the writing mode prefers (dot, or sesame in
