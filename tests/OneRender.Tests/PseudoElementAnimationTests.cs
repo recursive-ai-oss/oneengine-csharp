@@ -57,6 +57,15 @@ public class PseudoElementAnimationTests
         }
     }
 
+    [Fact]
+    public void AnimationsOfAnElementAndItsPseudoElementsAreListedInCompositeOrder()
+    {
+        (InteractivePage page, _) = Open("<style>#t{display:list-item}#t::after{content:'a';animation:c 10s}#t::before{content:'b';animation:c 10s}"
+            + "#t::marker{animation:c 10s}#t,#u{animation:c 10s}@keyframes c{from{color:red}}</style><div id=t>x</div><div id=u>y</div>");
+        PseudoElementTarget[] order = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(page.GetAnimations(), a => a.PseudoElement));
+        Assert.Equal([PseudoElementTarget.None, PseudoElementTarget.Marker, PseudoElementTarget.Before, PseudoElementTarget.After, PseudoElementTarget.None], order);
+    }
+
     [Theory]
     [InlineData("display 100s allow-discrete")]
     [InlineData("display 100s, all allow-discrete 100s")]

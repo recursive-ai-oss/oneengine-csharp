@@ -55,9 +55,35 @@ internal static class AnimationKeys
         pseudo is PseudoElementTarget.Before or PseudoElementTarget.After or PseudoElementTarget.Picker or PseudoElementTarget.PickerIcon or PseudoElementTarget.Checkmark
             or PseudoElementTarget.Marker or PseudoElementTarget.Backdrop;
 
-    /// <summary>The key with the element's place in tree order in place of its index, for sorting.</summary>
-    public static int Placed(int key, RecursiveAI.OneHtml.Document? document) =>
-        document is null ? key : key >= 0 ? document.PlaceOf(key) : IsPseudo(key) ? PseudoKey(document.PlaceOf(ElementOf(key)), PseudoOf(key)) : key;
+    /// <summary>
+    /// A sort key in composite order (CSS Animations 2 section 3.1): by the element's place in tree order, and for one element the element
+    /// itself, then ::marker, ::before, any other pseudo-element and ::after. A node of a builder tree keeps its key.
+    /// </summary>
+    public static int Placed(int key, RecursiveAI.OneHtml.Document? document)
+    {
+        if (key >= 0)
+        {
+            return (document?.PlaceOf(key) ?? key) << 3;
+        }
+
+        if (!IsPseudo(key))
+        {
+            return key;
+        }
+
+        int rank = PseudoOf(key) switch
+        {
+            PseudoElementTarget.Marker => 1,
+            PseudoElementTarget.Before => 2,
+            PseudoElementTarget.Backdrop => 3,
+            PseudoElementTarget.Checkmark => 4,
+            PseudoElementTarget.Picker => 5,
+            PseudoElementTarget.PickerIcon => 6,
+            _ => 7,
+        };
+        int element = ElementOf(key);
+        return ((document?.PlaceOf(element) ?? element) << 3) | rank;
+    }
 
     /// <summary>The key after the document's nodes were renumbered; -1 when the element is gone.</summary>
     public static int Remap(int key, ReadOnlySpan<int> oldToNew)
