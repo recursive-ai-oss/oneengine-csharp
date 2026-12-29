@@ -7,7 +7,7 @@ namespace RecursiveAI.OneHtml.Css;
 
 public sealed partial class ComputedStyle
 {
-    private static readonly string[] ColorFunctions = ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix", "light-dark", "contrast-color"];
+    private static readonly string[] ColorFunctions = ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix", "light-dark", "contrast-color", "alpha"];
 
     // Properties whose value holds colors among other things; each color inside is written as the computed color it is (CSS Color 4 section 4.4).
     private static bool HoldsColors(string name) =>
@@ -207,6 +207,77 @@ public sealed partial class ComputedStyle
         return string.Join(", ", layers);
     }
 
+    // CSS Images 3 section 3.2: the centre of a radial or conic gradient computes to two offsets from the top left corner, and the
+    // default centre is left out.
+    private string GradientCentres(string text)
+    {
+        for (int from = 0; from < text.Length;)
+        {
+            int at = text.IndexOf("at ", from, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                break;
+            }
+
+            from = at + 3;
+            if (at == 0 || text[at - 1] is not (' ' or '(') || !text.AsSpan(0, at).Contains("-gradient(", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int end = from, depth = 0;
+            while (end < text.Length && (depth > 0 || text[end] is not (',' or ')')) && !(depth == 0 && text.AsSpan(end).StartsWith(" in ", StringComparison.Ordinal)))
+            {
+                depth += text[end] == '(' ? 1 : text[end] == ')' ? -1 : 0;
+                end++;
+            }
+
+            if (Centre(SplitSpaces(text[from..end].Trim())) is not { } centre)
+            {
+                continue;
+            }
+
+            string head = text[..at], tail = text[end..];
+            if (centre != "50% 50%")
+            {
+                text = head + "at " + centre + tail;
+                from = head.Length + 3 + centre.Length;
+            }
+            else
+            {
+                // Nothing but the centre before the comma: the argument goes with it.
+                bool alone = head.EndsWith('(');
+                text = head.TrimEnd() + (alone && tail.StartsWith(", ", StringComparison.Ordinal) ? tail[2..] : alone ? tail.TrimStart() : tail);
+                from = head.TrimEnd().Length;
+            }
+        }
+
+        return text;
+    }
+
+    private string? Centre(List<string> words)
+    {
+        static bool Vertical(string w) => w.Equals("top", StringComparison.OrdinalIgnoreCase) || w.Equals("bottom", StringComparison.OrdinalIgnoreCase);
+        static bool Horizontal(string w) => w.Equals("left", StringComparison.OrdinalIgnoreCase) || w.Equals("right", StringComparison.OrdinalIgnoreCase);
+        string x = "center", y = "center";
+        switch (words.Count)
+        {
+            case 1:
+                (x, y) = Vertical(words[0]) ? (x, words[0]) : (words[0], y);
+                break;
+            case 2:
+                (x, y) = Vertical(words[0]) || Horizontal(words[1]) ? (words[1], words[0]) : (words[0], words[1]);
+                break;
+            case 4:
+                (x, y) = Vertical(words[0]) ? (words[2] + " " + words[3], words[0] + " " + words[1]) : (words[0] + " " + words[1], words[2] + " " + words[3]);
+                break;
+            default:
+                return null;
+        }
+
+        return PositionAxisText(x, true) + " " + PositionAxisText(y, false);
+    }
+
     // aspect-ratio always writes both terms (CSS Sizing 4 section 5.1: `<ratio>` is `<number> [ / <number> ]?`, the second defaulting to 1).
     private static string AspectRatioText(string text)
     {
@@ -267,7 +338,7 @@ public sealed partial class ComputedStyle
                     return ComputedNumbers.Format(100 - pct) + "%";
                 }
 
-                return "calc(100% - " + o + ")";
+                return o.StartsWith('-') && o.EndsWith("px", StringComparison.Ordinal) ? "calc(100% + " + o[1..] + ")" : "calc(100% - " + o + ")";
             }
 
             default:

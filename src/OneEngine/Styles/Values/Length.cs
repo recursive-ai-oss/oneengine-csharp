@@ -69,6 +69,20 @@ public readonly struct Length : IEquatable<Length>
         _calc = calc;
     }
 
+    // A px value that was mixed with a zero percentage keeps saying so: calc(0% + 40px). A shared marker, so animation frames stay
+    // free of allocation.
+    private static readonly object ZeroPercent = new();
+
+    private Length(double px, object marker)
+    {
+        Kind = LengthKind.Px;
+        Value = px;
+        _calc = marker;
+    }
+
+    /// <summary>A length that serializes as <c>calc(0% + Npx)</c> and lays out as N px.</summary>
+    internal static Length PxWithZeroPercent(double px) => new(Clamp(px), ZeroPercent);
+
     internal Length(CalcSizeValue calcSize)
     {
         Kind = LengthKind.CalcSize;
@@ -151,6 +165,7 @@ public readonly struct Length : IEquatable<Length>
     /// <param name="factor">The factor.</param>
     internal Length Scaled(double factor) => Kind switch
     {
+        LengthKind.Px when ReferenceEquals(_calc, ZeroPercent) => new Length(Value * factor, ZeroPercent),
         LengthKind.Px or LengthKind.FitContentPx => new Length(Kind, Value * factor),
         LengthKind.Calc => new Length(Kind, 0, ((CalcValue)_calc!).Scaled(factor)),
         LengthKind.CalcSize => new Length(((CalcSizeValue)_calc!).Scaled(factor)),
@@ -161,6 +176,7 @@ public readonly struct Length : IEquatable<Length>
     public string ToCss() => Kind switch
     {
         LengthKind.Auto => "auto",
+        LengthKind.Px when ReferenceEquals(_calc, ZeroPercent) => "calc(0% " + (Value < 0 ? "- " + CssText.Px(-Value) : "+ " + CssText.Px(Value)) + ")",
         LengthKind.Px => CssText.Px(Value),
         LengthKind.Percent => CssText.Number(Value) + "%",
         LengthKind.Calc => ((CalcValue)_calc!).Text,

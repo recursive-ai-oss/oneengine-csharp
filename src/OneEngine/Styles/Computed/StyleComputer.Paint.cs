@@ -1024,7 +1024,8 @@ internal sealed partial class StyleComputer
                     break;
             }
 
-            if (interpolation)
+            // CSS Images 4: the default method, sRGB for legacy colours and Oklab otherwise, is not written.
+            if (interpolation && (hueMethod != 0 || InterpolationSpaceWord(space) != (LegacyStops(segs, first) ? "srgb" : "oklab")))
             {
                 text.Append(text.Length > 0 ? " " : string.Empty).Append("in ").Append(InterpolationSpaceWord(space));
                 if (hueMethod != 0)
@@ -1073,6 +1074,23 @@ internal sealed partial class StyleComputer
             InterpolationSpace = space,
             HueMethod = (byte)hueMethod,
         };
+        return true;
+    }
+
+    private static bool LegacyStops(List<ComponentValue[]> segs, int first)
+    {
+        for (int i = first; i < segs.Count; i++)
+        {
+            foreach (ComponentValue part in segs[i])
+            {
+                if (part.IsFunctionNamed("lab") || part.IsFunctionNamed("lch") || part.IsFunctionNamed("oklab") || part.IsFunctionNamed("oklch")
+                    || part.IsFunctionNamed("color") || part.IsFunctionNamed("color-mix"))
+                {
+                    return false;
+                }
+            }
+        }
+
         return true;
     }
 
@@ -1135,7 +1153,7 @@ internal sealed partial class StyleComputer
         {
             if (InterpolationSpaceIds[i] + 1 == space)
             {
-                return InterpolationSpaces[i];
+                return InterpolationSpaces[i] == "xyz" ? "xyz-d65" : InterpolationSpaces[i];
             }
         }
 
@@ -1600,7 +1618,18 @@ internal sealed partial class StyleComputer
             return (PosKw)255;
         }
 
-        return TryLengthPart(p, LengthAllow.Percent, out l) ? PosKw.Length : (PosKw)255;
+        if (!TryLengthPart(p, LengthAllow.Percent, out l))
+        {
+            return (PosKw)255;
+        }
+
+        // The percentage basis of a position is the box less the image, which can be negative.
+        if (l.Kind == LengthKind.Percent && p.Kind == ComponentValueKind.Function && CssQuantity.TryParseSignedBasis(ListOf(p), QuantityKinds.LengthPercentage, out CssQuantity open))
+        {
+            l = ToLength(open, in _ctx, false, false);
+        }
+
+        return PosKw.Length;
     }
 
     private static readonly PositionAxis CenterAxis = new(Length.FromPercent(50), false);

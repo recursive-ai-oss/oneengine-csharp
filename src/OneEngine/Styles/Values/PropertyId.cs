@@ -347,6 +347,9 @@ internal enum PropertyId : ushort
 
     /// <summary><c>overlay</c> (CSS Position 4 §3.3): whether the element is in the top layer. Only the top layer and a transition set it.</summary>
     Overlay,
+
+    /// <summary><c>image-animation</c> (CSS Image Animation 1 §2).</summary>
+    ImageAnimation,
     HyphenateLimitChars,
 }
 
@@ -410,7 +413,7 @@ internal static class Properties
         "user-select", "forced-color-adjust", "app-region", "resize",
         "flex-line-count",
         "-webkit-box-align",
-        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "hyphenate-limit-chars",
+        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();
@@ -428,7 +431,7 @@ internal static class Properties
             or PropertyId.FontStretch or PropertyId.LineHeight or PropertyId.WhiteSpaceCollapse or PropertyId.TextWrapMode
             or PropertyId.TextAlign or PropertyId.TextIndent or PropertyId.LetterSpacing or PropertyId.WordSpacing
             or PropertyId.Direction or PropertyId.Color or PropertyId.ListStyleType or PropertyId.ListStylePosition or PropertyId.Orphans or PropertyId.Widows
-            or PropertyId.TextShadow or PropertyId.ImageRendering or PropertyId.ListStyleImage or PropertyId.ImageOrientation
+            or PropertyId.TextShadow or PropertyId.ImageRendering or PropertyId.ListStyleImage or PropertyId.ImageOrientation or PropertyId.ImageAnimation
             or PropertyId.TextUnderlineOffset or PropertyId.TextUnderlinePosition or PropertyId.WordSpaceTransform
             or PropertyId.TextFillColor or PropertyId.TextEmphasisStyle or PropertyId.TextEmphasisColor or PropertyId.TextEmphasisPosition
             or PropertyId.FontVariantLigatures or PropertyId.FontVariantCaps or PropertyId.FontVariantNumeric or PropertyId.FontVariantEastAsian or PropertyId.FontVariantPosition or PropertyId.FontVariantAlternates or PropertyId.FontVariantEmoji or PropertyId.FontFeatureSettings or PropertyId.FontSynthesisPosition or PropertyId.TextWrapStyle or PropertyId.FontLanguageOverride or PropertyId.TextBoxEdge or PropertyId.HyphenateCharacter or PropertyId.TextAutospace or PropertyId.TextSpacingTrim or PropertyId.TextFit or PropertyId.HangingPunctuation

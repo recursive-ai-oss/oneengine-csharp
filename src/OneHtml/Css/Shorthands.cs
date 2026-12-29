@@ -155,6 +155,7 @@ public static partial class Shorthands
             Kind.FontSynthesis => FontSynthesis(r, slots),
             Kind.Flex => Flex(r, slots),
             Kind.FlexFlow => FlexFlow(r, slots),
+            Kind.WidthColor => Unordered(r, [(info.Longhands[0], ValueKinds.LineWidth), (info.Longhands[1], ValueKinds.Color)], slots),
             Kind.Size => Size(r, slots),
             Kind.Container => ContainerShorthand(r, slots),
             Kind.AnimationRange => AnimationRange(r, slots),
@@ -229,7 +230,7 @@ public static partial class Shorthands
         FontVariant,
         FontSynthesis,
         Flex,
-        FlexFlow,
+        FlexFlow, WidthColor,
         Size,
         AnimationRange,
         BorderImage,
@@ -310,6 +311,11 @@ public static partial class Shorthands
             && Array.Exists(l, x => x.EndsWith("-shape", StringComparison.Ordinal)) && Array.Exists(l, x => x.EndsWith("radius", StringComparison.Ordinal)))
         {
             return Kind.Corner;
+        }
+
+        if (info.Name == "-webkit-text-stroke" && l.Length == 2)
+        {
+            return Kind.WidthColor;
         }
 
         if (PairShorthands.Contains(info.Name) && l.Length == 2)

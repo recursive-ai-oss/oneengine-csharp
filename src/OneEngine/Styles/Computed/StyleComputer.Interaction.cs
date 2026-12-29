@@ -20,6 +20,7 @@ internal sealed partial class StyleComputer
         {
             case PropertyId.FontVariationSettings:
             case PropertyId.FontOpticalSizing:
+            case PropertyId.ImageAnimation:
             case PropertyId.WillChange:
             case PropertyId.WritingMode:
             case PropertyId.TextOrientation:
