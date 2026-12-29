@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.
+- `InteractivePage.CreateScrollTimeline` and `CreateViewTimeline`; `PageTimeline` reports whether it is a progress timeline, its source, subject, axis, offsets and `SourceKey`; `PageAnimation` has `HasTimeline`, `ClearTimeline`, `RangeStart` and `RangeEnd`.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
@@ -475,7 +477,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An inherited `color` written with `currentcolor` inside a function (such as `color-mix`) is no longer applied again by each descendant.
 - A select with base appearance moves focus to its options: arrows, Home, End, Page Up and Down and type-ahead move it, Enter and Space choose, Escape and Tab close; the button of a select is inert.
 - `appearance: base-select` (customizable select): the select is an ordinary box holding its button or the selected option and `::picker-icon`, `::picker(select)` is a popover anchored to it that shows the options with `::checkmark`, and whether it is open is the document's form state, which `:open` reads and a script runtime may set.
-- Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.
 - Responsively sized iframes (CSS Sizing 4 §5.3): all `frame-sizing` values, `InteractivePage.SetFrameContentSize` and `LockInitialContainingBlock` for hosts that run frames; documents the engine shows must now opt in with an `allow-origins=` list.
 - `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).
 - `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
