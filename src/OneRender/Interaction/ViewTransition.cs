@@ -183,13 +183,30 @@ public sealed class ViewTransition
 internal readonly record struct ViewTransitionGeometry(float Width, float Height, Matrix3x2 Transform, string Properties,
     string BorderDeclarations, Vector2 BorderStart)
 {
+    // The transform instead of <see cref="Transform"/> when the element stands in 3D, flattened to the plane (a homography).
+    public Matrix4x4? Spatial { get; init; }
+
     // An element scaled to nothing has no picture of itself.
     public bool IsDegenerate => Transform.GetDeterminant() == 0;
 
     // The declarations of a group, inside the group of the container where one holds it.
     public string Declarations(ViewTransitionGeometry? container = null)
     {
-        var text = new StringBuilder("width: ").Append(Number(Width)).Append("px; height: ").Append(Number(Height)).Append("px; transform: matrix(");
+        var text = new StringBuilder("width: ").Append(Number(Width)).Append("px; height: ").Append(Number(Height)).Append("px; transform: ");
+        if (container is null && Spatial is { } s)
+        {
+            text.Append("matrix3d(");
+            ReadOnlySpan<float> entries = [s.M11, s.M12, s.M13, s.M14, s.M21, s.M22, s.M23, s.M24, s.M31, s.M32, s.M33, s.M34, s.M41, s.M42, s.M43, s.M44];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                // The perspective entries are small and move the far edge by pixels, so they keep more digits.
+                text.Append(i == 0 ? "" : ", ").Append(entries[i].ToString("0.#########", CultureInfo.InvariantCulture));
+            }
+
+            return text.Append("); ").Append(Properties).ToString();
+        }
+
+        text.Append("matrix(");
         Matrix3x2 m = container is { } holder ? Within(holder) : Transform;
         text.Append(Number(m.M11)).Append(", ").Append(Number(m.M12)).Append(", ").Append(Number(m.M21)).Append(", ").Append(Number(m.M22))
             .Append(", ").Append(Number(m.M31)).Append(", ").Append(Number(m.M32)).Append("); ");

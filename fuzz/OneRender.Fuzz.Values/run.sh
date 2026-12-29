@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs one fuzz target under SharpFuzz with the libFuzzer driver. Usage:
 #   fuzz/OneRender.Fuzz.Values/run.sh <target> <seconds> <seed-dir> <out-dir>
-# Targets: values, tree, html, layout, flex, fragmentation (noop for a driver check). Run setup.sh once first.
+# Targets: values, tree, html, layout, flex, fragmentation, timeline and the rest of Targets.cs (noop for a driver check). Run setup.sh once first.
 # The seed directory is only read; libFuzzer works on a copy in <out-dir>/corpus. Crashes, timeouts and out-of-memory
 # inputs land in <out-dir>/crashes; the log and headline numbers (executions, coverage features, crash count) in
 # <out-dir>/fuzz.log and <out-dir>/result.txt. One process only; at most 3600 s per call (reuse <out-dir>/corpus to continue).
@@ -30,7 +30,8 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     rm -rf "$BUILD"
     dotnet publish "$ROOT/fuzz/OneRender.Fuzz.Values" -c Release -o "$BUILD" -v quiet -clp:NoSummary
     # Instrument the engine only; the harness and the libraries it uses stay plain.
-    "$SHARPFUZZ" "$BUILD/OneRender.dll"
+    "$SHARPFUZZ" "$BUILD/RecursiveAI.OneEngine.dll"
+    "$SHARPFUZZ" "$BUILD/RecursiveAI.OneEngine.Layout.dll"
 fi
 
 mkdir -p "$OUT/corpus" "$OUT/crashes"

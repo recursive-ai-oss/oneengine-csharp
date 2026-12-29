@@ -30,6 +30,7 @@ internal static class Targets
         ["inline"] = Inline,
         ["paint"] = Paint,
         ["motion"] = MotionTarget.Run,
+        ["timeline"] = TimelineTarget.Run,
         ["smil"] = SmilTarget.Run,
         ["script"] = ScriptTarget.Run,
         ["temporal"] = TemporalTarget.Run,
