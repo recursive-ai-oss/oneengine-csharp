@@ -1,23 +1,56 @@
+using OneRender.Interaction;
+
 namespace OneRender.Animation;
 
 // An animation's target is named by a key that survives rebuilds: the source node index of an element, or -1 for none, or -2 - i for a
-// node of a builder tree. A generated box (::before, ::after) is named by its originating element's index and the side, below
-// PseudoBase, where no builder index can reach (a tree holds at most Limits.MaxNodes nodes).
+// node of a builder tree. A pseudo-element's box (::before, ::after, the parts of a select) is named by its originating element's index
+// and which box it is, below PseudoBase, where no builder index can reach (a tree holds at most Limits.MaxNodes nodes).
 internal static class AnimationKeys
 {
     public const int PseudoBase = -(1 << 30);
 
     public static bool IsPseudo(int key) => key <= PseudoBase;
 
-    public static int PseudoKey(int sourceIndex, bool after) => (uint)sourceIndex >= (1u << 28) ? -1 : PseudoBase - ((sourceIndex << 1) | (after ? 1 : 0));
+    public static int PseudoKey(int sourceIndex, PseudoElementTarget pseudo) =>
+        (uint)sourceIndex >= (1u << 27) || pseudo == PseudoElementTarget.None ? -1 : PseudoBase - ((sourceIndex << 3) | Code(pseudo));
 
-    public static int ElementOf(int pseudoKey) => (PseudoBase - pseudoKey) >> 1;
+    public static int ElementOf(int pseudoKey) => (PseudoBase - pseudoKey) >> 3;
 
-    public static bool IsAfter(int pseudoKey) => ((PseudoBase - pseudoKey) & 1) != 0;
+    public static PseudoElementTarget PseudoOf(int pseudoKey) => ((PseudoBase - pseudoKey) & 7) switch
+    {
+        0 => PseudoElementTarget.Before,
+        1 => PseudoElementTarget.After,
+        2 => PseudoElementTarget.Picker,
+        3 => PseudoElementTarget.PickerIcon,
+        _ => PseudoElementTarget.Checkmark,
+    };
+
+    private static int Code(PseudoElementTarget pseudo) => pseudo switch
+    {
+        PseudoElementTarget.Before => 0,
+        PseudoElementTarget.After => 1,
+        PseudoElementTarget.Picker => 2,
+        PseudoElementTarget.PickerIcon => 3,
+        _ => 4,
+    };
+
+    /// <summary>The selector of the box, as animation events name it.</summary>
+    public static string NameOf(int pseudoKey) => PseudoOf(pseudoKey) switch
+    {
+        PseudoElementTarget.Before => "::before",
+        PseudoElementTarget.After => "::after",
+        PseudoElementTarget.Picker => "::picker(select)",
+        PseudoElementTarget.PickerIcon => "::picker-icon",
+        _ => "::checkmark",
+    };
+
+    /// <summary>Whether the pseudo-element is one that has a box, which an animation can apply to.</summary>
+    public static bool HasBox(PseudoElementTarget pseudo) =>
+        pseudo is PseudoElementTarget.Before or PseudoElementTarget.After or PseudoElementTarget.Picker or PseudoElementTarget.PickerIcon or PseudoElementTarget.Checkmark;
 
     /// <summary>The key with the element's place in tree order in place of its index, for sorting.</summary>
     public static int Placed(int key, RecursiveAI.OneHtml.Document? document) =>
-        document is null ? key : key >= 0 ? document.PlaceOf(key) : IsPseudo(key) ? PseudoKey(document.PlaceOf(ElementOf(key)), IsAfter(key)) : key;
+        document is null ? key : key >= 0 ? document.PlaceOf(key) : IsPseudo(key) ? PseudoKey(document.PlaceOf(ElementOf(key)), PseudoOf(key)) : key;
 
     /// <summary>The key after the document's nodes were renumbered; -1 when the element is gone.</summary>
     public static int Remap(int key, ReadOnlySpan<int> oldToNew)
@@ -31,7 +64,7 @@ internal static class AnimationKeys
         {
             int s = ElementOf(key);
             int n = s < oldToNew.Length ? oldToNew[s] : -1;
-            return n < 0 ? -1 : PseudoKey(n, IsAfter(key));
+            return n < 0 ? -1 : PseudoKey(n, PseudoOf(key));
         }
 
         return key;
