@@ -1252,11 +1252,21 @@ internal sealed partial class InlineWorker
         return placed;
     }
 
+    private void QueueAbs(in InlineLayoutRequest request, int elem, double x, double lineTop, int containingFrag, bool inkBefore = false, bool inLeftToRightRun = false, double dx = 0, double dy = 0, double lineW = double.NaN)
+    {
+        QueueAbsAt(in request, elem, x, lineTop, containingFrag, inkBefore, inLeftToRightRun, dx, dy, lineW);
+        Box b = _boxes.Make(_el[elem].Box);
+        if (_host is BlockLayoutEngine engine && b.Parent.Kind == BoxKind.Inline)
+        {
+            engine.AlignStaticInInline(b, _lineH);
+        }
+    }
+
     /// <summary>
     /// Hands an absolutely positioned box in the content to the block layout. Its static position (CSS2 §10.3.7, §10.6.4) is where the
     /// box would have been as an inline-level box: at the inline position reached on the line, at the top of the line box.
     /// </summary>
-    private void QueueAbs(in InlineLayoutRequest request, int elem, double x, double lineTop, int containingFrag, bool inkBefore = false, bool inLeftToRightRun = false, double dx = 0, double dy = 0, double lineW = double.NaN)
+    private void QueueAbsAt(in InlineLayoutRequest request, int elem, double x, double lineTop, int containingFrag, bool inkBefore = false, bool inLeftToRightRun = false, double dx = 0, double dy = 0, double lineW = double.NaN)
     {
         Box b = _boxes.Make(_el[elem].Box);
         double end = request.ContentLeft + _availW;
