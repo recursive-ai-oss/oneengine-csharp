@@ -138,7 +138,8 @@ internal static class SvgSerializer
                 // §2 makes transform one for every SVG element; a declaration from the cascade or a style attribute beats the attribute of that name.
                 // The outermost svg of an inline drawing is a CSS box: the painter applies its transform and effects, so the renderer must not
                 // apply them again.
-                bool boxed = n.Index == rootIndex && !referenced && n.LocalName == "svg" && n.Parent.Namespace != ElementNamespace.Svg;
+                bool boxed = n.Index == rootIndex && !referenced && n.LocalName == "svg"
+                    && (n.Parent.Namespace != ElementNamespace.Svg || n.Parent.LocalName == "foreignObject");
                 string? cssTransform = null;
                 bool cssTransformDeclared = false;
                 // A clipPath serialized as a definition of its own has no box the painter could transform, so its CSS transform goes in the markup.

@@ -801,7 +801,8 @@ internal sealed record SvgImage(string Document, double Width, double Height)
     {
         string shown = fragment is null ? document : SvgFragment.Apply(document, fragment);
         return SvgMarkup.Intrinsic(shown, out double width, out double height, out bool ratioOnly)
-            ? new SvgImage(document, width, height) { RatioOnly = ratioOnly, Fragment = ReferenceEquals(shown, document) ? null : fragment }
+            // Sizes are held to the layout grid of 1/64 px, so a width written a hair under a whole pixel is that pixel.
+            ? new SvgImage(document, ratioOnly ? width : Math.Round(width * 64) / 64, ratioOnly ? height : Math.Round(height * 64) / 64) { RatioOnly = ratioOnly, Fragment = ReferenceEquals(shown, document) ? null : fragment }
             : null;
     }
 }
