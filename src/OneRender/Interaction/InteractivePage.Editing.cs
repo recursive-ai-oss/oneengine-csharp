@@ -564,6 +564,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
+        _fieldSelectionSet = true;
         int anchor = s.Editor.Anchor, focus = s.Editor.Focus;
         s.Editor.Select(start, end);
         s.UpdateView(_lastTime);
