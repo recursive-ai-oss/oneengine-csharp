@@ -153,6 +153,9 @@ internal sealed class AnimationInstance : TimedAnimation
     /// <summary>The effects of the element the style sheet gave the animation to; null for a script animation.</summary>
     public ElementEffects? Home;
 
+    /// <summary>The trigger of the animation; null without <c>animation-trigger</c>.</summary>
+    public TriggerBinding? Trigger;
+
     /// <summary>A script animation made since the page was last brought up to date: its element has not been given it.</summary>
     public bool Waiting;
 
@@ -271,7 +274,7 @@ internal sealed class AnimationInstance : TimedAnimation
     /// <summary>True while the animation's value can still change with time without any call from script.</summary>
     public bool Progressing => Progress is not null || (IsScript
         ? Pending != PendingKind.None || (!double.IsNaN(StartTime) && double.IsNaN(HoldTime) && Rate != 0)
-        : !Finished);
+        : !Finished && !(Trigger is not null && Pending == PendingKind.None && !double.IsNaN(HoldTime)));
 }
 
 /// <summary>Everything the animation controller tracks for one element.</summary>
