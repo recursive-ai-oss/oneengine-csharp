@@ -49,6 +49,11 @@ public sealed partial class InteractivePage
         return InputOutcome.Animated | InputOutcome.Relaid;
     }
 
-    private void ReportImageVisibility(Painter painter, RetainedDisplayList list) =>
-        painter.ReportImages(list.Current, _page.Options.Images, _options.ViewportWidth, _options.ViewportHeight);
+    private void ReportImageVisibility(Painter painter, RetainedDisplayList list)
+    {
+        if (!_asFrame)
+        {
+            painter.ReportImages(list.Current, _page.Options.Images, _options.ViewportWidth, _options.ViewportHeight);
+        }
+    }
 }
