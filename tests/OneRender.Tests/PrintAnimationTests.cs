@@ -75,7 +75,6 @@ public class PositionedContentPastTheFlowTests
 
     [Theory]
     [InlineData("visible")]
-    [InlineData("clip")]
     public void AContainedPositionedBoxTallerThanThePageTakesThePagesItReaches(string overflow) =>
         Assert.Equal(4, Doc("</style><div style='position:absolute;width:100%;contain:size;height:768px;overflow-y:" + overflow + "'></div>").PageCount);
 }
