@@ -213,6 +213,9 @@ internal readonly struct CalcType : IEquatable<CalcType>
 
     public bool HasPercentHint => _hint;
 
+    // A number, or one base to the first power.
+    public bool IsSimple => _packed == 0 || (_packed > 0 && (_packed & (_packed - 1)) == 0 && System.Numerics.BitOperations.TrailingZeroCount(_packed) % 8 == 0);
+
     public CalcType WithHint() => new(_packed, true);
 
     public CalcType Mul(CalcType o)
@@ -361,6 +364,7 @@ internal enum CalcOp : byte
     Abs,
     Sign,
     Random,     // Value holds the base value; the arguments are the minimum, the maximum and an optional step
+    Progress,   // Strategy 1: no-clamp
 }
 
 /// <summary>One node of a flat expression. Children always have smaller indexes, so evaluation is a single forward pass.</summary>
@@ -598,6 +602,19 @@ internal static class CalcMath
                 return Math.Abs(a);
             case CalcOp.Sign:
                 return double.IsNaN(a) ? double.NaN : a > 0 ? 1 : a < 0 ? -1 : a;
+            case CalcOp.Progress:
+            {
+                // Values 5 progress(): (value - start) / (end - start), clamped to [0, 1] unless no-clamp. With equal ends it is 0,
+                // or with no-clamp 0 or an infinity by the side the value is on.
+                double end = v[args[start + 2]];
+                if (end == b)
+                {
+                    return strategy != 1 || a == b ? 0 : a < b ? double.NegativeInfinity : double.PositiveInfinity;
+                }
+
+                double p = (a - b) / (end - b);
+                return strategy == 1 ? p : Math.Clamp(p, 0, 1);
+            }
             default:
                 return double.NaN;
         }
