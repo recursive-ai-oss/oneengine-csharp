@@ -180,4 +180,71 @@ public sealed partial class HitTester : IBoxMatrixSource
             }
         }
     }
+
+    private int[] _hitPlane = [];
+    private double[] _hitDepth = [];
+
+    // Transforms 2 section 4.1.2: planes of one 3D rendering context that cross are in front in some places and behind in others, so the hits
+    // at a point are ordered by the depth of each plane there. Hits on one plane, and on coplanar ones, keep their painting order.
+    private void OrderPlaneHits(double x, double y, Span<HitResult> results, int found)
+    {
+        if (_hitPlane.Length < found)
+        {
+            _hitPlane = new int[Math.Max(found, _wide.Length)];
+            _hitDepth = new double[_hitPlane.Length];
+        }
+
+        for (int i = 0; i < found; i++)
+        {
+            // The outermost context decides: a context nested in one of its planes moves with that plane.
+            int plane = -1;
+            for (int f = results[i].Fragment.IsNull ? -1 : results[i].Fragment.Index; f >= 0; f = _tree.ParentOf(f))
+            {
+                // The box that establishes a context is a plane of it too, but it does not stand for the planes below it.
+                if (PlaneRootOf(f) is var root and > 0 && (root != f || plane < 0))
+                {
+                    plane = f;
+                }
+            }
+
+            _hitPlane[i] = plane < 0 ? 0 : PlaneRootOf(plane);
+            _hitDepth[i] = plane < 0 ? 0 : DepthAt(plane, x, y);
+        }
+
+        for (int i = 1; i < found; i++)
+        {
+            HitResult hit = results[i];
+            int root = _hitPlane[i];
+            double depth = _hitDepth[i];
+            int j = i;
+            while (j > 0 && root > 0 && _hitPlane[j - 1] == root && _hitDepth[j - 1] < depth)
+            {
+                results[j] = results[j - 1];
+                _hitDepth[j] = _hitDepth[j - 1];
+                j--;
+            }
+
+            results[j] = hit;
+            _hitDepth[j] = depth;
+        }
+    }
+
+    // The z at which the ray through a viewport point meets the participant's plane, in sixteenths of a pixel as for the painting order.
+    private double DepthAt(int plane, double x, double y)
+    {
+        if (!ThreeDimensional.Accumulated(this, plane, out Matrix4x4 m) || !MapThrough(_effectParent[PlaneRootOf(plane)], x, y, out double qx, out double qy))
+        {
+            return 0;
+        }
+
+        // Find the (u, v) of the plane that the matrix takes to (qx, qy), then take its z.
+        double a = m.M11 - (qx * m.M14), b = m.M21 - (qx * m.M24), c = (qx * m.M44) - m.M41;
+        double d = m.M12 - (qy * m.M14), e = m.M22 - (qy * m.M24), g = (qy * m.M44) - m.M42;
+        double det = (a * e) - (b * d);
+        double u = ((c * e) - (b * g)) / det;
+        double v = ((a * g) - (c * d)) / det;
+        double w = (u * m.M14) + (v * m.M24) + m.M44;
+        double z = ((u * m.M13) + (v * m.M23) + m.M43) / (w > 1e-6 ? w : 1);
+        return double.IsFinite(z) ? Math.Round(z * 16) : 0;
+    }
 }

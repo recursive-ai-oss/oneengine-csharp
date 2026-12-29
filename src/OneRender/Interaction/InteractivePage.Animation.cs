@@ -47,7 +47,7 @@ public sealed partial class InteractivePage
     public double AnimationTime => _motionNow;
 
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || (_page.Motion?.Smil.IsRunning() ?? false);
+    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || (_page.Motion?.Smil.IsRunning() ?? false);
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -83,6 +83,13 @@ public sealed partial class InteractivePage
             hover = RefreshHover(boundaryOnly: true);
         }
 
+        if (_scrollHoverPending)
+        {
+            _scrollHoverPending = false;
+            _scrollHoverTime = nowMs;
+            hover |= RefreshHover() | FlushStates(cancellationToken);
+        }
+
         InputOutcome own = hover | AdvanceSelf(nowMs, cancellationToken) | (_drag is null ? InputOutcome.None : DragTick(nowMs)) | DispatchQueuedEvents();
         if ((own & InputOutcome.Animated) != 0)
         {
@@ -93,9 +100,12 @@ public sealed partial class InteractivePage
         TrimWhenIdle(double.IsNaN(nowMs) ? _motionNow : nowMs);
         // The documents in iframe, object and embed elements run their animations on the same clock.
         own |= SyncAnchorScroll(cancellationToken);
+        own |= SettleMovedAnchors(cancellationToken);
         _page.Scroll.PositionChoices.Record(_page.Boxes);
         _page.Scroll.RememberedScroll.Record(_page.Boxes);
         RememberSizes();
+        own |= SettleRelevance(frame: true, cancellationToken);
+        DispatchRelevanceEvents();
         own |= UpdateScrollStates(cancellationToken);
         InputOutcome frames = AdvanceFrames(nowMs, cancellationToken);
         LastAdvanceMovedBoxes = _motionMoved || !ReferenceEquals(fragments, _page.Fragments) || laidOut != _page.Fragments.Version

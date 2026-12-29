@@ -798,7 +798,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         table.DevicePixelRatio = options.DevicePixelRatio;
         table.Fonts = options.Fonts;
         var styled = new StyledTree(table) { Resolver = options.Replaced, DocumentBaseUrl = DocumentBase(document, options.BaseUrl), DocumentAddress = options.BaseUrl, HostRunsFrames = options.HostRunsFrames, PositionTryRules = PositionTryRules.Scan(styles, styles.Context.Media, cancellationToken) };
-        var front = new HtmlFrontEnd(styled) { Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme, ContainerMarginWidth = options.ContainerMarginWidth, ContainerMarginHeight = options.ContainerMarginHeight };
+        var front = new HtmlFrontEnd(styled) { Relevance = scroll?.Remembered, Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme, ContainerMarginWidth = options.ContainerMarginWidth, ContainerMarginHeight = options.ContainerMarginHeight };
         front.Smil = motion?.Smil;
         front.BuildFor(styles, document, cancellationToken);
 
@@ -889,11 +889,11 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
     // CSS Fonts 4 §4.1: @font-face may sit at the top level or inside conditional group rules. Groups whose condition fails are skipped.
     private static void AddFontFaces(DocumentStyles styles, FontCatalog catalog, MediaFeatures media, CancellationToken cancellationToken)
     {
-        int added = 0;
         // Cascade layers order the @font-feature-values rules: a rule in a later layer wins over an earlier one, and a rule outside any layer
         // over all of them (CSS Cascade 5 section 6.4), whatever order the sheet wrote them in. Only top-level layer names are ranked.
         var layerOrder = new List<string>();
         var featureRules = new List<(int Rank, CssNode Node)>();
+        var faceRules = new List<(int Rank, CssNode Node, string? BaseUrl)>();
         const int Unlayered = int.MaxValue;
         var stack = new Stack<(IEnumerator<CssNode> Rules, string? BaseUrl, int Rank)>();
         foreach (StyleSheetInfo info in styles.Sheets)
@@ -919,9 +919,9 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                 switch (node.AtRuleKind)
                 {
                     case AtRuleKind.FontFace:
-                        if (added < MaxFontFaceRules && FontFaceRule.FromNode(node, baseUrl, catalog.Diagnostics) is { } rule && catalog.AddFontFace(rule, string.Concat(baseUrl, "\n", node.Raw)))
+                        if (faceRules.Count < MaxFontFaceRules)
                         {
-                            added++;
+                            faceRules.Add((rank, node, baseUrl));
                         }
 
                         break;
@@ -989,6 +989,17 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
             }
 
             featureRules[j + 1] = item;
+        }
+
+        // @font-face in layer order, so that the last one added is the one the cascade ranks highest (CSS Cascade 5 section 6.4).
+        int added = 0;
+        foreach ((int _, CssNode node, string? baseUrl) in System.Linq.Enumerable.OrderBy(faceRules, f => f.Rank))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (added < MaxFontFaceRules && FontFaceRule.FromNode(node, baseUrl, catalog.Diagnostics) is { } rule && catalog.AddFontFace(rule, string.Concat(baseUrl, "\n", node.Raw)))
+            {
+                added++;
+            }
         }
 
         foreach ((int _, CssNode featureNode) in featureRules)

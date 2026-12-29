@@ -29,10 +29,42 @@ internal enum TransformKind : byte
     Matrix,
 }
 
+/// <summary>
+/// The function as it was written, which serializing a computed value or committing an animation keeps (CSS Transforms 2 §12);
+/// <see cref="Unnamed"/> for one that has none.
+/// </summary>
+internal enum TransformName : byte
+{
+    Unnamed,
+    Translate,
+    TranslateX,
+    TranslateY,
+    TranslateZ,
+    Translate3d,
+    Scale,
+    ScaleX,
+    ScaleY,
+    ScaleZ,
+    Scale3d,
+    Rotate,
+    RotateX,
+    RotateY,
+    RotateZ,
+    Rotate3d,
+    Skew,
+    SkewX,
+    SkewY,
+    Perspective,
+    Matrix,
+    Matrix3d,
+}
+
 /// <summary>One transform function with its arguments; lengths may still be percentages of the reference box.</summary>
 internal sealed class TransformFunction
 {
     public TransformKind Kind;
+
+    public TransformName Name;
 
     /// <summary>Translate x and y.</summary>
     public Length X = Length.Zero;
