@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (selection across shadow trees)
+
+- A selection that ends at the end of a shadow tree is painted up to there.
+
 ### Added (rich copy and paste)
 
 - With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers or `javascript:` addresses. `IDataClipboard.Write` now also receives these default copies.
