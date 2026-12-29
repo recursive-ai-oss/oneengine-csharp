@@ -1,3 +1,4 @@
+using OneRender.Animation;
 using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
@@ -26,6 +27,15 @@ public enum PseudoElementTarget : byte
 
     /// <summary><c>::marker</c>: the cascaded style of the list marker.</summary>
     Marker,
+
+    /// <summary><c>::picker(select)</c>: the picker of a <c>select</c> with its base appearance (CSS Forms 1, the <c>::picker()</c> pseudo-element). Its box exists while the picker shows.</summary>
+    Picker,
+
+    /// <summary><c>::picker-icon</c>: the icon of a <c>select</c> with its base appearance (CSS Forms 1, the <c>::picker-icon</c> pseudo-element).</summary>
+    PickerIcon,
+
+    /// <summary><c>::checkmark</c>: the mark of a selected <c>option</c> in a <c>select</c> with its base appearance (CSS Forms 1; CSS Pseudo-Elements 4 lists it among the tree-abiding pseudo-elements). Its box exists while the option's does.</summary>
+    Checkmark,
 }
 
 /// <summary>The viewport a page is laid out in: what <c>innerWidth</c>, <c>innerHeight</c> and <c>devicePixelRatio</c> report.</summary>
@@ -114,7 +124,7 @@ public sealed partial class InteractivePage
     // ------------------------------------------------------------------ resolved values
 
     /// <summary>
-    /// The resolved value of a property of an element or its <c>::before</c> or <c>::after</c> (CSSOM §9, what <c>getComputedStyle().getPropertyValue()</c> returns):
+    /// The resolved value of a property of an element or one of its pseudo-elements (CSSOM §9, what <c>getComputedStyle().getPropertyValue()</c> returns):
     /// the used value from layout for the properties that have one (see <see cref="LayoutQueries.GetResolvedValue(StyledNode, string)"/>), otherwise the
     /// computed value from OneHtml's cascade, including custom properties, properties the engine does not compute and elements with
     /// <c>display: none</c>, which have no box.
@@ -134,26 +144,19 @@ public sealed partial class InteractivePage
         }
 
         StyledNode s = _page.Styled.FindBySource(element.Index);
-        if (!s.IsNull && pseudo is PseudoElementTarget.Before or PseudoElementTarget.After)
+        if (!s.IsNull && AnimationKeys.HasBox(pseudo))
         {
-            StyledNodeKind want = pseudo == PseudoElementTarget.Before ? StyledNodeKind.Before : StyledNodeKind.After;
-            StyledNode c = s.FirstChild;
-            while (!c.IsNull && c.Kind != want)
-            {
-                c = c.NextSibling;
-            }
-
-            s = c;
+            s = _page.Styled.FindPseudoBox(s, pseudo);
         }
 
-        if (!s.IsNull && pseudo is PseudoElementTarget.None or PseudoElementTarget.Before or PseudoElementTarget.After && property.StartsWith("--", StringComparison.Ordinal)
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && property.StartsWith("--", StringComparison.Ordinal)
             && _page.Motion is { } motion && motion.TryGetCustomValue(_page.Styled, s.Index, property, out string animated))
         {
             // CSS Transitions 1 §3: a running transition of a custom property shows its current value.
             return animated;
         }
 
-        if (!s.IsNull && pseudo is PseudoElementTarget.None or PseudoElementTarget.Before or PseudoElementTarget.After && _queries.GetResolvedValue(s, property) is { } used)
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && _queries.GetResolvedValue(s, property) is { } used)
         {
             return used;
         }
@@ -175,7 +178,11 @@ public sealed partial class InteractivePage
                 PseudoElementTarget.After => PseudoElementKind.After,
                 PseudoElementTarget.Placeholder => PseudoElementKind.Placeholder,
                 PseudoElementTarget.Selection => PseudoElementKind.Selection,
-                _ => PseudoElementKind.Marker,
+                PseudoElementTarget.Picker => PseudoElementKind.Picker,
+                PseudoElementTarget.PickerIcon => PseudoElementKind.PickerIcon,
+                PseudoElementTarget.Checkmark => PseudoElementKind.Checkmark,
+                PseudoElementTarget.Marker => PseudoElementKind.Marker,
+                _ => throw new ArgumentOutOfRangeException(nameof(pseudo)),
             });
         if (computed is null && pseudo is PseudoElementTarget.Placeholder or PseudoElementTarget.Selection)
         {

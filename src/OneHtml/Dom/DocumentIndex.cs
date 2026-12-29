@@ -243,7 +243,7 @@ internal sealed class DocumentIndex
                 }
                 else
                 {
-                    long key = ((long)a.Ns[x] << 32) | (uint)a.Name[x];
+                    long key = a.TypeKey(x);
                     scratch.TryGetValue(key, out int c);
                     scratch[key] = c + 1;
                     pos[x] = c + 1;
@@ -263,7 +263,7 @@ internal sealed class DocumentIndex
                 }
                 else
                 {
-                    total[x] = scratch[((long)a.Ns[x] << 32) | (uint)a.Name[x]];
+                    total[x] = scratch[a.TypeKey(x)];
                 }
             }
         }

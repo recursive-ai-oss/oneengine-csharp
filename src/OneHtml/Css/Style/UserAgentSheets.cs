@@ -139,6 +139,10 @@ internal static class UserAgentSheets
     // appearance rules of that draft's user-agent stylesheet (the sizes are the block-size and inline-size it gives, not used values from layout).
     private const string PseudoElementDefaults = """
 
+        /* CSS UI 4 section 6.3: an inert subtree stays inert, and a modal dialog is not made inert by the page around it. */
+        dialog:modal { interactivity: auto; }
+        [inert] { interactivity: inert !important; }
+
         input[placeholder]::placeholder, textarea[placeholder]::placeholder { color: #757575; display: block !important; pointer-events: none !important; }
         input[placeholder]::placeholder { line-height: normal !important; }
         input[placeholder]:not(:placeholder-shown)::placeholder, textarea[placeholder]:not(:placeholder-shown)::placeholder { display: none !important; }

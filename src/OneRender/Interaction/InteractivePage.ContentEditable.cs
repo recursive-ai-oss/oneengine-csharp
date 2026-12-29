@@ -1616,6 +1616,7 @@ public sealed partial class InteractivePage
         RefreshHighlightsAfterEdit();
         RefreshHostView(_lastTime, restart: false);
         SpellAfterFlush();
+        CloseStaleSelectPicker();
     }
 
     // Focusing a host that holds no selection puts the caret at its start (HTML §6.6.3 focusing steps, as browsers do).

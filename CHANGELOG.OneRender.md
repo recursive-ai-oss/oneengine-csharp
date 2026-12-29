@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
+- Animations, transitions and `Animate` on `::picker(select)`, `::picker-icon` and `::checkmark`; `PseudoElementTarget` has `Picker`, `PickerIcon` and `Checkmark`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
@@ -18,6 +19,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
 - A value a script or the user gives a `dir=auto` text control turns its direction.
 - Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
+- The focus ring follows browsers: script focus after a press on nothing shows it, and a key press or a change to a text control shows it.
+- `:user-valid` and `:user-invalid` match once the user commits a change or submits the form, and no longer after a reset.
+- The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.
+- A `textarea` whose text does not fit gets scrollbars.
 - Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
 - Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
 - `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
