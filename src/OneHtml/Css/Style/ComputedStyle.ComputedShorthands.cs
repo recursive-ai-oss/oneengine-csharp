@@ -37,6 +37,12 @@ public sealed partial class ComputedStyle
             case "outline":
                 // Chrome writes the color first and leaves nothing out, even a `none` style.
                 return GetComputedValue(PropertyIds.OutlineColor) + " " + GetComputedValue(PropertyIds.OutlineStyle) + " " + GetComputedValue(PropertyIds.OutlineWidth);
+            case "-webkit-text-stroke":
+            {
+                string width = GetComputedValue("-webkit-text-stroke-width");
+                return (width == "0" ? "0px" : width) + " " + GetComputedValue("-webkit-text-stroke-color");
+            }
+
             case "list-style":
                 return GetComputedValue(PropertyIds.ListStylePosition) + " " + GetComputedValue(PropertyIds.ListStyleImage) + " " + GetComputedValue(PropertyIds.ListStyleType);
             case "text-decoration":
