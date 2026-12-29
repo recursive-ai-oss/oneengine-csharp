@@ -541,7 +541,11 @@ internal sealed class FaceEntry
             m.XHeight * scale, m.CapHeight * scale,
             m.UnderlinePosition * scale, m.UnderlineThickness * scale,
             m.StrikeoutPosition * scale, m.StrikeoutThickness * scale,
-            m.ZeroAdvance * scale, m.IdeographicAdvance * scale, m.ZeroAdvanceV * scale, m.IdeographicAdvanceV * scale);
+            m.ZeroAdvance * scale, m.IdeographicAdvance * scale, m.ZeroAdvanceV * scale, m.IdeographicAdvanceV * scale)
+        {
+            ZeroMeasured = m.HasZero,
+            IdeographMeasured = m.HasIdeograph,
+        };
     }
 }
 
@@ -558,6 +562,8 @@ internal sealed class FontMetricsBase
     public float UnderlineThickness;
     public float StrikeoutPosition;
     public float StrikeoutThickness;
+    public bool HasZero;
+    public bool HasIdeograph;
     public float ZeroAdvance;
     public float IdeographicAdvance;
     public float ZeroAdvanceV;
@@ -595,6 +601,8 @@ internal sealed class FontMetricsBase
             CapHeight = fm.CapHeight > 0 ? fm.CapHeight : GlyphTop(face, 'H'),
         };
         int zero = face.GetGlyphIndex('0');
+        m.HasZero = zero != 0;
+        m.HasIdeograph = face.GetGlyphIndex(0x6C34) != 0;
         m.ZeroAdvance = zero != 0 ? face.GetAdvance(zero) : 0;
         int water = face.GetGlyphIndex(0x6C34);
         m.IdeographicAdvance = water != 0 ? face.GetAdvance(water) : 0;
