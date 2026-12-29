@@ -66,6 +66,8 @@ public sealed partial class Painter
         return Math.Abs(fromHalf) < 1e-6 ? RoundHalfUp(nearTrunc + sizeTrunc) : RoundHalfUp(Trunc64(exact));
     }
 
+    private double SnapLength(double v) => v * _dpr >= MinVisible ? Math.Max(1, Math.Floor((v * _dpr) + 0.5)) / _dpr : v;
+
     private RectF SnapRect(double x, double y, double w, double h)
     {
         double dx = Trunc64(x * _dpr), dy = Trunc64(y * _dpr), dw = Trunc64(w * _dpr), dh = Trunc64(h * _dpr);
@@ -732,7 +734,7 @@ public sealed partial class Painter
             if (v.BackgroundColor.A >= 1f)
             {
                 // Only an opaque fill needs it: a translucent one under an opaque border shows nothing of the difference.
-                AvoidBleed(colorClip, f, in v, in g, ref cr, in crad);
+                AvoidBleed(colorClip, f, in v, in g, ref cr, ref crad);
             }
             // The content box of a local background is that of the scrollable area: it runs on with the content, up to the padding edge.
             bool localColor = colorClip == BackgroundBoxKind.ContentBox && (_flags[f] & FlagScrollable) != 0 && _scopes + 8 < MaxScopes
@@ -1048,18 +1050,36 @@ public sealed partial class Painter
 
     // Opaque borders hide what lies under them, so a background clipped to the border box stops at their inner edge: otherwise the
     // antialiased pixels where two borders meet at a corner would blend with the background instead of with what is behind the box.
-    private void AvoidBleed(BackgroundBoxKind k, int f, in ComputedValues v, in BoxGeometry g, ref RectF rect, in CornerRadii radii)
+    private void AvoidBleed(BackgroundBoxKind k, int f, in ComputedValues v, in BoxGeometry g, ref RectF rect, ref CornerRadii radii)
     {
-        if (k == BackgroundBoxKind.BorderBox && radii.IsZero && g.Shape == 0 && OpaqueSolidBorders(f, in v, in g))
+        if (k != BackgroundBoxKind.BorderBox || g.Shape != 0 || !OpaqueSolidBorders(f, in v, in g))
+        {
+            return;
+        }
+
+        if (radii.IsZero)
         {
             rect = g.Padding;
+            return;
         }
+
+        float d = C(BleedInset(in v));
+        rect = new RectF(rect.X + d, rect.Y + d, Math.Max(0, rect.Width - (2 * d)), Math.Max(0, rect.Height - (2 * d)));
+        radii = Shrink(radii, d);
     }
+
+    private static CornerRadii Shrink(in CornerRadii r, float d) => new(
+        Math.Max(0, r.TopLeftX - d), Math.Max(0, r.TopLeftY - d), Math.Max(0, r.TopRightX - d), Math.Max(0, r.TopRightY - d),
+        Math.Max(0, r.BottomRightX - d), Math.Max(0, r.BottomRightY - d), Math.Max(0, r.BottomLeftX - d), Math.Max(0, r.BottomLeftY - d));
+
+    // A pixel inside the border, or half of a thinner one.
+    private static double BleedInset(in ComputedValues v) =>
+        Math.Min(1, Math.Min(Math.Min(v.BorderTopWidth, v.BorderRightWidth), Math.Min(v.BorderBottomWidth, v.BorderLeftWidth)) / 2);
 
     // The same for a box with shaped corners: its background stops a pixel inside an opaque border (half of a thinner one), so that
     // the two anti-aliased outer edges do not add up to a fringe of the background's color around the border.
     private double ShapeBleedInset(int f, in ComputedValues v, in BoxGeometry g) => g.Shape == 1 && OpaqueSolidBorders(f, in v, in g)
-        ? Math.Min(1, Math.Min(Math.Min(v.BorderTopWidth, v.BorderRightWidth), Math.Min(v.BorderBottomWidth, v.BorderLeftWidth)) / 2)
+        ? BleedInset(in v)
         : 0;
 
     private bool OpaqueSolidBorders(int f, in ComputedValues v, in BoxGeometry g)
@@ -1288,7 +1308,7 @@ public sealed partial class Painter
             }
 
             ClipBoxOf(clipKind, f, in v, in g, out clipRect, out clipRadii);
-            AvoidBleed(clipKind, f, in v, in g, ref clipRect, in clipRadii);
+            AvoidBleed(clipKind, f, in v, in g, ref clipRect, ref clipRadii);
         }
 
         // A border shape may draw its border outside the border box, and the border area is wherever the border is.
@@ -1397,11 +1417,25 @@ public sealed partial class Painter
             return;
         }
 
+        // An image drawn once on an axis covers whole device pixels there: its size and then its offset are rounded, as Chrome does, so that
+        // it lines up with the snapped box edges. A repeated axis keeps the exact size and phase.
+        if (rx == BackgroundRepeatKind.NoRepeat)
+        {
+            tw = SnapLength(tw);
+        }
+
+        if (ry == BackgroundRepeatKind.NoRepeat)
+        {
+            th = SnapLength(th);
+        }
+
         // Positions: space spreads whole tiles over the area (Backgrounds 3 §3.4); other axes position by background-position.
         double gapX = 0, gapY = 0;
         double x0 = origin.X + pos.X.Resolve(origin.Width - tw);
         double y0 = origin.Y + pos.Y.Resolve(origin.Height - th);
         bool repX = rx != BackgroundRepeatKind.NoRepeat, repY = ry != BackgroundRepeatKind.NoRepeat;
+        x0 = repX ? x0 : Snap(x0);
+        y0 = repY ? y0 : Snap(y0);
         if (rx == BackgroundRepeatKind.Space)
         {
             int n = (int)Math.Floor((origin.Width / tw) + 1e-9);
