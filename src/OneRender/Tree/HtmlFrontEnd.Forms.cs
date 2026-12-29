@@ -1828,7 +1828,7 @@ public sealed partial class HtmlFrontEnd
                     // Probe: an option inside an optgroup is indented 15 px in the list, and the select is as wide as the list.
                     double indent = !o.Parent.Equals(select) && IsHtmlTag(o.Parent, "optgroup") ? 15 : 0;
                     // The letter spacing of the theme's small text is part of the width Safari on iOS gives the drop-down; the shaper leaves it out.
-                    double spacing = FormTheme == FormTheme.Ios && v.LetterSpacing.Kind == LengthKind.Px ? v.LetterSpacing.Value * label.Length : 0;
+                    double spacing = FormTheme == FormTheme.Ios && v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) * label.Length : 0;
                     widest = Math.Max(widest, fonts.Shape(label, in v).Width + indent + spacing);
                 }
             }

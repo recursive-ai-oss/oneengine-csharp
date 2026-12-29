@@ -208,7 +208,7 @@ public sealed partial class BoxTree
         {
             // CSS Ruby 1 section 2.2: boxes directly inside a ruby container or one of its parts are inlinified (CSS Display 3 section 2.7).
             DisplayType pd = st.Styles[new StyleId(_style[parentBox])].Display;
-            if (pd.IsRubyInternal || pd is { Outside: OuterDisplay.Inline, Inside: InnerDisplay.Ruby })
+            if (pd.IsRubyInternal || pd.Inside == InnerDisplay.Ruby)
             {
                 d = new DisplayType(OuterDisplay.Inline, d.Inside == InnerDisplay.Flow ? InnerDisplay.FlowRoot : d.Inside, d.IsListItem);
             }
@@ -733,6 +733,12 @@ public sealed partial class BoxTree
 
             if ((BoxKind)_kind[f.Box] == BoxKind.Container)
             {
+                // A ruby container that is a block container here is `block ruby`, or an inline ruby that was blockified.
+                if (Styled.Styles[new StyleId(_style[f.Box])].Display.Inside == InnerDisplay.Ruby)
+                {
+                    WrapBlockRuby(f.Box);
+                }
+
                 FinishContainer(f.Box);
             }
             else
