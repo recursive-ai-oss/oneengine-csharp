@@ -21,5 +21,6 @@ public class ArabicAcrossBoxesTests
     [InlineData("\u0645<span>\u0644</span>\u0627", "\u0645\u0644\u0627")]
     [InlineData("\u0644<span></span>\u0627", "\u0644\u0627")]
     [InlineData("<span style='font-family:serif'>\u200D</span>\u0645", "\u200D\u0645")]
+    [InlineData("<div style='width:0'>\u0645\u064A<span style='color:black'>&shy;</span>\u0645\u0649</div>", "<div style='width:0'>\u0645\u064A&shy;\u0645\u0649</div>")]
     public void BoxBoundariesDoNotBreakJoiningOrLigatures(string split, string whole) => Assert.Equal(Render(whole).Pixels, Render(split).Pixels);
 }
