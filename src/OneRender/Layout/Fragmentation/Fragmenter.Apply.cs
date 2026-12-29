@@ -859,8 +859,8 @@ internal sealed partial class Fragmenter
             r = FollowGrowth(_t.ParentOf(c), box, r);
         }
 
-        if (_bmUsed && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute && box.Values.Top.Kind == LengthKind.Auto
-            && box.Values.Bottom.Kind == LengthKind.Auto && !ParentIsFlexOrGrid(c))
+        if (_bmUsed && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute && StaticInBlockAxis(box)
+            && !ParentIsFlexOrGrid(c))
         {
             // CSS Position 3 section 4.1: the static position follows the in-flow box before it, which a break may have moved.
             double moved = p.HasLast ? MovedBottom(p.LastFlow) : 0;
@@ -955,7 +955,7 @@ internal sealed partial class Fragmenter
             // which is in the fragmentainer where that sibling ends, even when the next content was pushed to a later one.
             bool staticAbs = p.HasLast && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
                 && !ParentIsFlexOrGrid(c) && !SplitsHere(c, pi);
-            if (staticAbs && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind == LengthKind.Auto)
+            if (staticAbs && StaticInBlockAxis(box))
             {
                 k = FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p);
                 parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
@@ -1081,7 +1081,7 @@ internal sealed partial class Fragmenter
         AFrame rangeFrame = oof ? default : p;
         int kS = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p);
         bool staticMoved = false;
-        if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind == LengthKind.Auto
+        if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && StaticInBlockAxis(box)
             && !ParentIsFlexOrGrid(c) && cTop >= p.LastFlowBottom - Eps)
         {
             // CSS Position 3 section 4.1 with Break 3 section 5.1: a box with no block offset sits where it would in the flow, after
@@ -1563,6 +1563,9 @@ internal sealed partial class Fragmenter
         AnchorStyle? an = b.Values.AnchorData;
         return an is not null && (an.Area.IsSet || (an.Exprs is { Length: > 0 } && an.Exprs[(int)AnchorSlot.Top] is not null));
     }
+
+    // Neither inset in the block axis, given directly or through anchor() or a position area: the box keeps its static position there.
+    private static bool StaticInBlockAxis(Box b) => !HasTopOffset(b) && !HasBottomOffset(b);
 
     private static bool HasBottomOffset(Box b)
     {

@@ -546,4 +546,18 @@ public class AnchorPositioningTests
     {
         CheckTarget("", "", target, x, y, w, h);
     }
+
+    [Theory]
+    [InlineData("top:calc(anchor(bottom) + 100px)")]
+    [InlineData("top:200px")]
+    public void ABoxPlacedBelowItsColumnByAnAnchorFunctionMovesToTheNextColumnLikeOnePlacedByALength(string inset)
+    {
+        // Break 3 section 5.1: an inset given through anchor() is an offset, so the box does not take the static-position rules.
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}</style><div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:200px'>"
+            + "<div style='position:relative;height:150px'><div style='anchor-name:--a;width:50px;height:100px;margin-top:50px'></div>"
+            + "<div id=t style='position:absolute;position-anchor:--a;" + inset + ";width:50px;height:100px'></div></div></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Assert.Equal(new Rect(50, 50, 50, 100), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
+    }
 }
