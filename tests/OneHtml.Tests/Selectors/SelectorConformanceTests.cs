@@ -75,4 +75,11 @@ public class SelectorConformanceTests
         MutableDocument document = MutableDocument.ParseXml("<r xmlns='urn:a'><e xmlns=''/><e/></r>");
         Assert.Single(document.DocumentElement.QuerySelectorAll("|e"));
     }
+
+    [Fact]
+    public void OfTypeTellsNamespacesApart()
+    {
+        MutableDocument document = MutableDocument.ParseXml("<r><e xmlns='urn:a'/><e xmlns='urn:b'/></r>");
+        Assert.Equal(2, document.DocumentElement.QuerySelectorAll("*|e:first-of-type").Count);
+    }
 }
