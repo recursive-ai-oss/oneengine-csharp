@@ -65,7 +65,12 @@ public class CanonicalValueTextTests
     [InlineData("width", "min(1%, 2%)", "min(1%, 2%)")]
     [InlineData("transition-delay", "calc(min(0.6s, 700ms) - 500ms)", "calc(0.1s)")]
     [InlineData("grid-template-columns", "subgrid [a] [b]", "subgrid [a] [b]")]
-    [InlineData("color", "color-mix(in hsl, hsl(180 0% 50%), red)", "color-mix(in hsl, hsl(180 0% 50%), red)")]
+    [InlineData("color", "color-mix(in hsl, hsl(180 0% 50%), red)", "color-mix(in hsl, rgb(128, 128, 128), red)")]
+    [InlineData("color", "color-mix(in hsl, hsl(120deg 20% none), 70% red)", "color-mix(in hsl, hsl(120 20% none) 30%, red 70%)")]
+    [InlineData("color", "color-mix(in oklab, red 50%, blue)", "color-mix(red, blue)")]
+    [InlineData("color", "color-mix(in srgb, red calc(20%), blue)", "color-mix(in srgb, red calc(20%), blue)")]
+    [InlineData("color", "rgb(from rgb(20%, 40%, 60%, 80%) r g b / alpha)", "rgb(from rgba(51, 102, 153, 0.8) r g b / alpha)")]
+    [InlineData("color", "rgb(calc(infinity), 0, 0)", "rgb(255, 0, 0)")]
     public void Canonical(string property, string input, string expected) => Assert.Equal(expected, Text(property, input));
 
     private static readonly string[] s_properties =
