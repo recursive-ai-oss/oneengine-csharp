@@ -207,18 +207,19 @@ public sealed partial class InteractivePage
         }
 
         TrackTouch(slot, target, in input);
-        if (IsTouch(in input) && slot is { Panning: true } && input.Action != PointerAction.Down)
-        {
-            // The browser took this contact over: the page gets no more pointer events of it (Pointer Events §10, pointercancel).
-            return outcome | ContinueTouchPan(slot, target, in input) | FlushStates(cancellationToken);
-        }
-
         if (input.NotPrimary)
         {
             return outcome | HandleSecondaryPointer(slot, target, in input) | FlushStates(cancellationToken);
         }
 
         bool touch = IsTouch(in input);
+
+        if (touch && slot is { Panning: true } && input.Action != PointerAction.Down)
+        {
+            // The browser took this contact over to scroll: the page gets no more pointer events for it (Pointer Events §10, pointercancel),
+            // and goes on getting its touch events, as in Chrome.
+            return outcome | ContinueTouchPan(slot, in input) | FlushStates(cancellationToken);
+        }
 
         if (input.Action == PointerAction.Down && input.Button == 0 && _page.Boxes.ViewportBars != 0)
         {
@@ -383,7 +384,7 @@ public sealed partial class InteractivePage
         }
 
         TouchActionKinds open = Horizontal | Vertical;
-        for (Node n = target; !n.IsNull && n.IsElement && open != TouchActionKinds.None; n = n.FlatParent)
+        for (Node n = target; !n.IsNull && n.IsElement; n = n.FlatParent)
         {
             StyledNode s = _page.Styled.FindBySource(n.Index);
             if (s.IsNull)
@@ -394,7 +395,8 @@ public sealed partial class InteractivePage
             Box box = _page.Boxes.PrincipalBox(s);
             if (!box.IsNull && TakesTouchAction(s))
             {
-                allowed &= box.Values.TouchAction | (~open & ~TouchActionKinds.PinchZoom);
+                // Pinch zoom is no scroll of one box: every ancestor's value counts for it (Pointer Events 3, touch-action).
+                allowed &= box.Values.TouchAction | ~(open | TouchActionKinds.PinchZoom);
             }
 
             int f = FragmentIndexOf(n);
@@ -418,8 +420,8 @@ public sealed partial class InteractivePage
     }
 
     // A contact that has moved past the touch slop in a direction its touch-action allows is taken over by the browser, whether or not
-    // anything has room to scroll: the page gets a pointercancel, and what can scroll that way follows the finger from then on. With more
-    // than one contact down the gesture is a pinch where every contact allows pinch-zoom, and otherwise a pan only if something scrolls.
+    // anything can scroll that way (Chrome): the page gets a pointercancel and the content scrolls with the finger from then on. A gesture of
+    // two or more contacts is taken only where touch-action allows pinch-zoom, and then all of them are.
     private bool TryStartTouchPan(PointerSlot slot, Node target, in PointerInput input, ref InputOutcome outcome)
     {
         double dx = input.X - slot.DownX, dy = input.Y - slot.DownY;
@@ -428,23 +430,23 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        int contacts = 0;
-        bool pinch = true;
-        for (int i = 0; i < _slotCount; i++)
-        {
-            PointerSlot s = _slots[i]!;
-            if (s.IsTouch && s.Active && s.Buttons != MouseButtons.None)
-            {
-                contacts++;
-                pinch &= (s.Allowed & TouchActionKinds.PinchZoom) != 0;
-            }
-        }
-
-        pinch &= contacts > 1;
         TouchActionKinds direction = Math.Abs(dx) >= Math.Abs(dy)
             ? (dx < 0 ? TouchActionKinds.PanRight : TouchActionKinds.PanLeft)
             : (dy < 0 ? TouchActionKinds.PanDown : TouchActionKinds.PanUp);
-        if (!pinch && (slot.Allowed & direction) == 0)
+        int contacts = 0;
+        for (int i = 0; i < _slotCount; i++)
+        {
+            contacts += _slots[i] is { IsTouch: true } s && s.Buttons != MouseButtons.None ? 1 : 0;
+        }
+
+        if (contacts > 1)
+        {
+            if ((slot.Allowed & TouchActionKinds.PinchZoom) == 0)
+            {
+                return false;
+            }
+        }
+        else if ((slot.Allowed & direction) == 0)
         {
             // The direction a gesture starts in decides it: a slider dragged along keeps the finger wherever it goes next, as in Chrome.
             slot.PanBlocked = true;
@@ -467,112 +469,84 @@ public sealed partial class InteractivePage
         // The content moves against the finger.
         bool wasDeferred = DeferScrollEvents;
         DeferScrollEvents = true;
-        bool moved = !pinch && ScrollChain(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0, snap: SnapKind.None);
+        bool moved = DragScroll(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0);
         DeferScrollEvents = wasDeferred;
-        if (!moved && contacts > 1 && !pinch)
+        // In a frame, a page around this one may have something to scroll where this one has nothing.
+        if (!moved && _framed)
         {
             return false;
         }
 
+        slot.Panning = true;
         slot.LastX = input.X;
         slot.LastY = input.Y;
-        // A contact whose gesture scrolls nothing keeps its touch events to the end, as in Chrome.
-        outcome |= TakeOverContact(slot, target, moved, in input);
-        if (pinch)
-        {
-            for (int i = 0; i < _slotCount; i++)
-            {
-                PointerSlot s = _slots[i]!;
-                if (!ReferenceEquals(s, slot) && s.IsTouch && s.Active && s.Buttons != MouseButtons.None && !s.Panning)
-                {
-                    PointerInput other = input with { PointerId = s.Id, X = s.TouchX, Y = s.TouchY, NotPrimary = true };
-                    s.PanX = s.PanY = false;
-                    outcome |= TakeOverContact(s, Renode(s.TouchTarget), false, in other);
-                }
-            }
-        }
-
+        FirePointerOnly("pointercancel", true, false, target, in input, default);
+        outcome |= FinishPress(in input, target);
+        _suppressMouse = false;
+        outcome |= ReleaseImplicitCapture(slot, default, in input);
+        outcome |= SetHovered(default, in input, HoverEvents.Pointer);
+        _touchMouse = false;
+        outcome |= CancelOtherContacts(slot, in input);
         if (!wasDeferred)
         {
             DispatchPendingScrollEvents();
         }
 
-        if (moved)
-        {
-            outcome |= InputOutcome.Scrolled;
-        }
-
+        outcome |= moved ? InputOutcome.Scrolled : InputOutcome.None;
         return true;
     }
 
-    private InputOutcome TakeOverContact(PointerSlot slot, Node target, bool scrolls, in PointerInput input)
+    // The other contacts of a gesture the browser has taken: each gets its pointercancel, and scrolls nothing of its own.
+    private InputOutcome CancelOtherContacts(PointerSlot first, in PointerInput input)
     {
-        slot.Panning = true;
-        slot.Moved = true;
-        slot.TouchFollows = !scrolls;
-        if (target.IsNull)
+        InputOutcome outcome = InputOutcome.None;
+        for (int i = 0; i < _slotCount; i++)
         {
-            return InputOutcome.None;
-        }
+            PointerSlot s = _slots[i]!;
+            if (ReferenceEquals(s, first) || !s.IsTouch || s.Buttons == MouseButtons.None || s.Panning)
+            {
+                continue;
+            }
 
-        FirePointerOnly("pointercancel", true, false, target, in input, default);
-        if (scrolls)
-        {
-            FireTouch("touchcancel", slot, in input);
-        }
-        else
-        {
-            FireTouch("touchmove", slot, in input);
-        }
-
-        InputOutcome outcome = FinishPress(in input, target);
-        outcome |= ReleaseImplicitCapture(slot, default, in input);
-        if (!input.NotPrimary)
-        {
-            _suppressMouse = false;
-            outcome |= SetHovered(default, in input, HoverEvents.Pointer);
-            _touchMouse = false;
+            s.Panning = true;
+            s.PanX = s.PanY = false;
+            PointerInput p = input with { PointerId = s.Id, X = s.TouchX, Y = s.TouchY, NotPrimary = true };
+            FirePointerOnly("pointercancel", true, false, Renode(s.TouchTarget), in p, default);
+            outcome |= ReleaseImplicitCapture(s, default, in p);
         }
 
         return outcome;
     }
 
-    private InputOutcome ContinueTouchPan(PointerSlot slot, Node target, in PointerInput input)
+    private InputOutcome ContinueTouchPan(PointerSlot slot, in PointerInput input)
     {
         InputOutcome outcome = InputOutcome.None;
         if (input.Action == PointerAction.Move)
         {
             double stepX = input.X - slot.LastX, stepY = input.Y - slot.LastY;
-            // A locked axis is let go when the finger turns clearly along the other one.
+            // A locked axis is let go when the finger turns sharply along the other one.
             if ((slot.PanX || slot.PanY) && Math.Max(Math.Abs(stepX), Math.Abs(stepY)) > _io.TouchSlop)
             {
-                slot.PanX |= (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(stepX) > 2 * Math.Abs(stepY);
-                slot.PanY |= (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(stepY) > 2 * Math.Abs(stepX);
+                slot.PanX |= (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(stepX) > 4 * Math.Abs(stepY);
+                slot.PanY |= (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(stepY) > 4 * Math.Abs(stepX);
             }
 
             double dx = slot.PanX ? stepX : 0, dy = slot.PanY ? stepY : 0;
             slot.LastX = input.X;
             slot.LastY = input.Y;
-            if (slot.TouchFollows)
-            {
-                FireTouch("touchmove", slot, in input);
-            }
-
             if ((dx != 0 || dy != 0) && _hits.HitTest(slot.DownX, slot.DownY, out HitResult down) && !down.Fragment.IsNull
-                && ScrollChain(down.Fragment.Index, -dx, -dy, snap: SnapKind.None))
+                && DragScroll(down.Fragment.Index, -dx, -dy))
             {
                 outcome |= InputOutcome.Scrolled;
             }
 
+            FireTouch("touchmove", slot, in input);
             return outcome;
         }
 
-        // Up, cancel or leave ends the contact; no pointer event of it reaches the page.
-        if (slot.TouchFollows)
-        {
-            FireTouch(input.Action == PointerAction.Up ? "touchend" : "touchcancel", slot, in input);
-        }
-
+        // Up, cancel or leave ends the contact.
+        FireTouch(input.Action == PointerAction.Up ? "touchend" : "touchcancel", slot, in input);
+        EndDragScroll();
         slot.Panning = false;
         slot.Active = false;
         slot.Buttons = MouseButtons.None;
@@ -588,6 +562,11 @@ public sealed partial class InteractivePage
     private InputOutcome HandleSecondaryPointer(PointerSlot? slot, Node target, in PointerInput input)
     {
         InputOutcome outcome = InputOutcome.None;
+        if (slot is { IsTouch: true, Panning: true } && input.Action != PointerAction.Down)
+        {
+            return ContinueTouchPan(slot, in input);
+        }
+
         if (target.IsNull)
         {
             return outcome;
@@ -603,10 +582,6 @@ public sealed partial class InteractivePage
                 if (slot is not null && IsTouch(in input))
                 {
                     SetPendingCapture(slot, target);
-                    slot.Allowed = EffectiveTouchAction(target);
-                    slot.DownX = slot.LastX = input.X;
-                    slot.DownY = slot.LastY = input.Y;
-                    slot.Panning = false;
                 }
 
                 FirePointerOnly("pointerdown", true, true, target, in input, default);
@@ -1010,6 +985,8 @@ public sealed partial class InteractivePage
         _scrollStart = Renode(_scrollStart);
         focusable = Renode(focusable);
         outcome |= TemporalPointerDown(focusable.IsNull ? target : focusable, in p, default);
+        outcome |= SpinPointerDown(focusable, in p, default);
+        target = Renode(target);
         if (!touch)
         {
             outcome |= BeginRangeDrag(target, in p, default);
@@ -1051,6 +1028,12 @@ public sealed partial class InteractivePage
         if (!_suppressMouse && !InDisabledControl(target))
         {
             ReleaseDefaultPrevented |= !FireMouseOnly("mouseup", true, true, MouseTarget(target), in p, _clickCount, default);
+        }
+
+        if (button == 0)
+        {
+            SpinPointerUp(p.Time);
+            target = Renode(target);
         }
 
         InputOutcome outcome = button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None;
@@ -1246,7 +1229,8 @@ public sealed partial class InteractivePage
         for (Node n = target; !n.IsNull; n = n.FlatParent)
         {
             Node now = Renode(n);
-            if (!now.IsNull && _bridge.ToMutable(now).IsConnected)
+            // A child of a shadow host that lost its slot is connected but no longer shown: the event goes on up the path it had.
+            if (!now.IsNull && _bridge.ToMutable(now) is { IsConnected: true } m && !(m.Parent.IsShadowHost && m.AssignedSlot.IsNull))
             {
                 return now;
             }

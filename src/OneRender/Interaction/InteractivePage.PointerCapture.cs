@@ -26,7 +26,6 @@ public sealed partial class InteractivePage
         public double DownX, DownY, LastX, LastY;
         public TouchActionKinds Allowed;
         public bool Panning;
-        public bool TouchFollows;
         public bool PanX, PanY;
 
         // Touch events: where the contact started, where it is, and whether a touch listener has taken the gesture (touchstart or touchmove canceled).

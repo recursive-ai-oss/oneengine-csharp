@@ -234,6 +234,11 @@ public sealed partial class InteractivePage
             return outcome | closeOutcome | FlushStates(cancellationToken);
         }
 
+        if (input.Down && Active() is not null && TryCopyPageSelection(in input, out InputOutcome besideField))
+        {
+            return outcome | besideField | FlushStates(cancellationToken);
+        }
+
         if (TryEditKey(in input, cancellationToken, out InputOutcome editOutcome))
         {
             return outcome | editOutcome | FlushStates(cancellationToken);

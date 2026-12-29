@@ -65,7 +65,7 @@ public class PointerGestureTests
         Touch(page, PointerAction.Move, 80, 50);
         Touch(page, PointerAction.Move, 100, 50);
         Touch(page, PointerAction.Up, 100, 50);
-        Assert.Equal(["pointerdown@t", "pointercancel@t", "touchmove@t", "touchmove@t", "touchend@t"], log);
+        Assert.Equal(["pointerdown@t", "pointercancel@t", "touchmove@t", "touchend@t"], log);
     }
 
     [Theory]
@@ -151,5 +151,24 @@ public class PointerGestureTests
         Mouse(page, PointerAction.Move, 10, 100, 0, MouseButtons.Primary);
         Mouse(page, PointerAction.Move, 60, 100, 0, MouseButtons.Primary);
         Assert.Equal(["100", "50"], values);
+    }
+
+    [Fact]
+    public void ANumberFieldsSpinButtonsStepItAndChangeFollowsTheRelease()
+    {
+        InteractivePage page = Page("<input id=t type=number value=5 max=6 style='width:100px;height:30px;margin:0;border:0;padding:0'>");
+        List<string> log = Log(page, "beforeinput", "input", "change", "click");
+        Mouse(page, PointerAction.Down, 92, 7, 0, MouseButtons.Primary);
+        Assert.Equal(["beforeinput@t", "input@t"], log);
+        Mouse(page, PointerAction.Up, 92, 7);
+        Assert.Equal(["beforeinput@t", "input@t", "change@t", "click@t"], log);
+        log.Clear();
+        Mouse(page, PointerAction.Down, 92, 7, 0, MouseButtons.Primary, time: 1000);
+        Mouse(page, PointerAction.Up, 92, 7, time: 1000);
+        Assert.Equal(["click@t"], log);
+        log.Clear();
+        Mouse(page, PointerAction.Down, 92, 22, 0, MouseButtons.Primary, time: 2000);
+        Mouse(page, PointerAction.Up, 92, 22, time: 2000);
+        Assert.Equal(["beforeinput@t", "input@t", "change@t", "click@t"], log);
     }
 }

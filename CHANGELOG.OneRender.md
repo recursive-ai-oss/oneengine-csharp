@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
+- A field whose type changes to a button while focused is clicked by Enter; a slider in a vertical writing mode follows the pointer vertically; a number field has spin buttons; a finger that turns sharply lets go of a locked scroll axis.
+- `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.
 - `container-type: anchored` and `@container anchored(fallback)` queries (CSS Anchor Positioning 2).
 - `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
@@ -41,9 +44,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
-- A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
+- With nothing focused, typing edits at the selection when the root element is editable.
+- A mouse event after a pointer listener removed the slot of its target goes to the slot's parent.
+- A finger that drags content fires `scrollend` once, when it lifts.
+- As in Chrome, a touch drag `touch-action` allows is the browser's also when nothing can scroll, two fingers are taken only where pinch-zoom is allowed, and `touchmove` and `touchend` go on after the `pointercancel`.
+- A relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
 - `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
 - A capture asked for in a `lostpointercapture` listener waits for the next event and a removed element gets none; an element removed under the pointer and put back is entered again.
+- Tab from a lost starting point with nothing after it, such as inside a closed dialog, goes to the first stop instead of doing nothing.
+- Copying page or editing host text puts it on the clipboard with white space collapsed as shown, and a tab between table cells.
 - After `blur()`, keys scroll from the last press again, not from the element that lost the focus.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
 - Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.

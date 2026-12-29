@@ -43,12 +43,13 @@ public class TouchAndWheelTests
         Assert.True(p.Scroll.ViewportY > 0);
     }
 
-    // A drag that can scroll nothing stays the page's: every move and the lift reach it, however many contacts came before.
+    // Chrome (black box): a drag in a direction touch-action allows is the browser's gesture even when nothing can scroll: the page gets a
+    // pointercancel, and still every touchmove and the touchend, however many contacts came before.
     [Fact]
-    public void DragsOverAPageThatCannotScrollStayThePages()
+    public void ADragOverAPageThatCannotScrollIsTakenAndItsTouchEventsGoOn()
     {
         InteractivePage p = Ix.Page("<div style='height:50px'></div>", 300, 200);
-        var seen = new Dictionary<string, int> { ["touchstart"] = 0, ["touchmove"] = 0, ["touchend"] = 0, ["pointercancel"] = 0 };
+        var seen = new Dictionary<string, int> { ["touchstart"] = 0, ["touchmove"] = 0, ["touchend"] = 0, ["touchcancel"] = 0, ["pointerup"] = 0, ["pointercancel"] = 0 };
         foreach (string type in seen.Keys.ToArray())
         {
             p.Events.AddEventListener(EventTarget.Window, type, e => seen[e.Type]++);
@@ -59,7 +60,55 @@ public class TouchAndWheelTests
             Drag(p, 40, 0);
         }
 
-        Assert.Equal((40, true, 40, 0), (seen["touchstart"], seen["touchmove"] >= 40, seen["touchend"], seen["pointercancel"]));
+        Assert.Equal((40, true, 40, 0, 0, 40), (seen["touchstart"], seen["touchmove"] >= 40, seen["touchend"], seen["touchcancel"], seen["pointerup"], seen["pointercancel"]));
+    }
+
+    // CSSOM View: a finger's scroll ends when the finger lifts, not at each move.
+    [Fact]
+    public void ATouchDragFiresScrollEndOnceWhenTheFingerLifts()
+    {
+        InteractivePage p = Ix.Page("<div style='height:2000px'></div>", 300, 200);
+        var log = new List<string>();
+        foreach (string type in new[] { "scroll", "scrollend", "touchend" })
+        {
+            p.Events.AddEventListener(EventTarget.Window, type, e => log.Add(e.Type));
+        }
+
+        Drag(p, 0, -80);
+        Assert.Equal(1, log.Count(t => t == "scrollend"));
+        Assert.Equal("scrollend", log[^1]);
+        Assert.True(log.Count(t => t == "scroll") > 1);
+    }
+
+    // Chrome (black box): two fingers are taken from the page, both of them, only where touch-action allows pinch-zoom.
+    [Theory]
+    [InlineData("auto", "pointercancel pointercancel")]
+    [InlineData("pinch-zoom", "pointercancel pointercancel")]
+    [InlineData("pan-x pan-y", "pointerup pointerup")]
+    [InlineData("none", "pointerup pointerup")]
+    public void ATwoFingerDragIsTakenOnlyWherePinchZoomIsAllowed(string touchAction, string expected)
+    {
+        InteractivePage p = Ix.Page($"<div style='height:200px;touch-action:{touchAction}'></div>", 300, 200);
+        var ends = new List<string>();
+        foreach (string type in new[] { "pointerup", "pointercancel" })
+        {
+            p.Events.AddEventListener(EventTarget.Window, type, e => ends.Add(e.Type));
+        }
+
+        for (int step = 0; step <= 6; step++)
+        {
+            for (int finger = 0; finger < 2; finger++)
+            {
+                p.HandlePointer(new PointerInput
+                {
+                    Action = step == 0 ? PointerAction.Down : step == 6 ? PointerAction.Up : PointerAction.Move,
+                    X = 50 + (finger * 50), Y = 20 + (step * 20), PointerType = "touch", PointerId = finger + 2, NotPrimary = finger == 1,
+                    Button = 0, Buttons = step == 6 ? MouseButtons.None : MouseButtons.Primary,
+                });
+            }
+        }
+
+        Assert.Equal(expected, string.Join(' ', ends));
     }
 
     // A finger moving up scrolls down, which pan-down allows and pan-up does not.
