@@ -832,14 +832,14 @@ public sealed partial class Painter
     {
         int n = 0;
         int parent = _tree.ParentOf(f), p = parent;
-        // Most text has no decoration above it, and the texts of one parent walk the same way up: an empty walk is remembered.
-        if (parent >= 0 && parent < _undecorated.Length && _undecorated[parent] == _undecoratedStamp)
-        {
-            return 0;
-        }
-
         for (int steps = 0; p >= 0 && steps < 4096 && n < MaxDecorators; steps++, p = _tree.ParentOf(p))
         {
+            // Most text has no decoration above it, and texts share most of the way up: what an empty walk passed is remembered.
+            if (p < _undecorated.Length && _undecorated[p] == _undecoratedStamp)
+            {
+                break;
+            }
+
             if ((FragmentKind)_tree.KindOf(p) != FragmentKind.Box)
             {
                 continue;
@@ -899,20 +899,28 @@ public sealed partial class Painter
             }
         }
 
-        if (n == 0 && parent >= 0)
+        if (n == 0)
         {
-            if (parent >= _undecorated.Length)
+            if (_undecorated.Length < _tree.Count)
             {
-                Array.Resize(ref _undecorated, Math.Max(parent + 1, _tree.Count));
+                Array.Resize(ref _undecorated, _tree.Count);
             }
 
-            _undecorated[parent] = _undecoratedStamp;
+            // As far as this walk went and no further: above a box that ends it there may be a decorating one.
+            for (int q = parent, steps = 0; q >= 0 && steps < 4096 && _undecorated[q] != _undecoratedStamp; steps++, q = _tree.ParentOf(q))
+            {
+                _undecorated[q] = _undecoratedStamp;
+                if (q == p)
+                {
+                    break;
+                }
+            }
         }
 
         return n;
     }
 
-    // By fragment: stamped when the walk up from it found no decorating box. The stamp moves on with every paint or patch of a tree.
+    // By fragment: stamped when the walk up from it finds no decorating box. The stamp moves on with every paint or patch of a tree.
     private int[] _undecorated = [];
     private int _undecoratedStamp = 1;
 
