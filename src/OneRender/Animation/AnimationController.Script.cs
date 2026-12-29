@@ -885,7 +885,7 @@ internal sealed partial class AnimationController
 
             foreach (AnimationInstance a in kv.Value.Animations)
             {
-                if (a.IsScript ? !IsRelevant(a) : a.PlayState == PlayStateKind.Idle)
+                if (!IsRelevant(a) || (!a.IsScript && a.PlayState == PlayStateKind.Idle))
                 {
                     continue;
                 }

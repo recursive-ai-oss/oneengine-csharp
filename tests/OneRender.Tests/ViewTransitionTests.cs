@@ -643,4 +643,30 @@ public class ViewTransitionTests
             Assert.Equal(from[i], result[i], 9);
         }
     }
+
+    // The old state has the ::backdrop of a dialog that the update closes.
+    [Fact]
+    public void ABackdropTheUpdateRemovesKeepsItsOldPicture()
+    {
+        var page = new Page("dialog{margin:0;border:0;padding:0;width:40px;height:40px;view-transition-name:dialog}"
+            + "dialog::backdrop{width:40px;height:40px;background:rgb(0,0,255);view-transition-name:backdrop}" 
+            + "::view-transition-group(box){animation-duration:300s}::view-transition-group(backdrop){position:fixed;top:50px;left:120px}::view-transition-old(backdrop){animation:unset;opacity:1}");
+        MutableNode dialog = page.Document.CreateElement("dialog");
+        dialog.SetAttribute("id", "d");
+        page.Box.Parent.AppendChild(dialog);
+        page.Frame(0);
+        page.Live.ShowModal(Ix.Id(page.Live, "d"));
+        page.Frame(16);
+        page.Live.StartViewTransition();
+        page.Frame(32);
+        page.Live.CloseDialog(Ix.Id(page.Live, "d"), "");
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+
+        Assert.Contains((ViewTransitionEventKind.Ready, ViewTransitionError.None), page.Events().Concat(page.Frame(48)));
+        Assert.Equal((0, 0, 255), page.Pixel(130, 60));
+        page.Frame(100);
+        page.Frame(600);
+        page.Frame(616);
+        Assert.Equal((0, 0, 255), page.Pixel(130, 60));
+    }
 }
