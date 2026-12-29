@@ -610,6 +610,34 @@ public sealed partial class StyledTree : IStyleHolder
 
     internal RecursiveAI.OneHtml.Css.PseudoElementKind PseudoOf(int i) => (RecursiveAI.OneHtml.Css.PseudoElementKind)_pseudo[i];
 
+    // Which pseudo-element the node is the box of; None for any other node. The parts of a select are element boxes without a source
+    // element, so only those are read for their pseudo-element.
+    internal Interaction.PseudoElementTarget PseudoTargetOf(int i) => (StyledNodeKind)KindOf(i) switch
+    {
+        StyledNodeKind.Before => Interaction.PseudoElementTarget.Before,
+        StyledNodeKind.After => Interaction.PseudoElementTarget.After,
+        StyledNodeKind.Element when SourceIndexOf(i) < 0 => PseudoOf(i) switch
+        {
+            RecursiveAI.OneHtml.Css.PseudoElementKind.Picker => Interaction.PseudoElementTarget.Picker,
+            RecursiveAI.OneHtml.Css.PseudoElementKind.PickerIcon => Interaction.PseudoElementTarget.PickerIcon,
+            RecursiveAI.OneHtml.Css.PseudoElementKind.Checkmark => Interaction.PseudoElementTarget.Checkmark,
+            _ => Interaction.PseudoElementTarget.None,
+        },
+        _ => Interaction.PseudoElementTarget.None,
+    };
+
+    // The box of an element's pseudo-element; the null node when it has none.
+    internal StyledNode FindPseudoBox(StyledNode owner, Interaction.PseudoElementTarget pseudo)
+    {
+        StyledNode c = owner.FirstChild;
+        while (!c.IsNull && PseudoTargetOf(c.Index) != pseudo)
+        {
+            c = c.NextSibling;
+        }
+
+        return c;
+    }
+
     internal void SetPseudo(int i, RecursiveAI.OneHtml.Css.PseudoElementKind k) => _pseudo[i] = (byte)k;
 
     internal void SetComputedSource(int i, RecursiveAI.OneHtml.Css.ComputedStyle? cs) => _computed[i] = cs;

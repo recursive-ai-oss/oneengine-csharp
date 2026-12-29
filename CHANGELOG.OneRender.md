@@ -8,10 +8,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
+- Animations, transitions and `Animate` on `::picker(select)`, `::picker-icon` and `::checkmark`; `PseudoElementTarget` has `Picker`, `PickerIcon` and `Checkmark`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.
+- A `textarea` whose text does not fit gets scrollbars.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
 - Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
 - `flex-flow` takes `balance`, `flex-wrap` serializes as `wrap-reverse balance`, and `flex-line-count` takes math functions.

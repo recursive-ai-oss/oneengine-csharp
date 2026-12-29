@@ -369,14 +369,13 @@ internal sealed partial class AnimationController : IStyleHolder
 
     private static int KeyOf(StyledTree tree, int i)
     {
-        byte kind = tree.KindOf(i);
-        if (kind is (byte)StyledNodeKind.Before or (byte)StyledNodeKind.After)
+        if (tree.PseudoTargetOf(i) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
             int parent = tree.ParentOf(i);
             int ps = parent >= 0 ? tree.SourceIndexOf(parent) : -1;
             if (ps >= 0)
             {
-                return AnimationKeys.PseudoKey(ps, kind == (byte)StyledNodeKind.After);
+                return AnimationKeys.PseudoKey(ps, pseudo);
             }
         }
 

@@ -1444,6 +1444,8 @@ public sealed partial class InteractivePage
             outcome |= Rebuild(ct) | PlaceSelectPopup(ct);
         }
 
+        CloseStaleSelectPicker();
+
         return outcome;
     }
 
