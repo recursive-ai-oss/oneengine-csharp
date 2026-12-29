@@ -146,16 +146,18 @@ public sealed partial class InteractivePage
     }
 
     // :placeholder-shown follows what the control holds (HTML §4.16.3), so the cascade is told when it becomes empty or stops being so;
-    // with dir=auto the value also decides the direction (HTML §3.2.6.4), so it is told of every value.
+    // with dir=auto the value also decides the direction (HTML §3.2.6.4), so it is told when that turns as well.
     private void ShowEmptiness(Node control, TextEditSession s)
     {
         bool empty = s.Editor.Length == 0;
-        if (!IsEditableText(control) || (empty == s.CascadeEmpty && !"auto".Equals(control.GetAttribute("dir"), StringComparison.OrdinalIgnoreCase)))
+        bool turned = s.TextIsRtl != s.CascadeRtl && "auto".Equals(control.GetAttribute("dir"), StringComparison.OrdinalIgnoreCase);
+        if (!IsEditableText(control) || (empty == s.CascadeEmpty && !turned))
         {
             return;
         }
 
         s.CascadeEmpty = empty;
+        s.CascadeRtl = s.TextIsRtl;
         s.FedCascade = true;
         LiveDocumentStyles live = EnsureLive();
         live.ApplyFormState([FormStateChange.InputValue(InSnapshot(control), s.Editor.Text.ToString())]);
@@ -190,6 +192,7 @@ public sealed partial class InteractivePage
         s.Editor.SetValue(HtmlFrontEnd.InitialValue(element, kind));
         s.Initial = s.Editor.Text.ToString();
         s.CascadeEmpty = s.Editor.Length == 0;
+        s.CascadeRtl = s.TextIsRtl;
         s.Editor.Select(0, 0);
         s.Placeholder = HtmlFrontEnd.PlaceholderOf(element, kind);
         s.RebuildDisplay();

@@ -201,6 +201,7 @@ public sealed class LiveDocumentStyles
     private readonly FormStateOverrides _formPrev;
     private readonly List<int> _formTouchedIndex = [];
     private readonly List<FormStateKind> _formTouchedKind = [];
+    private readonly List<int> _turned = [];
     private readonly List<int> _formRoots = [];
     private readonly SelectorMatchOptions _cur;
     private EnvironmentValues _env;
@@ -1777,17 +1778,7 @@ public sealed class LiveDocumentStyles
             AddScopedPseudoReached();
             if (turned)
             {
-                // :dir() can stand anywhere in a selector and is not anchored to the element, and a turn is rare (the first strong
-                // character of a value changes): every element is matched again.
-                for (int i = 0; i < _styles.Length; i++)
-                {
-                    if (_a.Kind[i] == (byte)NodeKind.Element)
-                    {
-                        // The matches kept from rules that no state moves were made with the old direction.
-                        _staticMatches[i] = null;
-                        AddAffected(i);
-                    }
-                }
+                MatchTurnedDirections();
             }
 
             Restyle();
@@ -1852,6 +1843,7 @@ public sealed class LiveDocumentStyles
     // HTML 3.2.6.4: with dir=auto a text control takes its direction from its value, so a new value can turn it.
     private bool ValueTurnedDirection()
     {
+        _turned.Clear();
         for (int i = 0; i < _formTouchedIndex.Count; i++)
         {
             if (_formTouchedKind[i] != FormStateKind.Value)
@@ -1867,6 +1859,52 @@ public sealed class LiveDocumentStyles
 
             long steps = 0;
             if (ElementState.IsRtl(x, ref steps, _formPrev) != ElementState.IsRtl(x, ref steps, _formCur))
+            {
+                _turned.Add(x.Index);
+            }
+        }
+
+        return _turned.Count > 0;
+    }
+
+    // Matches again what :dir() can answer differently for. A text control holds no elements, so the browser's own rules, which name the
+    // element itself, reach the turned controls and what inherits from them. An author selector can put :dir() anywhere (and is not
+    // anchored to the element): then every element is matched again. A turn is rare: the first strong character of a value changes.
+    private void MatchTurnedDirections()
+    {
+        if (AuthorRulesReadDirection())
+        {
+            for (int i = 0; i < _styles.Length; i++)
+            {
+                if (_a.Kind[i] == (byte)NodeKind.Element)
+                {
+                    MatchAgain(i);
+                }
+            }
+
+            return;
+        }
+
+        foreach (int i in _turned)
+        {
+            MatchAgain(i);
+            AddPseudoReached(i);
+        }
+    }
+
+    // The matches kept from rules that no state moves were made with the old direction.
+    private void MatchAgain(int index)
+    {
+        _staticMatches[index] = null;
+        AddAffected(index);
+    }
+
+    private bool AuthorRulesReadDirection()
+    {
+        foreach (StyleRule rule in _engine.Db.Rules)
+        {
+            // The bounds of an @scope are selectors too, and are not looked into.
+            if (rule.Origin != StyleOrigin.UserAgent && (rule.CssScope is not null || ((rule.Selectors?.Dependencies ?? SelectorDependencies.None) & SelectorDependencies.LangOrDir) != 0))
             {
                 return true;
             }

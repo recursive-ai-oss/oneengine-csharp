@@ -118,6 +118,19 @@ public class DomFormValueTests
     }
 
     [Fact]
+    public void AnAutoDirectionFollowsEveryTurn()
+    {
+        (MutableDocument md, InteractivePage p) = Make("<input id=t dir=auto value=abc>");
+        p.Flush();
+        foreach ((string typed, string direction) in new[] { ("\u05D0", "rtl"), ("\u05D0\u05D1", "rtl"), ("a\u05D0", "ltr"), ("ab", "ltr"), ("1\u05D0", "rtl"), ("", "ltr") })
+        {
+            p.SetValue(Of(p, md, "t"), typed);
+            p.Flush();
+            Assert.Equal(direction, p.GetResolvedValue(Of(p, md, "t"), "direction"));
+        }
+    }
+
+    [Fact]
     public void ASelectorReadingTheTurnedDirectionMatchesAgain()
     {
         (MutableDocument md, InteractivePage p) = Make("<style>input:dir(rtl) + p{width:123px}</style><input id=t dir=auto value=abc><p id=p>x</p>");
