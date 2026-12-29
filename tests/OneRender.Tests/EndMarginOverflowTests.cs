@@ -21,4 +21,11 @@ public class EndMarginOverflowTests
         var c = Ix.Id(p, "c");
         Assert.Equal((width, height), (p.Layout.ScrollWidth(c), p.Layout.ScrollHeight(c)));
     }
+
+    [Fact]
+    public void AClippedAxisOfARightToLeftScrollerStillHasItsWidth()
+    {
+        var p = Ix.Page("<div id=c style='direction:rtl;overflow-x:clip;overflow-y:auto;width:100px;height:100px'><div style='width:300px;height:10px'></div></div>", 800, 600, string.Empty);
+        Assert.Equal(300, p.Layout.ScrollWidth(Ix.Id(p, "c")));
+    }
 }
