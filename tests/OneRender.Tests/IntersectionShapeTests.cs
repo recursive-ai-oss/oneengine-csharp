@@ -41,4 +41,11 @@ public class IntersectionShapeTests
     {
         Assert.False(Of("<div style='padding:8px;width:0;height:0;clip-path:inset(1000px)'><div id=t style='width:100px;height:100px'></div></div>").Hit);
     }
+
+    [Fact]
+    public void WhatASkippedSubtreeHoldsIntersectsNothing()
+    {
+        var (hit, _) = Of("<div style='content-visibility:hidden;width:100px;height:100px'><div id=t style='width:50px;height:50px'></div></div>");
+        Assert.False(hit);
+    }
 }
