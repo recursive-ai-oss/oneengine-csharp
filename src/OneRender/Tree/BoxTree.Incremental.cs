@@ -557,7 +557,7 @@ public sealed partial class BoxTree
         }
 
         ref readonly ComputedValues v = ref Styled.Styles[new StyleId(_style[b])];
-        return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && b != 0);
+        return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (b != 0 || v.HasLayoutOrPaintContainment));
     }
 
     private byte OwnHazard(int b)

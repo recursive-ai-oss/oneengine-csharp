@@ -248,6 +248,16 @@ public sealed partial class MutableDocument
 
     internal int AttrCountOf(int s) => _kind[s] == (byte)NodeKind.Element ? _attrCount[s] : 0;
 
+    internal string AttrLocalNameAt(int s, int index)
+    {
+        if (index < 0 || index >= AttrCountOf(s))
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        return _names.NameOf(_aName[_attrStart[s] + index]);
+    }
+
     internal MutableAttr AttrAt(int s, int index)
     {
         if (index < 0 || index >= AttrCountOf(s))

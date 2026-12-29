@@ -64,6 +64,13 @@ public class MutationHooks
     /// </summary>
     public virtual MutationSteps Steps => MutationSteps.All;
 
+    /// <summary>
+    /// True when the steps of <see cref="Steps"/> are wanted for elements only; false unless overridden. No step is then run for text,
+    /// comments, fragments, shadow roots or the document, which spares the call for each of them. <see cref="NodeAdopted"/> and
+    /// <see cref="AttributeAdopted"/> are not steps and are still called. The value is read once, when the object is registered.
+    /// </summary>
+    public virtual bool ElementsOnly => false;
+
     /// <summary>The insertion steps (DOM 4.2.3 "insert" step "run the insertion steps"): <paramref name="inserted"/> and each of its descendants, in tree order, once the node is in place and before the next inserted node is.</summary>
     /// <param name="inserted">An inserted node, or a descendant of one.</param>
     public virtual void InsertionSteps(MutableNode inserted)
@@ -192,6 +199,7 @@ public sealed partial class MutableDocument
     {
         public MutationHooks Hooks { get; } = hooks;
         public MutationSteps Steps { get; } = hooks.Steps;
+        public bool ElementsOnly { get; } = hooks.ElementsOnly;
         public string? LocalName { get; } = localName;
 
         // LocalName in the document's name table, so that matching a node is one number to compare. -1 with no name.
@@ -209,6 +217,8 @@ public sealed partial class MutableDocument
     private const int StepCount = 10;
     private readonly HookReg[]?[] _hooksByStep = new HookReg[StepCount][];
     private readonly HookReg[]?[] _hooksForAllByStep = new HookReg[StepCount][];
+    // For a node that is no element: those for every node, less the ones that want elements only.
+    private readonly HookReg[]?[] _hooksForOtherByStep = new HookReg[StepCount][];
     // The attribute change registrations for appended attributes, which leave the custom element hooks out.
     private HookReg[]? _appendHooks;
     private HookReg[]? _appendHooksForAll;
@@ -308,6 +318,7 @@ public sealed partial class MutableDocument
         HookReg[] all = _hooks ?? [];
         Array.Clear(_hooksByStep);
         Array.Clear(_hooksForAllByStep);
+        Array.Clear(_hooksForOtherByStep);
         _appendHooks = null;
         _appendHooksForAll = null;
         _hookNames = 0;
@@ -331,15 +342,21 @@ public sealed partial class MutableDocument
         }
 
         int i = BitOperations.TrailingZeroCount((int)step);
-        return MayBeNamed(slot) ? _hooksByStep[i] ?? ListHooks(i, false) : _hooksForAllByStep[i] ?? ListHooks(i, true);
+        if (_kind[slot] != (byte)NodeKind.Element)
+        {
+            return _hooksForOtherByStep[i] ?? ListHooks(_hooksForOtherByStep, i, static r => r.LocalName is null && !r.ElementsOnly);
+        }
+
+        return MayBeNamed(slot)
+            ? _hooksByStep[i] ?? ListHooks(_hooksByStep, i, static _ => true)
+            : _hooksForAllByStep[i] ?? ListHooks(_hooksForAllByStep, i, static r => r.LocalName is null);
     }
 
-    // Apart from HooksFor, so that the closure is made only when a list is.
-    private HookReg[] ListHooks(int i, bool forAllOnly)
+    // Apart from HooksFor, so that the closure over the step is made only when a list is.
+    private HookReg[] ListHooks(HookReg[]?[] lists, int i, Predicate<HookReg> wants)
     {
         var step = (MutationSteps)(1 << i);
-        HookReg[] list = Array.FindAll(_hooks!, r => (r.Steps & step) != 0 && (!forAllOnly || r.LocalName is null));
-        return (forAllOnly ? _hooksForAllByStep : _hooksByStep)[i] = list;
+        return lists[i] = Array.FindAll(_hooks!, r => (r.Steps & step) != 0 && wants(r));
     }
 
     // ---- tree version ----
@@ -394,7 +411,8 @@ public sealed partial class MutableDocument
     private bool HookMatches(HookReg reg, int slot, MutationSteps step) =>
         (reg.Steps & step) != 0
         && (reg.LocalName is null
-        || (_name[slot] == reg.Atom && _kind[slot] == (byte)NodeKind.Element && _ns[slot] == (byte)reg.Ns));
+            ? !reg.ElementsOnly || _kind[slot] == (byte)NodeKind.Element
+            : _name[slot] == reg.Atom && _kind[slot] == (byte)NodeKind.Element && _ns[slot] == (byte)reg.Ns);
 
     // Shadow-including inclusive descendants in tree order (template content is a separate tree and not included).
     private List<int> Subtree(int root)

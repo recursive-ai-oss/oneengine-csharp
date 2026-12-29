@@ -238,14 +238,15 @@ internal static partial class PropertyAnimator
     private static void InterpolateAspectRatio(in ComputedValues from, in ComputedValues to, double t, ref ComputedValues result)
     {
         result.AspectRatioAuto = false;
-        if (t <= 0)
+        // An easing curve may carry progress past either end, where the ratio is extrapolated.
+        if (t == 0)
         {
             result.AspectRatioWidth = from.AspectRatioWidth;
             result.AspectRatioHeight = from.AspectRatioHeight;
             return;
         }
 
-        if (t >= 1)
+        if (t == 1)
         {
             result.AspectRatioWidth = to.AspectRatioWidth;
             result.AspectRatioHeight = to.AspectRatioHeight;
