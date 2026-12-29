@@ -80,6 +80,38 @@ public class SvgAnimationTests
         Assert.Equal(["begin b", "begin a", "end b"], seen);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASeekBeforeTheDocumentBeginsIsWhereItBegins(bool started)
+    {
+        InteractivePage p = Rect("<set id=a attributeName=width to=1 begin=5s dur=1s repeatCount=2 />");
+        var seen = new List<string>();
+        if (started)
+        {
+            p.StartSvgTimelines(0);
+        }
+
+        p.PauseSvgAnimations(Ix.Id(p, "s"));
+        p.SetSvgCurrentTime(Ix.Id(p, "s"), 5.5);
+        foreach (string type in (string[])["beginEvent", "repeatEvent", "endEvent"])
+        {
+            p.Events.AddEventListener(Ix.Id(p, "a"), type, e => seen.Add(e.Type));
+        }
+
+        if (!started)
+        {
+            p.StartSvgTimelines(0);
+        }
+
+        p.Advance(16);
+        Assert.Equal(["beginEvent"], seen);
+        p.SetSvgCurrentTime(Ix.Id(p, "s"), 11);
+        Assert.True(p.IsAnimating);
+        p.Advance(32);
+        Assert.Equal(["beginEvent", "endEvent"], seen);
+    }
+
     [Fact]
     public void LaterBeginsWinAndSumOnEarlierOnes()
     {

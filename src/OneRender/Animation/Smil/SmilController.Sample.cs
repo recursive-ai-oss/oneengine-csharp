@@ -680,13 +680,21 @@ internal sealed partial class SmilController
             }
         }
 
-        if ((byAnimation || n.GetAttribute("additive")?.Trim() == "sum") && under is not null)
+        if (byAnimation || n.GetAttribute("additive")?.Trim() == "sum")
         {
-            SmilValue below = under;
-            Pair(context.Target, context.Name, ref below, ref result);
-            if (SmilValueMath.Matches(below, result))
+            SmilValue? below = under;
+            if (below is not null)
+            {
+                Pair(context.Target, context.Name, ref below, ref result);
+            }
+
+            if (below is not null && SmilValueMath.Matches(below, result))
             {
                 result = SmilValueMath.Combine(below, 1, result, 1);
+            }
+            else if (context.Name == "d" && (byAnimation || result.Type != SmilType.Path))
+            {
+                return null; // path data that cannot be added leaves what is under it
             }
         }
 
@@ -715,7 +723,7 @@ internal sealed partial class SmilController
         if (!mixes)
         {
             // Without calcMode=discrete two such values change once the middle is passed, as browsers do.
-            if (mode != "discrete" && count == 2 && !n.HasAttribute("keyTimes"))
+            if (mode != "discrete" && count == 2 && !n.HasAttribute("keyTimes") && values[0].Text is "true" or "false")
             {
                 return values[progress > 0.5 ? 1 : 0];
             }
@@ -1003,6 +1011,8 @@ internal sealed partial class SmilController
             ReadOnlySpan<byte> verbs = buffer.Verbs;
             ReadOnlySpan<float> coords = buffer.Coords;
             int at = 0;
+            (double X, double Y) start = default;
+            string? calc = n.GetAttribute("calcMode")?.Trim();
             foreach (byte verb in verbs)
             {
                 int size = (PathVerb)verb switch { PathVerb.Move or PathVerb.Line => 2, PathVerb.Quad => 4, PathVerb.Cubic => 6, _ => 0 };
@@ -1010,6 +1020,14 @@ internal sealed partial class SmilController
                 {
                     at += size;
                     points.Add((coords[at - 2], coords[at - 1]));
+                    if ((PathVerb)verb == PathVerb.Move)
+                    {
+                        start = points[^1];
+                    }
+                }
+                else if ((PathVerb)verb == PathVerb.Close && calc == "discrete")
+                {
+                    points.Add(start);
                 }
             }
         }

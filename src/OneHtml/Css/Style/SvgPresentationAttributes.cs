@@ -541,7 +541,9 @@ internal static class SvgPresentationAttributes
                 int start = i;
                 SkipNumber(d, ref i);
                 double value = double.Parse(d.AsSpan(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture);
-                sb.Append(' ').Append((value + 0.0).ToString("0.######", CultureInfo.InvariantCulture));
+                // Six significant digits, as CSS serializes a number; adding zero turns -0 into 0.
+                double rounded = double.Parse(value.ToString("G6", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+                sb.Append(' ').Append((rounded + 0.0).ToString("0.######", CultureInfo.InvariantCulture));
             }
         }
     }
