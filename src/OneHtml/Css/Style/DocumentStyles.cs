@@ -1827,6 +1827,24 @@ public sealed partial class DocumentStyles
         }
     }
 
+    private static void AddDescendants(Node root, HashSet<int> affected, HashSet<int>? pseudoAffected)
+    {
+        var walk = new Stack<Node>();
+        walk.Push(root);
+        while (walk.TryPop(out Node node))
+        {
+            for (Node child = node.FirstChild; !child.IsNull; child = child.NextSibling)
+            {
+                if (child.IsElement)
+                {
+                    affected.Add(child.Index);
+                    pseudoAffected?.Add(child.Index);
+                    walk.Push(child);
+                }
+            }
+        }
+    }
+
     private static bool SameInteraction(StyleContext a, StyleContext b) =>
         a.Focus.Equals(b.Focus) && a.Hover.Equals(b.Hover) && a.Active.Equals(b.Active) && a.Target.Equals(b.Target) && a.TargetCurrent.Equals(b.TargetCurrent) && a.TargetCurrentSet.Equals(b.TargetCurrentSet)
         && (a.Focus.IsNull || a.FocusSource == b.FocusSource) && a.FormState.Equals(b.FormState) && ReferenceEquals(a.ActiveViewTransitionTypes, b.ActiveViewTransitionTypes);
@@ -2202,6 +2220,12 @@ public sealed partial class DocumentStyles
                         {
                             affected.Add(child.Index);
                             pseudoAffected?.Add(child.Index);
+
+                            // A query below counts its container's siblings, and the container's own style may not move.
+                            if (_engine.Db.ContainersCountTree)
+                            {
+                                AddDescendants(child, affected, pseudoAffected);
+                            }
                         }
                     }
                 }
