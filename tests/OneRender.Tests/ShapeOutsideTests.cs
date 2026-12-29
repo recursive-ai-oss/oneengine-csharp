@@ -165,17 +165,10 @@ public class ShapeOutsideTests
     }
 
     [Fact]
-    public void APathAndTheCircleItTracesLeaveLinesAtTheSamePlace()
+    public void ARoundedInsetGrownByAMarginStartsLinesOnWholePixels()
     {
-        const string Path = "path(\"M 45 55 C 69.8528 55 90 75.1472 90 100 C 90 124.8528 69.8528 145 45 145 C 20.1472 145 0 124.8528 0 100 C 0 75.1472 20.1472 55 45 55 Z\")";
-        static double Start(string shape)
-        {
-            InteractivePage p = Ix.Page("<div style='float:left;width:200px;height:200px;shape-outside:" + shape
-                + "'></div><div style='display:inline-block;width:10px;height:40px'></div><br><div id=b style='display:inline-block;width:10px;height:20px'></div>", extraStyle: "body{line-height:0}");
-            return p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).X;
-        }
-
-        Assert.Equal(Start("circle(45px at 45px 100px)"), Start(Path));
+        // The grown bottom-left corner reaches to about 100.23 px; the line takes the whole pixel outward of it.
+        Assert.Equal(100, LineStart("shape-outside:inset(0px 10px 30px 110px round 0px 0px 0px 10px / 0px 0px 0px 20px);shape-margin:10px;width:200px;height:100px", "#t{margin-top:75px}", side: "right", width: 200), 0.001);
     }
 
     [Fact]

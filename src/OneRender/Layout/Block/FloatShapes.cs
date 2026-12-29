@@ -21,6 +21,7 @@ internal sealed class FloatShape
     internal double RowHeight = 1;
     internal double Width;
     internal double Height;
+    internal bool WholePixels;
 
     /// <summary>
     /// The extent of the float area over the band [<paramref name="y0"/>, <paramref name="y1"/>) in margin-box coordinates; a band of height 0
@@ -86,9 +87,15 @@ internal sealed class FloatShape
             return false;
         }
 
-        // Whole pixels, outward: browsers place the lines beside a shape on them, and a curve and the chords that follow it then agree.
-        lo = Math.Max(Math.Floor(lo + 1e-6), 0);
-        hi = Math.Min(Math.Ceiling(hi - 1e-6), Width);
+        // A basic shape grown by shape-margin takes whole pixels, outward, as browsers place those lines.
+        if (WholePixels)
+        {
+            lo = Math.Floor(lo + 1e-6);
+            hi = Math.Ceiling(hi - 1e-6);
+        }
+
+        lo = Math.Max(lo, 0);
+        hi = Math.Min(hi, Width);
         return lo <= hi;
     }
 
@@ -192,6 +199,7 @@ internal sealed class FloatShapeBuilder
     /// </summary>
     public bool Build(FloatShape dst, ClipPathSpec outline, in ShapeFrame f, double shapeMargin, FlowFrame frame)
     {
+        dst.WholePixels = shapeMargin > 0;
         _edges = 0;
         _over = false;
         _vn = 0;
@@ -944,6 +952,7 @@ internal sealed class FloatShapeBuilder
     /// </summary>
     public bool BuildImage(FloatShape dst, ReadOnlySpan<byte> alpha, int aw, int ah, double threshold, double cx, double cy, double cw, double ch, double mw, double mh, double margin)
     {
+        dst.WholePixels = false;
         dst.Rows = 0;
         dst.Width = mw;
         dst.Height = mh;
