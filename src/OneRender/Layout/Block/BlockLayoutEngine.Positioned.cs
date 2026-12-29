@@ -1152,7 +1152,9 @@ public sealed partial class BlockLayoutEngine
     // nearest such inline box between it and the block. Its rectangle becomes relative to the new parent; the origins columns stay absolute.
     private void MoveToEffectInline(in AbsEntry a, Fragment frag)
     {
-        if (a.Fixed)
+        // In columns the box is cut by the column breaks as a flow of its own (CSS Fragmentation 3 section 5.1), which it could not be as
+        // part of a line, so it stays under the block it was queued in.
+        if (a.Fixed || InColumns(a.Box))
         {
             return;
         }
@@ -1474,6 +1476,19 @@ public sealed partial class BlockLayoutEngine
     // Positioned boxes whose containing block is outside a multi-column container they lie in, with what they reach: the columns have
     // still to move them.
     private readonly List<(int Box, Rect Overflow)> _movedByColumns = [];
+
+    private bool InColumns(int box)
+    {
+        for (int x = _boxes.ParentOf(box), n = 0; x >= 0 && n < 100_000; x = _boxes.ParentOf(x), n++)
+        {
+            if (_boxes.Make(x).Values.IsMulticol)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // Whether a multi-column container lies between a positioned box and its containing block.
     private bool InColumnsBelow(int box, int cbBox)
