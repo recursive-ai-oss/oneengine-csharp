@@ -96,7 +96,8 @@ public static class SpecifiedValueText
         int i = r.From;
         while (i < r.To)
         {
-            if (r.Kind(i) == CssTokenKind.Function && CalcParser.IsMathFunctionName(r.Name(i, out _)) && TryMath(r, i, out string? simplified, computed, keepPercentLists))
+            if (r.Kind(i) == CssTokenKind.Function && (CalcParser.IsMathFunctionName(r.Name(i, out _)) ? TryMath(r, i, out string? simplified, computed, keepPercentLists)
+                : computed is null && r.IsFunction(i, "calc-size") && CalcSizeText.TrySpecified(r, i, out simplified)))
             {
                 int next = r.Next(i);
                 sb.Append(text, copied, r.Tree.Tokens[i].Start - copied).Append(simplified);
@@ -117,7 +118,7 @@ public static class SpecifiedValueText
     internal static bool TryMath(TokenRange r, int i, out string? text, LengthContext? computed = null, bool keepPercentLists = false)
     {
         text = null;
-        if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result res, computed, keepPercentLists))
+        if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result res, computed, keepPercentLists, computed is null ? CalcKeywords.TreeCounting : CalcKeywords.None))
         {
             return false;
         }
