@@ -43,8 +43,10 @@ public sealed partial class InteractivePage
             e.InputType = inputType;
             e.Data = data;
             e.IsComposing = composing;
-            bool proceed = page._events.Dispatch(e, page.TargetOf(page._editElement)) || composing;
-            if (proceed)
+            Node field = page._editElement;
+            bool proceed = page._events.Dispatch(e, page.TargetOf(field)) || composing;
+            // A listener that moved the focus elsewhere (into a frame, say) takes the edit with it.
+            if (proceed && page.StillEditing(field))
             {
                 // A value a listener set is shown first, so the edit goes into it, at the caret the script left.
                 page._carriedOutcome |= page.DrainDomFormState(page._editToken);
@@ -52,7 +54,7 @@ public sealed partial class InteractivePage
                 proceed = composing || page.EditedFieldShows();
             }
 
-            return proceed;
+            return proceed && page.StillEditing(field);
         }
 
         public override void Input(string inputType, string? data, bool composing, double time)
@@ -96,7 +98,8 @@ public sealed partial class InteractivePage
 
         public override bool ClipboardEvent(string type, double time)
         {
-            return page.FireClipboard(type, page._editElement, time);
+            Node field = page._editElement;
+            return page.FireClipboard(type, field, time) && page.StillEditing(field);
         }
 
         public override void Sync()
@@ -758,6 +761,9 @@ public sealed partial class InteractivePage
         FlushPending(autofocus: false);
         return !_editElement.IsNull && FocusRules.IsRendered(_editElement, _page.Styled);
     }
+
+    // True when a field, as it was before listeners ran, is still the one being edited.
+    private bool StillEditing(Node field) => !_editElement.IsNull && _editElement.Equals(Renode(field) is { IsNull: false } now ? now : field);
 
     private InputOutcome RunEdit(Func<TextEditSession, bool> action, double time, CancellationToken ct)
     {
