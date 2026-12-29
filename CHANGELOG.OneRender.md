@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
 - A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
 - `getKeyframes()` of a view transition group animation gives its end keyframe.
