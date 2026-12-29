@@ -315,6 +315,11 @@ internal sealed class OneHtmlSource : DeclarationSource
             candidates[(int)PropertyId.FontSize >> 6] |= 1UL << (int)PropertyId.FontSize;
         }
 
+        if (_forcedLineHeight is not null)
+        {
+            candidates[(int)PropertyId.LineHeight >> 6] |= 1UL << (int)PropertyId.LineHeight;
+        }
+
         if (_hasOverride)
         {
             for (int id = 0; id < _originOverride.Length; id++)
@@ -342,9 +347,15 @@ internal sealed class OneHtmlSource : DeclarationSource
 
     internal void ForceFontSize(double px) => _forcedFontSize = px;
 
+    // The animated line height that stands for the declared one, as CSS text; null is none.
+    private string? _forcedLineHeight;
+
+    internal void ForceLineHeight(string? text) => _forcedLineHeight = text;
+
     public void Reset(ComputedStyle? style, bool inheritUndeclared = false)
     {
         _forcedFontSize = 0;
+        _forcedLineHeight = null;
         _style = style;
         _inheritUndeclared = inheritUndeclared;
         _hasOverride = false;
@@ -708,6 +719,12 @@ internal sealed class OneHtmlSource : DeclarationSource
         if (id == PropertyId.FontSize && _forcedFontSize > 0)
         {
             value = CssTree.ParseComponentValueList(CssText.Px(_forcedFontSize)).Values;
+            return ValueOrigin.Specified;
+        }
+
+        if (id == PropertyId.LineHeight && _forcedLineHeight is not null)
+        {
+            value = CssTree.ParseComponentValueList(_forcedLineHeight).Values;
             return ValueOrigin.Specified;
         }
 

@@ -77,8 +77,9 @@ internal sealed partial class StyleComputer
                     return false;
                 }
 
-                _r.BorderSpacingH = h.Value;
-                _r.BorderSpacingV = vv.Value;
+                // A calc() that comes out negative is clamped to 0 (CSS Values 4 section 10.12).
+                _r.BorderSpacingH = Math.Max(0, h.Value);
+                _r.BorderSpacingV = Math.Max(0, vv.Value);
                 return true;
             }
 
