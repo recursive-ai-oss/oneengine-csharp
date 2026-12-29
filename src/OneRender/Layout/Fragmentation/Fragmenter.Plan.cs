@@ -335,6 +335,14 @@ internal sealed partial class Fragmenter
                     rs = Math.Min(cs, SpannerAt(r - 1).Bottom + Math.Max(0, MarginPxOf(before.Values.MarginBottom, inp.ContentW)));
                 }
 
+                // A negative margin pulls what follows a spanner up over it; the columns still start below the spanner, and what lies above
+                // that line lies above their top edge (CSS Break 3 section 5.2).
+                if (r > 0 && !wrap && rs < SpannerAt(r - 1).Bottom - Eps)
+                {
+                    rs = SpannerAt(r - 1).Bottom;
+                    ce = Math.Max(ce, rs);
+                }
+
                 _leadTop = !inp.Nested && !wrap && (r == 0 || rs < cs) ? cs : double.NegativeInfinity;
                 if (!wrap)
                 {
