@@ -988,6 +988,14 @@ internal sealed partial class Fragmenter
                     k = FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p);
                 }
 
+                if (_rPlan.Balanced && !_rPlan.Wrap && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind != LengthKind.Auto && !HasTopOffset(box) && cTop - rowStart >= _rH - Eps)
+                {
+                    // Balanced columns can end above the container's bottom edge. A box measured up from that edge and lying wholly
+                    // below the columns is not cut by them: it hangs below the first one.
+                    k = p.KStart;
+                    colY = cTop - rowStart;
+                }
+
                 parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
             }
 
