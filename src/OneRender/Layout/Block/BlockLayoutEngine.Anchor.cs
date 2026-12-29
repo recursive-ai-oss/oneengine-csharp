@@ -480,14 +480,7 @@ public sealed partial class BlockLayoutEngine
     private int FindAnchor(string name, int query, int tree)
     {
         EnsureAnchorIndex();
-        for (int b = _boxes.ParentOf(query); b >= 0; b = _boxes.ParentOf(b))
-        {
-            if (HasName(_boxes.Make(b).Values.AnchorData, name) && AcceptableAnchor(b, query, name, tree))
-            {
-                return b;
-            }
-        }
-
+        // CSS Anchor Positioning 1 §2.3: the last acceptable element in tree order, so a later sibling wins over an ancestor.
         for (int k = _anNamedCount - 1; k >= 0; k--)
         {
             int b = _anNamed[k];
