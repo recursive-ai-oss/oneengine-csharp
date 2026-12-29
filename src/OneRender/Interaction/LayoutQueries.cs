@@ -98,8 +98,12 @@ public sealed partial class LayoutQueries
     private StyledNode StyledOf(Node element)
     {
         Sync();
-        return _html is null || element.IsNull || !ReferenceEquals(element.Document, _html.Document) ? default : _styled.FindBySource(element.Index);
+        return SyncedStyledOf(element);
     }
+
+    // For the walks up the ancestors, after the query has synced once.
+    private StyledNode SyncedStyledOf(Node element) =>
+        _html is null || element.IsNull || !ReferenceEquals(element.Document, _html.Document) ? default : _styled.FindBySource(element.Index);
 
     private Box BoxOf(StyledNode s) => s.IsNull ? default : _boxes.PrincipalBox(s);
 
@@ -276,7 +280,7 @@ public sealed partial class LayoutQueries
     public Rect GetBoundingClientRect(Node element)
     {
         StyledNode s = StyledOf(element);
-        return s.IsNull && TrySvgRect(element, out Rect svgRect, out _) ? svgRect : GetBoundingClientRect(s);
+        return s.IsNull && TrySvgRect(element, out Rect svgRect, out _) ? svgRect : SyncedBoundingClientRect(s);
     }
 
     // An element inside an inline svg has no box of its own: its rectangle is the bounding box of its shapes (SVG 2 §8.9, getBBox) carried
@@ -418,10 +422,33 @@ public sealed partial class LayoutQueries
     public Rect GetBoundingClientRect(StyledNode element)
     {
         Sync();
+        return SyncedBoundingClientRect(element);
+    }
+
+    private Rect SyncedBoundingClientRect(StyledNode element)
+    {
+        FragmentTree tree = _fragments;
+        Box principal = BoxOf(element);
+        if (!principal.IsNull && principal.NextPiece.IsNull)
+        {
+            // One fragment, as most elements have: its rectangle is the answer.
+            Fragment only = tree.FragmentOf(principal);
+            if (!only.IsNull && only.NextOfBox.IsNull)
+            {
+                return _hits.ToViewport(only, _hits.AbsoluteBox(only.Index));
+            }
+        }
+
+        return BoundingUnion(principal);
+    }
+
+    // A method of its own: what the union keeps is not set up for the single fragment above.
+    private Rect BoundingUnion(Box principal)
+    {
         bool any = false, anyNonEmpty = false;
         Rect all = default, nonEmpty = default;
         FragmentTree tree = _fragments;
-        for (Box box = BoxOf(element); !box.IsNull; box = box.NextPiece)
+        for (Box box = principal; !box.IsNull; box = box.NextPiece)
         {
             for (Fragment f = tree.FragmentOf(box); !f.IsNull; f = f.NextOfBox)
             {
@@ -439,7 +466,7 @@ public sealed partial class LayoutQueries
 
         if (!any)
         {
-            return TryLinelessInline(BoxOf(element), out Rect empty) ? empty : default;
+            return TryLinelessInline(principal, out Rect empty) ? empty : default;
         }
 
         return anyNonEmpty ? nonEmpty : all;
@@ -619,7 +646,11 @@ public sealed partial class LayoutQueries
 
     /// <summary><c>offsetHeight</c>: the height of the border box in px, rounded; 0 without a box.</summary>
     /// <param name="element">The element.</param>
-    public int OffsetHeight(Node element) => LayoutBox(StyledOf(element), out Rect r) ? Round(r.Height / Z(StyledOf(element))) : 0;
+    public int OffsetHeight(Node element)
+    {
+        StyledNode s = StyledOf(element);
+        return LayoutBox(s, out Rect r) ? Round(r.Height / Z(s)) : 0;
+    }
 
     /// <summary>
     /// <c>offsetParent</c>: the nearest ancestor that is positioned, is the <c>body</c>, or (for a statically positioned element) is a
@@ -657,7 +688,7 @@ public sealed partial class LayoutQueries
             }
 
             seen = ShadowIncludingParentElement(a);
-            StyledNode sa = StyledOf(a);
+            StyledNode sa = SyncedStyledOf(a);
             if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 inFixedCb = true;
@@ -676,7 +707,7 @@ public sealed partial class LayoutQueries
                 found = default;
             }
 
-            StyledNode sa = StyledOf(a);
+            StyledNode sa = SyncedStyledOf(a);
             if (!a.Equals(seen))
             {
                 if (!sa.IsNull && sa.Values.Position == PositionKind.Fixed && found.IsNull)
@@ -719,7 +750,7 @@ public sealed partial class LayoutQueries
     {
         for (Node a = n.FlatParent; a.IsElement; a = a.FlatParent)
         {
-            StyledNode sa = StyledOf(a);
+            StyledNode sa = SyncedStyledOf(a);
             if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 return a;
@@ -773,7 +804,7 @@ public sealed partial class LayoutQueries
 
         if (!parent.IsNull && !FocusRules.IsHtml(parent, "body"))
         {
-            Fragment pf = FirstFragment(StyledOf(parent));
+            Fragment pf = FirstFragment(SyncedStyledOf(parent));
             if (!pf.IsNull)
             {
                 Rect pr = _hits.AbsoluteBox(pf.Index);
@@ -848,11 +879,19 @@ public sealed partial class LayoutQueries
 
     /// <summary><c>clientTop</c>: the top border width, rounded; 0 for inline boxes and elements without a box.</summary>
     /// <param name="element">The element.</param>
-    public int ClientTop(Node element) => HasClientBox(StyledOf(element), out Fragment f) && f.Box.Context != FormattingContext.Table ? Round((f.Border.Top + ClipInset(f, vertical: true, trailing: false)) / Z(StyledOf(element))) : 0;
+    public int ClientTop(Node element)
+    {
+        StyledNode s = StyledOf(element);
+        return HasClientBox(s, out Fragment f) && f.Box.Context != FormattingContext.Table ? Round((f.Border.Top + ClipInset(f, vertical: true, trailing: false)) / Z(s)) : 0;
+    }
 
     /// <summary><c>clientLeft</c>: the left border width, rounded.</summary>
     /// <param name="element">The element.</param>
-    public int ClientLeft(Node element) => HasClientBox(StyledOf(element), out Fragment f) && f.Box.Context != FormattingContext.Table ? Round((f.Border.Left + ClipInset(f, vertical: false, trailing: false)) / Z(StyledOf(element))) : 0;
+    public int ClientLeft(Node element)
+    {
+        StyledNode s = StyledOf(element);
+        return HasClientBox(s, out Fragment f) && f.Box.Context != FormattingContext.Table ? Round((f.Border.Left + ClipInset(f, vertical: false, trailing: false)) / Z(s)) : 0;
+    }
 
     /// <summary>
     /// <c>clientWidth</c>: the width of the padding box (no scroll bars are drawn), rounded; the viewport width for the root element
@@ -944,13 +983,9 @@ public sealed partial class LayoutQueries
         // A scroll container's overflow area starts from its padding box and never counts its own border (CSS Overflow 3 §2.2), so it is read
         // as it stands; for other boxes the stored area includes the border box, and only what lies past it counts.
         double reach = f.ScrollableOverflow.Right;
-        if (!_hits.IsScrollContainer(f.Index) && !IsViewportElement(element, s) && TryReachWithoutEscaping(f, horizontal: true, out double contained))
+        if (!_hits.IsScrollContainer(f.Index))
         {
-            reach = contained;
-        }
-        else if (!_hits.IsScrollContainer(f.Index) && reach <= f.BorderBox.Width)
-        {
-            reach = ChildReach(f, 0, 0, horizontal: true, 0);
+            reach = ReachOf(f, horizontal: true, IsViewportElement(element, s));
         }
 
         double leftGutter = 0;
@@ -1004,18 +1039,38 @@ public sealed partial class LayoutQueries
         }
 
         double reach = f.ScrollableOverflow.Bottom;
-        if (!_hits.IsScrollContainer(f.Index) && !IsViewportElement(element, s) && TryReachWithoutEscaping(f, horizontal: false, out double contained))
+        if (!_hits.IsScrollContainer(f.Index))
         {
-            reach = contained;
-        }
-        else if (!_hits.IsScrollContainer(f.Index) && reach <= f.BorderBox.Height)
-        {
-            reach = ChildReach(f, 0, 0, horizontal: false, 0);
+            reach = ReachOf(f, horizontal: false, IsViewportElement(element, s));
         }
 
         double zoom = Z(s);
         int height = Math.Max(client, Round((reach - f.Border.Top) / zoom));
         return height;
+    }
+
+    // How far the content of a box that does not scroll reaches. Measuring it reads the box's subtree, so the answer is kept until layout or
+    // styles change.
+    private double ReachOf(Fragment f, bool horizontal, bool viewportElement)
+    {
+        int key = (f.Index * 4) + (horizontal ? 2 : 0) + (viewportElement ? 1 : 0);
+        if (_hits.TryGetReach(key, out double reach))
+        {
+            return reach;
+        }
+
+        reach = horizontal ? f.ScrollableOverflow.Right : f.ScrollableOverflow.Bottom;
+        if (!viewportElement && TryReachWithoutEscaping(f, horizontal, out double contained))
+        {
+            reach = contained;
+        }
+        else if (reach <= (horizontal ? f.BorderBox.Width : f.BorderBox.Height))
+        {
+            reach = ChildReach(f, 0, 0, horizontal, 0);
+        }
+
+        _hits.KeepReach(key, reach);
+        return reach;
     }
 
     // The far edge, in the box's own border-box space, of the border boxes of its box children (through line boxes). The stored overflow area

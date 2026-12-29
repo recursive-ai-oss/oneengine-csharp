@@ -33,12 +33,13 @@ public sealed partial class InteractivePage
         Node applied = _live is null ? _view.Context.Target : _live.Target;
         // Asked before every query, and most documents have no target.
         MutableNode wanted = _mutable.TargetElement;
-        if (wanted.IsNull && applied.IsNull)
-        {
-            return InputOutcome.None;
-        }
+        return wanted.IsNull && applied.IsNull ? InputOutcome.None : ApplyTargetElement(wanted, applied, ct);
+    }
 
-        Node target = _snap.ToNode(wanted);
+    // A method of its own, so that asking before every query does not pay for setting up what applying a target needs.
+    private InputOutcome ApplyTargetElement(MutableNode wanted, Node applied, CancellationToken ct)
+    {
+        Node target = _snap!.ToNode(wanted);
         if (applied.Equals(target))
         {
             return InputOutcome.None;

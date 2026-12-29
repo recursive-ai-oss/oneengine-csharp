@@ -138,13 +138,14 @@ public sealed partial class BlockLayoutEngine
             // sides are only turned over, so its own size rules apply unchanged.
             FragmentMark m2 = parent.IsNull ? _out.MarkRoot() : _out.Mark(parent);
             // CSS Align 3 section 6.2: a block-level box that aligns itself in its containing block takes the fit-content width.
-            _shrinkNext = blockLevel && v.Width.IsAuto && v.JustifySelf is not (AlignKind.Auto or AlignKind.Normal or AlignKind.Stretch);
-            Fragment r2 = RunFlowRoot(c, parent, double.NaN, double.NaN, containing, basisH, false, blockLevel);
+            _shrinkNext = blockLevel && double.IsNaN(forcedWidth) && v.Width.IsAuto && v.JustifySelf is not (AlignKind.Auto or AlignKind.Normal or AlignKind.Stretch);
+            // A width the parent has settled (a positioned box between its insets, CSS Position 3 section 5.3) is the line length.
+            Fragment r2 = RunFlowRoot(c, parent, forcedWidth + ph, double.NaN, containing, basisH, false, blockLevel && double.IsNaN(forcedWidth));
             _shrinkNext = false;
             Rect b2 = r2.IsNull ? default : r2.BorderBox;
             _out.Truncate(m2);
             _frag.DropPlansFrom(m2.Count);
-            width = Math.Max(0, b2.Width - ph);
+            width = Math.Max(0, double.IsNaN(forcedWidth) ? b2.Width - ph : forcedWidth);
             height = Math.Max(0, b2.Height - pv);
             return;
         }
@@ -202,6 +203,11 @@ public sealed partial class BlockLayoutEngine
         _out.Truncate(mark);
         _frag.DropPlansFrom(mark.Count);
         width = ClampTo(double.IsNaN(sw) ? Math.Max(0, blockExtent - ph) : sw, minW, maxW);
+        if (c.Context == FormattingContext.Table)
+        {
+            // CSS Tables 3 §3.4: nor is a table turned across the page shorter in its block axis than its rows.
+            width = Math.Max(width, blockExtent - ph);
+        }
         height = c.Context == FormattingContext.Table
             ? Math.Max(0, lineExtent - pv)
             : ClampTo(fixedLine ? sh : Math.Max(0, lineExtent - pv), minH, maxH);
