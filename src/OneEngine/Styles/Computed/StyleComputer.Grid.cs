@@ -892,7 +892,17 @@ internal sealed partial class StyleComputer
             ComponentValue p = _parts[i];
             if (p.Kind != ComponentValueKind.Token)
             {
-                return false;
+                // Grid 2 section 8.3 with CSS Values 4 section 10.9: a math function stands for the integer and is rounded to one.
+                if (haveNumber || !CssQuantity.TryParse(CssTree.ParseComponentValueList(p.ToString()).Values, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity q))
+                {
+                    return false;
+                }
+
+                double math = q.Calc is not null ? q.Calc.Resolve(in _ctx, 0) : q.Value;
+                number = double.IsNaN(math) ? 0 : (int)Math.Clamp(Math.Floor(math + 0.5), -1_000_000, 1_000_000);
+                haveNumber = true;
+                number = number == 0 ? 1 : number;
+                continue;
             }
 
             if (p.Token.Kind == CssTokenKind.Ident)

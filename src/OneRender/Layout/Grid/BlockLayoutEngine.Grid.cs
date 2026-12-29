@@ -1313,8 +1313,7 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        int tailStart = Math.Max(line, Math.Max(0, lines - t));
-        line = tailStart;
+        // The names after the repeat follow its last repetition; lines left over past them have no own name.
         for (int i = 0; i < t && line < lines; i++, line++)
         {
             AddNameSet(ax, list.TailNames[i], line);

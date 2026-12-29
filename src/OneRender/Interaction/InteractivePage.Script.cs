@@ -182,7 +182,46 @@ public sealed partial class InteractivePage
             return UnstyledPseudoValue(styles.GetStyle(element), property);
         }
 
+        if (computed is not null && pseudo == PseudoElementTarget.None && element.Namespace == ElementNamespace.Svg && SvgTransformValue(element, computed, property) is { } used2)
+        {
+            return used2;
+        }
+
         return computed?.GetComputedValue(property) ?? string.Empty;
+    }
+
+    // CSSOM section 9 with CSS Transforms 1 section 6: an element inside an inline svg has no box, but it has a reference box, so transform
+    // resolves to a matrix and the origins to lengths. Null for every other property and where the element is not in a drawing.
+    private string? SvgTransformValue(Node element, ComputedStyle computed, string property)
+    {
+        bool matrix = property.Equals("transform", StringComparison.OrdinalIgnoreCase);
+        bool perspective = property.Equals("perspective-origin", StringComparison.OrdinalIgnoreCase);
+        if (!matrix && !perspective && !property.Equals("transform-origin", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!_page.TryComputeValues(computed, out ComputedValues v) || (matrix && v.Transform.IsNone)
+            || !_queries.TrySvgReferenceBox(element, v.TransformBox, out double width, out double height))
+        {
+            return null;
+        }
+
+        if (matrix)
+        {
+            return ComputedValueText.TransformText(v.Transform, width, height);
+        }
+
+        // SVG 2 section 8: the user agent style sheet puts the origin of an element of a drawing at 0 0 unless it is written.
+        if (!perspective && !computed.IsDeclared("transform-origin"))
+        {
+            return "0px 0px";
+        }
+
+        PositionSpec origin = perspective ? v.PerspectiveOrigin : v.TransformOrigin;
+        double x = origin.X.Resolve(width), y = origin.Y.Resolve(height);
+        string text = SerializedText.Px(x) + " " + SerializedText.Px(y);
+        return !perspective && v.TransformOriginZ != 0 ? text + " " + SerializedText.Px(v.TransformOriginZ) : text;
     }
 
     // CSS Pseudo 4 §3 (highlight inheritance) and §4.2 (::placeholder): a highlight or placeholder that no rule styles still has a computed

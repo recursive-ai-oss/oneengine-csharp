@@ -729,7 +729,7 @@ internal sealed partial class InlineWorker
                     }
 
                     int end = to < n ? to + 1 : to;
-                    TextShaping.GetBidiLevels(text.Slice(from, end - from), dir, _lv.AsSpan(from, end - from), out int level);
+                    BidiLevelCache.Get(text.Slice(from, end - from), dir, _lv.AsSpan(from, end - from), out int level);
                     if (first)
                     {
                         _paraLevel = level;
@@ -753,7 +753,7 @@ internal sealed partial class InlineWorker
                     // The end-of-text newline closes the last paragraph anyway: leave it to the one resolution so it keeps the level of its run.
                     int nl = text.Slice(from, n - 1 - from).IndexOf('\n');
                     int to = nl < 0 ? n : from + nl + 1;
-                    TextShaping.GetBidiLevels(text.Slice(from, to - from), dir, _lv.AsSpan(from, to - from), out int level);
+                    BidiLevelCache.Get(text.Slice(from, to - from), dir, _lv.AsSpan(from, to - from), out int level);
                     if (first)
                     {
                         _paraLevel = level;

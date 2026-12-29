@@ -2096,7 +2096,7 @@ public sealed partial class DocumentStyles
         DocumentStyles fallback = this;
         if (oldToNew is not null)
         {
-            newToOld = Inverse(oldToNew, newDocument.NodeCount);
+            newToOld = IsIdentity(oldToNew, newDocument.NodeCount) ? oldToNew : Inverse(oldToNew, newDocument.NodeCount);
 
             fallback = Remapped(newDocument, newContext, engine, newToOld, oldToNew);
         }
