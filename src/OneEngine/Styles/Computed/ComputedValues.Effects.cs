@@ -22,7 +22,8 @@ public partial struct ComputedValues
     internal readonly bool UsesPreserve3D =>
         TransformStyle == TransformStyleKind.Preserve3D && OverflowX == OverflowKind.Visible && OverflowY == OverflowKind.Visible
         && Opacity >= 1.0 && Filter.IsNone && BackdropFilter.IsNone && ClipPath.Kind == ClipPathKind.None && !Mask.HasImages
-        && MixBlendMode == BlendMode.Normal && !Isolate && !HasViewTransitionName;
+        && MixBlendMode == BlendMode.Normal && !Isolate && !HasViewTransitionName
+        && (ClipRect is null || Position is not (PositionKind.Absolute or PositionKind.Fixed));
 
     /// <summary>True when the element paints as a stacking context because of opacity, transforms, filters, masking or compositing (Compositing 1 §3, Transforms 1 §2, Filter Effects 1 §3, Masking 1 §5 and §6).</summary>
     /// <summary>True when the box clips everything painted inside it, out-of-flow descendants included: paint containment
