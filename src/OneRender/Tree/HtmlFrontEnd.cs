@@ -107,7 +107,6 @@ public sealed partial class HtmlFrontEnd
         _resetsAtBuild = _tree.Styles.Resets;
         _generatedStale = false;
         _cellPadding.Clear();
-        _fieldsetOrig.Clear();
         _wrapperOf.Clear();
         _detailsWrap.Clear();
         _baseSelects.Clear();
@@ -168,9 +167,10 @@ public sealed partial class HtmlFrontEnd
         }
 
         _stack[0] = NewFrame(rootElement, rootIdx);
-        if (_fieldsetOrig.ContainsKey(rootIdx))
+        if (FieldsetOrig.ContainsKey(rootIdx))
         {
             _stack[0].Fieldset = rootIdx;
+            _stack[0].Wrap = _tree.FirstChildOf(rootIdx);
         }
 
         if (_eff.Length < _stack.Length)
@@ -204,7 +204,7 @@ public sealed partial class HtmlFrontEnd
                     int target = f.StyledParent;
                     if (f.Fieldset >= 0 && !replacement.AsSpan().IsWhiteSpace())
                     {
-                        target = EnsureFieldsetContent(ref f);
+                        target = FieldsetContent(in f);
                     }
 
                     _tree.AppendText(target, replacement);
@@ -319,7 +319,7 @@ public sealed partial class HtmlFrontEnd
 
                         if (f.Fieldset >= 0 && !data.IsWhiteSpace())
                         {
-                            parentIdx = EnsureFieldsetContent(ref f);
+                            parentIdx = FieldsetContent(in f);
                         }
 
                         _tree.AppendText(parentIdx, data, child.Index);
@@ -336,10 +336,19 @@ public sealed partial class HtmlFrontEnd
                     int childDepth = ChildDepth(top, parentIdx);
                     if (f.Fieldset >= 0 && !IsFlowLegend(styles, child))
                     {
-                        parentIdx = EnsureFieldsetContent(ref f);
+                        parentIdx = FieldsetContent(in f);
                     }
 
                     int idx = AddElement(styles, child, parentIdx, childDepth);
+                    if (idx >= 0 && f.Fieldset >= 0 && parentIdx == f.Fieldset && f.Wrap >= 0)
+                    {
+                        _tree.MoveBefore(idx, f.Wrap);
+                    }
+                    else if (idx >= 0)
+                    {
+                        HoistRenderedLegend(styles, child, idx);
+                    }
+
                     if (idx >= 0 && ShouldDescend(idx))
                     {
                         if (top + 1 == _stack.Length)
@@ -353,9 +362,10 @@ public sealed partial class HtmlFrontEnd
                         }
 
                         _stack[++top] = NewFrame(child, idx);
-                        if (_fieldsetOrig.ContainsKey(idx))
+                        if (FieldsetOrig.ContainsKey(idx))
                         {
                             _stack[top].Fieldset = idx;
+                            _stack[top].Wrap = _tree.FirstChildOf(idx);
                         }
                         _eff[top] = childDepth;
                     }
@@ -422,9 +432,10 @@ public sealed partial class HtmlFrontEnd
             }
 
             _stack[0] = NewFrame(element, idx);
-            if (_fieldsetOrig.ContainsKey(idx))
+            if (FieldsetOrig.ContainsKey(idx))
             {
                 _stack[0].Fieldset = idx;
+                _stack[0].Wrap = _tree.FirstChildOf(idx);
             }
 
             _eff[0] = depth;
@@ -462,7 +473,12 @@ public sealed partial class HtmlFrontEnd
     internal int ChildPlacement(int styledIdx, LayoutNode element, bool splitAllowed = false)
     {
         ControlKind control = element.Namespace == ElementNamespace.Html ? Classify(element) : ControlKind.None;
-        if ((_tree.HasSplitText && !splitAllowed && !CascadedDisplayIsNone(styledIdx)) || element.Namespace != ElementNamespace.Html || (control != ControlKind.None && !HoldsOrdinaryContent(element, control)) || _tree.ReplacedOf(styledIdx) != ReplacedKind.None || _fieldsetOrig.ContainsKey(styledIdx))
+        if (IsHtmlTag(element, "option") && element.GetAttribute("label") is { Length: > 0 })
+        {
+            return 0;
+        }
+
+        if ((_tree.HasSplitText && !splitAllowed && !CascadedDisplayIsNone(styledIdx)) || element.Namespace != ElementNamespace.Html || (control != ControlKind.None && !HoldsOrdinaryContent(element, control)) || _tree.ReplacedOf(styledIdx) != ReplacedKind.None || FieldsetOrig.ContainsKey(styledIdx))
         {
             return -1;
         }
@@ -788,6 +804,11 @@ public sealed partial class HtmlFrontEnd
 
         _tree.ReplaceStyle(idx, AdjustControlStyle(element, SplitFieldset(element, idx, _tree.StyleOf(idx)), styleParent < 0 ? default : _tree.StyleOf(styleParent)));
         _tree.SetUnvisitedStyle(idx, _unvisitedStyle);
+        if (FieldsetOrig.ContainsKey(idx))
+        {
+            AddFieldsetContent(idx);
+        }
+
         if (parentIdx >= 0 && element.Namespace == ElementNamespace.Svg && _tree.ReplacedOf(parentIdx) == ReplacedKind.Svg && IsForeignObject(element))
         {
             _tree.ReplaceStyle(idx, ForeignObjectStyle(element, cs, _tree.StyleOf(idx), _tree.StyleOf(parentIdx)));
@@ -828,7 +849,7 @@ public sealed partial class HtmlFrontEnd
         {
             ApplyRuleHints(element, idx);
         }
-        if (element.Namespace == ElementNamespace.Html && tag.Length is 3 or 4 or 8 && (tag.Equals("body", StringComparison.Ordinal) || tag.Equals("img", StringComparison.Ordinal) || tag.Equals("col", StringComparison.Ordinal) || tag.Equals("colgroup", StringComparison.Ordinal)))
+        if (element.Namespace == ElementNamespace.Html && tag.Length is >= 3 and <= 8 && (tag is "body" or "img" or "object" or "col" or "colgroup" || IsImageInput(element)))
         {
             ApplyLegacyHints(element, idx, tag);
         }
@@ -1031,6 +1052,15 @@ public sealed partial class HtmlFrontEnd
                 CreatePseudoNode(StyledNodeKind.Marker, marker, idx, element, depth + 1);
             }
 
+            for (int c = _tree.FirstChildOf(idx); c >= 0; c = _tree.NextSiblingOf(c))
+            {
+                if ((StyledNodeKind)_tree.KindOf(c) == StyledNodeKind.Marker)
+                {
+                    SizeImageMarker(c, _tree.StyleOf(c));
+                    break;
+                }
+            }
+
             NoteCounted(idx, uses, outer);
         }
 
@@ -1056,9 +1086,9 @@ public sealed partial class HtmlFrontEnd
         {
             AddOptgroupLabel(element, idx);
         }
-        else if (inBaseSelect && element.GetAttribute("label") is { Length: > 0 } label)
+        else if ((inBaseSelect || (tag.Equals("option", StringComparison.Ordinal) && !SelectAbove(element).IsNull)) && element.GetAttribute("label") is { Length: > 0 } label)
         {
-            // HTML: an option with a label shows the label and not its children.
+            // HTML §4.10.10: an option with a label shows the label and not its children, in a list box as in a drop-down.
             _tree.AppendText(idx, label, -1);
             _noDescend = true;
         }
@@ -1159,6 +1189,21 @@ public sealed partial class HtmlFrontEnd
         {
             _tree.SetText(t, "Details");
         }
+    }
+
+    // A marker that draws an image is as large as the image, so the line it sits in makes room for it (CSS Lists 3 section 3.1).
+    private void SizeImageMarker(int marker, StyleId style)
+    {
+        ref readonly ComputedValues v = ref _tree.Styles[style];
+        ImageSpec image = v.ListStyleImage;
+        double width = double.NaN, height = double.NaN;
+        if (image.Kind == ImageSourceKind.Url && Images is not null && Images.TryGetImage(image.Url!, out Painting.ImageInfo info) && info.Width > 0 && info.Height > 0)
+        {
+            width = info.Width * v.Zoom / image.Resolution;
+            height = info.Height * v.Zoom / image.Resolution;
+        }
+
+        _tree.SetNatural(marker, width, height);
     }
 
     // The ordinal of a list item among its parent's items: the start attribute of an ol gives the first, an li's value attribute sets its own
@@ -1827,12 +1872,15 @@ public sealed partial class HtmlFrontEnd
         foreach (Attr a in element.Attributes)
         {
             ReadOnlySpan<char> name = a.LocalName;
-            if (name.Equals("width", StringComparison.Ordinal) && v.Width.Kind == LengthKind.Auto && TryParseHintDimension(a.Value, out Length w))
+            // HTML §15.3.8: the table's width and a cell's width and height ignore zero.
+            if (name.Equals("width", StringComparison.Ordinal) && v.Width.Kind == LengthKind.Auto && TryParseHintDimension(a.Value, out Length w)
+                && (w.Value != 0 || tag is not ("table" or "td" or "th")))
             {
                 v.Width = w;
                 changed = true;
             }
-            else if (name.Equals("height", StringComparison.Ordinal) && v.Height.Kind == LengthKind.Auto && TryParseHintDimension(a.Value, out Length h))
+            else if (name.Equals("height", StringComparison.Ordinal) && v.Height.Kind == LengthKind.Auto && TryParseHintDimension(a.Value, out Length h)
+                && (h.Value != 0 || tag is not ("td" or "th")))
             {
                 v.Height = h;
                 changed = true;
@@ -1940,6 +1988,8 @@ public sealed partial class HtmlFrontEnd
     {
         ComputedValues v = _tree.Styles[_tree.StyleOf(idx)];
         bool changed = false;
+        // HTML §15.3.11: with a color or noshade attribute the size is that of the solid border, otherwise that of the box.
+        bool solid = element.GetAttribute("color") is not null || element.GetAttribute("noshade") is not null;
         foreach (Attr a in element.Attributes)
         {
             ReadOnlySpan<char> name = a.LocalName;
@@ -1948,10 +1998,23 @@ public sealed partial class HtmlFrontEnd
                 v.Width = w;
                 changed = true;
             }
-            else if (name.Equals("size", StringComparison.Ordinal) && v.Height.Kind == LengthKind.Auto && TryParseHintDimension(a.Value, out Length sz) && sz.Kind == LengthKind.Px && sz.Value > 1)
+            else if (name.Equals("size", StringComparison.Ordinal) && TryParseHintInteger(a.Value, out int size))
             {
-                v.Height = new Length(LengthKind.Px, sz.Value - 2);
-                changed = true;
+                if (solid && v.BorderTopWidth == 1 && v.BorderRightWidth == 1 && v.BorderBottomWidth == 1 && v.BorderLeftWidth == 1)
+                {
+                    v.BorderTopWidth = v.BorderRightWidth = v.BorderBottomWidth = v.BorderLeftWidth = size / 2.0;
+                    changed = true;
+                }
+                else if (!solid && size == 1 && v.BorderBottomWidth == 1)
+                {
+                    v.BorderBottomWidth = 0;
+                    changed = true;
+                }
+                else if (!solid && size > 1 && v.Height.Kind == LengthKind.Auto)
+                {
+                    v.Height = new Length(LengthKind.Px, size - 2);
+                    changed = true;
+                }
             }
             else if (name.Equals("align", StringComparison.Ordinal) && v.MarginLeft.Kind == LengthKind.Auto && v.MarginRight.Kind == LengthKind.Auto)
             {
@@ -2002,7 +2065,7 @@ public sealed partial class HtmlFrontEnd
         ComputedValues v = _tree.Styles[_tree.StyleOf(idx)];
         bool changed = false;
         bool body = tag.Length == 4 && tag[0] == 'b';
-        bool img = tag.Equals("img", StringComparison.Ordinal);
+        bool img = tag is "img" or "object" or "input"; // the elements that show pictures (§15.4.3)
         string? marginWidth = null, leftMargin = null, marginHeight = null, topMargin = null;
         foreach (Attr a in element.Attributes)
         {
@@ -2082,11 +2145,11 @@ public sealed partial class HtmlFrontEnd
             v.MarginTop = v.MarginBottom = vs;
             changed = true;
         }
-        else if (name.Equals("border", StringComparison.Ordinal) && TryParseHintDimension(value, out Length b) && b.Kind == LengthKind.Px && b.Value > 0
+        else if (name.Equals("border", StringComparison.Ordinal) && TryParseHintInteger(value, out int b) && b > 0
             && v.BorderTopStyle == BorderStyleKind.None && v.BorderRightStyle == BorderStyleKind.None && v.BorderBottomStyle == BorderStyleKind.None && v.BorderLeftStyle == BorderStyleKind.None)
         {
             v.BorderTopStyle = v.BorderRightStyle = v.BorderBottomStyle = v.BorderLeftStyle = BorderStyleKind.Solid;
-            v.BorderTopWidth = v.BorderRightWidth = v.BorderBottomWidth = v.BorderLeftWidth = Math.Floor(b.Value);
+            v.BorderTopWidth = v.BorderRightWidth = v.BorderBottomWidth = v.BorderLeftWidth = b;
             changed = true;
         }
         else if (name.Equals("align", StringComparison.Ordinal))
@@ -2140,14 +2203,9 @@ public sealed partial class HtmlFrontEnd
 
     // HTML Standard §15.3.8: a table's border attribute is its border width in pixels; zero turns the user agent's outset border off, and
     // a value that does not parse counts as one.
-    private void ApplyBorderHint(ReadOnlySpan<char> value, int idx, ref ComputedValues v, ref bool changed)
+    private void ApplyBorderHint(ReadOnlySpan<char> t, int idx, ref ComputedValues v, ref bool changed)
     {
-        ReadOnlySpan<char> t = value.Trim();
-        int n = 1;
-        if (!t.IsEmpty && t.Length <= 6 && int.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
-        {
-            n = parsed;
-        }
+        int n = TryParseHintInteger(t, out int parsed) ? parsed : 1;
 
         _tableBorder[idx] = n;
         if (v.BorderTopStyle != BorderStyleKind.Outset)
@@ -2264,23 +2322,61 @@ public sealed partial class HtmlFrontEnd
         return -1;
     }
 
+    // HTML §2.3.4.4, the rules for parsing dimension values: leading white space, digits with an optional fraction, then a "%" for a
+    // percentage; whatever follows is ignored.
     private static bool TryParseHintDimension(ReadOnlySpan<char> text, out Length value)
     {
         value = default;
-        text = text.Trim();
-        bool percent = !text.IsEmpty && text[^1] == '%';
-        if (percent)
+        text = text.TrimStart();
+        int end = 0;
+        while (end < text.Length && char.IsAsciiDigit(text[end]))
         {
-            text = text[..^1];
+            end++;
         }
 
-        if (text.IsEmpty || text.Length > 9 || !double.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out double n) || n < 0)
+        if (end == 0)
         {
             return false;
         }
 
-        value = new Length(percent ? LengthKind.Percent : LengthKind.Px, n);
+        if (end < text.Length && text[end] == '.')
+        {
+            do
+            {
+                end++;
+            }
+            while (end < text.Length && char.IsAsciiDigit(text[end]));
+        }
+
+        // A longer run of digits than this is no real length.
+        if (!double.TryParse(text[..Math.Min(end, 32)], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out double n))
+        {
+            return false;
+        }
+
+        value = new Length(end < text.Length && text[end] == '%' ? LengthKind.Percent : LengthKind.Px, Math.Min(n, 1e7));
         return true;
+    }
+
+    // HTML §2.3.4.2, the rules for parsing non-negative integers: white space, an optional sign ("-" only before zero), digits; the rest
+    // is ignored.
+    private static bool TryParseHintInteger(ReadOnlySpan<char> text, out int value)
+    {
+        value = 0;
+        text = text.TrimStart();
+        bool negative = !text.IsEmpty && text[0] == '-';
+        if (negative || (!text.IsEmpty && text[0] == '+'))
+        {
+            text = text[1..];
+        }
+
+        int digits = 0;
+        for (; digits < text.Length && char.IsAsciiDigit(text[digits]); digits++)
+        {
+            value = Math.Min((value * 10) + (text[digits] - '0'), 1_000_000);
+        }
+
+        return digits > 0 && (!negative || value == 0);
     }
 
     /// <summary>
@@ -2487,7 +2583,7 @@ public sealed partial class HtmlFrontEnd
     {
         _detailsWrap.Remove(styledIdx);
         ForgetSelectPicker(styledIdx);
-        _fieldsetOrig.Remove(styledIdx);
+        FieldsetOrig.Remove(styledIdx);
         _wrapperOf.Remove(styledIdx);
         _ranges.Remove(styledIdx);
     }

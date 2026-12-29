@@ -78,6 +78,19 @@ public sealed partial class FragmentTree
         _tb[slot] = paint;
     }
 
+    private bool SameTableBorders(FragmentTree other, int fragment)
+    {
+        bool has = TryGetTableBorders(fragment, out TableBorderPaint a);
+        if (has != other.TryGetTableBorders(fragment, out TableBorderPaint b))
+        {
+            return false;
+        }
+
+        return !has || (a.StyleTop == b.StyleTop && a.StyleRight == b.StyleRight && a.StyleBottom == b.StyleBottom && a.StyleLeft == b.StyleLeft
+            && a.ColorTop.Equals(b.ColorTop) && a.ColorRight.Equals(b.ColorRight) && a.ColorBottom.Equals(b.ColorBottom) && a.ColorLeft.Equals(b.ColorLeft)
+            && a.Segmented == b.Segmented && a.OuterTop == b.OuterTop && a.OuterRight == b.OuterRight && a.OuterBottom == b.OuterBottom && a.OuterLeft == b.OuterLeft);
+    }
+
     internal bool TryGetTableBorders(int fragment, out TableBorderPaint paint)
     {
         if (_tbCount > 0 && fragment < _tbIndex.Length && _tbIndex[fragment] >= 0)

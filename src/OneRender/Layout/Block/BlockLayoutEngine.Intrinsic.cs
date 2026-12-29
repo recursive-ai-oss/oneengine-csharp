@@ -187,9 +187,11 @@ public sealed partial class BlockLayoutEngine
         {
             _abs[_absCount - 1].Cb = containingFragment;
             // A filter on the inline box holds a fixed box too (Filter Effects 1 section 5): it stays in the page and scrolls with it.
-            if (_abs[_absCount - 1].Fixed && _boxes.Make(_out.BoxOf(containingFragment)).Values.CreatesFilterContainingBlockOnInline)
+            if (_boxes.Make(_out.BoxOf(containingFragment)).Values.CreatesFilterContainingBlockOnInline)
             {
                 _abs[_absCount - 1].Fixed = false;
+                // It holds the fixed boxes inside this one as well.
+                _abs[_absCount - 1].Tf = containingFragment;
             }
         }
     }

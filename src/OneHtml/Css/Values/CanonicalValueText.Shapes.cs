@@ -143,6 +143,15 @@ internal static partial class CanonicalValueText
         for (int i = 0; i < layers.Count; i++)
         {
             List<Item> c = layers[i];
+            // Keywords are written in lower case (CSSOM §6.7.2).
+            for (int k = 0; k < c.Count; k++)
+            {
+                if (c[k].Kind == CssTokenKind.Ident)
+                {
+                    c[k] = c[k] with { Text = c[k].Text.AsciiLower() };
+                }
+            }
+
             if (i == 0 && c.Count > 1 && c[0].Word == "nonzero")
             {
                 c = c.GetRange(1, c.Count - 1);

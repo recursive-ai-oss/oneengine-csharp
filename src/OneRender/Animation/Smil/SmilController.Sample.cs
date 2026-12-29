@@ -69,7 +69,7 @@ internal sealed partial class SmilController
         }
 
         // Parents first, so that what inherits sees what they show; `color` before what says currentColor.
-        _order.Sort(static (a, b) => a.Target != b.Target ? a.Target.CompareTo(b.Target)
+        _order.Sort((a, b) => a.Target != b.Target ? _document.PlaceOf(a.Target).CompareTo(_document.PlaceOf(b.Target))
             : (a.Name == "color") != (b.Name == "color") ? (a.Name == "color" ? -1 : 1) : string.CompareOrdinal(a.Name, b.Name));
         _next = [];
         foreach ((int Target, string Name, bool Css) key in _order)

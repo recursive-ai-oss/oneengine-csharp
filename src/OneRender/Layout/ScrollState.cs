@@ -341,6 +341,12 @@ public sealed class ScrollState
             }
 
             int source = tree.SourceIndexOf(i);
+            if (source < 0 && tree.Styles[tree.StyleOf(i)].IsFieldsetContent && tree.ParentOf(i) is var fieldset and >= 0)
+            {
+                // A fieldset's position is that of its content box (HTML §15.3.13).
+                source = tree.SourceIndexOf(fieldset);
+            }
+
             if (up == root && source >= 0)
             {
                 (_parked ??= []).Add((source, _x[i], _y[i]));
@@ -543,7 +549,7 @@ public sealed class ScrollState
                 continue;
             }
 
-            Give(tree, node.Index, x, y);
+            Give(tree, tree.ScrollBox(node).Index, x, y);
         }
 
         _parked.RemoveRange(kept, _parked.Count - kept);

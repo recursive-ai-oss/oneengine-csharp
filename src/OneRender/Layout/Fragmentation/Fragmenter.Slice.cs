@@ -138,9 +138,9 @@ internal sealed partial class Fragmenter
             }
 
             double cut = limit - f.CloneBottom;
-            // Monolithic content that is too tall for the last column overflows it instead of making another one; on pages, and in
-            // earlier columns, it is cut where the fragmentainer ends. Content that fits a fragmentainer is moved, never cut.
-            if (f.Mono && (_kind == FragmentationKind.Column && ((k + 1 >= _maxCols && !f.Avoidable) || (_nestMode && !f.Avoidable)) || (!f.BreakableFloat && Math.Max(f.Bottom - f.Top, f.Span) <= Math.Max(h, _monoH) + Eps)))
+            // Monolithic content that fits a fragmentainer is moved, never cut. A box that is taller than the column it already starts is
+            // not cut either: it overflows, and the flow goes on at the first break after it (CSS Break 4 section 4.1).
+            if (f.Mono && ((_kind == FragmentationKind.Column && !f.Avoidable && (k + 1 >= _maxCols || _nestMode)) || (_kind == FragmentationKind.Column && !f.Avoidable && !f.Float && f.Top <= start + Eps && h > 1) || (!f.BreakableFloat && Math.Max(f.Bottom - f.Top, f.Span) <= Math.Max(h, _monoH) + Eps)))
             {
                 continue;
             }
