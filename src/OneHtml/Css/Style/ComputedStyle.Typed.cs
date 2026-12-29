@@ -15,12 +15,13 @@ public sealed partial class ComputedStyle
         KContent = 16, KClip = 17, KOutlineStyle = 18, KOutlineWidth = 19, KOutlineOffset = 20, KClipPath = 21, KBackgroundImage = 22,
         KSpeakAs = 23, KRunningName = 24, KZoom = 25, KOutlineOffsetInset = 26, KOutlineColorAuto = 27, KForcedColorAdjust = 28, KAppRegion = 29, KCount = 30;
 
-    internal const int DeclColor = 1, DeclFontSize = 2, DeclFontWeight = 4;
+    internal const int DeclColor = 1, DeclFontSize = 2, DeclFontWeight = 4, DeclMathDepth = 8;
 
     private object?[]? _typed;
     private object? _color;
     private double _fontSize = double.NaN;
     private double _fontWeight = double.NaN;
+    private int _mathDepth = int.MinValue;
 
     /// <summary>The style of the root element this style belongs to the tree of.</summary>
     // Kept, not walked to: font-relative units ask on every read, and a tree may be thousands of elements deep.
@@ -300,6 +301,12 @@ public sealed partial class ComputedStyle
                 {
                     px = parentPx;
                 }
+                else if (IsMathSize(v))
+                {
+                    // CSS Fonts 4 section 2.5: math scales the parent's size by 0.71 for each step of math-depth down from it. A font's own
+                    // MATH table scale factors are not known here.
+                    px = parentPx * Math.Pow(0.71, (double)st.MathDepth - (st.Parent?.MathDepth ?? 0));
+                }
                 else
                 {
                     FontSizeValue? fs;
@@ -329,6 +336,73 @@ public sealed partial class ComputedStyle
             }
 
             return _fontSize;
+        }
+    }
+
+    private static ComponentValue? SoleAdd(ComponentValueList tokens)
+    {
+        ComponentValue? add = null;
+        foreach (ComponentValue v in tokens)
+        {
+            if (v.IsFunctionNamed("add") && add is null)
+            {
+                add = v;
+            }
+        }
+
+        return add;
+    }
+
+    private static bool IsMathSize(StyleValue v) => v.Text.AsSpan().Trim().Equals("math", StringComparison.OrdinalIgnoreCase);
+
+    // math-depth (MathML Core section 4.6): an integer, add(n) on the inherited depth, or auto-add, one deeper under math-style: compact.
+    private int MathDepth
+    {
+        get
+        {
+            const int Limit = 1 << 20;
+            var pending = new List<ComputedStyle>();
+            ComputedStyle? s = this;
+            while (s is not null && Volatile.Read(ref s._mathDepth) == int.MinValue)
+            {
+                pending.Add(s);
+                s = s.Parent;
+            }
+
+            int depth = s is null ? 0 : s._mathDepth;
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                ComputedStyle st = pending[i];
+                if ((st._declared & DeclMathDepth) != 0)
+                {
+                    ComponentValueList tokens = st.Get(PropertyIds.MathDepth).Tokens;
+                    ReadOnlySpan<char> text = st.Get(PropertyIds.MathDepth).Text.AsSpan().Trim();
+                    double next = depth;
+                    if (text.Equals("auto-add", StringComparison.OrdinalIgnoreCase))
+                    {
+                        next = depth + (st.Parent?.GetComputedValue(PropertyIds.MathStyle) == "compact" ? 1 : 0);
+                    }
+                    else if (SoleAdd(tokens) is { } only)
+                    {
+                        if (CssQuantity.TryParse(only.Children, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity added))
+                        {
+                            next = depth + Math.Round(Resolved(st, added));
+                        }
+                    }
+                    else if (CssQuantity.TryParse(tokens, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity q))
+                    {
+                        next = Math.Round(Resolved(st, q));
+                    }
+
+                    depth = double.IsNaN(next) ? depth : (int)Math.Clamp(next, -Limit, Limit);
+                }
+
+                Volatile.Write(ref st._mathDepth, depth);
+            }
+
+            return _mathDepth;
+
+            double Resolved(ComputedStyle st, CssQuantity q) => q.Calc is null ? q.Value : q.Calc.Resolve(st.Basis.BaseLength, 0);
         }
     }
 
@@ -563,6 +637,8 @@ public sealed partial class ComputedStyle
                 return concreteColors ? Concrete(BackgroundColor).ToCss() : BackgroundColor.ToCss();
             case "outline-color":
                 return concreteColors ? Concrete(OutlineColor).ToCss() : OutlineColor.ToCss();
+            case "math-depth":
+                return MathDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case "font-size":
                 return CssUnits.FormatNumber(Math.Max(0, FontSizePx)) + "px";
             case "font-weight":
