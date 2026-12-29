@@ -447,7 +447,7 @@ public sealed partial class MutableDocument
 
             a2.DataOff[i] = 0;
             a2.DataLen[i] = 0;
-            var flags = (ushort)(F.Synthesized | (_flags[s] & F.StyleAttributeIgnored));
+            var flags = (ushort)(F.Synthesized | (_flags[s] & (F.StyleAttributeIgnored | F.DuplicateAttribute)));
             if ((_flags[s] & FIntegration) != 0)
             {
                 flags |= F.IntegrationPoint;

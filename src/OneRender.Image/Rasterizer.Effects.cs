@@ -486,7 +486,14 @@ internal sealed partial class Rasterizer
         float[] px;
         Span<int> frames = stackalloc int[8];
         int found = 0;
-        for (int k = _sp - 1; k >= 0 && found < through && found < frames.Length; k--)
+        // Inside a projected plane the walk stops at the plane: what is behind it is read through the projection afterwards.
+        int projection = _sp - 1;
+        while (projection >= 0 && _stack[projection].Kind != ItemKind.PushTransform3D)
+        {
+            projection--;
+        }
+
+        for (int k = _sp - 1; k > projection && found < through && found < frames.Length; k--)
         {
             if (_stack[k].Kind is ItemKind.PushGroup or ItemKind.PushFilter or ItemKind.PushMask)
             {
@@ -526,6 +533,11 @@ internal sealed partial class Rasterizer
             }
         }
 
+        if (projection >= 0)
+        {
+            SlideProjectedBackdropUnder(px, region, in _stack[projection]);
+        }
+
         for (int i = 0; i < n; i++)
         {
             FilterOp op = it.GetFilterOp(i);
@@ -540,6 +552,52 @@ internal sealed partial class Rasterizer
         Brush brush = Brush.FromImage(tmp.AsImage(), OneImage.Drawing.ImageSampling.Nearest, null, region.X, region.Y, null, false);
         Path shape = Shapes.RoundedRect(it.Rect, it.Radii);
         _target.Fill(brush, shape, true, IntersectionRule.NonZero, 1f, OBlend.Normal, AlphaComposition.Src, false, _ctm, _clip.Path, IntersectionRule.NonZero);
+    }
+
+    // Filter Effects 2 §2 in a transformed element's own plane: its backdrop is what the surface outside the plane holds where each
+    // pixel of the plane lands. Puts that under the premultiplied pixels of the region (of the current target).
+    private void SlideProjectedBackdropUnder(float[] px, in RectI region, in Frame plane)
+    {
+        Matrix4x4 m = plane.Proj;
+        Matrix3x2 parent = plane.Ctm;
+        int w = plane.W, h = plane.H;
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        Rgba32[] under = EffectArrays<Rgba32>.Take(w * h);
+        plane.Target.CopyTo<Rgba32>(under, new ImageRect(0, 0, w, h));
+        for (int y = 0; y < region.Height; y++)
+        {
+            for (int x = 0; x < region.Width; x++)
+            {
+                float u = (region.X + x + _off.X + 0.5f) / _dpr, v = (region.Y + y + _off.Y + 0.5f) / _dpr;
+                float cw = (u * m.M14) + (v * m.M24) + m.M44;
+                int i = ((y * region.Width) + x) * 4;
+                float room = 1f - px[i + 3];
+                if (cw <= 1e-6f || room <= 0f)
+                {
+                    continue;
+                }
+
+                Vector2 at = Vector2.Transform(new Vector2(((u * m.M11) + (v * m.M21) + m.M41) / cw, ((u * m.M12) + (v * m.M22) + m.M42) / cw), parent);
+                if (!(at.X >= 0f && at.Y >= 0f && at.X < w && at.Y < h))
+                {
+                    continue;
+                }
+
+                // The nearest pixel: an edge of the backdrop stays as sharp as it was drawn.
+                Rgba32 c = under[((int)at.Y * w) + (int)at.X];
+                float a = room * (c.A / 255f);
+                px[i] += c.R / 255f * a;
+                px[i + 1] += c.G / 255f * a;
+                px[i + 2] += c.B / 255f * a;
+                px[i + 3] += a;
+            }
+        }
+
+        EffectArrays<Rgba32>.Give(under);
     }
 
     // Reading and writing the region, flattening the layers under it, and the chain; a blur runs over the region padded by its reach.
@@ -1115,6 +1173,13 @@ internal sealed partial class Rasterizer
             return px; // a rotated or skewed filter space: the layer would not map to a user-space rectangle
         }
 
+        // A filter that is one Gaussian blur of its source is the blur() function (Filter Effects 1 §6): run in place, it keeps the
+        // precision a trip through a picture would lose.
+        if (userToLayer.M11 == userToLayer.M22 && LoneBlur(filter, out float deviation, out RectF clip, out bool linear))
+        {
+            return BlurAsFilter(px, w, h, deviation * userToLayer.M11, clip.Transform(userToLayer), linear);
+        }
+
         try
         {
             string png;
@@ -1142,6 +1207,113 @@ internal sealed partial class Rasterizer
         {
             _diagnostics?.Add(DiagnosticKind.InvalidValue, "filter: the SVG filter could not be applied (" + ex.GetType().Name + ")");
             return px;
+        }
+    }
+
+    // Matches exactly <filter x y width height ...><feGaussianBlur stdDeviation="n"/></filter> with no other attribute that would
+    // change the result; anything else goes to the SVG renderer.
+    private static bool LoneBlur(string filter, out float deviation, out RectF region, out bool linear)
+    {
+        deviation = 0;
+        region = default;
+        linear = true;
+        int open = filter.IndexOf('>', StringComparison.Ordinal);
+        if (open < 0)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> body = filter.AsSpan(open + 1);
+        const string Primitive = "<feGaussianBlur stdDeviation=";
+        if (!body.StartsWith(Primitive, StringComparison.Ordinal) || body.Length <= Primitive.Length || body[Primitive.Length] is not ('"' or '\''))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> rest = body[(Primitive.Length + 1)..];
+        int quote = rest.IndexOf(body[Primitive.Length]);
+        if (quote < 0 || !float.TryParse(rest[..quote], NumberStyles.Float, CultureInfo.InvariantCulture, out deviation) || !(deviation >= 0)
+            || rest[(quote + 1)..].Trim() is not ("/></filter>" or "></feGaussianBlur></filter>"))
+        {
+            return false;
+        }
+
+        float x = 0, y = 0, width = 0, height = 0;
+        ReadOnlySpan<char> head = filter.AsSpan(0, open);
+        int at = head.IndexOf(' ');
+        ReadOnlySpan<char> from = at < 0 ? default : head[at..].TrimStart();
+        while (!from.IsEmpty)
+        {
+            int equals = from.IndexOf("=\"", StringComparison.Ordinal);
+            int end = equals < 0 ? -1 : from[(equals + 2)..].IndexOf('"');
+            if (end < 0)
+            {
+                return false;
+            }
+
+            ReadOnlySpan<char> name = from[..equals], value = from.Slice(equals + 2, end);
+            bool number = float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float n);
+            switch (name)
+            {
+                case "x" when number: x = n; break;
+                case "y" when number: y = n; break;
+                case "width" when number: width = n; break;
+                case "height" when number: height = n; break;
+                case "color-interpolation-filters": linear = !value.Equals("sRGB", StringComparison.OrdinalIgnoreCase); break;
+                case "filterUnits" or "id" or "xmlns": break;
+                default: return false;
+            }
+
+            from = from[(equals + 3 + end)..].TrimStart();
+        }
+
+        region = new RectF(x, y, width, height);
+        return width > 0 && height > 0;
+    }
+
+    private float[] BlurAsFilter(float[] px, int w, int h, float deviation, in RectF region, bool linear)
+    {
+        if (linear)
+        {
+            Recode(px, static c => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f));
+        }
+
+        px = Blur(px, w, h, deviation);
+        if (linear)
+        {
+            Recode(px, static c => c <= 0.0031308f ? c * 12.92f : (1.055f * MathF.Pow(c, 1f / 2.4f)) - 0.055f);
+        }
+
+        // Filter Effects 1 §7: nothing is drawn outside the filter region.
+        for (int y = 0; y < h; y++)
+        {
+            bool row = y + 0.5f >= region.Y && y + 0.5f < region.Bottom;
+            for (int x = 0; x < w; x++)
+            {
+                if (!row || x + 0.5f < region.X || x + 0.5f >= region.Right)
+                {
+                    px.AsSpan(((y * w) + x) * 4, 4).Clear();
+                }
+            }
+        }
+
+        return px;
+
+        static void Recode(float[] px, Func<float, float> curve)
+        {
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                float a = px[i + 3];
+                if (a <= 0f)
+                {
+                    continue;
+                }
+
+                for (int c = 0; c < 3; c++)
+                {
+                    px[i + c] = curve(Math.Clamp(px[i + c] / a, 0f, 1f)) * a;
+                }
+            }
         }
     }
 

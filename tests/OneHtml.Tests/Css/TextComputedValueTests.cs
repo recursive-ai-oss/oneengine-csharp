@@ -23,6 +23,8 @@ public class TextComputedValueTests
     [InlineData("text-emphasis:dot red", "text-emphasis-style", "dot")]
     [InlineData("text-emphasis:open sesame", "text-emphasis-color", "rgb(0, 0, 0)")]
     [InlineData("text-box-edge:text alphabetic", "text-box-edge", "alphabetic")]
+    [InlineData("text-box-edge:alphabetic", "text-box-edge", "alphabetic")]
+    [InlineData("text-box:trim-end alphabetic", "text-box-edge", "alphabetic")]
     [InlineData("text-underline-offset:calc(200% - 0px)", "text-underline-offset", "200%")]
     [InlineData("text-shadow:red 1px 1px calc(-1px)", "text-shadow", "rgb(255, 0, 0) 1px 1px 0px")]
     [InlineData("writing-mode:tb", "writing-mode", "vertical-rl")]

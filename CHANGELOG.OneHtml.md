@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `Node.HadDuplicateAttributes` and `MutableNode.HadDuplicateAttributes`: the element's start tag named an attribute twice, which Content Security Policy refuses a nonce for.
 - `XmlDocumentParser` reads an XML document in steps that end after each `script` element, so that scripts run against the document as far as it has been read and mutation observers see the rest arrive.
 - `MutableNode.OwnSheet` can be set on an `xml-stylesheet` processing instruction; the sheet applies, ahead of element sheets, while the instruction is in the prolog.
 - `adoptNode` of a template's contents gives the fragment and its nodes the new node document.
@@ -17,6 +18,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A specified `d: path()` serializes with one command letter before each set of arguments.
 - The user-agent sheet computes `interactivity` for `inert` subtrees and modal dialogs.
 - Selectors follow the specifications in more places: a default namespace applies to compounds without a type selector, `|E` matches elements without a namespace, SVG links match `:link`, an empty `placeholder` is shown, `:dir()` takes any identifier, An+B values clamp to the integer range, and highlight and picker pseudo-elements parse as specified.
 - An omitted duration of the `animation` shorthand is `auto`, the shorthand resets the timeline and range longhands to their initial values, and a name that reads as another keyword of the shorthand serializes so that it parses back.

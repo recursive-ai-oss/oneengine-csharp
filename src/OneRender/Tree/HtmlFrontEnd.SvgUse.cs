@@ -40,10 +40,10 @@ public sealed partial class HtmlFrontEnd
     // The svg image elements whose size is their picture's and whose picture had not arrived, with the svg that waits.
     private readonly Dictionary<int, (int Waiter, Node Image)> _pictureWaiters = [];
 
-    private Func<Node, (double Width, double Height)?>? PictureSizes(int waiter, bool storedOrientation) =>
+    private Func<Node, (double Width, double Height, double Ratio)?>? PictureSizes(int waiter, bool storedOrientation) =>
         Images is null ? null : image =>
         {
-            if (TryPictureSize(image, storedOrientation, out (double Width, double Height) size))
+            if (TryPictureSize(image, storedOrientation, out (double Width, double Height, double Ratio) size))
             {
                 return size;
             }
@@ -57,8 +57,8 @@ public sealed partial class HtmlFrontEnd
         };
 
     // The natural size of the picture an svg image element shows: the host's choice for the element, as for an img, else its href. False while
-    // there is none to tell; true with a size of 0 for one that has no size of its own.
-    private bool TryPictureSize(Node image, bool storedOrientation, out (double Width, double Height) size)
+    // there is none to tell; true with a size of 0 for one that has no size of its own, with its ratio when it has only that.
+    private bool TryPictureSize(Node image, bool storedOrientation, out (double Width, double Height, double Ratio) size)
     {
         size = default;
         if (!Images!.TryGetElementSource(image, out string address))
@@ -66,7 +66,7 @@ public sealed partial class HtmlFrontEnd
             address = (image.GetAttribute("href") ?? image.GetAttribute("xlink:href"))?.Trim() ?? string.Empty;
             if (address.StartsWith('#'))
             {
-                return true;
+                return false;
             }
         }
 
@@ -75,10 +75,7 @@ public sealed partial class HtmlFrontEnd
             return false;
         }
 
-        if (!Images.TryGetImageRatio(address, out _))
-        {
-            size = (picture.Width, picture.Height);
-        }
+        size = Images.TryGetImageRatio(address, out double ratio) ? (0, 0, ratio) : (picture.Width, picture.Height, 0);
 
         return true;
     }

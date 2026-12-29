@@ -96,7 +96,7 @@ public sealed partial class MutableDocument
                 d = CreateElementAtom(en, InternName(src._names.NameOf(src._name[s]).AsSpan()));
                 try
                 {
-                    _flags[d] |= (byte)(src._flags[s] & FIntegration);
+                    _flags[d] |= (ushort)(src._flags[s] & (FIntegration | F.DuplicateAttribute));
                     if (en == ElementNamespace.Other || src.ElementPrefixOf(s) is not null)
                     {
                         SetElementNamespace(d, src.ElementUriOf(s), src.ElementPrefixOf(s));
