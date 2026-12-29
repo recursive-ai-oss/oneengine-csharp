@@ -1,5 +1,7 @@
 using OneRender.Image;
+using OneRender.Interaction;
 using OneRender.Painting;
+using OneRender.TestSupport;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -22,5 +24,14 @@ public class SvgViewportPercentTransformTests
         int center = size / 2;
         Assert.Equal(128, pixels.Pixels[(((center * 200) + center) * 4) + 1]);
         Assert.Equal(0, pixels.Pixels[((center * 200) + center) * 4]);
+    }
+
+    [Fact]
+    public void AShapeMovedByAPercentageIsReportedWhereItIsDrawn()
+    {
+        InteractivePage p = Ix.Page("<body style=margin:0><svg width='100%' height=100 style='display:block'><rect id=t width=20 height=20 style='transform:translate(50%, 50%)'/></svg>", 800, 600, "");
+        Assert.True(p.Layout.ComputeIntersection(Ix.Id(p, "t"), default, default, default, out IntersectionResult r));
+        Assert.Equal(400, r.TargetRect.X);
+        Assert.Equal(50, r.TargetRect.Y);
     }
 }

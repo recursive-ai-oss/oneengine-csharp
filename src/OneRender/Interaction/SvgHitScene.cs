@@ -43,6 +43,9 @@ internal sealed partial class SvgHitScene
     /// <summary>The markup this scene was made from.</summary>
     public string Markup { get; }
 
+    /// <summary>The serialization <see cref="Markup"/> was made from, when a size was filled into it.</summary>
+    public string? Source { get; set; }
+
     /// <summary>The document the nodes belong to.</summary>
     public Document? Document { get; }
 

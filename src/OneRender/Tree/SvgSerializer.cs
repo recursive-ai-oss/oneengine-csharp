@@ -1049,7 +1049,7 @@ internal static class SvgSerializer
         return string.Create(CultureInfo.InvariantCulture, $"{m.A:R} {m.B:R} {m.C:R} {m.D:R} {m.E:R} {w.E - m.E:R} {h.E - m.E:R} {m.F:R} {w.F - m.F:R} {h.F - m.F:R}");
     }
 
-    private const string PercentMarker = " \u0002=\"";
+    private const string PercentMarker = " data-onerender-percent=\"";
 
     /// <summary>Writes the transforms that wait for the size of the viewport; the markup itself when it has none.</summary>
     internal static string ResolvePercentTransforms(string markup, double width, double height)
@@ -1076,9 +1076,16 @@ internal static class SvgSerializer
                 break;
             }
 
-            for (int i = 0; i < 10; i++)
+            // A page can write the attribute itself, so nothing about it is taken on trust.
+            bool numbers = markup.AsSpan(end + 1, open - end - 1).SequenceEqual(" transform=");
+            for (int i = 0; i < 10 && numbers; i++)
             {
-                t[i] = double.Parse(markup.AsSpan(terms, end - terms)[parts[i]], NumberStyles.Float, CultureInfo.InvariantCulture);
+                numbers = double.TryParse(markup.AsSpan(terms, end - terms)[parts[i]], NumberStyles.Float, CultureInfo.InvariantCulture, out t[i]);
+            }
+
+            if (!numbers)
+            {
+                break;
             }
 
             var m = new Interaction.SvgHitScene.M(t[0], t[1], t[2], t[3], t[4] + (t[5] * width) + (t[6] * height), t[7] + (t[8] * width) + (t[9] * height));

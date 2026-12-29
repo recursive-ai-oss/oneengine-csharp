@@ -2550,14 +2550,16 @@ public sealed partial class HitTester
             return null;
         }
 
-        if (!_svgScenes.TryGetValue(svg.Index, out SvgHitScene? scene) || !ReferenceEquals(scene.Markup, markup) || !ReferenceEquals(scene.Document, doc) || scene.RootIndex != src || scene.Width != cw || scene.Height != ch)
+        if (!_svgScenes.TryGetValue(svg.Index, out SvgHitScene? scene) || !ReferenceEquals(scene.Source, markup) || !ReferenceEquals(scene.Document, doc) || scene.RootIndex != src || scene.Width != cw || scene.Height != ch)
         {
             if (_svgScenes.Count >= MaxSvgScenes)
             {
                 _svgScenes.Clear();
             }
 
-            scene = SvgHitScene.Build(markup, doc.GetNode(src), cw, ch, Fonts, SvgGeometry);
+            double zoom = svg.Values.Zoom > 0 ? svg.Values.Zoom : 1;
+            scene = SvgHitScene.Build(OneRender.Tree.SvgSerializer.ResolvePercentTransforms(markup, cw / zoom, ch / zoom), doc.GetNode(src), cw, ch, Fonts, SvgGeometry);
+            scene.Source = markup;
             _svgScenes[svg.Index] = scene;
         }
 

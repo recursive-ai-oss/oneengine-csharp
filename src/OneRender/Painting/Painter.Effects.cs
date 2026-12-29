@@ -1072,7 +1072,7 @@ public sealed partial class Painter
     // CSS Transforms 1 section 6: percentages in a transform on an svg child are of its viewport, which is the box divided by the zoom.
     private string SizedPercentTransforms(string markup, float width, float height, double zoom)
     {
-        if (markup.IndexOf('\u0002') < 0)
+        if (!markup.Contains("data-onerender-percent", StringComparison.Ordinal))
         {
             return markup;
         }
