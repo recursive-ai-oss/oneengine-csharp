@@ -11,7 +11,7 @@ namespace OneRender.Fuzz;
 
 /// <summary>
 /// Framesets from untrusted markup: the cols, rows, border and frameborder attributes and the frameset's children, through the list parser and
-/// layout; then the lists are changed and the viewport resized. Every frame rectangle must be finite and not negative, and the changed page
+/// layout; then the lists are changed, a frame is inserted first and the viewport resized. Every frame rectangle must be finite and not negative, and the changed page
 /// must give the rectangles a fresh page of the same document gives.
 /// </summary>
 internal static class FramesetTarget
@@ -76,6 +76,7 @@ internal static class FramesetTarget
             {
                 e.SetAttribute("cols", cols);
                 e.SetAttribute("rows", rows);
+                e.InsertBefore(document.CreateElement("frame"), e.FirstChild);
                 return;
             }
         }

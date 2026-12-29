@@ -104,6 +104,7 @@ public sealed partial class HtmlFrontEnd
         _inSubtree = false;
         _counted.Clear();
         _tree.Clear();
+        ForgetFrameCells();
         _resetsAtBuild = _tree.Styles.Resets;
         _generatedStale = false;
         _cellPadding.Clear();
@@ -433,6 +434,7 @@ public sealed partial class HtmlFrontEnd
         _styles = styles;
         _current = styles;
         _gc?.UseStyles(styles.ToSnapshot());
+        ForgetFrameCells();
         _columnStyles.Clear();
         _svgCopies.Clear();
         // Item numbers count from the start of the list being built; a node slot a list used before must not carry its count over.
@@ -860,14 +862,15 @@ public sealed partial class HtmlFrontEnd
         {
             ApplyTableHints(element, idx, tag);
         }
+        else if (element.Namespace == ElementNamespace.Html && IsFramesetPart(element, tag))
+        {
+            ApplyFramesetHints(element, idx, tag);
+        }
         else if (element.Namespace == ElementNamespace.Html && tag.Equals("iframe", StringComparison.Ordinal))
         {
             ApplyFrameHints(element, idx);
         }
-        if (element.Namespace == ElementNamespace.Html && IsFramesetPart(element, tag))
-        {
-            ApplyFramesetHints(element, idx, tag);
-        }        else if (element.Namespace == ElementNamespace.Html && tag.Equals("hr", StringComparison.Ordinal))
+        else if (element.Namespace == ElementNamespace.Html && tag.Equals("hr", StringComparison.Ordinal))
         {
             ApplyRuleHints(element, idx);
         }

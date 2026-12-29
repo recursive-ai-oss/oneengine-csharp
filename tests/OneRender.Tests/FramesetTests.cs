@@ -2,6 +2,7 @@ using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Text;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -67,6 +68,20 @@ public class FramesetTests
         Assert.Equal("0,0,200,600 200,0,600,300 200,300,600,300", Frames(p));
         p.Resize(400, 200);
         Assert.Equal("0,0,100,200 100,0,300,100 100,100,300,100", Frames(p));
+    }
+
+    [Fact]
+    public void AnInsertedFrameAndChangedListsMoveTheRectanglesAsInAFreshPage()
+    {
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><frameset cols='100,*' frameborder=0><frame><frame></frameset>");
+        InteractivePage p = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        MutableNode frameset = document.DocumentElement.LastChild;
+        frameset.InsertBefore(document.CreateElement("frame"), frameset.FirstChild);
+        p.Flush();
+        Assert.Equal("0,0,100,600 100,0,700,600 0,0,0,0", Frames(p));
+        frameset.SetAttribute("cols", "100,200,*");
+        p.Flush();
+        Assert.Equal("0,0,100,600 100,0,200,600 300,0,500,600", Frames(p));
     }
 
     [Fact]

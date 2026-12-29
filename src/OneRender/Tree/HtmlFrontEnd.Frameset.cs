@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OneRender.Style;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
@@ -68,24 +69,34 @@ public sealed partial class HtmlFrontEnd
         _tree.ReplaceStyle(idx, _tree.Styles.Derive(_tree.StyleOf(idx), in v));
     }
 
-    private static bool HasRectangle(LayoutNode element, LayoutNode frameset)
-    {
-        int cells = FrameTracks(frameset.GetAttribute("cols")).Head.Length * FrameTracks(frameset.GetAttribute("rows")).Head.Length;
-        int before = 0, walked = 0;
-        for (LayoutNode c = frameset.FirstChild; !c.IsNull && c != element && before < cells; c = c.NextSibling)
-        {
-            if (++walked > MaxFrameChildren)
-            {
-                return false;
-            }
+    // The frame and frameset children that get a rectangle, found once for each frameset: counting the siblings before every child would
+    // read the lists and walk the children once per child. The children and the lists can differ with a new cascade, so it is forgotten then.
+    private readonly HashSet<LayoutNode> _frameCells = [];
+    private readonly HashSet<LayoutNode> _countedFramesets = [];
 
-            if (c.LocalName is "frame" or "frameset")
+    private void ForgetFrameCells()
+    {
+        _frameCells.Clear();
+        _countedFramesets.Clear();
+    }
+
+    private bool HasRectangle(LayoutNode element, LayoutNode frameset)
+    {
+        if (_countedFramesets.Add(frameset))
+        {
+            int cells = FrameTracks(frameset.GetAttribute("cols")).Head.Length * FrameTracks(frameset.GetAttribute("rows")).Head.Length;
+            int walked = 0;
+            for (LayoutNode c = frameset.FirstChild; !c.IsNull && cells > 0 && walked < MaxFrameChildren; c = c.NextSibling, walked++)
             {
-                before++;
+                if (c.LocalName is "frame" or "frameset")
+                {
+                    _frameCells.Add(c);
+                    cells--;
+                }
             }
         }
 
-        return before < cells;
+        return _frameCells.Contains(element);
     }
 
     // The frameborder, border and bordercolor attributes of a frameset are inherited by the framesets inside it.

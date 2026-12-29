@@ -18,6 +18,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         set
         {
             _current = value;
+            ForgetFrameCells();
             _columnStyles.Clear();
             _svgCopies.Clear();
         }
