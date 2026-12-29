@@ -1791,8 +1791,15 @@ internal sealed partial class SvgHitScene
         if (r.ClipEl >= 0)
         {
             ClipDef def = DefOf(r.ClipEl);
-            double bx = 0, by = 0, bw = 0, bh = 0;
-            if (!def.BoundingBox || (LocalBounds(r.RefEl, in r.Ctm, out bx, out by, out bw, out bh) && bw > 0 && bh > 0))
+            // The box of the referencing element is found once: finding it walks everything the drawing holds.
+            if (def.BoundingBox && !r.BoxDone)
+            {
+                r.BoxValid = LocalBounds(r.RefEl, in r.Ctm, out r.Bx, out r.By, out r.Bw, out r.Bh) && r.Bw > 0 && r.Bh > 0;
+                r.BoxDone = true;
+                _clipRefs[index] = r;
+            }
+
+            if (!def.BoundingBox || r.BoxValid)
             {
                 foreach (Item shape in def.Shapes)
                 {
@@ -1801,7 +1808,7 @@ internal sealed partial class SvgHitScene
                         shape.Forward.Apply((k & 1) == 0 ? shape.MinX : shape.MaxX, (k & 2) == 0 ? shape.MinY : shape.MaxY, out double px, out double py);
                         if (def.BoundingBox)
                         {
-                            def.Own.Apply(bx + (px * bw), by + (py * bh), out px, out py);
+                            def.Own.Apply(r.Bx + (px * r.Bw), r.By + (py * r.Bh), out px, out py);
                         }
 
                         r.Ctm.Apply(px, py, out double qx, out double qy);
