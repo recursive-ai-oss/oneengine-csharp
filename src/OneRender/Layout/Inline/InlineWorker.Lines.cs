@@ -1544,8 +1544,8 @@ internal sealed partial class InlineWorker
         {
             ref Piece p = ref _pc[t];
             // A forced break ends the line, so the spaces before it are trailing too (CSS Text 3 §4.1.3: spaces at the end of a line are removed).
-            // An inline box that starts here with no border, padding or margin and holds nothing visible (a wbr) does not make the spaces before it count.
-            if (p.Kind is PK.Close or PK.Abs or PK.Br || (p.Kind == PK.Open && p.W == 0))
+            // Nor does an inline box that starts here and holds nothing visible, whatever its border, padding and margin.
+            if (p.Kind is PK.Open or PK.Close or PK.Abs or PK.Br)
             {
                 t--;
                 continue;
