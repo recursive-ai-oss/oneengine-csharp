@@ -122,6 +122,9 @@ PROPERTY_PATCHES = {
 }
 
 
+# Grammars a later draft widens, replacing the extract's: CSS Anchor Positioning 2 section 2.1 adds "anchored" to container-type.
+SYNTAX_UPDATES = {"container-type": "normal | [ [ size | inline-size ] || scroll-state || anchored ]"}
+
 # Editor's placeholders in a draft, not properties: CSS Backgrounds 4 has a "background-tbd" definition table standing in for names not yet chosen.
 PLACEHOLDERS = {"background-tbd"}
 
@@ -191,6 +194,8 @@ def main():
             for k, v in PROPERTY_PATCHES[p["name"]].items():
                 assert not p.get(k), (p["name"], k)
                 p[k] = v
+        if p["name"] in SYNTAX_UPDATES:
+            p["syntax"] = SYNTAX_UPDATES[p["name"]]
     by_name = {p["name"]: p for p in props}
     for name in sorted(LEGACY_ALIASES):
         target = by_name[LEGACY_ALIASES[name]]

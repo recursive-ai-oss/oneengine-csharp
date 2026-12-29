@@ -44,6 +44,8 @@ internal static class PropertyIds
     public static readonly int FontSize = Get("font-size");
     public static readonly int LineHeight = Get("line-height");
     public static readonly int FontWeight = Get("font-weight");
+    public static readonly int MathDepth = Get("math-depth");
+    public static readonly int MathStyle = Get("math-style");
     public static readonly int Display = Get("display");
     public static readonly int Visibility = Get("visibility");
     public static readonly int Opacity = Get("opacity");
@@ -93,6 +95,8 @@ internal static class PropertyIds
     public static readonly int ColumnWidth = Get("column-width");
     public static readonly int ContainerName = Get("container-name");
     public static readonly int ContainerType = Get("container-type");
+    public static readonly int PositionTryOrder = Get("position-try-order");
+    public static readonly int PositionTryFallbacks = Get("position-try-fallbacks");
     public static readonly int ListStyleType = Get("list-style-type");
     public static readonly int ListStyleImage = Get("list-style-image");
     public static readonly int ListStylePosition = Get("list-style-position");

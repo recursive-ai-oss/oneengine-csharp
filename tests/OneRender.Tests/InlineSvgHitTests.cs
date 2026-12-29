@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Text;
 using RecursiveAI.OneHtml;
 using Xunit;
 
@@ -217,7 +218,44 @@ public class InlineSvgHitTests
         Assert.Equal("shape", At(p, 170, 20));
         Assert.Equal("s", At(p, 152, 2));
         Assert.Equal("masked", At(p, 75, 75)); // the mask hides it and still takes the pointer
-        Assert.Equal("s", At(p, 115, 75)); // a reference to nothing clips everything
+        Assert.Equal("gone", At(p, 115, 75)); // CSS Masking 1 section 5.1: a reference to no clipPath applies no clipping
+        RgbaImage drawn = HtmlRender.ToImage("<body style='margin:0'><svg width=40 height=40 style='display:block'><rect width=40 height=40 fill=lime clip-path='url(#missing)'/></svg>", new HtmlRenderOptions { Width = 40, Height = 40 });
+        Assert.Equal(255, drawn.Pixels[(((20 * drawn.Width) + 20) * 4) + 1]);
+        Assert.Equal(0, drawn.Pixels[((20 * drawn.Width) + 20) * 4]);
+    }
+
+    // SVG 2 section 15.6: the bounding box of a text element takes the gaps between its characters, and stays turned with a turned text.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheBoundingBoxOfATurnedTextIsTurnedWithIt(bool measured)
+    {
+        var fonts = FontProviders.CreateDefault();
+        string html = Ix.Head + "<svg id=s width=400 height=300 style='display:block'><text id=t x=100 y=50 font-size=20 transform='rotate(30)' pointer-events=bounding-box>" +
+            "mmmmmmmmmm<tspan id=u dy=60>mm</tspan></text></svg></body></html>";
+        InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(fonts) { ViewportWidth = 400, ViewportHeight = 300, SvgGeometry = measured ? new SvgElementGeometry(fonts.Catalog) : null }, null);
+        Assert.Equal("t", At(p, 53, 133)); // (112, 89) before turning: between the two lines
+        Assert.Equal("s", At(p, 200, 90)); // (218, -22) before turning: inside the upright box around the turned one, outside the turned box
+    }
+
+    // SVG 2 section 15.6 and section 13.5: edges, mitered corners, dashes and the box of a group take the pointer as they are drawn.
+    [Fact]
+    public void StrokesAreHitAsDashedAndJoinedAndGroupsOnTheirBox()
+    {
+        InteractivePage p = Page(
+            "<svg id=s width=200 height=100><rect id=edge x=10 y=10 width=20 height=20 />" +
+            "<rect id=miter x=50 y=20 width=30 height=30 fill=none stroke=black stroke-width=10 />" +
+            "<line id=dash x1=100 y1=10 x2=200 y2=10 stroke=black stroke-width=4 stroke-dasharray=10 pathLength=50 />" +
+            "<g id=group pointer-events=bounding-box><rect id=a x=10 y=60 width=10 height=10 /><rect id=b x=40 y=80 width=10 height=10 /></g>" +
+            "<text id=word x=100 y=80 font-size=20 fill=none stroke=black>mmmm</text></svg>");
+        Assert.Equal("edge", At(p, 30, 20));
+        Assert.Equal("edge", At(p, 20, 30));
+        Assert.Equal("miter", At(p, 46, 16)); // the corner a miter fills and a round join would not
+        Assert.Equal("dash", At(p, 110, 10)); // the first dash is twice as long as written: the path is called 50 long and is 100
+        Assert.Equal("s", At(p, 130, 10));
+        Assert.Equal("group", At(p, 45, 62));
+        Assert.Equal("a", At(p, 15, 65));
+        Assert.Equal("word", At(p, 110, 75));
     }
 
     [Fact]

@@ -451,7 +451,7 @@ internal static class PropertyTableData
         P("contain-intrinsic-width", "none", 0, 0, "elements with size containment", "n/a", "as specified, with <length> values computed", "auto? [ none | <length [0,\u221E]> ]", null, null, null, "contain-intrinsic-size", 0),
         P("container", null, 1, 2, "see individual properties", "see individual properties", "see individual properties", "<'container-name'> [ / <'container-type'> ]?", null, "container-name container-type", null, null, 1),
         P("container-name", "none", 0, 0, "all elements", "n/a", "the keyword none, or an ordered list of identifiers", "none | <custom-ident>+", null, null, null, null, 0),
-        P("container-type", "normal", 0, 0, "all elements", "n/a", "specified keyword", "normal | [ [ size | inline-size ] || scroll-state ]", null, null, null, null, 0),
+        P("container-type", "normal", 0, 0, "all elements", "n/a", "specified keyword", "normal | [ [ size | inline-size ] || scroll-state || anchored ]", null, null, null, null, 0),
         P("content", "normal", 0, 0, "all elements, tree-abiding pseudo-elements, and page margin boxes", "n/a", "See prose below", "normal | none | [ <content-replacement> | <content-list> ] [/ <alt-text> ]? | <element()>", null, null, null, null, 0),
         P("content-visibility", "visible", 0, 0, "elements for which size containment can apply", "n/a", "as specified", "visible | auto | hidden", null, null, null, null, 0),
         P("continue", "normal", 0, 0, "block containers and multicol containers", "N/A", "specified keyword", "normal | discard | collapse | -webkit-legacy | overflow | paginate | fragments", null, null, null, null, 0),
