@@ -881,14 +881,22 @@ public sealed partial class BlockLayoutEngine
                 bool fillW = v.Width.Kind == LengthKind.Auto && !double.IsNaN(left) && !double.IsNaN(right)
                     && !AlignsAwayFromStretch(v.JustifySelf);
                 bool fillH = v.Height.Kind == LengthKind.Auto && !double.IsNaN(top) && !double.IsNaN(bottom) && !AlignsAwayFromStretch(v.AlignSelf);
+                if (c.Context == FormattingContext.Table)
+                {
+                    // CSS Tables 3 §3.4: between insets a table stretches only when asked to; normal leaves it its own size.
+                    fillW &= v.JustifySelf == AlignKind.Stretch;
+                    fillH &= v.AlignSelf == AlignKind.Stretch;
+                }
+
+                double measuredW = c.Context == FormattingContext.Table ? sizeW : 0, measuredH = c.Context == FormattingContext.Table ? replacedH : 0;
                 if (fillW)
                 {
-                    sizeW = Math.Max(0, cbw - left - right - (double.IsNaN(mlv) ? 0 : mlv) - (double.IsNaN(mrv) ? 0 : mrv) - ph);
+                    sizeW = Math.Max(measuredW, cbw - left - right - (double.IsNaN(mlv) ? 0 : mlv) - (double.IsNaN(mrv) ? 0 : mrv) - ph);
                 }
 
                 if (fillH)
                 {
-                    replacedH = Math.Max(0, cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv);
+                    replacedH = Math.Max(measuredH, cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv);
                 }
 
                 if (v.AspectRatio > 0 && v.Width.Kind is LengthKind.Auto or LengthKind.Px && v.Height.Kind is LengthKind.Auto or LengthKind.Px)
@@ -997,7 +1005,8 @@ public sealed partial class BlockLayoutEngine
                 double gutter = GutterWidth(c.Index, in v);
                 fitMin += gutter;
                 fitMax += gutter;
-                if (c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && (!double.IsNaN(left) || !double.IsNaN(right)))
+                if (c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && (!double.IsNaN(left) || !double.IsNaN(right))
+                    && !(v.JustifySelf == AlignKind.Stretch && !double.IsNaN(left) && !double.IsNaN(right)))
                 {
                     // CSS Tables 3 §3.4: an auto-width table is shrink-to-fit even when both insets are given; it stretches only when asked to
                     // (CSS Position 3 §5.3), and never below its content.
@@ -1019,6 +1028,15 @@ public sealed partial class BlockLayoutEngine
                     sizeW = Math.Min(Math.Max(sizeW, minW), maxW);
                 }
             }
+        }
+
+        // CSS Tables 3 §3.4: a table is never narrower than its columns' minimum, whatever width it is given.
+        bool isTable = c.Kind == BoxKind.Container && c.Context == FormattingContext.Table;
+        if (isTable && !replaced)
+        {
+            GetIntrinsic(c, out double tableMin, out _);
+            sizeW = double.IsNaN(sizeW) ? sizeW : Math.Max(sizeW, tableMin);
+            minW = Math.Max(minW, tableMin);
         }
 
         SolveAbsoluteAxis(
@@ -1080,8 +1098,15 @@ public sealed partial class BlockLayoutEngine
         bool heightKeyword = !replaced && (v.Height.Kind is LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent or LengthKind.FitContentPx or LengthKind.FitContentPercent
             || (v.Height.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.Height)));
         // CSS Tables 3 §3.4: an auto-height table is as tall as its rows even between two insets; auto margins center it.
-        bool tableAutoH = c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && v.Height.Kind == LengthKind.Auto && double.IsNaN(sizeH)
-            && !(v.AlignSelf == AlignKind.Stretch && !double.IsNaN(top) && !double.IsNaN(bottom));
+        // A height it is given is a minimum, which the table's own layout applies.
+        bool tableAutoH = c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && !replaced
+            && (v.Height.Kind is LengthKind.Px or LengthKind.Percent
+                || (v.Height.Kind == LengthKind.Auto && double.IsNaN(sizeH) && !(v.AlignSelf == AlignKind.Stretch && !double.IsNaN(top) && !double.IsNaN(bottom))));
+        if (tableAutoH)
+        {
+            sizeH = double.NaN;
+        }
+
         bool shrinkH = ((anchored ? _anShrinkY : AlignsAwayFromStretch(v.AlignSelf)) && double.IsNaN(sizeH) && !replaced) || tableAutoH;
         bool heightKnown = !double.IsNaN(sizeH) || (!double.IsNaN(top) && !double.IsNaN(bottom) && !heightKeyword && !shrinkH);
         if (heightKnown)

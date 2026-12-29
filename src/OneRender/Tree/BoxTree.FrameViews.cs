@@ -13,6 +13,9 @@ public sealed partial class BoxTree
     private readonly Dictionary<long, int> _viewRows = new(16);
     private long _viewGeneration = -1;
 
+    // The boxes given the body's writing mode in place of their own: the rows stay after layout, for painting, until the next layout.
+    private readonly List<(int Box, int Own, int Used)> _propagated = [];
+
     /// <summary>True while layout holds the frame views.</summary>
     internal bool ViewsOn => _viewsOn;
 
@@ -24,6 +27,7 @@ public sealed partial class BoxTree
             return true;
         }
 
+        TakeBackPropagatedModes();
         StyleTable styles = Styled.Styles;
         if (_count == 0 || (!styles.HasVertical && !BodyChangesRootDirection(styles)))
         {
@@ -76,6 +80,8 @@ public sealed partial class BoxTree
                             wv.Direction = body.Direction;
                             _phys[g] = styles.Derive(new StyleId(_style[g]), in wv).Index;
                         }
+
+                        _propagated.Add((g, _style[g], _phys[g]));
                         for (int h = _first[g]; h >= 0; h = _next[h])
                         {
                             FollowBodyMode(styles, h, inherited, body.WritingMode);
@@ -127,6 +133,20 @@ public sealed partial class BoxTree
         return true;
     }
 
+    // What the body's mode was last is not what it is now: each box gets its own row back, unless a restyle has given it another since.
+    private void TakeBackPropagatedModes()
+    {
+        foreach ((int box, int own, int used) in _propagated)
+        {
+            if (box < _count && _style[box] == used)
+            {
+                _style[box] = own;
+            }
+        }
+
+        _propagated.Clear();
+    }
+
     // Text that is a child of the root itself sets its glyphs in the root's used writing mode (CSS Writing Modes 4 §8).
     private void SetRootTextMode(StyleTable styles, int t, WritingModeKind inherited, WritingModeKind used)
     {
@@ -135,6 +155,7 @@ public sealed partial class BoxTree
             ComputedValues tv = styles[new StyleId(_style[t])];
             tv.WritingMode = used;
             _phys[t] = styles.Derive(new StyleId(_style[t]), in tv).Index;
+            _propagated.Add((t, _style[t], _phys[t]));
         }
     }
 
@@ -147,6 +168,7 @@ public sealed partial class BoxTree
             ComputedValues gv = styles[new StyleId(_style[g])];
             gv.WritingMode = used;
             _phys[g] = styles.Derive(new StyleId(_style[g]), in gv).Index;
+            _propagated.Add((g, _style[g], _phys[g]));
             // The text inside the generated box sets its glyphs in the same mode, with the orientation the box declares.
             for (int t = _first[g]; t >= 0; t = _next[t])
             {
@@ -155,6 +177,7 @@ public sealed partial class BoxTree
                     ComputedValues tv = styles[new StyleId(_style[t])];
                     tv.WritingMode = used;
                     _phys[t] = styles.Derive(new StyleId(_style[t]), in tv).Index;
+                    _propagated.Add((t, _style[t], _phys[t]));
                 }
             }
         }
