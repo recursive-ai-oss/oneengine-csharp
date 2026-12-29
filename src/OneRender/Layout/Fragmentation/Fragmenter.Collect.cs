@@ -1192,6 +1192,12 @@ internal sealed partial class Fragmenter
             Add(endOfFloat, cTop, in _walk[wi], AvoidLevel(in _walk[wi]), false, false, BreakBits.None);
         }
 
+        // The empty anonymous box an inline leaves before a block inside it holds no line, so there is no break between it and the block.
+        if (_walk[wi].PrevFrag < 0 && box.IsAnonymous && box.Context == FormattingContext.Block && cBot - cTop <= Eps)
+        {
+            return;
+        }
+
         _walk[wi].FloatBottom = double.NegativeInfinity;
         _walk[wi].PrevBottom = _walk[wi].Overlapping && _walk[wi].PrevFrag >= 0 ? Math.Max(_walk[wi].PrevBottom, cBot) : cBot;
         _walk[wi].PrevFrag = c;

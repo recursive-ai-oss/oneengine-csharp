@@ -199,7 +199,9 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
     // A property of one box as it shows now: the animated value where an animation sets it, else the cascaded one.
     public string Value(int node, string property)
     {
-        if (Style.Properties.TryGet(property.ToLowerInvariant(), out Style.PropertyId id) && _motion.AffectsProperty(_tree, node, id))
+        // The computed color-scheme keeps the order written (CSS Color Adjust 1 section 2.1), which only the cascade's style holds.
+        if (property != "color-scheme"
+            && Style.Properties.TryGet(property.ToLowerInvariant(), out Style.PropertyId id) && _motion.AffectsProperty(_tree, node, id))
         {
             var wanted = new Dictionary<int, bool> { [node] = true };
             Layout.Fragment fragment = default;

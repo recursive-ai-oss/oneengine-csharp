@@ -1289,7 +1289,8 @@ public sealed partial class HtmlFrontEnd
                 }
                 else
                 {
-                    SetContentHeight(ref v, rows * (row + (!HasRenderedOption(element) || v.HasSizeContainment ? 0 : 1)), borderBox, stretchable: true);
+                    double height = rows * (row + (!HasRenderedOption(element) || v.HasSizeContainment ? 0 : 1));
+                    SetContentHeight(ref v, ContainedControlSize(in v, height, v.ContainIntrinsicHeight, 0), borderBox, stretchable: true);
                 }
 
                 if (IsVertical(in v))
@@ -1538,7 +1539,16 @@ public sealed partial class HtmlFrontEnd
         StyleId anon = table.GetAnonymous(fieldsetStyle, new DisplayType(OuterDisplay.Block, inside));
         ComputedValues v = table[anon];
         v.IsFieldsetContent = true;
-        v.Height = new Length(LengthKind.Percent, 100);
+        // The content box fills the fieldset's block size, which is the physical width in a vertical writing mode (CSS Writing Modes 4 §7.3).
+        if (ComputedValues.FrameOf(o.WritingMode) == FlowFrame.HorizontalTb)
+        {
+            v.Height = new Length(LengthKind.Percent, 100);
+        }
+        else
+        {
+            v.Width = new Length(LengthKind.Percent, 100);
+        }
+
         v.BoxSizing = BoxSizingKind.BorderBox;
         v.PaddingTop = o.PaddingTop;
         v.PaddingRight = o.PaddingRight;
@@ -1866,6 +1876,7 @@ public sealed partial class HtmlFrontEnd
         double inner = Math.Ceiling(widest);
         // The widget keeps a normal line whatever line-height says; with appearance none line-height applies (observed in Chrome).
         double line = native ? FormMetrics.LineSpacing(fonts, in v, withGap: false) : MenulistLine(fonts, in v);
+        double authorAcross = FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight), authorAlong = FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom);
         if (native && IsVertical(in v))
         {
             // The same insets turned with the lines: the arrow's room is at the line's end.
@@ -1889,6 +1900,9 @@ public sealed partial class HtmlFrontEnd
             v.PaddingTop = Length.FromPx(FormMetrics.Px(v.PaddingTop) + v.Zoom);
             v.PaddingBottom = Length.FromPx(FormMetrics.Px(v.PaddingBottom) + v.Zoom);
         }
+        // The widget's own room for the arrow and its insets is part of what contain-intrinsic-size gives it.
+        inner = ContainedControlSize(in v, inner, v.ContainIntrinsicWidth, FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight) - authorAcross);
+        double blockSize = ContainedControlSize(in v, line, v.ContainIntrinsicHeight, FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom) - authorAlong);
         if (!IsVertical(in v) && v.AspectRatio > 0 && v.Height.Kind == LengthKind.Px && v.Width.IsAuto)
         {
             // CSS Sizing 4 §5.1: the height and the ratio give the width; the widest option is the automatic minimum (min-width: auto).
@@ -1908,10 +1922,14 @@ public sealed partial class HtmlFrontEnd
             SetContentWidth(ref v, inner, borderBox);
         }
 
-        SetContentHeight(ref v, line, borderBox, stretchable: true);
+        SetContentHeight(ref v, blockSize, borderBox, stretchable: true);
         SingleLine(ref v);
         CenterVertically(ref v, line, borderBox);
     }
+
+    // CSS Sizing 4 §5: under size containment a contain-intrinsic-size length stands for the control's content, less the insets the widget adds itself.
+    private static double ContainedControlSize(in ComputedValues v, double content, double contained, double insets) =>
+        v.HasSizeContainment && !double.IsNaN(contained) && !IsVertical(in v) ? Math.Max(0, contained - insets) : content;
 
     // Safari on iOS pads a text field or text area by a quarter of the font size above and below and half of it at the sides, rounded down to whole
     // pixels (9 to 32 px measured in the iOS simulator), inside a border that takes one pixel of layout and paints half of one. The border here is

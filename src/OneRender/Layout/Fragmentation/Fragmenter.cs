@@ -239,6 +239,12 @@ internal sealed partial class Fragmenter
             return true;
         }
 
+        // The rendered legend sits in the fieldset's block-start border (HTML rendering section 15.3.13) and has no break points there.
+        if (b.Values.Control == OneRender.Forms.ControlKind.Legend)
+        {
+            return true;
+        }
+
         // CSS Break 4 §4.1 / Containment 2: a box with size containment is monolithic.
         if (b.Values.HasSizeContainment)
         {

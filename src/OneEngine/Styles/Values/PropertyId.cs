@@ -397,6 +397,30 @@ internal enum PropertyId : ushort
     /// <summary><c>baseline-source</c> (CSS Inline 3 section 5).</summary>
     BaselineSource,
 
+    /// <summary><c>animation-trigger</c> (Animation Triggers 1).</summary>
+    AnimationTrigger,
+
+    /// <summary><c>timeline-trigger-name</c>.</summary>
+    TimelineTriggerName,
+
+    /// <summary><c>timeline-trigger-source</c>.</summary>
+    TimelineTriggerSource,
+
+    /// <summary><c>timeline-trigger-activation-range-start</c>.</summary>
+    TimelineTriggerActivationRangeStart,
+
+    /// <summary><c>timeline-trigger-activation-range-end</c>.</summary>
+    TimelineTriggerActivationRangeEnd,
+
+    /// <summary><c>timeline-trigger-active-range-start</c>.</summary>
+    TimelineTriggerActiveRangeStart,
+
+    /// <summary><c>timeline-trigger-active-range-end</c>.</summary>
+    TimelineTriggerActiveRangeEnd,
+
+    /// <summary><c>trigger-scope</c>.</summary>
+    TriggerScope,
+
     /// <summary><c>field-sizing</c> (CSS Basic User Interface 4 section 7).</summary>
     FieldSizing,
 }
@@ -464,7 +488,9 @@ internal static class Properties
         "-webkit-box-pack", "-webkit-box-direction", "-webkit-box-flex", "-webkit-box-ordinal-group",
         "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars",
         "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "interpolate-size",
-        "alignment-baseline", "dominant-baseline", "baseline-source", "field-sizing",
+        "alignment-baseline", "dominant-baseline", "baseline-source",
+        "animation-trigger", "timeline-trigger-name", "timeline-trigger-source", "timeline-trigger-activation-range-start", "timeline-trigger-activation-range-end", "timeline-trigger-active-range-start", "timeline-trigger-active-range-end", "trigger-scope",
+        "field-sizing",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

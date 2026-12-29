@@ -86,6 +86,8 @@ public sealed partial class HtmlFrontEnd
                 if (box >= 0)
                 {
                     _backdropOwners[box] = owner;
+                    _tree.SetBackdropOwner(box, owner);
+                    _tree.SetComputedSource(box, styles.GetPseudoStyle(styles.Document.GetNode(source), RecursiveAI.OneHtml.Css.PseudoElementKind.Backdrop));
                 }
             }
         }
@@ -107,6 +109,8 @@ public sealed partial class HtmlFrontEnd
     {
         if (box >= 0 && _backdropOwners.Remove(box) && !_tree.IsFreeSlot(box) && _tree.ParentOf(box) >= 0)
         {
+            // What ran on the box ends with it, and starts afresh on the next one.
+            _tree.CustomMotion?.CancelUnder(_tree, box, _tree.CustomMotion.Clock);
             _tree.Remove(_tree.Make(box));
         }
     }
