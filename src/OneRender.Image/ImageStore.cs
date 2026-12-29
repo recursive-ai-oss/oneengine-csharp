@@ -446,7 +446,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         svg = null;
         ArgumentNullException.ThrowIfNull(address);
         byte[]? bytes = _resources(address);
-        if (bytes is null || bytes.Length == 0 || !SvgMarkup.LooksLikeSvg(bytes))
+        if (bytes is null || bytes.Length == 0 || !(SvgMarkup.LooksLikeSvg(bytes) || HoldsSvg(bytes)))
         {
             return false;
         }
@@ -454,6 +454,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         int start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
         svg = System.Text.Encoding.UTF8.GetString(bytes, start, bytes.Length - start);
         return true;
+    }
+
+    // A use may name an element of an XML file whose root is some other element (SVG 2 section 5.5): markup that declares the namespace.
+    private static bool HoldsSvg(byte[] bytes)
+    {
+        ReadOnlySpan<byte> text = bytes.AsSpan().TrimStart(" \t\r\n"u8);
+        return !text.IsEmpty && text[0] == (byte)'<' && text.IndexOf("http://www.w3.org/2000/svg"u8) >= 0;
     }
 
     // Not one of the image formats the store decodes, and no NUL bytes.
@@ -494,7 +501,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
 
             if (file is null)
             {
-                bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
+                // A data: address has no entry of its own with the fragment on: a host that decodes it would take the fragment for content.
+                bytes = (bare.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : _resources(ResourceAddress.Resolve(_baseUrl, address)))
+                    ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
             }
         }
         else

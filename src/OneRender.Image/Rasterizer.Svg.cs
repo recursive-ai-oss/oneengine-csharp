@@ -860,7 +860,13 @@ internal static class SvgMarkup
                 // SVG 2 §7.8: a negative width or height is an error and zero disables rendering of the element.
                 if (!(vw > 0) || !(vh > 0))
                 {
-                    return false;
+                    // The image still has the size its width and height give it; it just shows nothing.
+                    if (!(hasW && hasH))
+                    {
+                        return false;
+                    }
+
+                    vw = vh = 0;
                 }
             }
             else
