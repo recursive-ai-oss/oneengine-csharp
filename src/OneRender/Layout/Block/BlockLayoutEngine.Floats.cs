@@ -800,4 +800,18 @@ public sealed partial class BlockLayoutEngine : IFloatMover
         marginBox = PlaceFloatRecord(in rec, request.BfcTop, minBfcTop);
         return frag;
     }
+
+    private static bool ForcesPage(BreakKind k) => k is BreakKind.Page or BreakKind.Left or BreakKind.Right or BreakKind.Recto or BreakKind.Verso;
+
+    // Whether floats are pending whose end is less than a page away. A longer float goes on beside the content after the break.
+    private bool FloatsEndOnThisPage(int pi)
+    {
+        if (_bsp == 0 || _floatCount <= _bfcs[_bsp - 1].FloatBase)
+        {
+            return false;
+        }
+
+        ref readonly Frame f = ref _frames[pi];
+        return _bfcs[_bsp - 1].MaxBottom - (f.BfcTop + f.Cursor) <= _icbH;
+    }
 }
