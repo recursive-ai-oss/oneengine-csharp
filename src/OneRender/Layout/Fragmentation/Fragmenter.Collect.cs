@@ -934,6 +934,12 @@ internal sealed partial class Fragmenter
 
                 Add(ye, ys, in lw, level, false, true, BreakBits.None);
             }
+            else if (_kind == FragmentationKind.Column && _flN > 0 && cTop > lw.Top + Eps && FloatEndsAt(cTop, out double floatEnd))
+            {
+                // Break 3 section 4.1, class C: a float holds the block's first line down, and the room between the float's end and
+                // the line is a place to break.
+                Add(floatEnd, cTop, in lw, AvoidLevel(in lw), false, false, BreakBits.None);
+            }
 
             if (lw.IsRoot)
             {

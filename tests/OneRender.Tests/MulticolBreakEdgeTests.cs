@@ -11,6 +11,17 @@ public class MulticolBreakEdgeTests
     private const string Columns = "<div style='columns:2;gap:0;column-fill:auto;width:100px;";
 
     [Fact]
+    public void AColumnCanEndBetweenAFloatAndTheFirstLineItHoldsDown()
+    {
+        var p = Page(Columns + "height:100px;orphans:2;widows:1'><div style='height:20px'></div>"
+            + "<div id=f style='float:left;width:100%;height:80px'></div>x</div>");
+
+        var at = p.Layout.GetBoundingClientRect(Ix.Id(p, "f"));
+        Assert.Equal(0, at.X);
+        Assert.Equal(20, at.Y);
+    }
+
+    [Fact]
     public void AnAbsoluteBoxInARelativeInlineThatABlockSplitsStartsAtItsShiftedFirstPiece()
     {
         var p = Page("<div style='width:100px'><span style='position:relative;top:100px;left:50px'><div style='height:200px'></div>"
