@@ -778,6 +778,12 @@ public sealed partial class BlockLayoutEngine
                     double cbox = ratioBorderBox ? cc + it.PBCross : cc;
                     contentSize = Math.Max(0, ratioBorderBox ? (cbox / ratio) - it.PBMain : cbox / ratio);
                 }
+                else if (ratio <= 0 && k.Node is { Replaced: ReplacedKind.Image, ScaledNaturalWidth: 0, ScaledNaturalHeight: 0 })
+                {
+                    // CSS Sizing 3 §5.1: an image that loaded with no natural size or ratio is 150 high as content, whatever height it states.
+                    contentSize = Math.Min(contentSize, 150);
+                }
+
                 it.MinM = ApplyCalcMin(in it, row, Math.Min(Math.Min(spec, contentSize), it.MaxM));
             }
             else if (iv.HeightIsIntrinsic && !double.IsNaN(mainS))

@@ -177,4 +177,22 @@ public class ShapeOutsideTests
         InteractivePage p = Ix.Page("<div style='width:50000px;font-size:0'><div style='float:left;width:46400px;height:30px;shape-outside:linear-gradient(to right, black 10px, transparent 10px);shape-margin:60000px'></div><span id=b style='display:inline-block;width:10px;height:10px'></span></div>");
         Assert.Equal(46400, p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).X);
     }
+
+    [Fact]
+    public void ACircleGrownByAMarginPutsItsLineOnTheNearestPixel()
+    {
+        // The grown circle reaches 170.35 px at the top of the fifth line; a glyph there lands on pixel 170.
+        InteractivePage p = Ix.Page("<div style='box-sizing:content-box;float:left;width:120px;height:120px;margin:10px;padding:10px;border:10px solid transparent;shape-margin:10px;shape-outside:margin-box circle(99% at top left)'></div>"
+            + "<div style='height:80px'></div><div id=b style='display:inline-block;width:10px;height:20px'></div>", extraStyle: "body{line-height:0;width:300px}");
+        Assert.Equal(170, p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).X, 0.001);
+    }
+
+    [Fact]
+    public void ALineWithNoWidthStaysBesideAFloatWiderThanItsContainer()
+    {
+        InteractivePage p = Ix.Page("<div style='display:flow-root;width:100px'><div style='float:left;width:200px;height:50px'></div><div id=b style='display:inline-block;width:0;height:10px'></div></div>");
+        var r = p.Layout.GetBoundingClientRect(Ix.Id(p, "b"));
+        Assert.Equal(200, r.X, 0.001);
+        Assert.InRange(r.Y, 0, 20);
+    }
 }

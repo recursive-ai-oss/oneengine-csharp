@@ -91,4 +91,16 @@ public class EmptySelectTests
         Assert.Equal(index, p.GetSelectedIndex(p.NodeOf(select)));
         Assert.Equal(text, Drawn(p));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("multiple")]
+    public void ASizeContainedSelectTakesItsContainIntrinsicSize(string attribute)
+    {
+        InteractivePage p = InteractivePage.Create("<!DOCTYPE html><select id=s " + attribute + " style='padding:0;contain:size;contain-intrinsic-size:55px 66px'><option>a long option</option></select>", Options());
+        var r = p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById("s"));
+        // Both kinds keep their 1px border on every side; a list box has its 15px scrollbar beside the content.
+        Assert.Equal(attribute.Length == 0 ? 57 : 72, r.Width, 0.001);
+        Assert.Equal(68, r.Height, 0.001);
+    }
 }
