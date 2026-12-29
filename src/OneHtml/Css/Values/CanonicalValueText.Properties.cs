@@ -73,6 +73,9 @@ internal static partial class CanonicalValueText
             case "font-variant-east-asian": return Ordered(items, s_eastAsian);
             case "font-synthesis": return Ordered(items, s_synthesis);
             case "contain": return Ordered(items, s_contain);
+            // CSS Box 4 section 3.2: both block sides are written as block.
+            case "margin-trim":
+                return items.Count == 2 && items.Exists(x => x.Word == "block-start") && items.Exists(x => x.Word == "block-end") ? "block" : null;
             case "container-type": return Ordered(items, s_containerType);
             case "position-try-fallbacks": return TryList(items, 0);
             case "position-try":

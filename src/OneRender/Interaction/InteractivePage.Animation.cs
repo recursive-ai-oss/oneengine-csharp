@@ -425,6 +425,7 @@ public sealed partial class InteractivePage
         _hits.TrimMemory();
         _repaintPainter?.TrimMemory();
         _repaintList?.TrimMemory();
+        _frameList = null;
         _trimmed = true;
     }
 
