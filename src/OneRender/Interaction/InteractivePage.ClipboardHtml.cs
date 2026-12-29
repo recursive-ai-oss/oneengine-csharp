@@ -418,7 +418,8 @@ public sealed partial class InteractivePage
     private static bool IsSafeAttribute(string name, string value)
     {
         if (name.StartsWith("on", System.StringComparison.OrdinalIgnoreCase)
-            || name.ToLowerInvariant() is "srcdoc" or "action" or "formaction" or "ping" or "nonce" or "autofocus" or "is")
+            || name.ToLowerInvariant() is "srcdoc" or "action" or "formaction" or "ping" or "nonce" or "autofocus" or "is"
+                or "form" or "popovertarget" or "commandfor")
         {
             return false;
         }

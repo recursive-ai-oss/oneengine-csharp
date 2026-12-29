@@ -65,6 +65,7 @@ public class ClipboardMarkupTests
     [InlineData("<img src=x.png onerror=alert(1)><script>alert(1)</script>", "<img src=\"x.png\">")]
     [InlineData("<a href=' JaVa\tScript:alert(1)'>a</a>", "<a>a</a>")]
     [InlineData("<a href='data:text/html,x' ping=/p>a</a>", "<a>a</a>")]
+    [InlineData("<button form=pay popovertarget=menu>go</button>", "<button>go</button>")]
     [InlineData("<form action=/steal><x-run onfocus=f()><b>b</b></x-run></form><iframe srcdoc='<script></script>'></iframe><meta http-equiv=refresh>", "<b>b</b>")]
     [InlineData("<svg><a xlink:href='javascript:x'><set attributeName=href to=javascript:x></set><text>t</text></a></svg>", "<svg><a><text>t</text></a></svg>")]
     public void PastedMarkupLosesWhatCouldRun(string clipboard, string expected)
