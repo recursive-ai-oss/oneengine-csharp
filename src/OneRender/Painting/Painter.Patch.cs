@@ -232,7 +232,7 @@ public sealed partial class Painter
         _journalEditSource = options.Editing?.SourceElement ?? -1;
         // A single-line field is patched too, when its text is one fragment: that fragment's span holds the field's clip and shift items, so
         // rewriting it follows the scroll that typing causes.
-        _journalEditView = _caretValid && !_caretEmpty && options.Editing is { } view && (view.Multiline || _slotFragment == _caretFrag) ? view : null;
+        _journalEditView = _caretFixed && !_caretEmpty && options.Editing is { } view && (view.Multiline || _slotFragment == _caretFrag) ? view : null;
         if (_journalEditView is not null)
         {
             _journalEditSig = PatchSignature(_journalEditView);
@@ -270,8 +270,9 @@ public sealed partial class Painter
         now is null ? _journalOptions.Editing is null : _journalEditView is not null && ReferenceEquals(now, _journalEditView) && PatchSignature(now).Equals(_journalEditSig);
 
     // What must be equal for a rewrite of the edited text to be enough. The scroll of a single-line field is not part of it: the rewrite
-    // writes the field's clip and shift items again from the view.
-    private static EditSignature PatchSignature(TextEditView e) => EditSignature.Of(e) with { ScrollX = 0 };
+    // writes the field's clip and shift items again from the view. Nor is the number of the element in the styled tree, which edits
+    // elsewhere can change; that it is the same control is checked by its box.
+    private static EditSignature PatchSignature(TextEditView e) => EditSignature.Of(e) with { ScrollX = 0, Source = 0 };
 
     /// <summary>
     /// Brings the retained list up to date by painting again only the fragments that can look different, over the items they wrote
@@ -282,8 +283,9 @@ public sealed partial class Painter
     /// <param name="options">The options of the last paint.</param>
     /// <param name="delta">What layout changed; ignored unless <paramref name="layoutRan"/>.</param>
     /// <param name="layoutRan">True when a layout ran since the last paint.</param>
+    /// <param name="layouts">How many layouts <paramref name="delta"/> adds up.</param>
     /// <returns>False when the list was left as it was or partly rewritten and the caller must paint it in full (the damage so far stays valid).</returns>
-    internal bool TryPatch(FragmentTree fragments, RetainedDisplayList retained, in PaintOptions options, LayoutDelta? delta, bool layoutRan)
+    internal bool TryPatch(FragmentTree fragments, RetainedDisplayList retained, in PaintOptions options, LayoutDelta? delta, bool layoutRan, int layouts = 1)
     {
         LastPatchDecline = 0;
         if (_scrollingPerspective)
@@ -301,12 +303,12 @@ public sealed partial class Painter
         // Fragments added and removed, with the two trees paired by the layout, are followed too (Painter.Structural.cs).
         bool mapped = layoutRan && delta is { Mapped: true, Aligned: false } && StructuralPatchEnabled && delta.OldCount == _journalCount && delta.NewCount == fragments.Count;
         if (!_journalValid || !ReferenceEquals(_journalTree, fragments) || !ReferenceEquals(_journalRetained, retained) || Observer is not null
-            || !SameOptions(in options) || (!mapped && fragments.Count != _journalCount) || fragments.Version != _journalVersion + (layoutRan ? 1 : 0)
+            || !SameOptions(in options) || (!mapped && fragments.Count != _journalCount) || fragments.Version != _journalVersion + (layoutRan ? layouts : 0)
             || (layoutRan && !mapped && (delta is null || !delta.Aligned))
             || (layoutRan && (_journalGaps || fragments.HasGapRules)))
         {
             LastPatchDecline = (_journalValid ? 0 : 1) + (ReferenceEquals(_journalTree, fragments) ? 0 : 2) + (SameOptions(in options) ? 0 : 4) + (!mapped && fragments.Count != _journalCount ? 8 : 0)
-                + (fragments.Version != _journalVersion + (layoutRan ? 1 : 0) ? 16 : 0) + (layoutRan && !mapped && (delta is null || !delta.Aligned) ? 32 : 0)
+                + (fragments.Version != _journalVersion + (layoutRan ? layouts : 0) ? 16 : 0) + (layoutRan && !mapped && (delta is null || !delta.Aligned) ? 32 : 0)
                 + (layoutRan && (_journalGaps || fragments.HasGapRules) ? 64 : 0);
             return false;
         }
@@ -477,7 +479,7 @@ public sealed partial class Painter
         {
             // The selection items sit in the first fragment of the text and the caret in the last: both are written again from the view.
             ResolveEditing(in options);
-            if (_edit is null || _journalSelFragment >= _n || _journalCaretFragment >= _n)
+            if (_edit is null || _editControlBox != _journalEditBox || _journalSelFragment >= _n || _journalCaretFragment >= _n)
             {
                 return Fail();
             }
