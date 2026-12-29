@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
+- `progress()` in CSS math expressions.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
@@ -14,6 +16,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
 - List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
 - Floats of no width or height take their place.
+- `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
+- `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
+- `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.
+- Animations: matrices and unpaired transform functions accumulate, filter accumulation clamps only the result, a perspective can reach `0px`, position keywords measured from the far edge interpolate and add correctly, and `clip-rule` and `color-interpolation-filters` animate.
+- `clip` on a positioned box flattens `transform-style: preserve-3d`.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 

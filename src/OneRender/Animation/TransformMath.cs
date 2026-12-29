@@ -231,6 +231,47 @@ internal static class TransformMath
         }
     }
 
+    /// <summary>
+    /// CSS Transforms 2 section 12, accumulation of matrices: the decomposed parts are added (scales about 1) and the rotations composed.
+    /// Where either cannot be decomposed the second replaces the first.
+    /// </summary>
+    public static Matrix4x4 Accumulate(in Matrix4x4 first, in Matrix4x4 second)
+    {
+        Span<double> from = stackalloc double[16];
+        Span<double> to = stackalloc double[16];
+        Span<double> buf = stackalloc double[34];
+        var a = new Decomposed { Translate = buf.Slice(0, 3), Scale = buf.Slice(3, 3), Skew = buf.Slice(6, 3), Perspective = buf.Slice(9, 4), Quaternion = buf.Slice(13, 4) };
+        var b = new Decomposed { Translate = buf.Slice(17, 3), Scale = buf.Slice(20, 3), Skew = buf.Slice(23, 3), Perspective = buf.Slice(26, 4), Quaternion = buf.Slice(30, 4) };
+        Load(in first, from);
+        Load(in second, to);
+        if (!Invertible(in first) || !Invertible(in second) || !Decompose(from, ref a) || !Decompose(to, ref b))
+        {
+            return second;
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            a.Translate[i] += b.Translate[i];
+            a.Scale[i] += b.Scale[i] - 1;
+            a.Skew[i] += b.Skew[i];
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            a.Perspective[i] += b.Perspective[i] - (i == 3 ? 1 : 0);
+        }
+
+        // Quaternion product (x, y, z, w).
+        double ax = a.Quaternion[0], ay = a.Quaternion[1], az = a.Quaternion[2], aw = a.Quaternion[3];
+        double bx = b.Quaternion[0], by = b.Quaternion[1], bz = b.Quaternion[2], bw = b.Quaternion[3];
+        a.Quaternion[0] = (aw * bx) + (ax * bw) + (ay * bz) - (az * by);
+        a.Quaternion[1] = (aw * by) - (ax * bz) + (ay * bw) + (az * bx);
+        a.Quaternion[2] = (aw * bz) + (ax * by) - (ay * bx) + (az * bw);
+        a.Quaternion[3] = (aw * bw) - (ax * bx) - (ay * by) - (az * bz);
+        Recompose(a, from);
+        return Store(from);
+    }
+
     /// <summary>Interpolates two decomposed matrices into <paramref name="result"/> (a 16-number buffer); false when either cannot be decomposed.</summary>
     public static bool InterpolateMatrices(ReadOnlySpan<double> from, ReadOnlySpan<double> to, double progress, Span<double> result)
     {

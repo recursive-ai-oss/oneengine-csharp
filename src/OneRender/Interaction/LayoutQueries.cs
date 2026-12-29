@@ -309,6 +309,30 @@ public sealed partial class LayoutQueries
         return false;
     }
 
+    // CSSOM section 9 with CSS Transforms 1 section 6: the reference box of an element inside an inline svg, for its resolved values.
+    internal bool TrySvgReferenceBox(Node element, TransformBoxKind kind, out double width, out double height)
+    {
+        width = height = 0;
+        for (Node a = element.Parent; !a.IsNull; a = a.Parent)
+        {
+            if (!a.IsElement || a.Namespace != ElementNamespace.Svg || !a.LocalName.Equals("svg", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            StyledNode svg = _styled.FindBySource(a.Index);
+            if (svg.IsNull || svg.Replaced != ReplacedKind.Svg)
+            {
+                continue;
+            }
+
+            Fragment first = FirstFragment(svg);
+            return !first.IsNull && _hits.SvgSceneOf(first.Index, svg, out _, out _) is { } scene && scene.TryReferenceBox(element, kind, out width, out height);
+        }
+
+        return false;
+    }
+
     /// <summary><see cref="GetBoundingClientRect(Node)"/> for a styled node.</summary>
     /// <param name="element">The styled element.</param>
     /// <returns>The rectangle.</returns>
