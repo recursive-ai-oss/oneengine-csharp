@@ -738,7 +738,8 @@ public sealed partial class BlockLayoutEngine
 
         // CSS Overflow 3 §2.2: a scroll container with no height, holding nothing with a height, has nothing to scroll to; a box that is flat
         // along its top edge does not give it a horizontal range.
-        if ((t.Flags & FrameFlags.ScrollContainer) != 0 && t.Box >= 0 && bh - _out.BorderOf(t.Frag).Vertical - t.GutB <= 0 && t.OvB <= _out.BorderOf(t.Frag).Top)
+        if ((t.Flags & FrameFlags.ScrollContainer) != 0 && t.Box >= 0 && _boxes.Make(t.Box).Values is { Direction: DirectionKind.Rtl, WritingMode: WritingModeKind.HorizontalTb }
+            && bh - _out.BorderOf(t.Frag).Vertical - t.GutB <= 0 && t.OvB <= _out.BorderOf(t.Frag).Top)
         {
             t.OvL = 0;
             t.OvR = t.W;
