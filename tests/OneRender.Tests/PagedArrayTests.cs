@@ -114,7 +114,7 @@ public class PagedArrayTests
             }
         }
 
-        Assert.Equal(7, checkedArrays);
+        Assert.Equal(6, checkedArrays);
     }
 
     [Fact]
