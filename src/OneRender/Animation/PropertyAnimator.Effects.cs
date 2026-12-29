@@ -332,14 +332,18 @@ internal static partial class PropertyAnimator
         return (f.A * s, f.B * s, f.C * s, length > 0 ? Math.Cos(f.Angle / 2) : 1);
     }
 
+    private static (double X, double Y, double Z, double W) Upper((double X, double Y, double Z, double W) q) => q.W < 0 ? (-q.X, -q.Y, -q.Z, -q.W) : q;
+
     private static void SetRotation(TransformFunction f, (double X, double Y, double Z, double W) q)
     {
         double length = Math.Sqrt((q.X * q.X) + (q.Y * q.Y) + (q.Z * q.Z));
         double angle = 2 * Math.Atan2(length, q.W);
         bool still = length < 1e-9;
-        f.A = still ? 0 : q.X / length;
-        f.B = still ? 0 : q.Y / length;
-        f.C = still ? 1 : q.Z / length;
+        // What rounding leaves of an axis that is along x, y or z is not a component of it.
+        static double Component(double v) => Math.Abs(v) < 1e-12 ? 0 : v;
+        f.A = still ? 0 : Component(q.X / length);
+        f.B = still ? 0 : Component(q.Y / length);
+        f.C = still ? 1 : Component(q.Z / length);
         f.Angle = still ? 0 : angle;
     }
 
@@ -357,7 +361,9 @@ internal static partial class PropertyAnimator
 
     private static void SlerpRotations(TransformFunction result, TransformFunction from, TransformFunction to, double t)
     {
-        (double X, double Y, double Z, double W) a = Quaternion(from), b = Quaternion(to);
+        // q and -q are one rotation: taken with a positive real part, as a decomposed matrix gives it, the arc between two is the short one
+        // and a whole turn is no turn (CSS Transforms 2 section 12).
+        (double X, double Y, double Z, double W) a = Upper(Quaternion(from)), b = Upper(Quaternion(to));
         double dot = Math.Clamp((a.X * b.X) + (a.Y * b.Y) + (a.Z * b.Z) + (a.W * b.W), -1, 1);
         double theta = Math.Acos(dot), sin = Math.Sin(theta);
 
