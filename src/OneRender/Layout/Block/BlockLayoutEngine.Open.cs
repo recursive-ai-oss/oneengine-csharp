@@ -781,8 +781,9 @@ public sealed partial class BlockLayoutEngine
             double shared = island && (_frames[pi].Flags & FrameFlags.Flex) != 0 ? _out.BaselineOf(rf.Index) : double.NaN;
             if ((_frames[pi].Flags & FrameFlags.Flex) == 0)
             {
-                _frames[pi].InflowEndX = Math.Max(_frames[pi].InflowEndX, x + borderW + mr);
-                _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x - ml);
+                // The margin box counts as specified: an over-constrained margin is only ignored in placing the box (CSS2 section 10.3.3).
+                _frames[pi].InflowEndX = Math.Max(_frames[pi].InflowEndX, x + borderW + (v.MarginRight.Kind == LengthKind.Px ? v.MarginRight.Value : mr));
+                _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x - (v.MarginLeft.Kind == LengthKind.Px ? v.MarginLeft.Value : ml));
             }
 
             Attach(pi, x, y, borderW, bh, mb, QuirkyEnd(in v, false), shared, lOvL, lOvT, lOvR, lOvB, false, false, relDx, relDy);

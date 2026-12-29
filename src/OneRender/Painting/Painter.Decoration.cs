@@ -713,6 +713,11 @@ public sealed partial class Painter
         // Compositing 1 §5: background-blend-mode blends each layer with the layers below it and the color, never with what is behind the
         // element, so the whole background is one isolated group when any layer blends.
         bool blends = bg.HasImages && AnyBlend(v.BackgroundBlendModes) && _scopes < MaxScopes - 2;
+        // Backgrounds 4, background-clip: text. Where every layer and the color are clipped to the text, they are put together first and
+        // cut once: cut one by one, each would show a fringe of the ones under it at the glyphs' antialiased edges.
+        _textMaskHeld = !canvas && ClippedToTextAsOne(bg, layers, v.BackgroundColor.A > 0f) && _scopes + 4 < MaxScopes
+            && PushTextMask(f, MaxLayers + 1, in v, in g, false);
+        bool held = _textMaskHeld;
         if (blends)
         {
             _list.PushGroup(Id2(f, 28, 0), 1f);
@@ -753,7 +758,7 @@ public sealed partial class Painter
             }
 
             PaintColor c = ToColor(v.BackgroundColor, cur);
-            bool textMask = colorClip == BackgroundBoxKind.Text && _scopes + 4 < MaxScopes && PushTextMask(f, MaxLayers, in v, in g, false);
+            bool textMask = colorClip == BackgroundBoxKind.Text && !held && _scopes + 4 < MaxScopes && PushTextMask(f, MaxLayers, in v, in g, false);
             bool ring = colorClip is BackgroundBoxKind.BorderArea or BackgroundBoxKind.BorderAreaText && _scopes + 4 < MaxScopes;
             bool ringMask = ring && g.Shape == 0 && v.BorderImage.Source.Kind == ImageSourceKind.None && HasStripedBorder(in v);
             if (ringMask)
@@ -871,6 +876,39 @@ public sealed partial class Painter
             _list.PopGroup();
             _scopes--;
         }
+
+        if (held)
+        {
+            _textMaskHeld = false;
+            PopTextMask();
+        }
+    }
+
+    private bool _textMaskHeld;
+
+    // Whether more than one thing is painted and all of it is clipped to the text.
+    private static bool ClippedToTextAsOne(BackgroundSpec bg, int layers, bool hasColor)
+    {
+        if (!bg.HasImages)
+        {
+            return false;
+        }
+
+        int painted = hasColor ? 1 : 0;
+        for (int i = 0; i < layers; i++)
+        {
+            if (bg.Images[i].Kind != ImageSourceKind.None)
+            {
+                if (bg.Clips[i % bg.Clips.Length] != BackgroundBoxKind.Text)
+                {
+                    return false;
+                }
+
+                painted++;
+            }
+        }
+
+        return painted > 1 && (!hasColor || bg.Clips[(bg.LayerCount - 1) % bg.Clips.Length] == BackgroundBoxKind.Text);
     }
 
     // CSS2 §17.5.1: with separate borders the background of a column, column group, row or row group shows under its cells only; the spacing
@@ -1491,7 +1529,7 @@ public sealed partial class Painter
         // Dashes, dots and the gap of a double border are part of what the border area is, so those borders clip through a mask of the
         // border as drawn; a solid or ridged border is the plain ring.
         bool borderMask = ringClip && !textClip && g.Shape == 0 && v.BorderImage.Source.Kind == ImageSourceKind.None && HasStripedBorder(in v);
-        bool pushedTextMask = textClip && _scopes + 4 < MaxScopes && PushTextMask(f, i, in v, in g, borderText);
+        bool pushedTextMask = textClip && !_textMaskHeld && _scopes + 4 < MaxScopes && PushTextMask(f, i, in v, in g, borderText);
         bool pushedBorderMask = false;
         if (borderMask && _scopes + 4 < MaxScopes)
         {

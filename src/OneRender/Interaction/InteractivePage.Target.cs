@@ -10,6 +10,19 @@ namespace OneRender.Interaction;
 public sealed partial class InteractivePage
 {
 
+    // Whether the host set another target than the styles have; a style query shows it first.
+    private bool TargetMoved()
+    {
+        if (_snap is null || _mutable is not { } md)
+        {
+            return false;
+        }
+
+        Node applied = _live is null ? _view.Context.Target : _live.Target;
+        MutableNode wanted = md.TargetElement;
+        return (!wanted.IsNull || !applied.IsNull) && !applied.Equals(_snap.ToNode(wanted));
+    }
+
     private InputOutcome SyncTargetElement(CancellationToken ct)
     {
         if (_mutable is null || _snap is null || _flushing || _disposed)

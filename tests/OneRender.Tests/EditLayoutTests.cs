@@ -194,7 +194,8 @@ public class EditLayoutTests
         p.Focus(f);
         p.SetSelection(f, 3, 3);
         double t = 1000;
-        for (int i = 0; i < 4; i++)
+        // Enough lines that the scrollbar is there before the edits that are counted: a bar that appears lays the page out again.
+        for (int i = 0; i < 6; i++)
         {
             p.InsertText("\n", t += 16);
         }

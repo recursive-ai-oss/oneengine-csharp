@@ -30,6 +30,12 @@ public enum ItemKind : byte
     /// <summary>A run of positioned glyphs of one face, size and color, with its source text.</summary>
     GlyphRun = 7,
 
+    /// <summary>
+    /// The outlines of a run of glyphs stroked with a line centered on them (format 1.8, <c>-webkit-text-stroke</c>). It carries what a
+    /// <see cref="GlyphRun"/> carries, its color being the stroke's, and a stroke width.
+    /// </summary>
+    StrokeGlyphRun = 9,
+
     /// <summary>An inline SVG document drawn into a rectangle (format 1.2).</summary>
     SvgImage = 8,
 
