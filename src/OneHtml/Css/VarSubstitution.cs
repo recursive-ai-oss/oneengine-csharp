@@ -154,6 +154,10 @@ internal sealed class AttrScope(Func<string, string?> get)
     /// <summary>The element's position among its sibling elements, from 1, for <c>sibling-index()</c>; 0 leaves the tree-counting functions as written.</summary>
     public int SiblingIndex { get; set; }
 
+    /// <summary>The counts of an element whose declaration keeps its tree-counting functions as written (an unregistered custom property): an
+    /// <c>if()</c> condition is still decided by them.</summary>
+    public (int Index, int Count) ConditionCounts { get; set; }
+
     /// <summary>The number of those siblings, the element included, for <c>sibling-count()</c>.</summary>
     public int SiblingCount { get; set; }
 
@@ -195,7 +199,7 @@ internal sealed class AttrScope(Func<string, string?> get)
 
     /// <summary>The scope for a value of a function's hypothetical element: the same element, the names of the tree that defines the function.</summary>
     public AttrScope ForFunction(int scope, IReadOnlyDictionary<string, RegisteredProperty?> types) =>
-        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, Owner = Owner, RandomCall = RandomCall };
+        new(Get) { SiblingIndex = SiblingIndex, SiblingCount = SiblingCount, ConditionCounts = ConditionCounts, Depth = Depth, TreeScope = scope, Functions = Functions, Steps = Steps, LocalTypes = types, ContainersHeld = ContainersHeld, Element = Element, Property = Property, Owner = Owner, RandomCall = RandomCall };
 
     /// <summary>The types of the parameters and result of the function being evaluated, which a <c>style()</c> query of its body reads.</summary>
     public IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes { get; init; }
@@ -335,6 +339,30 @@ public static class VarSubstitution
             }
 
             if (RandomFunction.Is(r, i) && !RandomFunction.IsValidSyntax(r, i))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // A declaration's value may hold any tokens (CSS Variables 1 section 2) except the ones that would end a declaration: a bad string or bad url
+    // anywhere, and at the top level a semicolon, a "!" (CSS Syntax 3 §8.2; "!important" is not part of the value) or a closing bracket with no opener.
+    internal static bool IsDeclarationValue(ComponentValueList value)
+    {
+        TokenRange r = TokenRange.Of(value);
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (r.Kind(i) is CssTokenKind.BadString or CssTokenKind.BadUrl)
+            {
+                return false;
+            }
+        }
+
+        for (int i = r.From; i < r.To; i = r.Next(i))
+        {
+            if (r.Kind(i) is CssTokenKind.Semicolon or CssTokenKind.RightBracket or CssTokenKind.RightParen or CssTokenKind.RightBrace || r.IsDelim(i, '!'))
             {
                 return false;
             }
@@ -1191,6 +1219,12 @@ public static class VarSubstitution
                 }
             }
 
+            (int heldIndex, int heldCount) = (attrs.SiblingIndex, attrs.SiblingCount);
+            if (heldIndex == 0 && attrs.ConditionCounts.Index > 0)
+            {
+                (attrs.SiblingIndex, attrs.SiblingCount) = attrs.ConditionCounts;
+            }
+
             bool waits = false;
             for (int i = condition.From; i < condition.To && !waits; i++)
             {
@@ -1212,6 +1246,7 @@ public static class VarSubstitution
                 SubstitutionResult text = Substitute(CssTree.ParseComponentValueList(condition.RawText()).Values, props, limits, attrs, tainted, textOnly: true);
                 attrs.Property = outer;
                 attrs.Depth--;
+                (attrs.SiblingIndex, attrs.SiblingCount) = (heldIndex, heldCount);
                 if (text.Status == SubstitutionStatus.LimitExceeded)
                 {
                     failed = SubstitutionStatus.LimitExceeded;
@@ -1226,6 +1261,8 @@ public static class VarSubstitution
 
                 condition = TokenRange.Parse(text.Text);
             }
+
+            (attrs.SiblingIndex, attrs.SiblingCount) = (heldIndex, heldCount);
 
             if (IfFunction.Evaluate(condition, props, attrs) == true)
             {

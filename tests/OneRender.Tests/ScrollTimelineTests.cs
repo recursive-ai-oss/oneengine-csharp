@@ -1,0 +1,325 @@
+using System.Linq;
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Painting;
+using RecursiveAI.OneEngine.Layout;
+using OneRender.Style;
+using RecursiveAI.OneHtml;
+
+namespace OneRender.Tests;
+
+// Scroll-driven Animations 1: CSS animations on scroll and view progress timelines.
+public class ScrollTimelineTests
+{
+    private const string Head = "<style>body{margin:0}@keyframes grow{from{width:100px}to{width:200px}}" +
+        "#s{overflow:hidden;width:200px;height:100px;position:relative}#t{height:10px;width:50px}";
+
+    private static InteractivePage Page(string css, string body)
+    {
+        var page = InteractivePage.Create("<!DOCTYPE html>" + Head + css + "</style>" + body,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        return page;
+    }
+
+    private static string Width(InteractivePage page, string id = "t") =>
+        ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById(id).Index), "width")!;
+
+    private static string Css(InteractivePage page, string name) =>
+        ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById("t").Index), name)!;
+
+    private static void Scroll(InteractivePage page, double y, string id = "s")
+    {
+        page.ScrollElementTo(page.Page.Document.GetElementById(id), 0, y);
+        page.Advance(page.AnimationTime + 16);
+    }
+
+    [Theory]
+    [InlineData("animation:grow linear;animation-timeline:scroll()")]
+    [InlineData("animation:grow 10s linear;animation-timeline:scroll(nearest block)")]
+    [InlineData("animation:grow linear;animation-timeline:--x")]
+    public void ProgressFollowsTheScrollOffset(string animation)
+    {
+        using var page = Page($"#s{{scroll-timeline:--x}}#t{{{animation}}}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        Assert.Equal("100px", Width(page));
+        Scroll(page, 50);
+        Assert.Equal("150px", Width(page));
+        Scroll(page, 100);
+        Assert.Equal("200px", Width(page));
+        Scroll(page, 0);
+        Assert.Equal("100px", Width(page));
+    }
+
+    [Fact]
+    public void ScrollIsSampledOncePerFrame()
+    {
+        using var page = Page("#t{animation:grow linear;animation-timeline:scroll()}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 50);
+        Assert.Equal("100px", Width(page));
+        page.Advance(32);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Theory]
+    // A subject of 100px in a port of 100px that starts 200px down: cover runs from 100 to 300, contain is the single offset 200.
+    [InlineData("normal", 100, "100px")]
+    [InlineData("normal", 200, "150px")]
+    [InlineData("normal", 300, "200px")]
+    [InlineData("entry", 150, "150px")]
+    [InlineData("exit 0% exit 100%", 250, "150px")]
+    [InlineData("cover 25% cover 75%", 200, "150px")]
+    public void ViewProgressFollowsTheSubject(string range, double offset, string width)
+    {
+        using var page = Page($"#t{{height:100px;animation:grow linear both;animation-timeline:view();animation-range:{range}}}",
+            "<div id=s><div style='height:200px'></div><div id=t></div><div style='height:400px'></div></div>");
+        Scroll(page, offset);
+        Assert.Equal(width, Width(page));
+    }
+
+    [Fact]
+    public void ANameIsFoundThroughTimelineScope()
+    {
+        using var page = Page("body{timeline-scope:--x}#s{scroll-timeline-name:--x}#t{animation:grow linear;animation-timeline:--x}",
+            "<div id=t></div><div id=s><div style='height:200px'></div></div>");
+        Scroll(page, 50);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Theory]
+    [InlineData("animation-timeline:none")]
+    [InlineData("animation-timeline:--nothing")]
+    [InlineData("animation-timeline:scroll(self)")]
+    public void AnInactiveTimelineHasNoEffect(string timeline)
+    {
+        using var page = Page($"#t{{animation:grow linear both;{timeline}}}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        Scroll(page, 50);
+        Assert.Equal("50px", Width(page));
+    }
+
+    [Fact]
+    public void AScrolledFrameDoesNotAskForMore()
+    {
+        using var page = Page("#t{animation:grow linear;animation-timeline:scroll()}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        // The first frame changed the width, so one more reads the timelines of that layout.
+        page.Advance(32);
+        Assert.False(page.IsAnimating);
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 50);
+        Assert.Equal(page.AnimationTime, page.NextAnimationFrameTime);
+        page.Advance(48);
+        page.Advance(64);
+        Assert.False(page.IsAnimating);
+    }
+
+    [Fact]
+    public void AScrolledFrameOfATransformAllocatesNothing()
+    {
+        using var page = Page("body{timeline-scope:--x}@keyframes slide{to{transform:translateX(100px)}}#s{scroll-timeline:--x}" +
+            "#t{animation:slide linear;animation-timeline:--x}#u{height:10px;animation:slide linear both;animation-timeline:view()}",
+            "<div id=t></div><div id=s><div style='height:40px'></div><div id=u></div><div style='height:200px'></div></div>");
+        Node scroller = page.Page.Document.GetElementById("s");
+        double time = 16;
+        long Frame(int i)
+        {
+            page.ScrollElementTo(scroller, 0, 10 + (i % 7));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            page.Advance(time += 16);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Frame(i);
+        }
+
+        long allocated = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            allocated += Frame(i);
+        }
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Theory]
+    // Scroll-driven Animations 1 §3.2: the subject sits 50px into a box that sticks 400px down a 500px port. Without sticking it would be in
+    // view from 250 to 850; the box falls behind by up to 200px.
+    [InlineData("cover", 250, 1050)]
+    [InlineData("contain", 550, 950)]
+    [InlineData("entry", 250, 550)]
+    [InlineData("exit", 950, 1050)]
+    public void AViewRangeFollowsAStickySubject(string range, double start, double end)
+    {
+        using var page = Page("#s{height:500px;overflow:auto}.g{height:550px}#k{position:sticky;top:400px;height:200px}#t{position:relative;top:50px;height:100px;width:50px;" +
+            $"animation:grow linear both;animation-timeline:view();animation-range:{range}}}",
+            "<div id=s><div class=g></div><div class=g><div style='height:150px'></div><div id=k><div id=t></div></div></div><div class=g></div></div>");
+        Scroll(page, start);
+        Assert.Equal("100px", Width(page));
+        Scroll(page, (start + end) / 2);
+        Assert.Equal("150px", Width(page));
+        Scroll(page, end);
+        Assert.Equal("200px", Width(page));
+    }
+
+    [Theory]
+    [InlineData(280)]
+    [InlineData(300)]
+    [InlineData(320)]
+    public void AStickyInlineBoxMovesTheTimelineAsAStickyBlockDoes(double offset)
+    {
+        string Progress(string wrapper)
+        {
+            using var page = Page("#s{height:100px}.sp{height:300px}.w{position:sticky;top:40px}#t{height:50px;animation:grow linear both;animation-timeline:view()}",
+                $"<div id=s><div class=sp></div><{wrapper} class=w><div id=t></div></{wrapper}><div class=sp></div></div>");
+            Scroll(page, offset);
+            return Width(page);
+        }
+
+        Assert.Equal(Progress("div"), Progress("span"));
+    }
+
+    [Fact]
+    public void AChangedRangeMovesTheAnimationOnTheNextFrame()
+    {
+        using var page = Page("@keyframes s{from{transform:translateX(100px)}to{transform:translateX(0px)}}#s{height:200px}" +
+            "#t{margin:800px 0;height:100px;width:100px;animation:s auto linear;animation-timeline:--t;view-timeline:--t}#t.x{animation-range:exit 0% exit 100%}", "<div id=s><div id=t></div></div>");
+        Scroll(page, 860);
+        Assert.Equal("matrix(1, 0, 0, 1, 13.3333, 0)", Css(page, "transform"));
+        page.SetAttribute(page.Page.Document.GetElementById("t"), "class", "x");
+        page.Advance(page.AnimationTime + 16);
+        Assert.Equal("matrix(1, 0, 0, 1, 40, 0)", Css(page, "transform"));
+    }
+
+    [Fact]
+    public void ATimelineNamesItsScrollContainerAsACommitDoes()
+    {
+        using var page = Page("#s{scroll-timeline:--x}", "<div id=s><div id=t></div><div style='height:190px'></div></div><div style='height:900px'></div>");
+        Node scroller = page.Page.Document.GetElementById("s");
+        PageTimeline element = page.CreateScrollTimeline(scroller);
+        PageTimeline view = page.CreateViewTimeline(page.Page.Document.GetElementById("t"));
+        PageTimeline viewport = page.CreateScrollTimeline(page.Page.Document.DocumentElement);
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        page.Repaint(painter, list, new PaintOptions(800, 600) { Scroll = page.Page.Scroll });
+        FrameCommit commit = new FrameCommitter().Commit(painter, list, new System.Numerics.Vector2(800, 600));
+        Assert.Equal(0, viewport.SourceKey);
+        Assert.Contains(commit.Scrollers, s => s.Key != 0 && s.Key == element.SourceKey);
+        Assert.Equal(element.SourceKey, view.SourceKey);
+        Assert.Null(page.CreateScrollTimeline(page.Page.Document.GetElementById("t")).SourceKey);
+    }
+
+    [Fact]
+    public void AScriptAnimationRunsOnAScrollTimelineInPercent()
+    {
+        using var page = Page(string.Empty, "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        PageTimeline timeline = page.CreateScrollTimeline(page.Page.Document.GetElementById("s"));
+        Assert.Equal(0, timeline.CurrentTime);
+        Assert.Equal(100, timeline.EndOffset);
+        PageAnimation animation = page.Animate(page.Page.Document.GetElementById("t"), [Frame("100px"), Frame("200px")], timeline: timeline);
+        page.Advance(32);
+        Assert.Equal(0, animation.CurrentTime);
+        Assert.Equal("100px", Width(page));
+        Scroll(page, 50);
+        Assert.Equal(50, animation.CurrentTime);
+        Assert.Equal("150px", Width(page));
+        // The end of the timeline is still inside an effect that ends there.
+        Scroll(page, 100);
+        Assert.Equal("200px", Width(page));
+        Scroll(page, 25);
+        Assert.Equal("125px", Width(page));
+        animation.RangeStart = "50%";
+        Scroll(page, 75);
+        Assert.Equal("150px", Width(page));
+        Assert.Equal("50%", animation.RangeStart);
+        Assert.Throws<ArgumentException>(() => animation.RangeStart = "later");
+    }
+
+    [Fact]
+    public void APausedAnimationHoldsItsPlaceWhilePageScrolls()
+    {
+        using var page = Page("#t{animation:grow linear;animation-timeline:scroll()}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        Scroll(page, 50);
+        PageAnimation animation = Assert.Single(page.GetAnimations());
+        Assert.True(animation.Timeline.IsProgressBased);
+        animation.Pause();
+        page.Advance(page.AnimationTime + 16);
+        Scroll(page, 80);
+        Assert.Equal("150px", Width(page));
+        animation.Play();
+        page.Advance(page.AnimationTime + 16);
+        page.Advance(page.AnimationTime + 16);
+        Assert.Equal("180px", Width(page));
+        animation.Timeline = page.DocumentTimeline;
+        Assert.False(animation.Timeline.IsProgressBased);
+    }
+
+    [Fact]
+    public void ManyNamesBelowADeepTreeAreLookedUpAgainWhenStylesChange()
+    {
+        const int Depth = 300;
+        string names = string.Join(",", Enumerable.Repeat("grow", 64));
+        string timelines = string.Join(",", Enumerable.Range(0, 64).Select(i => "--n" + i));
+        using var page = Page("#s2{overflow:hidden;height:100px}.named{scroll-timeline:--n63}.a{animation-name:" + names + ";animation-timing-function:linear;animation-timeline:" + timelines + "}",
+            "<div id=s>" + string.Concat(Enumerable.Repeat("<div>", Depth)) + "<div id=t class=a></div>" + string.Concat(Enumerable.Repeat("<div class=a></div>", 200))
+            + string.Concat(Enumerable.Repeat("</div>", Depth)) + "<div style='height:5000px'></div></div>");
+        page.Advance(32);
+        Assert.False(page.IsAnimating);
+        Assert.Equal("50px", Width(page));
+
+        // A name declared further up is found, and one nearer takes over, once styles say so.
+        page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "named");
+        page.Advance(48);
+        page.Advance(64);
+        Assert.Equal("100px", Width(page));
+        page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "");
+        page.Advance(80);
+        page.Advance(96);
+        Assert.Equal("50px", Width(page));
+    }
+
+    [Fact]
+    public void StickySubjectsPastTheFramesSearchLimitAreInactive()
+    {
+        const int Count = 3000;
+        using var page = Page(".k{position:sticky;top:0}.v{height:10px;width:50px;animation:grow linear both;animation-timeline:view()}",
+            "<div id=s><div class=k>" + string.Concat(Enumerable.Repeat("<div>", 8)) + "<div id=t class=v></div>" + string.Concat(Enumerable.Repeat("<div class=v></div>", Count))
+            + "<div id=last class=v></div>" + string.Concat(Enumerable.Repeat("</div>", 8)) + "</div></div>");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.False(page.IsAnimating);
+        Assert.NotEqual("50px", Width(page));
+        Assert.Equal("50px", Width(page, "last"));
+    }
+
+    [Fact]
+    public void APageWithMoreViewTimelinesThanThePageHoldsComesToRest()
+    {
+        using var page = Page(".v{height:1px;width:50px;animation:grow linear both;animation-timeline:view()}",
+            "<div id=s><div id=t class=v></div>" + string.Concat(Enumerable.Repeat("<div class=v></div>", 10_100)) + "<div id=last class=v></div></div>");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.False(page.IsAnimating);
+        Assert.NotEqual("50px", Width(page));
+        Assert.Equal("50px", Width(page, "last"));
+        Scroll(page, 5);
+        page.Advance(page.AnimationTime + 16);
+        Assert.False(page.IsAnimating);
+    }
+
+    [Theory]
+    [InlineData("animation-range:entry 1e308% exit 1e308%")]
+    [InlineData("view-timeline-inset:1e308% 1e308%;animation-timeline:view(1e308% -1e308%)")]
+    public void ARangeThatOverflowsDoesNotKeepThePageBusy(string extra)
+    {
+        using var page = Page("#t{animation:grow linear both;animation-timeline:view();" + extra + "}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.False(page.IsAnimating);
+    }
+
+    private static AnimationKeyframe Frame(string width)
+    {
+        var frame = new AnimationKeyframe();
+        frame.Set("width", width);
+        return frame;
+    }
+}

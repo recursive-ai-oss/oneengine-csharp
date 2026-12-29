@@ -11,7 +11,7 @@ public sealed partial class BlockLayoutEngine
     /// scrollable overflow of its parent, in place of the untransformed extent. Coordinates are the box's own (origin at its border
     /// box corner); a clipped axis has already been cut to the border box by the caller.
     /// </summary>
-    private static void TransformOverflow(in ComputedValues v, double w, double h, ref double ovL, ref double ovT, ref double ovR, ref double ovB)
+    internal static void TransformOverflow(in ComputedValues v, double w, double h, ref double ovL, ref double ovT, ref double ovR, ref double ovB)
     {
         if (!v.HasTransform)
         {
