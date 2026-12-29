@@ -70,6 +70,9 @@ internal sealed class CascadeScratch
 
     /// <summary>Set when such a rule applied.</summary>
     public bool SawStarting;
+
+    /// <summary>True while the style is cascaded as if no author-origin rules were there, which is what <c>revert</c> in a keyframe stands for.</summary>
+    public bool NoAuthor;
     public readonly List<int> Touched = [];
 
     /// <summary>The element's custom properties as a substitution that looks for a CSS-wide keyword reads them; null until one does.</summary>
@@ -1375,6 +1378,24 @@ internal sealed partial class StyleEngine
     // ---- the cascade for one element ----
 
     /// <summary>
+    /// The style an element would have without any author-origin rule, presentational hint or style attribute, inheriting from
+    /// <paramref name="parent"/> (CSS Cascade 5 section 7.3.4: what <c>revert</c> in the animation origin rolls back to).
+    /// </summary>
+    public ComputedStyle ComputeReverted(Node el, ComputedStyle? parent, SelectorMatchOptions options)
+    {
+        CascadeScratch s = GetScratch();
+        s.NoAuthor = true;
+        try
+        {
+            return Compute(el, parent, options);
+        }
+        finally
+        {
+            s.NoAuthor = false;
+        }
+    }
+
+    /// <summary>
     /// The starting style (CSS Transitions 2 §3.2) of an element, or of its pseudo-element when <paramref name="pseudo"/> names one: the
     /// cascade with the rules of <c>@starting-style</c> blocks, inheriting from <paramref name="parent"/>. Null when none of those rules
     /// matches, found without a cascade when the sheets have no such block.
@@ -1494,7 +1515,7 @@ internal sealed partial class StyleEngine
         }
 
         MatchRules(el, options, s, staticMatches);
-        if (overrides is null && !baseSelect)
+        if (overrides is null && !baseSelect && !s.NoAuthor)
         {
             Matched?.Invoke(el, s.Matched);
         }
@@ -1512,6 +1533,11 @@ internal sealed partial class StyleEngine
         if (baseSelect)
         {
             AddBaseSelectRules(el, options, s.Sources);
+        }
+
+        if (s.NoAuthor)
+        {
+            s.Sources.RemoveAll(static source => source.Rule.Origin == StyleOrigin.Author);
         }
 
         if (s.Meter is { UserAgentOnly: false } meter)
@@ -2609,7 +2635,7 @@ internal sealed partial class StyleEngine
     /// <summary>
     /// True once a style read <c>sibling-index()</c> or <c>sibling-count()</c>: from then on a change of an element's children restyles the children.
     /// </summary>
-    internal bool CountsTree => Volatile.Read(ref _countsTree);
+    internal bool CountsTree => Volatile.Read(ref _countsTree) || Db.ContainersCountTree;
 
     private bool _countsTree;
 
@@ -3379,7 +3405,8 @@ internal sealed partial class StyleEngine
         }
 
         SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
-        if (!r.IsValid || UrlTaint.Violates(r) || (slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)))
+        if (!r.IsValid || UrlTaint.Violates(r) || (v.NeedsAttrs ? slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)
+                : custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains)))
         {
             return null;
         }
@@ -3387,10 +3414,11 @@ internal sealed partial class StyleEngine
         ComponentValueList value = r.Value;
         bool rewritten = d.Rule.Quirks && QuirkyValues.Rewrite(PropertyIds.Info[v.PropertyId].Name, ref value);
 
+        // A keyword that substitution produced, such as var()'s fallback, acts as written (CSS Values 5 section 8).
         CssWideKeyword kw = CssWideKeywords.Detect(value);
         if (kw != CssWideKeyword.None)
         {
-            return null;
+            return kw == CssWideKeyword.Initial ? ComputedStyle.InitialOf(slot) : kw == CssWideKeyword.Inherit ? InheritFrom(parent, slot) : null;
         }
 
         if (!ParsedDeclaration.IsValidLonghand(PropertyIds.Info[slot].Name, value) && TypedOrChecked(slot))
@@ -3408,8 +3436,8 @@ internal sealed partial class StyleEngine
         return new StyleValue(slot, null, value, CssWideKeyword.None, d, false, rewritten ? null : r.Text);
     }
 
-    // A font-size that reads a registered custom property written in font-relative units of this element is a cycle: the property is computed against the
-    // font size it feeds (CSS Properties and Values API 1 section 2.4, CSS Variables 1 section 3.2). The declaration is invalid at computed-value time.
+    // A font-size whose attr() leads to a registered property written in font-relative units of this element is a cycle too, though its
+    // tokens do not name that property (CSS Values 5 section 8.7, CSS Properties and Values API 1 section 2.4).
     private bool ReadsFontRelativeProperty(SubstitutionResult r, CustomProps custom)
     {
         if (Registry is null || r.Used is null || custom.Winners is null)
@@ -3419,21 +3447,7 @@ internal sealed partial class StyleEngine
 
         foreach (string name in r.Used)
         {
-            if (Registry.TryGet(name, out RegisteredProperty? rp) && !rp!.IsUniversal && custom.Winners.TryGetValue(name, out StyleValue? w) && UsesFontRelativeUnit(w.Tokens))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool UsesFontRelativeUnit(ComponentValueList value)
-    {
-        TokenRange t = TokenRange.Of(value);
-        for (int i = t.From; i < t.To; i++)
-        {
-            if (t.Kind(i) == CssTokenKind.Dimension && t.TryUnit(i, out CssUnit unit) && CssUnits.IsFontRelative(unit) && CssUnits.GetName(unit)[0] != 'r')
+            if (Registry.TryGet(name, out RegisteredProperty? rp) && !rp!.IsUniversal && custom.Winners.TryGetValue(name, out StyleValue? w) && UsesUnitOf(w.Tokens, true, false))
             {
                 return true;
             }
@@ -3464,7 +3478,9 @@ internal sealed partial class StyleEngine
     {
         PropertyRegistry? registry = Registry;
         LengthContext? used = null;
-        bool shared = parent is not null && _custom.Capacity != 0 && (names.Length != 0 || registry is { NonInheriting.Length: > 0 });
+        // A cycle with this element's font-size or line-height depends on those declarations, which the shared results do not tell apart.
+        HashSet<string>? cyclic = registry is null ? null : UnitCycle(registry, parent, ids, vals, names, values);
+        bool shared = cyclic is null && parent is not null && _custom.Capacity != 0 && (names.Length != 0 || registry is { NonInheriting.Length: > 0 });
         for (int i = 0; shared && i < values.Length; i++)
         {
             shared = !values[i].NeedsAttrs;
@@ -3472,7 +3488,7 @@ internal sealed partial class StyleEngine
 
         if (!shared)
         {
-            return registry is null ? BuildCustom(parent, names, values) : BuildCustomRegistered(registry, parent, names, values, ids, vals, out used);
+            return registry is null ? BuildCustom(parent, names, values) : BuildCustomRegistered(registry, parent, names, values, ids, vals, cyclic, out used);
         }
 
         var key = new CustomKey(parent!.Custom, names, values, valuesHash);
@@ -3482,7 +3498,7 @@ internal sealed partial class StyleEngine
         }
 
         int reads = EnvironmentVariables.Reads;
-        CustomProps built = registry is null ? BuildCustom(parent, names, values) : BuildCustomRegistered(registry, parent, names, values, ids, vals, out used);
+        CustomProps built = registry is null ? BuildCustom(parent, names, values) : BuildCustomRegistered(registry, parent, names, values, ids, vals, null, out used);
         if (reads == EnvironmentVariables.Reads)
         {
             _custom.Set(key, (built, used));
@@ -3574,7 +3590,7 @@ internal sealed partial class StyleEngine
     // syntax (once var() is substituted) is invalid at computed-value time, so the property behaves as unset: it keeps the inherited value if it
     // inherits and takes the initial value if not.
     // usedContext is what registered values were computed against, or null when none needed computing.
-    private CustomProps BuildCustomRegistered(PropertyRegistry registry, ComputedStyle? parent, string[] names, StyleValue[] values, int[] ids, StyleValue[] vals, out LengthContext? usedContext)
+    private CustomProps BuildCustomRegistered(PropertyRegistry registry, ComputedStyle? parent, string[] names, StyleValue[] values, int[] ids, StyleValue[] vals, HashSet<string>? cyclic, out LengthContext? usedContext)
     {
         usedContext = null;
         CustomProps inherited = parent?.Custom ?? CustomProps.Empty;
@@ -3607,10 +3623,11 @@ internal sealed partial class StyleEngine
             }
         }
 
+        // The parent's cycle is not this element's, so the parent's object is not passed down.
         if (names.Length == 0)
         {
             Commit();
-            return edited ? new CustomProps(cur, inherited.Winners, inherited.Tainted) : inherited;
+            return edited || inherited.Cyclic is not null ? new CustomProps(cur, inherited.Winners, inherited.Tainted) : inherited;
         }
 
         var winners = new Dictionary<string, StyleValue>(StringComparer.Ordinal);
@@ -3648,13 +3665,28 @@ internal sealed partial class StyleEngine
             }
         }
 
+        // A property in a cycle has no value of its own: a registered one keeps what unset gives, and an unregistered one none.
+        Dictionary<string, StyleValue> resolvable = winners;
+        if (cyclic is not null)
+        {
+            resolvable = new Dictionary<string, StyleValue>(winners, StringComparer.Ordinal);
+            foreach (string name in cyclic)
+            {
+                resolvable.Remove(name);
+                if (!registry.TryGet(name, out _))
+                {
+                    Set(name, null);
+                }
+            }
+        }
+
         // var() in the values below reads the initial and inherited values set above.
         Commit();
         HashSet<string>? tainted = NeedsTaintSet(inherited, winners);
         if (winners.Count > 0)
         {
             LengthContext? ctx = null;
-            Dictionary<string, string> resolved = VarSubstitution.ResolveCustomProperties(new WinnerTokens(winners), cur, null, (name, text) =>
+            Dictionary<string, string> resolved = VarSubstitution.ResolveCustomProperties(new WinnerTokens(resolvable), cur, null, (name, text) =>
             {
                 if (!registry.TryGet(name, out RegisteredProperty? r) || r!.IsUniversal)
                 {
@@ -3663,7 +3695,10 @@ internal sealed partial class StyleEngine
 
                 LengthContext lc = ctx ??= RegisteredContext(parent, ids, vals);
                 return registry.Compute(r, text, in lc);
-            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null);
+            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null,
+            // A registered property that is cyclic or invalid computes to what unset gives, and var() reads that (CSS Properties and Values
+            // API 1 section 2.5).
+            name => registry.TryGet(name, out _));
             usedContext = ctx;
             foreach (string name in winners.Keys)
             {
@@ -3680,13 +3715,13 @@ internal sealed partial class StyleEngine
             }
         }
 
-        if (!edited)
+        if (!edited && cyclic is null && inherited.Cyclic is null)
         {
             return inherited;
         }
 
         Commit();
-        return new CustomProps(cur, winners.Count == 0 ? inherited.Winners : winners, tainted is { Count: > 0 } ? tainted : inherited.Tainted);
+        return new CustomProps(cur, winners.Count == 0 ? inherited.Winners : winners, tainted is { Count: > 0 } ? tainted : inherited.Tainted) { Cyclic = cyclic };
     }
 
     // The lengths a registered property's value resolves against: this element's font-size (read from its own cascaded declaration when that is

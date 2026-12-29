@@ -72,6 +72,33 @@ public class SvgReferenceEditTests
     }
 
     [Theory]
+    [InlineData("<div style='filter:url(#f)'></div><svg width=0 height=0><defs style=display:none><filter id=f><feFlood flood-color=blue /></filter></defs></svg>")]
+    [InlineData("<div></div><svg width=0 height=0><defs style=display:none><filter id=f color-interpolation-filters=sRGB><feGaussianBlur stdDeviation='0 5'></feGaussianBlur></filter></defs></svg><div style='filter:url(#f)'></div>")]
+    public void APrimitiveTakenOutOfAFilterReachesTheBoxesThatUseIt(string body)
+    {
+        MutableDocument doc = MutableDocument.Parse(Box + body);
+        InteractivePage page = Open(doc);
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        var options = new PaintOptions(300, 200) { Fonts = FontProviders.CreateDefault() };
+        page.Repaint(painter, list, in options);
+        MutableNode filter = Find(doc.Root, "filter");
+        for (MutableNode c = filter.FirstChild; !c.IsNull; c = filter.FirstChild)
+        {
+            c.Remove();
+        }
+
+        page.Flush();
+        page.Repaint(painter, list, in options);
+
+        MutableDocument after = MutableDocument.Parse(Box + body);
+        Find(after.Root, "filter").FirstChild.Remove();
+        var wanted = new DisplayList();
+        new Painter().Paint(Open(after).Page.Fragments, wanted, new PaintOptions(300, 200) { Fonts = FontProviders.CreateDefault() });
+        Assert.Equal(Draw(wanted), Draw(list.Current));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ADrawingThatComesOrGoesReachesTheBoxesThatReferToIt(bool comes)

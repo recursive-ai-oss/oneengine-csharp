@@ -38,7 +38,8 @@ public sealed partial class LayoutQueries
     public bool IntersectionUnchanged(Node target, ref ulong stamp)
     {
         StyledNode s = StyledOf(target);
-        ulong now = StampOf(s);
+        // An element a drawing draws has no box to stamp: its geometry is in the drawing's markup.
+        ulong now = s.IsNull && target.IsElement && target.Namespace == ElementNamespace.Svg ? 0 : StampOf(s);
         bool same = now != 0 && now == stamp;
         stamp = now;
         return same;
