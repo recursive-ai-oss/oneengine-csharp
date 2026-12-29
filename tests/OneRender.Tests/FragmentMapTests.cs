@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using OneRender.Interaction;
 using OneRender.Layout;
@@ -65,6 +66,51 @@ public class FragmentMapTests
                 Bounds[i] = t.BorderBoxOf(i);
                 Baseline[i] = t.BaselineOf(i);
             }
+        }
+    }
+
+    // A grid beside inline boxes split over several lines, in a tree that a reshaped splice has left with free slots.
+    [Fact]
+    public void SplitBoxesGridsAndFreeSlotsArePaired()
+    {
+        var fonts = FontProviders.CreateDefault();
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><body style='margin:0;font:14px/20px sans-serif'><div id=ta style='display:flow-root;width:200px'>a<br>b<br>c</div>"
+            + "<div style='width:120px'><span>one two three four five six seven eight nine ten</span></div><div style='display:grid;grid-template-columns:1fr 1fr'><i>g</i><i>h</i></div>"
+            + "<ul id=list></ul><p>tail</p>");
+        var page = InteractivePage.Create(md, new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H }, null);
+        md.Root.QuerySelector("#ta").SetTextContent("a");
+        page.Flush();
+        Assert.True(page.Page.Fragments.DeadCount > 0, "the text area's lines left free slots");
+        bool wasContained = BlockLayoutEngine.ContainedLayoutEnabled;
+        // Whole layouts are paired.
+        BlockLayoutEngine.ContainedLayoutEnabled = false;
+        try
+        {
+            for (int step = 0; step < 4; step++)
+            {
+                var old = new Snapshot(page.Page.Fragments);
+                MutableNode li = md.CreateElement("li");
+                li.SetTextContent("row " + step.ToString(CultureInfo.InvariantCulture));
+                md.Root.QuerySelector("#list").AppendChild(li);
+                page.Flush();
+                LayoutDelta d = page.Page.Updater!.LayoutDelta;
+                Assert.True(d.Mapped, "step " + step + ": aligned " + d.Aligned + " why " + d.Why + " map " + d.MapWhy);
+                for (int i = 0; i < page.Page.Fragments.Count; i++)
+                {
+                    int o = d.OldIndexOf(i);
+                    if (o >= 0)
+                    {
+                        Assert.False(old.Dead[o]);
+                        Assert.Equal(old.Box[o], page.Page.Fragments.BoxOf(i));
+                    }
+                }
+
+                Assert.DoesNotContain(Enumerable.Range(0, d.MapRemovedCount), k => old.Dead[d.MapRemovedAt(k)]);
+            }
+        }
+        finally
+        {
+            BlockLayoutEngine.ContainedLayoutEnabled = wasContained;
         }
     }
 

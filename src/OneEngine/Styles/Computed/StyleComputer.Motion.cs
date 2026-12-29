@@ -688,7 +688,7 @@ internal sealed partial class StyleComputer
             case PropertyId.TransitionTimingFunction: d.TransitionTimingFunction = s.TransitionTimingFunction; break;
             case PropertyId.TransitionDelay: d.TransitionDelay = s.TransitionDelay; break;
             case PropertyId.TransitionBehavior: d.TransitionBehavior = s.TransitionBehavior; break;
-            case >= PropertyId.AnimationTimeline and <= PropertyId.TriggerScope: CopyTimelineProperty(id, ref d, in s); break;
+            case >= PropertyId.AnimationTimeline and <= PropertyId.TimelineScope or >= PropertyId.AnimationTrigger and <= PropertyId.TriggerScope: CopyTimelineProperty(id, ref d, in s); break;
             case PropertyId.AnimationName: d.AnimationName = s.AnimationName; break;
             case PropertyId.AnimationDuration: d.AnimationDuration = s.AnimationDuration; break;
             case PropertyId.AnimationTimingFunction: d.AnimationTimingFunction = s.AnimationTimingFunction; break;

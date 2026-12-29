@@ -300,7 +300,7 @@ internal static partial class ComputedValueText
             case PropertyId.FontVariantAlternates: return v.Ext.Features?.Get(FontFeatureSet.Alternates) ?? "normal";
             case PropertyId.FontFeatureSettings: return v.Ext.Features?.Get(FontFeatureSet.Settings) is { } settings ? SerializedText.FeatureSettings(settings) : "normal";
             case PropertyId.TextOverflow: return v.TextOverflow switch { TextOverflowKind.Ellipsis => "ellipsis", TextOverflowKind.Custom => QuoteCssString(v.TextOverflowString ?? string.Empty), _ => "clip" };
-            case >= PropertyId.AnimationTimeline and <= PropertyId.TriggerScope: return TimelineText(id, v.Timelines ?? TimelineStyle.Initial);
+            case >= PropertyId.AnimationTimeline and <= PropertyId.TimelineScope or >= PropertyId.AnimationTrigger and <= PropertyId.TriggerScope: return TimelineText(id, v.Timelines ?? TimelineStyle.Initial);
             default: return GapText(id, in v) ?? (id >= PropertyId.TransitionProperty && id <= PropertyId.AnimationPlayState ? MotionText(id, in v) : PaintText(id, in v)) ?? string.Empty;
         }
     }

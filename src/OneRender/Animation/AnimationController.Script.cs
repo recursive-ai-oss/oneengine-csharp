@@ -81,6 +81,7 @@ internal sealed partial class AnimationController
 
     internal void AddPending(TimedAnimation a)
     {
+        _parkedTasks = 0;
         if (!a.InPendingList)
         {
             a.InPendingList = true;

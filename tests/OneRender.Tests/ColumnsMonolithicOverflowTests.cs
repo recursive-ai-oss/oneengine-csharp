@@ -32,4 +32,42 @@ public class ColumnsMonolithicOverflowTests
         Assert.Equal(l.Pieces("a")[1].X, c.X, 2);
         Assert.Equal(l.Pieces("a")[1].Y - 30, c.Y, 2);
     }
+
+    [Fact]
+    public void WhatOverflowsABlockBeforeASpannerIsCutAtTheFullColumnHeight()
+    {
+        // Break 3 section 5.1: the overflow is a flow of its own beside the sibling that follows the block, so the four columns are
+        // balanced to its 200px, not broken where the sibling starts.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:4;column-gap:0;width:100px'><div style='height:20px'><div style='height:40px'></div><div style='height:160px'></div></div>"
+            + "<div style='height:20px'></div><div id=s style='column-span:all;height:50px'></div></div>");
+        Assert.Equal(50, Assert.Single(l.Pieces("s")).Y, 2);
+    }
+
+    [Fact]
+    public void ColumnFlexItemsTallerThanTheColumnEachOverflowTheirOwn()
+    {
+        // The first column grows to the end of the item that starts it, so the second item starts the second column at its top.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:60px;width:100px'><div style='display:flex;flex-direction:column;height:200px'>"
+            + "<div id=b style='contain:size;height:100px'></div><div id=c style='contain:size;height:100px'></div></div></div>");
+        Rect b = Assert.Single(l.Pieces("b"));
+        Rect c = Assert.Single(l.Pieces("c"));
+        Assert.Equal(b.Y, c.Y, 2);
+        Assert.Equal(b.X + 50, c.X, 2);
+    }
+
+    [Fact]
+    public void ABoxPulledUpOverASpannerStillStartsItsColumnsBelowIt()
+    {
+        // The 130px box is pulled 70px up: the 60px of it below the spanner are shared by the two columns, the rest lies above them.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;width:100px'><div style='height:60px'></div><div><div id=s style='column-span:all;height:40px'></div></div>"
+            + "<div id=b style='margin-top:-70px;height:130px'></div></div>");
+        Rect s = Assert.Single(l.Pieces("s"));
+        Rect[] b = l.Pieces("b");
+        Assert.Equal(2, b.Length);
+        Assert.Equal(s.Bottom + 30, b[0].Bottom, 2);
+        Assert.Equal(s.Bottom, b[1].Y, 2);
+    }
 }

@@ -191,6 +191,9 @@ internal sealed class ContainerAnswers
 
     private readonly List<int> _path = [];
 
+    // For an element, its place among its sibling elements, numbered a parent at a time.
+    private readonly Dictionary<int, (int Index, int Count)> _positions = [];
+
     public int Version;
 
     public List<int> Passed { get; } = [];
@@ -211,6 +214,39 @@ internal sealed class ContainerAnswers
     {
         _answers.Clear();
         _nearest.Clear();
+        _positions.Clear();
+    }
+
+    /// <summary>What <c>sibling-index()</c> and <c>sibling-count()</c> are for an element (CSS Values 5, tree-counting functions).</summary>
+    public (int Index, int Count) PositionOf(int element, ContainerEnv env)
+    {
+        if (_positions.TryGetValue(element, out (int Index, int Count) position))
+        {
+            return position;
+        }
+
+        Node parent = new Node(env.Document, element).Parent;
+        if (parent.IsNull)
+        {
+            return (1, 1);
+        }
+
+        int count = 0;
+        for (Node child = parent.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            count += child.IsElement ? 1 : 0;
+        }
+
+        int index = 0;
+        for (Node child = parent.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            if (child.IsElement)
+            {
+                _positions[child.Index] = (++index, count);
+            }
+        }
+
+        return _positions.GetValueOrDefault(element, (1, 1));
     }
 
     public int Nearest(int element, ContainerEnv env)
@@ -511,7 +547,7 @@ internal static class ContainerQueryParser
         for (int i = inner.From; i < inner.To; i++)
         {
             CssTokenKind k = inner.Kind(i);
-            if (k == CssTokenKind.Function && inner.IsFunction(i, "var"))
+            if (k == CssTokenKind.Function && (inner.IsFunction(i, "var") || AttrFunction.IsTreeCounting(inner, i)))
             {
                 return true;
             }
@@ -1026,7 +1062,7 @@ internal static class ContainerEvaluator
                 && (q.Name is null || style.ContainerTraits.HasName(q.Name))
                 && Eligible(style.ContainerTraits, style.Mode, q.Need))
             {
-                result = q.Condition is null ? Tri.True : EvaluateNode(q.Condition, a, style, env);
+                result = q.Condition is null ? Tri.True : EvaluateNode(q.Condition, a, style, env, answers);
                 break;
             }
 
@@ -1080,7 +1116,7 @@ internal static class ContainerEvaluator
         return (need & (ContainerNeed.Block | ContainerNeed.Both)) == 0 || size;
     }
 
-    private static Tri EvaluateNode(MqNode root, int container, ComputedStyle style, ContainerEnv env)
+    private static Tri EvaluateNode(MqNode root, int container, ComputedStyle style, ContainerEnv env, ContainerAnswers answers)
     {
         var work = new Stack<(MqNode Node, int Next)>();
         var results = new Stack<Tri>();
@@ -1090,7 +1126,7 @@ internal static class ContainerEvaluator
             (MqNode node, int next) = work.Pop();
             if (node.Kind == MqKind.Feature)
             {
-                results.Push(EvaluateLeaf(node, container, style, env));
+                results.Push(EvaluateLeaf(node, container, style, env, answers));
                 continue;
             }
 
@@ -1125,7 +1161,7 @@ internal static class ContainerEvaluator
         return results.Pop();
     }
 
-    private static Tri EvaluateLeaf(MqNode node, int container, ComputedStyle style, ContainerEnv env)
+    private static Tri EvaluateLeaf(MqNode node, int container, ComputedStyle style, ContainerEnv env, ContainerAnswers answers)
     {
         if (node.Tag is not ContainerLeaf leaf)
         {
@@ -1134,12 +1170,12 @@ internal static class ContainerEvaluator
 
         if (leaf.RangeSides is not null)
         {
-            return EvaluateStyleRange(leaf, Subject(container, style, env));
+            return EvaluateStyleRange(leaf, Subject(container, style, env, answers));
         }
 
         if (leaf.StyleName is not null)
         {
-            return EvaluateStyleFeature(leaf, Subject(container, style, env));
+            return EvaluateStyleFeature(leaf, Subject(container, style, env, answers));
         }
 
         if (leaf.Anchored is not null)
@@ -1157,13 +1193,13 @@ internal static class ContainerEvaluator
         if (node.Children.Count == 1)
         {
             // style( ... ): the condition inside.
-            return EvaluateNode(node.Children[0], container, style, env);
+            return EvaluateNode(node.Children[0], container, style, env, answers);
         }
 
         MqFeature? feature = node.Feature;
         if (leaf.Deferred is not null)
         {
-            feature = ResolveDeferred(leaf.Deferred, container, style, env);
+            feature = ResolveDeferred(leaf.Deferred, container, style, env, answers);
         }
 
         if (feature is null)
@@ -1196,14 +1232,22 @@ internal static class ContainerEvaluator
         }
     }
 
-    // A size feature written with var() or relative units, read against one container: var() takes the container's computed custom properties and em, rem and the
+    // A size feature written with var(), tree counting or relative units, read against one container: var() takes the container's computed custom properties and em, rem and the
     // like take its font sizes. A value that is not valid after substitution makes the feature unknown (CSS Conditional 5 §6.1).
-    private static MqFeature? ResolveDeferred(string text, int container, ComputedStyle style, ContainerEnv env)
+    private static MqFeature? ResolveDeferred(string text, int container, ComputedStyle style, ContainerEnv env, ContainerAnswers answers)
     {
         ComponentValueList list = CssTree.ParseComponentValueList(text).Values;
-        if (VarSubstitution.ContainsVar(list))
+        // Tree counting in a container condition counts the query container's siblings.
+        AttrScope? counting = null;
+        if (AttrFunction.ContainsTreeCounting(list))
         {
-            SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values);
+            (int index, int count) = answers.PositionOf(container, env);
+            counting = new AttrScope(static _ => null) { SiblingIndex = index, SiblingCount = count };
+        }
+
+        if (counting is not null || VarSubstitution.ContainsVar(list))
+        {
+            SubstitutionResult sub = VarSubstitution.Substitute(list, style.Custom.Values, null, counting);
             if (!sub.IsValid)
             {
                 return null;
@@ -1281,9 +1325,24 @@ internal static class ContainerEvaluator
     // What a style() test is asked of: the computed custom properties of an element, what it inherits them from, and how its own values are read.
     private readonly record struct StyleSubject(
         IReadOnlyDictionary<string, string> Custom, PropertyRegistry? Registry, ComputedStyle? Lengths, IReadOnlyDictionary<string, string>? Inherited, Func<string, string?>? Attribute,
-        IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes = null);
+        IReadOnlyDictionary<string, RegisteredProperty?>? LocalTypes = null)
+    {
+        /// <summary>The query container's place among its siblings, asked only by a condition that counts them.</summary>
+        public (int Container, ContainerEnv Env, ContainerAnswers Answers)? Siblings { get; init; }
 
-    private static StyleSubject Subject(int container, ComputedStyle style, ContainerEnv env)
+        public AttrScope? Counting(ComponentValueList list)
+        {
+            if (Siblings is not { } at || !AttrFunction.ContainsTreeCounting(list))
+            {
+                return null;
+            }
+
+            (int index, int count) = at.Answers.PositionOf(at.Container, at.Env);
+            return new AttrScope(Attribute ?? (static _ => null)) { SiblingIndex = index, SiblingCount = count };
+        }
+    }
+
+    private static StyleSubject Subject(int container, ComputedStyle style, ContainerEnv env, ContainerAnswers answers)
     {
         int parent = env.ParentElement(container);
         return new StyleSubject(
@@ -1291,7 +1350,10 @@ internal static class ContainerEvaluator
             style.Basis.Registry,
             style,
             parent >= 0 && env.StyleOf(parent) is { } above ? above.Custom.Values : null,
-            new Node(env.Document, container).GetAttribute);
+            new Node(env.Document, container).GetAttribute)
+        {
+            Siblings = (container, env, answers),
+        };
     }
 
     /// <summary>A <c>style()</c> test of an <c>if()</c>, asked of the element the value is substituted for; null when it does not parse.</summary>
@@ -1426,9 +1488,10 @@ internal static class ContainerEvaluator
         }
 
         list = CssTree.ParseComponentValueList(resolved).Values;
-        if (VarSubstitution.ContainsVar(list))
+        AttrScope? counting = subject.Counting(list);
+        if (counting is not null || VarSubstitution.ContainsVar(list))
         {
-            SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom);
+            SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom, null, counting);
             if (!sub.IsValid)
             {
                 return false;
@@ -1474,10 +1537,11 @@ internal static class ContainerEvaluator
 
         string query = leaf.StyleValue!;
         ComponentValueList list = CssTree.ParseComponentValueList(query).Values;
-        if (VarSubstitution.ContainsSubstitution(list))
+        AttrScope? counting = subject.Counting(list);
+        if (counting is not null || VarSubstitution.ContainsSubstitution(list))
         {
-            // var() and attr() are those of the query container (CSS Conditional 5 <style-feature>).
-            SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom, null, subject.Attribute is { } get ? new AttrScope(get) : null);
+            // var(), attr() and the tree-counting functions are those of the query container (CSS Conditional 5 <style-feature>).
+            SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom, null, counting ?? (subject.Attribute is { } get ? new AttrScope(get) : null));
             if (!sub.IsValid)
             {
                 return Tri.Unknown;

@@ -101,4 +101,15 @@ public class ScopeTests
         live.ApplyState(ElementStateChange.Hover(default));
         Assert.Equal(Black, live.GetStyle(doc.GetElementById(id)).GetComputedValue("color"));
     }
+
+    [Theory]
+    [InlineData("@scope (:host) { :scope { color: green } }")]
+    [InlineData("@scope (:host) { :is(:scope, .a) { color: green } }")]
+    [InlineData("@scope { :scope { color: green } }")]
+    public void The_host_as_scoping_root_is_styled_by_scope(string css)
+    {
+        Document doc = Document.Parse(Encoding.UTF8.GetBytes($"<!doctype html><div id=host><template shadowrootmode=open><style>{css}</style><div class=a></div></template></div>"));
+        DocumentStyles styles = DocumentStyles.Create(doc);
+        Assert.Equal("rgb(0, 128, 0)", styles.GetStyle(doc.GetElementById("host")).GetComputedValue("color"));
+    }
 }
