@@ -1722,6 +1722,95 @@ internal sealed partial class SvgHitScene
         return true;
     }
 
+    /// <summary>
+    /// The box, in content-box coordinates, that the clip paths on an element and around it leave it to show in (CSS Masking 1 section 5);
+    /// false when some of what it draws is not clipped. A box of negative size means nothing shows.
+    /// </summary>
+    public bool TryClipBounds(Node element, out double x, out double y, out double width, out double height)
+    {
+        x = y = width = height = 0;
+        if (!IsValid || element.IsNull)
+        {
+            return false;
+        }
+
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        int seen = -1;
+        bool any = false;
+        foreach (Item it in _items)
+        {
+            if (!it.Owners.Contains(element.Index))
+            {
+                continue;
+            }
+
+            if (it.Clip < 0)
+            {
+                return false;
+            }
+
+            any = true;
+            if (it.Clip == seen)
+            {
+                continue;
+            }
+
+            seen = it.Clip;
+            double left = double.MinValue, top = double.MinValue, right = double.MaxValue, bottom = double.MaxValue;
+            int steps = 0;
+            for (int clip = it.Clip; clip >= 0 && steps++ < 64; clip = _clipRefs[clip].Parent)
+            {
+                (double x0, double y0, double x1, double y1) = ClipExtent(clip);
+                (left, top, right, bottom) = (Math.Max(left, x0), Math.Max(top, y0), Math.Min(right, x1), Math.Min(bottom, y1));
+            }
+
+            if (left <= right && top <= bottom)
+            {
+                (minX, minY, maxX, maxY) = (Math.Min(minX, left), Math.Min(minY, top), Math.Max(maxX, right), Math.Max(maxY, bottom));
+            }
+        }
+
+        if (minX > maxX)
+        {
+            width = height = -1;
+            return any;
+        }
+
+        (x, y, width, height) = (minX, minY, maxX - minX, maxY - minY);
+        return true;
+    }
+
+    // The bounding box of the shapes of one clip reference; inverted when it has none.
+    private (double X0, double Y0, double X1, double Y1) ClipExtent(int index)
+    {
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        ClipRef r = _clipRefs[index];
+        if (r.ClipEl >= 0)
+        {
+            ClipDef def = DefOf(r.ClipEl);
+            double bx = 0, by = 0, bw = 0, bh = 0;
+            if (!def.BoundingBox || (LocalBounds(r.RefEl, in r.Ctm, out bx, out by, out bw, out bh) && bw > 0 && bh > 0))
+            {
+                foreach (Item shape in def.Shapes)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        shape.Forward.Apply((k & 1) == 0 ? shape.MinX : shape.MaxX, (k & 2) == 0 ? shape.MinY : shape.MaxY, out double px, out double py);
+                        if (def.BoundingBox)
+                        {
+                            def.Own.Apply(bx + (px * bw), by + (py * bh), out px, out py);
+                        }
+
+                        r.Ctm.Apply(px, py, out double qx, out double qy);
+                        (minX, minY, maxX, maxY) = (Math.Min(minX, qx), Math.Min(minY, qy), Math.Max(maxX, qx), Math.Max(maxY, qy));
+                    }
+                }
+            }
+        }
+
+        return (minX, minY, maxX, maxY);
+    }
+
     // The bounding box of everything an element draws, in the user space given by <paramref name="space"/>.
     private bool LocalBounds(int refDom, in M space, out double x, out double y, out double w, out double h)
     {

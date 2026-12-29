@@ -1067,6 +1067,31 @@ public sealed partial class Painter
         return zoomed;
     }
 
+    private readonly Dictionary<(string Markup, float Width, float Height, double Zoom), string> _svgPercentCache = new();
+
+    // CSS Transforms 1 section 6: percentages in a transform on an svg child are of its viewport, which is the box divided by the zoom.
+    private string SizedPercentTransforms(string markup, float width, float height, double zoom)
+    {
+        if (markup.IndexOf('\u0002') < 0)
+        {
+            return markup;
+        }
+
+        var key = (markup, width, height, zoom);
+        if (!_svgPercentCache.TryGetValue(key, out string? sized))
+        {
+            if (_svgPercentCache.Count >= 64)
+            {
+                _svgPercentCache.Clear();
+            }
+
+            sized = Tree.SvgSerializer.ResolvePercentTransforms(markup, width / zoom, height / zoom);
+            _svgPercentCache[key] = sized;
+        }
+
+        return sized;
+    }
+
     // Documents marked for a backend to take the JPEG files they name as stored (image-orientation: none), made once per document.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, string> _svgAsStored = new();
 
@@ -1097,6 +1122,7 @@ public sealed partial class Painter
             return;
         }
 
+        markup = SizedPercentTransforms(markup, cr.Width, cr.Height, v.Zoom);
         if (v.Zoom != 1)
         {
             markup = ZoomedViewport(markup, cr.Width, cr.Height, v.Zoom);
@@ -1241,6 +1267,7 @@ public sealed partial class Painter
         }
 
         double zoom = box.Values.Zoom;
+        markup = SizedPercentTransforms(markup, (float)e.MarginLeft, (float)e.MarginTop, zoom);
         if (zoom != 1)
         {
             markup = ZoomedViewport(markup, (float)e.MarginLeft, (float)e.MarginTop, zoom);
@@ -1286,6 +1313,7 @@ public sealed partial class Painter
             return;
         }
 
+        markup = SizedPercentTransforms(markup, hg.Content.Width, hg.Content.Height, hv.Zoom);
         if (hv.Zoom != 1)
         {
             markup = ZoomedViewport(markup, hg.Content.Width, hg.Content.Height, hv.Zoom);

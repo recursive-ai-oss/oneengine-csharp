@@ -28,6 +28,8 @@ internal static class SvgSerializer
         int taintedFilter = -1;
         HashSet<int>? passThrough = null;
         TransformReference(root, out double refW, out double refH);
+        // An outermost svg without a view box whose size only layout knows: percentages are filled in when it is painted.
+        bool unsized = !referenced && root.LocalName == "svg" && (refW == 0 || refH == 0) && root.GetAttribute("viewBox") is null;
         Node n = root;
         while (true)
         {
@@ -145,10 +147,15 @@ internal static class SvgSerializer
                 // A clipPath serialized as a definition of its own has no box the painter could transform, so its CSS transform goes in the markup.
                 bool cssCarried = n.Index != rootIndex || n.LocalName == "clipPath";
                 bool originApplied = false;
+                string? percent = null;
                 List<(string Name, string Value)>? geometry = null;
                 if (cascaded is not null && cssCarried)
                 {
                     cssTransformDeclared = CssTransform(cascaded, n.GetAttribute("transform"), refW, refH, out cssTransform, out originApplied);
+                    if (unsized && cssTransform is not null && n.Index != rootIndex)
+                    {
+                        percent = PercentTerms(cascaded, n.GetAttribute("transform"));
+                    }
                     geometry = CssGeometry(cascaded, n.LocalName, timed?.Attributes);
                 }
 
@@ -166,7 +173,7 @@ internal static class SvgSerializer
                 // markup; until then the element carries what that needs.
                 string? marker = null;
                 if (styleOf is not null && cascaded is not null && n.Index != rootIndex && n.Namespace == ElementNamespace.Svg && offsetTransform is null
-                    && NeedsOwnTransform(n, cascaded, cssTransformDeclared, cssTransform))
+                    && NeedsOwnTransform(n, cascaded, cssTransformDeclared, cssTransform, unsized))
                 {
                     marker = string.Create(CultureInfo.InvariantCulture, $"{styleOf(n, cascaded)}|{(cssTransformDeclared ? "c" : "")}{(cascaded.IsDeclared("transform-origin") ? "o" : "")}|{(cssTransformDeclared ? null : n.GetAttribute("transform"))?.Replace('|', ' ')}|{n.GetAttribute("transform-origin")?.Replace('|', ' ')}");
                     // Transforms 2 §7: the perspective of the outermost svg reaches its child elements. Without a view box its lengths
@@ -381,6 +388,11 @@ internal static class SvgSerializer
                     if (offsetTransform is null)
                     {
                         // SVG 2 section 13: the transform property of a paint server is what its own transform attribute states.
+                        if (percent is not null && PaintServerTransform(n.LocalName) is null)
+                        {
+                            sb.Append(PercentMarker).Append(percent).Append('"');
+                        }
+
                         sb.Append(' ').Append(PaintServerTransform(n.LocalName) ?? "transform").Append("=\"");
                         Escape(sb, cssTransform, true);
                         sb.Append('"');
@@ -936,7 +948,7 @@ internal static class SvgSerializer
 
     // True when the element is transformed and the matrix or its origin is more than the attribute and two pixel values can say: a
     // transform-box other than the view box, translate, rotate or scale, or an origin or a transform that depends on a size.
-    private static bool NeedsOwnTransform(Node element, ComputedStyle style, bool cssDeclared, string? cssMatrix)
+    private static bool NeedsOwnTransform(Node element, ComputedStyle style, bool cssDeclared, string? cssMatrix, bool unsized)
     {
         bool individual = style.IsDeclared("translate") || style.IsDeclared("rotate") || style.IsDeclared("scale");
         if (!individual && (cssDeclared ? cssMatrix is null : !element.HasAttribute("transform")))
@@ -950,8 +962,9 @@ internal static class SvgSerializer
             return true;
         }
 
-        // A three-dimensional function needs the full matrix before it is flattened.
-        if (cssDeclared && style.GetValue("transform") is { } t && (t.Text.Contains('%', StringComparison.Ordinal) || t.Text.Contains('(', StringComparison.Ordinal) && t.Text.Contains("calc", StringComparison.OrdinalIgnoreCase)
+        // A three-dimensional function needs the full matrix before it is flattened. Percentages of a viewport only layout knows stay
+        // with the plain matrix, which is completed when it is painted.
+        if (cssDeclared && style.GetValue("transform") is { } t && ((!unsized && t.Text.Contains('%', StringComparison.Ordinal)) || t.Text.Contains('(', StringComparison.Ordinal) && t.Text.Contains("calc", StringComparison.OrdinalIgnoreCase)
             || t.Text.Contains("3d(", StringComparison.OrdinalIgnoreCase) || t.Text.Contains("perspective(", StringComparison.OrdinalIgnoreCase) || t.Text.Contains("translateZ(", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
@@ -998,6 +1011,13 @@ internal static class SvgSerializer
             return true;
         }
 
+        matrix = Matrix(AboutOrigin(style, text, refW, refH, out originApplied));
+        return true;
+    }
+
+    private static Interaction.SvgHitScene.M AboutOrigin(ComputedStyle style, string text, double refW, double refH, out bool originApplied)
+    {
+        originApplied = false;
         Interaction.SvgHitScene.M m = Interaction.SvgHitScene.ParseTransform(text, refW, refH);
         if (style.IsDeclared("transform-origin") && style.GetValue("transform-origin") is { IsInitial: false } o)
         {
@@ -1009,8 +1029,65 @@ internal static class SvgSerializer
             }
         }
 
-        matrix = string.Create(CultureInfo.InvariantCulture, $"matrix({m.A + 0.0:R} {m.B + 0.0:R} {m.C + 0.0:R} {m.D + 0.0:R} {m.E + 0.0:R} {m.F + 0.0:R})");
-        return true;
+        return m;
+    }
+
+    private static string Matrix(in Interaction.SvgHitScene.M m) =>
+        string.Create(CultureInfo.InvariantCulture, $"matrix({m.A + 0.0:R} {m.B + 0.0:R} {m.C + 0.0:R} {m.D + 0.0:R} {m.E + 0.0:R} {m.F + 0.0:R})");
+
+    // Percentages only move a transform, and in proportion to the box: the matrix at no size and what a unit of width and of height add to
+    // its translation give the matrix at any size. Null when the size changes nothing.
+    private static string? PercentTerms(ComputedStyle style, string? attribute)
+    {
+        string text = style.GetValue("transform") is { IsInitial: false } v ? v.Text.Trim() : "";
+        if (!text.Contains('%'))
+        {
+            return null;
+        }
+
+        Interaction.SvgHitScene.M m = AboutOrigin(style, text, 0, 0, out _), w = AboutOrigin(style, text, 1, 0, out _), h = AboutOrigin(style, text, 0, 1, out _);
+        return string.Create(CultureInfo.InvariantCulture, $"{m.A:R} {m.B:R} {m.C:R} {m.D:R} {m.E:R} {w.E - m.E:R} {h.E - m.E:R} {m.F:R} {w.F - m.F:R} {h.F - m.F:R}");
+    }
+
+    private const string PercentMarker = " \u0002=\"";
+
+    /// <summary>Writes the transforms that wait for the size of the viewport; the markup itself when it has none.</summary>
+    internal static string ResolvePercentTransforms(string markup, double width, double height)
+    {
+        int at = markup.IndexOf(PercentMarker, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return markup;
+        }
+
+        var sb = new StringBuilder(markup.Length);
+        int copied = 0;
+        Span<double> t = stackalloc double[10];
+        Span<Range> parts = stackalloc Range[11];
+        while (at >= 0)
+        {
+            // The marker is followed by the attribute it replaces: transform="matrix(...)".
+            int terms = at + PercentMarker.Length;
+            int end = markup.IndexOf('"', terms);
+            int open = end < 0 ? -1 : markup.IndexOf('"', end + 1);
+            int close = open < 0 ? -1 : markup.IndexOf('"', open + 1);
+            if (close < 0 || markup.AsSpan(terms, end - terms).Split(parts, ' ') != 10)
+            {
+                break;
+            }
+
+            for (int i = 0; i < 10; i++)
+            {
+                t[i] = double.Parse(markup.AsSpan(terms, end - terms)[parts[i]], NumberStyles.Float, CultureInfo.InvariantCulture);
+            }
+
+            var m = new Interaction.SvgHitScene.M(t[0], t[1], t[2], t[3], t[4] + (t[5] * width) + (t[6] * height), t[7] + (t[8] * width) + (t[9] * height));
+            sb.Append(markup, copied, at - copied).Append(" transform=\"").Append(Matrix(m)).Append('"');
+            copied = close + 1;
+            at = markup.IndexOf(PercentMarker, copied, StringComparison.Ordinal);
+        }
+
+        return sb.Append(markup, copied, markup.Length - copied).ToString();
     }
 
     // The reference box of percentages in a CSS transform on an SVG element without a CSS box: the nearest viewport's view box

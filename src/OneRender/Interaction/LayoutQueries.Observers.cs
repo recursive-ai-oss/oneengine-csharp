@@ -214,7 +214,9 @@ public sealed partial class LayoutQueries
                 shape = stroked;
             }
 
-            return IntersectShape(shape, svg, hasRoot, rootFragment, rootBounds, in scrollMargin, out result);
+            // Clip paths around a drawn element cut what of it can be seen, not the rectangle it is reported by.
+            Rect? clip = TrySvgRect(element, out Rect region, out _, clip: true) ? region : null;
+            return IntersectShape(shape, clip, svg, hasRoot, rootFragment, rootBounds, in scrollMargin, out result);
         }
 
         if (tf.IsNull || !rootHasBox)
@@ -259,10 +261,11 @@ public sealed partial class LayoutQueries
     }
 
     // An element drawn by an inline svg: its bounding rectangle, cut by the svg's own box when that clips and then as the svg is.
-    private bool IntersectShape(Rect targetRect, StyledNode svg, bool hasRoot, int rootFragment, Rect rootBounds, in IntersectionMargin scrollMargin, out IntersectionResult result)
+    private bool IntersectShape(Rect targetRect, Rect? clip, StyledNode svg, bool hasRoot, int rootFragment, Rect rootBounds, in IntersectionMargin scrollMargin, out IntersectionResult result)
     {
         Rect rect = targetRect;
-        bool empty = svg.Values.OverflowX != OverflowKind.Visible && !IntersectRects(rect, GetBoundingClientRect(svg), out rect);
+        bool empty = (clip is { } c && !IntersectRects(rect, c, out rect))
+            || (svg.Values.OverflowX != OverflowKind.Visible && !IntersectRects(rect, GetBoundingClientRect(svg), out rect));
         int fragment = FirstFragment(svg).Index;
         bool reachedRoot = true;
         if (!empty && !(hasRoot && fragment == rootFragment))

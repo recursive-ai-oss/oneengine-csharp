@@ -59,4 +59,22 @@ public class IntersectionShapeTests
         Assert.Equal(35, r.TargetRect.X);
         Assert.Equal(130, r.TargetRect.Width);
     }
+
+    [Fact]
+    public void AClipPathAroundADrawnElementCutsWhatIsSeenOfIt()
+    {
+        (bool hit, IntersectionResult r) = Of("<svg viewBox='0 0 200 100' width=400 style='display:block'><clipPath id=c><circle cx=75 cy=50 r=20 /></clipPath>"
+            + "<g clip-path='url(#c)'><rect id=t x=50 y=25 width=100 height=50 /></g></svg>");
+        Assert.True(hit);
+        Assert.Equal(100, r.TargetRect.X);
+        Assert.Equal(200, r.TargetRect.Width);
+        Assert.Equal(110, r.IntersectionRect.X);
+        Assert.Equal(80, r.IntersectionRect.Width);
+    }
+
+    [Fact]
+    public void AShapeItsClipPathLeavesNothingOfIsNotIntersecting()
+    {
+        Assert.False(Of("<svg width=200 height=100><clipPath id=c></clipPath><rect id=t width=50 height=50 clip-path='url(#c)' /></svg>").Hit);
+    }
 }
