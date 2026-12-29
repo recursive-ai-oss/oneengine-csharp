@@ -253,6 +253,14 @@ internal static partial class PropertyAnimator
         return Math.Abs((a.A / la) - (b.A / lb)) < 1e-9 && Math.Abs((a.B / la) - (b.B / lb)) < 1e-9 && Math.Abs((a.C / la) - (b.C / lb)) < 1e-9;
     }
 
+    // One offset of a translation. A zero percentage met by a zero length is no offset and reads 0px, as a function that leaves the
+    // offset out does.
+    private static Length Offset(Length a, Length b, double t)
+    {
+        Length r = LerpLength(a, b, t, false);
+        return a.Kind != b.Kind && r is { Kind: LengthKind.Percent, Value: 0 } ? Length.Zero : r;
+    }
+
     private static void LerpFunction(TransformFunction r, TransformFunction? a, TransformFunction? b, double t, in InterpolationContext ctx)
     {
         switch (r.Kind)
@@ -260,8 +268,8 @@ internal static partial class PropertyAnimator
             case TransformKind.Translate:
             {
                 Length ax = a?.X ?? Length.Zero, ay = a?.Y ?? Length.Zero, bx = b?.X ?? Length.Zero, by = b?.Y ?? Length.Zero;
-                r.X = LerpLength(ax, bx, t, false);
-                r.Y = LerpLength(ay, by, t, false);
+                r.X = Offset(ax, bx, t);
+                r.Y = Offset(ay, by, t);
                 r.Z = Lerp(a?.Z ?? 0, b?.Z ?? 0, t);
                 break;
             }
