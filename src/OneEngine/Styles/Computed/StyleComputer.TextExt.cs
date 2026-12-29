@@ -807,7 +807,7 @@ internal sealed partial class StyleComputer
         return true;
     }
 
-    // CSS Overflow 5 section 3.2: scroll-marker-group: none | [ [ before | after ] || [ links | tabs ] ].
+    // CSS Overflow 5 section 3.2: scroll-marker-group: none | [ before | after ] [ links | tabs ]?.
     private bool ParseScrollMarkerGroup(ComponentValueList v)
     {
         int place = 0, mode = -1, seen = 0;
@@ -826,8 +826,8 @@ internal sealed partial class StyleComputer
 
             ReadOnlySpan<char> w = c.Raw;
             if (w.Equals("none", StringComparison.OrdinalIgnoreCase)) { none = true; }
-            else if (w.Equals("before", StringComparison.OrdinalIgnoreCase) && place == 0) { place = 1; }
-            else if (w.Equals("after", StringComparison.OrdinalIgnoreCase) && place == 0) { place = 2; }
+            else if (w.Equals("before", StringComparison.OrdinalIgnoreCase) && place == 0 && mode < 0) { place = 1; }
+            else if (w.Equals("after", StringComparison.OrdinalIgnoreCase) && place == 0 && mode < 0) { place = 2; }
             else if (w.Equals("links", StringComparison.OrdinalIgnoreCase) && mode < 0) { mode = 0; }
             else if (w.Equals("tabs", StringComparison.OrdinalIgnoreCase) && mode < 0) { mode = 1; }
             else { return false; }

@@ -17,6 +17,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The user-agent sheet computes `interactivity` for `inert` subtrees and modal dialogs.
+- Selectors follow the specifications in more places: a default namespace applies to compounds without a type selector, `|E` matches elements without a namespace, SVG links match `:link`, an empty `placeholder` is shown, `:dir()` takes any identifier, An+B values clamp to the integer range, and highlight and picker pseudo-elements parse as specified.
 - An omitted duration of the `animation` shorthand is `auto`, the shorthand resets the timeline and range longhands to their initial values, and a name that reads as another keyword of the shorthand serializes so that it parses back.
 - Computed values of the text properties: legacy spellings of `writing-mode`, `text-orientation` and `text-justify`, `text-emphasis` as a shorthand, and the short or absolute forms of `tab-size`, `letter-spacing`, `text-fit`, `text-emphasis-style`, `text-box-edge` and others.
 - A `style` element whose `type` has spaces around `text/css` does not apply.
