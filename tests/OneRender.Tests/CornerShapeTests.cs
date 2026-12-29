@@ -308,4 +308,27 @@ public class CornerShapeTests
         Assert.Equal("a", Ix.At(p, 20, 20));
         Assert.NotEqual("a", Ix.At(p, 8, 8));
     }
+
+    [Theory]
+    [InlineData("notch", "30px", 45, 80)]
+    [InlineData("bevel", "100px 0 0 100px / 50px 0 0 50px", 45, 80)]
+    public void CornersThatCrossInsideTheBorderCutTheInnerEdgeTogether(string shape, string radius, int x, int y)
+    {
+        // A 100px tall box whose two left corners reach the middle: moved inward by the border, each corner's cut runs past the other's.
+        // What either cuts is border, never a hole showing the background.
+        RgbaImage img = Render("<div style='position:absolute;left:10px;top:30px;width:200px;height:100px;box-sizing:border-box;border:30px solid blue;background:red;corner-shape:"
+            + shape + ";border-radius:" + radius + "'></div>", 240, 160);
+        Is(Blue, img, x + 5, y);
+    }
+
+    [Fact]
+    public void AStrokedShapeCoversItsAntialiasedEdgeOnce()
+    {
+        // A bow tie with sharp tips, against the same path stroked by SVG: pieces of the line that overlap would add up their edge coverage.
+        const string box = "<div style='position:absolute;left:20px;top:50px;width:66px;height:150px;box-sizing:content-box;";
+        RgbaImage shape = Render(box + "border:19px solid green;border-shape:polygon(0% 0%, 100% 100%, 100% 0%, 0% 100%) border-box'></div>", 160, 300);
+        RgbaImage svg = Render(box + "border:19px solid transparent'><svg width='66' height='150' style='position:absolute;left:0;top:0;overflow:visible'>"
+            + "<polygon points='-19,-19 85,169 85,-19 -19,169' fill='none' stroke='green' stroke-width='19' stroke-miterlimit='1000'/></svg></div>", 160, 300);
+        Assert.Equal(svg.Pixels, shape.Pixels);
+    }
 }
