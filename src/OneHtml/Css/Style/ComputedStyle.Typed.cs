@@ -753,7 +753,7 @@ public sealed partial class ComputedStyle
                 double offset = OutlineOffsetPx;
                 return CssUnits.FormatNumber(offset == 0 ? 0 : Math.CopySign(Math.Max(1, Math.Floor(Math.Abs(offset))), offset)) + "px";
             }
-            case "shape-image-threshold" when TypedProperties.TryParseOpacity(Get(id).Tokens, out double threshold):
+            case "shape-image-threshold" or "flood-opacity" or "stop-opacity" when TypedProperties.TryParseOpacity(Get(id).Tokens, out double threshold):
                 // CSS Shapes 1 section 3.3: the computed value is the specified number clamped to [0,1]; a percentage (the opacity-value of the
                 // table) is that fraction as a number.
                 return CssUnits.FormatNumber(threshold);
