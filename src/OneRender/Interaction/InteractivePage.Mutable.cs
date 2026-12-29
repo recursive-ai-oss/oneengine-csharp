@@ -1214,7 +1214,7 @@ public sealed partial class InteractivePage
             {
                 bool gone = !to.Contains(cur);
                 // Removed and put back where it was, it is no change to the tree, but the pointer left it all the same.
-                if (gone || left?.Contains(cur.Index) == true || WasMoved(cur, changes))
+                if (gone || (left is not null && from.Contains(cur) && left.Contains(from.ToNode(cur).Index)) || WasMoved(cur, changes))
                 {
                     detached = true;
                     continue;
