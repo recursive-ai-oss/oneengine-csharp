@@ -482,14 +482,14 @@ internal static partial class CanonicalValueText
 
     // The specified form (CSS Color 4 section 15) of a hex colour or a colour function whose arguments are all constants; null for
     // anything else.
-    private static string? Legacy(Item item, bool exact = false) =>
+    private static string? Legacy(Item item) =>
         (item.Kind == CssTokenKind.Hash || item.Word is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color")
         && !item.Text.Contains("var(", StringComparison.OrdinalIgnoreCase) && !item.Text.Contains("calc(", StringComparison.OrdinalIgnoreCase)
-        && !item.Text.Contains("from ", StringComparison.OrdinalIgnoreCase) && CssColor.TryParse(item.Text, out CssColor color) ? ReadBack(color, exact) : null;
+        && !item.Text.Contains("from ", StringComparison.OrdinalIgnoreCase) && CssColor.TryParse(item.Text, out CssColor color) ? ReadBack(color) : null;
 
     // The serialized form of a colour that is read again to compute a mix or a relative colour: null where reading it back would lose a
-    // "none" (rgb() has no hue to leave out), or, when exact, would round a channel.
-    private static string? ReadBack(in CssColor color, bool exact)
+    // "none" (rgb() has no hue to leave out) or round a channel.
+    private static string? ReadBack(in CssColor color)
     {
         string text = color.ToCss();
         if (!CssColor.TryParse(text, out CssColor read) || read.MissingMask != color.MissingMask)
@@ -499,7 +499,7 @@ internal static partial class CanonicalValueText
 
         (double r, double g, double b, double a) = color.ToSrgb();
         (double r2, double g2, double b2, double a2) = read.ToSrgb();
-        return !exact || (Math.Abs(r - r2) < 1e-5 && Math.Abs(g - g2) < 1e-5 && Math.Abs(b - b2) < 1e-5 && Math.Abs(a - a2) < 1e-5) ? text : null;
+        return Math.Abs(r - r2) < 1e-5 && Math.Abs(g - g2) < 1e-5 && Math.Abs(b - b2) < 1e-5 && Math.Abs(a - a2) < 1e-5 ? text : null;
     }
 
     // CSS Color 5 section 4: a relative colour keeps what was written, but an origin that is a colour of constants takes its specified form.
@@ -519,7 +519,7 @@ internal static partial class CanonicalValueText
             string origin = inner.Sub(at, inner.Next(at)).RawText();
             string word = inner.Kind(at) == CssTokenKind.Function ? inner.IdentOfFunction(at).AsciiLower() : string.Empty;
             // Keywords are written in lower case.
-            string? form = inner.Kind(at) == CssTokenKind.Ident ? origin.AsciiLower() : Legacy(new Item(origin, inner.Kind(at), word), exact: true);
+            string? form = inner.Kind(at) == CssTokenKind.Ident ? origin.AsciiLower() : Legacy(new Item(origin, inner.Kind(at), word));
             if (form is null || form == origin)
             {
                 return null;
@@ -554,7 +554,7 @@ internal static partial class CanonicalValueText
             }
         }
 
-        return calculated && CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color) ? ReadBack(color, exact: true) : null;
+        return calculated && CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color) ? ReadBack(color) : null;
     }
 
     // CSS Color 4 section 15: a colour with only constant arguments is written in its serialized form. Relative colours and arguments that
