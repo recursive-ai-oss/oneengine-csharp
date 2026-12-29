@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using OneRender.Interaction;
 using OneRender.Style;
 using OneRender.Tree;
@@ -493,6 +495,12 @@ internal sealed partial class AnimationController
     private string ComputedKeyframeValue(ElementEffects e, CustomTrack track, int index, RecursiveAI.OneHtml.Node node, bool attributes)
     {
         string raw = track.Values[index]!;
+        if (_keyframeFontSize > 0 && track.Syntax is { IsUniversal: false } && !raw.Contains("var(", StringComparison.OrdinalIgnoreCase)
+            && CssQuantity.TryParse(CssTree.ParseComponentValueList(raw).Values, QuantityKinds.Length, out CssQuantity q) && q.Calc is null && q.Unit == CssUnit.Em)
+        {
+            return CssText.Px(q.Value * KeyframeEm(e, track.Offsets[index]));
+        }
+
         if (track.Computed[index] is { } kept)
         {
             return kept;
@@ -596,6 +604,61 @@ internal sealed partial class AnimationController
 
         return CustomPropertyValues.Add(
             CustomPropertyValues.Parse(track.Syntax, underlying), CustomPropertyValues.Parse(track.Syntax, value), op == AnimationComposite.Accumulate) ?? value;
+    }
+
+    // CSS Properties and Values API 1 section 5: a var() in a keyframe reads the animated value of the property it names, whichever animation
+    // drives that one. So a track that reads var() is sampled after the others, unless a later effect writes the same property over it.
+    private readonly List<(AnimationInstance Animation, CustomTrack Track, EffectSample Sample)> _deferredCustom = [];
+    private double _keyframeFontSize;
+    private AnimationInstance? _keyframeAnimation;
+
+    // What 1em is in a custom property's keyframe, as it is for the standard properties of that keyframe: the font-size it declares, else
+    // the element's animated one.
+    private double KeyframeEm(ElementEffects e, double offset)
+    {
+        foreach (PropertyTrack t in _keyframeAnimation?.Tracks ?? [])
+        {
+            if (t.Property == PropertyId.FontSize && Array.IndexOf(t.Offsets, offset) is >= 0 and var k && t.Values[k] is >= 0 and var v)
+            {
+                return _keyframeAnimation!.KeyframeValues[v].FontSize / e.Base.Zoom;
+            }
+        }
+
+        return _keyframeFontSize;
+    }
+
+    private void SampleOrDeferCustomTrack(ElementEffects e, AnimationInstance a, CustomTrack track, in EffectSample s, double fontSize)
+    {
+        // An animated font-size is what em stands for in the keyframes of a custom property too.
+        _keyframeAnimation = a;
+        _keyframeFontSize = fontSize.Equals(e.Base.FontSize) ? 0 : fontSize / e.Base.Zoom;
+        foreach ((_, CustomTrack waiting, _) in _deferredCustom)
+        {
+            if (waiting.Name == track.Name)
+            {
+                SampleDeferredCustomTracks(e);
+                break;
+            }
+        }
+
+        if (track.Name[0] == '-' && Array.Exists(track.Values, v => v is not null && v.Contains("var(", StringComparison.OrdinalIgnoreCase)))
+        {
+            _deferredCustom.Add((a, track, s));
+            return;
+        }
+
+        SampleCustomTrack(e, a, track, in s);
+    }
+
+    private void SampleDeferredCustomTracks(ElementEffects e)
+    {
+        foreach ((AnimationInstance a, CustomTrack track, EffectSample s) in _deferredCustom)
+        {
+            _keyframeAnimation = a;
+            SampleCustomTrack(e, a, track, in s);
+        }
+
+        _deferredCustom.Clear();
     }
 
     private void SampleCustomTrack(ElementEffects e, AnimationInstance a, CustomTrack track, in EffectSample s)

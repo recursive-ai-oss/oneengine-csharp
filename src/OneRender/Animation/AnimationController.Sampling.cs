@@ -211,6 +211,7 @@ internal sealed partial class AnimationController
             }
         }
 
+        SampleDeferredCustomTracks(e);
         MotionLevel custom = ApplyCustomDependents(table, e, ref row);
         if (custom > level)
         {
@@ -233,13 +234,16 @@ internal sealed partial class AnimationController
     {
         // CSS Values 4 section 6.1.1: em and the other font-relative units follow an animated font-size, so the declarations are computed again.
         double font = e.FontDependent && !row.FontSize.Equals(e.Base.FontSize) ? row.FontSize : 0;
-        bool running = font > 0 || (e.CustomNow is { Count: > 0 } && HasCustomName(e.CustomNow));
+        // lh follows an animated line-height the same way.
+        Length line = e.FontDependent && !row.LineHeight.Equals(e.Base.LineHeight) ? row.LineHeight : default;
+        bool lineAnimated = !line.Equals(default(Length));
+        bool running = font > 0 || lineAnimated || (e.CustomNow is { Count: > 0 } && HasCustomName(e.CustomNow));
         if (!running && !e.CustomApplied)
         {
             return MotionLevel.None;
         }
 
-        if (running && e.CustomApplied && font.Equals(e.FontApplied) && SameCustomValues(e))
+        if (running && e.CustomApplied && font.Equals(e.FontApplied) && line.Equals(e.LineHeightApplied) && SameCustomValues(e))
         {
             return MotionLevel.None;
         }
@@ -266,12 +270,18 @@ internal sealed partial class AnimationController
                 declarations.ForceFontSize(font / e.Base.Zoom);
             }
 
+            if (lineAnimated)
+            {
+                declarations.ForceLineHeight(line.Kind == LengthKind.Px ? CssText.Px(line.Value / e.Base.Zoom) : line.Kind == LengthKind.Number ? CssText.Number(line.Value) : null);
+            }
+
             source = table.ComputeDetached(declarations, parent < 0 ? default : tree.StyleOf(parent), parent >= 0);
             table.ResolveAnimatedWidths(ref source);
         }
 
         e.CustomApplied = running;
         e.FontApplied = font;
+        e.LineHeightApplied = line;
         RememberCustomValues(e, running);
         MotionLevel level = MotionLevel.None;
         ComputedValues was = row;
@@ -324,7 +334,7 @@ internal sealed partial class AnimationController
     // they take the running values of the last sample here.
     private void ResolveCustomFollowers(StyledTree tree, ElementEffects e)
     {
-        if (!e.CustomApplied || (e.FontApplied == 0 && e.CustomNow is not { Count: > 0 }))
+        if (!e.CustomApplied || (e.FontApplied == 0 && e.LineHeightApplied.Equals(default(Length)) && e.CustomNow is not { Count: > 0 }))
         {
             return;
         }
@@ -521,7 +531,7 @@ internal sealed partial class AnimationController
 
                 for (int i = 0; i < replaced.CustomTracks.Length; i++)
                 {
-                    SampleCustomTrack(e, replaced, replaced.CustomTracks[i], in sample);
+                    SampleOrDeferCustomTrack(e, replaced, replaced.CustomTracks[i], in sample, row.FontSize);
                 }
             }
 
@@ -603,7 +613,7 @@ internal sealed partial class AnimationController
 
         for (int i = 0; i < a.CustomTracks.Length; i++)
         {
-            SampleCustomTrack(e, a, a.CustomTracks[i], in sample);
+            SampleOrDeferCustomTrack(e, a, a.CustomTracks[i], in sample, row.FontSize);
         }
 
         return level;
