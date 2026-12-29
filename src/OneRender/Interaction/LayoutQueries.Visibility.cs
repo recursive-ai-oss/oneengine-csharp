@@ -96,4 +96,22 @@ public sealed partial class LayoutQueries
 
         return true;
     }
+
+    /// <summary>
+    /// True when the element is part of skipped contents (CSS Containment 2 section 4): an ancestor has <c>content-visibility: hidden</c>, or is an
+    /// <c>auto</c> box that an interactive page found not relevant to the user. The element with the property is not itself skipped. False for a node
+    /// that is not attached or belongs to another document. Resize observations of a skipped element are not gathered.
+    /// </summary>
+    /// <param name="element">The element of a mutable document; its pending edits are committed first.</param>
+    /// <returns>True when the element is inside skipped contents.</returns>
+    public bool IsContentSkipped(MutableNode element)
+    {
+        if (!Resolve(element, out LayoutQueries q, out Node n))
+        {
+            return false;
+        }
+
+        q.Sync();
+        return InSkippedContents(q.StyledOf(n));
+    }
 }
