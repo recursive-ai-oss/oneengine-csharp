@@ -8,7 +8,7 @@ using static OneRender.Tests.StructuralEditEqualityTests;
 
 namespace OneRender.Tests;
 
-/// <summary>Paragraphs below every float are taken from the layout before, and the page comes out as a build of the same document makes it.</summary>
+/// <summary>Paragraphs below or beside unchanged floats are taken from the layout before, and the page comes out as a build of the same document makes it.</summary>
 [Collection("ContainedLayoutSwitch")]
 public class FloatsAboveReuseTests
 {
@@ -77,5 +77,15 @@ public class FloatsAboveReuseTests
         Find(md, "f0").SetAttribute("style", "height:30.04px");
         AssertSameAsFresh(p, md, "float");
         Assert.True(p.Page.Updater!.ReusedSubtrees >= 8, "reused " + p.Page.Updater.ReusedSubtrees);
+    }
+
+    [Fact]
+    public void ParagraphsBesideAnUnchangedFloatAreReused()
+    {
+        var md = MutableDocument.Parse(Page());
+        InteractivePage p = InteractivePage.Create(md, Options());
+        Find(md, "f18").SetAttribute("style", "height:47px");
+        AssertSameAsFresh(p, md, "last float");
+        Assert.True(p.Page.Updater!.ReusedSubtrees >= 18, "reused " + p.Page.Updater.ReusedSubtrees);
     }
 }

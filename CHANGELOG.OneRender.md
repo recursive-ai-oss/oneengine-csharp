@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (writing modes)
 
 - Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
+### Security
+
+- A `filter: url()` is not applied to a frame element that shows another origin's document, when the host says so with `IFrameHost.ShowsCrossOriginContent`.
+- A frame of an animated inline `svg` draws it as a full paint does: size attributes that CSS overrides do not scale it.
 
 ### Added (timeline triggers)
 
@@ -613,10 +617,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `ImageStore.ResolveAll` decodes a set of pictures, several at once, with a limit on the degree of parallelism.
 - `IImageSource.AllowsEmbeddedResource` and `IResourceResolver.AllowsEmbeddedResource`: a host can refuse the address an `iframe`, `object` or `embed` names, and then nothing looks it up. A refused `object` shows its fallback content. A class that wraps an image source or resolver has to forward the member.
 - A font file that is not there yet: `HtmlPageOptions.FontPending` (or `IFontResourceResolver.IsPending`) keeps the face loading and text in the next family, and `InteractivePage.FontArrived` asks again and lays out only the text set in the families that waited.
-
-### Deprecated
-
-- `display: run-in` is an invalid value, as in browsers. `DisplayType.IsRunIn` (now always false) and the constructor that takes it are obsolete.
 
 ## [1.13.1] - 2026-12-25
 

@@ -596,9 +596,9 @@ public sealed class RegisteredProperty
                 }
 
                 // A calculation with a percentage stays one, with its lengths absolute (Properties and Values API 1 section 2.4).
-                return q.Calc is not null && SpecifiedValueText.TryMath(r, i, out string? mixed, ctx) ? mixed : q.ToCss();
+                return q.Calc is null ? CssUnits.FormatNumber(q.Value) + "%" : SpecifiedValueText.TryMath(r, i, out string? mixed, ctx) ? mixed : q.ToCss();
             case "percentage":
-                return CssQuantity.TryParse(r, i, QuantityKinds.Percentage, null, out q, out _) && q.Calc is null ? q.ToCss() : null;
+                return CssQuantity.TryParse(r, i, QuantityKinds.Percentage, null, out q, out _) && q.Calc is null ? CssUnits.FormatNumber(q.Value) + "%" : null;
             case "number":
                 return CssQuantity.TryParse(r, i, QuantityKinds.Number, null, out q, out _) ? CssUnits.FormatNumber(q.Resolve(in ctx, 1)) : null;
             case "integer":

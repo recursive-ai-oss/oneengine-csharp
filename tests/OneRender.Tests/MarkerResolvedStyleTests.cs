@@ -24,6 +24,16 @@ public sealed class MarkerResolvedStyleTests
     }
 
     [Fact]
+    public void AMarkerRevertedToTheUserAgentKeepsItsStyles()
+    {
+        // CSS Cascade 4 section 7.3.4: revert rolls back to the user agent origin, where these rules are.
+        InteractivePage p = Ix.Page("<ul><li id=a>x</li></ul>", 400, 300, "li::marker{all:revert}");
+
+        Assert.Equal("isolate", p.GetResolvedValue(Ix.Id(p, "a"), "unicode-bidi", PseudoElementTarget.Marker));
+        Assert.Equal("tabular-nums", p.GetResolvedValue(Ix.Id(p, "a"), "font-variant-numeric", PseudoElementTarget.Marker));
+    }
+
+    [Fact]
     public void AMarkerOfTextReportsTheSizeOfItsBox()
     {
         InteractivePage p = Ix.Page("<ul><li id=a style='font:10px/1 monospace;list-style:decimal'></li><li id=b style='list-style:none'></li></ul>", 400, 300);

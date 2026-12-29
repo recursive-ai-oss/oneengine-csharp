@@ -94,6 +94,60 @@ public sealed partial class Stylesheet
 
     private int _implicitScope;
 
+    private int _apart;
+
+    // Whether the sheet declares or may declare a cascade layer (@layer, or @import, which can name one).
+    internal bool MayLayer => (Apartness() & 2) != 0;
+
+    // Whether the sheet's rules read the same whichever sheets stand beside it: it has style rules, conditions and @keyframes only,
+    // nothing else that names something for its tree, orders layers or is rooted by its owner.
+    internal bool CanStandApart => (Apartness() & 4) == 0;
+
+    // 1 once looked, 2 layers, 4 something that keeps the sheet with its neighbours.
+    private int Apartness()
+    {
+        int known = Volatile.Read(ref _apart);
+        if (known != 0)
+        {
+            return known;
+        }
+
+        known = 1;
+        var lists = new Stack<CssNodeList>();
+        lists.Push(Rules);
+        while (lists.Count > 0)
+        {
+            foreach (CssNode n in lists.Pop())
+            {
+                if (n.Kind == CssNodeKind.AtRule)
+                {
+                    switch (n.AtRuleKind)
+                    {
+                        case AtRuleKind.Media or AtRuleKind.Supports or AtRuleKind.Container or AtRuleKind.Namespace or AtRuleKind.Charset:
+                            break;
+                        case AtRuleKind.FontFace or AtRuleKind.Keyframes:
+                            continue;
+                        case AtRuleKind.Layer or AtRuleKind.Import:
+                            known |= 6;
+                            break;
+                        default:
+                            if (!n.Name.Equals("starting-style", StringComparison.OrdinalIgnoreCase))
+                            {
+                                known |= 4;
+                            }
+
+                            break;
+                    }
+                }
+
+                lists.Push(n.Children);
+            }
+        }
+
+        Volatile.Write(ref _apart, known);
+        return known;
+    }
+
     // Whether the sheet may have an @scope without a scope-start, whose root is found from the sheet's owner node (CSS Cascade 6 section 3.5.4).
     // A look at the text: saying so of a sheet that has none only costs sharing its rules between trees.
     internal bool MayScopeByOwner

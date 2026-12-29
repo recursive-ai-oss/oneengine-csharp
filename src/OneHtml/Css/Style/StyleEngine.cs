@@ -841,7 +841,7 @@ internal sealed partial class StyleEngine
         Document doc = el.Document!;
         Arena a = doc.Arena;
         int e = el.Index;
-        if (pseudo is null && a.Aux[e] >= 0 && a.Kind[a.Aux[e]] == (byte)NodeKind.ShadowRoot && Db.HostRules.TryGetValue(Db.ScopeOf(KeyOf(doc, a.Aux[e])), out List<RuleSel>? hostRules))
+        if (pseudo is null && a.Aux[e] >= 0 && a.Kind[a.Aux[e]] == (byte)NodeKind.ShadowRoot && ScopedList(Db.HostRules, Db.ScopeOf(KeyOf(doc, a.Aux[e]))) is { } hostRules)
         {
             s.Extra.Clear();
             s.Extra.AddRange(hostRules);
@@ -855,11 +855,10 @@ internal sealed partial class StyleEngine
         for (int slot = el.IsSlot ? -1 : doc.Shadow.AssignedSlot(e), guard = 0; slot >= 0 && guard < 4096; slot = doc.Shadow.AssignedSlot(slot), guard++)
         {
             int tree = KeyOf(doc, Node.RootIndex(a, slot)), root = Db.ScopeOf(tree);
-            List<RuleSel>? list = null;
-            if (pseudo is null ? Db.SlottedRules.TryGetValue(root, out list) : Db.ScopedPseudoRules.TryGetValue((root, pseudo), out list))
+            if ((pseudo is null ? ScopedList(Db.SlottedRules, root) : ScopedPseudoList(root, pseudo, false)) is { } list)
             {
                 int before = s.Matched.Count;
-                SelectorMatcher.FilterSlotted(el, slot, list!, options, s.Matched, s.Meter);
+                SelectorMatcher.FilterSlotted(el, slot, list, options, s.Matched, s.Meter);
                 RankFromTree(s, before, tree);
             }
         }
@@ -880,11 +879,10 @@ internal sealed partial class StyleEngine
             foreach (int treeRoot in (ReadOnlySpan<int>)[hostTree, root])
             {
                 int tree = treeRoot < 0 ? -1 : KeyOf(doc, treeRoot), scope = Db.ScopeOf(tree);
-                List<RuleSel>? list = null;
-                if (pseudo is null ? Db.PartRules.TryGetValue(scope, out list) : Db.ScopedPseudoRules.TryGetValue((-1000 - scope, pseudo), out list))
+                if ((pseudo is null ? ScopedList(Db.PartRules, scope) : ScopedPseudoList(scope, pseudo, true)) is { } list)
                 {
                     int before = s.Matched.Count;
-                    SelectorMatcher.FilterPart(el, host, treeRoot, names, list!, options, s.Matched, s.Meter);
+                    SelectorMatcher.FilterPart(el, host, treeRoot, names, list, options, s.Matched, s.Meter);
                     RankFromTree(s, before, tree);
                     for (int k = before; k < s.Matched.Count; k++)
                     {
@@ -1019,6 +1017,47 @@ internal sealed partial class StyleEngine
         return [.. result];
     }
 
+    // The selectors a tree's scope files under one heading, its own and those of the sheets it reads from scopes of their own.
+    private List<RuleSel>? ScopedList(Dictionary<int, List<RuleSel>> map, int scope)
+    {
+        map.TryGetValue(scope, out List<RuleSel>? list);
+        if (Db.Borrowed.Count == 0 || !Db.Borrowed.TryGetValue(scope, out int[]? from))
+        {
+            return list;
+        }
+
+        List<RuleSel>? all = null;
+        foreach (int other in from)
+        {
+            if (other > 0 && map.TryGetValue(other, out List<RuleSel>? more))
+            {
+                (all ??= list is null ? [] : [.. list]).AddRange(more);
+            }
+        }
+
+        return all ?? list;
+    }
+
+    private List<RuleSel>? ScopedPseudoList(int scope, string pseudo, bool part)
+    {
+        Db.ScopedPseudoRules.TryGetValue((part ? -1000 - scope : scope, pseudo), out List<RuleSel>? list);
+        if (Db.Borrowed.Count == 0 || !Db.Borrowed.TryGetValue(scope, out int[]? from))
+        {
+            return list;
+        }
+
+        List<RuleSel>? all = null;
+        foreach (int other in from)
+        {
+            if (other > 0 && Db.ScopedPseudoRules.TryGetValue((part ? -1000 - other : other, pseudo), out List<RuleSel>? more))
+            {
+                (all ??= list is null ? [] : [.. list]).AddRange(more);
+            }
+        }
+
+        return all ?? list;
+    }
+
     // The rules just matched belong to the sheets of this tree, whatever tree the element is in.
     private void RankFromTree(CascadeScratch s, int from, int tree)
     {
@@ -1047,7 +1086,7 @@ internal sealed partial class StyleEngine
         {
             Document doc = el.Document!;
             int own = doc.Arena.Aux[el.Index];
-            if (own >= 0 && doc.Arena.Kind[own] == (byte)NodeKind.ShadowRoot && KeyOf(doc, own) is int tree && Db.ScopeOf(tree) == m.Rule.ScopeRoot)
+            if (own >= 0 && doc.Arena.Kind[own] == (byte)NodeKind.ShadowRoot && KeyOf(doc, own) is int tree && Db.Reads(Db.ScopeOf(tree), m.Rule.ScopeRoot))
             {
                 lo = hi = Db.RankOfTree(tree);
             }
@@ -2639,6 +2678,10 @@ internal sealed partial class StyleEngine
 
     private bool _countsTree;
 
+    // Some custom property was written with sibling-index() or sibling-count(). An unregistered one keeps the function as text (CSS Values 5,
+    // tree counting), so from then on a value that reads var() is made for its element.
+    private bool _customCountsTree;
+
     private bool _keepsRandom;
 
     // Each parent's element children are numbered once per document, so a long list costs one walk and not one for every child.
@@ -2675,6 +2718,23 @@ internal sealed partial class StyleEngine
         return known.TryGetValue(el.Index, out position) ? position : (1, 1);
     }
 
+    private void BindCountingVars(Node el, CascadeScratch s, ReadOnlySpan<int> ids, Span<StyleValue> vals)
+    {
+        (int Index, int Count)? at = null;
+        for (int i = 0; i < vals.Length; i++)
+        {
+            StyleValue v = vals[i];
+            if (!v.Pending || v.CustomName is not null || !v.AttrElement.IsNull || !VarSubstitution.ContainsVar(v.Tokens))
+            {
+                continue;
+            }
+
+            (int index, int count) = at ??= AttrOwner(el, s, s.Best[ids[i]].Rule) == el ? PositionOf(el) : (1, 1);
+            (StyleValue, string) key = (v, "$" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            vals[i] = _attrBound.TryGet(key, out StyleValue made) ? made : _attrBound.GetOrAdd(key, v.ForCounting(el, index, count));
+        }
+    }
+
     // el is the element styled, owner the one whose attributes are read.
     private StyleValue BindAttrs(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
     {
@@ -2686,7 +2746,6 @@ internal sealed partial class StyleEngine
         if (v.CountsTree)
         {
             Volatile.Write(ref _countsTree, true);
-
             // A rule of an outer tree reaching in through ::part() learns nothing of the shadow tree's shape: both functions give 1.
             (int index, int count) = owner == el ? PositionOf(el) : (1, 1);
             (StyleValue, string) counted = (v, AttrSignature(owner, v) + "#" + index + "/" + count);
@@ -2721,9 +2780,10 @@ internal sealed partial class StyleEngine
     // what such a value is made for is the tree, and the element too where some function reads one.
     private StyleValue BindCall(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
     {
-        int tree = rule is not null
-            ? Math.Max(rule.ScopeRoot, -1)
-            : TreeScopeOf(owner);
+        // A sheet on its own stands for no tree: its rule reads names from the tree it was matched in.
+        int tree = rule is null ? TreeScopeOf(owner)
+            : Db.SharedScopes.Contains(rule.ScopeRoot) && Db.TreeOfRank.TryGetValue(s.RankLo[rule.Id], out int matched) ? Db.ScopeOf(matched)
+            : Math.Max(rule.ScopeRoot, -1);
         int index = 0, count = 0;
         string read = string.Empty;
         if (Db.FunctionsReadElement || v.CountsTree)
@@ -2862,6 +2922,20 @@ internal sealed partial class StyleEngine
             }
         }
 
+        // The same for a tree-counting function, which var() carries to the element that uses it.
+        if (!Volatile.Read(ref _customCountsTree) && s.Custom.Count > 0)
+        {
+            foreach (KeyValuePair<string, Cand> custom in s.Custom)
+            {
+                if (custom.Value.V!.CountsTree)
+                {
+                    Volatile.Write(ref _countsTree, true);
+                    Volatile.Write(ref _customCountsTree, true);
+                    break;
+                }
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             ids[i] = s.Touched[i];
@@ -2888,6 +2962,11 @@ internal sealed partial class StyleEngine
             {
                 displayAt = i;
             }
+        }
+
+        if (Volatile.Read(ref _customCountsTree))
+        {
+            BindCountingVars(el, s, ids.AsSpan(0, n), vals.AsSpan(0, n));
         }
 
         if (topLayer && displayAt >= 0 && DisplayValue.TryParse(vals[displayAt].Tokens, out DisplayValue shown) && shown.Kind == DisplayKind.Contents)
@@ -3405,6 +3484,13 @@ internal sealed partial class StyleEngine
         }
 
         SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
+
+        // A tree-counting function that var() brought in from an unregistered property counts for the element that uses it.
+        if (r.IsValid && v.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(r.Value) && !AttrFunction.ContainsAttr(r.Value))
+        {
+            r = VarSubstitution.Substitute(r.Value, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
+        }
+
         if (!r.IsValid || UrlTaint.Violates(r) || (v.NeedsAttrs ? slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)
                 : custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains)))
         {

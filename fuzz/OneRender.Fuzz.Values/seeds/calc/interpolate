@@ -1,0 +1,4 @@
+calc-size(auto, size)
+calc-size(max-content, size * 2 + 10%)
+calc(sibling-index() * 1px)
+3

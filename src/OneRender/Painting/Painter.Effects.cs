@@ -313,6 +313,11 @@ public sealed partial class Painter
             switch (fn.Kind)
             {
                 case FilterKind.Url:
+                    if (f >= 0 && BarsReferenceFilter(f))
+                    {
+                        continue;
+                    }
+
                     if (f >= 0 && n < _ops.Length && TryFilterReference(f, in v, fn.Url, out FilterReference reference))
                     {
                         _ops[n++] = new FilterOp(FilterOpKind.Url, _filterRefs.Count);
@@ -338,6 +343,25 @@ public sealed partial class Painter
         }
 
         return n;
+    }
+
+    // A url() filter's running time depends on the pixels it reads, so one over a frame of another origin is left out. The frame may
+    // navigate without this element changing, so what it decides is never patched in place.
+    private bool BarsReferenceFilter(int f)
+    {
+        if (_frames is null)
+        {
+            return false;
+        }
+
+        Box box = _boxes.Make(_tree.BoxOf(f));
+        if (box.Kind != BoxKind.Replaced)
+        {
+            return false;
+        }
+
+        _noPatch = true;
+        return _frames.ShowsCrossOriginContent(box.Node);
     }
 
     private static ReadOnlySpan<FilterReference> CollectionsMarshalSpan(List<FilterReference> list) => list.Count == 0 ? default : list.ToArray();
@@ -1067,6 +1091,31 @@ public sealed partial class Painter
         return zoomed;
     }
 
+    private readonly Dictionary<(string Markup, Tree.SvgPercentTransform[] Transforms, float Width, float Height, double Zoom), string> _svgPercentCache = new();
+
+    // CSS Transforms 1 section 6: percentages in a transform on an svg child are of its viewport, which is the box divided by the zoom.
+    private string SizedPercentTransforms(string markup, float width, float height, double zoom)
+    {
+        if (Tree.SvgPercentTransforms.Of(markup) is not { } transforms)
+        {
+            return markup;
+        }
+
+        var key = (markup, transforms, width, height, zoom);
+        if (!_svgPercentCache.TryGetValue(key, out string? sized))
+        {
+            if (_svgPercentCache.Count >= 64)
+            {
+                _svgPercentCache.Clear();
+            }
+
+            sized = Tree.SvgPercentTransforms.Resolve(markup, transforms, width / zoom, height / zoom);
+            _svgPercentCache[key] = sized;
+        }
+
+        return sized;
+    }
+
     // CSS sizes the viewport of an inline svg: its width and height attributes only hint at that size, and without a viewBox they
     // never scale the drawing (SVG 2 section 8.2). The backends scale a document with no viewBox from the size it states to the size
     // it is drawn at, as a picture is, so a root that states another size than its box is given the size of the box.
@@ -1133,19 +1182,36 @@ public sealed partial class Painter
 
     internal const string StoredOrientationMark = "<!--image-orientation:none-->";
 
-    private void PaintSvg(int f, Box box, in ComputedValues v, in BoxGeometry g)
+    // What an inline svg's document says before its viewport is sized. A full paint and a patch write it the same way.
+    private string? SvgText(string? markup, in ComputedValues v, float width, float height)
     {
-        string? markup = box.Node.PaintSource ?? box.Node.ReplacedSource;
-        if (markup is not null && _fonts is TextFontProvider { Catalog.HasBlocked: true } text)
+        if (markup is null)
+        {
+            return null;
+        }
+
+        // Filled in first: what follows may add elements, and the transforms are held by element count.
+        markup = SizedPercentTransforms(markup, width, height, v.Zoom);
+        if (_fonts is TextFontProvider { Catalog.HasBlocked: true } text)
         {
             markup = text.Catalog.HideBlockedSvgText(markup);
         }
 
-        if (markup is not null && v.ImageOrientationNone && markup.Contains("<image ", StringComparison.Ordinal))
+        if (v.ImageOrientationNone && markup.Contains("<image ", StringComparison.Ordinal))
         {
             markup = _svgAsStored.GetValue(markup, static m => m + StoredOrientationMark);
         }
 
+        return markup;
+    }
+
+    private string SvgViewport(string markup, float width, float height, double zoom) =>
+        zoom != 1 ? ZoomedViewport(markup, width, height, zoom) : SizedViewport(markup, width, height);
+
+    private void PaintSvg(int f, Box box, in ComputedValues v, in BoxGeometry g)
+    {
+        string? markup = box.Node.PaintSource ?? box.Node.ReplacedSource;
+        markup = SvgText(markup, in v, g.Content.Width, g.Content.Height);
         RectF cr = g.Content;
         if (cr.IsEmpty)
         {
@@ -1158,7 +1224,7 @@ public sealed partial class Painter
             return;
         }
 
-        markup = v.Zoom != 1 ? ZoomedViewport(markup, cr.Width, cr.Height, v.Zoom) : SizedViewport(markup, cr.Width, cr.Height);
+        markup = SvgViewport(markup, cr.Width, cr.Height, v.Zoom);
 
         var cur = new PaintColor(v.Color.R, v.Color.G, v.Color.B, v.Color.A);
         // CSS Overflow 3 section 3: an svg element is replaced, so an axis is either visible or clipped at its overflow clip edge, which
@@ -1287,23 +1353,14 @@ public sealed partial class Painter
     private bool PatchSvg(RetainedDisplayList retained, in PatchEntry e, DamageRegion? damage)
     {
         Box box = _boxes.Make(e.Box);
-        string? markup = box.Node.PaintSource ?? box.Node.ReplacedSource;
-        if (markup is not null && _fonts is TextFontProvider { Catalog.HasBlocked: true } text)
-        {
-            markup = text.Catalog.HideBlockedSvgText(markup);
-        }
-
+        float width = (float)e.MarginLeft, height = (float)e.MarginTop;
+        string? markup = SvgText(box.Node.PaintSource ?? box.Node.ReplacedSource, in box.Values, width, height);
         if (string.IsNullOrEmpty(markup))
         {
             return false;
         }
 
-        double zoom = box.Values.Zoom;
-        if (zoom != 1)
-        {
-            markup = ZoomedViewport(markup, (float)e.MarginLeft, (float)e.MarginTop, zoom);
-        }
-
+        markup = SvgViewport(markup, width, height, box.Values.Zoom);
         if (e.LastX > 0)
         {
             markup = SvgOverflow.Wrap(markup, (float)e.MarginLeft, (float)e.MarginTop, e.LastX);
@@ -1344,11 +1401,7 @@ public sealed partial class Painter
             return;
         }
 
-        if (hv.Zoom != 1)
-        {
-            markup = ZoomedViewport(markup, hg.Content.Width, hg.Content.Height, hv.Zoom);
-        }
-
+        markup = SvgViewport(SizedPercentTransforms(markup, hg.Content.Width, hg.Content.Height, hv.Zoom), hg.Content.Width, hg.Content.Height, hv.Zoom);
         _list.SvgImage(Id2(f, PartSvg, 8), hg.Content, markup, new PaintColor(hv.Color.R, hv.Color.G, hv.Color.B, hv.Color.A), SvgPictures(markup));
     }
 }

@@ -251,7 +251,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The letter spacing of a control, in px (Safari's small text is tracked a little wider than the stand-in font).
-    private static double Spacing(in ComputedValues v) => v.LetterSpacing.Kind == LengthKind.Px ? v.LetterSpacing.Value : 0;
+    private static double Spacing(in ComputedValues v) => v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) : 0;
 
     private static readonly string[] MonthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 

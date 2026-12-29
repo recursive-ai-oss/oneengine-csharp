@@ -214,6 +214,7 @@ internal sealed partial class AnimationController
             }
         }
 
+        SampleDeferredCustomTracks(e);
         MotionLevel custom = ApplyCustomDependents(table, e, ref row);
         if (custom > level)
         {
@@ -237,13 +238,16 @@ internal sealed partial class AnimationController
     {
         // CSS Values 4 section 6.1.1: em and the other font-relative units follow an animated font-size, so the declarations are computed again.
         double font = e.FontDependent && !row.FontSize.Equals(e.Base.FontSize) ? row.FontSize : 0;
-        bool running = font > 0 || (e.CustomNow is { Count: > 0 } && HasCustomName(e.CustomNow));
+        // lh follows an animated line-height the same way.
+        Length line = e.FontDependent && !row.LineHeight.Equals(e.Base.LineHeight) ? row.LineHeight : default;
+        bool lineAnimated = !line.Equals(default(Length));
+        bool running = font > 0 || lineAnimated || (e.CustomNow is { Count: > 0 } && HasCustomName(e.CustomNow));
         if (!running && !e.CustomApplied)
         {
             return MotionLevel.None;
         }
 
-        if (running && e.CustomApplied && font.Equals(e.FontApplied) && SameCustomValues(e))
+        if (running && e.CustomApplied && font.Equals(e.FontApplied) && line.Equals(e.LineHeightApplied) && SameCustomValues(e))
         {
             return MotionLevel.None;
         }
@@ -270,12 +274,18 @@ internal sealed partial class AnimationController
                 declarations.ForceFontSize(font / e.Base.Zoom);
             }
 
+            if (lineAnimated)
+            {
+                declarations.ForceLineHeight(line.Kind == LengthKind.Px ? CssText.Px(line.Value / e.Base.Zoom) : line.Kind == LengthKind.Number ? CssText.Number(line.Value) : null);
+            }
+
             source = table.ComputeDetached(declarations, parent < 0 ? default : tree.StyleOf(parent), parent >= 0);
             table.ResolveAnimatedWidths(ref source);
         }
 
         e.CustomApplied = running;
         e.FontApplied = font;
+        e.LineHeightApplied = line;
         RememberCustomValues(e, running);
         MotionLevel level = MotionLevel.None;
         ComputedValues was = row;
@@ -297,11 +307,12 @@ internal sealed partial class AnimationController
 
         NoteStructure(in was, in row);
         // rem in the descendants of an animated root element follows it too.
-        double rootFont = font > 0 && _tree!.ParentOf(e.NodeIndex) < 0 ? table.SwapRootFontSize(font) : 0;
+        bool isRoot = font > 0 && _tree!.ParentOf(e.NodeIndex) < 0;
+        ComputeEnvironment rootWas = isRoot ? table.SwapRootFont(in row) : default;
         MotionLevel below = ApplyCustomFollowers(table, e, overrides, running);
-        if (rootFont > 0)
+        if (isRoot)
         {
-            table.SwapRootFontSize(rootFont);
+            table.RestoreRootFont(in rootWas);
         }
 
         return below > level ? below : level;
@@ -312,6 +323,12 @@ internal sealed partial class AnimationController
         var overrides = new RecursiveAI.OneHtml.Css.CustomPropertyOverrides();
         foreach (KeyValuePair<string, string> kv in e.CustomNow ?? [])
         {
+            // Animated svg attributes are held beside the custom properties, and the reserved name "--" names none.
+            if (!IsCustomName(kv.Key))
+            {
+                continue;
+            }
+
             bool transition = false;
             for (int i = 0; i < e.Transitions.Count && !transition; i++)
             {
@@ -328,7 +345,7 @@ internal sealed partial class AnimationController
     // they take the running values of the last sample here.
     private void ResolveCustomFollowers(StyledTree tree, ElementEffects e)
     {
-        if (!e.CustomApplied || (e.FontApplied == 0 && e.CustomNow is not { Count: > 0 }))
+        if (!e.CustomApplied || (e.FontApplied == 0 && e.LineHeightApplied.Equals(default(Length)) && e.CustomNow is not { Count: > 0 }))
         {
             return;
         }
@@ -497,7 +514,7 @@ internal sealed partial class AnimationController
                 Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, activeMs, t.StartTime + t.Delay + activeMs, t.Order, t);
             }
 
-            done = true;
+            done = !t.FillsForwards;
         }
         else
         {
@@ -525,7 +542,7 @@ internal sealed partial class AnimationController
 
                 for (int i = 0; i < replaced.CustomTracks.Length; i++)
                 {
-                    SampleCustomTrack(e, replaced, replaced.CustomTracks[i], in sample);
+                    SampleOrDeferCustomTrack(e, replaced, replaced.CustomTracks[i], in sample, row.FontSize);
                 }
             }
 
@@ -614,7 +631,7 @@ internal sealed partial class AnimationController
 
         for (int i = 0; i < a.CustomTracks.Length; i++)
         {
-            SampleCustomTrack(e, a, a.CustomTracks[i], in sample);
+            SampleOrDeferCustomTrack(e, a, a.CustomTracks[i], in sample, row.FontSize);
         }
 
         return level;
@@ -667,12 +684,20 @@ internal sealed partial class AnimationController
         }
 
         double o0 = offsets[i], o1 = offsets[i + 1];
-        double local = o1 > o0 ? (p - o0) / (o1 - o0) : 1;
+        // Web Animations 1 section 5.3.4: before the start, the first of several keyframes at offset 0 applies.
+        double local = o1 > o0 ? (p - o0) / (o1 - o0) : p < o0 ? 0 : 1;
         EasingFunction easing = track.Easings[i] ?? a.Easing;
         double eased = easing.Evaluate(local, s.BeforeFlag);
         int fi = track.Values[i], ti = track.Values[i + 1];
-        ref readonly ComputedValues from = ref (fi < 0 ? ref e.Base : ref a.KeyframeValues[fi]);
-        ref readonly ComputedValues to = ref (ti < 0 ? ref e.Base : ref a.KeyframeValues[ti]);
+        // Web Animations 1 section 5.3.3: a missing keyframe value is the neutral value, so that end is whatever the effects below this one left.
+        ComputedValues under = default;
+        if (fi < 0 || ti < 0)
+        {
+            under = row;
+        }
+
+        ref readonly ComputedValues from = ref (fi < 0 ? ref under : ref a.KeyframeValues[fi]);
+        ref readonly ComputedValues to = ref (ti < 0 ? ref under : ref a.KeyframeValues[ti]);
         if (track.Composites is { } composites && (composites[i] != Interaction.AnimationComposite.Replace || composites[i + 1] != Interaction.AnimationComposite.Replace))
         {
             // Web Animations 1 §5.4.4: each keyframe value is combined with the value underneath (the row as the earlier effects left it)

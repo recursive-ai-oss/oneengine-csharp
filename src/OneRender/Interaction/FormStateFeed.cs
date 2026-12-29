@@ -43,7 +43,11 @@ internal sealed class FormStateFeed
         internal Func<bool>? NotesRemovals;
 
         /// <summary>Whether the page has form state changes waiting, without taking them.</summary>
-        internal bool HasPending(MutableDocument doc, WorkingSnapshot snapshot) => feed.HasPending(this, doc, snapshot);
+        internal bool HasPending(MutableDocument doc, WorkingSnapshot snapshot) =>
+            (Inbox.Count != 0 || doc.HasFormChangesToTake) && feed.HasPending(this, doc, snapshot);
+
+        // Nothing to take: no change in the box or waiting in the document, and nothing left the top layer.
+        internal bool IsQuiet(MutableDocument doc) => Inbox.Count == 0 && !AnyLeft && !doc.HasFormChangesToTake;
 
         /// <summary>Takes the waiting changes as changes of <paramref name="snapshot"/>; see <see cref="FormStateFeed.Drain"/>.</summary>
         internal int Drain(MutableDocument doc, WorkingSnapshot snapshot, List<FormStateChange> into) =>

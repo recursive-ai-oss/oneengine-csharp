@@ -278,3 +278,20 @@ public class AnimatedResolvedValueTests
         Assert.StartsWith("f|::before|", seen[0], StringComparison.Ordinal);
     }
 }
+
+/// <summary>An animated font width answers under its name and its legacy name, font-stretch (CSS Fonts 4 section 2.3).</summary>
+public class AnimatedFontWidthTests
+{
+    [Theory]
+    [InlineData("font-width")]
+    [InlineData("font-stretch")]
+    public void AnAnimatedFontWidthAnswersUnderEitherName(string name)
+    {
+        string html = Ix.Head.Replace("</style>", "@keyframes f{from{font-stretch:100%}to{font-stretch:200%}} #a{animation:f 1s linear both}</style>", StringComparison.Ordinal)
+            + "<div id=a>x</div></body></html>";
+        InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        p.Advance(0);
+        p.Advance(500);
+        Assert.Equal("150%", p.GetAnimatedValue(Ix.Id(p, "a"), name));
+    }
+}

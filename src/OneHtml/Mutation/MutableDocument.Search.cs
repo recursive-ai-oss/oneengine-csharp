@@ -365,7 +365,8 @@ public sealed partial class MutableDocument
         ReadOnlySpan<char> value = _pool.AsSpan(_aOff[i], _aLen[i]);
         return probe.Kind switch
         {
-            ProbeKind.Class => new ClassList(value).Contains(probe.Value, true),
+            // A lone class name needs no splitting. Every candidate is matched against the selector afterwards.
+            ProbeKind.Class => value.SequenceEqual(probe.Value) || new ClassList(value).Contains(probe.Value, true),
             ProbeKind.AttributeValue => value.Equals(probe.Value, StringComparison.OrdinalIgnoreCase),
             _ => true,
         };

@@ -125,7 +125,8 @@ internal static partial class PropertyAnimator
         Set(Kind.Px, PropertyId.FontSize, PropertyId.BorderTopWidth, PropertyId.BorderRightWidth, PropertyId.BorderBottomWidth, PropertyId.BorderLeftWidth,
             PropertyId.OutlineWidth, PropertyId.OutlineOffset, PropertyId.OverflowClipMargin, PropertyId.Perspective);
         Set(Kind.Color, PropertyId.Color, PropertyId.BackgroundColor, PropertyId.BorderTopColor, PropertyId.BorderRightColor, PropertyId.BorderBottomColor,
-            PropertyId.BorderLeftColor, PropertyId.OutlineColor, PropertyId.TextDecorationColor, PropertyId.CaretColor, PropertyId.AccentColor);
+            PropertyId.BorderLeftColor, PropertyId.OutlineColor, PropertyId.TextDecorationColor, PropertyId.CaretColor, PropertyId.AccentColor,
+            PropertyId.TextEmphasisColor, PropertyId.TextFillColor, PropertyId.TextStrokeColor);
         Set(Kind.RuleWidths, PropertyId.ColumnRuleWidth, PropertyId.RowRuleWidth);
         Set(Kind.RuleColors, PropertyId.ColumnRuleColor, PropertyId.RowRuleColor);
         Set(Kind.RuleInset, PropertyId.ColumnRuleInsetCapStart, PropertyId.ColumnRuleInsetCapEnd, PropertyId.ColumnRuleInsetJunctionStart,
@@ -378,6 +379,9 @@ internal static partial class PropertyAnimator
         PropertyId.TextDecorationColor => v.TextDecorationColor,
         PropertyId.CaretColor => v.CaretColor,
         PropertyId.AccentColor => v.AccentColor,
+        PropertyId.TextEmphasisColor => v.Ext.EmphasisColor,
+        PropertyId.TextFillColor => v.Ext.FillColor,
+        PropertyId.TextStrokeColor => v.Ext.StrokeColor,
         _ => ColorValue.Black,
     };
 
@@ -397,6 +401,9 @@ internal static partial class PropertyAnimator
             case PropertyId.TextDecorationColor: v.TextDecorationColor = c; break;
             case PropertyId.CaretColor: v.CaretColor = c; v.CaretColorAuto = false; break;
             case PropertyId.AccentColor: v.AccentColor = c; v.AccentColorAuto = false; break;
+            case PropertyId.TextEmphasisColor: v.Ext.EmphasisColor = c; break;
+            case PropertyId.TextFillColor: v.Ext.FillColor = c; break;
+            case PropertyId.TextStrokeColor: v.Ext.StrokeColor = c; break;
         }
     }
 
@@ -701,7 +708,7 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in from, id), lb = GetLength(in to, id);
-                SetLength(ref result, id, IsSizingProperty(id) && progress != 1 && CalcSizePair(la, lb, keywords)
+                SetLength(ref result, id, IsSizingProperty(id) && CalcSizePair(la, lb, keywords)
                     ? CombineCalcSize(la, 1 - progress, lb, progress)
                     : LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
                 if (id == PropertyId.FlexBasis)

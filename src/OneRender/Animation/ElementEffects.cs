@@ -73,6 +73,9 @@ internal sealed class TransitionInstance : TimedAnimation
     public double Duration; // ms
     public double Delay; // ms
     public EasingFunction Easing = EasingFunction.Ease;
+
+    // Set by script (updateTiming with a forwards fill): the transition then stays in effect after its end.
+    public bool FillsForwards;
     public bool AllowDiscrete;
     public bool Interpolable;
     public bool RunSent;
@@ -336,6 +339,9 @@ internal sealed class ElementEffects
     // Whether styles read units of an animated font-size, and the size they were last computed with.
     public bool FontDependent;
     public double FontApplied;
+
+    /// <summary>The animated line height the dependents were last computed with; default when it is the element's own.</summary>
+    public Length LineHeightApplied;
 
     /// <summary>The custom property values the standard properties of the element and its followers were last resolved with; a tick that finds the same values skips the work.</summary>
     public Dictionary<string, string>? CustomLast;

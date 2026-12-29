@@ -150,6 +150,102 @@ internal sealed partial class Fragmenter
         }
     }
 
+    // A fixed box at its static position is placed against the unshifted strip, but its place in its containing block counts the offsets
+    // of the relative boxes in between (CSS Position 3 section 3.5): the columns are cut where it lies there.
+    internal void ShiftStaticPositioned(FragmentTree tree)
+    {
+        _t = tree;
+        if (_planN > 1)
+        {
+            LiftPositionedOutOfColumns(tree);
+        }
+
+        if (_relN > 0)
+        {
+            MovePositioned(tree, 1);
+        }
+    }
+
+    // A box with insets in both axes is placed by its containing block alone. Where that lies outside a multi-column container the box
+    // is written in, the box is no part of those columns (CSS Position 3 section 2.1): it goes under its containing block, so that only
+    // what fragments the containing block cuts it.
+    private void LiftPositionedOutOfColumns(FragmentTree tree)
+    {
+        List<(int Node, int Holder)>? lifts = null;
+        int node = 0;
+        for (int steps = 0; node >= 0 && steps < 4_000_000; steps++)
+        {
+            if ((FragmentKind)tree.KindOf(node) == FragmentKind.Box)
+            {
+                Box b = _boxes.Make(tree.BoxOf(node));
+                if (!b.IsNull && b.Values.Position is PositionKind.Absolute or PositionKind.Fixed
+                    && (b.Values.Top.Kind != LengthKind.Auto || b.Values.Bottom.Kind != LengthKind.Auto)
+                    && (b.Values.Left.Kind != LengthKind.Auto || b.Values.Right.Kind != LengthKind.Auto)
+                    && HolderBeyondColumns(b) is { IsNull: false } holder && tree.FragmentOf(holder) is { IsNull: false } held)
+                {
+                    // An inline box's own piece does not hold blocks: the block around it does.
+                    int under = holder.Kind == BoxKind.Inline ? tree.ParentOf(held.Index) : held.Index;
+                    if (under >= 0 && under != tree.ParentOf(node))
+                    {
+                        (lifts ??= []).Add((node, under));
+                    }
+                }
+            }
+
+            int child = tree.FirstChildOf(node);
+            if (child >= 0)
+            {
+                node = child;
+                continue;
+            }
+
+            while (node > 0 && tree.NextSiblingOf(node) < 0)
+            {
+                node = tree.ParentOf(node);
+            }
+
+            node = node > 0 ? tree.NextSiblingOf(node) : -1;
+        }
+
+        if (lifts is null)
+        {
+            return;
+        }
+
+        foreach ((int lifted, int holder) in lifts)
+        {
+            Rect at = tree.AbsoluteBorderBox(new Fragment(tree, lifted)), origin = tree.AbsoluteBorderBox(new Fragment(tree, holder));
+            tree.Reparent(new Fragment(tree, lifted), new Fragment(tree, holder));
+            tree.SetBorderBox(new Fragment(tree, lifted), new Rect(at.X - origin.X, at.Y - origin.Y, at.Width, at.Height));
+        }
+    }
+
+    // The containing block of a positioned box, when a multi-column container lies between the two; the null box otherwise. The nearest
+    // 256 ancestors are asked.
+    private Box HolderBeyondColumns(Box box)
+    {
+        bool fixedBox = box.Values.Position == PositionKind.Fixed, columns = false;
+        Box a = box.Parent;
+        int filtered = fixedBox ? BlockLayoutEngine.SplitFilterInline(_boxes, box) : -1;
+        for (int guard = 0; !a.IsNull && guard < 256; guard++, a = a.Parent)
+        {
+            ref readonly ComputedValues av = ref a.Values;
+            if (filtered >= 0 && a.Index == _boxes.ParentOf(filtered))
+            {
+                return columns ? _boxes.Make(filtered) : default;
+            }
+
+            if (av.CreatesTransformContext || av.CreatesFilterContainingBlock || (!fixedBox && av.Position != PositionKind.Static))
+            {
+                return columns ? a : default;
+            }
+
+            columns |= av.IsMulticol;
+        }
+
+        return default;
+    }
+
     /// <summary>Moves every piece of every relatively positioned box in the strips that were fragmented by the offset it was given.</summary>
     internal void ApplyRelative(FragmentTree tree)
     {
@@ -208,16 +304,16 @@ internal sealed partial class Fragmenter
 
         if (_relN > 0)
         {
-            KeepFixedInPlace(tree);
+            MovePositioned(tree, -1);
             Array.Clear(_relAt);
         }
 
         ClearRelative();
     }
 
-    // Positioned boxes are placed while the strip is unshifted, so a fixed box with an inset, whose containing block lies above a relative
-    // box it sits in, was placed against that block already: moving the relative box must not move it (CSS Position 3 section 3.1).
-    private void KeepFixedInPlace(FragmentTree tree)
+    // Before the cut (sign 1) the fixed boxes at their static position are given the offsets; afterwards (sign -1) every fixed box
+    // already sits where its containing block has it, so moving the relative boxes above it must not move it again.
+    private void MovePositioned(FragmentTree tree, int sign)
     {
         int node = 0;
         for (int steps = 0; node >= 0 && steps < 4_000_000; steps++)
@@ -227,7 +323,19 @@ internal sealed partial class Fragmenter
                 Box b = _boxes.Make(tree.BoxOf(node));
                 if (!b.IsNull && b.Values.Position == PositionKind.Fixed)
                 {
-                    MoveBack(tree, node, in b.Values);
+                    ref readonly ComputedValues v = ref b.Values;
+                    (double dx, double dy) = OffsetsBelowContainingBlock(tree, in b);
+                    if (sign > 0)
+                    {
+                        dx = v.Left.Kind == LengthKind.Auto && v.Right.Kind == LengthKind.Auto ? dx : 0;
+                        dy = v.Top.Kind == LengthKind.Auto && v.Bottom.Kind == LengthKind.Auto ? dy : 0;
+                    }
+
+                    if (dx != 0 || dy != 0)
+                    {
+                        Rect r = tree.BorderBoxOf(node);
+                        tree.SetBorderBox(new Fragment(tree, node), new Rect(r.X + (sign * dx), r.Y + (sign * dy), r.Width, r.Height));
+                    }
                 }
             }
 
@@ -247,43 +355,28 @@ internal sealed partial class Fragmenter
         }
     }
 
-    private void MoveBack(FragmentTree tree, int node, in ComputedValues v)
+    // The offsets of the unshifted relative boxes between a fixed box and its containing block, looked for in the nearest 256
+    // ancestors. (A relative box above an absolute one contains it, so only fixed boxes have any.) The box tree is asked, as a piece of
+    // the box can hang from an ancestor's piece above those boxes.
+    private (double Dx, double Dy) OffsetsBelowContainingBlock(FragmentTree tree, in Box box)
     {
         double dx = 0, dy = 0;
-        int a = tree.ParentOf(node);
-        for (int guard = 0; a >= 0 && guard < 256; guard++, a = tree.ParentOf(a))
+        Box a = box.Parent;
+        for (int guard = 0; !a.IsNull && guard < 256; guard++, a = a.Parent)
         {
-            if ((FragmentKind)tree.KindOf(a) != FragmentKind.Box)
-            {
-                continue;
-            }
-
-            if (_boxes.Make(tree.BoxOf(a)).Values.CreatesTransformContext)
+            ref readonly ComputedValues av = ref a.Values;
+            if (av.CreatesTransformContext || av.CreatesFilterContainingBlock)
             {
                 break;
             }
 
-            if (a < _relAt.Length && _relAt[a] > 0)
+            if (av.Position == PositionKind.Relative && tree.FragmentOf(a) is { IsNull: false } f && f.Index < _relAt.Length && _relAt[f.Index] > 0)
             {
-                dx += _rel[_relAt[a] - 1].Dx;
-                dy += _rel[_relAt[a] - 1].Dy;
+                dx += _rel[_relAt[f.Index] - 1].Dx;
+                dy += _rel[_relAt[f.Index] - 1].Dy;
             }
         }
 
-        if (v.Left.Kind == LengthKind.Auto && v.Right.Kind == LengthKind.Auto)
-        {
-            dx = 0;
-        }
-
-        if (v.Top.Kind == LengthKind.Auto && v.Bottom.Kind == LengthKind.Auto)
-        {
-            dy = 0;
-        }
-
-        if (dx != 0 || dy != 0)
-        {
-            Rect r = tree.BorderBoxOf(node);
-            tree.SetBorderBox(new Fragment(tree, node), new Rect(r.X - dx, r.Y - dy, r.Width, r.Height));
-        }
+        return (dx, dy);
     }
 }

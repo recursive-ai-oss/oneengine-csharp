@@ -374,6 +374,12 @@ public static class DeclarationSupport
             return false;
         }
 
+        if (r.IsFunction(r.From, "calc-size") && r.Next(r.From) == r.To && !VarSubstitution.ContainsSubstitution(value)
+            && CalcSizeText.IsSizingProperty(PropertyTable.ResolveAlias(info).Name, out bool maximum, out bool flexBasis))
+        {
+            return CalcSizeText.IsValid(r, maximum, flexBasis);
+        }
+
         if (QuirkyValues.HasBareNumber(PropertyTable.ResolveAlias(info).Name, r))
         {
             return false;

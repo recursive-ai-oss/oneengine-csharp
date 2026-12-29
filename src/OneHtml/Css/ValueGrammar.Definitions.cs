@@ -109,7 +109,7 @@ internal static partial class ValueGrammar
         // CSS UI 4.
         ["cursor-keyword"] = "auto | default | none | context-menu | help | pointer | progress | wait | cell | crosshair | text | vertical-text | alias | copy | move | no-drop | not-allowed | grab | grabbing | e-resize | n-resize | ne-resize | nw-resize | s-resize | se-resize | sw-resize | w-resize | ew-resize | ns-resize | nesw-resize | nwse-resize | col-resize | row-resize | all-scroll | zoom-in | zoom-out",
         // CSS Display 3 section 2.
-        ["display-outside"] = "block | inline",
+        ["display-outside"] = "block | inline | run-in",
         ["display-inside"] = "flow | flow-root | table | flex | grid | ruby",
         ["display-listitem"] = "<display-outside>? && [ flow | flow-root ]? && list-item",
         ["display-internal"] = "table-row-group | table-header-group | table-footer-group | table-row | table-cell | table-column-group | table-column | table-caption | ruby-base | ruby-text | ruby-base-container | ruby-text-container",

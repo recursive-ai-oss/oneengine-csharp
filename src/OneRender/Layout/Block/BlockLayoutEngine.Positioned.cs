@@ -365,6 +365,13 @@ public sealed partial class BlockLayoutEngine
         // CSS Position 4, top layer: nothing above an element in it is its containing block.
         bool topLayer = c.Values.TopLayerOrder > 0;
         bool fixedBox = c.Values.Position == PositionKind.Fixed && (f.TfFrag < 0 || topLayer);
+        // A filter on an inline box that a block split still holds the fixed boxes in the blocks (Filter Effects 1 section 5).
+        int filtered = 0;
+        if (fixedBox && !topLayer && (filtered = SplitFilterInline(_boxes, c) + 1) > 0)
+        {
+            fixedBox = false;
+        }
+
         _abs[_absCount++] = new AbsEntry
         {
             Box = c.Index,
@@ -373,12 +380,30 @@ public sealed partial class BlockLayoutEngine
             Cb = fixedBox || topLayer ? -1 : (c.Values.Position == PositionKind.Fixed ? f.TfFrag : f.CbFrag),
             Fixed = fixedBox,
             Tf = topLayer ? -1 : f.TfFrag,
-            CbBoxPlus1 = fixedBox || topLayer || c.Values.Position == PositionKind.Fixed ? 0 : f.CbInlinePlus1,
+            CbBoxPlus1 = fixedBox || topLayer || c.Values.Position == PositionKind.Fixed ? filtered : f.CbInlinePlus1,
             ParentRtl = (f.Flags & FrameFlags.Rtl) != 0,
             StaticStart = staticStart,
             StaticEnd = staticEnd,
             StaticTop = staticTop,
         };
+    }
+
+    // The split inline box with a filter around a block that holds c, or -1; the nearest 64 ancestors are asked.
+    internal static int SplitFilterInline(BoxTree boxes, Box c)
+    {
+        Box p = c;
+        for (int up = 0; !p.IsNull && up < 64; up++, p = p.Parent)
+        {
+            for (int io = boxes.SplitOriginOf(p.Index), n = 0; io >= 0 && n < 64 && boxes.Make(io).Kind == BoxKind.Inline; io = boxes.ParentOf(io), n++)
+            {
+                if (boxes.Make(io).Values.CreatesFilterContainingBlockOnInline)
+                {
+                    return io;
+                }
+            }
+        }
+
+        return -1;
     }
 
     // ---- resolving ----
@@ -662,6 +687,10 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    private static bool SizesDiffer(in ComputedValues a, in ComputedValues b) =>
+        !a.Width.Equals(b.Width) || !a.Height.Equals(b.Height) || !a.MinWidth.Equals(b.MinWidth) || !a.MinHeight.Equals(b.MinHeight)
+        || !a.MaxWidth.Equals(b.MaxWidth) || !a.MaxHeight.Equals(b.MaxHeight);
+
     private void ResolveCore(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
     {
         AbsEntry a = _abs[e];
@@ -928,6 +957,14 @@ public sealed partial class BlockLayoutEngine
                 maxW = double.PositiveInfinity;
             }
 
+            if (!double.IsNaN(sizeW) && c.Kind == BoxKind.Container && c.Context == FormattingContext.Table)
+            {
+                // CSS Tables 3 section 3.9.1: a table is never narrower than its columns can be, whatever its widths say.
+                GetIntrinsic(c, out double columns, out _);
+                minW = Math.Max(minW, columns);
+                maxW = Math.Max(maxW, columns);
+            }
+
             if (double.IsNaN(sizeW) && v.Width.Kind == LengthKind.Auto && v.AspectRatio > 0)
             {
                 // CSS Sizing 4 §5.1: an auto width takes the preferred aspect ratio from a definite height, either the height property or
@@ -978,6 +1015,11 @@ public sealed partial class BlockLayoutEngine
                     sizeW = v.JustifySelf == AlignKind.Stretch && !double.IsNaN(left) && !double.IsNaN(right)
                         ? Math.Max(fitMin, room)
                         : Math.Min(fitMax, Math.Max(fitMin, Math.Max(0, room)));
+                }
+                else if (c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && !a.HasArea && !a.HasGridArea)
+                {
+                    // Nor does a static position before the containing block's start edge give a table more room than the block has.
+                    maxW = Math.Min(maxW, Math.Max(fitMin, cbw - (double.IsNaN(mlv) ? 0 : mlv) - (double.IsNaN(mrv) ? 0 : mrv) - ph));
                 }
                 else if ((anchored ? _anShrinkX : AlignsAwayFromStretch(v.JustifySelf)) && !double.IsNaN(left) && !double.IsNaN(right))
                 {
@@ -1103,9 +1145,11 @@ public sealed partial class BlockLayoutEngine
             }
 
         }
-        else if (v.Width.Kind == LengthKind.Stretch || v.Height.Kind == LengthKind.Stretch || v.JustifySelf == AlignKind.Stretch || v.AlignSelf == AlignKind.Stretch)
+        else if (v.Width.Kind == LengthKind.Stretch || v.Height.Kind == LengthKind.Stretch || v.JustifySelf == AlignKind.Stretch || v.AlignSelf == AlignKind.Stretch
+            || (anchored && SizesDiffer(in v, c.Values)))
         {
-            // A stretched replaced box is sized from the insets here; the box layout takes the size as given.
+            // A stretched replaced box is sized from the insets here, and one sized by anchor-size() from the anchor, which the box's
+            // own style does not say; the box layout takes the size as given.
             _gridReplacedForce = true;
             _absRepW = usedW;
             _absRepH = double.IsNaN(usedH) ? replacedH : usedH;
@@ -1221,10 +1265,29 @@ public sealed partial class BlockLayoutEngine
             AnchorPlace(ref x, ref y, in bb, ml, mr, mt, mb, left, right, top, bottom, px, py, cb0x, cb0y, cb0w, cb0h, cbx, cby, cbw, cbh, cbRtl, v.JustifySelfOverflow, v.AlignSelfOverflow);
         }
 
-        _out.SetBorderBox(frag, new Rect(x, y, bb.Width, bb.Height));
-        // CSSOM §9 needs the containing block (grid area, transformed ancestor) the insets were measured from.
-        _out.SetContainingRect(frag, new Rect(cbx - px, cby - py, cbw, cbh));
         EnsureOrigins(_out.Count);
+        int holder = _out.ParentOf(a.Frag);
+        double hx = 0, hy = 0;
+        if (a.Parent >= 0 && holder >= 0 && holder != a.Parent)
+        {
+            if ((FragmentKind)_out.KindOf(holder) == FragmentKind.Column)
+            {
+                // Columns cut before this (inside a flow root of another writing mode) moved the placeholder into one of them, so
+                // the rectangles, found relative to the box's static parent, are handed to the column that holds it now.
+                hx = _ox[a.Parent] - _ox[holder];
+                hy = _oy[a.Parent] - _oy[holder];
+            }
+            else if (_oy[a.Parent] + y < _oy[holder])
+            {
+                // A column spanner split the parent and the placeholder stayed in the part after it. A box that starts before
+                // that part belongs to the columns before the spanner, so it goes back to the first part (Multicol 1 section 6).
+                _out.Reparent(frag, new Fragment(_out, a.Parent));
+            }
+        }
+
+        _out.SetBorderBox(frag, new Rect(x + hx, y + hy, bb.Width, bb.Height));
+        // CSSOM §9 needs the containing block (grid area, transformed ancestor) the insets were measured from.
+        _out.SetContainingRect(frag, new Rect(cbx - px + hx, cby - py + hy, cbw, cbh));
         _ox[a.Frag] = ox + x;
         _oy[a.Frag] = oy + y;
         FillOrigins(Math.Max(before, 0), _out.Count);
