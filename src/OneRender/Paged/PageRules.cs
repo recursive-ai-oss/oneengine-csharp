@@ -222,6 +222,20 @@ internal sealed class PageRuleSet
         return physical is null ? name : prefix + "-" + physical;
     }
 
+    // CSS Logical 1 section 4: inline-size and block-size, and their min and max forms, are the width or height by writing mode.
+    private static string PhysicalSizeName(string name, string mode)
+    {
+        bool inline = name.EndsWith("inline-size", StringComparison.Ordinal);
+        if (!inline && !name.EndsWith("block-size", StringComparison.Ordinal))
+        {
+            return name;
+        }
+
+        bool vertical = mode.StartsWith("vertical", StringComparison.Ordinal) || mode.StartsWith("sideways", StringComparison.Ordinal);
+        string prefix = name.StartsWith("min-", StringComparison.Ordinal) ? "min-" : name.StartsWith("max-", StringComparison.Ordinal) ? "max-" : string.Empty;
+        return prefix + (inline != vertical ? "width" : "height");
+    }
+
     /// <summary>Reads the <c>@page</c> rules of the author and user sheets of <paramref name="styles"/>.</summary>
     /// <param name="styles">The cascade.</param>
     /// <param name="media">The media the document is rendered for; groups whose condition fails are skipped.</param>
@@ -823,6 +837,22 @@ internal sealed class PageRuleSet
             }
         }
 
+        // A margin box's logical sides follow its own writing mode, which it inherits from the page context.
+        var boxModes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Rule r in matching)
+        {
+            foreach ((string box, List<(string Name, string Value)> bd) in r.Boxes)
+            {
+                foreach ((string pn, string pv) in bd)
+                {
+                    if (pn.Equals("writing-mode", StringComparison.Ordinal))
+                    {
+                        boxModes[box] = pv.Trim().ToLowerInvariantAscii();
+                    }
+                }
+            }
+        }
+
         foreach (Rule r in matching)
         {
             foreach ((string declared, string pv) in r.Decls)
@@ -874,8 +904,10 @@ internal sealed class PageRuleSet
                     boxOrder[box] = [];
                 }
 
-                foreach ((string pn, string pv) in bd)
+                string boxMode = boxModes.GetValueOrDefault(box, mode);
+                foreach ((string declared, string pv) in bd)
                 {
+                    string pn = PhysicalName(PhysicalSizeName(declared, boxMode), boxMode);
                     if (map.TryAdd(pn, pv))
                     {
                         boxOrder[box].Add(pn);

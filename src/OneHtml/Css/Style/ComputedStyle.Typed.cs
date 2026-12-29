@@ -717,8 +717,10 @@ public sealed partial class ComputedStyle
                 return SpacingText(Get(id));
             case "font-stretch" or "font-width" when concreteColors:
                 return StretchText(Get(id).Text.Trim());
-            case "column-width" when concreteColors:
-                return Get(id).Text.Trim() is { Length: > 0 } cw && cw != "auto" ? LengthOrPercentageText(cw) : "auto";
+            case "column-width" or "column-height" when concreteColors:
+                // Multicol 1 section 3: neither may be negative, so a calc() below zero computes to zero.
+                return Get(id).Text.Trim() is { Length: > 0 } cw && !cw.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                    ? (LengthOrPercentageText(cw) is var cl && cl.StartsWith('-') ? "0px" : cl) : "auto";
             case "column-count" when concreteColors && Get(id).Text.Trim().Length == 0:
                 return "auto";
             case "background-repeat" or "background-attachment" or "background-origin" or "background-clip" or "background-size" or "background-position-x"

@@ -8,6 +8,39 @@ namespace RecursiveAI.OneHtml.Css;
 
 internal sealed partial class RuleIndex
 {
+    /// <summary>Whether a rule of this index, or of the shared one it builds on, passes <paramref name="test"/>.</summary>
+    public bool Any(Func<StyleRule, bool> test)
+    {
+        return In(_generic) || In(_documentElement) || InAny(_byId) || InAny(_byClass) || InAny(_byTag) || InAny(_byAttribute)
+            || (_base?.Any(test) ?? false);
+
+        bool In(List<RuleSel> bucket)
+        {
+            foreach (RuleSel rs in bucket)
+            {
+                if (test(rs.Rule))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool InAny(Dictionary<string, List<RuleSel>> map)
+        {
+            foreach (List<RuleSel> bucket in map.Values)
+            {
+                if (In(bucket))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>A new index of the selectors of this one, and of the shared one it builds on, whose rules pass <paramref name="keep"/>, filed as they are here.</summary>
     public RuleIndex Where(Func<StyleRule, bool> keep)
     {
