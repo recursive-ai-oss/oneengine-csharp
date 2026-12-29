@@ -438,7 +438,7 @@ internal sealed partial class AnimationController
                 int count = style.CopySetPropertyIds(ids);
                 for (int i = 0; i < count; i++)
                 {
-                    if (ids[i] != PropertyIds.FontSize && style.GetValue(ids[i]) is { } value && value.ReadsDifferentlyOnAChild(ids[i]))
+                    if (ids[i] != PropertyIds.FontSize && style.GetValue(ids[i]) is { } value && ReadsFontUnit(value))
                     {
                         return true;
                     }
@@ -448,6 +448,20 @@ internal sealed partial class AnimationController
             for (int child = tree.FirstChildOf(d); child >= 0; child = tree.NextSiblingOf(child))
             {
                 walk.Push(child);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ReadsFontUnit(StyleValue value)
+    {
+        TokenRange r = TokenRange.Of(value.Tokens);
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (r.Kind(i) == CssTokenKind.Dimension && r.TryUnit(i, out CssUnit unit) && (unit is CssUnit.Em or CssUnit.Rem or CssUnit.Lh or CssUnit.Rlh || CssUnits.IsFontRelative(unit)))
+            {
+                return true;
             }
         }
 

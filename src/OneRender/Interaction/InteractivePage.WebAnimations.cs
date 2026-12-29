@@ -470,6 +470,13 @@ public sealed partial class InteractivePage
 
         if (core is AnimationInstance { IsScript: true } script && HasPendingChanges && !_flushing)
         {
+            // It takes its place among its element's effects now, so that the coming style change sees what it sets (CSS Transitions 1
+            // section 3), and shows after it.
+            if (script.WaitingNode.IsNull)
+            {
+                motion.Reconcile(script);
+            }
+
             if (!script.ShowDeferred)
             {
                 script.ShowDeferred = true;

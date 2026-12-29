@@ -300,7 +300,11 @@ public sealed class PageAnimation
     public IReadOnlyList<KeyValuePair<string, string>> ComputeCommitStyles() => _page.CommitStylesOf(_core);
 
     /// <summary>The effect's timing as it was set (<c>getTiming()</c>): the CSS values for a CSS animation or transition.</summary>
-    public AnimationTiming GetTiming() => InteractivePage.TimingOf(_core);
+    public AnimationTiming GetTiming()
+    {
+        _page.PrepareTimingRead(_core);
+        return InteractivePage.TimingOf(_core);
+    }
 
     /// <summary>Changes the effect's timing (<c>updateTiming()</c>); every field of <paramref name="timing"/> is applied.</summary>
     /// <param name="timing">The new timing.</param>
@@ -321,7 +325,11 @@ public sealed class PageAnimation
     }
 
     /// <summary>The effect's keyframes with their computed offsets (<c>getKeyframes()</c>); for a CSS transition the two keyframes it runs between.</summary>
-    public IReadOnlyList<AnimationKeyframe> GetKeyframes() => InteractivePage.KeyframesOf(_core);
+    public IReadOnlyList<AnimationKeyframe> GetKeyframes()
+    {
+        _page.PrepareTimingRead(_core);
+        return InteractivePage.KeyframesOf(_core);
+    }
 
     /// <summary>
     /// Replaces the effect's keyframes (<c>setKeyframes()</c>). A CSS animation then ignores later changes to its <c>@keyframes</c> rule and

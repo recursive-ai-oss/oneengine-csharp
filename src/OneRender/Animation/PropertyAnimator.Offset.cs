@@ -1,6 +1,10 @@
 using System.Text;
 using OneRender.Painting;
 using OneRender.Style;
+using CssTree = RecursiveAI.OneHtml.Css.CssTree;
+using LengthContext = RecursiveAI.OneHtml.Css.LengthContext;
+using CssQuantity = RecursiveAI.OneHtml.Css.CssQuantity;
+using QuantityKinds = RecursiveAI.OneHtml.Css.QuantityKinds;
 
 namespace OneRender.Animation;
 
@@ -25,7 +29,7 @@ internal static partial class PropertyAnimator
     }
 
     private static bool PositionsInterpolable(PositionSpec pa, PositionSpec pb) =>
-        pa.X.FromEnd == pb.X.FromEnd && pa.Y.FromEnd == pb.Y.FromEnd && LengthLike(pa.X.Offset, false) && LengthLike(pb.X.Offset, false)
+        LengthLike(pa.X.Offset, false) && LengthLike(pb.X.Offset, false)
         && LengthLike(pa.Y.Offset, false) && LengthLike(pb.Y.Offset, false);
 
     private static void InterpolateOffset(PropertyId id, in ComputedValues from, in ComputedValues to, double t, ref ComputedValues result)
@@ -81,13 +85,45 @@ internal static partial class PropertyAnimator
         }
     }
 
-    private static PositionSpec AddPosition(PositionSpec a, PositionSpec b) => new(
-        new PositionAxis(AddLengths(a.X.Offset, b.X.Offset, false), a.X.FromEnd),
-        new PositionAxis(AddLengths(a.Y.Offset, b.Y.Offset, false), a.Y.FromEnd));
+    private static PositionSpec AddPosition(PositionSpec a, PositionSpec b)
+    {
+        (PositionAxis ax, PositionAxis bx) = SameEdge(a.X, b.X);
+        (PositionAxis ay, PositionAxis by) = SameEdge(a.Y, b.Y);
+        return new(new PositionAxis(AddLengths(ax.Offset, bx.Offset, false), ax.FromEnd), new PositionAxis(AddLengths(ay.Offset, by.Offset, false), ay.FromEnd));
+    }
 
-    private static PositionSpec LerpPosition(PositionSpec a, PositionSpec b, double t) => new(
-        new PositionAxis(LerpLength(a.X.Offset, b.X.Offset, t, false), a.X.FromEnd),
-        new PositionAxis(LerpLength(a.Y.Offset, b.Y.Offset, t, false), a.Y.FromEnd));
+    private static PositionSpec LerpPosition(PositionSpec a, PositionSpec b, double t)
+    {
+        (PositionAxis ax, PositionAxis bx) = SameEdge(a.X, b.X);
+        (PositionAxis ay, PositionAxis by) = SameEdge(a.Y, b.Y);
+        return new(
+            new PositionAxis(LerpLength(ax.Offset, bx.Offset, t, false), ax.FromEnd),
+            new PositionAxis(LerpLength(ay.Offset, by.Offset, t, false), ay.FromEnd));
+    }
+
+    // CSS Values 4 section 9.3: a position measured from the end edge is calc(100% - offset) from the start one, which two sides measured
+    // from different edges are combined as.
+    private static (PositionAxis, PositionAxis) SameEdge(PositionAxis a, PositionAxis b) =>
+        a.FromEnd == b.FromEnd ? (a, b) : (FromStart(a), FromStart(b));
+
+    private static PositionAxis FromStart(PositionAxis axis)
+    {
+        if (!axis.FromEnd)
+        {
+            return axis;
+        }
+
+        Length offset = axis.Offset;
+        if (offset.Kind == LengthKind.Percent)
+        {
+            return new PositionAxis(Length.FromPercent(100 - offset.Value), false);
+        }
+
+        string text = "calc(100% - " + UnzoomedCss(offset) + ")";
+        return CssQuantity.TryParse(CssTree.ParseComponentValueList(text).Values, QuantityKinds.LengthPercentage, out CssQuantity q)
+            ? new PositionAxis(new Length(LengthKind.Calc, 0, new CalcValue(q, LengthContext.Default, AnimZoom)), false)
+            : axis;
+    }
 
     // §2.1 and CSS Shapes 1 "Interpolation of basic shapes": the same function and coord-box with matching arguments.
     private static bool PathsInterpolable(OffsetPathSpec a, OffsetPathSpec b)
