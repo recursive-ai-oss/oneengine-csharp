@@ -17,6 +17,17 @@ public readonly struct DisplayType : IEquatable<DisplayType>
         IsListItem = isListItem;
     }
 
+    /// <summary>As the three-argument constructor; <paramref name="isRunIn"/> is ignored.</summary>
+    /// <param name="outside">The outer type.</param>
+    /// <param name="inside">The inner type.</param>
+    /// <param name="isListItem">True for <c>list-item</c>.</param>
+    /// <param name="isRunIn">Ignored: <c>run-in</c> is not supported.</param>
+    [Obsolete("run-in is not supported: isRunIn is ignored. Use the constructor without it.")]
+    public DisplayType(OuterDisplay outside, InnerDisplay inside, bool isListItem, bool isRunIn)
+        : this(outside, inside, isListItem)
+    {
+    }
+
     /// <summary>The outer display type.</summary>
     public OuterDisplay Outside { get; }
 
@@ -25,6 +36,10 @@ public readonly struct DisplayType : IEquatable<DisplayType>
 
     /// <summary>True when the box also generates a marker.</summary>
     public bool IsListItem { get; }
+
+    /// <summary>Always false: <c>run-in</c> is not supported.</summary>
+    [Obsolete("run-in is not supported: display: run-in is an invalid value, and this is always false.")]
+    public bool IsRunIn { get; }
 
     /// <summary><c>inline flow</c>, the initial value.</summary>
     public static DisplayType Inline => new(OuterDisplay.Inline, InnerDisplay.Flow);

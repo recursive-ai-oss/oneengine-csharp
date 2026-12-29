@@ -12,6 +12,10 @@ public enum DisplayOutside : byte
 
     /// <summary><c>inline</c>.</summary>
     Inline,
+
+    /// <summary><c>run-in</c>. Not supported: the value is invalid, so no parsed display has it.</summary>
+    [Obsolete("run-in is not supported: display: run-in is an invalid value, and no parsed display has it.")]
+    RunIn,
 }
 
 /// <summary>The inner display type of a box (CSS Display 3 §2.3).</summary>
