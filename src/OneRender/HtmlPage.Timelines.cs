@@ -11,31 +11,9 @@ public sealed partial class HtmlPage : ITimelineGeometry
 {
     private Box TimelineBoxOf(int node) => node < 0 || node >= Styled.Count ? default : Boxes.PrincipalBox(Styled.Make(node));
 
-    // Whether a box scrolls: the viewport takes the overflow of the root or body (CSS Overflow 3 section 3.3).
-    private static bool ScrollsItsContent(Box box, int viewportSource)
-    {
-        if (box.IsNull || box.Index == viewportSource || box.Kind == BoxKind.Inline)
-        {
-            return false;
-        }
+    private TimelineWalk Walk => Scroll.TimelineWalk ??= new TimelineWalk();
 
-        ref readonly ComputedValues v = ref box.Values;
-        return v.OverflowX is not (OverflowKind.Visible or OverflowKind.Clip) || v.OverflowY is not (OverflowKind.Visible or OverflowKind.Clip);
-    }
-
-    // The fragment of the nearest ancestor that scrolls, or the null handle for the viewport.
-    private static Fragment ScrollerFragmentOf(Fragment f, int viewportSource)
-    {
-        for (Fragment up = f.Parent; !up.IsNull && up.Index != 0; up = up.Parent)
-        {
-            if (up.Kind == FragmentKind.Box && ScrollsItsContent(up.Box, viewportSource))
-            {
-                return up;
-            }
-        }
-
-        return default;
-    }
+    void ITimelineGeometry.BeginPass() => Walk.Restart();
 
     // The key a display list commit gives the scroller of a styled node; null when the node does not scroll.
     internal long? ScrollFrameKeyOf(int node)
@@ -54,7 +32,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
 
         ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
         int of = Boxes.NodeIndexOf(box.Index);
-        return ScrollsItsContent(box, source) ? Painting.Painter.ScrollerKey(viewport: false, of, Styled.GenerationOf(of)) : null;
+        return TimelineWalk.ScrollsItsContent(box, source) ? Painting.Painter.ScrollerKey(viewport: false, of, Styled.GenerationOf(of)) : null;
     }
 
     int ITimelineGeometry.ScrollerOf(int node)
@@ -66,9 +44,8 @@ public sealed partial class HtmlPage : ITimelineGeometry
             return -2;
         }
 
-        ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
-        Fragment scroller = ScrollerFragmentOf(f, source);
-        return scroller.IsNull ? -1 : Boxes.NodeIndexOf(scroller.Box.Index);
+        int scroller = Walk.Of(f, Fragments).Scroller;
+        return scroller < 0 ? -1 : Boxes.NodeIndexOf(Fragments.Make(scroller).Box.Index);
     }
 
     // The scroll range, position and scrollport of a container along one axis, turned so that distances run from the scroll origin.
@@ -125,7 +102,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
             f = box.IsNull ? default : Fragments.FragmentOf(box);
 
             // The root element stands for the viewport.
-            if (!f.IsNull && f.Index != 0 && !ScrollsItsContent(box, source))
+            if (!f.IsNull && f.Index != 0 && !TimelineWalk.ScrollsItsContent(box, source))
             {
                 return false;
             }
@@ -161,23 +138,17 @@ public sealed partial class HtmlPage : ITimelineGeometry
             return false;
         }
 
-        ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
-        Fragment scroller = ScrollerFragmentOf(f, source);
+        TimelineWalk walk = Walk;
+        int source = walk.ViewportSource(Fragments);
+        TimelineWalk.Step step = walk.Of(f, Fragments);
+        Fragment scroller = step.Scroller < 0 ? default : Fragments.Make(step.Scroller);
         if (!TryReadScroll(scroller, axis, out ScrollAlong along) || along.Length <= 0)
         {
             return false;
         }
 
         // The subject's place in the scroller's content, from the scrollport's corner before any scrolling.
-        double position = 0;
-        for (Fragment up = f; !up.IsNull && (scroller.IsNull || up.Index != scroller.Index); up = up.Parent)
-        {
-            position += along.Horizontal ? up.BorderBox.X : up.BorderBox.Y;
-            if (up.Index == 0)
-            {
-                break;
-            }
-        }
+        double position = along.Horizontal ? step.X : step.Y;
 
         if (!scroller.IsNull)
         {
@@ -196,11 +167,16 @@ public sealed partial class HtmlPage : ITimelineGeometry
         double startInset = Inset(insetStart, along.Horizontal ? (along.Reversed ? v.ScrollPaddingRight : v.ScrollPaddingLeft) : (along.Reversed ? v.ScrollPaddingBottom : v.ScrollPaddingTop), along.Port);
         double endInset = Inset(insetEnd, along.Horizontal ? (along.Reversed ? v.ScrollPaddingLeft : v.ScrollPaddingRight) : (along.Reversed ? v.ScrollPaddingTop : v.ScrollPaddingBottom), along.Port);
         double viewStart = startInset, viewEnd = along.Port - endInset;
-        (int sticky, int insetsOf) = StickyAround(f, scroller);
+        int sticky = step.Sticky, insetsOf = step.InsetsOf;
         if (sticky < 0)
         {
             measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart);
             return true;
+        }
+
+        if (!walk.TrySticky(step.Depth))
+        {
+            return false;
         }
 
         // Scroll-driven Animations 1 §3.2: a sticky box moves as the container scrolls, so each end of a range is the distance at which the
@@ -213,35 +189,6 @@ public sealed partial class HtmlPage : ITimelineGeometry
             DistanceAt(in moved, viewEnd - size, last: false),
             DistanceAt(in moved, viewStart, last: true));
         return true;
-    }
-
-    // The sticky box that moves the subject: the subject or a box around it inside its scroll container. For a block inside a sticky inline
-    // box it is that block, moved by the inline box's insets.
-    private (int Fragment, int InsetsOf) StickyAround(Fragment subject, Fragment scroller)
-    {
-        for (Fragment up = subject; !up.IsNull && up.Index != 0 && (scroller.IsNull || up.Index != scroller.Index); up = up.Parent)
-        {
-            if (up.Kind != FragmentKind.Box)
-            {
-                continue;
-            }
-
-            if (up.Box.Values.Position == PositionKind.Sticky)
-            {
-                return (up.Index, -1);
-            }
-
-            int node = Boxes.NodeIndexOf(up.Box.Index);
-            for (int around = node < 0 ? -1 : Styled.ParentOf(node); around >= 0 && Styled.Styles[Styled.StyleOf(around)].Display == DisplayType.Inline; around = Styled.ParentOf(around))
-            {
-                if (Styled.Styles[Styled.StyleOf(around)].Position == PositionKind.Sticky)
-                {
-                    return (up.Index, around);
-                }
-            }
-        }
-
-        return (-1, -1);
     }
 
     private readonly record struct StickySubject(int Fragment, int InsetsOf, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);

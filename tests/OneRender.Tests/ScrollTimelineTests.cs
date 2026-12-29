@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Painting;
@@ -249,6 +250,70 @@ public class ScrollTimelineTests
         Assert.Equal("180px", Width(page));
         animation.Timeline = page.DocumentTimeline;
         Assert.False(animation.Timeline.IsProgressBased);
+    }
+
+    [Fact]
+    public void ManyNamesBelowADeepTreeAreLookedUpAgainWhenStylesChange()
+    {
+        const int Depth = 300;
+        string names = string.Join(",", Enumerable.Repeat("grow", 64));
+        string timelines = string.Join(",", Enumerable.Range(0, 64).Select(i => "--n" + i));
+        using var page = Page("#s2{overflow:hidden;height:100px}.named{scroll-timeline:--n63}.a{animation-name:" + names + ";animation-timing-function:linear;animation-timeline:" + timelines + "}",
+            "<div id=s>" + string.Concat(Enumerable.Repeat("<div>", Depth)) + "<div id=t class=a></div>" + string.Concat(Enumerable.Repeat("<div class=a></div>", 200))
+            + string.Concat(Enumerable.Repeat("</div>", Depth)) + "<div style='height:5000px'></div></div>");
+        page.Advance(32);
+        Assert.False(page.IsAnimating);
+        Assert.Equal("50px", Width(page));
+
+        // A name declared further up is found, and one nearer takes over, once styles say so.
+        page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "named");
+        page.Advance(48);
+        page.Advance(64);
+        Assert.Equal("100px", Width(page));
+        page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "");
+        page.Advance(80);
+        page.Advance(96);
+        Assert.Equal("50px", Width(page));
+    }
+
+    [Fact]
+    public void StickySubjectsPastTheFramesSearchLimitAreInactive()
+    {
+        const int Count = 3000;
+        using var page = Page(".k{position:sticky;top:0}.v{height:10px;width:50px;animation:grow linear both;animation-timeline:view()}",
+            "<div id=s><div class=k>" + string.Concat(Enumerable.Repeat("<div>", 8)) + "<div id=t class=v></div>" + string.Concat(Enumerable.Repeat("<div class=v></div>", Count))
+            + "<div id=last class=v></div>" + string.Concat(Enumerable.Repeat("</div>", 8)) + "</div></div>");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.False(page.IsAnimating);
+        Assert.NotEqual("50px", Width(page));
+        Assert.Equal("50px", Width(page, "last"));
+    }
+
+    [Fact]
+    public void APageWithMoreViewTimelinesThanThePageHoldsComesToRest()
+    {
+        using var page = Page(".v{height:1px;width:50px;animation:grow linear both;animation-timeline:view()}",
+            "<div id=s><div id=t class=v></div>" + string.Concat(Enumerable.Repeat("<div class=v></div>", 10_100)) + "<div id=last class=v></div></div>");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.False(page.IsAnimating);
+        Assert.NotEqual("50px", Width(page));
+        Assert.Equal("50px", Width(page, "last"));
+        Scroll(page, 5);
+        page.Advance(page.AnimationTime + 16);
+        Assert.False(page.IsAnimating);
+    }
+
+    [Theory]
+    [InlineData("animation-range:entry 1e308% exit 1e308%")]
+    [InlineData("view-timeline-inset:1e308% 1e308%;animation-timeline:view(1e308% -1e308%)")]
+    public void ARangeThatOverflowsDoesNotKeepThePageBusy(string extra)
+    {
+        using var page = Page("#t{animation:grow linear both;animation-timeline:view();" + extra + "}", "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        page.Advance(32);
+        page.Advance(48);
+        Assert.False(page.IsAnimating);
     }
 
     private static AnimationKeyframe Frame(string width)

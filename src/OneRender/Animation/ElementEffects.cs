@@ -133,6 +133,9 @@ internal sealed class AnimationInstance : TimedAnimation
     public string Name = string.Empty;
     public int ListIndex;
 
+    /// <summary>The effects of the element the style sheet gave the animation to; null for a script animation.</summary>
+    public ElementEffects? Home;
+
     /// <summary>A script animation made since the page was last brought up to date: its element has not been given it.</summary>
     public bool Waiting;
 

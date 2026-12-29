@@ -87,6 +87,7 @@ internal sealed partial class AnimationController
                     // A rule with no animatable declarations still runs (its events fire), just without values.
                 }
 
+                inst.Home = e;
                 e.Animations.Add(inst);
             }
             else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)

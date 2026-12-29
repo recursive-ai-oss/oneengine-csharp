@@ -7,13 +7,25 @@ internal sealed partial class AnimationController
 {
     // Named timelines and anonymous ones shared by the animations that name them alike.
     private readonly Dictionary<(ProgressTimelineKind, int, TimelineAxisKind, Length, Length), ProgressTimeline> _timelines = new();
+    // What a name means to a node, and the last node under a scope that declares it, kept while styles and the tree stay as they are.
     private readonly Dictionary<(int, string), ProgressTimeline?> _lookups = new();
+    private readonly Dictionary<(int, string), int> _declarers = new();
+    private readonly List<int> _walked = [];
+    private (StyledTree? Tree, int Structure, int Styles) _lookupsFor;
     private int _timelinePass;
     private int _searched;
 
-    // More elements than this searched in one pass for timelines declared elsewhere in the tree are not searched.
+    // More elements than this searched for declarations, until styles or the tree change again, are not searched.
     private const int MaxTimelineSearch = 2_000_000;
-    private const int MaxTimelines = 10_000;
+    private const int MaxLookups = 200_000;
+
+    /// <summary>The most timelines that style sheets get on one page.</summary>
+    internal const int MaxTimelines = 10_000;
+
+    private int _updatePass;
+    private int _prunedPass;
+    // What an animation gets past that number: a timeline that is never active.
+    private ProgressTimeline? _overCap;
 
     /// <summary>The timelines scripts made, read with the others; the page keeps their keys up to date.</summary>
     internal List<ProgressTimeline> ScriptTimelines { get; } = [];
@@ -80,12 +92,7 @@ internal sealed partial class AnimationController
         }
 
         _timelinePass++;
-        _searched = 0;
-        _lookups.Clear();
-        if (_timelines.Count > MaxTimelines)
-        {
-            _timelines.Clear();
-        }
+        geometry.BeginPass();
 
         bool changed = false;
         int bound = 0;
@@ -111,6 +118,7 @@ internal sealed partial class AnimationController
         }
 
         ProgressCount = bound;
+        _updatePass = _timelinePass;
 
         // Script animations without an element keep their times all the same.
         for (int i = 0; i < _registry.Count; i++)
@@ -133,22 +141,21 @@ internal sealed partial class AnimationController
             return;
         }
 
-        foreach (ElementEffects e in _effects.Values)
+        if (a.Home is { } e && e.Animations.Contains(a))
         {
-            if (e.Animations.Contains(a))
-            {
-                _timelinePass++;
-                _searched = 0;
-                _lookups.Clear();
-                Refresh(geometry, e, a, binding);
-                return;
-            }
+            _timelinePass++;
+            Refresh(geometry, e, a, binding);
         }
     }
 
     private bool Refresh(ITimelineGeometry geometry, ElementEffects? e, AnimationInstance a, ProgressBinding binding)
     {
         ProgressTimeline? timeline = binding.TimelineFromScript || e is null ? binding.Timeline : TimelineFor(e, in binding.Named);
+        if (timeline is not null)
+        {
+            timeline.Seen = _timelinePass;
+        }
+
         if (timeline is not null && timeline.Stamp != _timelinePass)
         {
             timeline.Stamp = _timelinePass;
@@ -161,7 +168,7 @@ internal sealed partial class AnimationController
         TimelineRangeEdge from = binding.ScriptStart ?? binding.Start, to = binding.ScriptEnd ?? binding.End;
         double start = timeline?.Resolve(in from, start: true) ?? 0;
         double end = timeline?.Resolve(in to, start: false) ?? 100;
-        changed |= start != binding.RangeStart || end != binding.RangeEnd;
+        changed |= !start.Equals(binding.RangeStart) || !end.Equals(binding.RangeEnd);
         binding.RangeStart = start;
         binding.RangeEnd = end;
         Normalize(a, binding);
@@ -258,74 +265,147 @@ internal sealed partial class AnimationController
     private ProgressTimeline SharedTimeline(ProgressTimelineKind kind, int key, TimelineAxisKind axis, Length insetStart, Length insetEnd)
     {
         var at = (kind, key, axis, insetStart, insetEnd);
-        if (!_timelines.TryGetValue(at, out ProgressTimeline? timeline))
+        if (_timelines.TryGetValue(at, out ProgressTimeline? timeline))
         {
-            timeline = new ProgressTimeline { Kind = kind, Key = key, Axis = axis, InsetStart = insetStart, InsetEnd = insetEnd };
-            _timelines.Add(at, timeline);
+            return timeline;
         }
 
+        if (_timelines.Count >= MaxTimelines && _prunedPass != _timelinePass)
+        {
+            PruneTimelines();
+        }
+
+        if (_timelines.Count >= MaxTimelines)
+        {
+            return _overCap ??= new ProgressTimeline();
+        }
+
+        timeline = new ProgressTimeline { Kind = kind, Key = key, Axis = axis, InsetStart = insetStart, InsetEnd = insetEnd, Seen = _timelinePass };
+        _timelines.Add(at, timeline);
         return timeline;
+    }
+
+    // Timelines no animation has used since before the last full reading make room.
+    private void PruneTimelines()
+    {
+        _prunedPass = _timelinePass;
+        bool removed = false;
+        foreach (var kv in _timelines)
+        {
+            if (kv.Value.Seen < _updatePass)
+            {
+                removed |= _timelines.Remove(kv.Key);
+            }
+        }
+
+        if (removed)
+        {
+            _lookups.Clear();
+        }
+    }
+
+    private void ForgetTimelines()
+    {
+        _timelines.Clear();
+        _lookups.Clear();
+        _declarers.Clear();
+        _lookupsFor = default;
     }
 
     private TimelineStyle? TimelineStyleOf(int node) => _tree!.Styles[_tree.StyleOf(node)].Timelines;
 
+    private bool Declares(int node, string name) =>
+        IsAnimatable(_tree!.KindOf(node)) && TimelineStyleOf(node) is { } style
+        && (Array.LastIndexOf(style.ScrollNames, name) >= 0 || Array.LastIndexOf(style.ViewNames, name) >= 0);
+
     // The timeline a node declares under the name: the later declaration wins, and a scroll timeline over a view timeline (§4.2).
     private ProgressTimeline? Declared(int node, string name)
     {
-        if (!IsAnimatable(_tree!.KindOf(node)) || TimelineStyleOf(node) is not { } style)
+        if (!Declares(node, name))
         {
             return null;
         }
 
+        TimelineStyle style = TimelineStyleOf(node)!;
         int i = Array.LastIndexOf(style.ScrollNames, name);
         if (i >= 0)
         {
-            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
+            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
         }
 
         i = Array.LastIndexOf(style.ViewNames, name);
-        if (i < 0)
-        {
-            return null;
-        }
-
         (Length start, Length end) = style.ViewInsets[i % style.ViewInsets.Length];
-        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree, node), style.ViewAxes[i % style.ViewAxes.Length], start, end);
+        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree!, node), style.ViewAxes[i % style.ViewAxes.Length], start, end);
     }
 
     // Scroll-driven Animations 1 §4.2: the element's own declaration; else, where it scopes the name or is the root, the last one among its
-    // descendants; else what its parent finds.
+    // descendants; else what its parent finds. Every node passed on the way up finds the same, so each is asked once.
     private ProgressTimeline? Lookup(int node, string name)
     {
-        for (int i = node; i >= 0; i = _tree!.ParentOf(i))
+        StyledTree tree = _tree!;
+        var now = (tree, tree.StructureEpoch, tree.TimelineEpoch);
+        if (_lookupsFor != now)
         {
-            if (Declared(i, name) is { } own)
+            _lookupsFor = now;
+            _lookups.Clear();
+            _declarers.Clear();
+            _searched = 0;
+        }
+
+        if (_lookups.TryGetValue((node, name), out ProgressTimeline? found))
+        {
+            return found;
+        }
+
+        _walked.Clear();
+        for (int i = node; i >= 0 && _searched++ < MaxTimelineSearch; i = tree.ParentOf(i))
+        {
+            if (i != node && _lookups.TryGetValue((i, name), out found))
             {
-                return own;
+                break;
             }
 
-            if (_tree!.ParentOf(i) < 0 || TimelineStyleOf(i)?.Scopes(name) == true)
+            _walked.Add(i);
+            if (Declared(i, name) is { } own)
             {
-                return LastDeclaredUnder(i, name);
+                found = own;
+                break;
+            }
+
+            if (tree.ParentOf(i) < 0 || TimelineStyleOf(i)?.Scopes(name) == true)
+            {
+                int last = LastDeclaredUnder(i, name);
+                found = last < 0 ? null : Declared(last, name);
+                break;
             }
         }
 
-        return null;
+        _lookups[(node, name)] = found;
+        for (int k = 1; k < _walked.Count && _lookups.Count < MaxLookups; k++)
+        {
+            _lookups[(_walked[k], name)] = found;
+        }
+
+        return found;
     }
 
-    private ProgressTimeline? LastDeclaredUnder(int scope, string name)
+    private int LastDeclaredUnder(int scope, string name)
     {
-        if (_lookups.TryGetValue((scope, name), out ProgressTimeline? known))
+        if (_declarers.TryGetValue((scope, name), out int known))
         {
             return known;
         }
 
         StyledTree tree = _tree!;
-        ProgressTimeline? found = null;
+        int found = -1;
         int i = tree.FirstChildOf(scope);
         while (i >= 0 && _searched++ < MaxTimelineSearch)
         {
-            found = Declared(i, name) ?? found;
+            if (Declares(i, name))
+            {
+                found = i;
+            }
+
             int next = tree.FirstChildOf(i);
             while (next < 0 && i != scope)
             {
@@ -339,7 +419,7 @@ internal sealed partial class AnimationController
             i = next;
         }
 
-        _lookups[(scope, name)] = found;
+        _declarers[(scope, name)] = found;
         return found;
     }
 

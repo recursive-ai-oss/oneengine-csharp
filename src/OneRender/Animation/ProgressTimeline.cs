@@ -8,6 +8,9 @@ internal interface ITimelineGeometry
     /// <summary>The scroll container that holds the node's box: a node, -1 for the viewport, or -2 when the node has no box.</summary>
     int ScrollerOf(int node);
 
+    /// <summary>Starts a frame's reading: what was remembered of the boxes is read again.</summary>
+    void BeginPass();
+
     /// <summary>
     /// The scroll position of a container along an axis, as a distance from its scroll origin, and how far it can go. False when the node
     /// is no scroll container or has no box.
@@ -71,6 +74,9 @@ internal sealed class ProgressTimeline
     /// <summary>The pass that measured it last.</summary>
     public int Stamp;
 
+    /// <summary>The last pass in which an animation used it.</summary>
+    public int Seen;
+
     public double Time => Active ? Current : double.NaN;
 
     public void Measure(ITimelineGeometry geometry, int node, bool hasNode)
@@ -90,7 +96,7 @@ internal sealed class ProgressTimeline
                     EndOffset = length;
                 }
             }
-            else if (geometry.TryMeasureView(node, Axis, InsetStart, InsetEnd, out ViewMeasure view) && view.CoverEnd > view.CoverStart)
+            else if (geometry.TryMeasureView(node, Axis, InsetStart, InsetEnd, out ViewMeasure view) && view.CoverEnd > view.CoverStart && double.IsFinite(view.CoverEnd - view.CoverStart))
             {
                 active = true;
                 View = view;
@@ -112,6 +118,15 @@ internal sealed class ProgressTimeline
     /// timeline has no named ranges: a named one is taken over its whole length.
     /// </summary>
     public double Resolve(in TimelineRangeEdge edge, bool start)
+    {
+        // Huge percentages overflow; a place that is no number is taken as the end of the timeline it was written for.
+        double at = Place(in edge, start);
+        return double.IsFinite(at) ? Math.Clamp(at, -MaxPlace, MaxPlace) : start ? 0 : 100;
+    }
+
+    private const double MaxPlace = 1e9;
+
+    private double Place(in TimelineRangeEdge edge, bool start)
     {
         if (edge.Range == TimelineRangeName.Normal)
         {
