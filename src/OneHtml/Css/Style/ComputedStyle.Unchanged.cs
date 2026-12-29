@@ -44,7 +44,7 @@ public sealed partial class ComputedStyle
             "background-attachment", "background-origin", "background-clip", "background-size", "background-position-x", "background-position-y",
             "shape-image-threshold", "corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape",
             "speak", "grid-lanes-direction", "grid-lanes-pack", "clip", "fit-tolerance", "flow-tolerance", "vertical-align", "word-spacing",
-            "box-shadow", "text-shadow", "aspect-ratio", "text-decoration-line", "row-rule-width",
+            "box-shadow", "text-shadow", "dynamic-range-limit", "aspect-ratio", "text-decoration-line", "row-rule-width",
             "column-rule-inset-cap-start", "column-rule-inset-cap-end", "column-rule-inset-junction-start", "column-rule-inset-junction-end",
             "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end", "math-depth",
 

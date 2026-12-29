@@ -53,6 +53,7 @@ internal static partial class PropertyAnimator
         Shadow,
         Filter,
         ClipPath,
+        ShapeOutside,
         Transform,
         Visibility,
         LineHeight,
@@ -142,6 +143,7 @@ internal static partial class PropertyAnimator
         Set(Kind.Shadow, PropertyId.BoxShadow, PropertyId.TextShadow);
         Set(Kind.Filter, PropertyId.Filter, PropertyId.BackdropFilter);
         Set(Kind.ClipPath, PropertyId.ClipPath);
+        Set(Kind.ShapeOutside, PropertyId.ShapeOutside);
         Set(Kind.BorderShape, PropertyId.BorderShape);
         Set(Kind.Transform, PropertyId.Transform, PropertyId.Translate, PropertyId.Rotate, PropertyId.Scale);
         Set(Kind.Visibility, PropertyId.Visibility);
@@ -463,6 +465,8 @@ internal static partial class PropertyAnimator
                 return GetNumber(in a, id).Equals(GetNumber(in b, id));
             case Kind.CornerShape:
                 return GetCornerK1(in a, id).Equals(GetCornerK1(in b, id));
+            case Kind.ShapeOutside:
+                return Equals(a.Ext.ShapeOutline, b.Ext.ShapeOutline) && Equals(a.Ext.ShapeImage, b.Ext.ShapeImage);
             case Kind.BorderShape:
                 return Equals(a.Ext.BorderShapeOuter, b.Ext.BorderShapeOuter) && Equals(a.Ext.BorderShapeInner, b.Ext.BorderShapeInner);
             case Kind.Px:
@@ -598,6 +602,9 @@ internal static partial class PropertyAnimator
                 return FiltersInterpolable(id == PropertyId.Filter ? a.Filter : a.BackdropFilter, id == PropertyId.Filter ? b.Filter : b.BackdropFilter);
             case Kind.ClipPath:
                 return ClipPathsInterpolable(a.ClipPath, b.ClipPath);
+            case Kind.ShapeOutside:
+                // CSS Shapes 1 section 5: basic shapes interpolate as they do for clip-path; images and lone boxes do not.
+                return a.Ext.ShapeOutline is { } shape && b.Ext.ShapeOutline is { } other && ClipPathsInterpolable(shape, other);
             case Kind.BorderShape:
                 return BorderShapesInterpolable(in a, in b);
             case Kind.Transform:
@@ -812,6 +819,10 @@ internal static partial class PropertyAnimator
                 return true;
             case Kind.ClipPath:
                 result.ClipPath = LerpClipPaths(from.ClipPath, to.ClipPath, progress);
+                return true;
+            case Kind.ShapeOutside:
+                result.Ext.ShapeOutline = LerpBorderShape(from.Ext.ShapeOutline!, to.Ext.ShapeOutline!, progress);
+                result.Ext.ShapeImage = null;
                 return true;
             case Kind.Transform:
                 SetTransform(ref result, id, InterpolateTransform(id, TransformOf(in from, id), TransformOf(in to, id), progress, in context, scratch));

@@ -262,17 +262,20 @@ public class ScrollTimelineTests
             "<div id=s>" + string.Concat(Enumerable.Repeat("<div>", Depth)) + "<div id=t class=a></div>" + string.Concat(Enumerable.Repeat("<div class=a></div>", 200))
             + string.Concat(Enumerable.Repeat("</div>", Depth)) + "<div style='height:5000px'></div></div>");
         page.Advance(32);
+        // Ready at one frame, its values seen by the timelines at the next.
+        page.Advance(page.AnimationTime + 16);
+        page.Advance(page.AnimationTime + 16);
         Assert.False(page.IsAnimating);
         Assert.Equal("50px", Width(page));
 
         // A name declared further up is found, and one nearer takes over, once styles say so.
         page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "named");
-        page.Advance(48);
-        page.Advance(64);
+        page.Advance(page.AnimationTime + 16);
+        page.Advance(page.AnimationTime + 16);
         Assert.Equal("100px", Width(page));
         page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "");
-        page.Advance(80);
-        page.Advance(96);
+        page.Advance(page.AnimationTime + 16);
+        page.Advance(page.AnimationTime + 16);
         Assert.Equal("50px", Width(page));
     }
 
@@ -285,6 +288,9 @@ public class ScrollTimelineTests
             + "<div id=last class=v></div>" + string.Concat(Enumerable.Repeat("</div>", 8)) + "</div></div>");
         page.Advance(32);
         page.Advance(48);
+        // Ready at one frame, its values seen by the timelines at the next.
+        page.Advance(64);
+        page.Advance(80);
         Assert.False(page.IsAnimating);
         Assert.NotEqual("50px", Width(page));
         Assert.Equal("50px", Width(page, "last"));
@@ -297,6 +303,9 @@ public class ScrollTimelineTests
             "<div id=s><div id=t class=v></div>" + string.Concat(Enumerable.Repeat("<div class=v></div>", 10_100)) + "<div id=last class=v></div></div>");
         page.Advance(32);
         page.Advance(48);
+        // Ready at one frame, its values seen by the timelines at the next.
+        page.Advance(64);
+        page.Advance(80);
         Assert.False(page.IsAnimating);
         Assert.NotEqual("50px", Width(page));
         Assert.Equal("50px", Width(page, "last"));

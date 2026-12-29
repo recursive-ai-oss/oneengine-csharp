@@ -48,6 +48,7 @@ internal sealed partial class AnimationController
             EasingFunction easing = Pick(after.AnimationTimingFunction, i);
             bool running = Pick(after.AnimationPlayState, i);
 
+            bool created = false;
             if (inst is null)
             {
                 if (_keyframeBlocks >= KeyframeBlockLimit)
@@ -71,6 +72,7 @@ internal sealed partial class AnimationController
                 }
 
                 _keyframeBlocks += blocks;
+                created = true;
                 inst = new AnimationInstance { Name = name, StartTime = now, Order = _order++, Owner = this, Key = e.Key, CssKeyframes = resolved, KeyframeBlocks = blocks };
                 inst.CountsTree = CountsTree(resolved);
                 if (inst.CountsTree)
@@ -124,9 +126,14 @@ internal sealed partial class AnimationController
             // The animation shorthand writes an omitted duration as 0s, so on a progress timeline that means auto.
             bool durationAuto = (set & TimingMembers.Duration) != 0 ? inst.DurationAuto : double.IsNaN(duration) || duration == 0;
             BindTimeline(inst, after.Timelines, i, durationAuto);
+            BindTrigger(inst, after.Timelines, i, created);
             if (inst.PlayStateOverridden)
             {
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.
+                inst.CssRunning = running;
+            }
+            else if (inst.Trigger is { } held && IsHeld(inst, held))
+            {
                 inst.CssRunning = running;
             }
             else if (running != inst.CssRunning)
@@ -246,13 +253,14 @@ internal sealed partial class AnimationController
         if (tree.PseudoTargetOf(node) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
             // A pseudo-element's box takes the cascade of the pseudo-element of the element it belongs to.
-            int owner = tree.ParentOf(node);
+            int owner = pseudo == Interaction.PseudoElementTarget.Backdrop ? tree.BackdropOwnerOf(node) : tree.ParentOf(node);
             int os = owner < 0 ? -1 : tree.SourceIndexOf(owner);
             RecursiveAI.OneHtml.Node on = os < 0 ? default : _styles.Document.GetNode(os);
             return on.IsNull ? null : _styles.GetPseudoStyle(on, pseudo switch
             {
                 Interaction.PseudoElementTarget.Before => PseudoElementKind.Before,
                 Interaction.PseudoElementTarget.After => PseudoElementKind.After,
+                Interaction.PseudoElementTarget.Marker => PseudoElementKind.Marker,
                 _ => tree.PseudoOf(node),
             });
         }
@@ -661,6 +669,11 @@ internal sealed partial class AnimationController
                 continue;
             }
 
+            if (!IsTransitioning(e, id) && AnimationHolds(e, id, now, script: true))
+            {
+                continue;
+            }
+
             double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, ti) * 1000);
             double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, ti) * 1000);
             EasingFunction easing = Pick(after.TransitionTimingFunction, ti);
@@ -764,12 +777,14 @@ internal sealed partial class AnimationController
     }
 
     /// <summary>True when a CSS animation on the element sets <paramref name="id"/> at <paramref name="now"/> (active, or filling).</summary>
-    private static bool AnimationHolds(ElementEffects e, PropertyId id, double now)
+    // A script animation in effect is part of the before-change and the after-change style alike, so nothing new starts under it; a
+    // transition already running goes on, as it does in browsers.
+    private static bool AnimationHolds(ElementEffects e, PropertyId id, double now, bool script = false)
     {
         for (int i = 0; i < e.Animations.Count; i++)
         {
             AnimationInstance a = e.Animations[i];
-            if (a.IsScript)
+            if (a.IsScript != script)
             {
                 continue;
             }
