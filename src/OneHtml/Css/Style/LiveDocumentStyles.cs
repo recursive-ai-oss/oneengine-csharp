@@ -215,6 +215,14 @@ public sealed class LiveDocumentStyles
     private readonly ConcurrentDictionary<string, int> _highlightNames = new(StringComparer.Ordinal);
     private int _stateVersion = 1;
 
+    // A cached pseudo-element answer that reads more than rules and its element's style is good while nothing it reads can have moved:
+    // since the last change of anything but state (_allStaleAt), and since the last change of state that reached its element (_staleAt).
+    private int _allStaleAt = 1;
+    private NodeSlots<int>? _staleAt;
+
+    private bool StillGood(long key, int version) =>
+        key < 0 ? version == _stateVersion : version >= _allStaleAt && (_staleAt is null || version >= _staleAt[(int)(key >> 6)]);
+
     [ThreadStatic]
     private static List<int>? t_chain;
 
@@ -278,7 +286,7 @@ public sealed class LiveDocumentStyles
     private int[] _pseudoReached = [];
     private int _pseudoCount;
     private bool _pseudoReachKnown;
-    // With shadow roots the two walks of TestBelow meet most elements twice; each is matched once per anchor.
+    // With shadow roots the two walks of TestBelow meet most elements twice; each is matched once per filling of a set.
     private readonly NodeSlots<int> _testedStamp;
     private int _reach;
     private int _epoch;
@@ -289,6 +297,10 @@ public sealed class LiveDocumentStyles
     private readonly PriorityQueue<int, int> _queue = new();
     private readonly List<FocusAnchor> _anchorsChanged = [];
     private readonly List<FocusAnchor> _anchorsPicked = [];
+    private readonly AnchorSet _self = new();
+    private readonly AnchorSet _below = new();
+    private readonly AnchorSet _beside = new();
+    private readonly AnchorSet _besideBelow = new();
     private readonly List<RuleSel> _candidates = [];
     private readonly List<RuleSel> _oldMatches = [];
     private readonly List<RuleSel> _newMatches = [];
@@ -1172,8 +1184,15 @@ public sealed class LiveDocumentStyles
             return false;
         }
 
-        if ((_boxlessUnderState.TryGetValue(key, out int version) && version == _stateVersion) || !_engine.MayHaveBox(element, kind, _cur))
+        if (_boxlessUnderState.TryGetValue(key, out int version) && StillGood(key, version))
         {
+            return false;
+        }
+
+        // No rule files itself under a name the element has: no state can change that, only the element.
+        if (!_engine.MayHaveBox(element, kind, _cur))
+        {
+            _boxless.MarkBoxless(key);
             return false;
         }
 
@@ -1222,7 +1241,7 @@ public sealed class LiveDocumentStyles
         (long, ScrollbarState) key = (PseudoNames.Key(element.Index, kind), state);
         if (_scrollbars.TryGetValue(key, out PseudoSlot? held) && held.TryRead(out PseudoValue slot)
             && ReferenceEquals(slot.Origin, origin)
-            && (!slot.Contextual || slot.Version == _stateVersion))
+            && (!slot.Contextual || StillGood(key.Item1, slot.Version)))
         {
             return slot.Style;
         }
@@ -1327,7 +1346,7 @@ public sealed class LiveDocumentStyles
             && ReferenceEquals(slot.Origin, origin)
             && ReferenceEquals(slot.HighlightParent, highlightParent)
             && slot.ButtonStamp == ButtonStampOf(key)
-            && (!slot.Contextual || slot.Version == _stateVersion))
+            && (!slot.Contextual || StillGood(key, slot.Version)))
         {
             style = slot.Style;
             return true;
@@ -1555,11 +1574,14 @@ public sealed class LiveDocumentStyles
         _focusSource = source;
         SetState(_state, focus, source, hover, active, target, targetCurrent);
         _bulk?.InvalidateInteraction();
-        _stateVersion++;
+        // Everything is stale unless the walk below ends with the elements named.
+        int allStaleAt = _allStaleAt;
+        _allStaleAt = ++_stateVersion;
         RuleDatabase db = _engine.Db;
         if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
         {
             _pseudoReachKnown = true;
+            _allStaleAt = allStaleAt;
             return;
         }
 
@@ -1580,9 +1602,17 @@ public sealed class LiveDocumentStyles
             }
         }
 
-        AddScopedAffected();
-        AddScopedPseudoReached();
+        AddScopedStateAffected();
         Restyle();
+        if (_pseudoReachKnown)
+        {
+            _allStaleAt = allStaleAt;
+            _staleAt ??= new NodeSlots<int>(_queuedStamp.Length);
+            for (int i = 0; i < _pseudoCount; i++)
+            {
+                _staleAt[_pseudoReached[i]] = _stateVersion;
+            }
+        }
     }
 
     /// <summary>
@@ -1607,7 +1637,7 @@ public sealed class LiveDocumentStyles
         _env = environment;
         _cur.Environment = environment;
         _prev.Environment = environment;
-        _stateVersion++;
+        _allStaleAt = ++_stateVersion;
         if (!_engine.EnvironmentUsed)
         {
             return;
@@ -1676,7 +1706,7 @@ public sealed class LiveDocumentStyles
             _prevState.CopyFrom(_state);
             _bulk?.InvalidateInteraction();
             RuleDatabase db = _engine.Db;
-            _stateVersion++;
+            _allStaleAt = ++_stateVersion;
             bool turned = ValueTurnedDirection();
             if (!turned && db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
             {
@@ -1989,10 +2019,7 @@ public sealed class LiveDocumentStyles
         var p = new Node(_doc, index);
         _anchorsChanged.Clear();
         SelectorMatcher.ChangedFocusAnchors(p, Candidates(p, anchors), _prev, _cur, !full, _anchorsChanged);
-        for (int i = 0; i < _anchorsChanged.Count; i++)
-        {
-            TestReach(p, _anchorsChanged[i]);
-        }
+        TestReach(p, _anchorsChanged);
 
         // An earlier sibling of a changed element or of one of its ancestors can match a :has() with a sibling combinator.
         if (db.HasSidewaysFocus)
@@ -2006,10 +2033,7 @@ public sealed class LiveDocumentStyles
 
                 _anchorsChanged.Clear();
                 SelectorMatcher.ChangedFocusAnchors(s, Candidates(s, anchors), _prev, _cur, true, _anchorsChanged, true);
-                for (int i = 0; i < _anchorsChanged.Count; i++)
-                {
-                    TestReach(s, _anchorsChanged[i]);
-                }
+                TestReach(s, _anchorsChanged);
             }
         }
     }
@@ -2028,33 +2052,76 @@ public sealed class LiveDocumentStyles
         return _anchorsPicked;
     }
 
-    private void TestReach(Node p, FocusAnchor a)
+    // One walk over each way the changed anchors of an element lead, whatever their number.
+    private void TestReach(Node p, List<FocusAnchor> changed)
     {
-        if (_flat && ++_reach == int.MaxValue)
+        if (changed.Count == 0)
+        {
+            return;
+        }
+
+        _self.Clear();
+        _below.Clear();
+        _beside.Clear();
+        _besideBelow.Clear();
+        for (int i = 0; i < changed.Count; i++)
+        {
+            FocusAnchor a = changed[i];
+            _self.Add(a);
+            if (a.ReachesBelow)
+            {
+                _below.Add(a);
+            }
+
+            if (a.ReachesBeside)
+            {
+                _beside.Add(a);
+                if (a.ReachesBelow)
+                {
+                    _besideBelow.Add(a);
+                }
+            }
+        }
+
+        Number(_self);
+        Number(_below);
+        Number(_beside);
+        Number(_besideBelow);
+
+        // The element itself first: an anchor compound may be its selector's subject.
+        TestAt(p, _self, 0);
+        if (_below.Anchors.Count > 0)
+        {
+            TestBelow(p.Index, _below);
+        }
+
+        if (_beside.Anchors.Count > 0)
+        {
+            TestBeside(p, false);
+            if (_flat)
+            {
+                TestBeside(p, true);
+            }
+        }
+    }
+
+    private void Number(AnchorSet set)
+    {
+        if (!_flat)
+        {
+            return;
+        }
+
+        if (++_reach == int.MaxValue)
         {
             _testedStamp.Clear();
             _reach = 1;
         }
 
-        // The element itself first: the anchor compound may be the selector's subject.
-        Test(p, a);
-
-        if (a.ReachesBelow)
-        {
-            TestBelow(p, a);
-        }
-
-        if (a.ReachesBeside)
-        {
-            TestBeside(p, a, false);
-            if (_flat)
-            {
-                TestBeside(p, a, true);
-            }
-        }
+        set.Id = _reach;
     }
 
-    private void TestBeside(Node p, FocusAnchor a, bool flatTree)
+    private void TestBeside(Node p, bool flatTree)
     {
         for (Node sib = flatTree ? p.FlatNextSibling : p.NextSibling; !sib.IsNull; sib = flatTree ? sib.FlatNextSibling : sib.NextSibling)
         {
@@ -2063,40 +2130,27 @@ public sealed class LiveDocumentStyles
                 continue;
             }
 
-            TestOne(sib, a);
-            if (a.ReachesBelow)
+            TestAt(sib, _beside, 0);
+            if (_besideBelow.Anchors.Count > 0)
             {
-                TestBelow(sib, a);
+                TestBelow(sib.Index, _besideBelow);
             }
         }
     }
 
-    // The descendant elements an anchor can reach: all of them, or only as many levels as its child combinators allow. In a document with
+    // The descendant elements the anchors can reach: all of them, or only as many levels as their child combinators allow. In a document with
     // shadow roots they are walked twice. Combinators follow the node trees, into a host's shadow tree from :host, so a slotted or unslotted
     // child of a host is reached from the host there; what follows ::slotted() hangs below the anchor in the flat tree only.
-    private void TestBelow(Node root, FocusAnchor a)
+    private void TestBelow(int root, AnchorSet set)
     {
-        if (!_flat)
+        TestLevels(root, set, false);
+        if (_flat)
         {
-            if (a.MaxDepth == int.MaxValue)
-            {
-                foreach (Node d in root.DescendantElements)
-                {
-                    TestOne(d, a);
-                }
-
-                return;
-            }
-
-            TestLevels(root.Index, a, false);
-            return;
+            TestLevels(root, set, true);
         }
-
-        TestLevels(root.Index, a, false);
-        TestLevels(root.Index, a, true);
     }
 
-    private void TestLevels(int root, FocusAnchor a, bool flatTree)
+    private void TestLevels(int root, AnchorSet set, bool flatTree)
     {
         _levels.Clear();
         _levels.Push((root, 1));
@@ -2110,8 +2164,8 @@ public sealed class LiveDocumentStyles
                     continue;
                 }
 
-                TestOne(new Node(_doc, c), a);
-                if (level < a.MaxDepth)
+                TestAt(new Node(_doc, c), set, level);
+                if (level < set.MaxDepth)
                 {
                     _levels.Push((c, level + 1));
                 }
@@ -2128,8 +2182,8 @@ public sealed class LiveDocumentStyles
                         continue;
                     }
 
-                    TestOne(new Node(_doc, c), a);
-                    if (level < a.MaxDepth)
+                    TestAt(new Node(_doc, c), set, level);
+                    if (level < set.MaxDepth)
                     {
                         _levels.Push((c, level + 1));
                     }
@@ -2138,38 +2192,40 @@ public sealed class LiveDocumentStyles
         }
     }
 
-    private void TestOne(Node e, FocusAnchor a)
+    private void TestAt(Node e, AnchorSet set, int level)
     {
         if (_flat)
         {
-            if (_testedStamp[e.Index] == _reach)
+            if (_testedStamp[e.Index] == set.Id)
             {
                 return;
             }
 
-            _testedStamp[e.Index] = _reach;
+            // Only an element asked about every anchor of the set is done with: one met deeper may be met again higher up.
+            if (level <= set.MinDepth)
+            {
+                _testedStamp[e.Index] = set.Id;
+            }
         }
 
-        Test(e, a);
-    }
-
-    private void Test(Node e, FocusAnchor a)
-    {
-        if (a.Pseudo ? _pseudoStamp![e.Index] == _epoch : _affectedStamp[e.Index] == _epoch)
+        bool own = _affectedStamp[e.Index] == _epoch;
+        bool pseudo = _pseudoStamp![e.Index] == _epoch;
+        set.Collect(e, level);
+        if (set.Picked.Count == 0)
         {
             return;
         }
 
-        if (SelectorMatcher.MatchesComplex(e, a.Selector, _prev, a.ScopeRoot, a.Pseudo) != SelectorMatcher.MatchesComplex(e, a.Selector, _cur, a.ScopeRoot, a.Pseudo))
+        bool hadOwn = own, hadPseudo = pseudo;
+        SelectorMatcher.DiffersUnder(e, set.Anchors, set.Picked, _prev, _cur, ref own, ref pseudo);
+        if (own && !hadOwn)
         {
-            if (a.Pseudo)
-            {
-                AddPseudoReached(e.Index);
-            }
-            else
-            {
-                AddAffected(e.Index);
-            }
+            AddAffected(e.Index);
+        }
+
+        if (pseudo && !hadPseudo)
+        {
+            AddPseudoReached(e.Index);
         }
     }
 
@@ -2370,6 +2426,50 @@ public sealed class LiveDocumentStyles
     // Elements a walk of this change passed without finding anything, so that the next one stops there.
     private NodeSlots<int>? _cleanStamp;
 
+    private int _scopedStateReads = -1;
+
+    // For the rules of pseudo-elements: the same, and for those that read user-action or target state, where.
+    private ScopedReads ReadsOfScopedStateRules()
+    {
+        if (_scopedStateReads < 0)
+        {
+            ScopedReads reads = ScopedReads.None;
+            RuleDatabase db = _engine.Db;
+            foreach ((Dictionary<int, List<RuleSel>> map, ScopedReads styled) in (ReadOnlySpan<(Dictionary<int, List<RuleSel>>, ScopedReads)>)
+                [(db.HostRules, ScopedReads.Hosts), (db.SlottedRules, ScopedReads.Slotted), (db.PartRules, ScopedReads.Parts)])
+            {
+                foreach (List<RuleSel> list in map.Values)
+                {
+                    reads |= ReadsOf(list, styled, RuleGatherer.StateDeps);
+                }
+            }
+
+            foreach (List<RuleSel> list in db.ScopedPseudoRules.Values)
+            {
+                reads |= ReadsOf(list, ScopedReads.Hosts | ScopedReads.Slotted | ScopedReads.Parts, RuleGatherer.StateDeps);
+            }
+
+            _scopedStateReads = (int)reads;
+        }
+
+        return (ScopedReads)_scopedStateReads;
+    }
+
+    private static ScopedReads ReadsOf(List<RuleSel> list, ScopedReads styled, SelectorDependencies state)
+    {
+        ScopedReads reads = ScopedReads.None;
+        foreach (RuleSel m in list)
+        {
+            ComplexSelector selector = m.Rule.Selectors!.Items[m.Sel];
+            if ((selector.Deps & state) != 0)
+            {
+                reads |= styled | ReadsOf(selector, m.Rule.ScopeRoot < 0, state);
+            }
+        }
+
+        return reads;
+    }
+
     private ScopedReads ReadsOfScopedRules()
     {
         if (_scopedReads < 0)
@@ -2381,14 +2481,7 @@ public sealed class LiveDocumentStyles
             {
                 foreach (List<RuleSel> list in map.Values)
                 {
-                    foreach (RuleSel m in list)
-                    {
-                        ComplexSelector selector = m.Rule.Selectors!.Items[m.Sel];
-                        if ((selector.Deps & ChangeableFormState) != 0)
-                        {
-                            reads |= styled | ReadsOf(selector, m.Rule.ScopeRoot < 0);
-                        }
-                    }
+                    reads |= ReadsOf(list, styled, ChangeableFormState);
                 }
             }
 
@@ -2399,7 +2492,7 @@ public sealed class LiveDocumentStyles
     }
 
     // Errs on the wide side: a reach too large only costs comparisons.
-    private static ScopedReads ReadsOf(ComplexSelector selector, bool outerRule)
+    private static ScopedReads ReadsOf(ComplexSelector selector, bool outerRule, SelectorDependencies state)
     {
         ScopedReads reads = ScopedReads.Self | (outerRule ? ScopedReads.Outside : ScopedReads.None);
         if (Array.Exists(selector.Combs, c => c is Combinator.NextSibling or Combinator.SubsequentSibling))
@@ -2415,7 +2508,7 @@ public sealed class LiveDocumentStyles
             foreach (Simple part in compound.Parts)
             {
                 afterPart |= part.Scope == ScopeKind.Part;
-                if ((part.Deps & ChangeableFormState) == 0)
+                if ((part.Deps & state) == 0)
                 {
                     continue;
                 }
@@ -2486,12 +2579,15 @@ public sealed class LiveDocumentStyles
     // of a page of components looks at that field.
     private void AddScopedFormAffected()
     {
-        if (!_flat || !_engine.Db.HasDynamicScoped)
+        if (_flat && _engine.Db.HasDynamicScoped)
         {
-            return;
+            AddScopedReach(_formRoots, ReadsOfScopedRules(), false);
         }
+    }
 
-        ScopedReads reads = ReadsOfScopedRules();
+    // With pseudo, the candidates reached are named for their pseudo-elements too.
+    private void AddScopedReach(List<int> roots, ScopedReads reads, bool pseudo)
+    {
         if (reads == ScopedReads.None)
         {
             return;
@@ -2500,11 +2596,11 @@ public sealed class LiveDocumentStyles
         int[] candidates = ScopedCandidates();
         if ((reads & (ScopedReads.Above | ScopedReads.Beside | ScopedReads.Within)) == 0)
         {
-            foreach (int x in _formRoots)
+            foreach (int x in roots)
             {
                 if (Array.BinarySearch(candidates, x) >= 0 && CanBeStyled(x, reads))
                 {
-                    CompareScoped(x);
+                    ReachScoped(x, pseudo);
                 }
             }
 
@@ -2514,7 +2610,7 @@ public sealed class LiveDocumentStyles
         // Marks the changed elements (with :has(), their ancestors too) and, for sibling combinators, the parents of the marked.
         NodeSlots<int> mark = _markStamp ??= new NodeSlots<int>(_queuedStamp.Length);
         NodeSlots<int> beside = _besideStamp ??= new NodeSlots<int>(_queuedStamp.Length);
-        foreach (int x in _formRoots)
+        foreach (int x in roots)
         {
             for (int i = x; i >= 0; i = _a.Parent[i])
             {
@@ -2541,7 +2637,95 @@ public sealed class LiveDocumentStyles
         {
             if (CanBeStyled(c, reads) && Reads(c, reads, mark, beside, clean))
             {
-                CompareScoped(c);
+                ReachScoped(c, pseudo);
+            }
+        }
+    }
+
+    private void ReachScoped(int i, bool pseudo)
+    {
+        CompareScoped(i);
+        if (pseudo)
+        {
+            AddPseudoReached(i);
+        }
+    }
+
+    private readonly List<int> _flipped = [];
+    private readonly HashSet<int> _flipSeen = [];
+
+    // A change of state reaches the scoped rules from the elements whose own state answers otherwise than before.
+    private void AddScopedStateAffected()
+    {
+        if (!_flat || !_engine.Db.HasDynamicScoped)
+        {
+            return;
+        }
+
+        _flipped.Clear();
+        _flipSeen.Clear();
+        InteractionState p = _prevState;
+        InteractionState c = _state;
+        ReadOnlySpan<(Node Before, Node After)> pairs =
+            [(p.Hover, c.Hover), (p.HoverControl, c.HoverControl), (p.Active, c.Active), (p.ActiveControl, c.ActiveControl), (p.Focus, c.Focus), (p.Target, c.Target), (p.TargetCurrent, c.TargetCurrent)];
+        foreach ((Node before, Node after) in pairs)
+        {
+            if (!before.Equals(after))
+            {
+                FlippedAbove(before);
+                FlippedAbove(after);
+                // :focus and the like match the element itself, which may have been on the chain already.
+                Flipped(before);
+                Flipped(after);
+            }
+        }
+
+        if (p.FocusVisible != c.FocusVisible)
+        {
+            Flipped(c.Focus);
+        }
+
+        foreach (int i in _currentSet)
+        {
+            if (!_prevSet.Contains(i))
+            {
+                Flipped(new Node(_doc, i));
+            }
+        }
+
+        foreach (int i in _prevSet)
+        {
+            if (!_currentSet.Contains(i))
+            {
+                Flipped(new Node(_doc, i));
+            }
+        }
+
+        AddScopedReach(_flipped, ReadsOfScopedStateRules(), _engine.Db.PseudoAnyDynamic);
+    }
+
+    private void Flipped(Node x)
+    {
+        if (!x.IsNull && x.IsElement && _flipSeen.Add(x.Index))
+        {
+            _flipped.Add(x.Index);
+        }
+    }
+
+    // The flat-tree chain is what :hover, :active and :focus-within follow.
+    private void FlippedAbove(Node x)
+    {
+        if (x.IsNull || !x.IsElement)
+        {
+            return;
+        }
+
+        for (int i = x.Index, guard = 0; i >= 0 && _a.Kind[i] == (byte)NodeKind.Element && guard < 1 << 20; i = _doc.Shadow.FlatParent(_a, i), guard++)
+        {
+            var e = new Node(_doc, i);
+            if (SelectorMatcher.ChainStateDiffers(e, _prev, _cur))
+            {
+                Flipped(e);
             }
         }
     }
@@ -2635,6 +2819,11 @@ public sealed class LiveDocumentStyles
             bool queries = db.HasContainerRules && (db.HasContainerCustomReaders || (_queriesStamp is not null && p >= 0 && _queriesStamp[p] == _epoch));
             ComputedStyle? old = _styles[idx];
             RestyleWork.Cascaded++;
+            if (queries)
+            {
+                (_staleAt ??= new NodeSlots<int>(_queuedStamp.Length))[idx] = _stateVersion;
+            }
+
             ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null ? _engine.Reparent(old, parent, _cur) : null;
             if (fresh is null)
             {

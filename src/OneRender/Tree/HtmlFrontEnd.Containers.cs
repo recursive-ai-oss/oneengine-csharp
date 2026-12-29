@@ -6,6 +6,19 @@ namespace OneRender.Tree;
 
 public sealed partial class HtmlFrontEnd
 {
+    private StyleId WithPermissionBounds(StyleId sid, int sourceIndex)
+    {
+        if (sourceIndex < 0 || _current.IsNull)
+        {
+            return sid;
+        }
+
+        Node element = _current.Document.GetNode(sourceIndex);
+        return element.Namespace == ElementNamespace.Html && StyleComputer.IsPermissionElement(element.LocalName)
+            ? StyleComputer.BoundPermissionElement(_tree.Styles, sid)
+            : sid;
+    }
+
     // CSS Containment 3 section 4.1: what the descendants of a query container see as their container is the content box the page measured for
     // it. The cascade's own result does not carry that (it has no layout), so it is put on the container's style here; the style rows below
     // inherit it (StyleComputer reads it for cq units), and a changed size is a changed row, which the restyle carries down.
