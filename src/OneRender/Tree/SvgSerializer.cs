@@ -148,7 +148,7 @@ internal static class SvgSerializer
                 if (cascaded is not null && cssCarried)
                 {
                     cssTransformDeclared = CssTransform(cascaded, n.GetAttribute("transform"), refW, refH, out cssTransform, out originApplied);
-                    geometry = CssGeometry(cascaded, n.LocalName);
+                    geometry = CssGeometry(cascaded, n.LocalName, timed?.Attributes);
                 }
 
                 if (overrides is not null && n.Index != rootIndex)
@@ -758,12 +758,18 @@ internal static class SvgSerializer
 
     // The geometry properties declared for a shape (SVG 2 §10.4, which elements each applies to), as attribute values.
     // auto and values the renderer cannot read as a length are left to the attribute.
-    private static List<(string Name, string Value)>? CssGeometry(ComputedStyle style, string tag)
+    // An animated attribute is the property's presentational hint as well, so what the hint declared before the animation is not used.
+    private static List<(string Name, string Value)>? CssGeometry(ComputedStyle style, string tag, Dictionary<string, string>? animatedAttributes)
     {
         List<(string, string)>? found = null;
         foreach (string name in GeometryProperties)
         {
             if (!GeometryApplies(name, tag) || !style.IsDeclared(name) || style.GetValue(name) is not { IsInitial: false } v)
+            {
+                continue;
+            }
+
+            if (animatedAttributes is not null && animatedAttributes.ContainsKey(name) && v.Source is { Kind: DeclarationKind.PresentationalHint })
             {
                 continue;
             }
@@ -888,7 +894,7 @@ internal static class SvgSerializer
     };
 
     // The path data a d value draws: what path() holds, or nothing for none. Null for a value that is not one of these.
-    private static string? PathAttribute(string value)
+    internal static string? PathAttribute(string value)
     {
         value = value.Trim();
         if (value.Equals("none", StringComparison.OrdinalIgnoreCase))

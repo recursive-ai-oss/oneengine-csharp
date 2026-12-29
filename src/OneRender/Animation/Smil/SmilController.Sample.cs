@@ -976,6 +976,12 @@ internal sealed partial class SmilController
         return all;
     }
 
+    // SVG 2 section 9.3.1: d is a property, so the path a style rule gives replaces the attribute's.
+    private string? StyledPath(Node path) =>
+        !_styles.IsNull && _styles.GetStyle(path) is { } style && style.IsDeclared("d") && style.GetValue("d") is { IsInitial: false } d
+            ? SvgSerializer.PathAttribute(d.Text)
+            : null;
+
     // SVG Animations 2 "the animateMotion element": the point and direction at this time, as a transform.
     private string? Motion(in Layer layer)
     {
@@ -986,7 +992,7 @@ internal sealed partial class SmilController
             if (IsSvg(child) && child.LocalName == "mpath")
             {
                 Node path = Referenced(_document!, Href(child));
-                data = path.IsNull || !IsSvg(path) ? string.Empty : Of(path)?.Attributes?.GetValueOrDefault("d") ?? path.GetAttribute("d") ?? string.Empty;
+                data = path.IsNull || !IsSvg(path) ? string.Empty : Of(path)?.Attributes?.GetValueOrDefault("d") ?? StyledPath(path) ?? path.GetAttribute("d") ?? string.Empty;
                 break;
             }
         }
