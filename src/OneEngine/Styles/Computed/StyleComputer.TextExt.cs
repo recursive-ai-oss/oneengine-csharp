@@ -433,6 +433,50 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.WebkitBoxPack:
+            {
+                if (!Word(v, ["start", "center", "end", "justify"], out int bp))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxPack = (byte)bp;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxDirection:
+            {
+                if (!Word(v, ["normal", "reverse"], out int bd))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxReverse = bd == 1;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxFlex:
+            {
+                if (!ListNumber(v, out double boxFlex) || !double.IsFinite(boxFlex))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxFlex = boxFlex;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxOrdinalGroup:
+            {
+                if (!TryInteger(v, out int group) || group < 1)
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxOrdinalM1 = group - 1;
+                return true;
+            }
+
             case PropertyId.FlexLineCount:
             {
                 // Flexbox 2 section 6.1: <integer [1,∞]>; a math function is clamped into the range (CSS Values 4 section 10.12).
@@ -757,6 +801,14 @@ internal sealed partial class StyleComputer
             }
         }
 
+        // A lone alphabetic names the under edge only; the over edge is then text.
+        if (count == 1 && _parts[0].Raw.Equals("alphabetic", StringComparison.OrdinalIgnoreCase))
+        {
+            _r.Ext.TextBoxOver = 1;
+            _r.Ext.TextBoxUnder = 2;
+            return true;
+        }
+
         int over = -1;
         for (int i = 1; i < TextExt.TextBoxOverWords.Length; i++)
         {
@@ -798,7 +850,7 @@ internal sealed partial class StyleComputer
         return true;
     }
 
-    // CSS Overflow 5 section 3.2: scroll-marker-group: none | [ [ before | after ] || [ links | tabs ] ].
+    // CSS Overflow 5 section 3.2: scroll-marker-group: none | [ before | after ] [ links | tabs ]?.
     private bool ParseScrollMarkerGroup(ComponentValueList v)
     {
         int place = 0, mode = -1, seen = 0;
@@ -817,8 +869,8 @@ internal sealed partial class StyleComputer
 
             ReadOnlySpan<char> w = c.Raw;
             if (w.Equals("none", StringComparison.OrdinalIgnoreCase)) { none = true; }
-            else if (w.Equals("before", StringComparison.OrdinalIgnoreCase) && place == 0) { place = 1; }
-            else if (w.Equals("after", StringComparison.OrdinalIgnoreCase) && place == 0) { place = 2; }
+            else if (w.Equals("before", StringComparison.OrdinalIgnoreCase) && place == 0 && mode < 0) { place = 1; }
+            else if (w.Equals("after", StringComparison.OrdinalIgnoreCase) && place == 0 && mode < 0) { place = 2; }
             else if (w.Equals("links", StringComparison.OrdinalIgnoreCase) && mode < 0) { mode = 0; }
             else if (w.Equals("tabs", StringComparison.OrdinalIgnoreCase) && mode < 0) { mode = 1; }
             else { return false; }

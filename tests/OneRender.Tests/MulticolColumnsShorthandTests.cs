@@ -1,3 +1,4 @@
+using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.TestSupport;
 using Xunit;
@@ -16,4 +17,21 @@ public class MulticolColumnsShorthandTests
             + "<div id=a style='height:160px'></div></div>", 800, 600);
         Assert.Equal(80, p.Layout.GetBoundingClientRect(Ix.Id(p, "m")).Height, 2);
     }
+}
+
+/// <summary>Multicol 2: the columns shorthand resets column-wrap, and its longhands compute to absolute lengths.</summary>
+public class MulticolColumnsComputedTests
+{
+    private static RecursiveAI.OneHtml.Css.ComputedStyle Style(string css)
+    {
+        RecursiveAI.OneHtml.Document doc = RecursiveAI.OneHtml.Document.Parse("<style>#t{font-size:40px;" + css + "}</style><div id=t></div>");
+        return OneRender.HtmlPage.CreateStyles(doc, new OneRender.HtmlPageOptions(FontProviders.CreateDefault()), default).GetStyle(doc.GetElementById("t"));
+    }
+
+    [Theory]
+    [InlineData("columns:0.25em 2 / 2.5em", "columns", "10px 2 / 100px")]
+    [InlineData("columns:auto / 2.5em", "columns", "auto / 100px")]
+    [InlineData("column-width:calc(10px - 0.5em)", "column-width", "0px")]
+    [InlineData("column-wrap:nowrap;columns:2", "column-wrap", "auto")]
+    public void ComputedValues(string css, string property, string expected) => Assert.Equal(expected, Style(css).GetComputedValue(property));
 }

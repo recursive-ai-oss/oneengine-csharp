@@ -100,7 +100,10 @@ public class TextControlQueryTests
     {
         InteractivePage p = Area();
         Node t = Ix.Id(p, "t");
+        // Focusing the filled field scrolls it to its caret at the end, and setting a selection does not scroll back (Chrome: the same).
         p.SetSelection(t, 8, 8);
+        p.ScrollTo(t, new ScrollToOptions { Top = 0 });
+        Assert.Equal(0, State(p).Scroll);
         Press(p, "PageDown", KeyModifiers.Shift);
         (int s, int e, _, double scroll) = State(p);
         Assert.Equal((8, Offset(4, 8)), (s, e));
