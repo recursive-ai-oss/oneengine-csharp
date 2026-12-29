@@ -280,6 +280,9 @@ internal sealed partial class Fragmenter
         return false;
     }
 
+    // A filter on an inline box that a block split makes it the containing block of the fixed boxes in those blocks.
+    private bool InFilteredSplitInline(Box box) => box.Values.Position == PositionKind.Fixed && BlockLayoutEngine.SplitFilterInline(_boxes, box) >= 0;
+
     // The unbreakable boxes of the flow, for the columns that overflow adds after the planned ones: those are not sliced by the planner.
     private (double Top, double Bottom, bool Follows)[] _monoSpans = new (double, double, bool)[8];
     private int _monoN;
@@ -367,7 +370,7 @@ internal sealed partial class Fragmenter
                 ref readonly ComputedValues v = ref b.Values;
                 bool abs = IsAbsolute(b);
                 bool viewportFixed = v.Position == PositionKind.Fixed && !(_kind == FragmentationKind.Column && abs && HeldByAncestor(sp, b));
-                if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b)) && !viewportFixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY == OverflowKind.Visible)) && !ParentUnfolded(node))))
+                if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b) || InFilteredSplitInline(b)) && !viewportFixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY == OverflowKind.Visible)) && !ParentUnfolded(node))))
                 {
                     // In-flow boxes that overflow a fixed-height parent are printed on the pages after it, like abspos boxes (Break 3 §5.1).
                     double h = r.Height;
@@ -459,7 +462,7 @@ internal sealed partial class Fragmenter
             }
         }
 
-        if (BlockLayoutEngine.SplitFilterInline(_boxes, box) >= 0)
+        if (InFilteredSplitInline(box))
         {
             return true;
         }

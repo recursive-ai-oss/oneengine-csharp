@@ -150,7 +150,7 @@ internal sealed partial class Fragmenter
         }
     }
 
-    // A box at its static position is placed against the unshifted strip, but its place in its containing block counts the offsets
+    // A fixed box at its static position is placed against the unshifted strip, but its place in its containing block counts the offsets
     // of the relative boxes in between (CSS Position 3 section 3.5): the columns are cut where it lies there.
     internal void ShiftStaticPositioned(FragmentTree tree)
     {
@@ -311,7 +311,7 @@ internal sealed partial class Fragmenter
         ClearRelative();
     }
 
-    // Before the cut (sign 1) the boxes at their static position are given the offsets; afterwards (sign -1) every positioned box
+    // Before the cut (sign 1) the fixed boxes at their static position are given the offsets; afterwards (sign -1) every fixed box
     // already sits where its containing block has it, so moving the relative boxes above it must not move it again.
     private void MovePositioned(FragmentTree tree, int sign)
     {
@@ -321,7 +321,7 @@ internal sealed partial class Fragmenter
             if ((FragmentKind)tree.KindOf(node) == FragmentKind.Box)
             {
                 Box b = _boxes.Make(tree.BoxOf(node));
-                if (!b.IsNull && b.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
+                if (!b.IsNull && b.Values.Position == PositionKind.Fixed)
                 {
                     ref readonly ComputedValues v = ref b.Values;
                     (double dx, double dy) = OffsetsBelowContainingBlock(tree, in b);
@@ -355,17 +355,17 @@ internal sealed partial class Fragmenter
         }
     }
 
-    // The offsets of the unshifted relative boxes between a positioned box and its containing block, looked for in the nearest 256
-    // ancestors. The box tree is asked, as a piece of the box can hang from an ancestor's piece above those boxes.
+    // The offsets of the unshifted relative boxes between a fixed box and its containing block, looked for in the nearest 256
+    // ancestors. (A relative box above an absolute one contains it, so only fixed boxes have any.) The box tree is asked, as a piece of
+    // the box can hang from an ancestor's piece above those boxes.
     private (double Dx, double Dy) OffsetsBelowContainingBlock(FragmentTree tree, in Box box)
     {
         double dx = 0, dy = 0;
-        bool fixedBox = box.Values.Position == PositionKind.Fixed;
         Box a = box.Parent;
         for (int guard = 0; !a.IsNull && guard < 256; guard++, a = a.Parent)
         {
             ref readonly ComputedValues av = ref a.Values;
-            if (av.CreatesTransformContext || av.CreatesFilterContainingBlock || (!fixedBox && av.Position != PositionKind.Static))
+            if (av.CreatesTransformContext || av.CreatesFilterContainingBlock)
             {
                 break;
             }
