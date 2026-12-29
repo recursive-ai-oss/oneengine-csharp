@@ -367,6 +367,13 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
+        // Anchor Positioning 1 section 2.3: the top layer is laid out after the document and in its own order, so an anchor in it serves only
+        // boxes in the same top-layer element or in one added later.
+        if (TopLayerOrderOf(anchor) > TopLayerOrderOf(query))
+        {
+            return false;
+        }
+
         // Laid out strictly before: an anchor that is positioned (or sits in a positioned box) counts only once that box is placed, and
         // never when it is the box itself or sits inside it.
         // What the positioned box's containing block is in, or is, moves both alike and need not be placed yet.
@@ -409,6 +416,21 @@ public sealed partial class BlockLayoutEngine
         }
 
         return true;
+    }
+
+    // The top-layer position of the nearest ancestor-or-self that is in the top layer, 0 for none.
+    private int TopLayerOrderOf(int box)
+    {
+        for (int x = box; x >= 0; x = _boxes.ParentOf(x))
+        {
+            int order = _boxes.Make(x).Values.TopLayerOrder;
+            if (order > 0)
+            {
+                return order;
+            }
+        }
+
+        return 0;
     }
 
     // The box that generates the containing block a box was laid out in: the abs containing block of a positioned box, else the nearest

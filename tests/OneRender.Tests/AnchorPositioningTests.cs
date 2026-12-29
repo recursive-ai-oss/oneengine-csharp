@@ -560,4 +560,25 @@ public class AnchorPositioningTests
             new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
         Assert.Equal(new Rect(50, 50, 50, 100), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
     }
+
+    [Fact]
+    public void ABoxDoesNotAnchorToATopLayerElementAboveIt()
+    {
+        // Anchor Positioning 1 section 2.3: the fallback applies, since the dialog is laid out after the box.
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}dialog{margin:0;border:0;padding:0;inset:auto;position:absolute;top:30px;left:20px;width:10px;height:10px;anchor-name:--a}</style>"
+            + "<dialog id=a></dialog><div id=t style='position:fixed;position-anchor:--a;top:anchor(bottom,200px);left:anchor(left,300px);width:10px;height:10px'></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        p.ShowModal(Ix.Id(p, "a"));
+        Assert.Equal(new Rect(300, 200, 10, 10), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
+    }
+
+    [Fact]
+    public void AnAnchorSizeMinimumWithNothingToReferToResolvesToZero()
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><div style='position:relative'><div id=t style='position:absolute;min-width:anchor-size(width)'>x</div></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()));
+        Assert.Equal("0px", p.GetResolvedValue(Ix.Id(p, "t"), "min-width"));
+    }
 }
