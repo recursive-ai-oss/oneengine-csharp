@@ -217,6 +217,13 @@ public sealed partial class LayoutQueries
                 BoxKind kind = c.Box.Kind;
                 if (kind == BoxKind.Inline && (c.Box.Flags & BoxTraits.Wbr) == 0 && IsCulledInline(c))
                 {
+                    // Text raised or lowered off the baseline is not where the element's own boxes are: it keeps those.
+                    ComputedValues cv = c.Box.Values;
+                    if (cv.VerticalAlign != VerticalAlignKind.Baseline || cv.VerticalAlignOffset.Value != 0)
+                    {
+                        return false;
+                    }
+
                     if (!c.FirstChild.IsNull)
                     {
                         c = c.FirstChild;
