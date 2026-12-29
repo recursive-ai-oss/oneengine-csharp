@@ -42,6 +42,9 @@ internal readonly struct StyleSource
     public ComputedStyle? GetStartingStyle(Node element, PseudoElementKind? pseudo) =>
         _live is not null ? _live.GetStartingStyle(element, pseudo) : _snapshot!.GetStartingStyle(element, pseudo);
 
+    public ComputedStyle GetRevertedStyle(Node element) =>
+        _live is not null ? _live.GetRevertedStyle(element) : _snapshot!.GetRevertedStyle(element);
+
     public ComputedStyle GetStyle(Node element) => _live is not null ? _live.GetStyle(element) : _snapshot!.GetStyle(element);
 
     /// <summary>The style of an element when the caller supplies values for some custom properties (animation and transition origins).</summary>
@@ -136,6 +139,11 @@ internal readonly struct StyleSource
 
         return false;
     }
+
+    // Read for the @property registrations, without making a snapshot.
+    internal object Sheets => _live is not null ? _live.Sheets : _snapshot!.Sheets;
+
+    internal object RegisteredProperties => _live is not null ? _live.RegisteredProperties : _snapshot!.Context.RegisteredProperties;
 
     /// <summary>An immutable view of the current state; allocates when the source is live.</summary>
     public DocumentStyles ToSnapshot() => _live is not null ? _live.ToSnapshot() : _snapshot!;

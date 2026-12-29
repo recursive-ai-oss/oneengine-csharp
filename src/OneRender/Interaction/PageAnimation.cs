@@ -100,6 +100,42 @@ public sealed class PageAnimation
     }
 
     /// <summary>
+    /// Whether the animation has a timeline: false for a CSS animation with <c>animation-timeline: none</c>, or one that names a timeline
+    /// nothing declares, and after <see cref="ClearTimeline"/>. It then has no current time and no effect.
+    /// </summary>
+    public bool HasTimeline
+    {
+        get
+        {
+            _page.ResolveTimeline(_core);
+            return _core.Progress is not { Timeline: null };
+        }
+    }
+
+    /// <summary>Takes the timeline away (<c>animation.timeline = null</c>).</summary>
+    /// <exception cref="ArgumentException">The animation is a transition.</exception>
+    public void ClearTimeline() => _page.ClearAnimationTimeline(_core);
+
+    /// <summary>
+    /// Where on a progress timeline the animation starts (<c>rangeStart</c>): <c>normal</c>, a length or percentage, or a named range with one,
+    /// as <c>animation-range-start</c> takes it. Setting it replaces what the style sheet says; it has no effect on a document timeline.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value does not parse, or the animation is a transition.</exception>
+    public string RangeStart
+    {
+        get => _page.RangeOf(_core, start: true);
+        set => _page.SetRange(_core, value, start: true);
+    }
+
+    /// <summary>Where on a progress timeline the animation ends (<c>rangeEnd</c>); see <see cref="RangeStart"/>.</summary>
+    /// <exception cref="ArgumentException">The value does not parse, or the animation is a transition.</exception>
+    public string RangeEnd
+    {
+        get => _page.RangeOf(_core, start: false);
+        set => _page.SetRange(_core, value, start: false);
+    }
+
+    /// <summary>
     /// The current time in ms, NaN when unresolved. Setting it seeks the animation (§4.4.4); NaN is accepted only when the current time
     /// is already unresolved.
     /// </summary>
@@ -123,7 +159,7 @@ public sealed class PageAnimation
     /// <summary>The start time in ms on the timeline, NaN when unresolved. Setting it follows §4.4.5.</summary>
     public double StartTime
     {
-        get => _core.StartTime;
+        get => _core.StartUnreported && _core.Pending == PendingKind.Play ? double.NaN : _core.StartTime;
         set
         {
             _page.PrepareAnimationOperation(_core);

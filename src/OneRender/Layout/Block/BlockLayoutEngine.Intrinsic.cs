@@ -698,6 +698,16 @@ public sealed partial class BlockLayoutEngine
             // the containing block's width, not its height.
             h = size.Resolve(orthoBasis);
         }
+        else if (size.Kind == LengthKind.Percent && v.IsFieldsetContent)
+        {
+            // HTML §15.3.13: the content box takes the fieldset's whole padding box, its own padding being the fieldset's.
+            if (!DefiniteContentHeight(b.Parent, depth + 1, out double fieldset))
+            {
+                return false;
+            }
+
+            h = size.Resolve(fieldset + padT + padB);
+        }
         else if (size.Kind == LengthKind.Percent || StretchedByInsets(in v))
         {
             double basis;
@@ -1007,7 +1017,9 @@ public sealed partial class BlockLayoutEngine
                 // width with only a ratio takes the 300 px default object width (CSS2 section 10.3.2, CSS Sizing 3 section 5.2.2).
                 max = 300;
             }
-            if (v.Width.IsPercentage || (v.MaxWidth.IsPercentage && v.Width.Kind == LengthKind.Auto && v.OwnFrame == v.Frame))
+            // Only on the box's own inline axis: a percentage block size does not compress the contribution (CSS Sizing 3 section 5.2.1).
+            bool orthogonal = (v.OwnFrame == FlowFrame.HorizontalTb) != (v.Frame == FlowFrame.HorizontalTb);
+            if ((v.Width.IsPercentage && !orthogonal) || (v.MaxWidth.IsPercentage && v.Width.Kind == LengthKind.Auto && v.OwnFrame == v.Frame))
             {
                 // CSS Sizing 3 §5.2.2: a percentage width or maximum width on a replaced box is zero for its min-content contribution.
                 min = 0;

@@ -1824,7 +1824,7 @@ public sealed partial class BlockLayoutEngine
 
             Box a = boxes.Make(output.BoxOf(p));
             ref readonly ComputedValues av = ref a.Values;
-            bool holds = av.CreatesTransformContext || (av.CreatesFilterContainingBlock && p != 0) || (!fixedBox && (av.Position != PositionKind.Static || av.WillChangePosition));
+            bool holds = av.CreatesTransformContext || (av.CreatesFilterContainingBlock && (p != 0 || av.HasLayoutOrPaintContainment)) || (!fixedBox && (av.Position != PositionKind.Static || av.WillChangePosition));
             if (!holds)
             {
                 continue;
@@ -2471,7 +2471,7 @@ public sealed partial class BlockLayoutEngine
     private static bool HoldsAbsoluteBoxes(BoxTree boxes, FragmentTree t, int f)
     {
         ref readonly ComputedValues v = ref boxes.Make(t.BoxOf(f)).Values;
-        return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && f != 0);
+        return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (f != 0 || v.HasLayoutOrPaintContainment));
     }
 
     // ---- baseline, carried up ----

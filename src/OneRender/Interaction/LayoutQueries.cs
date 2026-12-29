@@ -307,6 +307,24 @@ public sealed partial class LayoutQueries
         return handle >= 0 && geometry.TryMeasureText(scene.Markup, scene.Width, scene.Height, handle, into);
     }
 
+    // A point of an element's content box where it shows in the viewport, through the scrolling and transforms around it.
+    internal bool TryMapContentPoint(Node element, double x, double y, out double viewportX, out double viewportY)
+    {
+        viewportX = viewportY = 0;
+        StyledNode s = StyledOf(element);
+        Fragment f = s.IsNull ? default : FirstFragment(s);
+        if (f.IsNull)
+        {
+            return false;
+        }
+
+        Rect box = _hits.AbsoluteBox(f.Index);
+        Insets border = _fragments.BorderOf(f.Index), padding = _fragments.PaddingOf(f.Index);
+        Rect at = _hits.ToViewport(f, new Rect(box.X + border.Left + padding.Left + x, box.Y + border.Top + padding.Top + y, 0, 0));
+        (viewportX, viewportY) = (at.X, at.Y);
+        return true;
+    }
+
     // The scene of the inline svg an element is drawn by, with where that svg's content box starts.
     private bool TrySvgScene(Node element, out StyledNode owner, out Fragment first, [NotNullWhen(true)] out SvgHitScene? found, out double ox, out double oy)
     {
@@ -616,7 +634,7 @@ public sealed partial class LayoutQueries
 
             seen = ShadowIncludingParentElement(a);
             StyledNode sa = StyledOf(a);
-            if (!sa.IsNull && !IsRoot(sa) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 inFixedCb = true;
                 break;
@@ -672,13 +690,13 @@ public sealed partial class LayoutQueries
     }
 
     // The nearest ancestor of the node in the flat tree that is a containing block for fixed-positioned descendants (a transform, perspective
-    // or filter; the root element is excepted), or the null node.
+    // or filter; the root element is excepted unless it has layout or paint containment), or the null node.
     private Node FixedContainingBlockAbove(Node n)
     {
         for (Node a = n.FlatParent; a.IsElement; a = a.FlatParent)
         {
             StyledNode sa = StyledOf(a);
-            if (!sa.IsNull && !IsRoot(sa) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 return a;
             }
@@ -883,6 +901,13 @@ public sealed partial class LayoutQueries
         if (_hits.IsScrollContainer(f.Index))
         {
             ScrollRange.Origin(in f.Box.Values, f.Box.Context == FormattingContext.Flex, out bool startsRight, out _);
+            if (startsRight && f.Box.Values.OverflowX == OverflowKind.Clip)
+            {
+                // A clipped axis has no scroll range, yet the area still extends as far as the content does (CSSOM View §6).
+                ScrollbarBits.PhysicalGuttersOf(_boxes, f.Box.Index, in f.Box.Values, out _, out double rightGutter, out _);
+                return Math.Max(client, Round((f.BorderBox.Width - f.Border.Right - rightGutter - f.ScrollableOverflow.X) / Z(s)));
+            }
+
             if (startsRight)
             {
                 // CSSOM View §6: the scroll origin is the right edge, so what lies past it cannot be reached and only the overflow toward the

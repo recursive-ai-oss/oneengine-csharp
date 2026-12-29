@@ -144,7 +144,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         int groupPlace = ov.Ext.ScrollMarkerGroup & 3;
-        if ((parent < 0 || ov.IsScrollContainer) && groupPlace != 0 && styles.GetPseudoStyle(owner, PseudoElementKind.ScrollMarkerGroup) is { } group)
+        if ((parent < 0 || ScrollValues(ownerIdx).IsScrollContainer) && groupPlace != 0 && styles.GetPseudoStyle(owner, PseudoElementKind.ScrollMarkerGroup) is { } group)
         {
             // CSS Overflow 5 section 3.1: the group is a sibling of the container, in front of it for before and after it for after. It is added
             // once the container is complete, since the markers it holds are the scroll targets inside.
@@ -165,6 +165,9 @@ public sealed partial class HtmlFrontEnd
             }
         }
     }
+
+    // The values of the box that scrolls when the element is asked to: a fieldset's is its content box (HTML §15.3.13).
+    private ref readonly ComputedValues ScrollValues(int node) => ref _tree.ScrollBox(_tree.Make(node)).Values;
 
     // CSS Overflow 5 section 3.1.4 asks the user agent to size contain the group, so that generating markers does not move what is around it.
     // As the reference browser does, a group taken out of the flow moves nothing and keeps the size of its markers; either way it is layout contained.
@@ -202,7 +205,7 @@ public sealed partial class HtmlFrontEnd
                     _tree.SetPartOwner(_madePseudo, cur.Index);
                 }
 
-                if (sn.Values.IsScrollContainer && (sn.Values.Ext.ScrollMarkerGroup & 3) != 0)
+                if (ScrollValues(sn.Index).IsScrollContainer && (sn.Values.Ext.ScrollMarkerGroup & 3) != 0)
                 {
                     descend = false;
                 }
@@ -275,7 +278,7 @@ public sealed partial class HtmlFrontEnd
     // count it last measured (none the first time) and builds again when the count differs (see HtmlPage.SyncColumnMarkers).
     private void AddColumnMarkers(StyleSource styles, LayoutNode owner, int ownerIdx, int groupIdx, int depth)
     {
-        ComputedValues ov = _tree.Styles[_tree.StyleOf(ownerIdx)];
+        ComputedValues ov = ScrollValues(ownerIdx);
         if (Columns is null || !ov.IsMulticol || styles.GetPseudoStyle(owner, PseudoElementKind.ColumnScrollMarker) is null)
         {
             return;

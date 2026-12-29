@@ -53,7 +53,10 @@ internal static class SvgValues
 
         if (name is "text-size-adjust")
         {
-            return text;
+            // The computed value is a percentage, so a calculation over percentages folds to one.
+            return text.Contains('(', StringComparison.Ordinal)
+                ? SpecifiedValueText.Serialize(CssTree.ParseComponentValueList(text).Values, computed: LengthContext.Default)
+                : text;
         }
 
         if (name == "d")
