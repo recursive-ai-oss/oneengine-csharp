@@ -615,8 +615,8 @@ public sealed partial class Painter
 
     private void PushShapeClip(int f, in BoxGeometry g, EdgeKind kind, ItemId id, double extra = 0)
     {
-        // The same outline as a color fill of the edge takes, so that a layer and a color clipped alike are anti-aliased alike.
-        if (EdgeRoundRect(f, in g, kind, extra, out RectF rect, out CornerRadii radii))
+        // A background clipped to the box takes the outline its color fill takes, so that the two are anti-aliased alike.
+        if (kind == EdgeKind.Fill && EdgeRoundRect(f, in g, kind, extra, out RectF rect, out CornerRadii radii))
         {
             _list.PushClipRoundedRect(id, rect, radii);
             return;
