@@ -176,6 +176,11 @@ public sealed partial class InteractivePage
         }
 
         ApplyHostStates();
+        if (TargetMoved())
+        {
+            FlushPending(autofocus: false);
+        }
+
         ShowMovedStates(cancellationToken);
         MutableDocument md = _mutable;
         if (!md.HasPendingChanges)

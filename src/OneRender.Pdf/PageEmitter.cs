@@ -150,6 +150,7 @@ internal sealed partial class PageEmitter
                     ImageItem(in it);
                     break;
                 case ItemKind.GlyphRun:
+                case ItemKind.StrokeGlyphRun:
                     GlyphRunItem(in it, i);
                     break;
                 case ItemKind.SvgImage:

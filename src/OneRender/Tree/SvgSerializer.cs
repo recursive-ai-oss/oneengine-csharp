@@ -138,7 +138,8 @@ internal static class SvgSerializer
                 // §2 makes transform one for every SVG element; a declaration from the cascade or a style attribute beats the attribute of that name.
                 // The outermost svg of an inline drawing is a CSS box: the painter applies its transform and effects, so the renderer must not
                 // apply them again.
-                bool boxed = n.Index == rootIndex && !referenced && n.LocalName == "svg" && n.Parent.Namespace != ElementNamespace.Svg;
+                bool boxed = n.Index == rootIndex && !referenced && n.LocalName == "svg"
+                    && (n.Parent.Namespace != ElementNamespace.Svg || n.Parent.LocalName == "foreignObject");
                 string? cssTransform = null;
                 bool cssTransformDeclared = false;
                 // A clipPath serialized as a definition of its own has no box the painter could transform, so its CSS transform goes in the markup.
@@ -247,7 +248,7 @@ internal static class SvgSerializer
                         continue;
                     }
 
-                    if ((cssTransformDeclared || (boxed && cascaded is not null)) && a.QualifiedName == "transform")
+                    if ((cssTransformDeclared || (boxed && cascaded is not null)) && (a.QualifiedName == "transform" || (cssTransformDeclared && a.QualifiedName == PaintServerTransform(n.LocalName))))
                     {
                         continue;
                     }
@@ -255,6 +256,20 @@ internal static class SvgSerializer
                     // The matrix written below already turns about the origin; the renderer would turn about it a second time.
                     if (originApplied && a.QualifiedName is "transform-origin" or "transform-box")
                     {
+                        continue;
+                    }
+
+                    // The box of the outermost svg paints its own background; the renderer would lay a second one over it.
+                    if (boxed && !styled && a.QualifiedName == "style")
+                    {
+                        string kept = WithoutDeclarations(a.Value.ToString(), BoxBackground);
+                        if (kept.Length > 0)
+                        {
+                            sb.Append(" style=\"");
+                            Escape(sb, kept, true);
+                            sb.Append('"');
+                        }
+
                         continue;
                     }
 
@@ -365,7 +380,8 @@ internal static class SvgSerializer
                 {
                     if (offsetTransform is null)
                     {
-                        sb.Append(" transform=\"");
+                        // SVG 2 section 13: the transform property of a paint server is what its own transform attribute states.
+                        sb.Append(' ').Append(PaintServerTransform(n.LocalName) ?? "transform").Append("=\"");
                         Escape(sb, cssTransform, true);
                         sb.Append('"');
                     }
@@ -954,6 +970,13 @@ internal static class SvgSerializer
 
     // CSS Transforms 1: the transform property as an SVG matrix. The origin is 0 0 unless transform-origin gives two lengths in px (SVG elements
     // have no CSS box, so the reference box is the view box and its origin is the user space origin). null with true means transform: none.
+    private static string? PaintServerTransform(string element) => element switch
+    {
+        "linearGradient" or "radialGradient" => "gradientTransform",
+        "pattern" => "patternTransform",
+        _ => null,
+    };
+
     private static bool CssTransform(ComputedStyle style, string? attribute, double refW, double refH, out string? matrix, out bool originApplied)
     {
         matrix = null;
@@ -1089,6 +1112,8 @@ internal static class SvgSerializer
         "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-rendering",
         "vector-effect", "visibility", "word-spacing", "writing-mode",
     ];
+
+    private static readonly List<string> BoxBackground = ["background", "background-color"];
 
     // What the painter does to the box of an outermost svg as a whole. None of them is inherited.
     private static readonly string[] BoxEffects = ["clip-path", "filter", "isolation", "mask", "mix-blend-mode", "opacity"];
@@ -1240,6 +1265,11 @@ internal static class SvgSerializer
         {
             sb.Append(open ? ";" : string.Empty);
             string ownText = dropOwnTransform ? WithoutDeclarations(own, ["transform"]) : own;
+            if (boxed)
+            {
+                ownText = WithoutDeclarations(ownText, BoxBackground);
+            }
+
             if (decided is not null)
             {
                 ownText = WithoutDeclarations(ownText, decided);

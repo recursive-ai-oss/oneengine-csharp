@@ -9,8 +9,8 @@ public sealed partial class InteractivePage
     // Clicks get an event object of their own: the pointerup that precedes a click keeps its state (a host reading it after the click ran
     // must not see the click's cancellation on it).
     private PointerEvent _pc = null!;
-    // One pooled event object per event type, so an event kept past its dispatch (a host reading defaultPrevented once the input call has
-    // returned) is not overwritten by a different type fired later in the same call.
+    // One pooled event object per event type, reused unless a script has wrapped it: a page may keep the event it was given, so the next
+    // one of the type is then a new object.
     private readonly MouseEvent[] _meByType = new MouseEvent[8];
     private readonly PointerEvent[] _peByType = new PointerEvent[12];
     private WheelEvent _we = null!;
@@ -184,6 +184,12 @@ public sealed partial class InteractivePage
         if (slot is not null && input.Action != PointerAction.Leave)
         {
             outcome |= ProcessPendingCapture(slot, in input);
+            // A gotpointercapture listener may have taken the element out: the loss is told before this input reaches anything.
+            if (slot.HasTarget && !IsConnectedNow(slot.Target))
+            {
+                outcome |= ProcessPendingCapture(slot, in input);
+            }
+
             if (slot.HasTarget)
             {
                 target = Renode(slot.Target);
@@ -653,7 +659,8 @@ public sealed partial class InteractivePage
             if (!old.IsNull)
             {
                 Node target = Renode(old);
-                if (!target.IsNull && !suppressOut)
+                // An element a listener has just removed hears no more of the pointer.
+                if (!target.IsNull && !suppressOut && IsConnectedNow(target))
                 {
                     FireBoundary(mouse, "out", true, true, target, in p, Renode(next));
                 }
@@ -661,7 +668,7 @@ public sealed partial class InteractivePage
                 for (int i = 0; i < a; i++)
                 {
                     Node leaving = Renode(_chainOld[i]);
-                    if (!leaving.IsNull)
+                    if (!leaving.IsNull && IsConnectedNow(leaving))
                     {
                         FireBoundary(mouse, "leave", false, false, leaving, in p, Renode(next));
                     }
@@ -848,7 +855,8 @@ public sealed partial class InteractivePage
         }
         else
         {
-            bool again = _lastDownButton == button && p.Time - _lastDownTime <= _io.DoubleClickInterval
+            // A press on another element starts a new count: what was under the first one may be gone.
+            bool again = _lastDownButton == button && _lastDownNode.Equals(target) && p.Time - _lastDownTime <= _io.DoubleClickInterval
                 && Math.Abs(p.X - _lastDownX) <= _io.DoubleClickDistance && Math.Abs(p.Y - _lastDownY) <= _io.DoubleClickDistance;
             _clickCount = again ? _clickCount + 1 : 1;
         }
@@ -980,6 +988,8 @@ public sealed partial class InteractivePage
         _scrollStart = Renode(_scrollStart);
         focusable = Renode(focusable);
         outcome |= TemporalPointerDown(focusable.IsNull ? target : focusable, in p, default);
+        outcome |= SpinPointerDown(focusable, in p, default);
+        target = Renode(target);
         if (!touch)
         {
             outcome |= BeginRangeDrag(target, in p, default);
@@ -1021,6 +1031,12 @@ public sealed partial class InteractivePage
         if (!_suppressMouse && !InDisabledControl(target))
         {
             ReleaseDefaultPrevented |= !FireMouseOnly("mouseup", true, true, MouseTarget(target), in p, _clickCount, default);
+        }
+
+        if (button == 0)
+        {
+            SpinPointerUp(p.Time);
+            target = Renode(target);
         }
 
         InputOutcome outcome = button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None;
@@ -1273,11 +1289,13 @@ public sealed partial class InteractivePage
             return true;
         }
 
-        PointerEvent e = _peByType[PointerEventSlot(type)];
-        if (e.IsDispatching)
+        ref PointerEvent pooled = ref _peByType[PointerEventSlot(type)];
+        if (pooled.KeptByScript)
         {
-            e = new PointerEvent("pointermove", true, true);
+            pooled = new PointerEvent("pointermove", true, true);
         }
+
+        PointerEvent e = pooled.IsDispatching ? new PointerEvent("pointermove", true, true) : pooled;
 
         // The related target is stored as the bridge numbers it, which a reused event only knows after its first dispatch; an event
         // nobody listened to has had none.
@@ -1309,10 +1327,16 @@ public sealed partial class InteractivePage
         e.TangentialPressure = p.TangentialPressure;
     }
 
+    private PointerEvent ClickEvent()
+    {
+        _pc = _pc.KeptByScript ? new PointerEvent("click", true, true) : _pc;
+        return _pc.IsDispatching ? new PointerEvent("click", true, true) : _pc;
+    }
+
     // A click, with the default action of the control it activates.
     private bool FirePointerClick(Node target, in PointerInput p, int detail, ref InputOutcome outcome)
     {
-        PointerEvent e = _pc.IsDispatching ? new PointerEvent("click", true, true) : _pc;
+        PointerEvent e = ClickEvent();
         // The related target is stored as the bridge numbers it, which a reused event only knows after its first dispatch; an event
         // nobody listened to has had none.
         e.Ctx ??= _bridge;
@@ -1389,11 +1413,13 @@ public sealed partial class InteractivePage
             return true;
         }
 
-        MouseEvent e = _meByType[MouseSlot(type)];
-        if (e.IsDispatching)
+        ref MouseEvent pooled = ref _meByType[MouseSlot(type)];
+        if (pooled.KeptByScript)
         {
-            e = new MouseEvent("mousemove", true, true);
+            pooled = new MouseEvent("mousemove", true, true);
         }
+
+        MouseEvent e = pooled.IsDispatching ? new MouseEvent("mousemove", true, true) : pooled;
 
         // The related target is stored as the bridge numbers it, which a reused event only knows after its first dispatch; an event
         // nobody listened to has had none.

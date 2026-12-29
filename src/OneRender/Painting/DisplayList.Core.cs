@@ -817,7 +817,7 @@ public sealed partial class DisplayList
             n.D = o.D;
         }
 
-        if (n.Kind == ItemKind.GlyphRun && n.C == o.C && n.E == o.E && n.B + n.C == _glyphCount && n.D + n.E == _textCount)
+        if (n.Kind is ItemKind.GlyphRun or ItemKind.StrokeGlyphRun && n.C == o.C && n.E == o.E && n.B + n.C == _glyphCount && n.D + n.E == _textCount)
         {
             Array.Copy(_glyphIds, n.B, _glyphIds, o.B, n.C);
             Array.Copy(_glyphX, n.B, _glyphX, o.B, n.C);

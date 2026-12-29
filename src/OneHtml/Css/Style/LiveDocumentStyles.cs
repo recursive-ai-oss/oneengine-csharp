@@ -1136,6 +1136,15 @@ public sealed class LiveDocumentStyles
         return _engine.ComputeStarting(element, null, parent, _cur);
     }
 
+    // The style of an element without its author-origin declarations; made on each call.
+    internal ComputedStyle GetRevertedStyle(Node element)
+    {
+        GetStyle(element);
+        int up = _flat ? _doc.Shadow.FlatParent(_a, element.Index) : _a.Parent[element.Index];
+        ComputedStyle? parent = up >= 0 && _a.Kind[up] == (byte)NodeKind.Element ? _styles[up] : null;
+        return _engine.ComputeReverted(element, parent, _cur);
+    }
+
     /// <summary>The style of a pseudo-element of the document element's view transition under the current state, as <see cref="DocumentStyles.GetViewTransitionStyle(ViewTransitionPseudoElement, ComputedStyle, string)"/> says.</summary>
     public ComputedStyle GetViewTransitionStyle(ViewTransitionPseudoElement pseudo, ComputedStyle parent, string userAgentDeclarations)
     {
