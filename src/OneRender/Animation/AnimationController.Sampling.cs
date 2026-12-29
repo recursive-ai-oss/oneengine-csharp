@@ -646,6 +646,16 @@ internal sealed partial class AnimationController
         }
 
         double startAt = a.LastStart + a.Delay;
+        bool due = (s.Phase is not (EffectPhase.Before or EffectPhase.Idle) && !a.StartSent)
+            || (s.Phase == EffectPhase.Active && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration)
+            || (s.Phase == EffectPhase.After && !a.EndSent);
+        if (due && InSkippedContents(e.Key))
+        {
+            // CSS Containment 2 section 4: a skipped subtree hears nothing; what is due is sent once it shows again.
+            a.Finished = a.Progress is null && s.Phase is EffectPhase.After or EffectPhase.Idle;
+            return;
+        }
+
         if (s.Phase != EffectPhase.Before && s.Phase != EffectPhase.Idle && !a.StartSent)
         {
             a.StartSent = true;

@@ -32,15 +32,14 @@ public sealed partial class InteractivePage
     // CSS Anchor Positioning 1 §3.5: painting follows the default anchor's scrolling by translating the box, but the position area, the
     // fallback choice and position-visibility depend on where the anchor shows too, so a box whose anchor has moved is laid out again at
     // the next flush. Nothing is done unless a scroll position changed and a box follows an anchor.
-    internal InputOutcome SyncAnchorScroll(CancellationToken ct = default)
+    internal InputOutcome SyncAnchorScroll(CancellationToken ct = default) =>
+        _page.Scroll.Version == _anchorScrollSeen || _flushing || _disposed ? InputOutcome.None : FollowAnchorScroll(ct);
+
+    // A method of its own, so that asking before every query does not pay for setting up what following an anchor needs.
+    private InputOutcome FollowAnchorScroll(CancellationToken ct)
     {
         HtmlPage page = _page;
         ScrollState scroll = page.Scroll;
-        if (scroll.Version == _anchorScrollSeen || _flushing || _disposed)
-        {
-            return InputOutcome.None;
-        }
-
         _anchorScrollSeen = scroll.Version;
         FragmentTree tree = page.Fragments;
         if (page.Updater is not { } updater || !tree.AnyScrollShift)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OneRender.Forms;
 using OneRender.Layout;
 using OneRender.Style;
@@ -20,6 +21,12 @@ public sealed partial class Painter
 
     private const double MinCullMargin = 256;
 
+    // A culled unit larger than this is painted rather than searched for what reaches out of it.
+    private const int MaxCulledSubtree = 512;
+
+    // The boxes the last whole paint left out of an overflow clip of their containing block chain.
+    private readonly List<int> _culledClipped = [];
+
     // Paints on this thread leave nothing out: what a test compares a culled paint against.
     [ThreadStatic]
     internal static bool DisableCulling;
@@ -29,6 +36,8 @@ public sealed partial class Painter
     internal static bool DisableReuse;
 
     private bool _cullOn;
+    // Leaving out boxes outside their containing block's clip, which a table with collapsed borders elsewhere on the page does not stop.
+    private bool _cullClippedOn;
     private bool _cullUsed;
     private int _cullEditFirst = -2;
     private FragmentTree? _cullTree;
@@ -240,5 +249,239 @@ public sealed partial class Painter
         _reuseNext = false;
         ReportImages(retained.Current, options.Images, options.ViewportWidth, options.ViewportHeight);
         return retained.Current.Count;
+    }
+
+    // A box that paints as a unit and lies, with everything inside it, far outside an overflow clip of its containing block chain. A
+    // positioned box paints after its containing block's scope, with the clips and scrolls of the chain put around it again, so the frames
+    // above say nothing about it; left out, it costs neither those items nor its own. What its positioned descendants show is painted by
+    // their own entries.
+    private bool TryCullClipped(int entry)
+    {
+        if ((FragmentKind)_tree.KindOf(entry) != FragmentKind.Box || !ClippedAway(entry, asPainted: true, out int k, out double m, out float ty))
+        {
+            return false;
+        }
+
+        if (k >= 0)
+        {
+            _patch[k].CullMargin = m;
+            _patch[k].CullTy = ty;
+            _cullUsed = true;
+        }
+
+        _culledClipped.Add(entry);
+        return true;
+    }
+
+    // Whether every box left out of the last whole paint is still out of sight in a tree as it is now. A patch repaints what changed and
+    // moves what has items, so it cannot bring back a box that has none: one that moved, grew, lost its clip or gained a long shadow.
+    private bool CulledStayAway(FragmentTree fragments, LayoutDelta? delta, bool layoutRan)
+    {
+        if (_culledClipped.Count == 0)
+        {
+            return true;
+        }
+
+        // Only a layout that keeps the fragments' numbers leaves the culled boxes known by them.
+        if (!ReferenceEquals(_journalTree, fragments) || fragments.Count != _journalCount || (layoutRan && delta is not { Aligned: true }))
+        {
+            return false;
+        }
+
+        FragmentTree tree = _tree;
+        BoxTree boxes = _boxes;
+        _tree = fragments;
+        _boxes = fragments.Boxes;
+        try
+        {
+            foreach (int entry in _culledClipped)
+            {
+                // A dead fragment was made again by a reshape, which paints what it makes with nothing left out.
+                if (!fragments.IsDead(entry) && !ClippedAway(entry, asPainted: false, out _, out _, out _))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            _tree = tree;
+            _boxes = boxes;
+        }
+    }
+
+    // A position of the last paint, or one added up from the tree as it is now.
+    private double TopOf(int f, bool asPainted)
+    {
+        if (asPainted)
+        {
+            return _absY[f];
+        }
+
+        double y = 0;
+        for (; f >= 0; f = _tree.ParentOf(f))
+        {
+            y += _tree.BorderBoxOf(f).Y;
+        }
+
+        return y;
+    }
+
+    // The clip that hides the box, level by level outwards: what a clip lets through lies within its box, so a clip that is itself out of
+    // sight of the next one hides the content with it. When that clip scrolls, k is its scroll entry, and m and ty the band it was tested at.
+    private bool ClippedAway(int entry, bool asPainted, out int k, out double m, out float ty)
+    {
+        k = -1;
+        m = 0;
+        ty = 0;
+        int target = entry, cb = ContainingBlockOf(entry);
+        for (int steps = 0; cb > 0 && steps < MaxClipSteps; steps++, cb = ContainingBlockOf(cb))
+        {
+            if ((_flags[cb] & (FlagClips | FlagAtomic)) != (FlagClips | FlagAtomic))
+            {
+                continue;
+            }
+
+            // Only a scroll container clips both axes at its padding box; overflow: clip can clip one axis, or reach past the box.
+            Box clip = _boxes.Make(_tree.BoxOf(cb));
+            if (clip.Kind == BoxKind.Inline || !clip.Values.IsScrollContainer)
+            {
+                continue;
+            }
+
+            // How far the clip's content can move under it without a new layout.
+            k = -1;
+            ty = 0;
+            if ((_flags[cb] & FlagScrollable) != 0)
+            {
+                k = _scrollEntryOf[cb];
+                if (k < 0 || float.IsNaN(ty = asPainted ? _patch[k].LastY : _patch[k].CullTy))
+                {
+                    return false;
+                }
+            }
+
+            Rect bb = _tree.BorderBoxOf(cb);
+            Insets border = _tree.BorderOf(cb);
+            double cbTop = TopOf(cb, asPainted);
+            double top = cbTop + border.Top, bottom = cbTop + bb.Height - border.Bottom;
+            m = Math.Max(bottom - top, MinCullMargin);
+            double lo = top - ty - m, hi = bottom - ty + m;
+            double y0 = TopOf(target, asPainted), y1 = y0 + _tree.BorderBoxOf(target).Height;
+            if (target == entry)
+            {
+                Rect ov = _tree.OverflowOf(entry);
+                y1 = y0 + Math.Max(y1 - y0, ov.Y + ov.Height);
+                y0 += Math.Min(0, ov.Y);
+            }
+
+            if (bottom > top && double.IsFinite(m) && double.IsFinite(y0) && double.IsFinite(y1) && (y1 < lo || y0 > hi))
+            {
+                return StaysPut(entry, cb) && LeftOutAlone(entry) && (target != entry || InkStaysNear(entry));
+            }
+
+            // A scroll of this clip can bring the inner clip back into view, which only the margin of its own entry covers.
+            if (k >= 0)
+            {
+                return false;
+            }
+
+            target = cb;
+        }
+
+        return false;
+    }
+
+    // Nothing inside a unit that does not clip it paints far from where layout put it: overflow says nothing about shadows and outlines.
+    private bool InkStaysNear(int entry)
+    {
+        Box own = _boxes.Make(_tree.BoxOf(entry));
+        if (own.Values.IsScrollContainer && own.Kind != BoxKind.Inline)
+        {
+            return true;
+        }
+
+        int f = _tree.FirstChildOf(entry), steps = 0;
+        while (f >= 0)
+        {
+            if (++steps > MaxCulledSubtree)
+            {
+                return false;
+            }
+
+            if ((FragmentKind)_tree.KindOf(f) == FragmentKind.Box)
+            {
+                Box box = _boxes.Make(_tree.BoxOf(f));
+                ref readonly ComputedValues v = ref box.Values;
+                if (!ShadowsStayNear(v.BoxShadow) || !ShadowsStayNear(v.TextShadow) || v.HasOutline || SvgSpills(box))
+                {
+                    return false;
+                }
+            }
+
+            int next = _tree.FirstChildOf(f);
+            while (next < 0 && f != entry)
+            {
+                next = _tree.NextSiblingOf(f);
+                f = _tree.ParentOf(f);
+            }
+
+            f = next;
+        }
+
+        return true;
+    }
+
+    // An inline SVG with visible overflow draws its shapes anywhere.
+    private static bool SvgSpills(Box box) =>
+        box.Kind == BoxKind.Replaced && box.Node.Replaced == ReplacedKind.Svg && (box.Values.OverflowX == OverflowKind.Visible || box.Values.OverflowY == OverflowKind.Visible);
+
+    // Nothing between the box and the clip moves it from where layout put it, and nothing above it is a table, whose collapsed borders are
+    // painted for the table as a whole.
+    private bool StaysPut(int entry, int cb)
+    {
+        if (_tree.AnyScrollShift && _tree.ScrollShiftBoxOf(entry) >= 0)
+        {
+            return false;
+        }
+
+        bool within = true;
+        for (int a = _tree.ParentOf(entry), steps = 0; a >= 0 && (within || _tree.HasTableBorders); a = _tree.ParentOf(a))
+        {
+            within &= a != cb;
+            if (++steps > MaxClipSteps)
+            {
+                return false;
+            }
+
+            if ((FragmentKind)_tree.KindOf(a) == FragmentKind.Box)
+            {
+                Box above = _boxes.Make(_tree.BoxOf(a));
+                ref readonly ComputedValues av = ref above.Values;
+                if ((within && (av.CreatesEffectContext || av.Position is PositionKind.Sticky or PositionKind.Fixed
+                        || (_tree.AnyScrollShift && _tree.ScrollShiftBoxOf(a) >= 0)))
+                    || (_tree.HasTableBorders && above.Context is FormattingContext.Table))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // The box paints nothing that reaches past itself and nothing the rest of the list depends on.
+    private bool LeftOutAlone(int entry)
+    {
+        Box box = _boxes.Make(_tree.BoxOf(entry));
+        ref readonly ComputedValues v = ref box.Values;
+        return box.Kind is BoxKind.Container or BoxKind.Inline or BoxKind.Replaced && box.Node.Replaced is ReplacedKind.None or ReplacedKind.Svg
+            && v.Position is not (PositionKind.Sticky or PositionKind.Fixed) && !v.CreatesEffectContext && !v.IsMulticol && !SvgSpills(box)
+            && ((_flags[entry] & FlagStackingContext) == 0 || _tree.FirstChildOf(entry) < 0)
+            && ShadowsStayNear(v.BoxShadow) && ShadowsStayNear(v.TextShadow) && !v.HasOutline && !IsTopLayer(entry) && !MovedIntoFixed(entry)
+            && box.Context is not (FormattingContext.Table or FormattingContext.TableCell) && (_tree.BoxOf(entry) != _editControlBox || _edit is null)
+            && v.Control is ControlKind.None or ControlKind.Button or ControlKind.ButtonInput or ControlKind.Checkbox or ControlKind.Radio;
     }
 }

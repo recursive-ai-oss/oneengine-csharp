@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace OneRender.Painting;
@@ -1059,11 +1060,104 @@ public sealed partial class DisplayList
 
     // ---------------------------------------------------------------- damage
 
+    private static bool SameSolidFill(DisplayList previous, int j, DisplayList next, int i) =>
+        previous._items[j].Kind == ItemKind.FillRect && next._items[i].Kind == ItemKind.FillRect
+        && previous[j].Paint is { Kind: PaintKind.Solid } a && next[i].Paint is { Kind: PaintKind.Solid } b && a.Color.Equals(b.Color);
+
+    // Whether a rectangle in this state is drawn as that rectangle, so that its device bounds are its edges.
+    private static bool KeepsEdges(in PushState state) => state.Ctm.M12 == 0 && state.Ctm.M21 == 0 && !state.Has3D && state.Expand == 0;
+
+    // Below this much shared area the two rectangles are damaged whole: strips would only crowd the region.
+    private const float LargeFill = 256 * 256;
+
+    // A solid fill that grows, shrinks or slides paints the same as before where both rectangles are, away from the edges that moved:
+    // only the strips between an edge's old and new place change, and the pixel on either side that antialiasing shares.
+    private static void AddMovedEdges(DamageRegion damage, in RectF was, in RectF now)
+    {
+        RectF shared = RectF.Intersect(was, now);
+        if (shared.IsEmpty || shared.Width * shared.Height < LargeFill)
+        {
+            damage.Add(was);
+            damage.Add(now);
+            return;
+        }
+
+        RectF all = RectF.Union(was, now);
+        AddStrip(was.X, now.X, vertical: true);
+        AddStrip(was.Right, now.Right, vertical: true);
+        AddStrip(was.Y, now.Y, vertical: false);
+        AddStrip(was.Bottom, now.Bottom, vertical: false);
+
+        void AddStrip(float a, float b, bool vertical)
+        {
+            if (a != b)
+            {
+                float from = Math.Min(a, b) - 1, size = Math.Abs(a - b) + 2;
+                damage.Add(RectF.Intersect(vertical ? new RectF(from, all.Y, size, all.Height) : new RectF(all.X, from, all.Width, size), all));
+            }
+        }
+    }
+
+    // Of the old positions of the kept items, in new paint order (-1: none), a longest increasing run keeps its places among itself.
+    // Every other item has changed places with something: its entry becomes -2 minus the position. Any two items whose order was
+    // swapped have at least one of them outside that run, so their common area is damaged.
+    private static void KeepLongestInOrder(Span<int> matched)
+    {
+        int[] tails = ArrayPool<int>.Shared.Rent(matched.Length);
+        int[] before = ArrayPool<int>.Shared.Rent(matched.Length);
+        int length = 0;
+        for (int i = 0; i < matched.Length; i++)
+        {
+            int j = matched[i];
+            if (j < 0)
+            {
+                continue;
+            }
+
+            // The first run length whose smallest end is not below j.
+            int low = 0, high = length;
+            while (low < high)
+            {
+                int mid = (low + high) >> 1;
+                if (matched[tails[mid]] < j)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            before[i] = low == 0 ? -1 : tails[low - 1];
+            tails[low] = i;
+            length = Math.Max(length, low + 1);
+        }
+
+        // Walking back over the run, everything between two of its members is outside it.
+        int kept = length == 0 ? -1 : tails[length - 1];
+        for (int i = matched.Length - 1; i >= 0; i--)
+        {
+            if (i == kept)
+            {
+                kept = before[i];
+            }
+            else if (matched[i] >= 0)
+            {
+                matched[i] = -2 - matched[i];
+            }
+        }
+
+        ArrayPool<int>.Shared.Return(tails);
+        ArrayPool<int>.Shared.Return(before);
+    }
+
     /// <summary>
     /// Adds to <paramref name="damage"/> the area where <paramref name="next"/> differs from <paramref name="previous"/>.
     /// Items are matched by id. A changed item (different content, or a different enclosing transform, clip or group) adds its old
     /// and new root bounds; an added item adds its bounds; a removed item adds its old bounds; an item that kept its content but
-    /// moved earlier in paint order relative to other kept items adds both bounds, because what it overlaps changed.
+    /// changed its place in paint order adds both bounds, because what it overlaps changed; the items counted as moved are the
+    /// fewest that explain the new order.
     /// Allocates nothing once both lists have been used at this size.
     /// </summary>
     /// <param name="previous">The version the viewer currently shows.</param>
@@ -1077,10 +1171,13 @@ public sealed partial class DisplayList
         Grow(ref previous._seen, previous._count);
         Array.Clear(previous._seen, 0, previous._count);
         int maxOld = -1;
+        bool reordered = false;
         DamageRegion into = next._spreads ? SpreadScratch : damage;
+        int[] matched = ArrayPool<int>.Shared.Rent(next._count);
         for (int i = 0; i < next._count; i++)
         {
             ref ItemRecord n = ref next._items[i];
+            matched[i] = -1;
             if (n.Id == 0)
             {
                 continue;
@@ -1094,20 +1191,38 @@ public sealed partial class DisplayList
             }
 
             previous._seen[j] = 1;
+            matched[i] = j;
+            reordered |= j <= maxOld;
+            maxOld = Math.Max(maxOld, j);
             ref ItemRecord p = ref previous._items[j];
-            bool same = p.Kind == n.Kind && p.ContentHash == n.ContentHash && p.CtxHash == n.CtxHash && p.Device == n.Device;
-            bool inOrder = j > maxOld;
-            if (inOrder)
+            if (p.Kind != n.Kind || p.ContentHash != n.ContentHash || p.CtxHash != n.CtxHash || p.Device != n.Device)
             {
-                maxOld = j;
-            }
-
-            if (!same || !inOrder)
-            {
-                into.Add(p.Device);
-                into.Add(n.Device);
+                if (p.CtxHash == n.CtxHash && SameSolidFill(previous, j, next, i) && KeepsEdges(next.StateOf(n.Parent)))
+                {
+                    AddMovedEdges(into, p.Device, n.Device);
+                }
+                else
+                {
+                    into.Add(p.Device);
+                    into.Add(n.Device);
+                }
             }
         }
+
+        if (reordered)
+        {
+            KeepLongestInOrder(matched.AsSpan(0, next._count));
+            for (int i = 0; i < next._count; i++)
+            {
+                if (matched[i] <= -2)
+                {
+                    into.Add(previous._items[-2 - matched[i]].Device);
+                    into.Add(next._items[i].Device);
+                }
+            }
+        }
+
+        ArrayPool<int>.Shared.Return(matched);
 
         for (int j = 0; j < previous._count; j++)
         {

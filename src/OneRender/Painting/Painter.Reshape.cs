@@ -331,8 +331,8 @@ public sealed partial class Painter
             return false;
         }
 
-        bool cull = _cullOn;
-        _cullOn = false;
+        bool cull = _cullOn, cullClipped = _cullClippedOn;
+        _cullOn = _cullClippedOn = false;
         _elAny = false;
         try
         {
@@ -348,6 +348,7 @@ public sealed partial class Painter
         finally
         {
             _cullOn = cull;
+            _cullClippedOn = cullClipped;
         }
 
         if (_noPatch || Diagnostics.Items.Count != 0 || Diagnostics.Dropped != 0)
