@@ -181,7 +181,7 @@ public class FocusTests
     [Fact]
     public void ScriptFocusAfterAPointerPressDoesNotShowTheRing()
     {
-        InteractivePage p = Ix.Page("<div id=x style='height:30px'></div><button id=b>x</button><button id=c>y</button>");
+        InteractivePage p = Ix.Page("<button id=a style='display:block;height:30px'>x</button><button id=b>y</button><button id=c>z</button>");
         p.HandlePointer(Ix.Down(5, 5, 1));
         p.HandlePointer(Ix.Up(5, 5, 2));
         p.Focus(Ix.Id(p, "b"));

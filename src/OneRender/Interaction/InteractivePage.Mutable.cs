@@ -725,6 +725,14 @@ public sealed partial class InteractivePage
         step = PendingStep() ?? NextStep(null, to, changes, ct);
         _styleStep = null;
         outcome |= ApplyStep(step, ct);
+        if (!_focusedTextEntry && !_focused.IsNull && FocusRules.IsTextEntry(_focused))
+        {
+            // A script made the focused element a text control.
+            _focusedTextEntry = true;
+            ShowFocusRing();
+            outcome |= FlushStates(ct);
+        }
+
         ReleaseGoneFrames();
         return outcome;
     }
