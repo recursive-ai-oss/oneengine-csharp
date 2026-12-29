@@ -281,7 +281,7 @@ public sealed partial class LayoutQueries
 
     // An element inside an inline svg has no box of its own: its rectangle is the bounding box of its shapes (SVG 2 §8.9, getBBox) carried
     // through the transforms down to the svg's content box, then into the viewport. A tspan is the box of the text it holds.
-    private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner)
+    private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner, bool stroke = false)
     {
         rect = default;
         if (!TrySvgScene(element, out owner, out Fragment first, out SvgHitScene? scene, out double ox, out double oy)
@@ -291,8 +291,15 @@ public sealed partial class LayoutQueries
             return false;
         }
 
+        if (stroke)
+        {
+            scene.WidenToStroke(element, ref x, ref y, ref w, ref h);
+        }
+
         Rect box = _hits.AbsoluteBox(first.Index);
         rect = _hits.ToViewport(first, new Rect(box.X + ox + x, box.Y + oy + y, w, h));
+        // SVG geometry is single precision (SVG 2 section 4.5.4), so sums of doubles must not show digits it cannot hold.
+        rect = new Rect((float)rect.X, (float)rect.Y, (float)rect.Width, (float)rect.Height);
         return true;
     }
 

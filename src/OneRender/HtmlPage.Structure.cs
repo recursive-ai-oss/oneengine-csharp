@@ -350,7 +350,22 @@ public sealed partial class HtmlPage
         HashSet<int>? fieldsets = null;
         foreach (MutableNode m in changes.ChildListChanged)
         {
-            AddFieldset(to.ToNode(m));
+            Node parent = to.ToNode(m);
+            AddFieldset(parent);
+
+            // What a drawing holds has no boxes, so a child that leaves it is named nowhere else.
+            if (!parent.IsNull && parent.IsElement && parent.Namespace == ElementNamespace.Svg)
+            {
+                StyledNode drawing = st.FindBySource(parent.Index);
+                if (drawing.IsNull)
+                {
+                    MarkSvgOwnerDirty(st, parent);
+                }
+                else if (st.ReplacedOf(drawing.Index) == ReplacedKind.Svg)
+                {
+                    st.MarkStyleDirty(drawing.Index);
+                }
+            }
         }
 
         // Text that gets or loses its characters, or stops or starts being white space, changes which box of the fieldset holds it.

@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - `-webkit-text-stroke` on HTML text, ordered against the fill by `paint-order`. Display list format 1.8 adds `ItemKind.StrokeGlyphRun` and `DisplayList.DrawStrokeGlyphRun`.
 - `-webkit-linear-gradient()` and `-webkit-repeating-linear-gradient()` paint.
+- `InteractivePage.StyleImageAddresses` lists the `url()` images the page's styles name, and `RequestStyleImages()` asks the image source for them without painting.
 - Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.
 - `InteractivePage.CreateScrollTimeline` and `CreateViewTimeline`; `PageTimeline` reports whether it is a progress timeline, its source, subject, axis, offsets and `SourceKey`; `PageAnimation` has `HasTimeline`, `ClearTimeline`, `RangeStart` and `RangeEnd`.
 - `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.

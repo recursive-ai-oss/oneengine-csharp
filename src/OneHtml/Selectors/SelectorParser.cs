@@ -68,6 +68,7 @@ internal static class SelectorParser
         public int SimpleCount;
         public int NextId;
         public CssTree? Tree;
+        public SelectorInterner? Interner;
 
         /// <summary>Items a forgiving list kept only as text because they did not parse.</summary>
         public int Dropped;
@@ -162,6 +163,10 @@ internal static class SelectorParser
     [ThreadStatic]
     private static Gathered? t_gathered;
 
+    private static readonly Func<string, Simple> s_id = static id => new Simple { Kind = SimpleKind.Id, Name = id, LowerName = AsciiLower(id), Specificity = new Specificity(1, 0, 0) };
+    private static readonly Func<string, Simple> s_class = static name => new Simple { Kind = SimpleKind.Class, Name = name, LowerName = AsciiLower(name), Specificity = new Specificity(0, 1, 0) };
+    private static readonly Func<string, Simple> s_type = static name => new Simple { Kind = SimpleKind.Type, Name = name, LowerName = AsciiLower(name), Specificity = new Specificity(0, 0, 1) };
+
     public static SelectorList ParseText(string text, SelectorParseOptions? options, Mode mode)
     {
         SelectorLimits limits = options?.Limits ?? SelectorLimits.Default;
@@ -229,7 +234,7 @@ internal static class SelectorParser
 
     private static SelectorList ParseGathering(ComponentValueList values, ComponentValue[] arr, SelectorParseOptions? options, Mode mode, Gathered gathered)
     {
-        var st = new State { Limits = options?.Limits ?? SelectorLimits.Default, Namespaces = options?.Namespaces, UserAgent = options?.UserAgent ?? false, Gathered = gathered, SupportsCheck = mode == Mode.Single };
+        var st = new State { Limits = options?.Limits ?? SelectorLimits.Default, Namespaces = options?.Namespaces, UserAgent = options?.UserAgent ?? false, Interner = options?.Interner, Gathered = gathered, SupportsCheck = mode == Mode.Single };
         values.TryGetBounds(out st.Tree, out _, out _);
         if (arr.Length > st.Limits.MaxLength)
         {
@@ -759,7 +764,7 @@ internal static class SelectorParser
                     }
 
                     string id = t.Value;
-                    s = new Simple { Kind = SimpleKind.Id, Name = id, LowerName = AsciiLower(id), Specificity = new Specificity(1, 0, 0) };
+                    s = st.Interner?.Named(SimpleKind.Id, id, s_id) ?? s_id(id);
                     pos++;
                 }
                 else if (IsDelim(c, '.'))
@@ -770,7 +775,7 @@ internal static class SelectorParser
                     }
 
                     string name = v[pos + 1].Token.Value;
-                    s = new Simple { Kind = SimpleKind.Class, Name = name, LowerName = AsciiLower(name), Specificity = new Specificity(0, 1, 0) };
+                    s = st.Interner?.Named(SimpleKind.Class, name, s_class) ?? s_class(name);
                     pos += 2;
                 }
                 // CSS Nesting 1 section 3: outside a style rule & stands for :scope, at no specificity. A nested rule's & is replaced before this.
@@ -839,6 +844,13 @@ internal static class SelectorParser
         }
 
         i = pos;
+        // A default namespace adds to a compound later, so such a sheet shares none.
+        if (parts.Count == first + 1 && st.Interner is { } shared && parts[first].Kind is SimpleKind.Class or SimpleKind.Id or SimpleKind.Type
+            && st.Namespaces?.ContainsKey(string.Empty) != true && shared.Holds(parts[first]))
+        {
+            return shared.Alone(parts[first]);
+        }
+
         var compound = new Compound { Parts = Gathered.Take(parts, first), HasPseudoElement = lastPe is not null };
         bool allHost = true;
         foreach (Simple p in compound.Parts)
@@ -945,17 +957,20 @@ internal static class SelectorParser
             prefix = null;
         }
 
-        type = new Simple
-        {
-            Kind = SimpleKind.Type,
-            Name = name!,
-            LowerName = AsciiLower(name!),
-            IsUniversal = universal,
-            Ns = ns,
-            NsUri = uri,
-            NsPrefix = ns == NsKind.Specific ? prefix : null,
-            Specificity = universal ? default : new Specificity(0, 0, 1),
-        };
+        // A type selector with no namespace written or implied is its name.
+        type = st.Interner is { } interner && !universal && ns == NsKind.Unspecified && uri is null
+            ? interner.Named(SimpleKind.Type, name!, s_type)
+            : new Simple
+            {
+                Kind = SimpleKind.Type,
+                Name = name!,
+                LowerName = AsciiLower(name!),
+                IsUniversal = universal,
+                Ns = ns,
+                NsUri = uri,
+                NsPrefix = ns == NsKind.Specific ? prefix : null,
+                Specificity = universal ? default : new Specificity(0, 0, 1),
+            };
         pos = p;
         return true;
     }
@@ -1139,7 +1154,8 @@ internal static class SelectorParser
         }
 
         CssToken vt = v[i].Token;
-        if (vt.Kind == CssTokenKind.Ident || (vt.Kind == CssTokenKind.QuotedString && vt.IsTerminated))
+        // CSS Syntax 3 section 4.3.5: a string still open at the end of the input is a string all the same.
+        if (vt.Kind is CssTokenKind.Ident or CssTokenKind.QuotedString)
         {
             s.Value = vt.Value;
         }
@@ -1792,7 +1808,7 @@ internal static class SelectorParser
             }
 
             CssToken t = args[a].Token;
-            if (t.Kind == CssTokenKind.Ident || (t.Kind == CssTokenKind.QuotedString && t.IsTerminated))
+            if (t.Kind is CssTokenKind.Ident or CssTokenKind.QuotedString)
             {
                 ranges.Add(t.Value);
             }

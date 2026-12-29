@@ -154,6 +154,13 @@ public sealed partial class LayoutQueries
                 break;
         }
 
+        // A drop-down's used padding holds the widget's own room beside the author's; script reads the author's (CSS UI 4 section 6.1).
+        if (name.StartsWith("padding-", StringComparison.Ordinal) && node.Values.ControlInnerPadding > 0 && node.SourceIndex >= 0
+            && _html is { } html && html.Document.GetNode(node.SourceIndex).LocalName == "select")
+        {
+            return null;
+        }
+
         return ComputedStyleSerializer.Get(node, name, f);
     }
 
