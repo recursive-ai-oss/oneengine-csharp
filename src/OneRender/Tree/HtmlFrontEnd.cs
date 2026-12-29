@@ -1155,6 +1155,7 @@ public sealed partial class HtmlFrontEnd
         if (box >= 0)
         {
             _backdropOwners[box] = idx;
+            _tree.SetBackdropOwner(box, idx);
             _tree.SetComputedSource(box, styles.GetPseudoStyle(element, PseudoElementKind.Backdrop)); // what it declares itself
         }
     }
@@ -1579,7 +1580,8 @@ public sealed partial class HtmlFrontEnd
             };
         }
 
-        return text.Length == 0 ? MarkerKind.None : MarkerKind.Text;
+        // An empty marker is still a box its own animations and transitions run on (CSS Pseudo-Elements 4 section 4.1).
+        return text.Length == 0 && !(mv.HasAnimations || Animation.AnimationController.HasTransitionsConfigured(in mv)) ? MarkerKind.None : MarkerKind.Text;
     }
 
     private static bool IsAuthorGenerated(StyleSource styles, Node element) =>

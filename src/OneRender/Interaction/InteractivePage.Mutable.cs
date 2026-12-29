@@ -524,6 +524,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
+        AttachWaitingBeforeStyleChange();
         _flushing = true;
         OneRender.Text.IFontResourceResolver? savedResolver = EnterFontScope();
         InputOutcome result;
