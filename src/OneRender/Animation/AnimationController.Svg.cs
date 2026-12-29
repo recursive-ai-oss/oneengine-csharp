@@ -203,7 +203,7 @@ internal sealed partial class AnimationController
                     }
 
                     offsets.Add(frame.Offset);
-                    values.Add(SvgValues.Normalize(name, v.Value, state?.Lengths, fontSize, color, dark));
+                    values.Add(SvgValues.Normalize(name, Counted(v.Value, inst), state?.Lengths, fontSize, color, dark));
                     // CSS Animations 2 section 3.5: a keyframe's own animation-composition wins, else the animation's item applies.
                     composites.Add(ParseComposite(frame.Composition ?? resolved.Composition));
                     easings.Add(frame.TimingFunction.Equals(resolved.TimingFunction, StringComparison.Ordinal) ? null : StyleComputer.ParseEasing(frame.TimingFunction));
