@@ -148,6 +148,7 @@ public sealed partial class BlockLayoutEngine
             col.Width = 0;
         }
 
+        L.FillsRoom = false;
         if (L.RowCount == 0)
         {
             // CSS Tables 3 §6 (grid computation): a table with no row is empty and has no columns, whatever its column elements say.
@@ -179,7 +180,8 @@ public sealed partial class BlockLayoutEngine
                 if (fixedLayout)
                 {
                     // Only the first row decides a fixed layout.
-                    if (cell.Row == 0 && !col.HasFixed && !double.IsNaN(cell.Fixed))
+                    // A column element's width, a percentage included, is taken before the first row's (CSS2 §17.5.2.1).
+                    if (cell.Row == 0 && !col.HasFixed && double.IsNaN(col.Percent) && !double.IsNaN(cell.Fixed))
                     {
                         col.Fixed = cell.Fixed;
                         col.HasFixed = true;
@@ -225,16 +227,7 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        for (int i = 0; i < L.CellCount; i++)
-        {
-            ref TableCell cell = ref L.Cells[i];
-            if (cell.Skip || cell.ColSpan == 1)
-            {
-                continue;
-            }
-
-            DistributeSpan(L, in cell);
-        }
+        SpreadColumnSpans(L);
 
         int visible = 0;
         double sumMin = 0, sumMax = 0, nonPctMax = 0, pctSum = 0, t2 = 0;
@@ -277,6 +270,8 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
+        // Columns without a percentage can never get their share: a table in block flow takes all the room there is.
+        L.FillsRoom = pctSum >= 100 && nonPctMax > 0;
         L.GridMin = sumMin + spacing;
         L.GridMax = Math.Max(L.GridMin, maxCols + spacing);
         L.GridMaxPlain = Math.Max(L.GridMin, sumMax + spacing);
@@ -305,99 +300,6 @@ public sealed partial class BlockLayoutEngine
         double spacing = visible > 0 ? L.SpacingH * (visible + 1) : 0;
         L.GridMin = sum + spacing;
         L.GridMax = L.GridMaxPlain = L.GridMin;
-    }
-
-    /// <summary>
-    /// CSS Tables 3 §3.6: a cell that spans several columns raises the columns it covers until their sum (plus the spacing between them)
-    /// reaches its own min-content and max-content width. The excess is shared in proportion to the columns' max-content widths,
-    /// preferring columns without a fixed width.
-    /// </summary>
-    private static void DistributeSpan(TableLevel L, in TableCell cell)
-    {
-        int c0 = cell.Col, c1 = cell.Col + cell.ColSpan;
-        int n = 0;
-        double sumMin = 0, sumMax = 0;
-        bool anyFlexible = false;
-        for (int j = c0; j < c1; j++)
-        {
-            ref TableColumn col = ref L.Columns[j];
-            n++;
-            sumMin += col.Min;
-            sumMax += col.Max;
-            if (!col.HasFixed && double.IsNaN(col.Percent))
-            {
-                anyFlexible = true;
-            }
-        }
-
-        if (n == 0)
-        {
-            return;
-        }
-
-        double inner = L.SpacingH * (n - 1);
-        double exMin = cell.Min - (sumMin + inner);
-        double exMax = cell.Max - (sumMax + inner);
-        if (exMin > 0)
-        {
-            Spread(L, c0, c1, exMin, anyFlexible, true);
-        }
-
-        if (exMax > 0)
-        {
-            // Recompute the sum: raising the minima may already have raised the maxima.
-            double s2 = 0;
-            for (int j = c0; j < c1; j++)
-            {
-                s2 += Math.Max(L.Columns[j].Max, L.Columns[j].Min);
-            }
-
-            exMax = cell.Max - (s2 + inner);
-            if (exMax > 0)
-            {
-                Spread(L, c0, c1, exMax, anyFlexible, false);
-            }
-        }
-    }
-
-    private static void Spread(TableLevel L, int c0, int c1, double excess, bool flexibleOnly, bool min)
-    {
-        int count = 0;
-        double weight = 0;
-        for (int j = c0; j < c1; j++)
-        {
-            ref TableColumn col = ref L.Columns[j];
-            if (!flexibleOnly || (!col.HasFixed && double.IsNaN(col.Percent)))
-            {
-                count++;
-                weight += L.Columns[j].Max;
-            }
-        }
-
-        if (count == 0)
-        {
-            return;
-        }
-
-        for (int j = c0; j < c1; j++)
-        {
-            ref TableColumn col = ref L.Columns[j];
-            if (flexibleOnly && (col.HasFixed || !double.IsNaN(col.Percent)))
-            {
-                continue;
-            }
-
-            double share = weight > 0 ? excess * col.Max / weight : excess / count;
-            if (min)
-            {
-                col.Min += share;
-                col.Max = Math.Max(col.Max, col.Min);
-            }
-            else
-            {
-                col.Max += share;
-            }
-        }
     }
 
     /// <summary>
@@ -543,6 +445,7 @@ public sealed partial class BlockLayoutEngine
     // those the columns with a length take what is left over, else the percentage ones.
     private static void AssignFixedWidths(TableLevel L, double avail, int visible)
     {
+        SplitFixedSpans(L, avail);
         double lengths = 0, percents = 0;
         int open = 0;
         for (int j = 0; j < L.ColumnCount; j++)
@@ -667,7 +570,8 @@ public sealed partial class BlockLayoutEngine
             AnalyzeColumns(L, table, double.NaN);
             min = L.GridMin;
             // A table in a cell does not pass what its percentage columns ask for on to the outer column (observed in Chrome).
-            max = InsideTableCell(table) ? L.GridMaxPlain : L.GridMax;
+            // Percentages do not widen a table sized to its max-content (the keyword), only one sized to the room it has.
+            max = InsideTableCell(table) || table.Values.Width.Kind == LengthKind.MaxContent ? L.GridMaxPlain : L.GridMax;
             double ph = L.Bl + L.Br + L.Pl + L.Pr;
             for (int i = 0; i < L.CaptionCount; i++)
             {
@@ -685,6 +589,11 @@ public sealed partial class BlockLayoutEngine
             {
                 // A fixed-layout table with a percentage width asks for all the room there is, as browsers have it, so a shrink-to-fit parent
                 // or a flex item around it does not collapse to the table's (often empty) content.
+                max = Math.Max(max, FixedPercentTableMaxContent);
+            }
+
+            if (L.FillsRoom && table.Values.Width.IsAuto && !InsideTableCell(table) && !table.Parent.IsNull && table.Parent.Context is not (FormattingContext.Flex or FormattingContext.Grid))
+            {
                 max = Math.Max(max, FixedPercentTableMaxContent);
             }
 

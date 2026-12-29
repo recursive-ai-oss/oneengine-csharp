@@ -94,6 +94,7 @@ internal struct TableColumn
     public int GroupBox;
     public double Fixed;
     public double Percent;
+
     /// <summary>The horizontal padding and borders a percentage width on a first-row cell adds to its column in a fixed layout (CSS2 section 17.5.2.1), zero for a border-box cell.</summary>
     public double PercentExtra;
     public double Min;
@@ -162,6 +163,9 @@ internal sealed class TableLevel
 
     /// <summary><see cref="GridMax"/> without what percentage columns ask for.</summary>
     public double GridMaxPlain;
+
+    /// <summary>Set when percentage columns add up to the whole table and others still ask for room.</summary>
+    public bool FillsRoom;
     public bool LimitReported;
 
     public void Reset()
