@@ -17,7 +17,7 @@ public class RestyleLookTests
             "<!DOCTYPE html><html><head><style>.filler { color: black } x-c::part(t) { color: gray } .on x-c::part(t) { color: navy }</style></head><body>"
             + string.Concat(Enumerable.Repeat("<div class=filler><p>filler</p></div>", Fillers))
             + string.Concat(Enumerable.Repeat(
-                "<x-c><template shadowrootmode=open><style>:host { display: block } :host(.hot) p { margin-top: 3px } ::slotted(.s) { color: teal }</style>"
+                "<x-c><template shadowrootmode=open><style>:host { display: block } :host(.hot) p { margin-top: 3px } ::slotted(.s) { color: teal } ::slotted([data-kind=b]) { color: olive }</style>"
                 + "<p part=t>p</p><slot></slot></template><span class=s>s</span></x-c>", Hosts))
             + "</body></html>");
 
@@ -83,6 +83,28 @@ public class RestyleLookTests
         Assert.Equal(0, styles.LookedForRules);
         Assert.InRange(styles.LookedForScopedRules, 0, ScopedElements);
         Assert.InRange(styles.LookedForFlatParents, 0, 4 * Hosts);
+    }
+
+    [Theory]
+    [InlineData("style", "width: 3px")]
+    [InlineData("data-z", "1")]
+    public void AnAttributeNoScopedRuleReadsAsksNoScopedRule(string name, string value)
+    {
+        var page = new Page();
+        page.Body.LastChild.FirstChild.SetAttribute(name, value);
+
+        Assert.Equal(0, page.Restyle().Styles.LookedForScopedRules);
+    }
+
+    [Fact]
+    public void ADataAttributeThatASlottedRuleReadsStillRestyles()
+    {
+        var page = new Page();
+        MutableNode slotted = page.Body.LastChild.FirstChild;
+        slotted.SetAttribute("data-kind", "b");
+        Assert.NotEmpty(page.Restyle().RestyledElements);
+        slotted.RemoveAttribute("data-kind");
+        Assert.NotEmpty(page.Restyle().RestyledElements);
     }
 
     [Fact]
