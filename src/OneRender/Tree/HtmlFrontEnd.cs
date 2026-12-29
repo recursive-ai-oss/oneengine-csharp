@@ -161,16 +161,24 @@ public sealed partial class HtmlFrontEnd
         }
 
         int rootIdx = AddElement(styles, rootElement, -1, 0);
-        if (rootIdx < 0 || !ShouldDescend(rootIdx))
+        if (rootIdx >= 0 && ShouldDescend(rootIdx))
+        {
+            _stack[0] = NewFrame(rootElement, rootIdx);
+            if (FieldsetOrig.ContainsKey(rootIdx))
+            {
+                _stack[0].Fieldset = rootIdx;
+                _stack[0].Wrap = _tree.FirstChildOf(rootIdx);
+            }
+        }
+        else if (rootIdx >= 0 && _pendingForeign is { } foreignRoot)
+        {
+            // An svg that is the document: only its foreignObject elements have boxes of their own.
+            _pendingForeign = null;
+            _stack[0] = new Frame(default, rootIdx, rootElement) { Foreign = foreignRoot };
+        }
+        else
         {
             return;
-        }
-
-        _stack[0] = NewFrame(rootElement, rootIdx);
-        if (FieldsetOrig.ContainsKey(rootIdx))
-        {
-            _stack[0].Fieldset = rootIdx;
-            _stack[0].Wrap = _tree.FirstChildOf(rootIdx);
         }
 
         if (_eff.Length < _stack.Length)
