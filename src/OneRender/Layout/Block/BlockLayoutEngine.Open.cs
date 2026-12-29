@@ -84,6 +84,13 @@ public sealed partial class BlockLayoutEngine
 
         double spanShift = 0;
         ClearKind clearK = v.Clear;
+        if (!outOfFlow && _out.DeferRootMap && (ForcesPage(v.BreakBefore) || ChangesPageName(c)) && FloatsEndOnThisPage(pi))
+        {
+            // Break 3 section 3.1: a forced break starts a new page. The flow is laid out as one strip, so floats that end on the page
+            // before it must not reach beside what starts the next.
+            clearK = ClearKind.Both;
+        }
+
         if (v.ColumnSpan == ColumnSpanKind.All && !outOfFlow)
         {
             if ((f.Flags & FrameFlags.Multicol) != 0)
