@@ -615,6 +615,13 @@ public sealed partial class Painter
 
     private void PushShapeClip(int f, in BoxGeometry g, EdgeKind kind, ItemId id, double extra = 0)
     {
+        // The same outline as a color fill of the edge takes, so that a layer and a color clipped alike are anti-aliased alike.
+        if (EdgeRoundRect(f, in g, kind, extra, out RectF rect, out CornerRadii radii))
+        {
+            _list.PushClipRoundedRect(id, rect, radii);
+            return;
+        }
+
         _shC.Clear();
         EdgePath(f, in g, kind, extra, 0, 0, _shC);
         // The inset contour of a corner shape can loop over itself where two concave corners' cut-outs overlap; the border ring is filled
@@ -676,6 +683,19 @@ public sealed partial class Painter
         FillRule rule = ShapedRingPath(f, in v, in g, width);
         _list.PushClipPath(id, _shC, rule);
         _scopes++;
+    }
+
+    // The ring PushShapedRingClip would clip to, in one color.
+    private void FillShapedRing(int f, in ComputedValues v, in BoxGeometry g, PaintColor color)
+    {
+        double width = 0;
+        if (g.Shape == 2)
+        {
+            RelevantSide(in v, out width, out _);
+        }
+
+        FillRule rule = ShapedRingPath(f, in v, in g, width);
+        _list.FillPath(Id(f, 0), _shC, color, rule);
     }
 
     // The area between two contours of the box, in one color.
