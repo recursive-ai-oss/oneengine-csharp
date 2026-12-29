@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
+- `progress()` in CSS math expressions.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
@@ -15,6 +17,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
 - A capture asked for in a `lostpointercapture` listener waits for the next event and a removed element gets none; an element removed under the pointer and put back is entered again.
 - After `blur()`, keys scroll from the last press again, not from the element that lost the focus.
+- `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
+- `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
+- `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.
+- Animations: matrices and unpaired transform functions accumulate, filter accumulation clamps only the result, a perspective can reach `0px`, position keywords measured from the far edge interpolate and add correctly, and `clip-rule` and `color-interpolation-filters` animate.
+- `clip` on a positioned box flattens `transform-style: preserve-3d`.
+- A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 
 - A captured pointer's click goes to the capture target, a capture target that left the document loses the capture at the document even before the edit is shown, and a press that began in a page or frame is released there when the pointer has left it.

@@ -57,6 +57,8 @@ internal static partial class CanonicalValueText
             case "text-indent": return TextIndent(items);
             case "offset-rotate": return OffsetRotate(items);
             case "rotate": return Rotate(items);
+            case "clip-path": return ShapeAndBox(items, "border-box");
+            case "shape-outside": return ShapeAndBox(items, "margin-box");
             case "scale": return Scale(items);
             case "opacity" or "shape-image-threshold" or "fill-opacity" or "stroke-opacity" or "flood-opacity" or "stop-opacity":
                 return items.Count == 1 && AsNumber(items[0]) is { } alpha ? alpha : null;
@@ -294,8 +296,32 @@ internal static partial class CanonicalValueText
             ( > 0, 0, 0) => "x " + angle,
             (0, > 0, 0) => "y " + angle,
             (0, 0, > 0) => angle,
+            // An axis pointing the other way turns the angle round (CSS Transforms 2 section 5).
+            ( < 0, 0, 0) when Negated(angle) is { } a => "x " + a,
+            (0, < 0, 0) when Negated(angle) is { } a => "y " + a,
+            (0, 0, < 0) when Negated(angle) is { } a => a,
             _ => Join(items) + " " + angle,
         };
+    }
+
+    // Null for a calculation, whose sign is not in its text.
+    private static string? Negated(string angle) => angle.EndsWith(')') ? null : angle[0] == '-' ? angle[1..] : "-" + angle.TrimStart('+');
+
+    // CSS Shapes 1 section 3 and CSS Masking 1: the shape comes before its reference box, and the box a property takes by itself is left out.
+    private static string? ShapeAndBox(List<Item> items, string initial)
+    {
+        if (items.Count != 2)
+        {
+            return null;
+        }
+
+        int box = items.FindIndex(x => x.Kind == CssTokenKind.Ident && x.Word.EndsWith("-box", StringComparison.Ordinal));
+        if (box < 0 || items[1 - box].Kind == CssTokenKind.Ident)
+        {
+            return null;
+        }
+
+        return items[box].Word == initial ? items[1 - box].Text : items[1 - box].Text + " " + items[box].Word;
     }
 
     private static string? Scale(List<Item> items)
