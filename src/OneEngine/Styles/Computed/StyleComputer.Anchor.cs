@@ -89,6 +89,39 @@ internal sealed partial class StyleComputer
         return true;
     }
 
+    // Whether an expression is made of percentages and plain numbers, with no length and no anchor function.
+    private static bool IsPercentageOnly(AnchorExpr e)
+    {
+        var left = new Stack<AnchorExpr>();
+        left.Push(e);
+        bool percent = false;
+        while (left.TryPop(out AnchorExpr? x))
+        {
+            if (x.Kind is AnchorExpr.K.Px or AnchorExpr.K.Anchor or AnchorExpr.K.AnchorSize)
+            {
+                return false;
+            }
+
+            percent |= x.Kind == AnchorExpr.K.Percent;
+            foreach (AnchorExpr arg in x.Args ?? [])
+            {
+                left.Push(arg);
+            }
+        }
+
+        return percent;
+    }
+
+    // What a percentage side's math is evaluated in: it refers to no anchor.
+    private sealed class NoAnchors : AnchorEnv
+    {
+        public static readonly NoAnchors Instance = new();
+
+        public override double Anchor(AnchorExpr e, AnchorSlot slot) => double.NaN;
+
+        public override double AnchorSize(AnchorExpr e, AnchorSlot slot) => double.NaN;
+    }
+
     private static bool IsInsetSlot(AnchorSlot s) => s <= AnchorSlot.Left;
 
     private static bool ContainsAnchorFunction(AnchorExpr e) => ContainsKind(e, AnchorExpr.K.Anchor) || ContainsKind(e, AnchorExpr.K.AnchorSize);
@@ -333,6 +366,26 @@ internal sealed partial class StyleComputer
             {
                 e.Side = AnchorSideKind.Percent;
                 e.Value = s.Token.NumberValue;
+            }
+            else if (s.Kind == ComponentValueKind.Function)
+            {
+                // CSS Anchor Positioning 1 §3.2: a <percentage> side; a math function that comes to one, such as calc(25% * 2), is one too.
+                int k = 0;
+                List<ComponentValue> one = [s];
+                AnchorExpr? math = ParseAnchorUnary(one, ref k, depth + 1, 1, owner);
+                if (math is null || !IsPercentageOnly(math))
+                {
+                    return null;
+                }
+
+                double percent = math.Eval(NoAnchors.Instance, AnchorSlot.Left, 100);
+                if (!double.IsFinite(percent))
+                {
+                    return null;
+                }
+
+                e.Side = AnchorSideKind.Percent;
+                e.Value = percent;
             }
             else if (IsIdent(s))
             {
