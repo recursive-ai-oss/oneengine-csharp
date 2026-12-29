@@ -87,6 +87,15 @@ internal struct TextExt
     /// <summary><c>block-step-insert</c> (section 2.2): 0 margin-box, 1 padding-box, 2 content-box.</summary>
     public byte BlockStepInsert;
 
+    /// <summary><c>alignment-baseline</c>: an index into <see cref="AlignmentBaselineWords"/>.</summary>
+    public byte AlignmentBaseline;
+
+    /// <summary><c>dominant-baseline</c>: an index into <see cref="DominantBaselineWords"/>.</summary>
+    public byte DominantBaseline;
+
+    /// <summary><c>baseline-source</c> (CSS Inline 3 section 5): 0 auto, 1 first, 2 last.</summary>
+    public byte BaselineSource;
+
     /// <summary><c>block-step-align</c> (section 2.3): 0 auto, 1 center, 2 start, 3 end.</summary>
     public byte BlockStepAlign;
 
@@ -343,6 +352,7 @@ internal struct TextExt
         t.RubyPosition = parent.RubyPosition;
         t.RubyOverhang = parent.RubyOverhang;
         t.RubyMerge = parent.RubyMerge;
+        t.DominantBaseline = parent.DominantBaseline;
         t.BlockEllipsisKind = parent.BlockEllipsisKind;
         t.BlockEllipsisString = parent.BlockEllipsisString;
         t.FontSizeAdjust = parent.FontSizeAdjust;
@@ -377,7 +387,8 @@ internal struct TextExt
         && EmphasisColor.Equals(o.EmphasisColor) && FillColor.Equals(o.FillColor) && EmphasisPosition == o.EmphasisPosition && ScrollMarkerGroup == o.ScrollMarkerGroup && ContainerType == o.ContainerType && ScrollStateContainer == o.ScrollStateContainer && AnchoredContainer == o.AnchoredContainer && PermissionBounds == o.PermissionBounds
         && FontSizeAdjust.Equals(o.FontSizeAdjust) && FontSizeAdjustMetric == o.FontSizeAdjustMetric && Equals(Features, o.Features) && NoPositionSynthesis == o.NoPositionSynthesis && TextWrapStyle == o.TextWrapStyle && TextBoxTrim == o.TextBoxTrim && TextBoxOver == o.TextBoxOver && TextBoxUnder == o.TextBoxUnder && InitialLetterSize.Equals(o.InitialLetterSize) && InitialLetterSink == o.InitialLetterSink && InitialLetterShift.Equals(o.InitialLetterShift) && InitialLetterOwner == o.InitialLetterOwner && string.Equals(LanguageOverride, o.LanguageOverride, StringComparison.Ordinal) && string.Equals(FontPalette, o.FontPalette, StringComparison.Ordinal) && string.Equals(HyphenString, o.HyphenString, StringComparison.Ordinal) && MathDepth == o.MathDepth && MathCompact == o.MathCompact && OwnZoom.Equals(o.OwnZoom) && EffZoom.Equals(o.EffZoom) && OutlineWidthDeclared.Equals(o.OutlineWidthDeclared) && Autospace == o.Autospace && SpacingTrim == o.SpacingTrim && TextFit == o.TextFit && LetterSpacingRelative == o.LetterSpacingRelative && TextFitLimit.Equals(o.TextFitLimit) && HangPunct == o.HangPunct && FlexLineCountM1 == o.FlexLineCountM1 && BoxAlign == o.BoxAlign && LegacyBox == o.LegacyBox && BoxPack == o.BoxPack && BoxReverse == o.BoxReverse && BoxFlex.Equals(o.BoxFlex) && BoxOrdinalM1 == o.BoxOrdinalM1
         && CornerTopLeftK1.Equals(o.CornerTopLeftK1) && CornerTopRightK1.Equals(o.CornerTopRightK1) && CornerBottomRightK1.Equals(o.CornerBottomRightK1) && CornerBottomLeftK1.Equals(o.CornerBottomLeftK1)
-        && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && InterpolateKeywords == o.InterpolateKeywords && AppRegion == o.AppRegion && Resize == o.Resize;
+        && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && InterpolateKeywords == o.InterpolateKeywords && AppRegion == o.AppRegion && Resize == o.Resize
+        && AlignmentBaseline == o.AlignmentBaseline && DominantBaseline == o.DominantBaseline && BaselineSource == o.BaselineSource;
 
     public readonly void Add(ref HashCode h)
     {
@@ -401,6 +412,9 @@ internal struct TextExt
         h.Add(EmphasisPosition);
         h.Add(BlockStepSize);
         h.Add(BlockStepInsert);
+        h.Add(AlignmentBaseline);
+        h.Add(DominantBaseline);
+        h.Add(BaselineSource);
         h.Add(BlockStepAlign);
         h.Add(BlockStepRound);
         h.Add(MaxLines);
@@ -502,6 +516,9 @@ internal struct TextExt
             case PropertyId.ForcedColorAdjust: d.ForcedColorAdjust = s.ForcedColorAdjust; break;
             case PropertyId.Interactivity: d.InteractivityInert = s.InteractivityInert; break;
             case PropertyId.InterpolateSize: d.InterpolateKeywords = s.InterpolateKeywords; break;
+            case PropertyId.AlignmentBaseline: d.AlignmentBaseline = s.AlignmentBaseline; break;
+            case PropertyId.DominantBaseline: d.DominantBaseline = s.DominantBaseline; break;
+            case PropertyId.BaselineSource: d.BaselineSource = s.BaselineSource; break;
             case PropertyId.AppRegion: d.AppRegion = s.AppRegion; break;
             case PropertyId.Resize: d.Resize = s.Resize; break;
             case PropertyId.FontSizeAdjust: d.FontSizeAdjust = s.FontSizeAdjust; d.FontSizeAdjustMetric = s.FontSizeAdjustMetric; break;
@@ -676,6 +693,12 @@ internal struct TextExt
                 return MarginTrimText(v.Ext.MarginTrim);
             case PropertyId.Interactivity:
                 return v.Ext.InteractivityInert ? "inert" : "auto";
+            case PropertyId.AlignmentBaseline:
+                return AlignmentBaselineWords[Math.Min((int)v.Ext.AlignmentBaseline, AlignmentBaselineWords.Length - 1)];
+            case PropertyId.DominantBaseline:
+                return DominantBaselineWords[Math.Min((int)v.Ext.DominantBaseline, DominantBaselineWords.Length - 1)];
+            case PropertyId.BaselineSource:
+                return BaselineSourceWords[Math.Min((int)v.Ext.BaselineSource, BaselineSourceWords.Length - 1)];
             case PropertyId.InterpolateSize:
                 return v.Ext.InterpolateKeywords ? "allow-keywords" : "numeric-only";
             case PropertyId.ForcedColorAdjust:
@@ -821,6 +844,9 @@ internal struct TextExt
         return block.Length == 0 ? inline : inline.Length == 0 ? block : block + " " + inline;
     }
 
+    internal static readonly string[] AlignmentBaselineWords = ["baseline", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "text-top", "hanging"];
+    internal static readonly string[] DominantBaselineWords = ["auto", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "hanging", "text-top"];
+    internal static readonly string[] BaselineSourceWords = ["auto", "first", "last"];
     internal static readonly string[] BlockStepInsertWords = ["margin-box", "padding-box", "content-box"];
     internal static readonly string[] BlockStepAlignWords = ["auto", "center", "start", "end"];
     internal static readonly string[] ContinueWords = ["normal", "discard", "collapse", "-webkit-legacy"];
