@@ -1120,8 +1120,21 @@ public sealed partial class BlockLayoutEngine
     {
         double ph = FixedPadding(boxIndex, in v);
         double pv = v.BorderTopWidth + v.BorderBottomWidth + BlockPad(v.PaddingTop, 0) + BlockPad(v.PaddingBottom, 0);
-        min = v.MinWidth.Kind == LengthKind.Px ? Math.Max(0, v.BoxSizing == BoxSizingKind.BorderBox ? v.MinWidth.Value - ph : v.MinWidth.Value) : double.NaN;
-        max = v.MaxWidth.Kind == LengthKind.Px ? Math.Max(0, v.BoxSizing == BoxSizingKind.BorderBox ? v.MaxWidth.Value - ph : v.MaxWidth.Value) : double.NaN;
+        // A percentage is definite when the containing block's inline size is (an inline grid in a box of a given width).
+        // Content sizes measured with a repeat count that follows a percentage are measured again when its basis changes.
+        double basisW = double.NaN;
+        if (HasPercentWidthBounds(in v))
+        {
+            basisW = ParentContentWidth(_boxes.Make(boxIndex), out double pw) ? pw : double.NaN;
+        }
+
+        if (HasPercentWidthBounds(in v) || (v.AspectRatio > 0 && v.MinHeight.Kind == LengthKind.Percent))
+        {
+            NotePercentBasis(boxIndex, PercentBasisSignature(_boxes.Make(boxIndex)));
+        }
+
+        min = RepeatBound(v.MinWidth, basisW, v.BoxSizing == BoxSizingKind.BorderBox ? ph : 0);
+        max = RepeatBound(v.MaxWidth, basisW, v.BoxSizing == BoxSizingKind.BorderBox ? ph : 0);
         if (v.AspectRatio > 0 && v.Width.Kind == LengthKind.Auto)
         {
             // A percentage min-height carries over to a width only when the containing block's height is definite (Sizing 4 section 5.1).
@@ -1144,6 +1157,13 @@ public sealed partial class BlockLayoutEngine
             }
         }
     }
+
+    private static bool HasPercentWidthBounds(in ComputedValues v) => v.MinWidth.Kind == LengthKind.Percent || v.MaxWidth.Kind == LengthKind.Percent;
+
+    private static double RepeatBound(Length bound, double basis, double edges) =>
+        bound.Kind == LengthKind.Px ? Math.Max(0, bound.Value - edges)
+        : bound.Kind == LengthKind.Percent && !double.IsNaN(basis) ? Math.Max(0, bound.Resolve(basis) - edges)
+        : double.NaN;
 
     /// <summary>Expands <c>repeat()</c> of a track list into the explicit tracks and line names of an axis (Grid 2 §7.2.3).</summary>
     private void ExpandExplicit(GridTrackList list, GridAxis ax, double size, double gap, double minSize)

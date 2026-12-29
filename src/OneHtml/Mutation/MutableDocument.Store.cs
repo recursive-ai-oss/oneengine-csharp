@@ -103,7 +103,26 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     private readonly MutableDocumentOptions _opt;
     private readonly NameTable _names;
     private QuirksMode _mode;
-    private readonly bool _scripting;
+    private bool _scripting;
+
+    /// <summary>
+    /// Whether scripting is enabled for this document: what <c>innerHTML</c> and fragment parsing make of <c>noscript</c>, and how it is
+    /// written back. Starts as the parser's flag; a host that turns script off or on for a document already parsed sets it. Nodes already
+    /// parsed keep their shape.
+    /// </summary>
+    public bool ScriptingEnabled
+    {
+        get => _scripting;
+        set
+        {
+            if (_scripting != value)
+            {
+                _scripting = value;
+                _fragmentOptions = null;
+                _fragmentOptionsDeclarative = null;
+            }
+        }
+    }
     private string _publicId = string.Empty;
     private string _systemId = string.Empty;
     private readonly int _atomStyle;

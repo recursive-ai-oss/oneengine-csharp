@@ -27,7 +27,7 @@ internal static class SvgSerializer
         int nodes = 0, clips = 0, masks = 0;
         int taintedFilter = -1;
         HashSet<int>? passThrough = null;
-        TransformReference(root, out double refW, out double refH);
+        TransformReference(root, styles.IsNull ? null : styles.GetStyle(root), out double refW, out double refH);
         Node n = root;
         while (true)
         {
@@ -1001,8 +1001,8 @@ internal static class SvgSerializer
         Interaction.SvgHitScene.M m = Interaction.SvgHitScene.ParseTransform(text, refW, refH);
         if (style.IsDeclared("transform-origin") && style.GetValue("transform-origin") is { IsInitial: false } o)
         {
-            string[] parts = o.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2 && TryOrigin(parts[0], refW, out double ox) && TryOrigin(parts[1], refH, out double oy))
+            (string across, string down) = OriginAxes(o.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (TryOrigin(across, refW, out double ox) && TryOrigin(down, refH, out double oy))
             {
                 m = Interaction.SvgHitScene.M.Translate(ox, oy).Then(m).Then(Interaction.SvgHitScene.M.Translate(-ox, -oy));
                 originApplied = true;
@@ -1014,8 +1014,8 @@ internal static class SvgSerializer
     }
 
     // The reference box of percentages in a CSS transform on an SVG element without a CSS box: the nearest viewport's view box
-    // (CSS Transforms 1 §2, transform-box: view-box), here that of the outermost svg, else its width and height.
-    private static void TransformReference(Node root, out double w, out double h)
+    // (CSS Transforms 1 §2, transform-box: view-box), here that of the outermost svg, else its width and height: the CSS ones where they are lengths in px, then the attributes.
+    internal static void TransformReference(Node root, ComputedStyle? style, out double w, out double h)
     {
         w = h = 0;
         string? vb = root.GetAttribute("viewBox");
@@ -1030,19 +1030,46 @@ internal static class SvgSerializer
             }
         }
 
-        if (root.GetAttribute("width") is { } ws && TryPx(ws, out double aw))
+        w = Extent("width");
+        h = Extent("height");
+
+        double Extent(string name)
         {
-            w = aw;
+            if (style is not null && style.IsDeclared(name) && style.GetValue(name) is { IsInitial: false } css && TryPx(css.Text.Trim(), out double fromStyle))
+            {
+                return fromStyle;
+            }
+
+            return root.GetAttribute(name) is { } a && TryPx(a, out double fromAttribute) ? fromAttribute : 0;
+        }
+    }
+
+    // CSS Transforms 1 §8: a lone value leaves the other axis at the center, and two keywords may come in either order.
+    private static (string X, string Y) OriginAxes(string[] parts)
+    {
+        if (parts.Length == 0)
+        {
+            return (string.Empty, string.Empty);
         }
 
-        if (root.GetAttribute("height") is { } hs && TryPx(hs, out double ah))
-        {
-            h = ah;
-        }
+        string first = parts[0], second = parts.Length > 1 ? parts[1] : "center";
+        return Is(first, "top") || Is(first, "bottom") || Is(second, "left") || Is(second, "right") ? (second, first) : (first, second);
+
+        static bool Is(string s, string keyword) => s.Equals(keyword, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool TryOrigin(string s, double reference, out double v)
     {
+        double? fraction = s.Equals("left", StringComparison.OrdinalIgnoreCase) || s.Equals("top", StringComparison.OrdinalIgnoreCase) ? 0
+            : s.Equals("center", StringComparison.OrdinalIgnoreCase) ? 0.5
+            : s.Equals("right", StringComparison.OrdinalIgnoreCase) || s.Equals("bottom", StringComparison.OrdinalIgnoreCase) ? 1
+            : null;
+        if (fraction is { } f)
+        {
+            v = f * reference;
+            return true;
+        }
+
         if (s.EndsWith('%'))
         {
             bool ok = double.TryParse(s.AsSpan(0, s.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && double.IsFinite(v);
@@ -1109,7 +1136,7 @@ internal static class SvgSerializer
         "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size", "font-stretch", "font-style", "font-variant", "font-weight",
         "image-rendering", "isolation", "letter-spacing", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask", "mix-blend-mode", "opacity", "paint-order",
         "pointer-events", "shape-rendering", "stop-color", "stop-opacity", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
-        "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-rendering",
+        "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-rendering", "text-shadow",
         "vector-effect", "visibility", "word-spacing", "writing-mode",
     ];
 

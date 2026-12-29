@@ -2459,7 +2459,7 @@ internal sealed partial class RuleGatherer
     private void GatherLinkElement(Stack<Frame> frames, Node e)
     {
         string? rel = e.GetAttribute("rel");
-        if (rel is null || !IsStyleSheetRel(rel) || !ElementApplies(e, true))
+        if (rel is null || !MaySupplySheet(rel) || !ElementApplies(e, true))
         {
             return;
         }
@@ -2472,7 +2472,9 @@ internal sealed partial class RuleGatherer
 
         ElementSheet? set = null;
         _opts.ElementSheets?.TryGetValue(e, out set);
-        if (set is { Disabled: true })
+
+        // An alternative sheet applies only when the host says which one it is, as when a user or script has chosen it.
+        if (set is { Disabled: true } || (set?.Resource is null && !IsStyleSheetRel(rel)))
         {
             return;
         }
@@ -2516,9 +2518,12 @@ internal sealed partial class RuleGatherer
         Source(frames, sheet, e, url);
     }
 
-    // The rel values under which a link's style sheet is gathered. Change classification asks the same question, so that a link which
-    // could never supply a sheet does not count as a style sheet change.
+    // The rel values under which a link's style sheet is gathered from the document's own markup and resolver.
     internal static bool IsStyleSheetRel(ReadOnlySpan<char> rel) => HasToken(rel, "stylesheet") && !HasToken(rel, "alternate");
+
+    // Whether a link can supply a sheet at all: an alternative one does when the host sets its sheet. Change classification and the order
+    // of the trees ask this, so that a link which could never supply a sheet does not count as a style sheet change.
+    internal static bool MaySupplySheet(ReadOnlySpan<char> rel) => HasToken(rel, "stylesheet");
 
     private static bool HasToken(ReadOnlySpan<char> list, string token)
     {
