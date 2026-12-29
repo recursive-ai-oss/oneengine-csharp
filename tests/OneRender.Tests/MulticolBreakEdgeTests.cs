@@ -1,0 +1,64 @@
+using Xunit;
+
+namespace OneRender.Tests;
+
+/// <summary>Where a column break falls around empty boxes, unbreakable content and positioned boxes (CSS Break 3 sections 4 and 5).</summary>
+public class MulticolBreakEdgeTests
+{
+    private const string Columns = "<div style='columns:2;gap:0;column-fill:auto;width:100px;";
+
+    [Fact]
+    public void NoBreakBetweenTheEmptyBoxBeforeABlockInAnInlineAndTheBlock()
+    {
+        var l = MulticolTests.Run(Columns + "height:200px'><div style='height:110px;break-inside:avoid'></div>"
+            + "<div id=b style='border-top:40px solid'><span><div style='contain:size;height:60px'></div></span></div></div>");
+
+        var piece = Assert.Single(l.Pieces("b"));
+        Assert.Equal(50, piece.X);
+        Assert.Equal(100, piece.Height);
+    }
+
+    [Fact]
+    public void AnEmptyUnbreakableBoxWithOverflowStaysAtTheEndOfTheColumn()
+    {
+        var l = MulticolTests.Run(Columns + "height:50px'><div style='height:50px'></div><div id=e style='contain:size;height:0'>"
+            + "<div style='height:50px'></div></div><div id=n style='contain:size;height:100px'></div></div>");
+
+        Assert.Equal(0, l["e"].X);
+        Assert.Equal(50, l["n"].X);
+    }
+
+    [Fact]
+    public void TheColumnAfterOverflowingUnbreakableContentOfAPositionedBoxStartsWhereItEnds()
+    {
+        var l = MulticolTests.Run(Columns + "height:75px'><div style='height:50px'></div><div style='position:relative'>"
+            + "<div style='position:absolute;height:25px;width:100%'><div style='contain:size;height:50px'></div>"
+            + "<div id=second style='contain:size;height:100px'></div></div></div></div>");
+
+        var piece = l.Pieces("second")[0];
+        Assert.Equal(50, piece.X);
+        Assert.Equal(l["second"].Y, piece.Y);
+        Assert.Equal(0, piece.Y);
+    }
+
+    [Fact]
+    public void TheRenderedLegendIsNotCut()
+    {
+        var l = MulticolTests.Run(Columns + "height:100px'><div style='height:50px'></div><fieldset style='border:none;margin:0;padding:0'>"
+            + "<legend id=g style='padding:0;height:100px;width:50px'></legend></fieldset></div>");
+
+        var piece = Assert.Single(l.Pieces("g"));
+        Assert.Equal(100, piece.Height);
+    }
+
+    [Fact]
+    public void ABottomAnchoredBoxBelowShortBalancedColumnsHangsUnderTheFirst()
+    {
+        var l = MulticolTests.Run("<div id=m style='columns:2;gap:0;width:100px;height:100px;position:relative'>"
+            + "<div style='height:50px;break-after:column'></div><div style='height:50px'></div>"
+            + "<div id=a style='position:absolute;bottom:0;left:0;width:50px;height:50px'></div></div>");
+
+        Assert.Equal(0, l["a"].X);
+        Assert.Equal(50, l["a"].Y - l["m"].Y);
+    }
+}
