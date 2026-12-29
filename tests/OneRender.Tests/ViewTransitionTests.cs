@@ -92,6 +92,32 @@ public class ViewTransitionTests
     private static (ViewTransitionEventKind, ViewTransitionError) Event(ViewTransitionEventKind kind, ViewTransitionError error = ViewTransitionError.None) => (kind, error);
 
     [Fact]
+    public void APseudoElementInheritsFromTheOneAboveItWithNoTransitionRunning()
+    {
+        var page = new Page("::view-transition-group(box){animation-duration:3s}");
+
+        Assert.Equal("3s", page.Live.GetViewTransitionValue("::view-transition-old(box)", "animation-duration"));
+        Assert.Equal("0.25s", page.Live.GetViewTransitionValue("::view-transition-image-pair(root)", "animation-duration"));
+    }
+
+    [Fact]
+    public void ARuleAddedAfterTheStartIsSeenAtOnce()
+    {
+        var page = new Page(Paused);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        MutableNode added = page.Document.CreateElement("style");
+        added.AppendChild(page.Document.CreateTextNode("::view-transition-group(box){outline-style:solid}"));
+        page.Box.Parent.AppendChild(added);
+
+        Assert.Equal("solid", page.Live.GetViewTransitionValue("::view-transition-group(box)", "outline-style"));
+    }
+
+    [Fact]
     public void APointIsOnAPseudoElementOrOnWhatThePageStillShows()
     {
         var page = new Page(Paused + "::view-transition{pointer-events:none}::view-transition-group(*){pointer-events:auto}");
