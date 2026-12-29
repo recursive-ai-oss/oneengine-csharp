@@ -498,6 +498,7 @@ public sealed partial class InteractivePage
             dy = 0;
         }
 
+        _we = _we.KeptByScript ? new WheelEvent() : _we;
         WheelEvent e = _we.IsDispatching ? new WheelEvent() : _we;
         e.Reset("wheel", true, true, input.Time);
         e.Detail = 0;

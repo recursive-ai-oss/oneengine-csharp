@@ -66,6 +66,8 @@ public sealed partial class Painter
         return Math.Abs(fromHalf) < 1e-6 ? RoundHalfUp(nearTrunc + sizeTrunc) : RoundHalfUp(Trunc64(exact));
     }
 
+    private double SnapLength(double v) => v * _dpr >= MinVisible ? Math.Max(1, Math.Floor((v * _dpr) + 0.5)) / _dpr : v;
+
     private RectF SnapRect(double x, double y, double w, double h)
     {
         double dx = Trunc64(x * _dpr), dy = Trunc64(y * _dpr), dw = Trunc64(w * _dpr), dh = Trunc64(h * _dpr);
@@ -711,6 +713,11 @@ public sealed partial class Painter
         // Compositing 1 §5: background-blend-mode blends each layer with the layers below it and the color, never with what is behind the
         // element, so the whole background is one isolated group when any layer blends.
         bool blends = bg.HasImages && AnyBlend(v.BackgroundBlendModes) && _scopes < MaxScopes - 2;
+        // Backgrounds 4, background-clip: text. Where every layer and the color are clipped to the text, they are put together first and
+        // cut once: cut one by one, each would show a fringe of the ones under it at the glyphs' antialiased edges.
+        _textMaskHeld = !canvas && ClippedToTextAsOne(bg, layers, v.BackgroundColor.A > 0f) && _scopes + 4 < MaxScopes
+            && PushTextMask(f, MaxLayers + 1, in v, in g, false);
+        bool held = _textMaskHeld;
         if (blends)
         {
             _list.PushGroup(Id2(f, 28, 0), 1f);
@@ -732,7 +739,7 @@ public sealed partial class Painter
             if (v.BackgroundColor.A >= 1f)
             {
                 // Only an opaque fill needs it: a translucent one under an opaque border shows nothing of the difference.
-                AvoidBleed(colorClip, f, in v, in g, ref cr, in crad);
+                AvoidBleed(colorClip, f, in v, in g, ref cr, ref crad);
             }
             // The content box of a local background is that of the scrollable area: it runs on with the content, up to the padding edge.
             bool localColor = colorClip == BackgroundBoxKind.ContentBox && (_flags[f] & FlagScrollable) != 0 && _scopes + 8 < MaxScopes
@@ -751,7 +758,7 @@ public sealed partial class Painter
             }
 
             PaintColor c = ToColor(v.BackgroundColor, cur);
-            bool textMask = colorClip == BackgroundBoxKind.Text && _scopes + 4 < MaxScopes && PushTextMask(f, MaxLayers, in v, in g, false);
+            bool textMask = colorClip == BackgroundBoxKind.Text && !held && _scopes + 4 < MaxScopes && PushTextMask(f, MaxLayers, in v, in g, false);
             bool ring = colorClip is BackgroundBoxKind.BorderArea or BackgroundBoxKind.BorderAreaText && _scopes + 4 < MaxScopes;
             bool ringMask = ring && g.Shape == 0 && v.BorderImage.Source.Kind == ImageSourceKind.None && HasStripedBorder(in v);
             if (ringMask)
@@ -869,6 +876,39 @@ public sealed partial class Painter
             _list.PopGroup();
             _scopes--;
         }
+
+        if (held)
+        {
+            _textMaskHeld = false;
+            PopTextMask();
+        }
+    }
+
+    private bool _textMaskHeld;
+
+    // Whether more than one thing is painted and all of it is clipped to the text.
+    private static bool ClippedToTextAsOne(BackgroundSpec bg, int layers, bool hasColor)
+    {
+        if (!bg.HasImages)
+        {
+            return false;
+        }
+
+        int painted = hasColor ? 1 : 0;
+        for (int i = 0; i < layers; i++)
+        {
+            if (bg.Images[i].Kind != ImageSourceKind.None)
+            {
+                if (bg.Clips[i % bg.Clips.Length] != BackgroundBoxKind.Text)
+                {
+                    return false;
+                }
+
+                painted++;
+            }
+        }
+
+        return painted > 1 && (!hasColor || bg.Clips[(bg.LayerCount - 1) % bg.Clips.Length] == BackgroundBoxKind.Text);
     }
 
     // CSS2 §17.5.1: with separate borders the background of a column, column group, row or row group shows under its cells only; the spacing
@@ -1048,18 +1088,42 @@ public sealed partial class Painter
 
     // Opaque borders hide what lies under them, so a background clipped to the border box stops at their inner edge: otherwise the
     // antialiased pixels where two borders meet at a corner would blend with the background instead of with what is behind the box.
-    private void AvoidBleed(BackgroundBoxKind k, int f, in ComputedValues v, in BoxGeometry g, ref RectF rect, in CornerRadii radii)
+    private void AvoidBleed(BackgroundBoxKind k, int f, in ComputedValues v, in BoxGeometry g, ref RectF rect, ref CornerRadii radii)
     {
-        if (k == BackgroundBoxKind.BorderBox && radii.IsZero && g.Shape == 0 && OpaqueSolidBorders(f, in v, in g))
+        if (k != BackgroundBoxKind.BorderBox || g.Shape != 0 || !OpaqueSolidBorders(f, in v, in g))
+        {
+            return;
+        }
+
+        if (radii.IsZero)
         {
             rect = g.Padding;
+            return;
         }
+
+        // A box broken across lines or columns keeps its background whole, so that the pieces meet at the break.
+        if (((FragmentTraits)_tree.TraitsOf(f) & SlicedTraits) != 0)
+        {
+            return;
+        }
+
+        float d = C(BleedInset(in v));
+        rect = new RectF(rect.X + d, rect.Y + d, Math.Max(0, rect.Width - (2 * d)), Math.Max(0, rect.Height - (2 * d)));
+        radii = Shrink(radii, d);
     }
+
+    private static CornerRadii Shrink(in CornerRadii r, float d) => new(
+        Math.Max(0, r.TopLeftX - d), Math.Max(0, r.TopLeftY - d), Math.Max(0, r.TopRightX - d), Math.Max(0, r.TopRightY - d),
+        Math.Max(0, r.BottomRightX - d), Math.Max(0, r.BottomRightY - d), Math.Max(0, r.BottomLeftX - d), Math.Max(0, r.BottomLeftY - d));
+
+    // A pixel inside the border, or half of a thinner one.
+    private static double BleedInset(in ComputedValues v) =>
+        Math.Min(1, Math.Min(Math.Min(v.BorderTopWidth, v.BorderRightWidth), Math.Min(v.BorderBottomWidth, v.BorderLeftWidth)) / 2);
 
     // The same for a box with shaped corners: its background stops a pixel inside an opaque border (half of a thinner one), so that
     // the two anti-aliased outer edges do not add up to a fringe of the background's color around the border.
     private double ShapeBleedInset(int f, in ComputedValues v, in BoxGeometry g) => g.Shape == 1 && OpaqueSolidBorders(f, in v, in g)
-        ? Math.Min(1, Math.Min(Math.Min(v.BorderTopWidth, v.BorderRightWidth), Math.Min(v.BorderBottomWidth, v.BorderLeftWidth)) / 2)
+        ? BleedInset(in v)
         : 0;
 
     private bool OpaqueSolidBorders(int f, in ComputedValues v, in BoxGeometry g)
@@ -1288,7 +1352,7 @@ public sealed partial class Painter
             }
 
             ClipBoxOf(clipKind, f, in v, in g, out clipRect, out clipRadii);
-            AvoidBleed(clipKind, f, in v, in g, ref clipRect, in clipRadii);
+            AvoidBleed(clipKind, f, in v, in g, ref clipRect, ref clipRadii);
         }
 
         // A border shape may draw its border outside the border box, and the border area is wherever the border is.
@@ -1397,11 +1461,25 @@ public sealed partial class Painter
             return;
         }
 
+        // An image drawn once on an axis covers whole device pixels there: its size and then its offset are rounded, as Chrome does, so that
+        // it lines up with the snapped box edges. A repeated axis keeps the exact size and phase.
+        if (rx == BackgroundRepeatKind.NoRepeat)
+        {
+            tw = SnapLength(tw);
+        }
+
+        if (ry == BackgroundRepeatKind.NoRepeat)
+        {
+            th = SnapLength(th);
+        }
+
         // Positions: space spreads whole tiles over the area (Backgrounds 3 §3.4); other axes position by background-position.
         double gapX = 0, gapY = 0;
         double x0 = origin.X + pos.X.Resolve(origin.Width - tw);
         double y0 = origin.Y + pos.Y.Resolve(origin.Height - th);
         bool repX = rx != BackgroundRepeatKind.NoRepeat, repY = ry != BackgroundRepeatKind.NoRepeat;
+        x0 = repX ? x0 : Snap(x0);
+        y0 = repY ? y0 : Snap(y0);
         if (rx == BackgroundRepeatKind.Space)
         {
             int n = (int)Math.Floor((origin.Width / tw) + 1e-9);
@@ -1451,7 +1529,7 @@ public sealed partial class Painter
         // Dashes, dots and the gap of a double border are part of what the border area is, so those borders clip through a mask of the
         // border as drawn; a solid or ridged border is the plain ring.
         bool borderMask = ringClip && !textClip && g.Shape == 0 && v.BorderImage.Source.Kind == ImageSourceKind.None && HasStripedBorder(in v);
-        bool pushedTextMask = textClip && _scopes + 4 < MaxScopes && PushTextMask(f, i, in v, in g, borderText);
+        bool pushedTextMask = textClip && !_textMaskHeld && _scopes + 4 < MaxScopes && PushTextMask(f, i, in v, in g, borderText);
         bool pushedBorderMask = false;
         if (borderMask && _scopes + 4 < MaxScopes)
         {

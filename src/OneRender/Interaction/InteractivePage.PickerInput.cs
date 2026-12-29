@@ -1,3 +1,4 @@
+using OneRender.Style;
 using System.Globalization;
 using OneRender.Forms;
 using OneRender.Tree;
@@ -628,7 +629,7 @@ public sealed partial class InteractivePage
     // ---- number input
 
     // The arrow keys of a number input step the value by its step (HTML §4.10.5.1.12, stepUp and stepDown), snapping to the step lattice and keeping to min and max.
-    private InputOutcome StepNumber(Node input, int direction, CancellationToken ct)
+    private InputOutcome StepNumber(Node input, int direction, CancellationToken ct, bool fireChange = true)
     {
         if (FocusRules.HasAttribute(input, "readonly"))
         {
@@ -681,16 +682,84 @@ public sealed partial class InteractivePage
             return InputOutcome.DefaultPrevented;
         }
 
+        // The listener may have taken the field, or the frame it is in, out of the document: nothing more happens then.
+        if (!IsConnectedNow(input) || _shownBy is { } by && !by.Page.IsConnectedNow(by.Holder))
+        {
+            return InputOutcome.None;
+        }
+
         input = Renode(input);
         InputOutcome o = SetValue(input, result, ct);
-        if (_edit is { } s && _editElement.Equals(input))
+        if (fireChange && _edit is { } s && _editElement.Equals(input))
         {
             s.ValueAtFocus = s.Editor.Text.ToString();
         }
 
         input = Renode(input);
-        FireInputThenChange(input);
+        if (fireChange)
+        {
+            FireInputThenChange(input);
+        }
+        else
+        {
+            // A spin button's change waits for the release.
+            FireSimple("input", true, false, input, _lastTime);
+        }
+
         return o | InputOutcome.EditChanged;
+    }
+
+    // The width of the column of spin buttons at the end of a number field, in CSS px (as Chrome lays them out).
+    private const double SpinWidth = 15;
+
+    // A field whose spin button is held: its change event follows the release.
+    private Node _spinPressed;
+
+    // The page and element showing this page as a frame, as of the last pointer input routed here.
+    private (InteractivePage Page, Node Holder)? _shownBy;
+
+    // A press on a number field's spin buttons: the upper half of the column steps up and the lower half down.
+    private InputOutcome SpinPointerDown(Node target, in PointerInput p, CancellationToken ct)
+    {
+        if (target.IsNull || !IsNumberInput(target) || IsDisabledControl(target))
+        {
+            return InputOutcome.None;
+        }
+
+        StyledNode node = _page.Styled.FindBySource(target.Index);
+        if (node.IsNull)
+        {
+            return InputOutcome.None;
+        }
+
+        ref readonly ComputedValues v = ref node.Values;
+        Layout.Rect r = _queries.GetBoundingClientRect(target);
+        double width = SpinWidth * v.Zoom;
+        double left = v.Direction == DirectionKind.Rtl
+            ? r.X + v.BorderLeftWidth + v.PaddingLeft.Resolve(r.Width)
+            : r.X + r.Width - v.BorderRightWidth - v.PaddingRight.Resolve(r.Width) - width;
+        if (p.X < left || p.X >= left + width || p.Y < r.Y || p.Y >= r.Y + r.Height)
+        {
+            return InputOutcome.None;
+        }
+
+        _spinPressed = target;
+        return StepNumber(target, p.Y < r.Y + (r.Height / 2) ? 1 : -1, ct, fireChange: false);
+    }
+
+    private void SpinPointerUp(double time)
+    {
+        if (_spinPressed.IsNull)
+        {
+            return;
+        }
+
+        Node field = Renode(_spinPressed);
+        _spinPressed = default;
+        if (_edit is { } s && _editElement.Equals(field))
+        {
+            FireChangeIfNeeded(s, time);
+        }
     }
 
     private static bool TryPickerDecimal(string? text, out decimal value)

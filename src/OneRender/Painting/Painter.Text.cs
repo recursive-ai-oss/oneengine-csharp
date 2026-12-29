@@ -388,7 +388,30 @@ public sealed partial class Painter
         }
         else
         {
-            DrawRun(_maskText ? Id2(f, PartTextMask, _maskLayer) : Id(f, 2), in run, ox, oy, _maskText ? color : ToColor(v.Ext.FillColor, color), kept, text, 0f, first);
+            PaintColor fill = _maskText ? color : ToColor(v.Ext.FillColor, color);
+            ItemId id = _maskText ? Id2(f, PartTextMask, _maskLayer) : Id(f, 2);
+            // -webkit-text-stroke. Glyphs with color layers are not stroked, and a selection's recolor keeps to the fill.
+            float stroke = v.Ext.StrokeWidth > 0 && !_maskText && ColorGlyphLayers.For(run.Face) is null ? Math.Min(C(v.Ext.StrokeWidth), 1e4f) : 0f;
+            PaintColor line = stroke > 0 ? ToColor(v.Ext.StrokeColor, color) : default;
+            if (stroke > 0 && !line.IsTransparent)
+            {
+                // The stroke is its own item beside the fill, before or after it as paint-order says (SVG 2 §13.8).
+                var strokeId = new ItemId(id.Value ^ 0x5700000000000000UL);
+                if (v.Ext.StrokeBeforeFill)
+                {
+                    DrawRun(strokeId, in run, ox, oy, line, kept, text, 0f, first, stroke: stroke, carriesText: fill.IsTransparent);
+                }
+
+                DrawRun(id, in run, ox, oy, fill, kept, text, 0f, first);
+                if (!v.Ext.StrokeBeforeFill)
+                {
+                    DrawRun(strokeId, in run, ox, oy, line, kept, text, 0f, first, stroke: stroke, carriesText: fill.IsTransparent);
+                }
+            }
+            else
+            {
+                DrawRun(id, in run, ox, oy, fill, kept, text, 0f, first);
+            }
         }
 
         PaintControlCharacters(f, v.FontSize, in run, text, kept, first, xs, ox, oy, color);
@@ -541,7 +564,7 @@ public sealed partial class Painter
     // ratio of 2 the baseline may stand on a half CSS pixel (a bitmap glyph strike is drawn on exactly those rows).
     private float SnapBaseline(float oy) => (float)(Math.Round(oy * _dpr, MidpointRounding.AwayFromZero) / _dpr);
 
-    private void DrawRun(ItemId id, in GlyphRun run, float ox, float oy, PaintColor color, int count, ReadOnlySpan<char> text, float blur, int firstGlyph = 0, bool shadow = false)
+    private void DrawRun(ItemId id, in GlyphRun run, float ox, float oy, PaintColor color, int count, ReadOnlySpan<char> text, float blur, int firstGlyph = 0, bool shadow = false, float stroke = 0f, bool carriesText = false)
     {
         // A run drawn at size 0 (font-size-adjust: 0, CSS Fonts 5 §2.5) has no ink and the list refuses it.
         if (!(run.FontSize > 0))
@@ -572,13 +595,19 @@ public sealed partial class Painter
         blur = Math.Min(blur, 1e6f);
         if (run.Upright && _shadowTurn == 1 && _scopes + 2 < MaxScopes)
         {
-            DrawUprightRun(id, in run, ox, oy, color, count, text, blur, firstGlyph);
+            DrawUprightRun(id, in run, ox, oy, color, count, text, blur, firstGlyph, stroke, carriesText);
             return;
         }
 
         if ((run.SyntheticSlant > 0f) && blur <= 0f && _scopes + 2 < MaxScopes)
         {
-            DrawSyntheticRun(id, in run, ox, oy, color, count, text, firstGlyph);
+            DrawSyntheticRun(id, in run, ox, oy, color, count, text, firstGlyph, stroke, carriesText);
+            return;
+        }
+
+        if (stroke > 0)
+        {
+            _list.DrawStrokeGlyphRun(id, run.Face, (float)run.FontSize, ox, SnapBaseline(oy), color, stroke, _tree.GlyphIds(in run).Slice(firstGlyph, count), _gx.AsSpan(0, count), _gy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, run.SyntheticBold, carriesText);
             return;
         }
 
@@ -761,7 +790,7 @@ public sealed partial class Painter
     // CSS Writing Modes 4 section 5.1: glyphs that stand upright in a vertical line. The line is laid out and drawn in a frame turned a
     // quarter turn, so the glyphs are drawn at their page offsets from the run's origin and the frame's turn is undone around that origin:
     // a glyph at frame offset (x, y) lies at page offset (-y, x), and the transform maps it back to the frame, leaving the shape unturned.
-    private void DrawUprightRun(ItemId id, in GlyphRun run, float ox, float oy, PaintColor color, int count, ReadOnlySpan<char> text, float blur, int firstGlyph)
+    private void DrawUprightRun(ItemId id, in GlyphRun run, float ox, float oy, PaintColor color, int count, ReadOnlySpan<char> text, float blur, int firstGlyph, float stroke, bool carriesText)
     {
         if (_ux.Length < count)
         {
@@ -793,7 +822,15 @@ public sealed partial class Painter
 
         _list.PushTransform(new ItemId(id.Value ^ 0x5500000000000000UL), new System.Numerics.Matrix3x2(0, -1, 1, 0, ox - oy, oy + ox));
         _scopes++;
-        _list.DrawGlyphRun(id, run.Face, (float)run.FontSize, ox, oy, color, _tree.GlyphIds(in run).Slice(firstGlyph, count), _ux.AsSpan(0, count), _uy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, blur, run.SyntheticBold);
+        if (stroke > 0)
+        {
+            _list.DrawStrokeGlyphRun(id, run.Face, (float)run.FontSize, ox, oy, color, stroke, _tree.GlyphIds(in run).Slice(firstGlyph, count), _ux.AsSpan(0, count), _uy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, run.SyntheticBold, carriesText);
+        }
+        else
+        {
+            _list.DrawGlyphRun(id, run.Face, (float)run.FontSize, ox, oy, color, _tree.GlyphIds(in run).Slice(firstGlyph, count), _ux.AsSpan(0, count), _uy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, blur, run.SyntheticBold);
+        }
+
         _list.PopTransform();
         _scopes--;
         if (slant)
@@ -806,7 +843,7 @@ public sealed partial class Painter
     // CSS Fonts 4 §5.2 synthesis, as Chrome 156 does it: an oblique shear of tan(14 degrees) about the baseline, and bold by
     // emboldening the outline by 1/24 of the size at 9 px and below down to 1/32 at 36 px and above. Bold is a flag on the run; the
     // backend draws it, so the text is in the list once and extraction sees it exactly once.
-    private void DrawSyntheticRun(ItemId id, in GlyphRun run, float ox, float oy, PaintColor color, int count, ReadOnlySpan<char> text, int firstGlyph)
+    private void DrawSyntheticRun(ItemId id, in GlyphRun run, float ox, float oy, PaintColor color, int count, ReadOnlySpan<char> text, int firstGlyph, float stroke, bool carriesText)
     {
         bool slant = run.SyntheticSlant > 0f;
         if (slant)
@@ -816,7 +853,15 @@ public sealed partial class Painter
             _scopes++;
         }
 
-        _list.DrawGlyphRun(id, run.Face, (float)run.FontSize, ox, oy, color, _tree.GlyphIds(in run).Slice(firstGlyph, count), _gx.AsSpan(0, count), _gy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, 0f, run.SyntheticBold);
+        if (stroke > 0)
+        {
+            _list.DrawStrokeGlyphRun(id, run.Face, (float)run.FontSize, ox, oy, color, stroke, _tree.GlyphIds(in run).Slice(firstGlyph, count), _gx.AsSpan(0, count), _gy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, run.SyntheticBold, carriesText);
+        }
+        else
+        {
+            _list.DrawGlyphRun(id, run.Face, (float)run.FontSize, ox, oy, color, _tree.GlyphIds(in run).Slice(firstGlyph, count), _gx.AsSpan(0, count), _gy.AsSpan(0, count), _gc.AsSpan(0, count), text, run.RightToLeft, 0f, run.SyntheticBold);
+        }
+
         if (slant)
         {
             _list.PopTransform();
@@ -2159,8 +2204,11 @@ public sealed partial class Painter
                 break;
         }
 
-        double dx = cr.X + (imageDocument ? (cr.Width - dw) / 2 : v.ObjectPosition.X.Resolve(cr.Width - dw));
-        double dy = cr.Y + (imageDocument ? (cr.Height - dh) / 2 : v.ObjectPosition.Y.Resolve(cr.Height - dh));
+        // Whole device pixels, size first and then offset, as for a background drawn once.
+        dw = SnapLength(dw);
+        dh = SnapLength(dh);
+        double dx = Snap(cr.X + (imageDocument ? (cr.Width - dw) / 2 : v.ObjectPosition.X.Resolve(cr.Width - dw)));
+        double dy = Snap(cr.Y + (imageDocument ? (cr.Height - dh) / 2 : v.ObjectPosition.Y.Resolve(cr.Height - dh)));
         var dest = new RectF(C(dx), C(dy), C(dw), C(dh));
         if (viewed)
         {
