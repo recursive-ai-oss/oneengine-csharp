@@ -81,10 +81,10 @@ internal sealed partial class SvgHitScene
     }
 
     /// <summary>Replaces every marked element's transform by the matrix about its origin (no attribute when that is the identity).</summary>
-    internal static string ResolveTransforms(string markup, StyleTable styles)
+    internal static string ResolveTransforms(string markup, StyleTable styles, double rootWidth, double rootHeight)
     {
         var s = new SvgHitScene(markup, null, -1) { _fonts = styles.Fonts };
-        var written = s.ResolveMarked(styles);
+        var written = s.ResolveMarked(styles, rootWidth, rootHeight);
         var sb = new StringBuilder(markup.Length);
         const string Start = " " + TransformMarker + "=\"";
         int copied = 0, next = 0;
@@ -111,7 +111,7 @@ internal sealed partial class SvgHitScene
     }
 
     // The matrix of every marked element, in document order.
-    private List<string?> ResolveMarked(StyleTable styles)
+    private List<string?> ResolveMarked(StyleTable styles, double rootWidth, double rootHeight)
     {
         var matrices = new string?[_count];
         for (int i = 0; i < _count; i++)
@@ -122,7 +122,7 @@ internal sealed partial class SvgHitScene
             }
         }
 
-        Measure(styles, matrices, 0, 0, out _);
+        Measure(styles, matrices, rootWidth, rootHeight, out _);
 
         var inOrder = new List<string?>();
         for (int i = 0; i < _count; i++)

@@ -210,6 +210,8 @@ public struct FlatChildEnumerator
 
 public sealed partial class NodeStore
 {
+    private static readonly System.Buffers.SearchValues<char> Uppercase = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+
     // An element's id and class list, as last read from its attributes.
     private struct NameEntry
     {
@@ -519,7 +521,7 @@ public sealed partial class NodeStore
 
     private Atom InternName(ReadOnlySpan<char> name)
     {
-        if (!LowercaseNames || name.IndexOfAnyInRange('A', 'Z') < 0)
+        if (!LowercaseNames || !name.ContainsAny(Uppercase))
         {
             return Atoms.Intern(name);
         }

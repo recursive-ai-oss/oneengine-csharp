@@ -37,7 +37,7 @@ internal static class SvgNonScalingStroke
         try
         {
             XDocument doc;
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4 * 1024 * 1024 };
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, MaxCharactersInDocument = 4 * 1024 * 1024 };
             using (var reader = XmlReader.Create(new StringReader(markup), settings))
             {
                 doc = XDocument.Load(reader, LoadOptions.PreserveWhitespace);

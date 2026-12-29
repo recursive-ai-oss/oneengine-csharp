@@ -1082,7 +1082,9 @@ public static class WptMoveBeforeTests
             Assert.True(dialog.HasAttribute("open"));
             Assert.Equal(modal, dialog.Matches(":modal"));
             Assert.Equal(b, Focus.ActiveElement(root));
-            Assert.True(host.Matches(":focus-within"));
+            // A modal dialog is in the top layer, where :focus-within ends (Selectors 4 section 9); Chrome 156 answers the same.
+            Assert.True(dialog.Matches(":focus-within"));
+            Assert.Equal(!modal, host.Matches(":focus-within"));
             if (!moveContainer)
             {
                 Assert.False(old.Matches(":focus-within"));

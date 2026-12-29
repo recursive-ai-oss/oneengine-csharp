@@ -6,6 +6,7 @@ internal sealed partial class StyleComputer
 {
     private static readonly string[] TimelineAxisWords = ["block", "inline", "x", "y"];
     private static readonly string[] TimelineScrollerWords = ["nearest", "root", "self"];
+    private static readonly string[] TriggerActionWords = ["none", "play", "play-once", "play-forwards", "play-backwards", "pause", "reset", "replay"];
     private static readonly string[] TimelineRangeWords = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
 
     // Scroll-driven Animations 1 §2 to §4 and CSS Animations 2: the timeline properties, each a comma-separated list.
@@ -66,28 +67,9 @@ internal sealed partial class StyleComputer
             case PropertyId.ScrollTimelineName:
             case PropertyId.ViewTimelineName:
             {
-                var list = new string?[n];
-                for (int i = 0; i < n; i++)
+                if (!TimelineNamesOf(segs, out string?[] list))
                 {
-                    if (segs[i].Length != 1 || !IsIdent(segs[i][0]))
-                    {
-                        return false;
-                    }
-
-                    string name = segs[i][0].Token.Value;
-                    if (!name.StartsWith("--", StringComparison.Ordinal))
-                    {
-                        if (!name.Equals("none", StringComparison.OrdinalIgnoreCase))
-                        {
-                            return false;
-                        }
-
-                        list[i] = null;
-                    }
-                    else
-                    {
-                        list[i] = name;
-                    }
+                    return false;
                 }
 
                 _r.Timelines = id == PropertyId.ScrollTimelineName ? now with { ScrollNames = list } : now with { ViewNames = list };
@@ -137,38 +119,184 @@ internal sealed partial class StyleComputer
 
             case PropertyId.TimelineScope:
             {
-                if (n == 1 && segs[0].Length == 1 && IsIdent(segs[0][0]))
+                if (!ScopeOf(segs, out string[] list, out bool all))
                 {
-                    if (segs[0][0].Token.ValueEqualsIgnoreCase("none"))
-                    {
-                        _r.Timelines = now with { Scope = [], ScopeAll = false };
-                        return true;
-                    }
-
-                    if (segs[0][0].Token.ValueEqualsIgnoreCase("all"))
-                    {
-                        _r.Timelines = now with { Scope = [], ScopeAll = true };
-                        return true;
-                    }
+                    return false;
                 }
 
-                var list = new string[n];
+                _r.Timelines = now with { Scope = list, ScopeAll = all };
+                return true;
+            }
+
+            case PropertyId.AnimationTrigger:
+            {
+                var list = new TriggerUse[n];
                 for (int i = 0; i < n; i++)
                 {
-                    if (segs[i].Length != 1 || !IsIdent(segs[i][0]) || !segs[i][0].Token.Value.StartsWith("--", StringComparison.Ordinal))
+                    if (!TriggerUseOf(segs[i], out list[i]))
                     {
                         return false;
                     }
-
-                    list[i] = segs[i][0].Token.Value;
                 }
 
-                _r.Timelines = now with { Scope = list, ScopeAll = false };
+                _r.Timelines = now with { AnimationTriggers = list };
+                return true;
+            }
+
+            case PropertyId.TimelineTriggerName:
+            {
+                if (!TimelineNamesOf(segs, out string?[] list))
+                {
+                    return false;
+                }
+
+                _r.Timelines = now with { TriggerNames = list };
+                return true;
+            }
+
+            // One source per trigger.
+            case PropertyId.TimelineTriggerSource:
+            {
+                var list = new TimelineRef[n];
+                for (int i = 0; i < n; i++)
+                {
+                    if (segs[i].Length != 1 || !TimelineRefOf(segs[i][0], out list[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                _r.Timelines = now with { TriggerSources = list };
+                return true;
+            }
+
+            case PropertyId.TimelineTriggerActivationRangeStart:
+            case PropertyId.TimelineTriggerActivationRangeEnd:
+            case PropertyId.TimelineTriggerActiveRangeStart:
+            case PropertyId.TimelineTriggerActiveRangeEnd:
+            {
+                bool start = id is PropertyId.TimelineTriggerActivationRangeStart or PropertyId.TimelineTriggerActiveRangeStart;
+                bool active = id is PropertyId.TimelineTriggerActiveRangeStart or PropertyId.TimelineTriggerActiveRangeEnd;
+                var list = new TimelineRangeEdge[n];
+                for (int i = 0; i < n; i++)
+                {
+                    if (active && segs[i].Length == 1 && IsIdent(segs[i][0]) && segs[i][0].Token.ValueEqualsIgnoreCase("auto"))
+                    {
+                        list[i] = new TimelineRangeEdge(TimelineRangeName.Auto, default);
+                    }
+                    else if (!RangeEdgeOf(segs[i], start, out list[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                _r.Timelines = id switch
+                {
+                    PropertyId.TimelineTriggerActivationRangeStart => now with { ActivationStart = list },
+                    PropertyId.TimelineTriggerActivationRangeEnd => now with { ActivationEnd = list },
+                    PropertyId.TimelineTriggerActiveRangeStart => now with { ActiveStart = list },
+                    _ => now with { ActiveEnd = list },
+                };
+                return true;
+            }
+
+            case PropertyId.TriggerScope:
+            {
+                if (!ScopeOf(segs, out string[] list, out bool all))
+                {
+                    return false;
+                }
+
+                _r.Timelines = now with { TriggerScope = list, TriggerScopeAll = all };
                 return true;
             }
 
             default: return false;
         }
+    }
+
+    // none | <dashed-ident> <animation-action>{1,2}
+    private static bool TriggerUseOf(ComponentValue[] parts, out TriggerUse use)
+    {
+        use = default;
+        if (parts.Length == 1 && IsIdent(parts[0]) && parts[0].Token.ValueEqualsIgnoreCase("none"))
+        {
+            return true;
+        }
+
+        if (parts.Length is < 2 or > 3 || !IsIdent(parts[0]) || !parts[0].Token.Value.StartsWith("--", StringComparison.Ordinal)
+            || !IdentIndex(parts[1], TriggerActionWords, out int enter))
+        {
+            return false;
+        }
+
+        int exit = 0;
+        if (parts.Length == 3 && !IdentIndex(parts[2], TriggerActionWords, out exit))
+        {
+            return false;
+        }
+
+        use = new TriggerUse(parts[0].Token.Value, (TriggerAction)enter, (TriggerAction)exit);
+        return true;
+    }
+
+    // [ none | <dashed-ident> ]#
+    private static bool TimelineNamesOf(List<ComponentValue[]> segs, out string?[] list)
+    {
+        list = new string?[segs.Count];
+        for (int i = 0; i < list.Length; i++)
+        {
+            if (segs[i].Length != 1 || !IsIdent(segs[i][0]))
+            {
+                return false;
+            }
+
+            string name = segs[i][0].Token.Value;
+            if (name.StartsWith("--", StringComparison.Ordinal))
+            {
+                list[i] = name;
+            }
+            else if (!name.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // none | all | <dashed-ident>#
+    private static bool ScopeOf(List<ComponentValue[]> segs, out string[] list, out bool all)
+    {
+        list = [];
+        all = false;
+        if (segs.Count == 1 && segs[0].Length == 1 && IsIdent(segs[0][0]))
+        {
+            if (segs[0][0].Token.ValueEqualsIgnoreCase("none"))
+            {
+                return true;
+            }
+
+            if (segs[0][0].Token.ValueEqualsIgnoreCase("all"))
+            {
+                all = true;
+                return true;
+            }
+        }
+
+        var names = new string[segs.Count];
+        for (int i = 0; i < names.Length; i++)
+        {
+            if (segs[i].Length != 1 || !IsIdent(segs[i][0]) || !segs[i][0].Token.Value.StartsWith("--", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            names[i] = segs[i][0].Token.Value;
+        }
+
+        list = names;
+        return true;
     }
 
     // Takes one timeline property from another style; a style that then has only initial values keeps no object.
@@ -190,7 +318,15 @@ internal sealed partial class StyleComputer
             PropertyId.ViewTimelineName => to with { ViewNames = from.ViewNames },
             PropertyId.ViewTimelineAxis => to with { ViewAxes = from.ViewAxes },
             PropertyId.ViewTimelineInset => to with { ViewInsets = from.ViewInsets },
-            _ => to with { Scope = from.Scope, ScopeAll = from.ScopeAll },
+            PropertyId.TimelineScope => to with { Scope = from.Scope, ScopeAll = from.ScopeAll },
+            PropertyId.AnimationTrigger => to with { AnimationTriggers = from.AnimationTriggers },
+            PropertyId.TimelineTriggerName => to with { TriggerNames = from.TriggerNames },
+            PropertyId.TimelineTriggerSource => to with { TriggerSources = from.TriggerSources },
+            PropertyId.TimelineTriggerActivationRangeStart => to with { ActivationStart = from.ActivationStart },
+            PropertyId.TimelineTriggerActivationRangeEnd => to with { ActivationEnd = from.ActivationEnd },
+            PropertyId.TimelineTriggerActiveRangeStart => to with { ActiveStart = from.ActiveStart },
+            PropertyId.TimelineTriggerActiveRangeEnd => to with { ActiveEnd = from.ActiveEnd },
+            _ => to with { TriggerScope = from.TriggerScope, TriggerScopeAll = from.TriggerScopeAll },
         };
         d.Timelines = to.Equals(TimelineStyle.Initial) ? null : to;
     }
