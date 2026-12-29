@@ -116,18 +116,17 @@ public sealed partial class MutableDocument
 
     internal void ParserPopQueue() => CePopAndInvoke();
 
-    internal int ParserCreateForToken(string localName, ElementNamespace ns, IReadOnlyList<MutableAttr> attributes, bool integrationPoint, int registryParent)
+    internal int ParserCreateForToken(string localName, ElementNamespace ns, IReadOnlyList<MutableAttr> attributes, ushort parserFlags, int registryParent)
     {
         int s = (registryParent >= 0
             ? CeCreateForToken(localName, ns, attributes, forFragment: false, Make(registryParent), parentGiven: true)
             : CeCreateForToken(localName, ns, attributes, forFragment: false)).Slot;
-        if (integrationPoint)
-        {
-            _flags[s] |= FIntegration;
-        }
+        _flags[s] |= parserFlags;
 
         return s;
     }
+
+    internal bool HadDuplicateAttributes(int s) => (_flags[s] & F.DuplicateAttribute) != 0;
 
     internal int ParserAttributeCount(int s) => _attrCount[s];
 
@@ -139,13 +138,10 @@ public sealed partial class MutableDocument
         _systemId = systemId;
     }
 
-    internal int ParserCreateElement(ElementNamespace ns, int atom, bool integrationPoint)
+    internal int ParserCreateElement(ElementNamespace ns, int atom, ushort parserFlags)
     {
         int s = CreateElementAtom(ns, atom);
-        if (integrationPoint)
-        {
-            _flags[s] |= FIntegration;
-        }
+        _flags[s] |= parserFlags;
 
         return s;
     }

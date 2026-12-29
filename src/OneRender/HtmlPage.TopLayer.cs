@@ -19,6 +19,9 @@ public sealed partial class HtmlPage
     }
 
     // Called before the restyle: the elements that are or were in the top layer take their place in it, or lose it.
+    // The styled node of an element's ::backdrop box, -1 without one.
+    internal int BackdropOf(int owner) => _front?.BackdropOf(owner) ?? -1;
+
     private void MarkTopLayerDirty()
     {
         if (_topLayerChanged)

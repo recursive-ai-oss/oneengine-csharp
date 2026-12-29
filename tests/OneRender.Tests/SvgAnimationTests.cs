@@ -261,6 +261,15 @@ public class SvgAnimationTests
         Assert.Equal([0, 255, 0, 255], still.Pixels.AsSpan(0, 4).ToArray());
     }
 
+    [Theory]
+    [InlineData("<rect id=r width=100 height=10 fill=lime><set attributeName=height to=100 /></rect>")]
+    [InlineData("<switch><set systemLanguage=x-xl href=#r attributeName=width to=0 /><set href=#r attributeName=height to=100 /></switch><rect id=r width=100 height=0 fill=lime />")]
+    public void AnAnimatedGeometryAttributeIsDrawn(string drawing)
+    {
+        RgbaImage still = HtmlRender.ToImage("<style>body{margin:0}</style><svg width=100 height=100>" + drawing + "</svg>", new HtmlRenderOptions { Width = 100, Height = 100, AnimationTime = 0 });
+        Assert.Equal([0, 255, 0, 255], still.Pixels.AsSpan(((50 * 100) + 50) * 4, 4).ToArray());
+    }
+
     [Fact]
     public void EditingTheDocumentKeepsWhatRunsAndStartsWhatIsNew()
     {
