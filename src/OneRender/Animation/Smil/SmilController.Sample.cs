@@ -274,7 +274,7 @@ internal sealed partial class SmilController
 
         var numbers = new List<double>();
         var letters = new List<string>();
-        foreach ((char letter, double[] arguments) in RecursiveAI.OneHtml.Css.SvgPathCommands.Absolute(text))
+        foreach ((char letter, double[] arguments) in PathInterpolation.Absolute(text))
         {
             letters.Add(char.ToString(letter));
             numbers.AddRange(arguments);

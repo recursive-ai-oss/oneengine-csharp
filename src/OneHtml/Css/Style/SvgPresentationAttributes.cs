@@ -494,8 +494,8 @@ internal static class SvgPresentationAttributes
             return null;
         }
 
-        var sb = new StringBuilder(raw.Length + 14);
-        sb.Append("path(\"");
+        var sb = new StringBuilder(raw.Length + 8);
+        sb.Append('"');
         foreach (char c in raw)
         {
             if (c is '"' or '\\')
@@ -506,7 +506,7 @@ internal static class SvgPresentationAttributes
             sb.Append(c == '\n' || c == '\r' || c == '\f' ? ' ' : c);
         }
 
-        return sb.Append("\")").ToString();
+        return sb.Append('"').ToString();
     }
 
     private static int PathArity(char command) => (command is >= 'A' and <= 'Z' ? (char)(command | 0x20) : command) switch

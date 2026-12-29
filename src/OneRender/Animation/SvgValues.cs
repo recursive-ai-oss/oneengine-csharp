@@ -13,7 +13,7 @@ internal static class SvgValues
     // In ordinal order.
     public static readonly string[] Names =
     [
-        "clip-rule", "color-interpolation", "color-interpolation-filters", "cx", "cy", "d", "fill", "fill-opacity", "fill-rule", "height", "r", "rx", "ry", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity",
+        "clip-rule", "color-interpolation", "color-interpolation-filters", "cx", "cy", "fill", "fill-opacity", "fill-rule", "height", "r", "rx", "ry", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity",
         "stroke-width", "width", "x", "y",
     ];
 
@@ -29,7 +29,7 @@ internal static class SvgValues
     public static string Initial(string name) => name switch
     {
         "fill" => "rgb(0, 0, 0)",
-        "d" or "stroke" or "stroke-dasharray" => "none",
+        "stroke" or "stroke-dasharray" => "none",
         "clip-rule" or "fill-rule" => "nonzero",
         "color-interpolation" => "srgb",
         "color-interpolation-filters" => "linearrgb",
@@ -45,11 +45,6 @@ internal static class SvgValues
         if (text.Length == 0)
         {
             return text;
-        }
-
-        if (name == "d")
-        {
-            return PathData(text) is { } data ? Path(data) : "none";
         }
 
         if (name is "fill" or "stroke")
@@ -107,7 +102,7 @@ internal static class SvgValues
     /// </summary>
     public static string Add(string name, string underlying, string value)
     {
-        if (name is "d" or "fill" or "stroke" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
+        if (name is "fill" or "stroke" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
         {
             return value;
         }
@@ -133,7 +128,7 @@ internal static class SvgValues
     /// <summary>The value as <c>getComputedStyle</c> writes it: lengths with their unit (CSSOM section 9).</summary>
     public static string Resolved(string name, string value)
     {
-        if (name is "d" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity")
+        if (name is "fill" or "stroke" or "fill-opacity" or "stroke-opacity")
         {
             return value;
         }
@@ -156,35 +151,13 @@ internal static class SvgValues
         return sb.ToString();
     }
 
-    // The path data of a d value, written as path("...") or, in the attribute, bare.
-    private static string? PathData(string value)
-    {
-        if (value.Equals("none", StringComparison.OrdinalIgnoreCase) || value.Length > PathInterpolation.MaxLength)
-        {
-            return null;
-        }
-
-        int open = value.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && value.EndsWith(')') ? 5 : 0;
-        return open == 0 ? value : value.Substring(open, value.Length - open - 1).Trim().Trim('\"', '\'');
-    }
-
-    private static string Path(string data) => "path(\"" + SvgPathCommands.Canonical(data) + "\")";
-
     public static bool CanInterpolate(string name, string from, string to) =>
-        name == "d" ? PathData(from) is { } p && PathData(to) is { } q && PathInterpolation.Matches(p, q) :
         name is "fill" or "stroke" ? TryColor(from, false, out _) && TryColor(to, false, out _) : TryPairs(name, from, to, out _, out _, out _, out _);
 
     /// <summary>The value between two computed values; values that do not interpolate swap half way (CSS Values 4 section 4).</summary>
     public static string Interpolate(string name, string from, string to, double t)
     {
-        if (name == "d")
-        {
-            if (CanInterpolate(name, from, to))
-            {
-                return "path(\"" + PathInterpolation.Mix(PathData(from)!, PathData(to)!, t) + "\")";
-            }
-        }
-        else if (name is "fill" or "stroke")
+        if (name is "fill" or "stroke")
         {
             if (TryColor(from, false, out CssColor a) && TryColor(to, false, out CssColor b))
             {
