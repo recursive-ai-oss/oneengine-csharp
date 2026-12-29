@@ -137,6 +137,11 @@ internal readonly struct StyleSource
         return false;
     }
 
+    // Read for the @property registrations, without making a snapshot.
+    internal object Sheets => _live is not null ? _live.Sheets : _snapshot!.Sheets;
+
+    internal object RegisteredProperties => _live is not null ? _live.RegisteredProperties : _snapshot!.Context.RegisteredProperties;
+
     /// <summary>An immutable view of the current state; allocates when the source is live.</summary>
     public DocumentStyles ToSnapshot() => _live is not null ? _live.ToSnapshot() : _snapshot!;
 }

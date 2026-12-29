@@ -50,4 +50,14 @@ public class DynamicRegressionTests
         Assert.Equal(0, img.Pixels[((80 * 300) + 50) * 4]);
         Assert.Equal(255, img.Pixels[((120 * 300) + 50) * 4]);
     }
+
+    [Fact]
+    public void AnSvgDocumentLaysOutWhatItsForeignObjectsHold()
+    {
+        // SVG 2 section 13.5: as in an inline svg, the content of a foreignObject is boxes of the page.
+        InteractivePage page = Open(MutableDocument.ParseXml("<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200'><foreignObject x='10' y='20' width='100' height='100'>" +
+            "<svg id='s' width='100' height='100' style='padding-left:12px'/></foreignObject></svg>", "image/svg+xml"));
+        var box = page.GetBoundingClientRect(page.MutableDocument!.GetElementById("s"));
+        Assert.Equal((10, 20, 112, 100), (box.X, box.Y, box.Width, box.Height));
+    }
 }

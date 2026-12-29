@@ -532,6 +532,27 @@ internal sealed partial class Fragmenter
 
     private double ColumnHeightRaw(int k) => _rNest ? NestedColumnHeight(in _rPlan, _rPlan.Definite ? Math.Min(k / _rPlan.PerRow, _rPlan.SubRows - 1) : k / _rPlan.PerRow) : BalancedRowColumn(k / Math.Max(1, _rPlan.PerRow)) ? _rLastH : _rPlan.Wrap && k < _rPlan.PerRow && _rFirstH > 0 ? _rFirstH : _rH;
 
+    // How far down a box that continues past column k fills it: the column's height, but in a wrapped container that balances
+    // (Multicol 2 section 4.2) each row's columns are only as tall as the content of the tallest one, which forced breaks can
+    // leave far short of the column-height.
+    private double FillHeight(int k, in AFrame f)
+    {
+        double h = ColumnHeightOf(k);
+        int per = _rPlan.PerRow;
+        if (_rNest || !_rPlan.Wrap || !_rPlan.Balanced || per < 1 || per > 64)
+        {
+            return h;
+        }
+
+        double tallest = 0;
+        for (int q = k / per * per, end = Math.Min(_rCount, q + per); q < end; q++)
+        {
+            tallest = Math.Max(tallest, YeV(q, in f) - YsV(q, in f) + TV(q, in f));
+        }
+
+        return Math.Min(h, tallest);
+    }
+
     // Multicol 2 section 4.2: the columns of the last row of a wrapped container are balanced inside the column height, so they are shorter than the rows above.
     private bool BalancedRowColumn(int subRow) => !double.IsNaN(_rLastH) && subRow == (_rCount - 1) / Math.Max(1, _rPlan.PerRow);
 
@@ -679,7 +700,8 @@ internal sealed partial class Fragmenter
             return true;
         }
 
-        if (IsAbsolute(box) && !IsMono(c, box) && SplitsHere(c, _asp - 1))
+        // A box with size containment is monolithic even when empty, so a positioned one is never cut (CSS Containment 2 §3.1).
+        if (IsAbsolute(box) && !IsMono(c, box) && !(box.Values.HasSizeContainment && _kind == FragmentationKind.Column) && SplitsHere(c, _asp - 1))
         {
             return false;
         }
@@ -1130,7 +1152,9 @@ internal sealed partial class Fragmenter
 
         // CSS Fragmentation 3 section 5.1: positioned content reaches columns that the box holding it does not. A box that draws its content
         // as a group (opacity, transform, filter) has an empty fragment in each of them, so that the content there is still part of it.
-        int kBox = kE;
+        // A box whose floats or clipped overflow reach further than the box itself has a fragment there to hold them, but the box ends where
+        // its own height does (CSS 2 section 10.6.3: floats do not count towards a block's height).
+        int kBox = reachBot > cBot && !staticFits ? Math.Min(kE, Math.Max(kS, FindKEnd(cBot, rs, re, in rangeFrame))) : kE;
         if (_kind == FragmentationKind.Column && !box.IsNull && (box.Values.Opacity < 1 || box.Values.CreatesTransformContext || box.Values.CreatesFilterContainingBlock)
             && Math.Max(PositionedReach(c), _t.OverflowOf(c).Bottom) is var reach && reach > r.Height + Eps)
         {
@@ -1194,7 +1218,7 @@ internal sealed partial class Fragmenter
                 topCol = TV(k, in p);
             }
 
-            double botCol = k > kBox ? topCol : k == kBox ? cBot - YsV(k, in p) + TV(k, in p) : ColumnHeightOf(k) - p.AccBottom;
+            double botCol = k > kBox ? topCol : k == kBox ? cBot - YsV(k, in p) + TV(k, in p) : FillHeight(k, in p) - p.AccBottom;
             if (k < kBox && _kind == FragmentationKind.Column)
             {
                 // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes

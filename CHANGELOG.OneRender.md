@@ -24,6 +24,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A transition of `display` no longer cancels the other transitions of the element it keeps shown.
 - An animation of `display` takes the element’s box away and brings it back.
 - Animations: a finished CSS transition that script plays again shows its effect again.
+- A CSS animation on an inactive scroll or view timeline no longer asks for frame after frame while it waits.
 - An animated geometry attribute of an SVG shape is drawn, and `animateMotion` follows the path a style rule gives an `mpath` target.
 - Animations: a CSS animation or transition is pending, with no start time, until the next frame; a pause from `animation-play-state` replaces a pending play; a finished CSS animation that does not fill is no longer listed by `getAnimations()`.
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.

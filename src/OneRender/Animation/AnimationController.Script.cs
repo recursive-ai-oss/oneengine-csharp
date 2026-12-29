@@ -56,7 +56,10 @@ internal sealed partial class AnimationController
     }
 
     /// <summary>True while an animation waits for the next frame or a notification waits to be taken.</summary>
-    public bool HasPendingWork => _pendingTasks.Count > 0 || _microtasks.Count > 0;
+    public bool HasPendingWork => _pendingTasks.Count > _parkedTasks || _microtasks.Count > 0;
+
+    // The tasks the last frame left waiting for an inactive timeline: a layout or a scroll gives it a time, not another frame.
+    private int _parkedTasks;
 
     /// <summary>The number of notifications waiting to be taken.</summary>
     public int NotificationCount => _noteCount;
@@ -78,6 +81,7 @@ internal sealed partial class AnimationController
 
     internal void AddPending(TimedAnimation a)
     {
+        _parkedTasks = 0;
         if (!a.InPendingList)
         {
             a.InPendingList = true;
@@ -204,6 +208,7 @@ internal sealed partial class AnimationController
             }
 
             _pendingTasks.RemoveRange(waiting, _pendingTasks.Count - waiting);
+            _parkedTasks = waiting;
         }
 
         for (int i = 0; i < _registry.Count; i++)
