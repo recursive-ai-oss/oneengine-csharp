@@ -1498,7 +1498,8 @@ public sealed partial class HtmlFrontEnd
         }
 
         ComputedValues o = table[new StyleId(origIndex)];
-        InnerDisplay inside = o.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes ? o.Display.Inside : InnerDisplay.FlowRoot;
+        // A -webkit-box is not a flex display to the fieldset (HTML §15.3.13 names flex and grid): its content box stays a block.
+        InnerDisplay inside = !o.Ext.LegacyBox && o.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes ? o.Display.Inside : InnerDisplay.FlowRoot;
         StyleId anon = table.GetAnonymous(fieldsetStyle, new DisplayType(OuterDisplay.Block, inside));
         ComputedValues v = table[anon];
         v.IsFieldsetContent = true;

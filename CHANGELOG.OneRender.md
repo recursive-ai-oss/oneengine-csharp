@@ -15,6 +15,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
+- A value a script or the user gives a `dir=auto` text control turns its direction.
+- Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
 - Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
 - Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
 - `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
@@ -552,6 +555,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `ImageStore.ResolveAll` decodes a set of pictures, several at once, with a limit on the degree of parallelism.
 - `IImageSource.AllowsEmbeddedResource` and `IResourceResolver.AllowsEmbeddedResource`: a host can refuse the address an `iframe`, `object` or `embed` names, and then nothing looks it up. A refused `object` shows its fallback content. A class that wraps an image source or resolver has to forward the member.
 - A font file that is not there yet: `HtmlPageOptions.FontPending` (or `IFontResourceResolver.IsPending`) keeps the face loading and text in the next family, and `InteractivePage.FontArrived` asks again and lays out only the text set in the families that waited.
+
+### Deprecated
+
+- `display: run-in` is an invalid value, as in browsers. `DisplayType.IsRunIn` (now always false) and the constructor that takes it are obsolete.
 
 ## [1.13.1] - 2026-12-25
 
