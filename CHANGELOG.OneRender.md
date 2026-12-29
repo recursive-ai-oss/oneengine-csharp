@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: `use` reads a file without a fragment, an XML file with another root and the references the copy makes to further files; `text-transform` applies to SVG text; a printed drawing shows its animations at time zero; a `data:` image keeps its fragment out of the drawing, an invalid `viewBox` on a `view` is ignored, a zero `viewBox` shows nothing rather than a broken image, and an overflowing zoomed drawing keeps its zoom and paints no background in its margin.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
 - Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
 - `flex-flow` takes `balance`, `flex-wrap` serializes as `wrap-reverse balance`, and `flex-line-count` takes math functions.
