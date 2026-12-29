@@ -1008,7 +1008,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             // HTML §15.3.13: a floated or absolutely positioned legend is out of flow, so it is not the rendered legend.
-            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle, !IsHtmlTag(element.Parent, "fieldset")) : Blockify(style);
+            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle, !IsHtmlTag(element.Parent, "fieldset")) : IsHtmlTag(element, "legend") ? Blockify(style) : style;
         }
 
         return AdjustControl(element, kind, style, parentStyle);
