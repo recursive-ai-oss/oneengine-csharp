@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (timeline triggers)
+
+- CSS animations are played by timeline triggers: `timeline-trigger`, `animation-trigger` and `trigger-scope` (Animation Triggers 1).
+- Lengths in an attachment range of a scroll timeline are distances along the scroll range.
+
 ### Added
 
 - `ViewportMeta.Resolve` and `InteractivePage.MetaViewportDevice`: a host that shows a page as a mobile browser does gets the layout viewport `<meta name="viewport">` asks for, also when a script writes the element.
