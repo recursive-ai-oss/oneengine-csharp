@@ -334,7 +334,9 @@ internal sealed partial class Fragmenter
                 {
                     // In-flow boxes that overflow a fixed-height parent are printed on the pages after it, like abspos boxes (Break 3 §5.1).
                     double h = r.Height;
-                    if (abs && !ClipsBlockOverflow(b))
+                    // Transforms are applied after fragmentation (CSS Break 3 section 2): a transformed positioned box takes the pages of
+                    // its layout box, not of what its transformed descendants cover, which nested scales can make astronomically large.
+                    if (abs && !ClipsBlockOverflow(b) && !v.HasTransform)
                     {
                         h = Math.Max(h, _t.OverflowOf(node).Bottom);
                     }

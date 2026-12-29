@@ -78,3 +78,15 @@ public class PositionedContentPastTheFlowTests
     public void AContainedPositionedBoxTallerThanThePageTakesThePagesItReaches(string overflow) =>
         Assert.Equal(4, Doc("</style><div style='position:absolute;width:100%;contain:size;height:768px;overflow-y:" + overflow + "'></div>").PageCount);
 }
+
+/// <summary>CSS Break 3 section 2: transforms are applied after fragmentation, so nested scales do not make pages without end.</summary>
+public class TransformedPositionedPagesTests
+{
+    [Fact]
+    public void NestedScaledPositionedBoxesDoNotMultiplyThePages()
+    {
+        PagedDocument d = PagedDocument.Create("<!DOCTYPE html><style>div{position:absolute;width:100px;height:100px;transform:scale(50);transform-origin:0 0}</style>"
+            + "<div><div><div><div>a</div></div></div></div>", new PagedOptions(FontProviders.CreateDefault()));
+        Assert.Equal(1, d.PageCount);
+    }
+}
