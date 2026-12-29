@@ -49,6 +49,7 @@ internal sealed partial class RuleGatherer
             NestedLength = old.NestedLength,
             HasContainerRules = old.HasContainerRules,
             HasContainerCustomReaders = old.HasContainerCustomReaders,
+            ContainersCountTree = old.ContainersCountTree,
         };
         segment.Layers.AddRange(old.Layers);
         segment.Diagnostics.AddRange(old.Diagnostics);

@@ -210,6 +210,14 @@ public sealed partial class DisplayList
 
             case ItemKind.SvgImage:
                 rec.A = StoreString(source._strings[rec.A - 1]);
+                if (rec.E > 0)
+                {
+                    Grow(ref _handles, _handleCount + rec.E);
+                    Array.Copy(source._handles, rec.D, _handles, _handleCount, rec.E);
+                    rec.D = _handleCount;
+                    _handleCount += rec.E;
+                }
+
                 break;
             case ItemKind.BeginTag:
                 rec.B = rec.B == 0 ? 0 : StoreString(source._strings[rec.B - 1]);
