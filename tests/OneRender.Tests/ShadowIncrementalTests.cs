@@ -135,6 +135,17 @@ public class ShadowIncrementalTests
         }
 
         Assert.Equal(kept, p.Page.Styled.FindBySource(md.Snapshot().Document.GetElementById("d").Index).Index);
+
+        // A slot that comes into the shadow tree with the same change as a child of the host takes its children from the slot that had them.
+        MutableNode slot = md.CreateElement("slot");
+        slot.SetAttribute("name", "x");
+        MutableNode wrap = host.ShadowRoot.FirstChild;
+        wrap.InsertBefore(slot, wrap.FirstChild);
+        MutableNode late = md.CreateElement("span");
+        late.SetAttribute("slot", "x");
+        late.AppendChild(md.CreateTextNode("late"));
+        host.AppendChild(late);
+        AssertSameAsFresh(p, md, "a slot and a child");
     }
 
     [Fact]

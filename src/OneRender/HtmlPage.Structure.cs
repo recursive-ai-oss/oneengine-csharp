@@ -2063,21 +2063,16 @@ public sealed partial class HtmlPage
             hosts.Add(index);
         }
 
-        // What changes the shadow tree itself builds the host again.
+        // What changes anywhere in the shadow tree itself (a slot may come or go with it) builds the host again.
         void Drop(Node changed)
         {
-            if (changed.IsNull)
+            for (Node a = changed; !a.IsNull; a = a.Parent)
             {
-                return;
-            }
-
-            if (changed.IsShadowRoot)
-            {
-                hosts.Remove(changed.Host.Index);
-            }
-            else if (changed.IsSlot)
-            {
-                hosts.Remove(OwnerOfSlot(changed).Index);
+                if (a.IsShadowRoot)
+                {
+                    hosts.Remove(a.Host.Index);
+                    return;
+                }
             }
         }
 
