@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
 - `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
