@@ -62,7 +62,7 @@ public static class ComputedStyleSerializer
             text = ComputedValueText.Get(property, in values);
             if (text is null && sourceStyle is { } written && property is "counter-reset" or "counter-increment" or "counter-set")
             {
-                return CounterList(written.GetPropertyValue(property), property == "counter-increment" ? 1 : 0);
+                return CounterList(Tree.GeneratedContent.ResolveMath(written.GetPropertyValue(property)), property == "counter-increment" ? 1 : 0);
             }
         }
         finally

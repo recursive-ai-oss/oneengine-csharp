@@ -1208,7 +1208,8 @@ internal static partial class CanonicalValueText
                 return null;
             }
 
-            bool numbered = i + 1 < items.Count && (items[i + 1].IsNumber || (items[i + 1].Kind == CssTokenKind.Function && items[i + 1].IsDimension));
+            // A function after a name is its number, a math function that stays one, unless it is the next counter, reversed().
+            bool numbered = i + 1 < items.Count && (items[i + 1].IsNumber || (items[i + 1].Kind == CssTokenKind.Function && !items[i + 1].IsFunction("reversed")));
             parts.Add(x.Text);
             if (numbered)
             {

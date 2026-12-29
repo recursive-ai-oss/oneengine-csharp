@@ -1747,7 +1747,7 @@ public sealed partial class HtmlFrontEnd
         return other is null ? !string.Equals(value, none, StringComparison.Ordinal) : string.Equals(value, none, StringComparison.Ordinal) || string.Equals(value, other, StringComparison.Ordinal);
     }
 
-    // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset that is neither floated nor absolutely positioned. A
+    // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset that is rendered and neither floated nor absolutely positioned. A
     // display: contents element generates no box, so its children count as the fieldset's own: a display: contents legend is skipped and the
     // first legend that has a box is the rendered one, whether it sits directly in the fieldset or inside display: contents elements.
     private static bool IsRenderedLegend(StyleSource styles, LayoutNode element)
@@ -1775,7 +1775,7 @@ public sealed partial class HtmlFrontEnd
             if (n.Kind == NodeKind.Element)
             {
                 bool contents = IsContents(styles, n);
-                if (IsHtmlTag(n, "legend") && !contents && IsInFlow(styles, n))
+                if (IsHtmlTag(n, "legend") && !contents && IsInFlow(styles, n) && styles.GetStyle(n).GetComputedValue("display") != "none")
                 {
                     return n.Equals(element);
                 }
