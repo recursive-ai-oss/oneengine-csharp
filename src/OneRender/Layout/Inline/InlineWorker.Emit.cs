@@ -317,7 +317,8 @@ internal sealed partial class InlineWorker
         ref readonly ComputedValues cv = ref _container.Values;
         if (cv.Height.Kind != LengthKind.Px || double.IsNaN(cv.Height.Value))
         {
-            return double.NaN;
+            // A height the block layout settled for the box (a stretched or flexed item, a percentage) is just as definite (Flexbox §9.8).
+            return _host is BlockLayoutEngine engine ? engine.DefiniteHeightOf(_container) : double.NaN;
         }
 
         double h = cv.Height.Value;

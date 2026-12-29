@@ -1804,6 +1804,9 @@ public sealed partial class BlockLayoutEngine
     /// <summary>The height children's percentages resolve against (CSS2 §10.5): the specified height, or the one a preferred aspect ratio gives (CSS Sizing 4 §5.1), or NaN when the box's height is indefinite.</summary>
     private static double PercentBasisH(in Frame f) => (f.Flags & FrameFlags.PercentHeightIndefinite) != 0 ? double.NaN : double.IsNaN(f.SpecH) ? f.RatioH : f.SpecH;
 
+    /// <summary>The height percentages inside <paramref name="container"/> resolve against while its inline content is laid out, or NaN.</summary>
+    internal double DefiniteHeightOf(Box container) => _sp > 0 && _frames[_sp - 1].Box == container.Index ? PercentBasisH(in _frames[_sp - 1]) : double.NaN;
+
     // Grid 2 §6.2: a percentage on a grid item resolves against its grid area, which is unknown (cyclic) while the rows are being
     // sized, not against the grid container's own height.
     private double GridAreaBasis(Box item) => item.Index < _gridRowLength.Length ? _gridRowLength[item.Index] : double.NaN;
