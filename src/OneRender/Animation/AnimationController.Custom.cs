@@ -437,6 +437,12 @@ internal sealed partial class AnimationController
         {
             foreach (KeyValuePair<string, string> kv in frame.Values)
             {
+                // A value no declaration could hold, such as one with an unmatched bracket, is not a keyframe value (Web Animations 1 section 5.3).
+                if (!IsCustomValue(kv.Value))
+                {
+                    continue;
+                }
+
                 if (!byName.TryGetValue(kv.Key, out var lists))
                 {
                     byName.Add(kv.Key, lists = ([], [], [], []));
@@ -488,6 +494,13 @@ internal sealed partial class AnimationController
         }
 
         return tracks;
+    }
+
+    // What CustomPropertyOverrides.Set takes (CSS Variables 1 section 2).
+    private static bool IsCustomValue(string text)
+    {
+        RecursiveAI.OneHtml.Css.ComponentValueList tokens = CssTree.ParseComponentValueList(text).Values.Trimmed();
+        return RecursiveAI.OneHtml.Css.VarSubstitution.IsValidSyntax(tokens) && RecursiveAI.OneHtml.Css.VarSubstitution.IsDeclarationValue(tokens);
     }
 
     // The computed value of a keyframe's text on the element (CSS Properties and Values API 1 section 5.3: var() is substituted, relative

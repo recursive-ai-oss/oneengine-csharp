@@ -14,6 +14,16 @@ public class AnimatedDependencyTests
 
     private static string? Read(InteractivePage p, string property) => p.GetResolvedValue(Ix.Id(p, "target"), property);
 
+    [Theory]
+    [InlineData("<length>", "20px)")]
+    [InlineData("*", "var(--x))")]
+    [InlineData("<length>", "calc-size(max-content, size * em))")]
+    public void AKeyframeValueWithAnUnmatchedBracketIsIgnored(string syntax, string value)
+    {
+        InteractivePage p = Page($"@property --length{{syntax:'{syntax}';inherits:false;initial-value:5px}}@keyframes a{{from{{--length:{value}}}to{{--length:{value}}}}}#target{{animation:a 10s -5s linear paused}}");
+        Assert.Equal("5px", Read(p, "--length"));
+    }
+
     [Fact]
     public void AShorthandWithVarFollowsAnAnimatedProperty()
     {
