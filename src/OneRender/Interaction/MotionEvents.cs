@@ -21,6 +21,13 @@ public sealed class TransitionEvent : DomEvent
 
     /// <summary>The pseudo-element the transition runs on, such as <c>::before</c>, <c>::after</c> or <c>::picker(select)</c>, or empty for the element itself.</summary>
     public string PseudoElement { get; internal set; } = string.Empty;
+
+    internal Animation.TimedAnimation? Source;
+
+    internal InteractivePage? Page;
+
+    /// <summary>The CSS animation or transition the event is about (<c>animation</c>, CSS Animations 2 and CSS Transitions 2); null for an event made by a host.</summary>
+    public PageAnimation? Animation => Source is { } source ? Page?.HandleOf(source) : null;
 }
 
 /// <summary>
@@ -44,4 +51,11 @@ public sealed class AnimationEvent : DomEvent
 
     /// <summary>The pseudo-element the animation runs on, such as <c>::before</c>, <c>::after</c> or <c>::picker(select)</c>, or empty for the element itself.</summary>
     public string PseudoElement { get; internal set; } = string.Empty;
+
+    internal Animation.TimedAnimation? Source;
+
+    internal InteractivePage? Page;
+
+    /// <summary>The CSS animation or transition the event is about (<c>animation</c>, CSS Animations 2 and CSS Transitions 2); null for an event made by a host.</summary>
+    public PageAnimation? Animation => Source is { } source ? Page?.HandleOf(source) : null;
 }

@@ -13,6 +13,10 @@ public sealed partial class ComputedStyle
     // The computed text of the initial value of the other properties, where it is not a keyword: it depends on nothing of the element.
     private static readonly string?[] InitialTexts = new string?[PropertyIds.Count];
 
+    // Written out in their grammar's order, which leaves a single lowercase word as it is: only that is answered here.
+    private static readonly int ContainerType = PropertyIds.Get("container-type");
+    private static readonly int PositionTryFallbacks = PropertyIds.Get("position-try-fallbacks");
+
     private static bool[] BuildRewritten()
     {
         var rewritten = new bool[PropertyIds.Count];
@@ -41,10 +45,10 @@ public sealed partial class ComputedStyle
             "speak", "grid-lanes-direction", "grid-lanes-pack", "clip", "fit-tolerance", "flow-tolerance", "vertical-align", "word-spacing",
             "box-shadow", "text-shadow", "aspect-ratio", "text-decoration-line", "row-rule-width",
             "column-rule-inset-cap-start", "column-rule-inset-cap-end", "column-rule-inset-junction-start", "column-rule-inset-junction-end",
-            "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end",
+            "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end", "math-depth",
 
             // Written out from their longhands although the table does not file them as shorthands.
-            "border-spacing", "background-position", "container", "columns", "container-type", "position-try-fallbacks",
+            "border-spacing", "background-position", "container", "columns",
         })
         {
             int id = PropertyIds.Get(name);
@@ -84,6 +88,11 @@ public sealed partial class ComputedStyle
 
         if (letters && !other)
         {
+            if ((physical == ContainerType || physical == PositionTryFallbacks) && (text.Contains(' ') || text.AsSpan().ContainsAnyInRange('A', 'Z')))
+            {
+                return null;
+            }
+
             return text;
         }
 

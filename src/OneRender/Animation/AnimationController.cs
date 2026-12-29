@@ -229,6 +229,9 @@ internal sealed partial class AnimationController : IStyleHolder
 
     // ------------------------------------------------------------------------------------------------------------ identity change
 
+    // Whether any element has a transition or animation, running or finished.
+    internal bool HasEffects => _effects.Count > 0;
+
     /// <summary>
     /// After the document was replaced by a snapshot with other node indices (a mutable document): effects follow their elements to
     /// the new indices, and those of elements that are gone, and queued events for them, are dropped.
@@ -972,6 +975,14 @@ internal sealed partial class AnimationController : IStyleHolder
         // A page built again may have new rules, which nothing on the element shows.
         bool keyframesMayDiffer = KeyframesMayHaveChanged || previous is not null || (hasBefore && (before.FontSize != baseValues.FontSize || before.Zoom != baseValues.Zoom || !ReferenceEquals(beforeCustom, tree.CustomOf(i))));
         UpdateAnimations(tree, e, i, in baseValues, now, keyframesMayDiffer);
+        foreach (TransitionInstance t in e.Transitions)
+        {
+            if (t.Override is { } replaced && (keyframesMayDiffer || replaced.ContextBound))
+            {
+                ResolveScriptTracks(tree, e, i, replaced);
+            }
+        }
+
         foreach (AnimationInstance script in e.Animations)
         {
             // Script keyframes are computed values too: font-relative units and var() follow the element (Web Animations 1 section 5.3.3),
@@ -1287,7 +1298,7 @@ internal sealed partial class AnimationController : IStyleHolder
 
     // ------------------------------------------------------------------------------------------------------------ events
 
-    private void Emit(MotionEventKind kind, int key, string name, double elapsedMs, double scheduled, int order)
+    private void Emit(MotionEventKind kind, int key, string name, double elapsedMs, double scheduled, int order, TimedAnimation source)
     {
         if (_eventCount >= MaxPendingEvents)
         {
@@ -1299,7 +1310,7 @@ internal sealed partial class AnimationController : IStyleHolder
             Array.Resize(ref _events, _events.Length * 2);
         }
 
-        _events[_eventCount++] = new PendingMotionEvent { Kind = kind, Key = key, Name = name, ElapsedSeconds = elapsedMs / 1000, ScheduledTime = scheduled, Order = order };
+        _events[_eventCount++] = new PendingMotionEvent { Kind = kind, Key = key, Name = name, ElapsedSeconds = elapsedMs / 1000, ScheduledTime = scheduled, Order = order, Source = source };
     }
 
     // Events are dispatched in the order of the time they were scheduled for, ties by the composite order of the effect, then kind and

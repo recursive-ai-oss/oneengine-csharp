@@ -71,7 +71,7 @@ public sealed partial class InteractivePage
                 : null;
         }
 
-        if (!motion.AffectsProperty(_page.Styled, s.Index, id))
+        if (!motion.AffectsProperty(_page.Styled, s.Index, id == PropertyId.BaselineShift ? PropertyId.VerticalAlign : id))
         {
             return null;
         }

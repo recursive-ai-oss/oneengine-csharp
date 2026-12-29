@@ -200,6 +200,9 @@ internal static class SelectorSerializer
                 }
 
                 break;
+            case SimpleKind.Logical when s.Name == "&":
+                sb.Append('&');
+                break;
             case SimpleKind.Logical:
                 sb.Append(':').Append(s.Name).Append('(');
                 Write(sb, s.Sub!);

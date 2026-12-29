@@ -90,7 +90,7 @@ internal sealed partial class AnimationController
                 e.Animations.Add(inst);
             }
             else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)
-                && inst.ScriptFrames.Length == 0 && CascadeStyleOf(tree, node) is { } current
+                && !inst.KeyframesOverridden && CascadeStyleOf(tree, node) is { } current
                 && KeyframesOf(current) is { } again && i < again.Count && again[i] is { } substituted)
             {
                 // The values the keyframes were computed from may have changed; times and play state are the animation's own and stay.
@@ -106,13 +106,15 @@ internal sealed partial class AnimationController
 
             inst.Seen = true;
             inst.ListIndex = i;
-            if (!inst.TimingOverridden)
+            TimingMembers set = inst.TimingOverridden;
+            inst.Delay = (set & TimingMembers.Delay) != 0 ? inst.Delay : delayMs;
+            inst.Duration = (set & TimingMembers.Duration) != 0 ? inst.Duration : durationMs;
+            inst.Iterations = (set & TimingMembers.Iterations) != 0 ? inst.Iterations : iterations;
+            inst.Direction = (set & TimingMembers.Direction) != 0 ? inst.Direction : direction;
+            inst.Fill = (set & TimingMembers.Fill) != 0 ? inst.Fill : fill;
+            if (!inst.KeyframesOverridden)
             {
-                inst.Delay = delayMs;
-                inst.Duration = durationMs;
-                inst.Iterations = iterations;
-                inst.Direction = direction;
-                inst.Fill = fill;
+                // The timing function of an animation is its keyframes'.
                 inst.Easing = easing;
             }
 
@@ -247,7 +249,7 @@ internal sealed partial class AnimationController
     /// (the keyframes OneHtml adds at 0% and 100%, or an explicit value equal to it) stays "the underlying value" and is read from the
     /// element's base style at each tick (CSS Animations 1 §4.2).
     /// </summary>
-    private static AnimationComposite ParseComposite(string? text) =>
+    internal static AnimationComposite ParseComposite(string? text) =>
         text is null ? AnimationComposite.Replace
         : text.Equals("add", StringComparison.OrdinalIgnoreCase) ? AnimationComposite.Add
         : text.Equals("accumulate", StringComparison.OrdinalIgnoreCase) ? AnimationComposite.Accumulate
@@ -303,7 +305,9 @@ internal sealed partial class AnimationController
                 }
 
                 // CSS Fonts 4: font-stretch is the legacy name of font-width, and the cascade may hand the keyframe over under either.
-                string name = string.Equals(v.Property, "font-width", StringComparison.Ordinal) ? "font-stretch" : v.Property;
+                // CSS Inline 3 §4: a baseline-shift without the shorthand animates through vertical-align, whose computed value it shares.
+                string name = string.Equals(v.Property, "font-width", StringComparison.Ordinal) ? "font-stretch"
+                    : string.Equals(v.Property, "baseline-shift", StringComparison.Ordinal) ? "vertical-align" : v.Property;
                 if (!Properties.TryGet(name, out PropertyId pid))
                 {
                     if (!frame.IsImplicit && !v.InvalidAtComputedValueTime && ShorthandFallbacks.IsHandled(name))
@@ -357,6 +361,7 @@ internal sealed partial class AnimationController
         }
 
         inst.KeyframeValues = values;
+        inst.Composite = ParseComposite(resolved.Composition);
 
         // Properties in property order, so the result does not depend on hash or declaration order.
         var tracks = new List<PropertyTrack>();
