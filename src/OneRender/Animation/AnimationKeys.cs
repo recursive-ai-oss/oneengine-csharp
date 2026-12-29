@@ -48,6 +48,10 @@ internal static class AnimationKeys
     public static bool HasBox(PseudoElementTarget pseudo) =>
         pseudo is PseudoElementTarget.Before or PseudoElementTarget.After or PseudoElementTarget.Picker or PseudoElementTarget.PickerIcon or PseudoElementTarget.Checkmark;
 
+    /// <summary>The key with the element's place in tree order in place of its index, for sorting.</summary>
+    public static int Placed(int key, RecursiveAI.OneHtml.Document? document) =>
+        document is null ? key : key >= 0 ? document.PlaceOf(key) : IsPseudo(key) ? PseudoKey(document.PlaceOf(ElementOf(key)), IsAfter(key)) : key;
+
     /// <summary>The key after the document's nodes were renumbered; -1 when the element is gone.</summary>
     public static int Remap(int key, ReadOnlySpan<int> oldToNew)
     {

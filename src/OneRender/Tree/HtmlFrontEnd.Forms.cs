@@ -1119,6 +1119,13 @@ public sealed partial class HtmlFrontEnd
                     v.MinHeight = Length.FromPx(FormMetrics.UsedLineHeight(fonts, in v) + (borderBox ? FormMetrics.Extra(in v, false) : 0));
                 }
 
+                // HTML §15.5.3: the label sits in the middle of an anonymous content box. A grid or flex button input has nothing else in
+                // it, so it is laid out as that block.
+                if (v.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes)
+                {
+                    v.Display = new DisplayType(v.Display.Outside, InnerDisplay.FlowRoot);
+                }
+
                 SingleLine(ref v);
                 CenterVertically(ref v, FormMetrics.UsedLineHeight(fonts, in v), borderBox);
                 break;
@@ -1194,6 +1201,12 @@ public sealed partial class HtmlFrontEnd
             }
             case ControlKind.TextArea:
             {
+                // A textarea keeps every space and line break of its value, whatever collapsing was asked for (HTML rendering, textarea).
+                if (v.WhiteSpaceCollapse is not (WhiteSpaceCollapseKind.Preserve or WhiteSpaceCollapseKind.BreakSpaces))
+                {
+                    v.WhiteSpaceCollapse = WhiteSpaceCollapseKind.Preserve;
+                }
+
                 int cols = 20, rows = 2;
                 string? ca = element.GetAttribute("cols");
                 if (ca is not null && TryParsePositive(ca, out int c))
@@ -1374,11 +1387,10 @@ public sealed partial class HtmlFrontEnd
 
     private bool IsOptionSelected(LayoutNode option) => Form is not null && Form.TryGetSelected(option, out bool on) ? on : option.HasAttribute("selected");
 
-    // HTML §15.3.13: a fieldset's rendered legend is not part of the fieldset's own layout (a grid or flex container lays out only the
-    // content that follows it), so for `display: grid | flex` the fieldset becomes a block and everything but the legend goes into an
-    // anonymous box that carries the original display and its flex or grid properties. Probe: a grid fieldset's first row starts after the
-    // legend and the fieldset's padding, with no grid gap between them (daisyUI's fieldset; docs/forms.md).
-    private readonly Dictionary<int, int> _fieldsetOrig = [];
+    // HTML §15.3.13: a fieldset holds its rendered legend and an anonymous content box with everything else. The content box takes the
+    // fieldset's padding, overflow, columns, flex and grid properties, so the fieldset itself is a plain flow-root around the two. The
+    // fieldset's sizes still count its padding; the content box covers that room with margins that cancel it.
+    private Dictionary<int, int> FieldsetOrig => _tree.FieldsetStyles;
     private readonly Dictionary<int, int> _wrapperOf = [];
 
     private StyleId SplitFieldset(LayoutNode element, int idx, StyleId style)
@@ -1397,14 +1409,19 @@ public sealed partial class HtmlFrontEnd
         StyleTable table = _tree.Styles;
         ComputedValues v = table[style];
         // A subgrid fieldset keeps its own grid: the parent grid's tracks reach its items only through the fieldset itself (Grid 2 §9).
-        if (v.Display.IsNone || v.Display.Inside is not (InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes) || v.GridTemplateRows.IsSubgrid || v.GridTemplateColumns.IsSubgrid)
+        // Containment 2 §3.2: skipped contents leave an empty box.
+        if (v.Display.IsNone || v.Display.IsContents || v.SkipsContents || v.GridTemplateRows.IsSubgrid || v.GridTemplateColumns.IsSubgrid)
         {
-            _fieldsetOrig.Remove(idx);
+            FieldsetOrig.Remove(idx);
             return style;
         }
 
-        _fieldsetOrig[idx] = style.Index;
-        v.Display = new DisplayType(v.Display.Outside, InnerDisplay.Flow);
+        FieldsetOrig[idx] = style.Index;
+        v.Display = new DisplayType(v.Display.Outside, InnerDisplay.FlowRoot);
+        v.OverflowX = v.OverflowY = OverflowKind.Visible;
+        v.ColumnCount = 0;
+        v.ColumnWidth = v.ColumnHeight = Length.Auto;
+        v.AlignContent = AlignKind.Normal;
         return table.Derive(style, in v);
     }
 
@@ -1412,7 +1429,7 @@ public sealed partial class HtmlFrontEnd
     // page built again.
     private void NoteFieldsetSplit(StyledTree tree, int node, bool wasSplit, int splitFrom)
     {
-        bool split = _fieldsetOrig.TryGetValue(node, out int now);
+        bool split = FieldsetOrig.TryGetValue(node, out int now);
         if (split != wasSplit)
         {
             _generatedStale |= tree.FirstChildOf(node) >= 0;
@@ -1429,18 +1446,95 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
+    // A legend that starts or stops floating or being positioned stops or starts being the rendered legend (HTML §15.3.13), which moves it
+    // between the fieldset and its content box.
+    private void NoteRenderedLegend(StyledTree tree, Node element, int node, int parent)
+    {
+        if (parent < 0 || !IsHtmlTag(element, "legend"))
+        {
+            return;
+        }
+
+        if (!IsHtmlTag(element.Parent, "fieldset"))
+        {
+            // A legend moved out of display: contents elements no longer takes its style from the node above it here.
+            _generatedStale |= FieldsetOrig.ContainsKey(parent) && IsRenderedLegend(_current, element);
+            return;
+        }
+
+        bool direct = FieldsetOrig.ContainsKey(parent);
+        if ((direct || (_wrapperOf.TryGetValue(parent, out int owner) && FieldsetOrig.ContainsKey(owner))) && direct != IsFlowLegend(_current, element))
+        {
+            _generatedStale = true;
+        }
+    }
+
+    // A rendered legend inside display: contents elements is still the fieldset's own child box (HTML §15.3.13), so it leaves the content
+    // box for the fieldset. It keeps the style it inherited from its parent element.
+    private void HoistRenderedLegend(StyleSource styles, LayoutNode element, int node)
+    {
+        if (!IsHtmlTag(element, "legend") || IsHtmlTag(element.Parent, "fieldset") || !IsFlowLegend(styles, element))
+        {
+            return;
+        }
+
+        for (int p = _tree.ParentOf(node); p >= 0; p = _tree.ParentOf(p))
+        {
+            if (_tree.Styles[_tree.StyleOf(p)].IsFieldsetContent)
+            {
+                _tree.MoveBefore(node, p);
+                return;
+            }
+        }
+    }
+
     // The content box's style: what the fieldset inherits, with the fieldset's own display and the properties that arrange its children.
     private StyleId FieldsetContentStyle(StyleId fieldsetStyle, int fieldset)
     {
         StyleTable table = _tree.Styles;
-        if (!_fieldsetOrig.TryGetValue(fieldset, out int origIndex))
+        if (!FieldsetOrig.TryGetValue(fieldset, out int origIndex))
         {
             return fieldsetStyle;
         }
 
         ComputedValues o = table[new StyleId(origIndex)];
-        StyleId anon = table.GetAnonymous(fieldsetStyle, new DisplayType(OuterDisplay.Block, o.Display.Inside));
+        InnerDisplay inside = o.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes ? o.Display.Inside : InnerDisplay.FlowRoot;
+        StyleId anon = table.GetAnonymous(fieldsetStyle, new DisplayType(OuterDisplay.Block, inside));
         ComputedValues v = table[anon];
+        v.IsFieldsetContent = true;
+        v.Height = new Length(LengthKind.Percent, 100);
+        v.BoxSizing = BoxSizingKind.BorderBox;
+        v.PaddingTop = o.PaddingTop;
+        v.PaddingRight = o.PaddingRight;
+        v.PaddingBottom = o.PaddingBottom;
+        v.PaddingLeft = o.PaddingLeft;
+        v.MarginTop = Cancel(o.PaddingTop);
+        v.MarginRight = Cancel(o.PaddingRight);
+        v.MarginBottom = Cancel(o.PaddingBottom);
+        v.MarginLeft = Cancel(o.PaddingLeft);
+        v.Ext.Resize = o.Ext.Resize;
+        v.OverflowX = o.OverflowX;
+        v.OverflowY = o.OverflowY;
+        v.TextOverflow = o.TextOverflow;
+        v.TextOverflowString = o.TextOverflowString;
+        v.UnicodeBidi = o.UnicodeBidi;
+        v.BorderTopLeftRadius = o.BorderTopLeftRadius;
+        v.BorderTopRightRadius = o.BorderTopRightRadius;
+        v.BorderBottomRightRadius = o.BorderBottomRightRadius;
+        v.BorderBottomLeftRadius = o.BorderBottomLeftRadius;
+        v.ColumnCount = o.ColumnCount;
+        v.ColumnWidth = o.ColumnWidth;
+        v.ColumnHeight = o.ColumnHeight;
+        v.ColumnFill = o.ColumnFill;
+        v.ColumnRules = o.ColumnRules;
+        v.RowRules = o.RowRules;
+        v.ColumnRuleBreak = o.ColumnRuleBreak;
+        v.RowRuleBreak = o.RowRuleBreak;
+        v.ColumnRuleVisibility = o.ColumnRuleVisibility;
+        v.RowRuleVisibility = o.RowRuleVisibility;
+        v.ColumnRuleInsets = o.ColumnRuleInsets;
+        v.RowRuleInsets = o.RowRuleInsets;
+        v.RuleColumnOverRow = o.RuleColumnOverRow;
         v.FlexDirection = o.FlexDirection;
         v.FlexWrap = o.FlexWrap;
         v.JustifyContent = o.JustifyContent;
@@ -1463,20 +1557,19 @@ public sealed partial class HtmlFrontEnd
         return table.Derive(anon, in v);
     }
 
-    private int EnsureFieldsetContent(ref Frame f)
-    {
-        if (f.Wrap < 0)
-        {
-            StyleId s = FieldsetContentStyle(_tree.StyleOf(f.Fieldset), f.Fieldset);
-            f.Wrap = _tree.NewNode(StyledNodeKind.Element, f.Fieldset, s, -1);
-            if (f.Wrap >= 0)
-            {
-                _wrapperOf[f.Wrap] = f.Fieldset;
-            }
-        }
+    private static Length Cancel(Length padding) =>
+        padding.Kind == LengthKind.Percent ? new Length(LengthKind.Percent, -padding.Value) : Length.FromPx(-FormMetrics.Px(padding));
 
-        return f.Wrap >= 0 ? f.Wrap : f.Fieldset;
+    private void AddFieldsetContent(int fieldset)
+    {
+        int content = _tree.NewNode(StyledNodeKind.Element, fieldset, FieldsetContentStyle(_tree.StyleOf(fieldset), fieldset), -1);
+        if (content >= 0)
+        {
+            _wrapperOf[content] = fieldset;
+        }
     }
+
+    private static int FieldsetContent(in Frame f) => f.Wrap >= 0 ? f.Wrap : f.Fieldset;
 
     // The list of an open drop-down: a box under the select, as wide as it and above everything else of its stacking context. Its
     // children are the select's options. Chrome draws this list in a native window that screenshots do not capture, so its look is
@@ -1602,24 +1695,18 @@ public sealed partial class HtmlFrontEnd
         return asc + ((used - natural) / 2);
     }
 
-    // HTML §15.3.13: the first legend child of a fieldset is the rendered legend. It sits over the fieldset's top border, so its box starts
-    // at the fieldset's border edge and the fieldset's own padding comes after it. In flow terms: the legend's top margin cancels the
-    // fieldset's top border and padding, and the padding comes back as `LegendGap`, space after the legend that does not collapse with the next box's margin. Probe: a fieldset with a 18 px legend and 18 px of
-    // content is 53.59 px tall (18 + 5.6 + 18 + 10 + 2), with the legend at the fieldset's top and 24 px from its left edge.
+    // HTML §15.3.13: the rendered legend is blockified and establishes a formatting context. Layout places it over the fieldset's top border.
     private StyleId AdjustLegend(StyleId style, StyleId parentStyle, bool throughContents)
     {
         StyleTable table = _tree.Styles;
-        ComputedValues p = table[parentStyle];
-        if (p.SkipsContents)
+        if (table[parentStyle].SkipsContents)
         {
             // Containment 2 section 3.2: the legend is among the skipped contents, so the fieldset is sized and drawn as an empty one.
             return style;
         }
 
         ComputedValues v = table[style];
-        double pad = FormMetrics.Px(p.PaddingTop);
-        v.MarginTop = Length.FromPx(-(p.BorderTopWidth + pad));
-        v.LegendGap = pad;
+        v.Display = v.Display.Blockified();
         v.Control = ControlKind.Legend;
         if (throughContents && v.Width.Kind == LengthKind.Auto)
         {
@@ -2107,7 +2194,8 @@ public sealed partial class HtmlFrontEnd
                         : type is not null && type.Equals("reset", StringComparison.OrdinalIgnoreCase) ? "Reset" : string.Empty;
                 }
 
-                text = Sanitize(value);
+                // The value of a button is its label as written, line breaks included.
+                text = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
                 break;
             }
 

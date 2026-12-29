@@ -160,9 +160,32 @@ public sealed partial class StyledTree : IStyleHolder
     /// <summary>Shapes of the document's inline svgs by id, as path data, for <c>offset-path: url(#id)</c>.</summary>
     internal Dictionary<string, string> OffsetShapes { get; } = new(StringComparer.Ordinal);
 
+    // HTML §15.3.13 changes how some fieldset properties are used, not their computed values: each fieldset that has an anonymous content box,
+    // with its style before that (by style index).
+    internal Dictionary<int, int> FieldsetStyles { get; } = [];
+
+    // HTML §15.3.13: a fieldset's overflow applies to its anonymous content box, so that is what scrolls when the fieldset is asked to.
+    internal StyledNode ScrollBox(StyledNode s)
+    {
+        if (!s.IsNull && FieldsetStyles.Count > 0 && FieldsetStyles.ContainsKey(s.Index))
+        {
+            for (int c = FirstChildOf(s.Index); c >= 0; c = NextSiblingOf(c))
+            {
+                ref readonly ComputedValues v = ref Styles[StyleOf(c)];
+                if (v.IsFieldsetContent && v.IsScrollContainer)
+                {
+                    return new StyledNode(this, c);
+                }
+            }
+        }
+
+        return s;
+    }
+
     /// <summary>Removes every node and diagnostic; keeps all storage and cached styles.</summary>
     public void Clear()
     {
+        FieldsetStyles.Clear();
         _foreign.Clear();
         _paintSource.Clear();
         _foreignTail.Clear();
@@ -307,6 +330,7 @@ public sealed partial class StyledTree : IStyleHolder
 
         if (!string.Equals(_src[node.Index], source, StringComparison.Ordinal))
         {
+            ReplacedChanges++;
             _src[node.Index] = source;
             NoteReplaced(node.Index);
         }
@@ -510,7 +534,17 @@ public sealed partial class StyledTree : IStyleHolder
         _src[i] = s;
     }
 
-    internal void SetReplacedSource(int i, string? source) => _src[i] = source;
+    internal void SetReplacedSource(int i, string? source)
+    {
+        if (!string.Equals(_src[i], source, StringComparison.Ordinal))
+        {
+            ReplacedChanges++;
+            _src[i] = source;
+        }
+    }
+
+    // Counts the changes of what replaced elements show, the markup of an inline drawing among them.
+    internal int ReplacedChanges { get; private set; }
 
     internal double NaturalWidthOf(int i) => _naturalW[i];
 
@@ -1159,7 +1193,15 @@ public sealed partial class StyledTree : IStyleHolder
             return i;
         }
 
-        // NewNode appended it as the last child; move it in front of `before`.
+        // NewNode appended it as the last child.
+        MoveBefore(i, before);
+        return i;
+    }
+
+    // Moves a parent's last child in front of `before`, which may be a child of another node.
+    internal void MoveBefore(int i, int before)
+    {
+        int parent = _parent[i];
         int pred = -1;
         for (int c = _first[parent]; c >= 0 && c != i; c = _next[c])
         {
@@ -1180,6 +1222,8 @@ public sealed partial class StyledTree : IStyleHolder
             _last[parent] = -1;
         }
 
+        parent = _parent[before];
+        _parent[i] = parent;
         int before2 = -1;
         for (int c = _first[parent]; c >= 0; c = _next[c])
         {
@@ -1200,8 +1244,6 @@ public sealed partial class StyledTree : IStyleHolder
         {
             _first[parent] = i;
         }
-
-        return i;
     }
 
     internal void SetText(int idx, ReadOnlySpan<char> text)

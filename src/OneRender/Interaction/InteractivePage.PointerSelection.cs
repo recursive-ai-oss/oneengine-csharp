@@ -48,7 +48,8 @@ public sealed partial class InteractivePage
 
         bool atText = CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) && HostOf(tn).IsNull && !InFormControl(tn);
         bool excluded = atText && _queries.GetUsedUserSelect(tn.Parent) == UserSelectKind.None;
-        if (!atText || excluded || !PointIsOnContent(target))
+        // Off the content, a press puts the caret at the nearest position, as browsers do.
+        if (!atText || excluded)
         {
             // A press on empty area would place a caret there in a browser, so it is asked about too; one on text that cannot be selected is not.
             if (ask && BeforeSelectionStart is not null && !excluded && _queries.GetUsedUserSelect(target.IsElement ? target : target.Parent) != UserSelectKind.None
@@ -70,7 +71,7 @@ public sealed partial class InteractivePage
             off = Math.Min(off, PointLength(tn));
         }
 
-        int unit = Math.Min(_clickCount, 3);
+        int unit = PointIsOnContent(target) ? Math.Min(_clickCount, 3) : 1;
         _pageDragUnit = unit;
         bool shift = (p.Modifiers & KeyModifiers.Shift) != 0;
         if (shift && !_selAnchor.IsNull)

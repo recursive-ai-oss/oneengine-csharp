@@ -147,10 +147,14 @@ public readonly struct ColorValue : IEquatable<ColorValue>
             }
         }
 
-        return string.Concat(text.AsSpan(0, open + 1), string.Join(' ', parts), text.AsSpan(end));
+        // A missing alpha (bit 3) is none as well.
+        return (missing & 8) != 0 && slash >= 0
+            ? string.Concat(text.AsSpan(0, open + 1), string.Join(' ', parts), " / none)")
+            : string.Concat(text.AsSpan(0, open + 1), string.Join(' ', parts), text.AsSpan(end));
     }
 
-    private static int Channel(float v) => (int)Math.Round(Math.Clamp(v, 0f, 1f) * 255, MidpointRounding.AwayFromZero);
+    // A half rounds up also when single-precision interpolation left it a hair below.
+    private static int Channel(float v) => (int)Math.Round((Math.Clamp(v, 0f, 1f) * 255) + 1e-3, MidpointRounding.AwayFromZero);
 
     /// <inheritdoc />
     public bool Equals(ColorValue other) => R.Equals(other.R) && G.Equals(other.G) && B.Equals(other.B) && A.Equals(other.A) && IsCurrentColor == other.IsCurrentColor
