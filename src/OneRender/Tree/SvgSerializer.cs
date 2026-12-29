@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height)?>? pictureSize = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -154,6 +154,11 @@ internal static class SvgSerializer
                 if (overrides is not null && n.Index != rootIndex)
                 {
                     geometry = WithAnimatedGeometry(geometry, overrides, n.LocalName);
+                }
+
+                if (pictureSize is not null && n.Index != rootIndex && n.Namespace == ElementNamespace.Svg && n.LocalName == "image")
+                {
+                    geometry = WithPictureSize(n, geometry, pictureSize);
                 }
 
                 // A transform about the element's own bounds (or with a part the renderer does not read) is worked out from the finished
@@ -792,6 +797,68 @@ internal static class SvgSerializer
         }
 
         return found;
+    }
+
+    // SVG 2 section 7.8: an image's width or height that is auto is the picture's natural one, density corrected as an img's is (HTML,
+    // "preferred density-corrected dimensions"). The renderer of the markup only knows the pixels of the file, so the size is written out.
+    private static List<(string Name, string Value)>? WithPictureSize(Node image, List<(string Name, string Value)>? geometry, Func<Node, (double Width, double Height)?> pictureSize)
+    {
+        string? width = Declared("width"), height = Declared("height");
+        bool autoWidth = IsAuto(width), autoHeight = IsAuto(height);
+        if ((!autoWidth && !autoHeight) || pictureSize(image) is not { Width: > 0, Height: > 0 } natural)
+        {
+            return geometry;
+        }
+
+        double w = natural.Width, h = natural.Height;
+        if (!autoWidth)
+        {
+            if (!TryPx(width!.Trim(), out w))
+            {
+                return geometry;
+            }
+
+            h = w * natural.Height / natural.Width;
+        }
+        else if (!autoHeight)
+        {
+            if (!TryPx(height!.Trim(), out h))
+            {
+                return geometry;
+            }
+
+            w = h * natural.Width / natural.Height;
+        }
+
+        geometry ??= [];
+        geometry.RemoveAll(static g => g.Name is "width" or "height");
+        geometry.Add(("width", w.ToString(CultureInfo.InvariantCulture)));
+        geometry.Add(("height", h.ToString(CultureInfo.InvariantCulture)));
+        // The natural ratio may differ from the pixels' (the resolutions of the two axes may), and the picture fills its natural box.
+        if (!image.HasAttribute("preserveAspectRatio"))
+        {
+            geometry.Add(("preserveAspectRatio", "none"));
+        }
+
+        return geometry;
+
+        string? Declared(string name)
+        {
+            if (geometry is not null)
+            {
+                foreach ((string n, string value) in geometry)
+                {
+                    if (n == name)
+                    {
+                        return value;
+                    }
+                }
+            }
+
+            return image.GetAttribute(name);
+        }
+
+        static bool IsAuto(string? value) => value is null || value.AsSpan().Trim().Equals("auto", StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<(string Name, string Value)>? WithAnimatedGeometry(List<(string Name, string Value)>? declared, Dictionary<string, string> animated, string tag)

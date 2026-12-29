@@ -51,6 +51,7 @@ public sealed class TextShaper
     private ResolvedFace?[] _oFace = new ResolvedFace?[16];
     private byte[] _oOrient = new byte[16];
     private int[] _probe = new int[8];
+    private readonly ResolvedFace?[] _ascii = new ResolvedFace?[0x7F - 0x20]; // the face of each printable ASCII character, in one segmentation
     private ShapingOptions? _verticalOptions;
     private ResolvedFontList? _verticalFor;
 
@@ -317,8 +318,25 @@ public sealed class TextShaper
 
         int pos = lead < text.Length ? lead : 0;
         bool attach = pos > 0;
+        bool plain = _emojiRequest == 0 && !attach;
+        if (plain)
+        {
+            Array.Clear(_ascii);
+        }
+
         while (pos < text.Length)
         {
+            // Most text: a printable ASCII character with nothing joined to it (whatever extends a cluster is U+0300 or above). It has no
+            // emoji presentation of its own, so the first face of the list that has it takes it, and that is asked once per character.
+            char c = text[pos];
+            if (plain && (uint)(c - 0x20) < 0x5F && (pos + 1 == text.Length || text[pos + 1] < 0x300) && (_ascii[c - 0x20] ??= FindSingle(list, c)) is { } known)
+            {
+                AddUnit(pos, 1, known);
+                previous = known;
+                pos++;
+                continue;
+            }
+
             int length = TextSegmentation.GetGraphemeLength(text[pos..]);
             if (length < 1)
             {

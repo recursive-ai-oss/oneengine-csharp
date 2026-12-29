@@ -1409,6 +1409,37 @@ internal static class SelectorMatcher
     }
 
     /// <summary>
+    /// Sets <paramref name="own"/> when one of the picked anchors' selectors matches the element differently under the two options, and
+    /// <paramref name="pseudo"/> when one for a pseudo-element does; a flag already set is not asked again. One match context per option
+    /// serves every selector: making one walks to the root of the element's tree.
+    /// </summary>
+    internal static void DiffersUnder(Node element, List<Css.FocusAnchor> anchors, List<int> picked, SelectorMatchOptions? from, SelectorMatchOptions? to, ref bool own, ref bool pseudo)
+    {
+        MatchCtx a = Create(element, from, false);
+        MatchCtx b = Create(element, to, false);
+        foreach (int i in picked)
+        {
+            Css.FocusAnchor anchor = anchors[i];
+            if (anchor.Pseudo ? pseudo : own)
+            {
+                continue;
+            }
+
+            if (Matches(a, anchor, element.Index) != Matches(b, anchor, element.Index))
+            {
+                (anchor.Pseudo ? ref pseudo : ref own) = true;
+            }
+        }
+
+        // The context is a copy: what one selector leaves in it does not reach the next.
+        static bool Matches(MatchCtx c, in Css.FocusAnchor anchor, int element)
+        {
+            c.IgnoreTrailingPseudo = anchor.Pseudo;
+            return (anchor.ScopeRoot < 0 || EnterScope(ref c, anchor.ScopeRoot, anchor.Selector, element)) && MatchComplex(ref c, anchor.Selector, element);
+        }
+    }
+
+    /// <summary>
     /// Appends the anchors whose compound matches the element differently under the two options. With <paramref name="onlyWithin"/> only
     /// the <c>:focus-within</c> and <c>:has()</c> compounds are tried (the element is an ancestor of the focused one, which a plain <c>:focus</c> cannot see).
     /// With <paramref name="onlySideways"/> only the compounds whose <c>:has()</c> uses a sibling combinator are tried (the element is an earlier sibling of such an ancestor).
@@ -1770,10 +1801,16 @@ internal static class SelectorMatcher
         Arena a = c.A;
         switch (s.Ns)
         {
+            // An element in no namespace, which only an XML document or a script makes (CSS Namespaces 3 section 2).
             case NsKind.None:
-                return false;
+                if (!string.IsNullOrEmpty(new Node(c.Doc, el).NamespaceURI))
+                {
+                    return false;
+                }
+
+                break;
             case NsKind.Specific:
-                if (new Node(c.Doc, el).NamespaceURI != s.NsUri)
+                if ((new Node(c.Doc, el).NamespaceURI ?? string.Empty) != s.NsUri)
                 {
                     return false;
                 }
@@ -2201,6 +2238,19 @@ internal static class SelectorMatcher
         _ => FormStateKind.VolumeLocked,
     };
 
+    /// <summary>Whether :hover, :active, :focus-within or :target-within answers otherwise for the element under the two options.</summary>
+    internal static bool ChainStateDiffers(Node element, SelectorMatchOptions from, SelectorMatchOptions to)
+    {
+        MatchCtx a = Create(element, from, false);
+        MatchCtx b = Create(element, to, false);
+        InteractionState p = from.State!, n = to.State!;
+        int el = element.Index;
+        return (InChain(ref a, p.Hover, el, false, true) || InChain(ref a, p.HoverControl, el, false, true)) != (InChain(ref b, n.Hover, el, false, true) || InChain(ref b, n.HoverControl, el, false, true))
+            || (InChain(ref a, p.Active, el, false, true) || InChain(ref a, p.ActiveControl, el, false, true)) != (InChain(ref b, n.Active, el, false, true) || InChain(ref b, n.ActiveControl, el, false, true))
+            || InChain(ref a, p.Focus, el, false) != InChain(ref b, n.Focus, el, false)
+            || InChain(ref a, p.Target, el, false) != InChain(ref b, n.Target, el, false);
+    }
+
     /// <summary>
     /// True when <paramref name="target"/> is this element (<paramref name="selfOnly"/>) or this element or one of its descendants. With
     /// <paramref name="topLayerStops"/> (<c>:hover</c> and <c>:active</c>) the chain ends at the first element in the top layer, that element
@@ -2258,7 +2308,7 @@ internal static class SelectorMatcher
 
     /// <summary>Whether the element is in the top layer: a popover that is showing, a modal dialog or a fullscreen element (CSS Positioned Layout 4 section 5.2).</summary>
     private static bool IsTopLayer(ref MatchCtx c, int index) =>
-        c.State?.FormState is { } f && c.A.Kind[index] == (byte)NodeKind.Element && FormStateOverrides.InTopLayer(f.Get(index));
+        c.State?.FormState is { HasTopLayer: true } f && c.A.Kind[index] == (byte)NodeKind.Element && FormStateOverrides.InTopLayer(f.Get(index));
 
     /// <summary>
     /// A shadow host matches <c>:focus</c> while an element of its shadow tree, at any depth of nested shadow trees, holds focus (Selectors 4 on

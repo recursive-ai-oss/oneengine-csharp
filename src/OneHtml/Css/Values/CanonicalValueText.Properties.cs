@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace RecursiveAI.OneHtml.Css;
 
@@ -14,11 +15,33 @@ internal static partial class CanonicalValueText
     private static readonly string[][] s_synthesis = [["weight"], ["style"], ["small-caps"], ["position"]];
     private static readonly string[][] s_contain = [["size", "inline-size"], ["layout"], ["style"], ["paint"]];
     private static readonly string[][] s_underlinePosition = [["from-font", "under"], ["left", "right"]];
+    private static readonly string[][] s_containerType = [["size", "inline-size"], ["scroll-state"], ["anchored"]];
     private static readonly string[][] s_gutter = [["stable"], ["both-edges"]];
     private static readonly string[][] s_clip = [["border-area"], ["text"]];
 
     private static readonly HashSet<string> s_lineStyles =
         new(StringComparer.Ordinal) { "none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset" };
+
+    // Each entry of position-try-fallbacks as its computed value is written: a name before its tactics, a position area in its short form.
+    private static string TryList(List<Item> items, int from)
+    {
+        var parts = new List<string>();
+        var entry = new StringBuilder();
+        for (int i = from; i <= items.Count; i++)
+        {
+            if (i < items.Count && !items[i].IsComma)
+            {
+                entry.Append(entry.Length == 0 ? "" : " ").Append(items[i].Text);
+                continue;
+            }
+
+            string text = entry.ToString();
+            parts.Add(OneRender.Style.StyleComputer.TryEntryText(text) ?? text);
+            entry.Clear();
+        }
+
+        return string.Join(", ", parts);
+    }
 
     private static string? Property(string property, List<Item> items)
     {
@@ -50,6 +73,15 @@ internal static partial class CanonicalValueText
             case "font-variant-east-asian": return Ordered(items, s_eastAsian);
             case "font-synthesis": return Ordered(items, s_synthesis);
             case "contain": return Ordered(items, s_contain);
+            case "container-type": return Ordered(items, s_containerType);
+            case "position-try-fallbacks": return TryList(items, 0);
+            case "position-try":
+            {
+                // Anchor Positioning 1 §6: the order, left out when normal, then the fallbacks.
+                bool order = items.Count > 1 && items[0].Word is "normal" or "most-width" or "most-height" or "most-block-size" or "most-inline-size";
+                string list = TryList(items, order ? 1 : 0);
+                return !order || items[0].Word == "normal" ? list : items[0].Word + " " + list;
+            }
             case "text-justify": return items.Count == 1 && items[0].Word == "distribute" ? "inter-character" : null;
             case "text-orientation": return items.Count == 1 && items[0].Word == "sideways-right" ? "sideways" : null;
             case "initial-letter": return items.Count == 2 && items[0].Word is "drop" or "raise" ? items[1].Text + " " + items[0].Text : null;
@@ -949,6 +981,12 @@ internal static partial class CanonicalValueText
 
         // A name that reads as one of the other keywords keeps every keyword, so that it parses back as the name.
         bool all = name is "normal" or "reverse" or "alternate" or "alternate-reverse" or "forwards" or "backwards" or "both" or "running" or "paused";
+        // So does one that reads as a timing function or an iteration count, for those components.
+        if (name is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end")
+        {
+            timing ??= "ease";
+        }
+
         var parts = new List<string>();
         bool delayed = delay is not (null or "0s");
         if (duration is not null and not "auto" && (duration != "0s" || delayed))
@@ -956,7 +994,7 @@ internal static partial class CanonicalValueText
             parts.Add(duration);
         }
 
-        if (timing is not (null or "ease"))
+        if (timing is not (null or "ease") || (timing is not null && name is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end"))
         {
             parts.Add(timing);
         }
