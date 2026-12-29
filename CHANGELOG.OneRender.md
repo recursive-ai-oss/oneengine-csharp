@@ -32,6 +32,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: `width` and `height` attributes of an inline `svg` that CSS overrides no longer scale a drawing with no `viewBox`.
+- SVG: pictures nest three deep inside an SVG used as an image, a DOCTYPE no longer stops the font and non-scaling stroke handling of one, and `text-shadow` reaches inline `svg` text.
 - SVG: a `transform-origin` given as keywords on an element inside an inline `svg` is read, also when only CSS sizes the `svg`.
 - No transition starts for a property a script animation holds, including one played together with the style change.
 - A transition of `display` no longer cancels the other transitions of the element it keeps shown.

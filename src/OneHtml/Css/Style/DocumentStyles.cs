@@ -2445,7 +2445,7 @@ public sealed partial class DocumentStyles
         foreach ((int tree, int root) in now.TreeRoots)
         {
             // A tree taken in without a gather is not listed by the rules before, and read none of them.
-            bool other = before.TreeRoots.ContainsKey(tree) ? before.ScopeOf(tree) != now.ScopeOf(tree)
+            bool other = before.TreeRoots.ContainsKey(tree) ? before.ScopeOf(tree) != now.ScopeOf(tree) || !SameBorrowing(before.Borrowed.GetValueOrDefault(before.ScopeOf(tree)), now.Borrowed.GetValueOrDefault(now.ScopeOf(tree)))
                 : tree >= before.NextTreeId && now.ScopeOf(tree) != tree && now.ScopeOf(tree) > 0;
             if (other)
             {
@@ -2524,6 +2524,9 @@ public sealed partial class DocumentStyles
     }
 
     // What of the old rules the styles of elements no rule change reaches still depend on.
+    // Whether a tree reads the same sheets on their own, at the same places among the others.
+    private static bool SameBorrowing(int[]? before, int[]? now) => before is null ? now is null : now is not null && before.AsSpan().SequenceEqual(now);
+
     private static FullRecomputeReason FullReason(RuleDatabase old, RuleDatabase now)
     {
         if (now.Quirks != old.Quirks)
@@ -3468,6 +3471,8 @@ public sealed partial class DocumentStyles
     // Stands in the list of changed attribute names for "the custom element state changed"; no attribute selector can name it.
     internal const string CustomStateChange = "\u0001custom-state";
 
+    private static bool IsLanguagePragma(Node meta) => string.Equals(meta.GetAttribute("http-equiv"), "content-language", StringComparison.OrdinalIgnoreCase);
+
     private void AddAttributeStateReach(DocumentStyles view, StyleChange change, int[]? newToOld, InvalidationPlan plan, IReadOnlyList<Invalidation> state, IReadOnlyList<Invalidation> custom, bool pseudo)
     {
         List<int>? read = null;
@@ -3498,7 +3503,7 @@ public sealed partial class DocumentStyles
                     // An upgrade of a form-associated element also changes what the form pseudo-classes say about it and about its form.
                     everywhere |= view._doc.IsFormAssociatedCustomElement(e);
                 }
-                else if (name is "content" or "http-equiv" && e.LocalName == "meta")
+                else if (name is "content" or "http-equiv" && e.LocalName == "meta" && (IsLanguagePragma(e) || IsLanguagePragma(_doc.GetNode(oldIdx))))
                 {
                     everywhere = true; // The pragma-set language is that of every element without one of its own (HTML 3.2.6.2).
                 }
