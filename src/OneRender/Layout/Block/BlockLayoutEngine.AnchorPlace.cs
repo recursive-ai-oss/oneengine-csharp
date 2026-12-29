@@ -616,6 +616,10 @@ public sealed partial class BlockLayoutEngine
         if (choice is not null)
         {
             (choice.Used, choice.UsedStyle, choice.UsedRules) = (used, style, rules);
+            if (c.Values.Ext.AnchoredContainer)
+            {
+                choice.Applied = AnchoredFallback.Of(choice.Applied, used >= 0 ? an.Fallbacks![used] : null, CurrentAreaFrames);
+            }
         }
 
         return fit;

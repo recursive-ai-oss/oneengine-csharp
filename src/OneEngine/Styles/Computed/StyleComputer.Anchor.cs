@@ -704,19 +704,76 @@ internal sealed partial class StyleComputer
         return ParsePositionAreaParts(_parts, n, out area);
     }
 
-    private static bool ParsePositionAreaParts(ComponentValue[] parts, int n, out PositionAreaSpec area)
+    /// <summary>
+    /// The value of <c>fallback</c> in an <c>anchored()</c> query (Anchor Positioning 2 §2.3.1): <c>none</c>, a name and try tactics,
+    /// or a position area in which <c>any</c> may stand for either keyword. Null when it is none of these.
+    /// </summary>
+    internal static AnchoredQuery? ParseAnchoredFallback(List<ComponentValue> words)
+    {
+        if (words.Count is 0 or > 6)
+        {
+            return null;
+        }
+
+        foreach (ComponentValue c in words)
+        {
+            if (!IsIdentPartStatic(c, out _))
+            {
+                return null;
+            }
+        }
+
+        if (words.Count == 1 && words[0].Raw.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return new AnchoredQuery { None = true };
+        }
+
+        string? name = null;
+        Span<byte> tactics = stackalloc byte[5];
+        int count = 0;
+        bool named = true;
+        foreach (ComponentValue c in words)
+        {
+            ReadOnlySpan<char> w = c.Raw;
+            if (w.Length > 2 && w[0] == '-' && w[1] == '-' && name is null)
+            {
+                name = w.ToString();
+                continue;
+            }
+
+            int t = WordIndex(w, TryOption.TacticWords);
+            if (t <= 0 || tactics[..count].Contains((byte)t))
+            {
+                named = false;
+                break;
+            }
+
+            tactics[count++] = (byte)t;
+        }
+
+        if (named)
+        {
+            return new AnchoredQuery { Name = name, Tactics = TryOption.Pack(tactics[..count]) };
+        }
+
+        return words.Count <= 2 && ParsePositionAreaParts([words[0], words[^1]], words.Count, out PositionAreaSpec area, anyAllowed: true)
+            ? new AnchoredQuery { Area = area }
+            : null;
+    }
+
+    private static bool ParsePositionAreaParts(ComponentValue[] parts, int n, out PositionAreaSpec area, bool anyAllowed = false)
     {
         area = default;
         AreaKeyword k1 = default, k2 = default;
         char f1 = 'n', f2 = 'n';
-        if (!IsIdentPartStatic(parts[0], out ReadOnlySpan<char> w1) || !TryAreaKeyword(w1, out k1, out f1))
+        if (!IsIdentPartStatic(parts[0], out ReadOnlySpan<char> w1) || !TryAreaWord(w1, anyAllowed, out k1, out f1))
         {
             return false;
         }
 
         if (n == 2)
         {
-            if (!IsIdentPartStatic(parts[1], out ReadOnlySpan<char> w2) || !TryAreaKeyword(w2, out k2, out f2))
+            if (!IsIdentPartStatic(parts[1], out ReadOnlySpan<char> w2) || !TryAreaWord(w2, anyAllowed, out k2, out f2))
             {
                 return false;
             }
@@ -741,7 +798,8 @@ internal sealed partial class StyleComputer
             // One keyword: an unambiguous one pairs with span-all, an ambiguous one with itself.
             if (f1 is 'x' or 'y' or 'b' or 'i')
             {
-                k2 = new AreaKeyword(AreaKeyword.AxisAny, false, false, AreaKeyword.SpanAll);
+                // In a query the axis a single keyword leaves out may hold anything.
+                k2 = new AreaKeyword(AreaKeyword.AxisAny, false, false, anyAllowed ? AreaKeyword.Any : AreaKeyword.SpanAll);
             }
             else
             {
@@ -751,6 +809,18 @@ internal sealed partial class StyleComputer
 
         area = new PositionAreaSpec(true, k1, k2);
         return true;
+    }
+
+    private static bool TryAreaWord(ReadOnlySpan<char> w, bool anyAllowed, out AreaKeyword kw, out char family)
+    {
+        if (anyAllowed && w.Equals("any", StringComparison.OrdinalIgnoreCase))
+        {
+            kw = new AreaKeyword(AreaKeyword.AxisAny, false, false, AreaKeyword.Any);
+            family = 'n';
+            return true;
+        }
+
+        return TryAreaKeyword(w, out kw, out family);
     }
 
     private static bool IsIdentPartStatic(ComponentValue part, out ReadOnlySpan<char> text)
@@ -809,6 +879,22 @@ internal sealed partial class StyleComputer
 
         EditAnchor().Fallbacks = options.ToArray();
         return true;
+    }
+
+    /// <summary>One entry of <c>position-try-fallbacks</c> in canonical form; null when it is none.</summary>
+    internal static string? TryEntryText(string entry)
+    {
+        var words = new List<ComponentValue>();
+        foreach (ComponentValue c in CssTree.ParseComponentValueList(entry).Values)
+        {
+            if (!c.IsWhitespace)
+            {
+                words.Add(c);
+            }
+        }
+
+        var options = new List<TryOption>(1);
+        return TryEntry(words, options) ? options[0].Text : null;
     }
 
     private static bool TryEntry(List<ComponentValue> entry, List<TryOption> options)
