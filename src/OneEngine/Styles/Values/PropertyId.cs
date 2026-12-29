@@ -327,6 +327,10 @@ internal enum PropertyId : ushort
     Resize,
     FlexLineCount,
     WebkitBoxAlign,
+    WebkitBoxPack,
+    WebkitBoxDirection,
+    WebkitBoxFlex,
+    WebkitBoxOrdinalGroup,
     TextSpacingTrim,
     TextFit,
     ObjectViewBox,
@@ -412,6 +416,7 @@ internal static class Properties
         "user-select", "forced-color-adjust", "app-region", "resize",
         "flex-line-count",
         "-webkit-box-align",
+        "-webkit-box-pack", "-webkit-box-direction", "-webkit-box-flex", "-webkit-box-ordinal-group",
         "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation",
     ];
 

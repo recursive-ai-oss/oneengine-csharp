@@ -1509,6 +1509,12 @@ block-axis` (initial `horizontal`; computed `inline-axis` is `horizontal` and `b
 `-webkit-box-ordinal-group: <integer >= 1>`, `-webkit-box-direction: normal | reverse` and `-webkit-line-clamp: none | <integer >= 1>`. The
 property table gets them from the generator's `PROPERTY_PATCHES` because the pinned extract names them without defining them.
 
+**Legacy box layout.** A `-webkit-box` that does not clamp lines is laid out as a flex container that never wraps. Its axis is
+`-webkit-box-orient` with `-webkit-box-direction`, `-webkit-box-pack` places the items on it and `-webkit-box-align` across it. A child grows and shrinks
+by `-webkit-box-flex` (negative counts as 0), is ordered by `-webkit-box-ordinal-group` and has no automatic minimum size. `flex-direction`,
+`flex-wrap`, `justify-content`, `align-items`, `align-self`, `order`, `flex-grow` and `flex-shrink` do not apply; `flex-basis` does (Chrome 156).
+A fieldset displayed this way keeps a block content box.
+
 **Legacy line clamping.** A `-webkit-box` or `-webkit-inline-box` whose `-webkit-line-clamp` is an integer and whose `-webkit-box-orient` is `vertical` or
 `block-axis` computes to `flow-root` (`inline-block` for the inline form), the way Chrome 156 reports it: the box is an ordinary block container that
 clamps its lines, and `ComputedStyle.IsLegacyLineClamp` says so (the clamp itself is the renderer's). With a horizontal orientation, `-webkit-line-clamp:

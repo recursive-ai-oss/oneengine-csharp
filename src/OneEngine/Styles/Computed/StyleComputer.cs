@@ -864,11 +864,13 @@ internal sealed partial class StyleComputer
                 _r.AlignItemsOverflow = AlignOverflowKind.Default;
                 // The legacy box never wraps its children onto lines, whatever flex-wrap says (Compatibility Standard section 3.4).
                 _r.FlexWrap = FlexWrapKind.NoWrap;
-                // -webkit-box-orient is the legacy box's axis (Compatibility Standard section 3.4.4); only a legacy box reads it.
-                if (_r.Ext.BoxOrientVertical)
-                {
-                    _r.FlexDirection = FlexDirectionKind.Column;
-                }
+                // -webkit-box-orient and -webkit-box-direction are the legacy box's axis and -webkit-box-pack places its items on it
+                // (Compatibility Standard section 3.4.4); flex-direction and justify-content do not apply to it.
+                _r.FlexDirection = _r.Ext.BoxOrientVertical
+                    ? _r.Ext.BoxReverse ? FlexDirectionKind.ColumnReverse : FlexDirectionKind.Column
+                    : _r.Ext.BoxReverse ? FlexDirectionKind.RowReverse : FlexDirectionKind.Row;
+                _r.JustifyContent = _r.Ext.BoxPack switch { 1 => AlignKind.Center, 2 => AlignKind.FlexEnd, 3 => AlignKind.SpaceBetween, _ => AlignKind.FlexStart };
+                _r.JustifyContentOverflow = AlignOverflowKind.Default;
             }
             else if (_r.Display.Outside == OuterDisplay.Inline)
             {
