@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- An omitted duration of the `animation` shorthand is `auto`, the shorthand resets the timeline and range longhands to their initial values, and a name that reads as another keyword of the shorthand serializes so that it parses back.
 - A `style` element whose `type` has spaces around `text/css` does not apply.
 - `meta name=color-scheme` gives the page its color schemes: elements whose `color-scheme` is `normal` use them, and adding, changing or removing the `meta` restyles the document.
 - `touch-action` serializes in canonical order, and both axes with `pinch-zoom` read as `manipulation`.

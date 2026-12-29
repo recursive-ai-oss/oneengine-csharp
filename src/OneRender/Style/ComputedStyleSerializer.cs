@@ -628,6 +628,11 @@ public static class ComputedStyleSerializer
                 return source.GetPropertyValue(property) is { Length: > 1 } ls && ls[^1] == '%' && !ls.Contains('(', StringComparison.Ordinal) ? ls : engine;
             case "animation-duration":
                 // Animations 2 §3.2: an auto duration only shows while a scroll or view timeline drives the animation; Chrome reads 0s otherwise.
+                if (engine.Contains("auto", StringComparison.Ordinal) && source.GetPropertyValue("animation-timeline") == "auto")
+                {
+                    return engine.Replace("auto", "0s", StringComparison.Ordinal);
+                }
+
                 return engine == "0s" && source.GetPropertyValue(property) == "auto" && source.GetPropertyValue("animation-timeline") is { Length: > 0 } tl && tl != "auto" ? "auto" : engine;
             case "font-kerning":
                 return source.GetPropertyValue(property) is "auto" or "normal" or "none" ? source.GetPropertyValue(property) : engine;

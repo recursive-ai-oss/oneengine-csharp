@@ -301,7 +301,9 @@ internal sealed partial class AnimationController
                 }
 
                 // CSS Fonts 4: font-stretch is the legacy name of font-width, and the cascade may hand the keyframe over under either.
-                string name = string.Equals(v.Property, "font-width", StringComparison.Ordinal) ? "font-stretch" : v.Property;
+                // CSS Inline 3 §4: a baseline-shift without the shorthand animates through vertical-align, whose computed value it shares.
+                string name = string.Equals(v.Property, "font-width", StringComparison.Ordinal) ? "font-stretch"
+                    : string.Equals(v.Property, "baseline-shift", StringComparison.Ordinal) ? "vertical-align" : v.Property;
                 if (!Properties.TryGet(name, out PropertyId pid))
                 {
                     if (!frame.IsImplicit && !v.InvalidAtComputedValueTime && ShorthandFallbacks.IsHandled(name))

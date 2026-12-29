@@ -12,6 +12,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
+- Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
+- `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
 - `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
 - `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
 - `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.

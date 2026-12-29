@@ -525,10 +525,30 @@ internal sealed partial class AnimationController
         if (track.Name[0] != '-')
         {
             // An SVG property: the drawing computes and interpolates it.
+            bool inherit = text.Equals("inherit", StringComparison.OrdinalIgnoreCase)
+                || (text.Equals("unset", StringComparison.OrdinalIgnoreCase) && SvgValues.IsInherited(track.Name));
+            if (inherit)
+            {
+                RecursiveAI.OneHtml.Node parent = node.IsNull ? default : node.Parent;
+                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null);
+            }
+
+            if (text.Equals("initial", StringComparison.OrdinalIgnoreCase) || text.Equals("unset", StringComparison.OrdinalIgnoreCase))
+            {
+                return SvgValues.Initial(track.Name);
+            }
+
             // A script's value arrives as written; a rule's has its computed form already.
             if (track.Name is not ("fill" or "stroke"))
             {
-                text = SvgValues.Normalize(track.Name, text, null, 0, default, false);
+                double fontSize = 0;
+                if (_tree is { } t && e.NodeIndex >= 0)
+                {
+                    ref readonly ComputedValues style = ref t.Styles[t.StyleOf(e.NodeIndex)];
+                    fontSize = style.Zoom > 0 ? style.FontSize / style.Zoom : style.FontSize;
+                }
+
+                text = SvgValues.Normalize(track.Name, text, null, fontSize, default, false);
             }
 
             return track.Composites[index] == AnimationComposite.Replace ? text : SvgValues.Add(track.Name, underlying, text);
