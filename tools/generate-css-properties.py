@@ -92,6 +92,9 @@ LEGACY_ALIASES["-webkit-text-combine"] = "text-combine-upright"
 
 # Longhand lists the pinned extract leaves out. `text-box` is a shorthand of text-box-trim and text-box-edge in CSS Inline 3
 # (https://drafts.csswg.org/css-inline-3/#text-box-shorthand) but the extract's row has no longhands.
+# Longhands a shorthand resets that the extract does not list: CSS Multi-column 2, columns also resets column-wrap.
+LONGHAND_ADDITIONS = {"columns": ["column-wrap"]}
+
 LONGHAND_PATCHES = {
     "text-box": ["text-box-trim", "text-box-edge"],
     # CSS Tables 3 has one property; Chrome 156 (black box) makes it the shorthand of the two -webkit- halves, which real style sheets set.
@@ -118,6 +121,9 @@ PROPERTY_PATCHES = {
     "-webkit-box-pack": {"initial": "start", "inherited": "no", "syntax": "start | center | end | justify"},
 }
 
+
+# Grammars a later draft widens, replacing the extract's: CSS Anchor Positioning 2 section 2.1 adds "anchored" to container-type.
+SYNTAX_UPDATES = {"container-type": "normal | [ [ size | inline-size ] || scroll-state || anchored ]"}
 
 # Editor's placeholders in a draft, not properties: CSS Backgrounds 4 has a "background-tbd" definition table standing in for names not yet chosen.
 PLACEHOLDERS = {"background-tbd"}
@@ -182,10 +188,14 @@ def main():
         if p["name"] in LONGHAND_PATCHES:
             assert not p.get("longhands"), p["name"]
             p["longhands"] = LONGHAND_PATCHES[p["name"]]
+        if p["name"] in LONGHAND_ADDITIONS:
+            p["longhands"] = p["longhands"] + LONGHAND_ADDITIONS[p["name"]]
         if p["name"] in PROPERTY_PATCHES:
             for k, v in PROPERTY_PATCHES[p["name"]].items():
                 assert not p.get(k), (p["name"], k)
                 p[k] = v
+        if p["name"] in SYNTAX_UPDATES:
+            p["syntax"] = SYNTAX_UPDATES[p["name"]]
     by_name = {p["name"]: p for p in props}
     for name in sorted(LEGACY_ALIASES):
         target = by_name[LEGACY_ALIASES[name]]

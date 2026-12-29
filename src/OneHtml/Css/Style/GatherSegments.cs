@@ -81,7 +81,7 @@ internal sealed class GatherSegment
     public readonly List<StyleDiagnostic> Diagnostics = [];
     public readonly List<KeyframeEntry> Keyframes = [];
     public readonly List<CounterStyleEntry> CounterStyles = [];
-    public readonly List<(string Name, RegisteredProperty Property)> Properties = [];
+    public readonly List<(string Name, RegisteredProperty Property, StyleOrigin Origin, int Layer)> Properties = [];
     public readonly List<(CssNode Node, ParsedPrelude Parsed)> Unlisted = [];
 
     /// <summary>See <see cref="RuleDatabase.ScopedPreludes"/>.</summary>

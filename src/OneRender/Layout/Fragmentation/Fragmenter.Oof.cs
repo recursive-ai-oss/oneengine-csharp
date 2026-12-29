@@ -11,6 +11,9 @@ internal sealed partial class Fragmenter
     private double _oofEnd = double.NegativeInfinity;
     private int _oofRoot;
 
+    // As _oofEnd, over the boxes that are not absolutely positioned: blocks and floats in or overflowing the flow.
+    private double _blockEnd = double.NegativeInfinity;
+
     // Positioned boxes are placed after the columns are planned, so a balanced container with an auto height learns where its positioned
     // content lies from an earlier layout pass (the strip is the same in every pass): _ivSeen is what this pass found, _ivUse what the
     // planner reads. The owner repeats the pass while the two differ.
@@ -316,7 +319,7 @@ internal sealed partial class Fragmenter
     // Walks every fragment once, in tree order with an explicit stack, tracking whether a positioned (or transformed) box is open.
     private void ComputeOofExtent(int root, double rootTop)
     {
-        _oofEnd = double.NegativeInfinity;
+        _oofEnd = _blockEnd = double.NegativeInfinity;
         _ivCurN = 0;
         _oofRoot = root;
         _absN = 0;
@@ -374,6 +377,11 @@ internal sealed partial class Fragmenter
                     }
 
                     _oofEnd = Math.Max(_oofEnd, nodeTop + h);
+                    if (!abs)
+                    {
+                        _blockEnd = Math.Max(_blockEnd, nodeTop + h);
+                    }
+
                     if (abs && !viewportFixed)
                     {
                         NoteAbsNode(node);
