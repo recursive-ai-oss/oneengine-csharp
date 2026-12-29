@@ -1602,8 +1602,7 @@ public sealed class LiveDocumentStyles
             }
         }
 
-        AddScopedAffected();
-        AddScopedPseudoReached();
+        AddScopedStateAffected();
         Restyle();
         if (_pseudoReachKnown)
         {
@@ -2385,6 +2384,50 @@ public sealed class LiveDocumentStyles
     // Elements a walk of this change passed without finding anything, so that the next one stops there.
     private NodeSlots<int>? _cleanStamp;
 
+    private int _scopedStateReads = -1;
+
+    // For the rules of pseudo-elements: the same, and for those that read user-action or target state, where.
+    private ScopedReads ReadsOfScopedStateRules()
+    {
+        if (_scopedStateReads < 0)
+        {
+            ScopedReads reads = ScopedReads.None;
+            RuleDatabase db = _engine.Db;
+            foreach ((Dictionary<int, List<RuleSel>> map, ScopedReads styled) in (ReadOnlySpan<(Dictionary<int, List<RuleSel>>, ScopedReads)>)
+                [(db.HostRules, ScopedReads.Hosts), (db.SlottedRules, ScopedReads.Slotted), (db.PartRules, ScopedReads.Parts)])
+            {
+                foreach (List<RuleSel> list in map.Values)
+                {
+                    reads |= ReadsOf(list, styled, RuleGatherer.StateDeps);
+                }
+            }
+
+            foreach (List<RuleSel> list in db.ScopedPseudoRules.Values)
+            {
+                reads |= ReadsOf(list, ScopedReads.Hosts | ScopedReads.Slotted | ScopedReads.Parts, RuleGatherer.StateDeps);
+            }
+
+            _scopedStateReads = (int)reads;
+        }
+
+        return (ScopedReads)_scopedStateReads;
+    }
+
+    private static ScopedReads ReadsOf(List<RuleSel> list, ScopedReads styled, SelectorDependencies state)
+    {
+        ScopedReads reads = ScopedReads.None;
+        foreach (RuleSel m in list)
+        {
+            ComplexSelector selector = m.Rule.Selectors!.Items[m.Sel];
+            if ((selector.Deps & state) != 0)
+            {
+                reads |= styled | ReadsOf(selector, m.Rule.ScopeRoot < 0, state);
+            }
+        }
+
+        return reads;
+    }
+
     private ScopedReads ReadsOfScopedRules()
     {
         if (_scopedReads < 0)
@@ -2396,14 +2439,7 @@ public sealed class LiveDocumentStyles
             {
                 foreach (List<RuleSel> list in map.Values)
                 {
-                    foreach (RuleSel m in list)
-                    {
-                        ComplexSelector selector = m.Rule.Selectors!.Items[m.Sel];
-                        if ((selector.Deps & ChangeableFormState) != 0)
-                        {
-                            reads |= styled | ReadsOf(selector, m.Rule.ScopeRoot < 0);
-                        }
-                    }
+                    reads |= ReadsOf(list, styled, ChangeableFormState);
                 }
             }
 
@@ -2414,7 +2450,7 @@ public sealed class LiveDocumentStyles
     }
 
     // Errs on the wide side: a reach too large only costs comparisons.
-    private static ScopedReads ReadsOf(ComplexSelector selector, bool outerRule)
+    private static ScopedReads ReadsOf(ComplexSelector selector, bool outerRule, SelectorDependencies state)
     {
         ScopedReads reads = ScopedReads.Self | (outerRule ? ScopedReads.Outside : ScopedReads.None);
         if (Array.Exists(selector.Combs, c => c is Combinator.NextSibling or Combinator.SubsequentSibling))
@@ -2430,7 +2466,7 @@ public sealed class LiveDocumentStyles
             foreach (Simple part in compound.Parts)
             {
                 afterPart |= part.Scope == ScopeKind.Part;
-                if ((part.Deps & ChangeableFormState) == 0)
+                if ((part.Deps & state) == 0)
                 {
                     continue;
                 }
@@ -2501,12 +2537,15 @@ public sealed class LiveDocumentStyles
     // of a page of components looks at that field.
     private void AddScopedFormAffected()
     {
-        if (!_flat || !_engine.Db.HasDynamicScoped)
+        if (_flat && _engine.Db.HasDynamicScoped)
         {
-            return;
+            AddScopedReach(_formRoots, ReadsOfScopedRules(), false);
         }
+    }
 
-        ScopedReads reads = ReadsOfScopedRules();
+    // With pseudo, the candidates reached are named for their pseudo-elements too.
+    private void AddScopedReach(List<int> roots, ScopedReads reads, bool pseudo)
+    {
         if (reads == ScopedReads.None)
         {
             return;
@@ -2515,11 +2554,11 @@ public sealed class LiveDocumentStyles
         int[] candidates = ScopedCandidates();
         if ((reads & (ScopedReads.Above | ScopedReads.Beside | ScopedReads.Within)) == 0)
         {
-            foreach (int x in _formRoots)
+            foreach (int x in roots)
             {
                 if (Array.BinarySearch(candidates, x) >= 0 && CanBeStyled(x, reads))
                 {
-                    CompareScoped(x);
+                    ReachScoped(x, pseudo);
                 }
             }
 
@@ -2529,7 +2568,7 @@ public sealed class LiveDocumentStyles
         // Marks the changed elements (with :has(), their ancestors too) and, for sibling combinators, the parents of the marked.
         NodeSlots<int> mark = _markStamp ??= new NodeSlots<int>(_queuedStamp.Length);
         NodeSlots<int> beside = _besideStamp ??= new NodeSlots<int>(_queuedStamp.Length);
-        foreach (int x in _formRoots)
+        foreach (int x in roots)
         {
             for (int i = x; i >= 0; i = _a.Parent[i])
             {
@@ -2556,7 +2595,95 @@ public sealed class LiveDocumentStyles
         {
             if (CanBeStyled(c, reads) && Reads(c, reads, mark, beside, clean))
             {
-                CompareScoped(c);
+                ReachScoped(c, pseudo);
+            }
+        }
+    }
+
+    private void ReachScoped(int i, bool pseudo)
+    {
+        CompareScoped(i);
+        if (pseudo)
+        {
+            AddPseudoReached(i);
+        }
+    }
+
+    private readonly List<int> _flipped = [];
+    private readonly HashSet<int> _flipSeen = [];
+
+    // A change of state reaches the scoped rules from the elements whose own state answers otherwise than before.
+    private void AddScopedStateAffected()
+    {
+        if (!_flat || !_engine.Db.HasDynamicScoped)
+        {
+            return;
+        }
+
+        _flipped.Clear();
+        _flipSeen.Clear();
+        InteractionState p = _prevState;
+        InteractionState c = _state;
+        ReadOnlySpan<(Node Before, Node After)> pairs =
+            [(p.Hover, c.Hover), (p.HoverControl, c.HoverControl), (p.Active, c.Active), (p.ActiveControl, c.ActiveControl), (p.Focus, c.Focus), (p.Target, c.Target), (p.TargetCurrent, c.TargetCurrent)];
+        foreach ((Node before, Node after) in pairs)
+        {
+            if (!before.Equals(after))
+            {
+                FlippedAbove(before);
+                FlippedAbove(after);
+                // :focus and the like match the element itself, which may have been on the chain already.
+                Flipped(before);
+                Flipped(after);
+            }
+        }
+
+        if (p.FocusVisible != c.FocusVisible)
+        {
+            Flipped(c.Focus);
+        }
+
+        foreach (int i in _currentSet)
+        {
+            if (!_prevSet.Contains(i))
+            {
+                Flipped(new Node(_doc, i));
+            }
+        }
+
+        foreach (int i in _prevSet)
+        {
+            if (!_currentSet.Contains(i))
+            {
+                Flipped(new Node(_doc, i));
+            }
+        }
+
+        AddScopedReach(_flipped, ReadsOfScopedStateRules(), _engine.Db.PseudoAnyDynamic);
+    }
+
+    private void Flipped(Node x)
+    {
+        if (!x.IsNull && x.IsElement && _flipSeen.Add(x.Index))
+        {
+            _flipped.Add(x.Index);
+        }
+    }
+
+    // The flat-tree chain is what :hover, :active and :focus-within follow.
+    private void FlippedAbove(Node x)
+    {
+        if (x.IsNull || !x.IsElement)
+        {
+            return;
+        }
+
+        for (int i = x.Index, guard = 0; i >= 0 && _a.Kind[i] == (byte)NodeKind.Element && guard < 1 << 20; i = _doc.Shadow.FlatParent(_a, i), guard++)
+        {
+            var e = new Node(_doc, i);
+            if (SelectorMatcher.ChainStateDiffers(e, _prev, _cur))
+            {
+                Flipped(e);
             }
         }
     }

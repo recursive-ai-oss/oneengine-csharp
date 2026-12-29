@@ -4780,7 +4780,7 @@ internal sealed partial class RuleGatherer
     }
 
     // The state a rule can read that is not in the document's attributes: interaction state, and form state scripts and users change.
-    private const SelectorDependencies StateDeps =
+    internal const SelectorDependencies StateDeps =
         SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Focus | SelectorDependencies.FocusWithin | SelectorDependencies.Target | SelectorDependencies.ScriptFormState | SelectorDependencies.HostState;
 
     // The state that matches an element and its ancestors.

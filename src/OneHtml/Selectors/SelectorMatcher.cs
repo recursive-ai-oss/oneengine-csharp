@@ -2232,6 +2232,19 @@ internal static class SelectorMatcher
         _ => FormStateKind.VolumeLocked,
     };
 
+    /// <summary>Whether :hover, :active, :focus-within or :target-within answers otherwise for the element under the two options.</summary>
+    internal static bool ChainStateDiffers(Node element, SelectorMatchOptions from, SelectorMatchOptions to)
+    {
+        MatchCtx a = Create(element, from, false);
+        MatchCtx b = Create(element, to, false);
+        InteractionState p = from.State!, n = to.State!;
+        int el = element.Index;
+        return (InChain(ref a, p.Hover, el, false, true) || InChain(ref a, p.HoverControl, el, false, true)) != (InChain(ref b, n.Hover, el, false, true) || InChain(ref b, n.HoverControl, el, false, true))
+            || (InChain(ref a, p.Active, el, false, true) || InChain(ref a, p.ActiveControl, el, false, true)) != (InChain(ref b, n.Active, el, false, true) || InChain(ref b, n.ActiveControl, el, false, true))
+            || InChain(ref a, p.Focus, el, false) != InChain(ref b, n.Focus, el, false)
+            || InChain(ref a, p.Target, el, false) != InChain(ref b, n.Target, el, false);
+    }
+
     /// <summary>
     /// True when <paramref name="target"/> is this element (<paramref name="selfOnly"/>) or this element or one of its descendants. With
     /// <paramref name="topLayerStops"/> (<c>:hover</c> and <c>:active</c>) the chain ends at the first element in the top layer, that element

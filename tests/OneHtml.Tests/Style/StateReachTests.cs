@@ -84,7 +84,10 @@ public class StateReachTests
         const string Body = "<div class=a><div class='x c d'><i class=c id=u>1</i><svg><foreignObject><i class=c>2</i></foreignObject></svg></div></div>"
             + "<div class=b><i data-x class=C>3</i></div><i>4</i>"
             + "<section><div id=host class=a><template shadowrootmode=open><style>div:hover ::slotted(.s){color:blue} .w:hover::part(q){color:red}"
-            + " .w:hover slot.z::slotted(*){margin-left:2px} :host(:hover) .in{color:green}</style><div class=w><slot class=z></slot><b class=in>5</b></div></template>"
+            + " .w:hover slot.z::slotted(*){margin-left:2px} :host(:hover) .in{color:green}"
+            + " ::slotted(:hover){margin-top:3px} :host(:hover)::before{content:'h'} ::slotted(.s:hover)::before{content:'s'} :host(:focus-within)::after{content:'f'}"
+            + " .w:hover::part(q)::before{content:'p'} :host:has(.in:hover) slot{color:red} ::part(q):hover{color:navy} .in:hover ~ x-q::part(q){color:teal}</style>"
+            + "<div class=w><slot class=z></slot><b class=in>5</b><x-q><template shadowrootmode=open><em part=q>7</em></template></x-q></div></template>"
             + "<span class=s data-x>6</span></div></section>";
         MutableDocument mutable = MutableDocument.Parse($"{doctype}<style>{Css}</style><body>{Body}");
         Document document = mutable.Commit().Snapshot.Document;
@@ -137,5 +140,26 @@ public class StateReachTests
         Node root = document.GetElementById("h").ShadowRoot;
         i = root.QuerySelector("i");
         p = root.QuerySelector("p");
+    }
+
+    [Fact]
+    public void HoverInAPageOfShadowHostsComparesOnlyTheHostsItReaches()
+    {
+        const int Hosts = 500;
+        string hosts = string.Concat(Enumerable.Range(0, Hosts).Select(n =>
+            $"<div id=h{n}><template shadowrootmode=open><style>:host(:hover) i{{color:red}} ::slotted(:hover){{color:blue}}</style><i></i><slot></slot></template><span id=s{n}>x</span></div>"));
+        Document document = MutableDocument.Parse("<!doctype html><body>" + hosts).Commit().Snapshot.Document;
+        LiveDocumentStyles live = LiveDocumentStyles.Create(DocumentStyles.Create(document));
+        live.ApplyState(ElementStateChange.Hover(document.GetElementById("s10")));
+        RestyleWork.Compared = 0;
+
+        live.ApplyState(ElementStateChange.Hover(document.GetElementById("s400")));
+
+        Assert.InRange(RestyleWork.Compared, 1, 8);
+        DocumentStyles fresh = DocumentStyles.Create(document, live.GetContext());
+        foreach (Node e in DocumentStyles.AllElements(document))
+        {
+            Assert.Null(live.GetStyle(e).FirstComputedDifference(fresh.GetStyle(e)));
+        }
     }
 }
