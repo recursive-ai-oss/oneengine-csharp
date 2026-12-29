@@ -505,6 +505,7 @@ public sealed partial class Painter
             _deferOrder = new int[_mapSize];
             _planeRoot = new int[_mapSize];
             _planeDepth = new int[_mapSize];
+            _planeData = new PlaneDepth[_mapSize];
             _rMark = new int[_mapSize];
             _rDone = new int[_mapSize];
             _rList = new int[_mapSize];

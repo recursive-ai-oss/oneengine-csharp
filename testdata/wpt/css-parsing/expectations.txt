@@ -3,3 +3,4 @@
 # Value definitions for the properties in the parsing pages are written out in ValueGrammar.Definitions.cs (docs/cssom-support.md section 3); what remains is listed here.
 ^css\-content/parsing/content\-invalid\.html$	^test_invalid_value$	.*	attr() with no valid arguments is an arbitrary substitution function (CSS Values 5), so a value containing it is not decided at parse time
 ^css\-fonts/parsing/font\-family\-invalid\.html$	^test_invalid_value$	.*	an unquoted family name that mixes a generic keyword with other identifiers (cursive serif) is not rejected
+^css-display/parsing/display-valid\.html$	test_valid_value	run-in	run-in is not a display value: CSS Display 3 marks it at risk, browsers do not implement it, and the CSS 2.1 tests expect the declaration to be dropped

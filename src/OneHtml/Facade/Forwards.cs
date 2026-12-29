@@ -297,6 +297,7 @@ using System.Runtime.CompilerServices;
 [assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.Mutation.TextChange))]
 [assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.Mutation.ValidationProblems))]
 [assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.Mutation.WorkingSnapshot))]
+[assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.Mutation.XmlDocumentParser))]
 [assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.Mutation.XmlParseError))]
 [assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.Node))]
 [assembly: TypeForwardedTo(typeof(global::RecursiveAI.OneHtml.NodeChildren))]
