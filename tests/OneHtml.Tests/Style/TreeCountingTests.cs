@@ -104,4 +104,16 @@ public class TreeCountingTests
         Assert.Equal("3px", Value(styles, "t", "--zx"));
         Assert.Equal("5px", Value(styles, "t", "--zy"));
     }
+
+    [Fact]
+    public void A_reference_to_a_registered_property_in_a_cycle_reads_its_initial_value()
+    {
+        const string Register = "syntax:'<length>';inherits:false";
+        DocumentStyles styles = DocumentStyles.Create(Document.Parse(
+            $"<style>@property --a{{{Register};initial-value:1px}}@property --b{{{Register};initial-value:2px}}@property --c{{{Register};initial-value:3px}}"
+            + "#t{--a:var(--b,10px);--b:var(--a,20px);--c:var(--b,30px);--u:var(--a,40px)}</style><div id=t></div>"));
+        Assert.Equal("1px", Value(styles, "t", "--a"));
+        Assert.Equal("2px", Value(styles, "t", "--c"));
+        Assert.Equal("1px", Value(styles, "t", "--u"));
+    }
 }

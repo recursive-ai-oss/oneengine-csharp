@@ -3413,10 +3413,11 @@ internal sealed partial class StyleEngine
         ComponentValueList value = r.Value;
         bool rewritten = d.Rule.Quirks && QuirkyValues.Rewrite(PropertyIds.Info[v.PropertyId].Name, ref value);
 
+        // A keyword that substitution produced, such as var()'s fallback, acts as written (CSS Values 5 section 8).
         CssWideKeyword kw = CssWideKeywords.Detect(value);
         if (kw != CssWideKeyword.None)
         {
-            return null;
+            return kw == CssWideKeyword.Initial ? ComputedStyle.InitialOf(slot) : kw == CssWideKeyword.Inherit ? InheritFrom(parent, slot) : null;
         }
 
         if (!ParsedDeclaration.IsValidLonghand(PropertyIds.Info[slot].Name, value) && TypedOrChecked(slot))
@@ -3693,7 +3694,10 @@ internal sealed partial class StyleEngine
 
                 LengthContext lc = ctx ??= RegisteredContext(parent, ids, vals);
                 return registry.Compute(r, text, in lc);
-            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null);
+            }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null,
+            // A registered property that is cyclic or invalid computes to what unset gives, and var() reads that (CSS Properties and Values
+            // API 1 section 2.5).
+            name => registry.TryGet(name, out _));
             usedContext = ctx;
             foreach (string name in winners.Keys)
             {
