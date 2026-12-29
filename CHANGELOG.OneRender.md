@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (textarea keyword heights)
+
+- A `textarea` with `height: max-content`, `min-content` or `fit-content` is as tall as its text again when a horizontal scrollbar shows; the bar lies inside that height.
+
 ### Fixed (writing modes)
 
 - Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
