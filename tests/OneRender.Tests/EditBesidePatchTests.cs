@@ -37,6 +37,8 @@ public class EditBesidePatchTests
 
         public double Tick() => _time += 16;
 
+        public void BlinkTo(double time) => _time = time;
+
         public MutableNode Node(string id) => Doc.Root.QuerySelector("#" + id);
 
         public void Focus(string id)
@@ -116,6 +118,13 @@ public class EditBesidePatchTests
             s.Page.Flush();
             s.Paint($"step {step}");
             Assert.True(s.Painter.ReshapedPaints + s.Painter.PatchedPaints > followed, $"step {step}: declined {s.Painter.LastPatchDecline} / unit {s.Painter.LastUnitDecline}");
+        }
+
+        // The record of the caret followed the items: blinks rewrite the right ones.
+        for (int blink = 0; blink < 2; blink++)
+        {
+            s.BlinkTo(s.Page.NextCaretBlinkTime(s.Tick()));
+            s.Paint($"blink {blink}");
         }
 
         // The field goes on being patched afterwards.
