@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Buffers;
 using System.Text.Unicode;
 using System.Threading;
@@ -322,6 +323,9 @@ public sealed class SourceText
         }
     }
 
+    // Not a range search: its precompiled code boxes the bounds on every call.
+    private static readonly System.Buffers.SearchValues<byte> AsciiBytes = System.Buffers.SearchValues.Create(Enumerable.Range(0, 0x80).Select(i => (byte)i).ToArray());
+
     // The map DecodeSink builds for the same bytes: a run for each stretch of characters that take as many bytes as each other.
     private static OffsetMap MapOfUtf8(ReadOnlySpan<byte> body, int bomLength, ParseLimits limits, CancellationToken cancellationToken)
     {
@@ -334,7 +338,7 @@ public sealed class SourceText
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            int ascii = body[i..].IndexOfAnyExceptInRange((byte)0, (byte)0x7F);
+            int ascii = body[i..].IndexOfAnyExcept(AsciiBytes);
             if (ascii != 0)
             {
                 int run = ascii < 0 ? body.Length - i : ascii;

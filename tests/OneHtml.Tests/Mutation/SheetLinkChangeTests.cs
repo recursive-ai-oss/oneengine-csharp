@@ -333,4 +333,35 @@ public class SheetLinkChangeTests
 
         return sb.ToString();
     }
+
+    [Fact]
+    public void An_alternative_sheet_the_host_sets_applies_until_it_takes_it_back()
+    {
+        Start("<!doctype html><head id=h><link id=l rel=\"alternate stylesheet\" title=t href=1.css></head><body><div id=w><p id=p>x</p></div><div id=o></div>");
+        _resolved = 0;
+        MutableNode link = Find("l");
+        string Margin() => _styles.GetStyle(_snapshot.Document.Root.DescendantElements.Single(e => e.Id == "p")).GetPropertyValue("margin-left");
+        Assert.Equal("0", Margin());
+
+        link.OwnSheet = new ElementSheet(new StylesheetResource("p{margin-left:7px}"));
+        Assert.True(Commit());
+        Assert.Equal("7px", Margin());
+
+        // Taken out and put back with its sheet, it still counts.
+        link.Remove();
+        Assert.True(Commit());
+        Assert.Equal("0", Margin());
+        Find("h").AppendChild(link);
+        Assert.True(Commit());
+        Assert.Equal("7px", Margin());
+
+        link.OwnSheet = new ElementSheet(new StylesheetResource("p{margin-left:7px}"), disabled: true);
+        Assert.True(Commit());
+        Assert.Equal("0", Margin());
+
+        link.OwnSheet = null;
+        Commit();
+        Assert.Equal("0", Margin());
+        Assert.Equal(0, _resolved);
+    }
 }
