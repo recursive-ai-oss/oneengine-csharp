@@ -227,7 +227,6 @@ public sealed partial class BlockLayoutEngine
             // Nothing from before is usable.
             _base = _gen;
             _positionedRecords.Clear();
-            _columns?.Clear();
         }
 
         _reuse = same;
@@ -257,7 +256,6 @@ public sealed partial class BlockLayoutEngine
         _m.Release();
         _positionedRecords.Clear();
         _positionedRecords.TrimExcess();
-        _columns = null;
         _log = new int[64];
         _logCount = 0;
         _scratch = null;
@@ -468,7 +466,7 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        if ((f.Flags & FrameFlags.Multicol) != 0 ? !ColumnsEligible(c, in f) : !MemoEligible(c, in f))
+        if (!MemoEligible(c, in f))
         {
             // Laid out in a way the record does not describe: it must not be used for a later copy.
             DropRecord(c.Index);
@@ -596,73 +594,6 @@ public sealed partial class BlockLayoutEngine
         static void Mix(ref ulong h, double v) => h = (h ^ (ulong)(long)Math.Round(v * 65536)) * 1099511628211;
     }
 
-    // ---- Multi-column containers ----
-    //
-    // What lies in a multi-column container is cut into columns once the whole page is laid out, so nothing inside one can be copied by itself. The
-    // container as a whole can: an earlier tree holds it cut, and a copy is not cut again. What its close computed from the uncut content is kept here.
-
-    private Dictionary<int, ColumnsResult>? _columns;
-
-    private readonly record struct ColumnsResult(int Gen, double ContentHeight, double FirstBaseline, double OvL, double OvT, double OvR, double OvB);
-
-    private bool ColumnsEligible(Box c, in Frame nf)
-    {
-        if (!_recording
-            || _quirks
-            || _mcOpen != 1
-            || c.Kind != BoxKind.Container
-            || c.Context is not (FormattingContext.Block or FormattingContext.FlowRoot)
-            || (nf.Flags & (FrameFlags.Flex | FrameFlags.Float)) != 0
-            || c.Values.Position is PositionKind.Absolute or PositionKind.Fixed
-            || IsLineClamp(c, in c.Values)
-            || c.Values.Ext.TextBoxTrim != 0
-            || IsTurned(c)
-            || (_boxes.HazardBelow(c.Index) & ~(BoxTree.HazardTable | BoxTree.HazardFloatWithin)) != 0
-            || _gridIntrinsicMode != 0
-            || _sp >= 50_000)
-        {
-            return false;
-        }
-
-        // A last baseline asked from outside is found in the plan of the cut columns, which a copy has not got: an atomic inline around the
-        // container asks for one, and so does last-baseline alignment.
-        for (Box a = c; !a.IsNull; a = a.Parent)
-        {
-            if (a.Kind == BoxKind.Container && (a.Level != BoxLevel.Block || a.Values.AlignSelf == AlignKind.LastBaseline || a.Values.AlignItems == AlignKind.LastBaseline))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // As the container closes: the height its columns came to.
-    private void CloseColumns(int ti, ref double contentH)
-    {
-        ref Frame t = ref _frames[ti];
-        if (t.MemoHit)
-        {
-            ColumnsResult kept = _columns![t.Box];
-            _pos = _neg = 0;
-            _clearedRun = false;
-            contentH = kept.ContentHeight;
-            t.FirstBaseline = kept.FirstBaseline;
-            t.OvL = kept.OvL;
-            t.OvT = kept.OvT;
-            t.OvR = kept.OvR;
-            t.OvB = kept.OvB;
-            return;
-        }
-
-        contentH = MulticolClose(ti);
-        t = ref _frames[ti];
-        if (t.MemoRec)
-        {
-            (_columns ??= [])[t.Box] = new ColumnsResult(_gen, contentH, t.FirstBaseline, t.OvL, t.OvT, t.OvR, t.OvB);
-        }
-    }
-
     // The records of long preformatted paragraphs (see HardLineMemo), by the index of the container box.
     private Dictionary<int, HardLineMemo>? _hardLines;
 
@@ -722,8 +653,7 @@ public sealed partial class BlockLayoutEngine
 
         ref MemoEntry e = ref _m[c.Index];
         MemoKey key = f.MemoKey;
-        if (e.Gen < _base || e.Gen == _gen || !e.Key.Equals(key) || e.FloatSig != f.MemoFloats
-            || ((f.Flags & FrameFlags.Multicol) != 0 && (_columns is null || !_columns.TryGetValue(c.Index, out ColumnsResult columns) || columns.Gen != e.Gen)))
+        if (e.Gen < _base || e.Gen == _gen || !e.Key.Equals(key) || e.FloatSig != f.MemoFloats)
         {
             return false;
         }

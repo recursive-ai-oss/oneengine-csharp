@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Forms;
 using OneRender.Style;
 using OneRender.Tree;
@@ -343,7 +344,10 @@ public sealed partial class HtmlPage
         }
 
         var roots = RebuildRoots(again, changes, to);
-        TakeFlatRoots(st, doc, roots);
+
+        // A host whose own shadow tree stayed as it was, and whose slots only show other nodes, keeps its boxes: only what its slots show changes.
+        HashSet<int> slotHosts = SlotHosts(st, doc, roots, changes, to, textStyled);
+        TakeFlatRoots(st, doc, roots, slotHosts);
         bool flatChanged = roots.Count > 0;
 
         // Fieldsets whose children came or went are built again after the restyle; like the flat roots, what is inside them is not placed.
@@ -387,7 +391,8 @@ public sealed partial class HtmlPage
             }
         }
 
-        HashSet<int> apart = fieldsets is null ? roots : [.. roots, .. fieldsets];
+        // What lies in an element built again is left to that build.
+        HashSet<int> apart = fieldsets is null && slotHosts.Count == 0 ? roots : [.. roots.Where(r => !slotHosts.Contains(r)), .. fieldsets ?? []];
 
         StyledNode root = st.Root;
         if (root.IsNull || doc.DocumentElement.IsNull || st.SourceIndexOf(root.Index) != doc.DocumentElement.Index)
@@ -628,9 +633,9 @@ public sealed partial class HtmlPage
         {
             cancellationToken.ThrowIfCancellationRequested();
             Node n = doc.GetNode(newIndex);
-            if (InsideInserted(n, apart))
+            if (InsideInserted(n, apart) || (!n.Parent.IsNull && slotHosts.Contains(n.Parent.Index)))
             {
-                continue;
+                continue; // built with the element around it, or placed where its slot is
             }
 
             if (!PlaceNode(st, view, n, existing, cancellationToken))
@@ -648,6 +653,16 @@ public sealed partial class HtmlPage
                 cancellationToken.ThrowIfCancellationRequested();
                 Node el = doc.GetNode(index);
                 StyledNode sn = el.IsNull ? default : st.FindBySource(index);
+                if (slotHosts.Contains(index))
+                {
+                    if (!PlaceSlotted(st, view, el, cancellationToken))
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 if (!el.IsElement && !sn.IsNull)
                 {
                     return Fail("flat change of a node that is not an element");
@@ -698,7 +713,7 @@ public sealed partial class HtmlPage
         foreach ((int styled, MutableNode m) in textStyled)
         {
             Node n = to.ToNode(m);
-            if (n.IsNull || n.Kind != NodeKind.Text || InsideInserted(n, apart))
+            if (n.IsNull || n.Kind != NodeKind.Text || InsideInserted(n, apart) || (styled < 0 && !n.Parent.IsNull && slotHosts.Contains(n.Parent.Index)))
             {
                 continue;
             }
@@ -1977,7 +1992,7 @@ public sealed partial class HtmlPage
 
     // An element is built again in its place only where its parent takes children one by one: not beside the content wrapper of a details
     // element, say. There an ancestor is built instead. What is built with another one of them is then dropped from the set.
-    private void TakeFlatRoots(StyledTree st, Document doc, HashSet<int> roots)
+    private void TakeFlatRoots(StyledTree st, Document doc, HashSet<int> roots, HashSet<int> slotHosts)
     {
         if (roots.Count == 0)
         {
@@ -2015,8 +2030,208 @@ public sealed partial class HtmlPage
         if (roots.Count > 1)
         {
             var all = new HashSet<int>(roots);
+            all.ExceptWith(slotHosts); // what lies in a host that keeps its boxes is not built with it
             roots.RemoveWhere(index => InsideInserted(doc.GetNode(index), all));
         }
+    }
+
+    // The hosts among the elements to build again where it is enough to change what their slots show (CSS Scoping 2.2): nothing in the host's shadow
+    // tree came or went, no slot shows another slot, and the element is one its parent takes back one by one.
+    private HashSet<int> SlotHosts(StyledTree st, Document doc, HashSet<int> roots, DocumentChanges changes, WorkingSnapshot to, List<(int Styled, MutableNode Node)> textStyled)
+    {
+        var hosts = new HashSet<int>();
+        if (roots.Count == 0 || _front!.UsesCounters || changes.Moved.Count > 0)
+        {
+            return hosts;
+        }
+
+        foreach (int index in roots)
+        {
+            Node host = doc.GetNode(index);
+            StyledNode sn = st.FindBySource(index);
+            if (host.IsNull || !host.IsElement || !host.IsShadowHost || sn.IsNull || st.KindOf(sn.Index) != (byte)StyledNodeKind.Element || st.ParentOf(sn.Index) < 0)
+            {
+                continue;
+            }
+
+            int above = st.ParentOf(sn.Index), source = st.SourceIndexOf(above);
+            if (source < 0 || _front.ChildPlacement(above, doc.GetNode(source)) < 0)
+            {
+                continue;
+            }
+
+            hosts.Add(index);
+        }
+
+        // What changes the shadow tree itself builds the host again.
+        void Drop(Node changed)
+        {
+            if (changed.IsNull)
+            {
+                return;
+            }
+
+            if (changed.IsShadowRoot)
+            {
+                hosts.Remove(changed.Host.Index);
+            }
+            else if (changed.IsSlot)
+            {
+                hosts.Remove(OwnerOfSlot(changed).Index);
+            }
+        }
+
+        foreach (MutableNode m in changes.ShadowRootsAttached)
+        {
+            Node n = to.ToNode(m);
+            if (!n.IsNull)
+            {
+                hosts.Remove(n.IsShadowRoot ? n.Host.Index : n.Index);
+            }
+        }
+
+        foreach (MutableNode m in changes.ChildListChanged)
+        {
+            Drop(to.ToNode(m));
+        }
+
+        foreach ((int styled, MutableNode m) in textStyled)
+        {
+            Node n = to.ToNode(m);
+            if (styled < 0 && !n.IsNull)
+            {
+                Drop(n.Parent);
+            }
+        }
+
+        hosts.RemoveWhere(index => !SlotsPlainly(st, doc.GetNode(index).ShadowRoot));
+        return hosts;
+    }
+
+    // The slots of one shadow tree, in tree order.
+    private static IEnumerable<Node> SlotsOf(Node shadowRoot)
+    {
+        Node n = shadowRoot.FirstChild;
+        while (!n.IsNull)
+        {
+            if (n.IsSlot)
+            {
+                yield return n;
+            }
+
+            Node next = n.FirstChild;
+            while (next.IsNull && !n.IsNull && n.Index != shadowRoot.Index)
+            {
+                next = n.NextSibling;
+                if (next.IsNull)
+                {
+                    n = n.Parent;
+                }
+            }
+
+            n = next;
+        }
+    }
+
+    private bool SlotsPlainly(StyledTree st, Node shadowRoot)
+    {
+        foreach (Node slot in SlotsOf(shadowRoot))
+        {
+            foreach (Node child in slot.FlatChildren)
+            {
+                if (child.IsSlot)
+                {
+                    return false;
+                }
+            }
+
+            if (st.FindBySource(slot.Index) is { IsNull: false } sn && (st.KindOf(sn.Index) != (byte)StyledNodeKind.Element || _front!.ChildPlacement(sn.Index, slot) < 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Brings the styled children of a host's slots to what the slots show now: what left goes, what came is built where it stands, and the rest stays.
+    // Returns false when the page has to be built again.
+    private bool PlaceSlotted(StyledTree st, DocumentStyles view, Node host, CancellationToken ct)
+    {
+        var shown = new List<Node>();
+        var wanted = new HashSet<int>();
+        foreach (Node slot in SlotsOf(host.ShadowRoot))
+        {
+            ct.ThrowIfCancellationRequested();
+            StyledNode sn = st.FindBySource(slot.Index);
+            if (sn.IsNull || _front!.ChildPlacement(sn.Index, slot) == 0)
+            {
+                continue; // not rendered
+            }
+
+            shown.Clear();
+            wanted.Clear();
+            foreach (Node child in slot.FlatChildren)
+            {
+                if (child.Kind == NodeKind.Element || (child.Kind == NodeKind.Text && !child.Data.IsEmpty))
+                {
+                    shown.Add(child);
+                    wanted.Add(child.Index);
+                }
+            }
+
+            for (int c = st.FirstChildOf(sn.Index), next; c >= 0; c = next)
+            {
+                next = st.NextSiblingOf(c);
+                if (st.KindOf(c) is (byte)StyledNodeKind.Element or (byte)StyledNodeKind.Text && !wanted.Contains(st.SourceIndexOf(c)))
+                {
+                    if (SubtreeHasSideState(st, c))
+                    {
+                        return Fail("slotted content with table or fieldset state");
+                    }
+
+                    RemoveStyled(st, c);
+                }
+            }
+
+            // From the last backwards, so the one after each is already in its place.
+            int before = st.LastChildOf(sn.Index) is >= 0 and int last && st.KindOf(last) == (byte)StyledNodeKind.After ? last : -1;
+            for (int i = shown.Count - 1; i >= 0; i--)
+            {
+                Node child = shown[i];
+                int idx = st.FindBySource(child.Index) is { IsNull: false } had ? had.Index : -1;
+                if (idx >= 0 && st.ParentOf(idx) == sn.Index)
+                {
+                    if (st.NextSiblingOf(idx) != before)
+                    {
+                        st.Move(st.Make(idx), sn, st.Make(before));
+                    }
+                }
+                else
+                {
+                    // Shown elsewhere until now: it takes the styles of its new place.
+                    if (idx >= 0 && st.ParentOf(idx) >= 0)
+                    {
+                        if (SubtreeHasSideState(st, idx))
+                        {
+                            return Fail("slotted content with table or fieldset state");
+                        }
+
+                        RemoveStyled(st, idx);
+                    }
+
+                    idx = child.Kind == NodeKind.Text ? st.AppendText(sn.Index, child.Data, child.Index) : _front.BuildSubtree(view, child, sn.Index, ct);
+                    if (idx >= 0 && before >= 0)
+                    {
+                        st.Move(st.Make(idx), sn, st.Make(before));
+                    }
+                }
+
+                before = idx >= 0 ? idx : before;
+            }
+        }
+
+        return true;
     }
 
     // Whether taking the boxes of an element about to be built again would change a count that is shown.

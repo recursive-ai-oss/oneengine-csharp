@@ -85,6 +85,59 @@ public class ShadowIncrementalTests
     }
 
     [Fact]
+    public void ChildrenComingAndGoingUnderAHostKeepTheOthersInPlace()
+    {
+        (MutableDocument md, InteractivePage p) = Make();
+        MutableNode host = Find(md, "h2");
+        int kept = p.Page.Styled.FindBySource(md.Snapshot().Document.GetElementById("d").Index).Index;
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            var random = new Random(seed);
+            var added = new List<MutableNode>();
+            for (int step = 0; step < 50; step++)
+            {
+                int what = random.Next(6);
+                if (what <= 1 || added.Count == 0)
+                {
+                    MutableNode child = md.CreateElement("span");
+                    child.SetAttribute("class", random.Next(4) == 0 ? "p" : "k");
+                    if (random.Next(2) == 0)
+                    {
+                        child.SetAttribute("slot", random.Next(3) == 0 ? "none" : "x");
+                    }
+
+                    child.AppendChild(md.CreateTextNode("n" + step));
+                    host.InsertBefore(child, added.Count == 0 || random.Next(2) == 0 ? default : added[random.Next(added.Count)]);
+                    added.Add(child);
+                }
+                else if (what == 2)
+                {
+                    MutableNode child = added[random.Next(added.Count)];
+                    child.Remove();
+                    added.Remove(child);
+                }
+                else if (what == 3)
+                {
+                    host.AppendChild(md.CreateTextNode(random.Next(2) == 0 ? " " : "words" + step));
+                }
+                else if (what == 4)
+                {
+                    added[random.Next(added.Count)].SetAttribute("slot", random.Next(3) switch { 0 => "x", 1 => "", _ => "none" });
+                }
+                else
+                {
+                    added[random.Next(added.Count)].SetAttribute("style", random.Next(2) == 0 ? "display:none" : "display:block");
+                }
+
+                AssertSameAsFresh(p, md, "seed " + seed + " step " + step + " " + what);
+                Assert.Null(p.Page.MutationFallbackReason);
+            }
+        }
+
+        Assert.Equal(kept, p.Page.Styled.FindBySource(md.Snapshot().Document.GetElementById("d").Index).Index);
+    }
+
+    [Fact]
     public void AttachingARootAndRenamingASlotAreShownInPlace()
     {
         (MutableDocument md, InteractivePage p) = Make();

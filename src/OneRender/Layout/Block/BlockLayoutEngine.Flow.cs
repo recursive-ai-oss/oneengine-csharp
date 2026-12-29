@@ -590,8 +590,7 @@ public sealed partial class BlockLayoutEngine
         bool padEnd = scroll || (t.Box >= 0 && _boxes.Make(t.Box).Values.HasLayoutOrPaintContainment);
         if ((fl & FrameFlags.Multicol) != 0)
         {
-            contentH = 0;
-            CloseColumns(ti, ref contentH);
+            contentH = MulticolClose(ti);
             _mcOpen--;
             t = ref _frames[ti];
         }
