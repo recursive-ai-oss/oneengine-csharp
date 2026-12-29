@@ -217,12 +217,12 @@ public sealed partial class InteractivePage
                 {
                 }
 
-                if (box.IsNull)
+                var r = box.IsNull ? default : _queries.GetBoundingClientRect(box);
+                if (r.Width <= 0 && r.Height <= 0)
                 {
-                    return "auto";
+                    return "auto"; // no marker box
                 }
 
-                var r = _queries.GetBoundingClientRect(box);
                 double zoom = _queries.CurrentCssZoom(box);
                 return ((name == "width" ? r.Width : r.Height) / zoom).ToString("0.###", CultureInfo.InvariantCulture) + "px";
             case "display":
