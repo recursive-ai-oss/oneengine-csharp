@@ -30,6 +30,67 @@ public class AnchorPositioningTests
     }
 
     [Fact]
+    public void ABoxWhoseContainingBlockIsOutsideTheColumnsIsNotCutByThem()
+    {
+        // Break 3 §5.1: offsets are kept, and only an axis left to the static position follows the column.
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;width:200px;height:50px'><div style='height:80px'></div>" +
+            "<div id=a style='position:absolute;top:100px;left:10px;width:20px;height:20px'></div>" +
+            "<div id=b style='position:absolute;left:150px;width:20px;height:20px'></div>" +
+            "<div id=c style='position:absolute;top:150px;width:20px;height:20px'></div></div>");
+        Assert.Equal(new Rect(10, 100, 20, 20), l["a"]);
+        Assert.Equal(new Rect(150, 30, 20, 20), l["b"]);
+        Assert.Equal(new Rect(100, 150, 20, 20), l["c"]);
+    }
+
+    [Theory]
+    [InlineData("vertical-rl", 28)]
+    [InlineData("vertical-lr", 28)]
+    public void APageBoxInsideVerticalColumnsKeepsItsOffsets(string mode, double x)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='writing-mode:" + mode + ";columns:1;column-fill:auto;width:70px;height:100px;border-left:20px solid;border-right:10px solid'>" +
+            "<div style='width:30px'></div><div id=t style='position:absolute;left:28px;top:10px;width:80px;height:20px'></div></div>");
+        Assert.Equal(new Rect(x, 10, 80, 20), l["t"]);
+    }
+
+    [Theory]
+    [InlineData("horizontal-tb", "top")]
+    [InlineData("vertical-rl", "right")]
+    public void ABoxPlacedBeforeASpannerIsCutWithTheColumnsBeforeIt(string mode, string start)
+    {
+        bool vertical = mode == "vertical-rl";
+        string block = vertical ? "width" : "height";
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='writing-mode:" + mode + ";columns:2;column-gap:0;width:100px;height:100px'><div style='position:relative'>" +
+            "<div style='" + block + ":80px'></div><div style='column-span:all;" + block + ":10px'></div><div style='" + block + ":20px'></div>" +
+            "<div id=t style='position:absolute;" + start + ":0;" + (vertical ? "top:0" : "left:0") + ";width:10px;height:10px'></div></div></div>");
+        Assert.Equal(vertical ? new Rect(90, 0, 10, 10) : new Rect(0, 0, 10, 10), l["t"]);
+    }
+
+    [Fact]
+    public void ABoxInAVerticalFlowMeasuresAFragmentedAnchorInThatFlow()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='writing-mode:vertical-rl;position:relative;width:100px;height:100px'>" +
+            "<div style='columns:2;column-gap:0;column-fill:auto;inline-size:100px;block-size:70px'>" +
+            "<div style='block-size:30px'></div><div style='anchor-name:--a;block-size:60px'></div></div>" +
+            "<div id=t style='position:absolute;left:anchor(--a left);top:anchor(--a top);width:anchor-size(--a width);height:anchor-size(--a height)'></div></div>");
+        // Columns run downwards: 40px of the anchor end the first and 20px start the second.
+        Assert.Equal(new Rect(30, 0, 70, 100), l["t"]);
+    }
+
+    [Fact]
+    public void ABottomOffsetInAGridInsideColumnsIsCutByThem()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;width:200px;height:100px'>" +
+            "<div style='display:grid;position:relative;grid-template-rows:160px'><div></div>" +
+            "<div id=t style='position:absolute;bottom:0;left:0;width:10px;height:100px'></div></div></div>");
+        Assert.Equal(new Rect(0, 0, 110, 100), l["t"]); // 40px ends the first column, 60px starts the second
+    }
+
+    [Fact]
     public void AnchorSizeSizesTheBoxFromTheAnchor()
     {
         PositioningTests.Lay l = PositioningTests.Run(Anchor + "<div id=t style='position:absolute;position-anchor:--a;left:0;top:0;width:anchor-size(width);height:calc(anchor-size(height) + 5px)'></div>");

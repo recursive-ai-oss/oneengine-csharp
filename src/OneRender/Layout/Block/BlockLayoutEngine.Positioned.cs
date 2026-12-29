@@ -1192,10 +1192,29 @@ public sealed partial class BlockLayoutEngine
             AnchorPlace(ref x, ref y, in bb, ml, mr, mt, mb, left, right, top, bottom, px, py, cb0x, cb0y, cb0w, cb0h, cbx, cby, cbw, cbh, cbRtl, v.JustifySelfOverflow, v.AlignSelfOverflow);
         }
 
-        _out.SetBorderBox(frag, new Rect(x, y, bb.Width, bb.Height));
-        // CSSOM §9 needs the containing block (grid area, transformed ancestor) the insets were measured from.
-        _out.SetContainingRect(frag, new Rect(cbx - px, cby - py, cbw, cbh));
         EnsureOrigins(_out.Count);
+        int holder = _out.ParentOf(a.Frag);
+        double hx = 0, hy = 0;
+        if (a.Parent >= 0 && holder >= 0 && holder != a.Parent)
+        {
+            if ((FragmentKind)_out.KindOf(holder) == FragmentKind.Column)
+            {
+                // Columns cut before this (inside a flow root of another writing mode) moved the placeholder into one of them, so
+                // the rectangles, found relative to the box's static parent, are handed to the column that holds it now.
+                hx = _ox[a.Parent] - _ox[holder];
+                hy = _oy[a.Parent] - _oy[holder];
+            }
+            else if (_oy[a.Parent] + y < _oy[holder])
+            {
+                // A column spanner split the parent and the placeholder stayed in the part after it. A box that starts before
+                // that part belongs to the columns before the spanner, so it goes back to the first part (Multicol 1 section 6).
+                _out.Reparent(frag, new Fragment(_out, a.Parent));
+            }
+        }
+
+        _out.SetBorderBox(frag, new Rect(x + hx, y + hy, bb.Width, bb.Height));
+        // CSSOM §9 needs the containing block (grid area, transformed ancestor) the insets were measured from.
+        _out.SetContainingRect(frag, new Rect(cbx - px + hx, cby - py + hy, cbw, cbh));
         _ox[a.Frag] = ox + x;
         _oy[a.Frag] = oy + y;
         FillOrigins(Math.Max(before, 0), _out.Count);

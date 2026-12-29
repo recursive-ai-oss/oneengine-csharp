@@ -180,6 +180,7 @@ internal sealed partial class Fragmenter
             _topLineTop = rootLine;
         }
 
+        _rootHoldsAbsolutes = tree.BoxOf(root) < 0 || HoldsAbsolutes(_boxes.Make(tree.BoxOf(root)));
         int child = tree.DetachChildren(root);
         int row = 0;
         int spanNo = 0;
@@ -652,6 +653,8 @@ internal sealed partial class Fragmenter
         _rCount += added;
     }
 
+    private bool _rootHoldsAbsolutes;
+
     private void PlaceTop(int c, in PlanRecord plan)
     {
         _asp = 0;
@@ -988,6 +991,20 @@ internal sealed partial class Fragmenter
                 }
 
                 parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+            }
+
+            if (PositionedOutside(box, c, pi))
+            {
+                // CSS Break 3 section 5.1: a box whose containing block lies outside the multi-column container is not part of its
+                // fragmented flow. An axis with an offset keeps the place layout gave it; a static one follows the column.
+                if (HasTopOffset(box) || box.Values.Bottom.Kind != LengthKind.Auto)
+                {
+                    k = staticAbs && !HasInlineOffset(box) ? FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p) : p.KStart;
+                    parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+                    colY = cTop - YsV(p.KStart, in p) + TV(p.KStart, in p);
+                }
+
+                physical = true;
             }
 
             double newY = colY - _pcTop[parentPiece];
@@ -1436,7 +1453,7 @@ internal sealed partial class Fragmenter
     private bool HasBlockOffset(int c)
     {
         Box b = _boxes.Make(_t.BoxOf(c));
-        return IsAbsolute(b) && b.Values.Position == PositionKind.Absolute && HasTopOffset(b);
+        return IsAbsolute(b) && b.Values.Position == PositionKind.Absolute && (HasTopOffset(b) || HasBottomOffset(b));
     }
 
     // A flex or grid container the cut left as it was laid out has its positioned children where the strip has them, so they are cut like
@@ -1483,6 +1500,17 @@ internal sealed partial class Fragmenter
         return HasTopOffset(box) || (box.Values.Bottom.Kind != LengthKind.Auto && _rPlan.DefiniteH && !_rPlan.Wrap && !_rPlan.Nested);
     }
 
+    private static bool HoldsAbsolutes(Box box)
+    {
+        ref readonly ComputedValues v = ref box.Values;
+        return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock
+            || v.HasLayoutOrPaintContainment;
+    }
+
+    private bool PositionedOutside(Box box, int c, int pi) =>
+        _kind == FragmentationKind.Column && !_rootHoldsAbsolutes && !_rNest && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
+        && !ParentIsFlexOrGrid(c) && !SplitsHere(c, pi);
+
     // `left` or `right` given as a length or by an anchor function or a position area; otherwise the box sits at its static position, in the column it was laid out in.
     private static bool HasInlineOffset(Box b)
     {
@@ -1505,6 +1533,12 @@ internal sealed partial class Fragmenter
 
         AnchorStyle? an = b.Values.AnchorData;
         return an is not null && (an.Area.IsSet || (an.Exprs is { Length: > 0 } && an.Exprs[(int)AnchorSlot.Top] is not null));
+    }
+
+    private static bool HasBottomOffset(Box b)
+    {
+        AnchorStyle? an = b.Values.AnchorData;
+        return b.Values.Bottom.Kind != LengthKind.Auto || (an?.Exprs is { Length: > 0 } && an.Exprs[(int)AnchorSlot.Bottom] is not null);
     }
 
     // The last fragmentainer in which box, a child of frame pi, can still be seen: the last one of each ancestor that clips it. Past it
