@@ -306,7 +306,7 @@ public sealed partial class BlockLayoutEngine
             else
             {
                 h = it.MeasH;
-                if (!it.Replaced && !v.HeightIsIntrinsic && (v.MinHeight.Kind == LengthKind.Percent || v.MaxHeight.Kind == LengthKind.Percent) && !double.IsNaN(minH) && !double.IsNaN(maxH))
+                if (!it.Replaced && !v.HeightIsIntrinsic && (v.MinHeight.IsPercentage || v.MaxHeight.IsPercentage) && !double.IsNaN(minH) && !double.IsNaN(maxH))
                 {
                     // Sizing 3 section 5.2.1: a percentage min or max height unresolved while the row was sized applies to the content height
                     // against the area the row ended up with.
@@ -401,8 +401,8 @@ public sealed partial class BlockLayoutEngine
             _out.SetBaseline(frag, double.NaN);
             ref GCtx child = ref L.Ctx[it.Child];
             child.Frag = frag.Index;
-            child.CbFrag = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && frag.Index != 0) ? frag.Index : cx.CbFrag;
-            child.TfFrag = v.CreatesTransformContext || (v.CreatesFilterContainingBlock && frag.Index != 0) ? frag.Index : cx.TfFrag;
+            child.CbFrag = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || v.HasLayoutOrPaintContainment)) ? frag.Index : cx.CbFrag;
+            child.TfFrag = v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || v.HasLayoutOrPaintContainment)) ? frag.Index : cx.TfFrag;
             if (child.Sub1)
             {
                 child.CH = Math.Max(0, h - child.BpT - child.BpB);
