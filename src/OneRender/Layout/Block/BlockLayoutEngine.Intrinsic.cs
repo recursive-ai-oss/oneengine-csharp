@@ -667,6 +667,13 @@ public sealed partial class BlockLayoutEngine
         ref readonly ComputedValues v = ref b.Values;
         // The minimum or maximum block size resolves against the same basis as the block size itself.
         Length size = asked ?? v.Height;
+        if (v.IsFieldsetContent && size.Kind == LengthKind.Percent && size.Value == 100)
+        {
+            // HTML §15.3.13: the content box takes the fieldset's whole padding box, and its own padding is the fieldset's, so what is
+            // left for its content is the fieldset's content height whatever that padding resolves to.
+            return DefiniteContentHeight(b.Parent, depth + 1, out content);
+        }
+
         double padT = 0, padB = 0;
         if (v.PaddingTop.Kind != LengthKind.Px || v.PaddingBottom.Kind != LengthKind.Px)
         {
@@ -695,16 +702,6 @@ public sealed partial class BlockLayoutEngine
             // CSS Writing Modes 4 §7.3.1: the block size of an orthogonal root is its physical width, so a percentage on it resolves against
             // the containing block's width, not its height.
             h = size.Resolve(orthoBasis);
-        }
-        else if (size.Kind == LengthKind.Percent && v.IsFieldsetContent)
-        {
-            // HTML §15.3.13: the content box takes the fieldset's whole padding box, its own padding being the fieldset's.
-            if (!DefiniteContentHeight(b.Parent, depth + 1, out double fieldset))
-            {
-                return false;
-            }
-
-            h = size.Resolve(fieldset + padT + padB);
         }
         else if (size.Kind == LengthKind.Percent || StretchedByInsets(in v))
         {
