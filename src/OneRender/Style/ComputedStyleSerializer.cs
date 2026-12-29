@@ -45,7 +45,7 @@ public static class ComputedStyleSerializer
     // paint effect) are read from the OneHtml computed style the node came from.
     private static string? Modeled(string property, StyledNode node)
     {
-        ref readonly ComputedValues values = ref node.Values;
+        ref readonly ComputedValues values = ref node.CascadedValues;
         RecursiveAI.OneHtml.Css.ComputedStyle? sourceStyle = node.Tree!.ComputedSourceOf(node.Index);
         // --host-scope is an ordinary custom property to a style reader (CSS Variables 1 §2): it reads as written; the engine's number is
         // only the host's scope id.
@@ -385,13 +385,13 @@ public static class ComputedStyleSerializer
 
                 break;
             case "padding-top":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingTop.IsPx ? Px(fragment.Padding.Top) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingTop.IsPx ? Px(fragment.Padding.Top) : Numbers(value);
             case "padding-right":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingRight.IsPx ? Px(fragment.Padding.Right) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingRight.IsPx ? Px(fragment.Padding.Right) : Numbers(value);
             case "padding-bottom":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingBottom.IsPx ? Px(fragment.Padding.Bottom) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingBottom.IsPx ? Px(fragment.Padding.Bottom) : Numbers(value);
             case "padding-left":
-                return box && fragment.Box.Kind != BoxKind.Inline && !node.Values.PaddingLeft.IsPx ? Px(fragment.Padding.Left) : Numbers(value);
+                return box && fragment.Box.Kind != BoxKind.Inline && !node.CascadedValues.PaddingLeft.IsPx ? Px(fragment.Padding.Left) : Numbers(value);
             case "margin-left":
             case "margin-right":
                 if (box && fragment.Box.Kind != BoxKind.Inline && (property[7] == 'l' ? node.Values.MarginLeft : node.Values.MarginRight) is { IsPx: false } side)

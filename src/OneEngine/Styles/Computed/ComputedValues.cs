@@ -456,11 +456,8 @@ public partial struct ComputedValues
     /// <summary>True when the extra height of a control was already moved into its top padding to center its text, so layout need not center it again.</summary>
     internal bool ContentCenteredByPadding { get; set; }
 
-    /// <summary>
-    /// For the rendered legend of a fieldset: the fieldset's top padding, which follows the legend as space that does not collapse with
-    /// the margin of the box after it. 0 for every other box. Set by the HTML front end.
-    /// </summary>
-    internal double LegendGap { get; set; }
+    // HTML §15.3.13: the box is the anonymous fieldset content box.
+    internal bool IsFieldsetContent { get; set; }
 
     /// <summary>Which form control the element is, for painting it natively; <see cref="Forms.ControlKind.None"/> for everything else. Set by the front end.</summary>
     internal Forms.ControlKind Control { get; set; }

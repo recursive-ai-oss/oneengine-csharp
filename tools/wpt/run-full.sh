@@ -42,6 +42,7 @@ if [ -x "$HOME/dotnet10/dotnet" ]; then export DOTNET_ROOT="$HOME/dotnet10" PATH
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 MSBUILDDISABLENODEREUSE=1
 export DOTNET_CLI_HOME="$home/cli-home" NUGET_PACKAGES="${NUGET_PACKAGES:-$home/nuget}"
 export ONERENDER_ARTIFACTS="${ONERENDER_ARTIFACTS:-$home/artifacts-wpt}"
+export ONEENGINE_ARTIFACTS="$ONERENDER_ARTIFACTS"
 export TMPDIR="${TMPDIR:-$home/tmp}"
 mkdir -p "$TMPDIR" "$results"
 runner="$ONERENDER_ARTIFACTS/bin/OneRender.WptRunner/release/OneRender.WptRunner.dll"

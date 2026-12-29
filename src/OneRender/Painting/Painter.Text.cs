@@ -883,7 +883,11 @@ public sealed partial class Painter
 
             // Text Decoration 3 §2: a decoration propagates to every in-flow descendant box, block-level ones included, but not into
             // floats, absolutely positioned boxes or atomic inlines such as inline blocks.
-            if (b.IsAtomicInline || b.Values.Floating != FloatKind.None || b.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
+            // HTML §15.5.3: a button whose display is inline is laid out as an inline block, but its computed value is still inline, so
+            // the decorations around it reach its label.
+            bool inlineButton = b.Values.Control is Forms.ControlKind.Button or Forms.ControlKind.ButtonInput
+                && b.Values.Display is { Outside: OuterDisplay.Inline, Inside: InnerDisplay.Flow };
+            if ((b.IsAtomicInline && !inlineButton) || b.Values.Floating != FloatKind.None || b.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
             {
                 break;
             }
