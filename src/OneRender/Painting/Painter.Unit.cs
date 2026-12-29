@@ -506,13 +506,7 @@ public sealed partial class Painter
         if (editsThis)
         {
             RecordCaret(_tree, retained, in options);
-            _journalEditView = _caretFixed && !_caretEmpty && options.Editing is { } view && (view.Multiline || _slotFragment == _caretFrag) ? view : null;
-            if (_journalEditView is not null)
-            {
-                _journalEditSig = PatchSignature(_journalEditView);
-                _journalSelFragment = _slotFragment;
-                _journalCaretFragment = _caretFrag;
-            }
+            RecordJournalEdit(in options);
         }
 
         _list.ReserveHeadroom();
