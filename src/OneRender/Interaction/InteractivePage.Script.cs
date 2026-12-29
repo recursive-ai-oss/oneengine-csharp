@@ -1,3 +1,4 @@
+using System.Globalization;
 using OneRender.Animation;
 using OneRender.Style;
 using OneRender.Tree;
@@ -36,6 +37,9 @@ public enum PseudoElementTarget : byte
 
     /// <summary><c>::checkmark</c>: the mark of a selected <c>option</c> in a <c>select</c> with its base appearance (CSS Forms 1; CSS Pseudo-Elements 4 lists it among the tree-abiding pseudo-elements). Its box exists while the option's does.</summary>
     Checkmark,
+
+    /// <summary><c>::backdrop</c>: the box painted under an element in the top layer (CSS Position 4). Its box exists while the element is in the top layer.</summary>
+    Backdrop,
 }
 
 /// <summary>The viewport a page is laid out in: what <c>innerWidth</c>, <c>innerHeight</c> and <c>devicePixelRatio</c> report.</summary>
@@ -144,19 +148,25 @@ public sealed partial class InteractivePage
         }
 
         StyledNode s = _page.Styled.FindBySource(element.Index);
-        if (!s.IsNull && AnimationKeys.HasBox(pseudo))
+        // A marker or backdrop answers with its cascaded value unless something animates its box.
+        bool boxed = AnimationKeys.HasBox(pseudo);
+        if (!s.IsNull && boxed)
         {
             s = _page.Styled.FindPseudoBox(s, pseudo);
+            if (pseudo is PseudoElementTarget.Marker or PseudoElementTarget.Backdrop && (s.IsNull || _page.Motion?.Animates(_page.Styled, s.Index) != true))
+            {
+                (s, boxed) = (default, false);
+            }
         }
 
-        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && property.StartsWith("--", StringComparison.Ordinal)
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || boxed) && property.StartsWith("--", StringComparison.Ordinal)
             && _page.Motion is { } motion && motion.TryGetCustomValue(_page.Styled, s.Index, property, out string animated))
         {
             // CSS Transitions 1 §3: a running transition of a custom property shows its current value.
             return animated;
         }
 
-        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && _queries.GetResolvedValue(s, property) is { } used)
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || boxed) && _queries.GetResolvedValue(s, property) is { } used)
         {
             return used;
         }
@@ -182,8 +192,15 @@ public sealed partial class InteractivePage
                 PseudoElementTarget.PickerIcon => PseudoElementKind.PickerIcon,
                 PseudoElementTarget.Checkmark => PseudoElementKind.Checkmark,
                 PseudoElementTarget.Marker => PseudoElementKind.Marker,
+                PseudoElementTarget.Backdrop => PseudoElementKind.Backdrop,
                 _ => throw new ArgumentOutOfRangeException(nameof(pseudo)),
             });
+        if (pseudo == PseudoElementTarget.Marker && styles.GetStyle(element) is { } item
+            && item.GetComputedValue("display")?.Contains("list-item", StringComparison.Ordinal) == true)
+        {
+            return MarkerValue(element, item, computed, property);
+        }
+
         if (computed is null && pseudo is PseudoElementTarget.Placeholder or PseudoElementTarget.Selection)
         {
             return UnstyledPseudoValue(styles.GetStyle(element), property);
@@ -195,6 +212,39 @@ public sealed partial class InteractivePage
         }
 
         return computed?.GetComputedValue(property) ?? string.Empty;
+    }
+
+    // The ::marker of a list item: its box's size, and what the user agent gives it, which the cascade does not hold (CSS Lists 3
+    // section 3.1, CSS Pseudo-Elements 4 section 4.1).
+    private string MarkerValue(Node element, ComputedStyle item, ComputedStyle? marker, string property)
+    {
+        string name = property.ToLowerInvariant();
+        switch (name)
+        {
+            case "width" or "height":
+                StyledNode box = _page.Styled.FindBySource(element.Index);
+                for (box = box.IsNull ? box : box.FirstChild; !box.IsNull && box.Kind != StyledNodeKind.Marker; box = box.NextSibling)
+                {
+                }
+
+                var r = box.IsNull ? default : _queries.GetBoundingClientRect(box);
+                if (r.Width <= 0 && r.Height <= 0)
+                {
+                    return "auto"; // no marker box
+                }
+
+                double zoom = _queries.CurrentCssZoom(box);
+                return ((name == "width" ? r.Width : r.Height) / zoom).ToString("0.###", CultureInfo.InvariantCulture) + "px";
+            case "display":
+                // An outside marker is a block container, an inside one an inline box (CSS Lists 3 section 3.1).
+                return item.GetComputedValue("list-style-position") == "inside" ? "inline" : "inline-block";
+            case "text-indent":
+                return "0px"; // the user agent's rule is important
+            case "unicode-bidi" or "text-transform" or "font-variant-numeric" when marker is null || !marker.IsDeclared(name):
+                return name == "unicode-bidi" ? "isolate" : name == "text-transform" ? "none" : "tabular-nums";
+            default:
+                return marker is not null ? marker.GetComputedValue(property) ?? string.Empty : UnstyledPseudoValue(item, property);
+        }
     }
 
     // CSSOM section 9 with CSS Transforms 1 section 6: an element inside an inline svg has no box, but it has a reference box, so transform

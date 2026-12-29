@@ -44,6 +44,44 @@ public class XmlDocumentTests
     }
 
     [Fact]
+    public void AnErrorAfterAScriptKeepsWhatWasReadAndEndsTheSteps()
+    {
+        var parser = new XmlDocumentParser("<a xmlns='http://www.w3.org/1999/xhtml'><script id='s1'/><b/><c></d><script id='s2'/></a>");
+
+        Assert.True(parser.ParseToNextScript(out MutableNode script));
+        Assert.Equal("s1", script.GetAttribute("id"));
+        Assert.Null(parser.Error);
+
+        Assert.False(parser.ParseToNextScript(out script));
+        Assert.True(script.IsNull);
+        Assert.NotNull(parser.Error);
+        Assert.Equal("script b c", string.Join(" ", Names(parser.Document.DocumentElement)));
+        Assert.False(parser.ParseToNextScript(out _));
+
+        static List<string> Names(MutableNode parent)
+        {
+            var names = new List<string>();
+            for (MutableNode n = parent.FirstChild; !n.IsNull; n = n.NextSibling)
+            {
+                names.Add(n.LocalName);
+            }
+
+            return names;
+        }
+    }
+
+    [Fact]
+    public void TheStepParserKeepsTheDocumentsLimits()
+    {
+        Assert.Throws<DomException>(() => new XmlDocumentParser("<a/>", options: new MutableDocumentOptions { MaxXmlInputLength = 3 }));
+
+        var parser = new XmlDocumentParser("<a xmlns='http://www.w3.org/1999/xhtml'><script/><b><c><d/></c></b></a>", options: new MutableDocumentOptions { MaxDepth = 3 });
+        Assert.True(parser.ParseToNextScript(out _));
+        Assert.Equal(DomExceptionKind.LimitExceeded, Assert.Throws<DomException>(() => parser.ParseToNextScript(out _)).Kind);
+        Assert.False(parser.ParseToNextScript(out _));
+    }
+
+    [Fact]
     public void ASheetOnAPrologInstructionStylesTheDocument()
     {
         MutableDocument d = MutableDocument.ParseXml("<?xml-stylesheet href='a.css' type='text/css'?><html xmlns='http://www.w3.org/1999/xhtml'><head><style>html { z-index: 4 }</style></head><body/></html>", "application/xhtml+xml");

@@ -2132,7 +2132,7 @@ internal static class SelectorMatcher
                     return OnScrollPart(ref c, el, Css.ScrollPartStates.FocusWithin);
                 }
 
-                return c.State is not null && InChain(ref c, c.State.Focus, el, false);
+                return c.State is not null && InChain(ref c, c.State.Focus, el, false, true);
             case PseudoKind.Target:
                 return c.State is not null && InChain(ref c, c.State.Target, el, true);
             case PseudoKind.TargetWithin:
@@ -2253,7 +2253,7 @@ internal static class SelectorMatcher
 
     /// <summary>
     /// True when <paramref name="target"/> is this element (<paramref name="selfOnly"/>) or this element or one of its descendants. With
-    /// <paramref name="topLayerStops"/> (<c>:hover</c> and <c>:active</c>) the chain ends at the first element in the top layer, that element
+    /// <paramref name="topLayerStops"/> (<c>:hover</c>, <c>:active</c> and <c>:focus-within</c>) the chain ends at the first element in the top layer, that element
     /// included: a top-layer box is laid out against the viewport rather than inside its DOM parent, and a browser's chain does not continue
     /// to the parent or the page behind a dialog or popover.
     /// </summary>
