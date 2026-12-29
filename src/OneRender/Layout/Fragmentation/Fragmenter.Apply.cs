@@ -155,6 +155,7 @@ internal sealed partial class Fragmenter
         int root = plan.Frag;
         EnsureFragments(tree.Count + 16);
         _pieceBudget = MaxPieces;
+        _reachBudget = MaxPieces;
         _repeatBudget = _kind == FragmentationKind.Page ? RepeatAllowance(plan, ct) : RepeatedFragments;
         if (_kind == FragmentationKind.Column)
         {
@@ -783,6 +784,42 @@ internal sealed partial class Fragmenter
         return false;
     }
 
+    private int _reachBudget;
+
+    // The lowest bottom edge, from the top of fragment c, of the absolutely positioned boxes in it. The nodes walked are shared by the
+    // whole cut, so that nested boxes cannot make it quadratic.
+    private double PositionedReach(int c)
+    {
+        double reach = 0, y = 0;
+        int n = _t.FirstChildOf(c);
+        while (n >= 0 && _reachBudget-- > 0)
+        {
+            Rect r = _t.BorderBoxOf(n);
+            if ((FragmentKind)_t.KindOf(n) == FragmentKind.Box && _t.BoxOf(n) >= 0 && IsAbsolute(_boxes.Make(_t.BoxOf(n))))
+            {
+                reach = Math.Max(reach, y + r.Y + Math.Max(r.Height, _t.OverflowOf(n).Bottom));
+            }
+
+            int child = _t.FirstChildOf(n);
+            if (child >= 0)
+            {
+                y += r.Y;
+                n = child;
+                continue;
+            }
+
+            while (_t.NextSiblingOf(n) < 0 && _t.ParentOf(n) != c)
+            {
+                n = _t.ParentOf(n);
+                y -= _t.BorderBoxOf(n).Y;
+            }
+
+            n = _t.NextSiblingOf(n);
+        }
+
+        return reach;
+    }
+
     private void PlaceChild(int pi, int c)
     {
         AFrame p = _af[pi];
@@ -1087,12 +1124,21 @@ internal sealed partial class Fragmenter
             }
         }
 
+        // CSS Fragmentation 3 section 5.1: positioned content reaches columns that the box holding it does not. A box that draws its content
+        // as a group (opacity, transform, filter) has an empty fragment in each of them, so that the content there is still part of it.
+        int kBox = kE;
+        if (_kind == FragmentationKind.Column && !box.IsNull && (box.Values.Opacity < 1 || box.Values.CreatesTransformContext || box.Values.CreatesFilterContainingBlock)
+            && Math.Max(PositionedReach(c), _t.OverflowOf(c).Bottom) is var reach && reach > r.Height + Eps)
+        {
+            kE = Math.Max(kE, FindKEnd(cTop + reach, p.KStart, p.KEnd, in p));
+        }
+
         int count = kE - kS + 1;
         if (count > 1 && _pieceBudget < count)
         {
             // The piece budget is spent: keep the rest of this box in the fragmentainer where it starts.
             _pieceLimitHit = true;
-            kE = kS;
+            kE = kBox = kS;
             count = 1;
         }
 
@@ -1114,9 +1160,9 @@ internal sealed partial class Fragmenter
 
         // CSS Tables 3 §2: the captions of a table belong to its wrapper, so the table's own border and padding start where its top captions
         // end and stop where its bottom captions begin; the pieces that hold those places carry them.
-        int topPiece = 0, bottomPiece = count - 1;
+        int topPiece = 0, bottomPiece = kBox - kS;
         bool bordersAtTopOfPiece = true;
-        if (!clone && count > 1 && GridSpanOfCaptions(c, r.Height, out double gridStart, out double gridEnd))
+        if (!clone && kBox > kS && GridSpanOfCaptions(c, r.Height, out double gridStart, out double gridEnd))
         {
             int kTop = Math.Clamp(FindK(cTop + gridStart, kS, kE, in p), kS, kE);
             int kBot = Math.Clamp(FindKEnd(cTop + gridEnd, kS, kE, in p), kS, kE);
@@ -1144,8 +1190,8 @@ internal sealed partial class Fragmenter
                 topCol = TV(k, in p);
             }
 
-            double botCol = k == kE ? cBot - YsV(k, in p) + TV(k, in p) : ColumnHeightOf(k) - p.AccBottom;
-            if (k != kE && _kind == FragmentationKind.Column)
+            double botCol = k > kBox ? topCol : k == kBox ? cBot - YsV(k, in p) + TV(k, in p) : ColumnHeightOf(k) - p.AccBottom;
+            if (k < kBox && _kind == FragmentationKind.Column)
             {
                 // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes
                 // around it with it, as far as they reach.
