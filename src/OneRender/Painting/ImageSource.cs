@@ -123,6 +123,21 @@ public interface IImageSource
     }
 
     /// <summary>
+    /// A handle that shows one frame of an animated image and never moves, for an element whose <c>image-animation</c> is <c>paused</c> or
+    /// <c>stopped</c> (CSS Image Animation 1 §2). Frames drawn only this way do not keep the animation running. A class that wraps another
+    /// image source must forward this member, or such elements keep animating.
+    /// </summary>
+    /// <param name="shown">A handle of the image, as <see cref="TryGetImage(string, out ImageInfo)"/> or an earlier call gave it.</param>
+    /// <param name="first">True for the first frame; false for the frame <paramref name="shown"/> shows now.</param>
+    /// <param name="still">The handle to draw.</param>
+    /// <returns>False (the default) when the image is not animated or the handle is not known.</returns>
+    bool TryGetStillImage(ImageHandle shown, bool first, out ImageHandle still)
+    {
+        still = shown;
+        return false;
+    }
+
+    /// <summary>
     /// Tells the source which image handles the last paint drew and which of them lie inside the viewport, so animations that nobody can
     /// see wait where they are and an idle page draws nothing.
     /// </summary>

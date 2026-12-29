@@ -85,6 +85,22 @@ internal sealed partial class SmilController
     /// <summary>True when there are SVG animations to read from a document not yet looked at.</summary>
     public bool IsStale(Document document) => !ReferenceEquals(document, _document);
 
+    /// <summary>
+    /// Takes in a document that differs from the one looked at (<paramref name="from"/>) in text nodes alone, without walking it: where that
+    /// document had no animation and no timeline, this one has none. False when it has to be read with <see cref="Sync"/>.
+    /// </summary>
+    public bool TryCarry(Document from, Document to)
+    {
+        if (!ReferenceEquals(_document, from) || _timelines.Count != 0 || _elements.Count != 0 || _timelineOf.Count != 0)
+        {
+            return false;
+        }
+
+        _document = to;
+        _overrides.Clear();
+        return true;
+    }
+
     public bool IsRunning()
     {
         foreach (SmilTimeline t in _timelines.Values)

@@ -169,6 +169,9 @@ public sealed partial class MutableDocument
 
     private Stack<int>? _wakeStack;
 
+    // Whether TakeFormStateChanges has anything to look at; asked before every query of a page, so it costs a read.
+    internal bool HasFormChangesToTake => _formPending is { Count: > 0 };
+
     // For tests: how many elements the next TakeFormStateChanges looks at, and how many are set aside.
     internal (int Pending, int Waiting) FormChangeCounts => (_formPending?.Count ?? 0, _formWaiting?.Count ?? 0);
 
