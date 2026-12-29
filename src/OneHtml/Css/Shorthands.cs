@@ -356,6 +356,12 @@ public static partial class Shorthands
     private static void AddLeaf(string name, Slot s, CssTree tree, List<ExpandedLonghand> output, int depth)
     {
         bool isShorthand = PropertyTable.TryGet(name, out PropertyInfo? p) && p.IsShorthand && depth < 4;
+        if (p is not null && !isShorthand)
+        {
+            // A legacy name (font's list says font-stretch) sets the property it stands for (CSS Cascade 5 section 3.1).
+            name = PropertyTable.ResolveAlias(p).Name;
+        }
+
         if (!s.IsSet)
         {
             if (isShorthand)
