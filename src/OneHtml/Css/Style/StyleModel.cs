@@ -919,6 +919,10 @@ internal sealed class ParsedDeclaration
     {
         var d = new ParsedDeclaration(node, rule, index, node.IsImportant);
         ComponentValueList value = node.Value;
+
+        // A custom property and a value awaiting substitution keep their text as written; what substitution gives is closed then.
+        bool closed = !node.IsCustomProperty && !VarSubstitution.ContainsSubstitution(value) && EndOfInput.Close(ref value);
+
         if (rule.Quirks && PropertyTable.TryGet(node.Name, out PropertyInfo? quirky))
         {
             QuirkyValues.Rewrite(quirky.Name, ref value);
@@ -1106,6 +1110,12 @@ internal sealed class ParsedDeclaration
         {
             d.Values = [new StyleValue(id, null, value, CssWideKeyword.None, d, true, null) { NeedsAttrs = hasAttr }];
             return d;
+        }
+
+        // The parse-time check of untyped properties is lenient, and what an open function swallows is judged by the full grammar.
+        if (closed && keyword == CssWideKeyword.None && !DeclarationSupport.IsSupported(judged, value))
+        {
+            return null;
         }
 
         // A legacy name with forms of its own is held to them: what Chrome rejects under it is dropped.

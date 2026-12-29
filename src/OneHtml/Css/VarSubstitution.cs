@@ -230,8 +230,9 @@ public enum SubstitutionStatus : byte
 /// <summary>The outcome of substituting <c>var()</c> into a value.</summary>
 public readonly struct SubstitutionResult
 {
-    internal SubstitutionResult(SubstitutionStatus status, string text, CssTree? tree, string? cycle = null, (int Start, int End)[]? tainted = null, List<string>? used = null)
+    internal SubstitutionResult(SubstitutionStatus status, string text, CssTree? tree, string? cycle = null, (int Start, int End)[]? tainted = null, List<string>? used = null, bool closedAtEnd = false)
     {
+        ClosedAtEnd = closedAtEnd;
         Status = status;
         Text = text;
         Tree = tree;
@@ -239,6 +240,12 @@ public readonly struct SubstitutionResult
         Tainted = tainted;
         Used = used;
     }
+
+    /// <summary>
+    /// True when the text leaves a block or function open, which the component values have closed (CSS Syntax 3 section 5). The text
+    /// stays as substituted: it is what a custom property computes to.
+    /// </summary>
+    internal bool ClosedAtEnd { get; }
 
     /// <summary>The custom properties whose values were substituted (not the ones a fallback stood in for), or null when none were.</summary>
     internal List<string>? Used { get; }
@@ -1033,6 +1040,18 @@ public static class VarSubstitution
             }
         }
 
+        // The cache holds the tree of the text as it is; one that the end of the value cuts off is closed for whoever reads the values.
+        bool closed = false;
+        if (tree is not null)
+        {
+            ComponentValueList values = tree.Values;
+            if (EndOfInput.Close(ref values) && values.TryGetBounds(out CssTree? whole, out _, out _))
+            {
+                tree = whole;
+                closed = true;
+            }
+        }
+
         string trimmedResult = result.Trim(' ', '\t', '\n', '\r', '\f');
         (int Start, int End)[]? ranges = sb.HasTaint ? sb.TaintedRanges(LeadingWhitespace(result), trimmedResult.Length) : null;
         if (sb.Small)
@@ -1040,7 +1059,7 @@ public static class VarSubstitution
             t_emitter = sb;
         }
 
-        return new SubstitutionResult(SubstitutionStatus.Ok, trimmedResult, tree, null, ranges, used is { Count: > 0 } ? used : null);
+        return new SubstitutionResult(SubstitutionStatus.Ok, trimmedResult, tree, null, ranges, used is { Count: > 0 } ? used : null, closed);
 
         static SubstitutionResult Fail(SubstitutionStatus s) => new(s, string.Empty, null);
     }
