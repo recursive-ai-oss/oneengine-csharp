@@ -104,6 +104,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - SVG: the geometry and paint properties (`cx`, `r`, `fill`, …) animate from `element.animate()` as from CSS, also on elements outside an `svg`, and compose with `add` and `accumulate`.
 
+- `content-visibility: auto`: an interactive page skips elements that are not relevant to the user, sizes them by `contain-intrinsic-size` and fires `contentvisibilityautostatechange`; `content-visibility: hidden` draws no replaced content and is not scrolled into.
+- Fixed: box `shape-outside` values follow `corner-shape`; percentage parts of `calc()` minimums count as zero in intrinsic sizes; a size-contained item of a column flex container starts from its `contain-intrinsic-size`; an image with a content-keyword minimum or maximum is laid out again when its file arrives.
 - Paged output: a safe printable inset is applied as at most a quarter of the sheet's shorter side, so a very large one no longer shrinks the page area to 1px.
 - The rendered legend of a multi-column fieldset stays in the border, above the columns.
 - Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.

@@ -39,20 +39,14 @@ public sealed partial class LayoutQueries
                 continue;
             }
 
-            if (v.SkipsContents || !HasClientBox(node, out Fragment f))
+            // An auto element not yet judged has not been shown: it may turn out to skip from the start.
+            if (v.SkipsContents || v.AutoSkipped || (v.ContentVisibility == ContentVisibilityKind.Auto && !sizes.TryGetRelevance(element, out _))
+                || !HasClientBox(node, out Fragment f))
             {
                 continue;
             }
 
-            var entry = new RememberedSizes.Entry
-            {
-                OffScreen = !IntersectRects(GetBoundingClientRect(node), ViewportRect(), out _),
-            };
-            if (v.HasSizeContainment && RememberedSizes.Skips(in v, in entry))
-            {
-                continue;
-            }
-
+            var entry = new RememberedSizes.Entry();
             double gl = 0, gr = 0, gb = 0;
             if (ScrollbarBits.Applies(in v))
             {
