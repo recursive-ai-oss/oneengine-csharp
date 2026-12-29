@@ -125,7 +125,13 @@ public sealed partial class Painter
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         try
         {
-            return PatchCaret(retained, e, in options);
+            if (!PatchCaret(retained, e, in options))
+            {
+                return false;
+            }
+
+            _journalEditVisible = e.CaretVisible;
+            return true;
         }
         finally
         {

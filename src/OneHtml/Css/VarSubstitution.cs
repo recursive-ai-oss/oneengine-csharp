@@ -95,7 +95,7 @@ public static class CssWideKeywords
 }
 
 /// <summary>Own values first; a name that is specified here but not valid is absent; any other name reads the parent's.</summary>
-internal sealed class ScopedLookup(Dictionary<string, string> own, IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string> inherited) : IReadOnlyDictionary<string, string>
+internal sealed class ScopedLookup(Dictionary<string, string> own, IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string> inherited, Func<string, bool>? keepsUnder = null) : IReadOnlyDictionary<string, string>
 {
     public string this[string key] => TryGetValue(key, out string? v) ? v : throw new KeyNotFoundException(key);
 
@@ -115,7 +115,7 @@ internal sealed class ScopedLookup(Dictionary<string, string> own, IReadOnlyDict
             return true;
         }
 
-        if (specified.ContainsKey(key))
+        if (specified.ContainsKey(key) && keepsUnder?.Invoke(key) != true)
         {
             value = string.Empty;
             return false;
@@ -554,7 +554,7 @@ public static class VarSubstitution
     /// property is absent and a <c>var()</c> reading it without a fallback is invalid too). A registered property's computed value, not its
     /// substituted text, is what <c>var()</c> reads (CSS Properties and Values API 1 section 2.4).
     /// </summary>
-    internal static Dictionary<string, string> ResolveCustomProperties(IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string>? inherited, VarLimits? limits, Func<string, string, string?>? typer, Func<string, AttrScope?>? attrsOf = null, HashSet<string>? tainted = null, Func<string, CssWideKeyword, string, string?>? onKeyword = null)
+    internal static Dictionary<string, string> ResolveCustomProperties(IReadOnlyDictionary<string, ComponentValueList> specified, IReadOnlyDictionary<string, string>? inherited, VarLimits? limits, Func<string, string, string?>? typer, Func<string, AttrScope?>? attrsOf = null, HashSet<string>? tainted = null, Func<string, CssWideKeyword, string, string?>? onKeyword = null, Func<string, bool>? keepsUnder = null)
     {
         ArgumentNullException.ThrowIfNull(specified);
         limits ??= VarLimits.Default;
@@ -676,7 +676,7 @@ public static class VarSubstitution
 
         // Resolve in dependency order (post-order of an iterative DFS), skipping cyclic properties.
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
-        IReadOnlyDictionary<string, string> lookup = inherited is null ? resolved : new ScopedLookup(resolved, specified, inherited);
+        IReadOnlyDictionary<string, string> lookup = inherited is null ? resolved : new ScopedLookup(resolved, specified, inherited, keepsUnder);
         int[] state = new int[n]; // 0 new, 1 on stack, 2 done
         var stack = new Stack<(int Node, int Next)>();
         int total = 0;

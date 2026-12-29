@@ -52,7 +52,7 @@ internal static class SvgFragment
         string name = Uri.UnescapeDataString(fragment);
         if (name.StartsWith("svgView(", StringComparison.Ordinal))
         {
-            return WithView(markup, Argument(name, "viewBox("), Argument(name, "preserveAspectRatio("));
+            return WithView(markup, Argument(name, "viewBox("), Argument(name, "preserveAspectRatio("), Argument(name, "transform("));
         }
 
         for (int i = 0; NextTag(markup, ref i, out int nameStart, out int nameEnd, out int end); i = end)
@@ -65,7 +65,7 @@ internal static class SvgFragment
             ReadOnlySpan<char> element = markup.AsSpan(nameStart, nameEnd - nameStart);
             if (element[(element.LastIndexOf(':') + 1)..].SequenceEqual("view"))
             {
-                return WithView(markup, Value(markup, nameEnd, end, "viewBox"), Value(markup, nameEnd, end, "preserveAspectRatio"));
+                return WithView(markup, Value(markup, nameEnd, end, "viewBox"), Value(markup, nameEnd, end, "preserveAspectRatio"), null);
             }
 
             return WithTarget(markup, nameEnd);
@@ -134,7 +134,7 @@ internal static class SvgFragment
     }
 
     // The document with the root element's view box and aspect ratio replaced.
-    private static string WithView(string markup, string? viewBox, string? aspect)
+    private static string WithView(string markup, string? viewBox, string? aspect, string? transform)
     {
         // SVG 2 section 8.2: a negative width or height makes a viewBox invalid, and an invalid one is ignored.
         if (viewBox is not null && !IsViewBox(viewBox))
@@ -143,7 +143,7 @@ internal static class SvgFragment
         }
 
         int i = 0;
-        if ((viewBox is null && aspect is null) || !NextTag(markup, ref i, out _, out int nameEnd, out int end))
+        if ((viewBox is null && aspect is null && transform is null) || !NextTag(markup, ref i, out _, out int nameEnd, out int end))
         {
             return markup;
         }
@@ -151,6 +151,9 @@ internal static class SvgFragment
         var root = new StringBuilder(markup, nameEnd, end - nameEnd, end - nameEnd + 128);
         Replace(root, "viewBox", viewBox);
         Replace(root, "preserveAspectRatio", aspect);
+        Replace(root, "transform", transform);
+        // A view transform turns about the origin, not the middle of the box as a transform on the root element would.
+        Replace(root, "transform-origin", transform is null ? null : "0 0");
         return string.Concat(markup.AsSpan(0, nameEnd), root.ToString(), markup.AsSpan(end));
 
         static void Replace(StringBuilder tag, string attribute, string? value)
@@ -195,8 +198,23 @@ internal static class SvgFragment
     private static string? Argument(string fragment, string function)
     {
         int at = fragment.IndexOf(function, StringComparison.Ordinal);
-        int close = at < 0 ? -1 : fragment.IndexOf(')', at);
-        return close < 0 ? null : fragment[(at + function.Length)..close];
+        if (at < 0)
+        {
+            return null;
+        }
+
+        // The argument of transform() is itself a list of functions, so parentheses are counted.
+        int open = 1;
+        for (int i = at + function.Length; i < fragment.Length; i++)
+        {
+            open += fragment[i] == '(' ? 1 : fragment[i] == ')' ? -1 : 0;
+            if (open == 0)
+            {
+                return fragment[(at + function.Length)..i];
+            }
+        }
+
+        return null;
     }
 
     private static string? Value(string markup, int from, int to, string attribute) =>
