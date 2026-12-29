@@ -452,9 +452,11 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        // An axis touch-action does not allow stays put, and a gesture that starts well along one axis stays on it.
-        bool horizontal = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(dy) <= 2 * Math.Abs(dx);
-        bool vertical = (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(dx) <= 2 * Math.Abs(dy);
+        // An axis touch-action does not allow stays put, and a gesture that starts well along one axis stays on it, unless the scroll
+        // container it starts in turns that off (CSS Overflow 5, scroll-axis-lock).
+        bool locks = LocksScrollAxis(down.Fragment.Index);
+        bool horizontal = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && (!locks || Math.Abs(dy) <= 2 * Math.Abs(dx));
+        bool vertical = (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && (!locks || Math.Abs(dx) <= 2 * Math.Abs(dy));
         slot.PanX = horizontal;
         slot.PanY = vertical;
 
