@@ -627,7 +627,7 @@ internal sealed partial class InlineWorker
     {
         for (int q = 0; q < n; q++)
         {
-            if (_opp[q] == OppAllowed && _t[q] is '\u2069' or '\u202C')
+            if (_opp[q] is OppAllowed or OppAcross && _t[q] is '\u2069' or '\u202C')
             {
                 int r = q;
                 while (r < n && _t[r] is '\u2069' or '\u202C')
@@ -635,9 +635,11 @@ internal sealed partial class InlineWorker
                     r++;
                 }
 
-                if (_opp[r] == OppNone)
+                // OppAcross says the text after the break does not wrap but the box around the boundary does; the break after the
+                // control keeps that, or a nowrap word there could not be moved to the next line.
+                if (_opp[r] == OppNone || _opp[q] == OppAcross && _opp[r] == OppAllowed)
                 {
-                    _opp[r] = OppAllowed;
+                    _opp[r] = _opp[q];
                 }
             }
         }

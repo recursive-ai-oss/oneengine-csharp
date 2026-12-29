@@ -306,7 +306,7 @@ public sealed partial class BlockLayoutEngine
             else
             {
                 h = it.MeasH;
-                if (!it.Replaced && !v.HeightIsIntrinsic && (v.MinHeight.Kind == LengthKind.Percent || v.MaxHeight.Kind == LengthKind.Percent) && !double.IsNaN(minH) && !double.IsNaN(maxH))
+                if (!it.Replaced && !v.HeightIsIntrinsic && (v.MinHeight.IsPercentage || v.MaxHeight.IsPercentage) && !double.IsNaN(minH) && !double.IsNaN(maxH))
                 {
                     // Sizing 3 section 5.2.1: a percentage min or max height unresolved while the row was sized applies to the content height
                     // against the area the row ended up with.
