@@ -711,8 +711,9 @@ internal static partial class CssColorParser
         {
             case ColorSpace.Srgb when !isColorFn && relative:
             {
-                // CSS Color 5 §11.2: a relative rgb() result serializes as color(srgb ...), like the other non-legacy forms.
-                color = new CssColor(ColorSpace.Srgb, Math.Clamp(v[0], 0, 255) / 255, Math.Clamp(v[1], 0, 255) / 255, Math.Clamp(v[2], 0, 255) / 255, Math.Clamp(alpha, 0, 1), missing, false);
+                // CSS Color 5 §11.2: a relative rgb() result serializes as color(srgb ...), like the other non-legacy forms, and keeps
+                // what lies outside the sRGB gamut: only an infinite channel is brought to an end of the range.
+                color = new CssColor(ColorSpace.Srgb, Finite(v[0]) / 255, Finite(v[1]) / 255, Finite(v[2]) / 255, Math.Clamp(alpha, 0, 1), missing, false);
                 return true;
             }
 
@@ -724,7 +725,10 @@ internal static partial class CssColorParser
 
             case ColorSpace.Hsl or ColorSpace.Hwb when relative:
             {
-                var polar = new CssColor(space, v[0], Math.Clamp(v[1], 0, 100), Math.Clamp(v[2], 0, 100), Math.Clamp(alpha, 0, 1), missing, false);
+                // An origin outside the sRGB gamut has a lightness, whiteness or blackness outside 0 to 100%, which the result keeps.
+                double first = double.IsFinite(v[1]) ? v[1] : Math.Clamp(v[1], 0, 100);
+                double second = double.IsFinite(v[2]) ? v[2] : Math.Clamp(v[2], 0, 100);
+                var polar = new CssColor(space, v[0], space == ColorSpace.Hsl ? Math.Max(0, first) : first, second, Math.Clamp(alpha, 0, 1), missing, false);
                 CssColor srgb = polar.ConvertTo(ColorSpace.Srgb);
                 color = new CssColor(ColorSpace.Srgb, srgb.C1, srgb.C2, srgb.C3, srgb.Alpha, srgb.MissingMask, false);
                 return true;
@@ -803,6 +807,8 @@ internal static partial class CssColorParser
         color = new CssColor(space, v[0], v[1], v[2], Math.Clamp(alpha, 0, 1), missing, false);
         return true;
     }
+
+    private static double Finite(double channel) => double.IsFinite(channel) ? channel : Math.Clamp(channel, 0, 255);
 
     private static double[] ToRgbFromPolar(ColorSpace space, double h, double a, double b) =>
         space == ColorSpace.Hsl ? ColorMath.HslToSrgb(h, a, b) : ColorMath.HwbToSrgb(h, a, b);
