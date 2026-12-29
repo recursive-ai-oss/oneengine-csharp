@@ -919,21 +919,33 @@ public readonly ref struct ClassList
     public bool Contains(string token, bool ignoreCase)
     {
         ArgumentNullException.ThrowIfNull(token);
-        return Find(token, ignoreCase);
+        if (!ignoreCase)
+        {
+            return ContainsExact(token);
+        }
+
+        foreach (ReadOnlySpan<char> t in this)
+        {
+            if (IsAsciiEqual(t, token))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static readonly SearchValues<char> s_spaces = SearchValues.Create(" \t\n\f\r");
 
     // Selector matching asks this for every class selector it tries, mostly to be told no: a vectorized substring search finds the
     // token without walking the others. After a hit inside a longer token the search goes on from the next space, so it stays linear.
-    // With fold, OrdinalIgnoreCase finds every ASCII case-insensitive match and a few others, which the comparison after it refuses.
-    private bool Find(ReadOnlySpan<char> token, bool fold)
+    private bool ContainsExact(ReadOnlySpan<char> token)
     {
         ReadOnlySpan<char> rest = _value;
         bool atStart = true;
         while (!token.IsEmpty && rest.Length >= token.Length)
         {
-            int i = fold ? rest.IndexOf(token, StringComparison.OrdinalIgnoreCase) : rest.IndexOf(token);
+            int i = rest.IndexOf(token);
             // A string with a space in it is never one token.
             if (i < 0 || token.IndexOfAny(s_spaces) >= 0)
             {
@@ -941,8 +953,7 @@ public readonly ref struct ClassList
             }
 
             int end = i + token.Length;
-            if ((i == 0 ? atStart : s_spaces.Contains(rest[i - 1])) && (end == rest.Length || s_spaces.Contains(rest[end]))
-                && (!fold || IsAsciiEqual(rest[i..end], token)))
+            if ((i == 0 ? atStart : s_spaces.Contains(rest[i - 1])) && (end == rest.Length || s_spaces.Contains(rest[end])))
             {
                 return true;
             }

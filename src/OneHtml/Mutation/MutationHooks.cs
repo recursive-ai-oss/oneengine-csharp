@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using RecursiveAI.OneHtml.Dom;
 
 namespace RecursiveAI.OneHtml.Mutation;
@@ -202,14 +203,15 @@ public sealed partial class MutableDocument
     private HookReg[]? _hooks;
 
     // The registrations by step (indexed by the step's bit), so that a change calls through only those that ask for it: all of them, and
-    // those for every element, both in order. A bit is kept for each name the others ask for (by its atom, so bits are shared): a node whose
+    // those for every element, both in order. Each list is made when first wanted after a registration or removal, since a document may get
+    // many registrations and never a change that runs them. A bit is kept for each name the others ask for (by its atom, so bits are shared): a node whose
     // name has no bit can only be heard by the second set, and the others need not be looked at.
     private const int StepCount = 10;
-    private HookReg[][] _hooksByStep = [];
-    private HookReg[][] _hooksForAllByStep = [];
+    private readonly HookReg[]?[] _hooksByStep = new HookReg[StepCount][];
+    private readonly HookReg[]?[] _hooksForAllByStep = new HookReg[StepCount][];
     // The attribute change registrations for appended attributes, which leave the custom element hooks out.
-    private HookReg[] _appendHooks = [];
-    private HookReg[] _appendHooksForAll = [];
+    private HookReg[]? _appendHooks;
+    private HookReg[]? _appendHooksForAll;
     private ulong _hookNames;
     // Set by the first registration and never cleared: a step may dispose the last one in the middle of an insertion, whose later nodes
     // must still be checked against what the step did.
@@ -304,18 +306,10 @@ public sealed partial class MutableDocument
     private void IndexHooks()
     {
         HookReg[] all = _hooks ?? [];
-        _hooksByStep = new HookReg[StepCount][];
-        _hooksForAllByStep = new HookReg[StepCount][];
-        for (int i = 0; i < StepCount; i++)
-        {
-            var step = (MutationSteps)(1 << i);
-            HookReg[] wanting = Array.FindAll(all, r => (r.Steps & step) != 0);
-            _hooksByStep[i] = wanting;
-            _hooksForAllByStep[i] = Array.FindAll(wanting, r => r.LocalName is null);
-        }
-
-        _appendHooks = Array.FindAll(all, r => r.Hooks is not CeHooks && (r.Steps & MutationSteps.AttributeChange) != 0);
-        _appendHooksForAll = Array.FindAll(_appendHooks, r => r.LocalName is null);
+        Array.Clear(_hooksByStep);
+        Array.Clear(_hooksForAllByStep);
+        _appendHooks = null;
+        _appendHooksForAll = null;
         _hookNames = 0;
         foreach (HookReg r in all)
         {
@@ -329,8 +323,18 @@ public sealed partial class MutableDocument
     private bool MayBeNamed(int slot) => (_hookNames & (1UL << (_name[slot] & 63))) != 0;
 
     // The registrations for one step that may hear of a node; null with no registration at all. HookMatches still decides by name.
-    private HookReg[]? HooksFor(int slot, MutationSteps step) =>
-        _hooks is null ? null : (MayBeNamed(slot) ? _hooksByStep : _hooksForAllByStep)[BitOperations.TrailingZeroCount((int)step)];
+    private HookReg[]? HooksFor(int slot, MutationSteps step)
+    {
+        if (_hooks is null)
+        {
+            return null;
+        }
+
+        int i = BitOperations.TrailingZeroCount((int)step);
+        return MayBeNamed(slot)
+            ? _hooksByStep[i] ??= Array.FindAll(_hooks, r => (r.Steps & step) != 0)
+            : _hooksForAllByStep[i] ??= Array.FindAll(_hooks, r => (r.Steps & step) != 0 && r.LocalName is null);
+    }
 
     // ---- tree version ----
 
@@ -380,6 +384,7 @@ public sealed partial class MutableDocument
 
     // ---- firing ----
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool HookMatches(HookReg reg, int slot, MutationSteps step) =>
         (reg.Steps & step) != 0
         && (reg.LocalName is null
@@ -708,9 +713,13 @@ public sealed partial class MutableDocument
     // Copies and parsed fragments get their attributes without the change steps while they are built. DOM 4.9 "append an attribute" runs
     // them, so they run here once the element is whole. The custom element hooks are left out: a new element is not custom yet, and
     // the forms it may belong to are looked at when it is inserted.
-    private bool WantsAppendedAttributes() => _appendHooks.Length != 0;
+    private bool WantsAppendedAttributes() => Wanted(MutationSteps.AttributeChange) && AllAppendHooks().Length != 0;
 
-    private HookReg[] AppendHooksFor(int element) => MayBeNamed(element) ? _appendHooks : _appendHooksForAll;
+    private HookReg[] AllAppendHooks() =>
+        _appendHooks ??= Array.FindAll(_hooks ?? [], r => r.Hooks is not CeHooks && (r.Steps & MutationSteps.AttributeChange) != 0);
+
+    private HookReg[] AppendHooksFor(int element) =>
+        MayBeNamed(element) ? AllAppendHooks() : _appendHooksForAll ??= Array.FindAll(AllAppendHooks(), r => r.LocalName is null);
 
     private bool HearsAppendedAttributes(int element)
     {
