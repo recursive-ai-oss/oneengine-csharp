@@ -394,13 +394,14 @@ public static partial class Shorthands
     {
         foreach (string l in info.Longhands.Concat2(info.ResetLonghands).Concat2(ExtraLonghands(info)))
         {
-            if (depth < 4 && PropertyTable.TryGet(l, out PropertyInfo? p) && p.IsShorthand)
+            if (PropertyTable.TryGet(l, out PropertyInfo? p) && p.IsShorthand && depth < 4)
             {
                 Leaves(p, keyword, output, depth + 1);
             }
             else
             {
-                output.Add(new ExpandedLonghand(l, keyword, default));
+                // The standard name of a legacy one, as AddLeaf writes it.
+                output.Add(new ExpandedLonghand(p is null ? l : PropertyTable.ResolveAlias(p).Name, keyword, default));
             }
         }
     }
