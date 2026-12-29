@@ -413,7 +413,7 @@ public sealed partial class BlockLayoutEngine
 
         // An orthogonal cell's lines are as long as the row is tall (Writing Modes 4 §7.3.1), which is known only now: lay such cells
         // out again at the height they will have so that text-align and the like see the real line length. So is the height that a
-        // percentage-sized child of a cell resolves against when the table or the row has a specified height (CSS Tables 3 §3.10).
+        // percentage-sized child of an auto-height cell resolves against when the table has a specified height (CSS Tables 3 §3.10).
         if (!redone)
         {
             bool again = false;
@@ -428,7 +428,7 @@ public sealed partial class BlockLayoutEngine
                 Box cellBox = _boxes.Make(cell.Box);
                 bool orthogonal = IsOrthogonalCell(L, in cellBox.Values);
                 bool percentChild = !orthogonal && _tableDepth <= MaxPercentRelayoutDepth
-                    && (!double.IsNaN(specH) || L.Rows[cell.Row].SpecifiedHeight) && HasPercentHeightChild(cellBox);
+                    && !double.IsNaN(specH) && cellBox.Values.Height.Kind == LengthKind.Auto && HasPercentHeightChild(cellBox);
                 if (!orthogonal && !percentChild)
                 {
                     continue;
