@@ -558,7 +558,8 @@ public sealed partial class BlockLayoutEngine
     private HardLineMemo? HardLinesFor(int ni, Box c, int clampFrame, ref InlineLayoutRequest req)
     {
         Box tb = c.FirstChild;
-        if (tb.Kind != BoxKind.Text || !tb.NextSibling.IsNull || tb.Values.WhiteSpaceCollapse == Style.WhiteSpaceCollapseKind.Collapse || tb.Text.Length < HardLineMemo.MinLines * 2)
+        if (tb.Kind != BoxKind.Text || !tb.NextSibling.IsNull || tb.Values.WhiteSpaceCollapse == Style.WhiteSpaceCollapseKind.Collapse || tb.Text.Length < HardLineMemo.MinLines * 2
+            || tb.Text.Count('\n') < HardLineMemo.MinLines) // too few lines to keep a record of: the paragraph is prepared once
         {
             return null;
         }

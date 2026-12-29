@@ -102,8 +102,8 @@ public sealed partial class Painter
         }
 
         BoxTree boxes = _boxes;
-        if (_tree.HasTableBorders || _tree.HasGapRules || boxes.Styled.Styles.HasVertical || _edit is not null || options.Editing is not null
-            || options.HostEditing is not null || _journalEditView is not null || _journalSpell is not null || _jsRange || _selRange || _jhCaretFragment >= 0 || _jhSegCount > 0
+        if (_tree.HasTableBorders || _tree.HasGapRules || boxes.Styled.Styles.HasVertical
+            || options.HostEditing is not null || _journalSpell is not null || _jsRange || _selRange || _jhCaretFragment >= 0 || _jhSegCount > 0
             || _jhEmptyBox >= 0 || _jhCompBox >= 0 || _hostEdit is not null || (options.Spelling?.Count ?? 0) > 0)
         {
             return MFail();
@@ -112,6 +112,28 @@ public sealed partial class Painter
         if (_hid.Length < _n || _rMark.Length < _n)
         {
             return MFail();
+        }
+
+        // A control being edited keeps its selection and caret fragments, which the patch paints again from the view; fragments that are new in it
+        // would have to be painted with that view as well.
+        ResolveEditing(in options);
+        if (_edit is not null || _journalEditView is not null)
+        {
+            if (_edit is null || _journalEditView is null || _editControlBox < 0 || _editControlBox != _journalEditBox)
+            {
+                return MFail();
+            }
+
+            for (int k = 0; k < delta.MapAddedCount; k++)
+            {
+                for (int b = _tree.BoxOf(delta.MapAddedAt(k)); b >= 0; b = boxes.ParentOf(b))
+                {
+                    if (b == _editControlBox)
+                    {
+                        return MFail();
+                    }
+                }
+            }
         }
 
         return true;
@@ -418,6 +440,16 @@ public sealed partial class Painter
         if (!BuildRuns(delta))
         {
             return MFail();
+        }
+
+        if (_journalEditView is not null)
+        {
+            _journalSelFragment = MapFragment(_journalSelFragment);
+            _journalCaretFragment = MapFragment(_journalCaretFragment);
+            if (_journalSelFragment < 0 || _journalCaretFragment < 0)
+            {
+                return MFail();
+            }
         }
 
         _mappedImages = false;

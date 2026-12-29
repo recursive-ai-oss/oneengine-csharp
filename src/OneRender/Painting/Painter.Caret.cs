@@ -118,6 +118,7 @@ public sealed partial class Painter
         }
 
         _tree = fragments;
+        _undecoratedStamp++;
         _boxes = fragments.Boxes;
         _list = retained.Current;
         _list.RemapClashes = true;
