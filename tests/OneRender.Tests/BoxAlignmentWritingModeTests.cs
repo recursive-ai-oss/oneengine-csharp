@@ -61,4 +61,20 @@ public class BoxAlignmentWritingModeTests
         Assert.Equal("2", p.GetResolvedValue(Ix.Id(p, "a"), "grid-column-start"));
         Assert.Equal("none", p.GetResolvedValue(Ix.Id(p, "b"), "grid-template-columns"));
     }
+
+    [Fact]
+    public void StretchFillsAReplacedBoxBetweenInsets()
+    {
+        InteractivePage p = Ix.Page("<div style='position:relative;width:60px;height:60px'><canvas id=t width=10 height=10 style='position:absolute;inset:5px 10px;justify-self:stretch'></canvas></div>");
+        Assert.Equal(40, p.Layout.OffsetWidth(Ix.Id(p, "t")));
+        Assert.Equal(40, p.Layout.OffsetHeight(Ix.Id(p, "t")));
+    }
+
+    [Fact]
+    public void AnOrthogonalItemOfARowSynthesizesItsLastBaselineFromItsBottomEdge()
+    {
+        InteractivePage p = Ix.Page("<div style='display:flex;align-items:last baseline;position:relative'><div style='height:60px;width:10px'><div style='height:60px;display:inline-block'></div></div>"
+            + "<div id=t style='writing-mode:vertical-lr;width:10px;height:10px'></div></div>");
+        Assert.Equal(50, p.Layout.OffsetTop(Ix.Id(p, "t")));
+    }
 }
