@@ -1185,7 +1185,7 @@ internal sealed partial class Fragmenter
             Add(_walk[wi].FloatBottom, cTop, in _walk[wi], AvoidLevel(in _walk[wi]), false, false, BreakBits.None);
         }
 
-        else if (!_walk[wi].IsRoot && !_walk[wi].Overlapping && _kind == FragmentationKind.Column && _flN > 0 && v.Clear != ClearKind.None && cBot - cTop > Eps && FloatEndsAt(cTop, out double endOfFloat))
+        else if (!_walk[wi].Overlapping && _kind == FragmentationKind.Column && _flN > 0 && v.Clear != ClearKind.None && cBot - cTop > Eps && FloatEndsAt(cTop, out double endOfFloat))
         {
             // Break 3 section 4.1 class C, for a box that clears a float outside its own parent (the parent holds nothing before it): the
             // clearance is the room the float occupies, which can be cut off here, leaving the float in the fragmentainer that ends.
