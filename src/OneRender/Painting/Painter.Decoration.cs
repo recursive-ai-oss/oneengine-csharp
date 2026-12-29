@@ -1063,6 +1063,12 @@ public sealed partial class Painter
             return;
         }
 
+        // A box broken across lines or columns keeps its background whole, so that the pieces meet at the break.
+        if (((FragmentTraits)_tree.TraitsOf(f) & SlicedTraits) != 0)
+        {
+            return;
+        }
+
         float d = C(BleedInset(in v));
         rect = new RectF(rect.X + d, rect.Y + d, Math.Max(0, rect.Width - (2 * d)), Math.Max(0, rect.Height - (2 * d)));
         radii = Shrink(radii, d);
