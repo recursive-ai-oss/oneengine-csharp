@@ -607,4 +607,17 @@ public class AnchorPositioningTests
         p.ScrollTo(Ix.Id(p, "s"), new ScrollToOptions { Top = 160 });
         Assert.Equal(new Rect(50, 0, 50, 100), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
     }
+
+    [Theory]
+    [InlineData("vertical-rl")]
+    [InlineData("vertical-lr")]
+    [InlineData("sideways-lr")]
+    public void AnAnchorInAHorizontalBoxInsideAVerticalContainingBlockKeepsItsAxes(string mode)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='position:relative;writing-mode:" + mode + ";width:400px;height:400px'><div style='writing-mode:horizontal-tb;width:400px;height:400px'>"
+            + "<div style='height:100px'></div><div style='width:60px;height:100px;anchor-name:--a'></div></div>"
+            + "<div id=t style='position:absolute;position-anchor:--a;top:anchor(top);left:anchor(left);width:10px;height:20px'></div></div>");
+        Assert.Equal(new Rect(0, 100, 10, 20), l["t"]);
+    }
 }
