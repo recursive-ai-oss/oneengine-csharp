@@ -1801,10 +1801,16 @@ internal static class SelectorMatcher
         Arena a = c.A;
         switch (s.Ns)
         {
+            // An element in no namespace, which only an XML document or a script makes (CSS Namespaces 3 section 2).
             case NsKind.None:
-                return false;
+                if (!string.IsNullOrEmpty(new Node(c.Doc, el).NamespaceURI))
+                {
+                    return false;
+                }
+
+                break;
             case NsKind.Specific:
-                if (new Node(c.Doc, el).NamespaceURI != s.NsUri)
+                if ((new Node(c.Doc, el).NamespaceURI ?? string.Empty) != s.NsUri)
                 {
                     return false;
                 }
