@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
 - Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
 - `flex-flow` takes `balance`, `flex-wrap` serializes as `wrap-reverse balance`, and `flex-line-count` takes math functions.
