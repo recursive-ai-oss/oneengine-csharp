@@ -12,6 +12,10 @@ public sealed partial class InteractivePage
         public readonly RetainedDisplayList List = new();
         public bool? EmbedderDark;
         public int Scroll;
+
+        // A document whose changes are too large to patch is painted directly for a while: the list and the copy would cost on top.
+        public int Fulls;
+        public int Direct;
     }
 
     private FrameList? _frameList;
@@ -34,6 +38,13 @@ public sealed partial class InteractivePage
 
         cancellationToken.ThrowIfCancellationRequested();
         FrameList kept = _frameList ??= new FrameList();
+        if (kept.Direct > 0)
+        {
+            kept.Direct--;
+            _repaintList = null;
+            return null;
+        }
+
         if (kept.EmbedderDark != options.EmbedderDarkScheme)
         {
             kept.EmbedderDark = options.EmbedderDarkScheme;
@@ -70,7 +81,16 @@ public sealed partial class InteractivePage
             }
 
             PaintOptions mine = options with { Editing = null, HostEditing = null };
+            bool patchable = ReferenceEquals(_repaintPainter, kept.Painter) && ReferenceEquals(_repaintList, kept.List);
+            int commits = kept.List.Commits;
             Repaint(kept.Painter, kept.List, in mine);
+            if (patchable)
+            {
+                // Only a paint of the whole list commits it.
+                kept.Fulls = kept.List.Commits == commits ? 0 : Math.Min(kept.Fulls + 1, 8);
+                kept.Direct = kept.Fulls < 3 ? 0 : Math.Min(1 << (kept.Fulls - 2), 32);
+            }
+
             kept.Scroll = _page.Scroll.Version;
             done = true;
         }
