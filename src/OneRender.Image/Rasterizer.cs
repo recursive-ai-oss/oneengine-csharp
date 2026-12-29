@@ -781,6 +781,27 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         float scale = ScaleOf(_ctm);
+        double wide = dst.Width * (double)scale, high = dst.Height * (double)scale;
+        if (!it.IsTiledImage && (wide > DisplayListRasterizer.MaxDimension || high > DisplayListRasterizer.MaxDimension || wide * high > (1L << 24)) && ShownPart(dst) is { } shown)
+        {
+            // Sized far past the surface (background-size: cover of a very long ratio): only what the surface shows is made.
+            if (store is not null ? OverDecodeWork(store, 0) : _decodedBytes > MaxCarriedSvgWork)
+            {
+                return;
+            }
+
+            RgbaImage? part = SvgRaster.Render(vector.Markup, dst.Width, dst.Height, PaintColor.Black, scale, _svgWork, _diagnostics, _ct, store,
+                _list.SystemFonts ?? _options.SvgFontCatalog?.SystemFonts, new RectF(shown.X - dst.X, shown.Y - dst.Y, shown.Width, shown.Height));
+            if (part is not null)
+            {
+                _decodedBytes += part.Pixels.Length;
+                var place = new Matrix3x2(shown.Width / part.Width, 0, 0, shown.Height / part.Height, shown.X, shown.Y);
+                DrawPath(new ImageSamplerBrush(part, default, ToSurface(place * _ctm), true, _off), Shapes.Rect(shown), IntersectionRule.NonZero);
+            }
+
+            return;
+        }
+
         long key = ((long)h.Value << 40) ^ ((long)Math.Ceiling((dst.Width * scale) - 1e-3) << 20) ^ (long)Math.Ceiling((dst.Height * scale) - 1e-3);
         if (!_svgTiles.TryGetValue(key, out RgbaImage? tile))
         {

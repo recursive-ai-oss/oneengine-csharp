@@ -791,7 +791,7 @@ internal readonly record struct ViewBoxSpec(ViewBoxKind Kind, Length A, Length B
 
     public string ToCss() => Kind switch
     {
-        ViewBoxKind.Inset => "inset(" + A.ToCss() + " " + B.ToCss() + " " + C.ToCss() + " " + D.ToCss() + ")",
+        ViewBoxKind.Inset => ShapeText.Inset([A, B, C, D], []),
         ViewBoxKind.Rect => "rect(" + A.ToCss() + " " + B.ToCss() + " " + C.ToCss() + " " + D.ToCss() + ")",
         ViewBoxKind.Xywh => "xywh(" + A.ToCss() + " " + B.ToCss() + " " + C.ToCss() + " " + D.ToCss() + ")",
         _ => "none",
