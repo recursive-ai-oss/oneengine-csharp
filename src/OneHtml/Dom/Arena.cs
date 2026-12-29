@@ -49,6 +49,10 @@ internal sealed class Arena
     public int[] AValLen;
 
     // Namespaces beyond HTML, SVG and MathML, present only in snapshots of a mutable document that used createElementNS or friends.
+    // The element type of CSS :*-of-type, its namespace and local name (Selectors 4 section 13.4).
+    public long TypeKey(int x) =>
+        ((long)(Ns[x] == (byte)ElementNamespace.Other ? 16 + NodeUri![x] : Ns[x]) << 32) | (uint)Name[x];
+
     // Uris[0] is null (no namespace). NodeUri holds an index into Uris for elements of ElementNamespace.Other; NodePrefix and AttrPrefix
     // hold a name atom plus one (0 for none); AttrUri holds an index into Uris for attributes flagged AF.Ext.
     public string?[]? Uris;

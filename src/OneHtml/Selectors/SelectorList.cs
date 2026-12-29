@@ -202,6 +202,9 @@ internal sealed class Simple
     /// <summary>True for a type selector written as <c>*</c>.</summary>
     public bool IsUniversal;
 
+    /// <summary>True for the universal selector a default namespace implies, which was not written.</summary>
+    public bool Implied;
+
     /// <summary>For ::part(), the written arguments; for other functional pseudo-elements, the serialized argument.</summary>
     public string? ArgText
     {
