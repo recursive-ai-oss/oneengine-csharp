@@ -1128,7 +1128,13 @@ public sealed partial class Painter
                 }
                 else if (off.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc)
                 {
+                    // The offset is measured from the position text-underline-position gives (CSS Text Decoration 4 section 2.9):
+                    // the font's own under from-font, the alphabetic baseline otherwise.
                     top = baseline + offPx;
+                    if (!verticalMode && (dv.TextUnderlinePosition & TextUnderlinePositionKind.FromFont) != 0)
+                    {
+                        top -= FromFontUnderlinePosition(run.Face, in metrics) * scale;
+                    }
                 }
                 else if ((dv.TextUnderlinePosition & TextUnderlinePositionKind.Under) != 0 && !verticalMode)
                 {
@@ -1186,6 +1192,12 @@ public sealed partial class Painter
     private double FromFontUnderlinePosition(FontFace run, in ComputedValues decorating)
     {
         FontFace face = FormMetrics.PrimaryFace(_fonts, in decorating) ?? run;
+        if (face.FamilyName == run.FamilyName)
+        {
+            // The run's own instance carries the metric variations its font-variation-settings chose (OpenType MVAR).
+            face = run;
+        }
+
         return face.Metrics.UnderlinePosition * (double)run.Metrics.UnitsPerEm / Math.Max(1, (int)face.Metrics.UnitsPerEm);
     }
 
