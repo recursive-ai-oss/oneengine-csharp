@@ -119,7 +119,8 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        double rowW = visibleCols > 0 ? gridW + (L.SpacingH * (visibleCols - 1)) : 0;
+        // A table with rows but no columns still has rows as wide as its content box, spacing included.
+        double rowW = visibleCols > 0 ? gridW + (L.SpacingH * (visibleCols - 1)) : C == 0 ? contentW : 0;
 
         // Top captions come first (CSS2 §17.4.1).
         double y = 0;
@@ -229,6 +230,7 @@ public sealed partial class BlockLayoutEngine
             // A cell shorter than its baseline is deep has a negative part below it, which counts: alone it must not make its row taller (CSS2 §17.5.3).
             double h = 0, asc = 0, below = double.NegativeInfinity;
             row.SpecifiedHeight = !double.IsNaN(row.Spec);
+            row.PercentGroup = false;
             for (int k = 0; k < row.CellCount; k++)
             {
                 ref TableCell cell = ref L.Cells[row.FirstCell + k];
@@ -309,30 +311,70 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        // A row group's specified height is a minimum for its rows together (CSS Tables 3 §3.6 row measures): the shortfall is shared by the
-        // rows as a spanning cell's is.
+        // A row group's specified height is a minimum for its rows together (CSS Tables 3 section 3.10.2): percentage rows take their share of
+        // it first, then the shortfall goes to the rows with no height of their own, in proportion to what they have, or to all the rows when
+        // every one has a height.
         for (int g = 0; g < L.GroupCount; g++)
         {
             ref TableGroup grp = ref L.Groups[g];
-            if (double.IsNaN(grp.Spec) || grp.RowCount == 0)
+            if (grp.RowCount == 0)
             {
                 continue;
             }
 
-            double gsum = L.SpacingV * (grp.RowCount - 1);
+            Length groupHeight = _boxes.Make(grp.Box).Values.Height;
+            bool percent = groupHeight.Kind == LengthKind.Percent && !double.IsNaN(specH);
+            double spec = percent ? groupHeight.Value * specH / 100 : grp.Spec;
             for (int r = grp.FirstRow; r < grp.FirstRow + grp.RowCount; r++)
             {
+                L.Rows[r].PercentGroup = percent;
+                L.Rows[r].SpecifiedHeight |= !double.IsNaN(spec);
+            }
+
+            if (double.IsNaN(spec))
+            {
+                continue;
+            }
+
+            int end = grp.FirstRow + grp.RowCount;
+            double gsum = L.SpacingV * (grp.RowCount - 1);
+            int autoCount = 0;
+            double autoSum = 0, rowSum = 0;
+            for (int r = grp.FirstRow; r < end; r++)
+            {
+                Length own = _boxes.Make(L.Rows[r].Box).Values.Height;
+                if (own.Kind == LengthKind.Percent)
+                {
+                    L.Rows[r].Height = Math.Max(L.Rows[r].Height, own.Value * spec / 100);
+                }
+                else if (double.IsNaN(L.Rows[r].Spec))
+                {
+                    autoCount++;
+                    autoSum += L.Rows[r].Height;
+                }
+
+                rowSum += L.Rows[r].Height;
                 gsum += L.Rows[r].Height;
             }
 
-            double gneed = grp.Spec - gsum;
-            if (gneed > 0)
+            double gneed = spec - gsum;
+            if (gneed <= 0)
             {
-                double rowSum = gsum - (L.SpacingV * (grp.RowCount - 1));
-                int lastRowOfGroup = grp.FirstRow + grp.RowCount - 1;
-                for (int r = grp.FirstRow; r <= lastRowOfGroup; r++)
+                continue;
+            }
+
+            for (int r = grp.FirstRow; r < end; r++)
+            {
+                if (autoCount > 0)
                 {
-                    L.Rows[r].Height += rowSum > 0 ? gneed * L.Rows[r].Height / rowSum : r == lastRowOfGroup ? gneed : 0;
+                    if (double.IsNaN(L.Rows[r].Spec) && _boxes.Make(L.Rows[r].Box).Values.Height.Kind != LengthKind.Percent)
+                    {
+                        L.Rows[r].Height += autoSum > 0 ? gneed * L.Rows[r].Height / autoSum : gneed / autoCount;
+                    }
+                }
+                else
+                {
+                    L.Rows[r].Height += rowSum > 0 ? gneed * L.Rows[r].Height / rowSum : r == end - 1 ? gneed : 0;
                 }
             }
         }
@@ -383,11 +425,17 @@ public sealed partial class BlockLayoutEngine
             }
 
             bool onlyAuto = autoRows > 0;
+            bool otherThanPercent = false;
             if (!onlyAuto)
             {
                 for (int r = 0; r < R; r++)
                 {
-                    if (!L.Rows[r].Collapsed && (!anyBody || !IsHeaderFooterRow(L, r)))
+                    otherThanPercent |= !L.Rows[r].Collapsed && !L.Rows[r].PercentGroup && (!anyBody || !IsHeaderFooterRow(L, r));
+                }
+
+                for (int r = 0; r < R; r++)
+                {
+                    if (!L.Rows[r].Collapsed && (!otherThanPercent || !L.Rows[r].PercentGroup) && (!anyBody || !IsHeaderFooterRow(L, r)))
                     {
                         autoRows++;
                         heights += L.Rows[r].Height;
@@ -398,7 +446,7 @@ public sealed partial class BlockLayoutEngine
             for (int r = 0; r < R; r++)
             {
                 ref TableRow row = ref L.Rows[r];
-                if (!row.Collapsed && (!anyBody || !IsHeaderFooterRow(L, r)) && (!onlyAuto || !row.SpecifiedHeight))
+                if (!row.Collapsed && (!anyBody || !IsHeaderFooterRow(L, r)) && (onlyAuto ? !row.SpecifiedHeight : !otherThanPercent || !row.PercentGroup))
                 {
                     row.Height += heights > 0 ? extra * row.Height / heights : extra / autoRows;
                 }
