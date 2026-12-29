@@ -241,7 +241,8 @@ internal sealed partial class AnimationController
             return false;
         }
 
-        if (a.Pending != PendingKind.None)
+        // A CSS animation is pending only as far as script sees (its times already run), so its phase decides.
+        if (a.IsScript && a.Pending != PendingKind.None)
         {
             return true;
         }
@@ -885,7 +886,7 @@ internal sealed partial class AnimationController
 
             foreach (AnimationInstance a in kv.Value.Animations)
             {
-                if (a.IsScript ? !IsRelevant(a) : a.PlayState == PlayStateKind.Idle)
+                if (!IsRelevant(a) || (!a.IsScript && a.PlayState == PlayStateKind.Idle))
                 {
                     continue;
                 }
