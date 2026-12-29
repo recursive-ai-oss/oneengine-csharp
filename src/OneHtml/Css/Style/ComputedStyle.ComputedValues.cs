@@ -14,6 +14,80 @@ public sealed partial class ComputedStyle
         name is "background-image" or "mask-image" or "border-image-source" or "list-style-image" or "filter" or "backdrop-filter" or "mask-border-source"
             or "-webkit-mask-box-image-source" or "shape-outside";
 
+    // CSS Color 5 section 4: the computed value of light-dark() with images is the image of the used color scheme, and none there is an
+    // image of transparent black. With two colors it is a color, which NormalizeColors writes.
+    private string ChooseImageArms(string name, string text)
+    {
+        const string Function = "light-dark(";
+        if (name is not ("background-image" or "mask-image" or "border-image-source" or "list-style-image"))
+        {
+            return text;
+        }
+
+        for (int from = 0; (from = text.IndexOf(Function, from, StringComparison.OrdinalIgnoreCase)) >= 0;)
+        {
+            int open = from + Function.Length - 1;
+            int close = MatchingParen(text, open);
+            if (close <= open || close >= text.Length || text[close] != ')' || !TrySplitArms(text, open + 1, close, out int comma))
+            {
+                return text;
+            }
+
+            if (CssColor.TryParse(CssTree.ParseComponentValueList(text[from..(close + 1)]).Values, out _, ColorOptions))
+            {
+                from = close + 1;
+                continue;
+            }
+
+            string arm = (UsedDarkScheme ? text[(comma + 1)..close] : text[(open + 1)..comma]).Trim();
+            if (arm.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                arm = "image(rgba(0, 0, 0, 0))";
+            }
+
+            text = string.Concat(text.AsSpan(0, from), arm, text.AsSpan(close + 1));
+        }
+
+        return text;
+    }
+
+    // The one comma of a function's arguments that stands outside every inner function and string.
+    private static bool TrySplitArms(string text, int from, int to, out int comma)
+    {
+        comma = -1;
+        int depth = 0;
+        for (int i = from; i < to; i++)
+        {
+            char ch = text[i];
+            if (ch is '"' or '\'')
+            {
+                for (i++; i < to && text[i] != ch; i++)
+                {
+                    i += text[i] == '\\' ? 1 : 0;
+                }
+            }
+            else if (ch == '(')
+            {
+                depth++;
+            }
+            else if (ch == ')')
+            {
+                depth--;
+            }
+            else if (ch == ',' && depth == 0)
+            {
+                if (comma >= 0)
+                {
+                    return false;
+                }
+
+                comma = i;
+            }
+        }
+
+        return comma >= 0;
+    }
+
     // Every color in a value text, whatever function it sits in: a named color or hex value, a color function, a color-mix(). The text between stays as it is.
     private string NormalizeColors(string text)
     {
