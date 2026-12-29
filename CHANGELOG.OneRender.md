@@ -52,6 +52,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
 - `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
+- Script reading a view transition pseudo-element sees rules added since the last rendering update; with no transition running the pseudo-elements inherit down their tree; a document element with `display: none` has none of their animations; `color-scheme` keeps the order written.
 - A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
 - `getKeyframes()` of a view transition group animation gives its end keyframe.
 - An SVG `image` whose width or height is `auto` takes its picture's natural size, corrected for the EXIF resolution as an `img` is; `IImageSource.TryGetElementSource` is asked for the element.

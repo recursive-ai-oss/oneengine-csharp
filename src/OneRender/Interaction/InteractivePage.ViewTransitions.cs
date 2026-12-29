@@ -43,6 +43,9 @@ public sealed partial class InteractivePage
     {
         public readonly ViewTransition Transition = transition;
 
+        // The page generation the pseudo-elements were last cascaded at.
+        public int Cascaded;
+
         // The element whose transition it is; none for the document's.
         public readonly MutableNode Scope = scope;
         public int ScopeStyled;
@@ -540,6 +543,7 @@ public sealed partial class InteractivePage
         active.Paint.Overlay = active.Overlay.Fragments;
         active.Transition.Phase = ViewTransitionPhase.Animating;
         _generation++;
+        active.Cascaded = _generation;
         _visualEvents++;
         _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.Ready));
     }
@@ -570,9 +574,38 @@ public sealed partial class InteractivePage
         }
 
         (Node root, double width, double height) = OverlayBox(active);
+        Recascade(active, overlay, root, width, height);
+    }
+
+    private void Recascade(ActiveTransition active, ViewTransitionOverlay overlay, Node root, double width, double height)
+    {
         overlay.Restyle(CurrentStyleSource(), root, width, height, _motionNow);
         overlay.LayOutAgain();
         active.Paint.Overlay = overlay.Fragments;
+        active.Cascaded = _generation;
+    }
+
+    // Script asking about the pseudo-elements sees the rules as they are now, not as the last rendering update found them.
+    private void RefreshViewTransitionStyles()
+    {
+        Refresh(_transition);
+        foreach (ActiveTransition active in _scoped)
+        {
+            Refresh(active);
+        }
+
+        void Refresh(ActiveTransition? active)
+        {
+            // A scope or document element that is gone ends the transition at the next rendering update; there is nothing to cascade.
+            if (active?.Overlay is { } overlay && active.Cascaded != _generation && (active.Scope.IsNull || !ScopeElement(active).IsNull))
+            {
+                (Node root, double width, double height) = OverlayBox(active);
+                if (!root.IsNull)
+                {
+                    Recascade(active, overlay, root, width, height);
+                }
+            }
+        }
     }
 
     // The element the pseudo-elements belong to and the box they are laid out in: the viewport, or the scope's border box.
