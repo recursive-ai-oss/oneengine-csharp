@@ -326,7 +326,7 @@ public sealed partial class InteractivePage
     {
         for (MutableNode n = node; !n.IsNull; n = shown.Parent(n))
         {
-            if (n.Kind == NodeKind.Element && ChoosesAResource(from.ToNode(n).LocalName))
+            if (from.ToNode(n) is { IsElement: true } element && ChoosesAResource(element.LocalName))
             {
                 return true;
             }
@@ -342,7 +342,7 @@ public sealed partial class InteractivePage
     {
         for (MutableNode n = node; !n.IsNull; n = shown.FlatParent(n))
         {
-            if (n.Kind == NodeKind.Element && styles.GetStyle(from.ToNode(n))?.GetPropertyValue("display") == "none")
+            if (from.ToNode(n) is { IsElement: true } element && styles.GetStyle(element)?.GetPropertyValue("display") == "none")
             {
                 return true;
             }

@@ -1030,7 +1030,7 @@ public sealed partial class InteractivePage
             // The flat tree (a shadow root is not an element the style state can name; its host stands in for it).
             for (MutableNode a = n.IsNull ? default : from.ToMutable(n); !a.IsNull; a = shown.FlatParent(a))
             {
-                if (a.Kind == NodeKind.Element && to.Contains(a))
+                if (to.Contains(a) && a.Kind == NodeKind.Element)
                 {
                     return from.ToNode(a);
                 }
@@ -1173,7 +1173,7 @@ public sealed partial class InteractivePage
                     continue;
                 }
 
-                if (cur.Kind == NodeKind.Element)
+                if (to.Contains(cur) && cur.Kind == NodeKind.Element)
                 {
                     survivor = to.ToNode(cur);
                     break;

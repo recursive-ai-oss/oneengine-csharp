@@ -73,7 +73,7 @@ internal sealed class ShownTree(DocumentChanges changes, StyledTree styled, Work
         }
 
         MutableNode parent = Parent(node);
-        if (parent.IsNull)
+        if (parent.IsStale)
         {
             return parent;
         }
@@ -103,7 +103,7 @@ internal sealed class ShownTree(DocumentChanges changes, StyledTree styled, Work
     {
         for (MutableNode a = node; !a.IsNull; a = Parent(a))
         {
-            if (a.IsShadowRoot)
+            if (!a.IsStale && a.IsShadowRoot)
             {
                 return false;
             }
@@ -112,9 +112,10 @@ internal sealed class ShownTree(DocumentChanges changes, StyledTree styled, Work
         return true;
     }
 
-    // A node that did not change places, read from the new version, or from the working tree when it is inside what left.
+    // A node that did not change places, read from the new version, or from the working tree when it is inside what left. A node released with
+    // what left (a subtree adopted elsewhere) is only in the old version.
     private MutableNode Now(MutableNode node, Func<Node, Node> read, Func<MutableNode, MutableNode> detached) =>
-        to.Contains(node) ? Mutable(read(to.ToNode(node)), to) : detached(node);
+        to.Contains(node) ? Mutable(read(to.ToNode(node)), to) : node.IsStale ? Mutable(read(shown.ToNode(node)), shown) : detached(node);
 
     private static MutableNode Mutable(Node node, WorkingSnapshot of) => node.IsNull ? default : of.ToMutable(node);
 }
