@@ -1139,7 +1139,8 @@ internal static class SelectorParser
         }
 
         CssToken vt = v[i].Token;
-        if (vt.Kind == CssTokenKind.Ident || (vt.Kind == CssTokenKind.QuotedString && vt.IsTerminated))
+        // CSS Syntax 3 section 4.3.5: a string still open at the end of the input is a string all the same.
+        if (vt.Kind is CssTokenKind.Ident or CssTokenKind.QuotedString)
         {
             s.Value = vt.Value;
         }
@@ -1792,7 +1793,7 @@ internal static class SelectorParser
             }
 
             CssToken t = args[a].Token;
-            if (t.Kind == CssTokenKind.Ident || (t.Kind == CssTokenKind.QuotedString && t.IsTerminated))
+            if (t.Kind is CssTokenKind.Ident or CssTokenKind.QuotedString)
             {
                 ranges.Add(t.Value);
             }
