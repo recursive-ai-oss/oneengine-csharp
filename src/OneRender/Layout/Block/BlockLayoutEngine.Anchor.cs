@@ -329,6 +329,26 @@ public sealed partial class BlockLayoutEngine
         return root.IsNull ? -1 : root.Index;
     }
 
+    // Whether the box that skips `anchor` holds `query` too.
+    private bool SkippedWith(int anchor, int query)
+    {
+        int root = _boxes.ParentOf(anchor);
+        while (root >= 0 && !_boxes.Make(root).Values.SkipsContents)
+        {
+            root = _boxes.ParentOf(root);
+        }
+
+        for (int x = query; x >= 0; x = _boxes.ParentOf(x))
+        {
+            if (x == root)
+            {
+                return true;
+            }
+        }
+
+        return root < 0;
+    }
+
     private bool AcceptableAnchor(int anchor, int query, string? name, int tree = 0)
     {
         if (anchor == query || _out.FirstFragmentOfBox(anchor) < 0)
@@ -341,16 +361,26 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
+        // CSS Containment 2 §4: what content-visibility: hidden skips is an anchor only for boxes skipped with it.
+        if (_boxes.Make(anchor).Values.InSkippedSubtree && !SkippedWith(anchor, query))
+        {
+            return false;
+        }
+
         // Laid out strictly before: an anchor that is positioned (or sits in a positioned box) counts only once that box is placed, and
         // never when it is the box itself or sits inside it.
+        // What the positioned box's containing block is in, or is, moves both alike and need not be placed yet.
+        int cb = OriginalCbOf(query);
+        bool below = true;
         for (int x = anchor; x >= 0; x = _boxes.ParentOf(x))
         {
+            below &= x != cb;
             if (x == query)
             {
                 return false;
             }
 
-            if (IsAbsolutelyPositioned(x) && _anDone[x] != _anGen)
+            if (below && IsAbsolutelyPositioned(x) && _anDone[x] != _anGen)
             {
                 return false;
             }
@@ -1104,18 +1134,22 @@ public sealed partial class BlockLayoutEngine
 
     // Whether the logical start of an axis is the lesser coordinate of the frame axis the fragments are in. The start is taken in the writing
     // mode and direction of the element it belongs to (the containing block, or the box itself for the self- keywords).
-    private bool LogicalStartIsFrameMin(int frameAxis, FlowFrame owner, bool rtl)
+    private bool LogicalStartIsFrameMin(int frameAxis, FlowFrame owner, bool rtl) => LogicalStartIsFrameMin(_anFrame, frameAxis, owner, rtl);
+
+    private static bool LogicalStartIsFrameMin(FlowFrame frame, int frameAxis, FlowFrame owner, bool rtl)
     {
-        int pageAxis = PageAxisOfFrameAxis(_anFrame, frameAxis);
+        int pageAxis = PageAxisOfFrameAxis(frame, frameAxis);
         bool pageMin = StartIsMin(pageAxis == 0, owner, rtl);
-        PageAxisInFrame(_anFrame, pageAxis, out _, out bool minIsMin);
+        PageAxisInFrame(frame, pageAxis, out _, out bool minIsMin);
         return pageMin == minIsMin;
     }
 
     // Whether a physical start (left, top) is the lesser coordinate of the frame axis.
-    private bool PhysicalStartIsFrameMin(int pageAxis)
+    private bool PhysicalStartIsFrameMin(int pageAxis) => PhysicalStartIsFrameMin(_anFrame, pageAxis);
+
+    private static bool PhysicalStartIsFrameMin(FlowFrame frame, int pageAxis)
     {
-        PageAxisInFrame(_anFrame, pageAxis, out _, out bool minIsMin);
+        PageAxisInFrame(frame, pageAxis, out _, out bool minIsMin);
         return minIsMin;
     }
 
@@ -1262,29 +1296,30 @@ public sealed partial class BlockLayoutEngine
             case AreaKeyword.Start: t0 = t1 = startMin ? 0 : 2; break;
             case AreaKeyword.End: t0 = t1 = startMin ? 2 : 0; break;
             case AreaKeyword.Center: t0 = t1 = 1; break;
-            case AreaKeyword.SpanAll: t0 = 0; t1 = 2; break;
+            case AreaKeyword.SpanAll:
+            case AreaKeyword.Any: t0 = 0; t1 = 2; break;
             case AreaKeyword.SpanStart: if (startMin) { t0 = 0; t1 = 1; } else { t0 = 1; t1 = 2; } break;
             default: if (startMin) { t0 = 1; t1 = 2; } else { t0 = 0; t1 = 1; } break;
         }
     }
 
     // The frame axis (0 x, 1 y) a keyword names, or -1 when it is ambiguous.
-    private int AreaAxisOf(AreaKeyword k)
+    private static int AreaAxisOf(AreaKeyword k, in AreaFrames at)
     {
         switch (k.Axis)
         {
             case AreaKeyword.AxisX:
-                PageAxisInFrame(_anFrame, 0, out int ax, out _);
+                PageAxisInFrame(at.Frame, 0, out int ax, out _);
                 return ax;
             case AreaKeyword.AxisY:
-                PageAxisInFrame(_anFrame, 1, out int ay, out _);
+                PageAxisInFrame(at.Frame, 1, out int ay, out _);
                 return ay;
             case AreaKeyword.AxisBlock:
             case AreaKeyword.AxisInline:
             {
-                FlowFrame f = k.Self ? _anSelfFrame : _anFrame;
+                FlowFrame f = k.Self ? at.Self : at.Frame;
                 int blockPage = f == FlowFrame.HorizontalTb ? 1 : 0;
-                PageAxisInFrame(_anFrame, k.Axis == AreaKeyword.AxisBlock ? blockPage : 1 - blockPage, out int a, out _);
+                PageAxisInFrame(at.Frame, k.Axis == AreaKeyword.AxisBlock ? blockPage : 1 - blockPage, out int a, out _);
                 return a;
             }
 
@@ -1292,18 +1327,26 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    // The frames the box being placed resolves a position-area in.
+    private AreaFrames CurrentAreaFrames => new(_anFrame, _anSelfFrame, _anSelfRtl, _anCbRtl);
+
+    private void AreaTracks(in PositionAreaSpec area, byte[] tactics, out int x0, out int x1, out int y0, out int y1) =>
+        AreaTracks(in area, tactics, CurrentAreaFrames, out _, out x0, out x1, out y0, out y1);
+
     /// <summary>
     /// Anchor Positioning 1 §3.1: the tracks (0 to 2, in each physical axis) a position-area value selects. <paramref name="tactics"/> are the
     /// try tactics of the option in force, applied to the selection in order.
     /// </summary>
-    private void AreaTracks(in PositionAreaSpec area, byte[] tactics, out int x0, out int x1, out int y0, out int y1)
+    private static void AreaTracks(
+        in PositionAreaSpec area, byte[] tactics, in AreaFrames at, out int a1, out int x0, out int x1, out int y0, out int y1)
     {
-        int a1 = AreaAxisOf(area.First), a2 = AreaAxisOf(area.Second);
+        a1 = AreaAxisOf(area.First, in at);
+        int a2 = AreaAxisOf(area.Second, in at);
         if (a1 < 0 && a2 < 0)
         {
             // The first ambiguous keyword is the containing block's block axis.
-            FlowFrame f1 = area.First.Self ? _anSelfFrame : _anFrame;
-            PageAxisInFrame(_anFrame, f1 == FlowFrame.HorizontalTb ? 1 : 0, out a1, out _);
+            FlowFrame f1 = area.First.Self ? at.Self : at.Frame;
+            PageAxisInFrame(at.Frame, f1 == FlowFrame.HorizontalTb ? 1 : 0, out a1, out _);
             a2 = 1 - a1;
         }
         else if (a1 < 0)
@@ -1323,8 +1366,8 @@ public sealed partial class BlockLayoutEngine
             int axis = i == 0 ? a1 : a2;
             bool xAxis = axis == 0;
             bool startMin = k.Physical
-                ? PhysicalStartIsFrameMin(PageAxisOfFrameAxis(_anFrame, axis))
-                : LogicalStartIsFrameMin(axis, k.Self ? _anSelfFrame : _anFrame, k.Self ? _anSelfRtl : _anCbRtl);
+                ? PhysicalStartIsFrameMin(at.Frame, PageAxisOfFrameAxis(at.Frame, axis))
+                : LogicalStartIsFrameMin(at.Frame, axis, k.Self ? at.Self : at.Frame, k.Self ? at.SelfRtl : at.CbRtl);
             TrackRange(in k, startMin, out int t0, out int t1);
             if (xAxis)
             {
@@ -1342,7 +1385,7 @@ public sealed partial class BlockLayoutEngine
         {
             int ox0 = x0, ox1 = x1, oy0 = y0, oy1 = y1;
             // flip-x and flip-y name page axes, which a vertical frame turns around.
-            PageAxisInFrame(_anFrame, 0, out int pageXAxis, out _);
+            PageAxisInFrame(at.Frame, 0, out int pageXAxis, out _);
             byte tt = t == TryOption.FlipX ? (pageXAxis == 0 ? TryOption.FlipInline : TryOption.FlipBlock)
                 : t == TryOption.FlipY ? (pageXAxis == 0 ? TryOption.FlipBlock : TryOption.FlipInline) : t;
             switch (tt)
@@ -1357,7 +1400,7 @@ public sealed partial class BlockLayoutEngine
                     break;
                 default:
                     // flip-start: block-start and inline-start trade places, so the selection is mirrored along the diagonal.
-                    if (_anCbRtl)
+                    if (at.CbRtl)
                     {
                         x0 = 2 - oy1;
                         x1 = 2 - oy0;

@@ -25,6 +25,24 @@ public class DensityCorrectionTests
         Assert.Equal((width, height), (info.Width, info.Height));
     }
 
+    [Fact]
+    public void AnSvgImageWithoutASizeTakesTheCorrectedOne()
+    {
+        // Stored 10 by 20 pixels; the resolution makes it 20 by 40, and by 10 by 40 with unequal ones.
+        foreach ((int x, int width) in new[] { (36, 20), (72, 10) })
+        {
+            byte[] file = Jpeg(x, 36, 2, width, 40, 1);
+            RgbaImage drawn = HtmlRender.ToImage(
+                "<!DOCTYPE html><body style='margin:0'><svg width='60' height='60' style='display:block'><image href='a.jpg'/></svg>",
+                new HtmlRenderOptions { Width = 60, Height = 60, Resources = _ => file });
+            Assert.True(Dark(drawn, width - 2, 38));
+            Assert.False(Dark(drawn, width + 2, 38));
+            Assert.False(Dark(drawn, width - 2, 42));
+        }
+
+        static bool Dark(RgbaImage image, int x, int y) => image.Pixels[(y * image.Width * 4) + (x * 4)] < 128;
+    }
+
     // A 10 by 20 JPEG with an EXIF APP1 segment right after SOI: IFD0 and, after it, the Exif IFD and the two resolutions.
     private static byte[] Jpeg(int x, int y, int unit, int pixelX, int pixelY, int orientation)
     {

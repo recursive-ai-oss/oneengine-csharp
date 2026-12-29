@@ -177,7 +177,7 @@ internal static partial class ValueGrammar
         ["filter-value-list"] = "<filter-fn>+",
         ["transform-list"] = "<transform-function>+",
         // CSS Anchor Positioning 1 sections 3, 4 and 5.
-        ["position-area"] = "none | [ [ left | center | right | span-left | span-right | x-start | x-end | span-x-start | span-x-end | x-self-start | self-x-start | x-self-end | self-x-end | span-x-self-start | span-self-x-start | span-x-self-end | span-self-x-end | span-all ] || [ top | center | bottom | span-top | span-bottom | y-start | y-end | span-y-start | span-y-end | y-self-start | self-y-start | y-self-end | self-y-end | span-y-self-start | span-self-y-start | span-y-self-end | span-self-y-end | span-all ] | [ block-start | center | block-end | span-block-start | span-block-end | span-all ] || [ inline-start | center | inline-end | span-inline-start | span-inline-end | span-all ] | [ self-block-start | center | self-block-end | span-self-block-start | span-self-block-end | span-all ] || [ self-inline-start | center | self-inline-end | span-self-inline-start | span-self-inline-end | span-all ] | [ start | center | end | span-start | span-end | span-all ]{1,2} | [ self-start | center | self-end | span-self-start | span-self-end | span-all ]{1,2} ]",
+        ["position-area"] = "[ [ left | center | right | span-left | span-right | x-start | x-end | span-x-start | span-x-end | x-self-start | self-x-start | x-self-end | self-x-end | span-x-self-start | span-self-x-start | span-x-self-end | span-self-x-end | span-all ] || [ top | center | bottom | span-top | span-bottom | y-start | y-end | span-y-start | span-y-end | y-self-start | self-y-start | y-self-end | self-y-end | span-y-self-start | span-self-y-start | span-y-self-end | span-self-y-end | span-all ] | [ block-start | center | block-end | span-block-start | span-block-end | span-all ] || [ inline-start | center | inline-end | span-inline-start | span-inline-end | span-all ] | [ self-block-start | center | self-block-end | span-self-block-start | span-self-block-end | span-all ] || [ self-inline-start | center | self-inline-end | span-self-inline-start | span-self-inline-end | span-all ] | [ start | center | end | span-start | span-end | span-all ]{1,2} | [ self-start | center | self-end | span-self-start | span-self-end | span-all ]{1,2} ]",
         // CSS Gap Decorations 1 section 3: comma-separated lists of values, with repeat() for runs of them.
         ["line-width-list"] = "[ <line-width> | repeat(<integer [1,\u221E]> , [ <line-width> ]#) ]#",
         ["auto-line-width-list"] = "[ [ <line-width> | repeat(<integer [1,\u221E]> , [ <line-width> ]#) ]# , ]? repeat(auto , [ <line-width> ]#) [ , [ <line-width> | repeat(<integer [1,\u221E]> , [ <line-width> ]#) ]# ]?",
@@ -195,7 +195,7 @@ internal static partial class ValueGrammar
         ["compat-auto"] = "searchfield | textarea | checkbox | radio | menulist | listbox | meter | progress-bar | button",
         ["compat-special"] = "textfield | menulist-button",
         ["try-size"] = "most-width | most-height | most-block-size | most-inline-size",
-        ["try-tactic"] = "flip-block || flip-inline || flip-start",
+        ["try-tactic"] = "flip-block || flip-inline || flip-start || flip-x || flip-y",
         // CSS Shapes 1 section 3.1 (the shapes the rectangle forms of basic-shape name).
         ["basic-shape-rect"] = "inset(<length-percentage>{1,4} [ round <'border-radius'> ]?) | rect([ <length-percentage> | auto ]{4} [ round <'border-radius'> ]?) | xywh(<length-percentage>{2} <length-percentage [0,\u221E]>{2} [ round <'border-radius'> ]?)",
     };
@@ -294,7 +294,7 @@ internal static partial class ValueGrammar
         ["text-box"] = "normal | [ none | trim-start | trim-end | trim-both ] || [ auto | <text-edge> ]",
         ["text-autospace"] = "<text-autospace-value>",
         ["text-spacing-trim"] = "<text-spacing-trim-value>",
-        ["text-spacing"] = "none | auto | <text-spacing-trim-value> || <text-autospace-value>",
+        ["text-spacing"] = "none | auto | [ normal | space-all | space-first | trim-start | trim-both | trim-all ] || [ normal | no-autospace | [ ideograph-alpha || ideograph-numeric || punctuation ] || [ insert | replace ] ]",
         ["counter-increment"] = "[ <ident-not:none> <integer>? ]+ | none",
         ["counter-set"] = "[ <ident-not:none> <integer>? ]+ | none",
         ["counter-reset"] = "[ <ident-not:none> <integer>? | reversed(<ident-not:none>) <integer>? ]+ | none",
@@ -317,6 +317,10 @@ internal static partial class ValueGrammar
 
     private static readonly Dictionary<string, string> ParseTime = new(StringComparer.Ordinal)
     {
+        // Legacy spellings: CSS Text 3 section 7.3, CSS Writing Modes 4 sections 3.2.1 and 5.1.
+        ["text-justify"] = "[ auto | none | inter-word | inter-character | ruby ] || no-compress | distribute",
+        ["text-orientation"] = "mixed | upright | sideways | sideways-right",
+        ["writing-mode"] = "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr | lr | lr-tb | rl | rl-tb | tb | tb-rl",
         // The properties with a unitless length quirk (CSS Values 4 appendix C): a number without a unit that the quirk has not
         // rewritten is invalid, so these are judged in full. The legacy sizing keywords are those Chrome 156 takes.
         ["width"] = "auto | " + SizeValue,
@@ -339,8 +343,8 @@ internal static partial class ValueGrammar
         // CSS Anchor Positioning 1.
         ["anchor-name"] = "none | <dashed-ident>#",
         ["anchor-scope"] = "none | all | <dashed-ident>#",
-        ["position-anchor"] = "auto | <dashed-ident> | none | match-parent",
-        ["position-area"] = "<position-area>",
+        ["position-anchor"] = "normal | auto | <dashed-ident> | none | match-parent",
+        ["position-area"] = "none | <position-area>",
         ["position-try"] = "<'position-try-order'>? <'position-try-fallbacks'>",
         ["position-try-fallbacks"] = "none | [ [ <dashed-ident> || <try-tactic> ] | <position-area> ]#",
         ["position-try-order"] = "normal | <try-size>",

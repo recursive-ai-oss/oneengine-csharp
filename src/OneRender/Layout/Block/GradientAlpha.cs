@@ -9,13 +9,22 @@ namespace OneRender.Layout;
 /// </summary>
 internal static class GradientAlpha
 {
-    private const int MaxSide = 2048;
+    // A pixel per CSS pixel, so a narrow opaque strip in a wide box is not lost between samples; the area bounds the memory and work.
+    private const int MaxSide = 1 << 16;
+    private const long MaxArea = 1 << 22;
 
     /// <summary>Samples the gradient at the centers of a grid of pixels laid over a <paramref name="w"/> × <paramref name="h"/> box.</summary>
     public static bool Sample(GradientSpec g, double w, double h, out byte[] alpha, out int aw, out int ah)
     {
         aw = (int)Math.Clamp(Math.Ceiling(w), 1, MaxSide);
         ah = (int)Math.Clamp(Math.Ceiling(h), 1, MaxSide);
+        if ((long)aw * ah > MaxArea)
+        {
+            double scale = Math.Sqrt((double)MaxArea / ((long)aw * ah));
+            aw = Math.Max(1, (int)(aw * scale));
+            ah = Math.Max(1, (int)Math.Min(MaxArea / aw, ah * scale));
+        }
+
         alpha = [];
         GradientStopSpec[] src = g.Stops;
         int m = 0;

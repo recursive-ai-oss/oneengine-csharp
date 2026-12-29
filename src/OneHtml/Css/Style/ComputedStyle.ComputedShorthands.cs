@@ -47,6 +47,12 @@ public sealed partial class ComputedStyle
                 return GetComputedValue(PropertyIds.ListStylePosition) + " " + GetComputedValue(PropertyIds.ListStyleImage) + " " + GetComputedValue(PropertyIds.ListStyleType);
             case "text-decoration":
                 return SerializeTextDecoration();
+            case "position-try":
+            {
+                string order = GetComputedValue(PropertyIds.PositionTryOrder), fallbacks = GetComputedValue(PropertyIds.PositionTryFallbacks);
+                return order == "normal" ? fallbacks : order + " " + fallbacks;
+            }
+
             case "container":
             {
                 string type = GetComputedValue(PropertyIds.ContainerType);

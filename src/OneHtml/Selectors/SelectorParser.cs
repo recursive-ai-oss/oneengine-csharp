@@ -744,6 +744,19 @@ internal static class SelectorParser
                     s = new Simple { Kind = SimpleKind.Class, Name = name, LowerName = AsciiLower(name), Specificity = new Specificity(0, 1, 0) };
                     pos += 2;
                 }
+                // CSS Nesting 1 section 3: outside a style rule & stands for :scope, at no specificity. A nested rule's & is replaced before this.
+                else if (IsDelim(c, '&') && lastPe is null)
+                {
+                    int at = 0;
+                    s = ParseColon(st, s_whereScope, ref at, s_whereScope.Length, depth, insideHas, allowPe: false, lastPe: null);
+                    if (s is null)
+                    {
+                        return null;
+                    }
+
+                    s.Name = "&";
+                    pos++;
+                }
                 else if (t.Kind == CssTokenKind.Colon)
                 {
                     s = ParseColon(st, v, ref pos, e, depth, insideHas, allowPe, lastPe);
@@ -896,7 +909,7 @@ internal static class SelectorParser
                 return false;
             }
         }
-        else if (ns == NsKind.Unspecified && st.Namespaces is not null && st.Namespaces.TryGetValue(string.Empty, out string? def) && def.Length > 0)
+        else if (ns == NsKind.Unspecified && st.Namespaces is not null && st.Namespaces.TryGetValue(string.Empty, out string? def))
         {
             ns = NsKind.Specific;
             uri = def;
@@ -1150,6 +1163,8 @@ internal static class SelectorParser
 
     /// <summary>The names of the argument-less pseudo-classes the parser accepts; the DOM selector APIs are tested against this table so the two cannot drift.</summary>
     internal static IEnumerable<string> SimplePseudoClassNames => s_simplePseudo.Keys;
+
+    private static readonly ComponentValue[] s_whereScope = ToArray(CssTree.ParseComponentValueList(":where(:scope)").Values);
 
     private static readonly Dictionary<string, PseudoKind> s_simplePseudo = new(StringComparer.Ordinal)
     {
@@ -1423,8 +1438,14 @@ internal static class SelectorParser
                     // CSS Overflow 5 section 3.4: a scroll button is a button-like box that matches :enabled or :disabled by whether its container can scroll that way.
                     || (lastPe == "scroll-button" && lower is "enabled" or "disabled")
                     || (lastPe == "selection" && lower == "window-inactive")
-                    // CSS View Transitions 1 section 3.1: :only-child asks whether the pseudo-element has siblings in its tree.
-                    || (lower == "only-child" && lastPe is not null && (lastPe == "view-transition" || Css.PseudoNames.IsNamedViewTransition(lastPe))));
+                    );
+
+                // CSS View Transitions 1 section 3.1: a named part takes :only-child, which asks whether it has siblings in its tree; the
+                // pseudo-elements of a transition take no other pseudo-class.
+                if (lastPe == "view-transition" || Css.PseudoNames.IsNamedViewTransition(lastPe))
+                {
+                    ok = lower == "only-child" && lastPe != "view-transition";
+                }
 
                 // Chrome takes no :target after the parts of a form control.
                 ok &= !(lower is "target" or "target-within" && lastPe is "-webkit-color-swatch-wrapper" or "-webkit-color-swatch"
@@ -2203,6 +2224,12 @@ internal static class SelectorParser
         }
         else if (i < b && IsIdent(v[i]))
         {
+            // The name is a <custom-ident> (CSS Values 4 section 4.2), which the CSS-wide keywords and "default" are not.
+            if (v[i].Token.Value.ToLowerInvariant() is "initial" or "inherit" or "unset" or "revert" or "revert-layer" or "default")
+            {
+                return false;
+            }
+
             names[0] = v[i].Token.Value;
             text.Append(CssText.Ident(names[0]));
             i++;

@@ -524,4 +524,51 @@ public class ViewTransitionTests
         page.Frame(1000);
         Assert.Equal(ViewTransitionPhase.Done, transition.Phase);
     }
+
+    [Fact]
+    public void AHeldTransitionFinishesWhenLetGo()
+    {
+        var page = new Page();
+        ViewTransition transition = page.Live.StartViewTransition();
+        transition.KeepsAlive = true;
+        page.Frame(0);
+        transition.UpdateCallbackSettled(true);
+        page.Frame(100);
+        page.Frame(2000);
+        Assert.Equal(ViewTransitionPhase.Animating, transition.Phase);
+        transition.KeepsAlive = false;
+        page.Frame(2016);
+        Assert.Equal(ViewTransitionPhase.Done, transition.Phase);
+    }
+
+    [Fact]
+    public void AFrameShowsTheTransitionOfItsDocument()
+    {
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><style>html,body{margin:0}iframe{display:block;border:0;width:100px;height:60px}</style>"
+            + "<div style=\"position:absolute;left:0;top:0;width:100px;height:60px;background:rgb(255,0,0)\"></div><iframe style=\"position:relative\" srcdoc=\"<style>::view-transition-group(*){animation-duration:9s}"
+            + "::view-transition-old(*){animation:none;opacity:0}::view-transition-new(*){animation:none}</style>\"></iframe>");
+        InteractivePage live = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        live.Repaint(painter, list, new PaintOptions(200, 100));
+        Node element = live.ElementFromPoint(50, 30);
+        while (element.LocalName != "iframe")
+        {
+            element = live.ElementFromPoint(50, 30).Parent;
+        }
+
+        Assert.True(live.TryGetFramePage(element, out InteractivePage? frame));
+        ViewTransition transition = frame!.StartViewTransition();
+        live.Advance(0);
+        frame.RunViewTransitionSteps();
+        transition.UpdateCallbackSettled(true);
+        live.Advance(16);
+        frame.RunViewTransitionSteps();
+        live.Advance(32);
+
+        live.Repaint(painter, list, new PaintOptions(200, 100));
+        RgbaImage image = DisplayListRasterizer.Render(list.Current, 200, 100, new RasterOptions());
+        Assert.Equal(255, image.Pixels[((30 * image.Width) + 50) * 4]);
+        Assert.Equal(0, image.Pixels[(((30 * image.Width) + 50) * 4) + 1]);
+    }
 }

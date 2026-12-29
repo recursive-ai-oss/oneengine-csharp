@@ -1,5 +1,6 @@
 using System;
 using RecursiveAI.OneHtml.Dom;
+using RecursiveAI.OneHtml.Parsing;
 using RecursiveAI.OneHtml.Selectors;
 using System.Collections.Generic;
 using System.Globalization;
@@ -1047,6 +1048,55 @@ internal sealed class RuleDatabase
         }
     }
 
+    private HashSet<string>? _scopedAttributes;
+    private bool _scopedInScope;
+
+    /// <summary>
+    /// Whether a <c>:host</c>, <c>::slotted()</c> or <c>::part()</c> rule can match otherwise when the attribute of this name changes, for a
+    /// name no pseudo-class reads (<c>style</c>, <c>data-*</c>): one of their selectors names it, or a rule stands in an <c>@scope</c> block.
+    /// </summary>
+    public bool ScopedRulesMayRead(string attribute)
+    {
+        if (_scopedAttributes is not { } names)
+        {
+            names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (List<RuleSel> list in HostRules.Values.Concat(SlottedRules.Values).Concat(PartRules.Values).Concat(ScopedPseudoRules.Values))
+            {
+                foreach (RuleSel rs in list)
+                {
+                    _scopedInScope |= rs.Rule.CssScope is not null;
+                    AddAttributeNames(rs.Rule.Selectors!, names);
+                }
+            }
+
+            _scopedAttributes = names;
+        }
+
+        return _scopedInScope || names.Contains(attribute);
+
+        static void AddAttributeNames(SelectorList selectors, HashSet<string> into)
+        {
+            foreach (ComplexSelector complex in selectors.Items)
+            {
+                foreach (Compound compound in complex.Compounds)
+                {
+                    foreach (Simple s in compound.Parts)
+                    {
+                        if (s.Kind == SimpleKind.Attribute)
+                        {
+                            into.Add(s.LowerName);
+                        }
+
+                        if (s.Sub is { } inner)
+                        {
+                            AddAttributeNames(inner, into);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>True when a scoped rule reads interaction state, so a state change can restyle across trees.</summary>
     public bool HasDynamicScoped;
 
@@ -1089,6 +1139,24 @@ internal sealed class RuleDatabase
 
     /// <summary>The registrations of valid <c>@property</c> rules by name; of several rules for one name, the last.</summary>
     public readonly Dictionary<string, RegisteredProperty> PropertyRules = new(StringComparer.Ordinal);
+
+    /// <summary>Every @property rule that registers, in the order they were gathered.</summary>
+    public readonly List<(string Name, RegisteredProperty Property, StyleOrigin Origin, int Layer)> PropertyEntries = [];
+
+    // Of several @property rules for one name: the later origin, then the later layer, then the later rule (CSS Cascade 5 section 6.4).
+    public void BuildPropertyWinners()
+    {
+        var best = new Dictionary<string, (StyleOrigin Origin, int Rank)>(StringComparer.Ordinal);
+        foreach ((string name, RegisteredProperty property, StyleOrigin origin, int layer) in PropertyEntries)
+        {
+            int rank = Layers.RankOf(layer);
+            if (!best.TryGetValue(name, out var held) || (origin != held.Origin ? origin > held.Origin : rank >= held.Rank))
+            {
+                best[name] = (origin, rank);
+                PropertyRules[name] = property;
+            }
+        }
+    }
 
     /// <summary>The valid <c>@function</c> rules in the order met.</summary>
     public readonly List<FunctionRule> FunctionEntries = [];
@@ -1742,6 +1810,7 @@ internal sealed partial class RuleGatherer
         _db.BuildKeyframeWinners();
         _db.BuildFunctionWinners();
         _db.BuildCounterStyleWinners();
+        _db.BuildPropertyWinners();
         BuildOrder();
         BuildIndexes();
         foreach (GatherSegment s in _db.Segments)
@@ -1989,6 +2058,7 @@ internal sealed partial class RuleGatherer
     {
         if (!_doc.Shadow.HasRoots)
         {
+            GatherInstructions(frames);
             Arena arena = _doc.Arena;
             int root = _doc.Root.Index;
             int walked = 0;
@@ -2019,6 +2089,7 @@ internal sealed partial class RuleGatherer
         int nextRank = 0;
         int steps = 0;
         _found = [];
+        GatherInstructions(frames);
         while (work.Count > 0)
         {
             (int root, int cur) = work.Pop();
@@ -2226,6 +2297,42 @@ internal sealed partial class RuleGatherer
         }
 
         _scopeLayer = layer;
+    }
+
+    // Associating Style Sheets with XML documents: the xml-stylesheet instructions of the prolog come before every element, so their sheets lead
+    // the document's. Only a sheet the host set on the instruction is used.
+    private void GatherInstructions(Stack<Frame> frames)
+    {
+        if (_opts.ElementSheets is not { } sheets)
+        {
+            return;
+        }
+
+        for (Node n = _doc.Root.FirstChild; !n.IsNull && n.Kind != NodeKind.Element; n = n.NextSibling)
+        {
+            if (n.Kind != NodeKind.ProcessingInstruction || !sheets.TryGetValue(n, out ElementSheet? set) || set.Disabled || set.Resource is not { } resource)
+            {
+                continue;
+            }
+
+            string data = n.TextContent ?? string.Empty;
+            string? type = PseudoAttributes.Get(data, "type");
+            if ((type is { Length: > 0 } && !type.Equals("text/css", StringComparison.OrdinalIgnoreCase))
+                || (PseudoAttributes.Get(data, "media") is { } media && !Applies(Query(media))))
+            {
+                continue;
+            }
+
+            string? url = PseudoAttributes.Get(data, "href") is { } href ? ResolveUrl(_baseUrl, href) : null;
+            try
+            {
+                Source(frames, ParseResource(resource, url, PseudoAttributes.Get(data, "charset")), n, url);
+            }
+            catch (CssLimitExceededException ex)
+            {
+                Report(StyleDiagnosticKind.LimitExceeded, "A style sheet exceeds a CSS parse limit: " + ex.Message, url);
+            }
+        }
     }
 
     private void GatherSource(Stack<Frame> frames, Node e)
@@ -3135,7 +3242,7 @@ internal sealed partial class RuleGatherer
 
     /// <summary>
     /// Resolves a nested selector list against its parent (CSS Nesting 1 §3): every <c>&amp;</c> becomes <c>:is(parent)</c>
-    /// (<c>:scope</c> at the top level), and an item without <c>&amp;</c> is relative to the parent, a descendant unless it
+    /// (<c>:where(:scope)</c> at the top level), and an item without <c>&amp;</c> is relative to the parent, a descendant unless it
     /// starts with a combinator. Specificity follows because <c>:is()</c> takes its most specific argument.
     /// </summary>
     private const int MaxNestedText = 1 << 16;
@@ -3144,7 +3251,7 @@ internal sealed partial class RuleGatherer
 
     private static string? NestSelectorsOf(string text, string? parent)
     {
-        string amp = parent is null ? ":scope" : ":is(" + parent + ")";
+        string amp = parent is null ? ":where(:scope)" : ":is(" + parent + ")";
         var sb = new StringBuilder();
         foreach (string item in SplitTopLevelCommas(text))
         {
@@ -3418,8 +3525,9 @@ internal sealed partial class RuleGatherer
 
         if (RegisteredProperty.TryCreate(name, syntax, inherits.Value, initial, out RegisteredProperty? rp, out _) && rp is not null)
         {
-            _db.PropertyRules[name] = rp;
-            _segment?.Properties.Add((name, rp));
+            var entry = (name, rp, f.Sheet.Origin, f.Layer);
+            _db.PropertyEntries.Add(entry);
+            _segment?.Properties.Add(entry);
         }
     }
 
@@ -4003,10 +4111,7 @@ internal sealed partial class RuleGatherer
             _db.CounterStyleEntries.Add(e.At(_db.CounterStyleEntries.Count, owner));
         }
 
-        foreach ((string name, RegisteredProperty property) in s.Properties)
-        {
-            _db.PropertyRules[name] = property;
-        }
+        _db.PropertyEntries.AddRange(s.Properties);
 
         // The queries answer as they did (PrepareReuse checked), so the answers are copied, not worked out again.
         foreach (MediaQueryList query in s.Queries)

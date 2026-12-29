@@ -485,7 +485,8 @@ public sealed partial class InteractivePage
         }
 
         string type = (forward ? "deleteContent" : "deleteContent") + (forward ? "Forward" : "Backward");
-        if (word)
+        // A selection is what is deleted, whatever the key would reach from a caret.
+        if (word && c.Collapsed)
         {
             type = forward ? "deleteWordForward" : "deleteWordBackward";
         }

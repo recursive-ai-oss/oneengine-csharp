@@ -111,6 +111,17 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.InterpolateSize:
+            {
+                if (!Word(v, ["numeric-only", "allow-keywords"], out int mode))
+                {
+                    return false;
+                }
+
+                _r.Ext.InterpolateKeywords = mode == 1;
+                return true;
+            }
+
             case PropertyId.AppRegion:
             {
                 if (!Word(v, TextExt.AppRegionWords, out int region))
@@ -150,7 +161,7 @@ internal sealed partial class StyleComputer
             {
                 // CSS Conditional 5 section 5: normal | [ size | inline-size ] || scroll-state.
                 int type = 0, seen = 0;
-                bool normal = false, scrollState = false;
+                bool normal = false, scrollState = false, anchored = false;
                 foreach (ComponentValue c in v)
                 {
                     if (c.IsWhitespace)
@@ -158,7 +169,7 @@ internal sealed partial class StyleComputer
                         continue;
                     }
 
-                    if (!IsIdent(c) || ++seen > 2)
+                    if (!IsIdent(c) || ++seen > 3)
                     {
                         return false;
                     }
@@ -168,6 +179,7 @@ internal sealed partial class StyleComputer
                     else if (w.Equals("size", StringComparison.OrdinalIgnoreCase) && type == 0) { type = 2; }
                     else if (w.Equals("inline-size", StringComparison.OrdinalIgnoreCase) && type == 0) { type = 1; }
                     else if (w.Equals("scroll-state", StringComparison.OrdinalIgnoreCase) && !scrollState) { scrollState = true; }
+                    else if (w.Equals("anchored", StringComparison.OrdinalIgnoreCase) && !anchored) { anchored = true; }
                     else { return false; }
                 }
 
@@ -178,6 +190,7 @@ internal sealed partial class StyleComputer
 
                 _r.Ext.ContainerType = (byte)type;
                 _r.Ext.ScrollStateContainer = scrollState;
+                _r.Ext.AnchoredContainer = anchored;
                 return true;
             }
 
@@ -440,6 +453,9 @@ internal sealed partial class StyleComputer
                 _r.Ext.LanguageOverride = tag; // language system tags are case-sensitive: "trk" names no system
                 return true;
             }
+
+            case PropertyId.HyphenateLimitChars:
+                return ParseHyphenateLimitChars(v);
 
             case PropertyId.HyphenateCharacter:
             {
@@ -1037,6 +1053,39 @@ internal sealed partial class StyleComputer
     }
 
     // Text 4 text-transform: none | [capitalize | uppercase | lowercase] || full-width || full-size-kana
+    // CSS Text 4 section 6.5: [ auto | <integer> ]{1,3}.
+    private bool ParseHyphenateLimitChars(ComponentValueList v)
+    {
+        int n = SplitParts(v);
+        if (n is < 1 or > 3)
+        {
+            return false;
+        }
+
+        Span<int> limits = stackalloc int[3];
+        for (int i = 0; i < n; i++)
+        {
+            if (IsIdentPart(_parts[i], out ReadOnlySpan<char> t))
+            {
+                if (!t.Equals("auto", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            else if (TryInteger(ListOf(_parts[i]), out int number) && number >= 0)
+            {
+                limits[i] = Math.Min(255, number);
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        _r.Ext.HyphenLimits = (limits[0] << 16) | (limits[1] << 8) | (n == 3 ? limits[2] : limits[1]);
+        return true;
+    }
+
     private bool ParseTextTransform(ComponentValueList v)
     {
         int n = SplitParts(v);
@@ -1064,6 +1113,10 @@ internal sealed partial class StyleComputer
             else if (w > 0 && kase < 0)
             {
                 kase = w;
+            }
+            else if (n == 1 && t.Equals("math-auto", StringComparison.OrdinalIgnoreCase))
+            {
+                flags = TextExt.MathAuto;
             }
             else if (t.Equals("full-width", StringComparison.OrdinalIgnoreCase) && (flags & 1) == 0)
             {
@@ -1111,9 +1164,25 @@ internal sealed partial class StyleComputer
         for (int i = 0; i < n; i++)
         {
             ComponentValue p = _parts[i];
-            if (p.Kind == ComponentValueKind.Token && p.Token.Kind == CssTokenKind.Number)
+            bool math = p.Kind == ComponentValueKind.Function;
+            if (math || p.Kind == ComponentValueKind.Token && p.Token.Kind == CssTokenKind.Number)
             {
-                double d = p.Token.NumberValue;
+                double d;
+                if (!math)
+                {
+                    d = p.Token.NumberValue;
+                }
+                else if (CssQuantity.TryParse(ListOf(p), QuantityKinds.Number, out CssQuantity q) && q.Calc is not null)
+                {
+                    // CSS Values 4 section 10.12: a math function is rounded where an integer is wanted, and clamped to the range.
+                    d = q.Calc.Resolve(in _ctx, 0);
+                    d = Math.Max(1, haveSize ? Math.Floor(d + 0.5) : d);
+                }
+                else
+                {
+                    return false;
+                }
+
                 if (double.IsNaN(d) || double.IsInfinity(d) || d < 1)
                 {
                     return false;
