@@ -16,7 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
-- The focus ring follows browsers: script focus after a click on nothing shows it, script focus taking over from a clicked element does not, and a key press or a change to a text control shows it.
+- The focus ring follows browsers: script focus after a press on nothing shows it, script focus following a clicked element does not, and a key press or a change to a text control shows it.
 - `:focus-within` stops at the top layer, as `:hover` does.
 - `:user-valid` and `:user-invalid` match once the user commits a change or submits the form, and no longer after a reset.
 - The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.

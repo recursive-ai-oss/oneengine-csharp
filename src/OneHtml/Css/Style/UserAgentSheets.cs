@@ -139,9 +139,6 @@ internal static class UserAgentSheets
     // appearance rules of that draft's user-agent stylesheet (the sizes are the block-size and inline-size it gives, not used values from layout).
     private const string PseudoElementDefaults = """
 
-        /* CSS Lists 3 section 3: the user-agent rules of a marker. */
-        ::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; text-transform: none; text-indent: 0; }
-
         /* CSS UI 4 section 6.3: an inert subtree stays inert, and a modal dialog is not made inert by the page around it. */
         dialog:modal { interactivity: auto; }
         [inert] { interactivity: inert !important; }
