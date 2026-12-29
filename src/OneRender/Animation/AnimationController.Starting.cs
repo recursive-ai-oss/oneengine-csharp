@@ -58,12 +58,6 @@ internal sealed partial class AnimationController
         StyleId id = tree.Styles.Compute(starting, 0, _startingSource, parent >= 0 ? tree.StyleOf(parent) : default, parent >= 0, parent < 0, weak: true);
         _startingSource.Reset(null);
         values = tree.Styles[id];
-        // A legend's display is blockified (HTML section 15.3.13), so the starting style must not differ from the style by that alone.
-        if (pseudo is null && element.Namespace == ElementNamespace.Html && element.LocalName == "legend" && !values.Display.IsNone && !values.Display.IsContents)
-        {
-            values.Display = values.Display.Blockified();
-        }
-
         return true;
     }
 }

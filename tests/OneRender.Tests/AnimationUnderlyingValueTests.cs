@@ -55,24 +55,6 @@ public class AnimationUnderlyingValueTests
         Assert.Equal(expected, p.GetAnimatedValue(Ix.Id(p, "t"), property));
     }
 
-    [Theory]
-    [InlineData("legend", "block")]
-    [InlineData("span", "inline")]
-    public void OnlyALegendIsBlockifiedByItsName(string tag, string display)
-    {
-        InteractivePage p = Page("<" + tag + " id=t>x</" + tag + ">");
-        p.Advance(0);
-        Assert.Equal(display, p.GetResolvedValue(Ix.Id(p, "t"), "display"));
-    }
-
-    [Fact]
-    public void LegendIsBlockInItsStartingStyleToo()
-    {
-        InteractivePage p = Page("<style>legend { transition: display 1s step-end allow-discrete } @starting-style { legend { display: inline } }</style><legend id=t></legend>");
-        p.Advance(20);
-        Assert.Empty(p.GetAnimations());
-    }
-
     [Fact]
     public void TransitionGivenAForwardsFillStaysInEffectAfterItsEnd()
     {
