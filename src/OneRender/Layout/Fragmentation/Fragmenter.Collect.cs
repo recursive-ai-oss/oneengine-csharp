@@ -1025,7 +1025,8 @@ internal sealed partial class Fragmenter
                 }
             }
         }
-        if ((box.Flags & BoxTraits.OutOfFlow) != 0)
+        // A float that is all a flex column's item holds is collected like a block, so that the breaks inside it move the item's content.
+        if ((box.Flags & BoxTraits.OutOfFlow) != 0 && !(_subCollect && !isRoot && v.Floating != FloatKind.None && CutRoot(_walk[wi].Frag) == c))
         {
             bool isFloat = v.Floating != FloatKind.None;
             if (isRoot)

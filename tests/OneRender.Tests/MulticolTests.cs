@@ -575,6 +575,18 @@ public class MulticolTests
         Assert.Equal(1, Assert.Single(l.PieceColumns("a")));
     }
 
+    [Theory]
+    [InlineData("row")]
+    [InlineData("column")]
+    public void ABreakMovesContentInsideAFloatThatIsAllAFlexItemHolds(string direction)
+    {
+        // The 30px box cannot be cut and only 20px of the column is left below the 80px one, so it starts the second column.
+        Lay l = Run("<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='display:flex;flex-direction:" + direction
+            + "'><div><div style='float:left;width:50px'>" + Block("a", 80) + Block("b", 30) + "</div></div></div></div>", "");
+        Assert.Equal(0, Assert.Single(l.PieceColumns("a")));
+        Assert.Equal(1, Assert.Single(l.PieceColumns("b")));
+    }
+
     // ---------------------------------------------------------------- column-span, rules, gaps, direction
 
     [Fact]
