@@ -397,18 +397,14 @@ internal sealed partial class StyleComputer
             case PropertyId.TextIndent: return ParseTextIndent(v);
             case PropertyId.LetterSpacing:
             {
-                // CSS Text 4 letter-spacing: a percentage is of the element's own font size, and what inherits is the length.
+                // CSS Text 4 letter-spacing: a percentage is of the font size of the element it is used on, so it inherits as a percentage
+                // and layout resolves it there.
                 if (!Len(v, LengthAllow.Normal | LengthAllow.Percent, out Length ls))
                 {
                     return false;
                 }
 
                 _r.Ext.LetterSpacingRelative = ls.Kind == LengthKind.Percent;
-                if (ls.Kind is LengthKind.Percent or LengthKind.Calc)
-                {
-                    ls = new Length(LengthKind.Px, ls.Resolve(_r.FontSize));
-                }
-
                 return Assign(ref _r, id, ls);
             }
             case PropertyId.WordSpacing:
