@@ -48,6 +48,7 @@ internal sealed partial class AnimationController
             EasingFunction easing = Pick(after.AnimationTimingFunction, i);
             bool running = Pick(after.AnimationPlayState, i);
 
+            bool created = false;
             if (inst is null)
             {
                 if (_keyframeBlocks >= KeyframeBlockLimit)
@@ -71,6 +72,7 @@ internal sealed partial class AnimationController
                 }
 
                 _keyframeBlocks += blocks;
+                created = true;
                 inst = new AnimationInstance { Name = name, StartTime = now, Order = _order++, Owner = this, Key = e.Key, CssKeyframes = resolved, KeyframeBlocks = blocks };
                 inst.CountsTree = CountsTree(resolved);
                 if (inst.CountsTree)
@@ -123,6 +125,7 @@ internal sealed partial class AnimationController
             // The animation shorthand writes an omitted duration as 0s, so on a progress timeline that means auto.
             bool durationAuto = (set & TimingMembers.Duration) != 0 ? inst.DurationAuto : double.IsNaN(duration) || duration == 0;
             BindTimeline(inst, after.Timelines, i, durationAuto);
+            BindTrigger(inst, after.Timelines, i, created);
             if (inst.PlayStateOverridden)
             {
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.

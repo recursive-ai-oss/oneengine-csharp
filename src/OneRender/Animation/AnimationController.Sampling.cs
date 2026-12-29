@@ -556,10 +556,17 @@ internal sealed partial class AnimationController
     private MotionLevel SampleAnimation(StyleTable table, ElementEffects e, AnimationInstance a, double now, ref ComputedValues row, in InterpolationContext ctx)
     {
         double local = a.CurrentTimeAt(now);
+        if (a.Trigger is { } trigger && IsHeld(a, trigger))
+        {
+            // Not triggered yet: only a backwards fill shows, and no event is due.
+            local = Math.Min(local, a.Delay) - 1;
+        }
+
         EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
         if (!a.IsScript)
         {
-            if (a.Progress is null)
+            // A triggered animation can be played both ways, so its events follow the phase as on a progress timeline.
+            if (a.Progress is null && a.Trigger is null)
             {
                 EmitCssAnimationEvents(e, a, in s);
             }

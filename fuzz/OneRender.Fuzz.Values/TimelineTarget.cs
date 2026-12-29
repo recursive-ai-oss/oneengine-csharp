@@ -8,7 +8,7 @@ using RecursiveAI.OneHtml;
 namespace OneRender.Fuzz;
 
 /// <summary>
-/// Scroll and view timeline values on hostile text. Two bytes pick two timeline properties, the rest is one value for each, split at the
+/// Scroll and view timeline and timeline trigger values on hostile text. Two bytes pick two timeline properties, the rest is one value for each, split at the
 /// first newline. A page with a scroller, a view subject and animations takes them from its style sheet and inline style, then ticks and
 /// scrolls; the same text goes to the script entry points that parse a range or an inset. Computed values must serialize, and only
 /// argument exceptions may leave those entry points.
@@ -19,6 +19,8 @@ internal static class TimelineTarget
     [
         "animation-timeline", "animation-range", "animation-range-start", "animation-range-end", "scroll-timeline", "scroll-timeline-name",
         "scroll-timeline-axis", "view-timeline", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "animation",
+        "animation-trigger", "timeline-trigger", "timeline-trigger-name", "timeline-trigger-source", "timeline-trigger-activation-range",
+        "timeline-trigger-active-range", "timeline-trigger-range", "trigger-scope",
     ];
 
     public static void Run(ReadOnlySpan<byte> data)
@@ -36,6 +38,7 @@ internal static class TimelineTarget
         string css = "@keyframes k{from{opacity:0}to{opacity:1;width:50px}}"
             + "#s{overflow:scroll;height:100px;scroll-timeline:--s block}#v{height:50px;view-timeline:--v;animation:k 1s linear;animation-timeline:--v}"
             + "#t{animation:k linear;animation-timeline:scroll(nearest)}#u{animation:k linear;animation-timeline:view();animation-range:entry 10% exit 90%}"
+            + "#v{timeline-trigger:--g view() contain}#t,#u{animation-trigger:--g play-forwards play-backwards}"
             + "#v{" + a + ":" + first + "}#t{" + b + ":" + second + "}#s{" + a + ":" + second + "}body{" + b + ":" + first + "}";
         string html = "<style>" + css + "</style><div id=s><div style='height:300px'></div><div id=v>v</div><div id=t>t</div><div id=u>u</div>"
             + "<div style='height:300px'></div></div>";
@@ -101,7 +104,7 @@ internal static class TimelineTarget
         }
 
         ComputedValues v = p.Page.Styled.FindBySource(n.Index).Values;
-        for (PropertyId property = PropertyId.AnimationTimeline; property <= PropertyId.TimelineScope; property++)
+        for (PropertyId property = PropertyId.AnimationTimeline; property <= PropertyId.TriggerScope; property++)
         {
             _ = ComputedValueText.Get(property, v);
         }

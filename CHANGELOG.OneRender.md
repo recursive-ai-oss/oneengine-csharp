@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (timeline triggers)
+
+- CSS animations are played by timeline triggers: `timeline-trigger`, `animation-trigger` and `trigger-scope` (Animation Triggers 1).
+- Lengths in an attachment range of a scroll timeline are distances along the scroll range.
+
 ### Added
 
 - Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.

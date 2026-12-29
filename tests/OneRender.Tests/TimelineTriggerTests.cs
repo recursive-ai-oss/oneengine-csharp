@@ -1,0 +1,110 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Style;
+using RecursiveAI.OneEngine.Layout;
+using RecursiveAI.OneHtml;
+
+namespace OneRender.Tests;
+
+// Animation Triggers 1: CSS animations played by timeline triggers.
+public class TimelineTriggerTests
+{
+    private const string Head = "<style>body{margin:0}@keyframes grow{from{width:100px}to{width:200px}}" +
+        "#s{overflow:hidden;width:200px;height:100px;position:relative}.sp{height:200px}#v{height:20px}.t{height:10px;width:50px}";
+
+    private static InteractivePage Page(string css, string body)
+    {
+        var page = InteractivePage.Create("<!DOCTYPE html>" + Head + css + "</style>" + body,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        page.Advance(32);
+        return page;
+    }
+
+    private const string Scroller = "<div id=s><div class=sp></div><div id=v></div><div class=sp></div></div>";
+
+    private static string Width(InteractivePage page, string id = "t") =>
+        ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById(id).Index), "width")!;
+
+    // Runs until the animations of 100 ms have ended.
+    private static void Scroll(InteractivePage page, double y)
+    {
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, y);
+        for (int i = 0; i < 12; i++)
+        {
+            page.Advance(page.AnimationTime + 16);
+        }
+    }
+
+    private static AnimationPlayState State(InteractivePage page) => Assert.Single(page.GetAnimations()).PlayState;
+
+    [Fact]
+    public void EnteringTheRangePlaysForwardsAndLeavingItPlaysBackwards()
+    {
+        using var page = Page("#v{timeline-trigger:--g view() contain}.t{animation:grow 100ms linear both;animation-trigger:--g play-forwards play-backwards}",
+            Scroller + "<div id=t class=t></div>");
+        Assert.Equal(AnimationPlayState.Paused, State(page));
+        Assert.Equal("100px", Width(page));
+        Assert.False(page.IsAnimating);
+        Scroll(page, 160);
+        Assert.Equal("200px", Width(page));
+        Scroll(page, 0);
+        Assert.Equal("100px", Width(page));
+        Scroll(page, 160);
+        Assert.Equal("200px", Width(page));
+    }
+
+    [Theory]
+    [InlineData("", "50px")]
+    [InlineData("both", "100px")]
+    public void BeforeItsTriggerAnAnimationShowsOnlyABackwardsFill(string fill, string width)
+    {
+        using var page = Page(".t{animation:grow 100ms linear " + fill + ";animation-trigger:--none play}", "<div id=t class=t></div>");
+        Assert.Equal(AnimationPlayState.Paused, State(page));
+        Assert.Equal(width, Width(page));
+        Assert.False(page.IsAnimating);
+    }
+
+    [Fact]
+    public void ATriggerDeclaredLaterStartsTheAnimationThatWaitsForIt()
+    {
+        using var page = Page(".on{timeline-trigger:--g auto}.t{animation:grow 100ms linear both;animation-trigger:--g play-once}", "<div id=v></div><div id=t class=t></div>");
+        Assert.Equal(AnimationPlayState.Paused, State(page));
+        page.SetAttribute(page.Page.Document.GetElementById("v"), "class", "on");
+        for (int i = 0; i < 12; i++)
+        {
+            page.Advance(page.AnimationTime + 16);
+        }
+
+        Assert.Equal("200px", Width(page));
+        Assert.Equal(AnimationPlayState.Finished, State(page));
+    }
+
+    [Fact]
+    public void TriggerScopeKeepsAnOutsideAnimationFromANameDeclaredInside()
+    {
+        using var page = Page("#w{trigger-scope:--g}#v{timeline-trigger:--g auto}.t{animation:grow 100ms linear both;animation-trigger:--g play}",
+            "<div id=w><div id=v></div><div id=in class=t></div></div><div id=out class=t></div>");
+        for (int i = 0; i < 12; i++)
+        {
+            page.Advance(page.AnimationTime + 16);
+        }
+
+        Assert.Equal("200px", Width(page, "in"));
+        Assert.Equal("100px", Width(page, "out"));
+    }
+
+    [Theory]
+    [InlineData("--g view()", "view()", "normal", "auto")]
+    [InlineData("--g view() contain 0% contain 100% / cover", "view()", "contain", "cover")]
+    [InlineData("--g scroll() 10px 20px / auto 30px", "scroll()", "20px", "30px")]
+    public void TheShorthandSetsItsLonghands(string value, string source, string end, string activeEnd)
+    {
+        using var page = Page("#v{timeline-trigger:" + value + "}", "<div id=v></div>");
+        string Read(string property) => ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById("v").Index), property)!;
+        Assert.Equal("--g", Read("timeline-trigger-name"));
+        Assert.Equal(source, Read("timeline-trigger-source"));
+        Assert.Equal(end, Read("timeline-trigger-activation-range-end"));
+        Assert.Equal(activeEnd, Read("timeline-trigger-active-range-end"));
+    }
+}

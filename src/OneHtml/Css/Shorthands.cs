@@ -160,6 +160,8 @@ public static partial class Shorthands
             Kind.Size => Size(r, slots),
             Kind.Container => ContainerShorthand(r, slots),
             Kind.AnimationRange => AnimationRange(r, slots),
+            Kind.TriggerRange => TriggerRange(r, info.Name == "timeline-trigger-active-range", slots),
+            Kind.TimelineTrigger => TimelineTrigger(r, info.Name == "timeline-trigger", slots),
             Kind.BorderImage => BorderImage(r, slots),
             Kind.TextBox => TextBox(r, slots),
             Kind.GridTemplate => GridTemplate(r, slots),
@@ -187,12 +189,6 @@ public static partial class Shorthands
 
         foreach (string l in info.ResetLonghands)
         {
-            // Animation triggers are not supported, and a browser without them leaves the longhand out.
-            if (l == "animation-trigger")
-            {
-                continue;
-            }
-
             AddLeaf(l, default, r.Tree, result, 0);
         }
 
@@ -241,6 +237,8 @@ public static partial class Shorthands
         FlexFlow, WidthColor,
         Size,
         AnimationRange,
+        TriggerRange,
+        TimelineTrigger,
         BorderImage,
         TextBox,
         GridTemplate,
@@ -296,6 +294,8 @@ public static partial class Shorthands
             case "size": return Kind.Size;
             case "container": return Kind.Container;
             case "animation-range": return Kind.AnimationRange;
+            case "timeline-trigger-activation-range" or "timeline-trigger-active-range": return Kind.TriggerRange;
+            case "timeline-trigger" or "timeline-trigger-range": return Kind.TimelineTrigger;
             case "border-image": return Kind.BorderImage;
             case "text-box": return Kind.TextBox;
             case "grid-template": return Kind.GridTemplate;
