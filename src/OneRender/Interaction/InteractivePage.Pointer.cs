@@ -680,6 +680,25 @@ public sealed partial class InteractivePage
     private int _hostEditDepth;
     private bool _hoverPending;
 
+    private const double FrameMs = 16;
+    private double _scrollHoverTime = double.NegativeInfinity;
+    private bool _scrollHoverPending;
+
+    // Pointer Events 3 lets the boundary events a layout change causes wait, for performance. Scrolls that come faster than frames
+    // look under the pointer once more at the next frame, not once each. An input without a later time than the last is not held back.
+    private InputOutcome RefreshHoverAfterScroll(double time)
+    {
+        if (_havePointer && time > _scrollHoverTime && time - _scrollHoverTime < FrameMs)
+        {
+            _scrollHoverPending = true;
+            return InputOutcome.None;
+        }
+
+        _scrollHoverTime = time;
+        _scrollHoverPending = false;
+        return RefreshHover();
+    }
+
     // Re-checks what is under the pointer after the content moved under it (scrolling, relayout), firing boundary events only.
     private InputOutcome RefreshHover(bool boundaryOnly = false)
     {
