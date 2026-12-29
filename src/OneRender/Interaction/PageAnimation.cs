@@ -60,7 +60,7 @@ public sealed class PageAnimation
         set => _page.SetAnimationTarget(_core, value, PseudoElementTarget.None);
     }
 
-    /// <summary>The generated box of <see cref="Target"/> the effect targets: <c>::before</c> or <c>::after</c>, or <see cref="PseudoElementTarget.None"/> for the element itself.</summary>
+    /// <summary>The generated box of <see cref="Target"/> the effect targets: <c>::before</c>, <c>::after</c> or a part of a <c>select</c>, or <see cref="PseudoElementTarget.None"/> for the element itself.</summary>
     public PseudoElementTarget PseudoElement => InteractivePage.PseudoOf(_core);
 
     /// <summary>The view transition pseudo-element of the document element the animation is on, as a selector, or null.</summary>

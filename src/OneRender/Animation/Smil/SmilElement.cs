@@ -67,6 +67,9 @@ internal sealed class SmilElement
     public bool Active;
     public int Iteration;
 
+    /// <summary>The document time the element joined its timeline at; repeats before it are not told to listeners.</summary>
+    public double Since;
+
     public void Reset()
     {
         Synced.Clear();
@@ -74,6 +77,7 @@ internal sealed class SmilElement
         Previous = null;
         Active = false;
         Iteration = 0;
+        Since = 0;
     }
 
     public static void Add(List<double> times, double time)

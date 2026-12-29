@@ -980,19 +980,6 @@ internal sealed partial class StyleComputer
 
             default:
             {
-                if (d.Outside == RecursiveAI.OneHtml.Css.DisplayOutside.RunIn)
-                {
-                    // CSS Display 3 §7: a run-in box is inline-level; the box tree moves it into the block that follows. Only the flow
-                    // inner type is run-in (the sequence is merged as inline content).
-                    if (d.Inside != RecursiveAI.OneHtml.Css.DisplayInside.Flow)
-                    {
-                        return false;
-                    }
-
-                    _r.Display = new DisplayType(OuterDisplay.Inline, InnerDisplay.Flow, false, true);
-                    return true;
-                }
-
                 OuterDisplay outer = d.Outside == RecursiveAI.OneHtml.Css.DisplayOutside.Block ? OuterDisplay.Block : OuterDisplay.Inline;
                 if (d.Inside == RecursiveAI.OneHtml.Css.DisplayInside.Math && words == 1)
                 {

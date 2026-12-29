@@ -372,6 +372,11 @@ public sealed partial class Painter
 
         BoxGeometry g = GeometryOf(f, in v);
         RectF border = g.Border;
+        if (_boxes.Make(_tree.BoxOf(f)).Kind == BoxKind.Inline)
+        {
+            border = InlineBounds(f, in v, border);
+        }
+
         // The bounding box the region's fractions refer to is the box together with what its descendants paint outside it, including
         // their own transforms (a filter sees the whole group it filters).
         RectF box = def.UserSpace ? border : InkBox(f, border);
@@ -426,6 +431,24 @@ public sealed partial class Painter
 
     // The union of a box and the boxes of its descendants, each mapped through the transforms between it and the box. Descendants of a box
     // that clips are not looked at: what they paint outside it is not painted at all.
+    // The box of an inline element is the union of its pieces on every line (CSS Transforms 1 section 2 defines the bounding box so),
+    // so each piece is filtered in the same region and a blur is not cut off between the lines.
+    private RectF InlineBounds(int f, in ComputedValues v, RectF border)
+    {
+        double x0 = border.X, y0 = border.Y, x1 = border.X + border.Width, y1 = border.Y + border.Height;
+        int pieces = 0;
+        for (int p = _tree.FirstFragmentOfBox(_tree.BoxOf(f)); p >= 0 && pieces < MaxInkNodes; p = _tree.NextFragmentOfBox(p), pieces++)
+        {
+            RectF r = GeometryOf(p, in v).Border;
+            x0 = Math.Min(x0, r.X);
+            y0 = Math.Min(y0, r.Y);
+            x1 = Math.Max(x1, r.X + r.Width);
+            y1 = Math.Max(y1, r.Y + r.Height);
+        }
+
+        return new RectF(C(x0), C(y0), C(x1 - x0), C(y1 - y0));
+    }
+
     private RectF InkBox(int f, RectF border)
     {
         double x0 = border.X, y0 = border.Y, x1 = border.X + border.Width, y1 = border.Y + border.Height;
@@ -1015,7 +1038,7 @@ public sealed partial class Painter
     // ------------------------------------------------------------------ inline SVG
 
     // HTML Standard §15.4.4 / SVG 2: the svg element is a replaced element; its content box is the viewport of the document.
-    private readonly Dictionary<(string Markup, float Width, float Height), string> _svgOverflowCache = new();
+    private readonly Dictionary<(string Markup, float Width, float Height, float Room), string> _svgOverflowCache = new();
 
     private readonly Dictionary<(string Markup, float Width, float Height, double Zoom), string> _svgZoomedCache = new();
 
@@ -1080,18 +1103,40 @@ public sealed partial class Painter
         }
 
         var cur = new PaintColor(v.Color.R, v.Color.G, v.Color.B, v.Color.A);
-        bool clip = (!g.ContentRadii.IsZero || g.Shape != 0) && _scopes < MaxScopes;
+        // CSS Overflow 3 section 3: an svg element is replaced, so an axis is either visible or clipped at its overflow clip edge, which
+        // overflow-clip-margin moves (Overflow 4 section 3.2). Corners round the clip only when both axes clip.
+        // An svg element is atomic even as an inline, so paint containment applies to it (Containment 2 section 3.3).
+        bool contained = (v.Contain & ContainParts.Paint) != 0 || v.ContentVisibility != ContentVisibilityKind.Visible;
+        bool visibleX = v.OverflowX == OverflowKind.Visible && !contained;
+        bool visibleY = v.OverflowY == OverflowKind.Visible && !contained;
+        bool clip = !visibleX && !visibleY && (!g.ContentRadii.IsZero || g.Shape != 0) && _scopes < MaxScopes;
         if (clip)
         {
             PushContentClip(f, in g, cr, Id2(f, 10, 0));
             _scopes++;
         }
 
-        // The svg element that is the whole document draws inside its own viewport, whatever overflow says.
-        if (v.OverflowX == OverflowKind.Visible && v.OverflowY == OverflowKind.Visible && !clip && box.Node.Index != 0 && SvgOverflow.MarginFor(cr.Width, cr.Height) is double margin and > 0)
+        // How far the clip edge lies outside the content box, left, top, right and bottom.
+        double left = 0, top = 0, right = 0, bottom = 0;
+        if (v.OverflowClipMarginPx != 0 || v.OverflowClipMarginBox != ClipMarginBoxKind.PaddingBox)
         {
-            // CSS Overflow 3 §3: the document paints outside its viewport, so the item covers a larger area around it.
-            var key = (markup, cr.Width, cr.Height);
+            double px = v.OverflowClipMarginPx;
+            Insets pad = v.OverflowClipMarginBox == ClipMarginBoxKind.ContentBox ? default : _tree.PaddingOf(f);
+            Insets border = v.OverflowClipMarginBox == ClipMarginBoxKind.BorderBox ? _tree.BorderOf(f) : default;
+            left = px + pad.Left + border.Left;
+            top = px + pad.Top + border.Top;
+            right = px + pad.Right + border.Right;
+            bottom = px + pad.Bottom + border.Bottom;
+        }
+
+        // The svg element that is the whole document draws inside its own viewport, whatever overflow says.
+        bool past = visibleX || visibleY || left > 0 || top > 0 || right > 0 || bottom > 0;
+        double room = visibleX || visibleY ? SvgOverflow.MarginFor(cr.Width, cr.Height) : 0;
+        room = Math.Min(Math.Max(room, Math.Max(Math.Max(left, right), Math.Max(top, bottom))), SvgOverflow.MaxMargin);
+        if (past && !clip && box.Node.Index != 0 && room > 0 && (cr.Width + (2 * room)) * (cr.Height + (2 * room)) <= 4_000_000)
+        {
+            // The document paints outside its viewport, so the item covers a larger area around it.
+            var key = (markup, cr.Width, cr.Height, (float)room);
             if (!_svgOverflowCache.TryGetValue(key, out string? wrapped))
             {
                 if (_svgOverflowCache.Count >= 64)
@@ -1099,16 +1144,31 @@ public sealed partial class Painter
                     _svgOverflowCache.Clear();
                 }
 
-                wrapped = SvgOverflow.Wrap(markup, cr.Width, cr.Height, margin);
+                wrapped = SvgOverflow.Wrap(markup, cr.Width, cr.Height, room);
                 _svgOverflowCache[key] = wrapped;
             }
 
-            float m = (float)margin;
+            float m = (float)room;
             if (SvgFits(wrapped))
             {
+                // An axis that clips stops at its clip edge; a visible one runs to the edge of the larger area.
+                bool edge = !(visibleX && visibleY) && _scopes < MaxScopes;
+                if (edge)
+                {
+                    float x0 = cr.X - (visibleX ? m : (float)left), x1 = cr.X + cr.Width + (visibleX ? m : (float)right);
+                    float y0 = cr.Y - (visibleY ? m : (float)top), y1 = cr.Y + cr.Height + (visibleY ? m : (float)bottom);
+                    _list.PushClipRect(Id2(f, 10, 1), new RectF(x0, y0, Math.Max(0, x1 - x0), Math.Max(0, y1 - y0)));
+                    _scopes++;
+                }
+
                 ItemId drawing = Id2(f, PartSvg, 0);
                 _list.SvgImage(drawing, new RectF(cr.X - m, cr.Y - m, cr.Width + (2 * m), cr.Height + (2 * m)), wrapped, cur, SvgPictures(wrapped));
                 NoteMovingSvg(f, box, drawing, cr, m);
+                if (edge)
+                {
+                    _list.PopClip();
+                    _scopes--;
+                }
             }
         }
         else if (SvgFits(markup))

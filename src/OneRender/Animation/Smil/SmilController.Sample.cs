@@ -333,13 +333,13 @@ internal sealed partial class SmilController
 
         var numbers = new List<double>();
         var letters = new List<string>();
-        foreach ((char letter, double[] arguments) in PathInterpolation.Absolute(text))
+        foreach ((char letter, double[] arguments) in RecursiveAI.OneHtml.Css.SvgPathCommands.Absolute(text))
         {
             letters.Add(char.ToString(letter));
             numbers.AddRange(arguments);
         }
 
-        List<PathInterpolation.Command> written = PathInterpolation.Written(text);
+        List<RecursiveAI.OneHtml.Css.SvgPathCommands.Command> written = RecursiveAI.OneHtml.Css.SvgPathCommands.Read(text, absolute: false);
         var relative = new bool[letters.Count];
         for (int i = 0; i < relative.Length && i < written.Count; i++)
         {

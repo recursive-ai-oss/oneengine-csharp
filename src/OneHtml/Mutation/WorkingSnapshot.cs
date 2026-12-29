@@ -1182,7 +1182,7 @@ public sealed partial class MutableDocument
             a.Last[i] = Map(idx, dict, _last[s]);
             a.Next[i] = s == root ? -1 : Map(idx, dict, _next[s]);
             a.Prev[i] = s == root ? -1 : Map(idx, dict, _prev[s]);
-            var flags = (ushort)(F.Synthesized | (_flags[s] & F.StyleAttributeIgnored));
+            var flags = (ushort)(F.Synthesized | (_flags[s] & (F.StyleAttributeIgnored | F.DuplicateAttribute)));
             if ((_flags[s] & FIntegration) != 0)
             {
                 flags |= F.IntegrationPoint;
