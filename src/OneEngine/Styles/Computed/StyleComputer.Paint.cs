@@ -669,6 +669,7 @@ internal sealed partial class StyleComputer
         var first = new System.Text.StringBuilder();
         var rest = new System.Text.StringBuilder();
         bool past = false, sides = true;
+        int words = 0;
         string turned = "to";
         foreach (ComponentValue c in arguments)
         {
@@ -688,13 +689,18 @@ internal sealed partial class StyleComputer
                     : c.Token.Value.Equals("left", StringComparison.OrdinalIgnoreCase) ? " right"
                     : c.Token.Value.Equals("right", StringComparison.OrdinalIgnoreCase) ? " left"
                     : null;
-                sides &= far is not null;
-                turned += far;
+                // A line starts from at most one side of each axis; counting also keeps a long list of words from being joined up.
+                sides &= far is not null && ++words <= 2;
+                turned += sides ? far : null;
             }
         }
 
         string head = first.ToString().Trim();
-        if (sides && turned.Length > 2)
+        if (head.StartsWith("to ", StringComparison.OrdinalIgnoreCase))
+        {
+            head = "to to"; // "to <side>" is the unprefixed form and is invalid here.
+        }
+        else if (sides && turned.Length > 2)
         {
             head = turned;
         }
