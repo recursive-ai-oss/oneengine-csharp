@@ -40,6 +40,9 @@ internal enum ContainerNeed : ushort
 
     /// <summary>Scroll state (<c>scroll-state()</c>): only a <c>container-type: scroll-state</c> element is eligible.</summary>
     ScrollState = 256,
+
+    /// <summary>The applied position option (<c>anchored()</c>): only a <c>container-type: anchored</c> element is eligible.</summary>
+    Anchored = 512,
 }
 
 /// <summary>What a container-query leaf keeps: its needs, text to resolve against each container, or a style feature.</summary>
@@ -64,6 +67,9 @@ internal sealed class ContainerLeaf
 
     /// <summary>The value compared with, lowercase; null in a boolean context; text with <c>var()</c> is resolved against the container.</summary>
     public string? ScrollValue;
+
+    /// <summary>For the <c>fallback</c> feature of <c>anchored()</c>.</summary>
+    public OneRender.Style.AnchoredQuery? Anchored;
 }
 
 /// <summary>One <c>&lt;container-condition&gt;</c>: an optional container name and an optional query.</summary>
@@ -244,6 +250,7 @@ internal sealed class ContainerTraits
     public const int Size = 1;
     public const int InlineSize = 2;
     public const int ScrollState = 4;
+    public const int Anchored = 8;
 
     public static readonly ContainerTraits None = new(0, []);
 
@@ -283,6 +290,10 @@ internal sealed class ContainerTraits
             else if (t.IsIdent(i, "scroll-state"))
             {
                 type |= ScrollState;
+            }
+            else if (t.IsIdent(i, "anchored"))
+            {
+                type |= Anchored;
             }
         }
 
@@ -608,11 +619,11 @@ internal static class ContainerQueryParser
 
     internal static MqNode? StyleOrScrollFunction(TokenRange r, int i, string raw)
     {
-        if (r.IsFunction(i, "style") || r.IsFunction(i, "scroll-state"))
+        bool style = r.IsFunction(i, "style"), anchored = r.IsFunction(i, "anchored");
+        if (style || anchored || r.IsFunction(i, "scroll-state"))
         {
-            bool style = r.IsFunction(i, "style");
-            Func<TokenRange, string, MqNode> leafOf = style ? StyleLeaf : ScrollLeaf;
-            ContainerNeed need = style ? ContainerNeed.Style : ContainerNeed.ScrollState;
+            Func<TokenRange, string, MqNode> leafOf = style ? StyleLeaf : anchored ? AnchoredLeaf : ScrollLeaf;
+            ContainerNeed need = style ? ContainerNeed.Style : anchored ? ContainerNeed.Anchored : ContainerNeed.ScrollState;
             TokenRange inner = r.Inner(i).Trim();
             if (inner.IsEmpty)
             {
@@ -636,7 +647,7 @@ internal static class ContainerQueryParser
             }
 
             // The whole function is one leaf of the outer query; what it holds is evaluated against the container.
-            return new MqNode { Kind = MqKind.Feature, Text = FunctionText(style ? "style" : "scroll-state", inner, leafOf, raw), Tag = new ContainerLeaf { Need = need }, Children = [node] };
+            return new MqNode { Kind = MqKind.Feature, Text = FunctionText(style ? "style" : anchored ? "anchored" : "scroll-state", inner, leafOf, raw), Tag = new ContainerLeaf { Need = need }, Children = [node] };
         }
 
         return null;
@@ -714,6 +725,53 @@ internal static class ContainerQueryParser
         }
 
         return true;
+    }
+
+    // <anchored-feature> (CSS Anchor Positioning 2 §2.3): "fallback", alone or with ":" and a value.
+    private static MqNode AnchoredLeaf(TokenRange inner, string raw)
+    {
+        inner = inner.Trim();
+        MqNode General() => new() { Kind = MqKind.General, Text = raw };
+        if (inner.IsEmpty || inner.Kind(inner.From) != CssTokenKind.Ident || !inner.IsIdent(inner.From, "fallback"))
+        {
+            return General();
+        }
+
+        var leaf = new ContainerLeaf { Need = ContainerNeed.Anchored };
+        int colon = inner.SkipWs(inner.Next(inner.From));
+        if (colon >= inner.To)
+        {
+            leaf.Anchored = new OneRender.Style.AnchoredQuery { Boolean = true };
+            return new MqNode { Kind = MqKind.Feature, Text = "(fallback)", Tag = leaf };
+        }
+
+        if (inner.Kind(colon) != CssTokenKind.Colon)
+        {
+            return General();
+        }
+
+        TokenRange value = new TokenRange(inner.Tree, colon + 1, inner.To).Trim();
+        var words = new List<ComponentValue>();
+        var text = new StringBuilder("(fallback:");
+        for (int i = value.From; i < value.To; i = value.SkipWs(value.Next(i)))
+        {
+            if (value.Kind(i) != CssTokenKind.Ident || words.Count == 6)
+            {
+                return General();
+            }
+
+            string word = value.IdentString(i);
+            if (!word.StartsWith("--", StringComparison.Ordinal))
+            {
+                word = word.AsciiLower();
+            }
+
+            words.AddRange(CssTree.ParseComponentValueList(word).Values);
+            text.Append(' ').Append(word);
+        }
+
+        leaf.Anchored = OneRender.Style.StyleComputer.ParseAnchoredFallback(words);
+        return leaf.Anchored is null ? General() : new MqNode { Kind = MqKind.Feature, Text = text.Append(')').ToString(), Tag = leaf };
     }
 
     // <scroll-state-feature> (CSS Conditional 5 §6.3): a feature name, alone or with ":" and one of its keywords.
@@ -1014,6 +1072,11 @@ internal static class ContainerEvaluator
             return false;
         }
 
+        if ((need & ContainerNeed.Anchored) != 0 && (traits.Type & ContainerTraits.Anchored) == 0)
+        {
+            return false;
+        }
+
         return (need & (ContainerNeed.Block | ContainerNeed.Both)) == 0 || size;
     }
 
@@ -1077,6 +1140,13 @@ internal static class ContainerEvaluator
         if (leaf.StyleName is not null)
         {
             return EvaluateStyleFeature(leaf, Subject(container, style, env));
+        }
+
+        if (leaf.Anchored is not null)
+        {
+            // A container layout has not placed yet answers nothing.
+            env.Sizes.TryGet(container, out ContainerSize placed);
+            return placed.Anchored is null ? Tri.Unknown : placed.Anchored.Matches(leaf.Anchored) ? Tri.True : Tri.False;
         }
 
         if (leaf.ScrollFeature is not null)
