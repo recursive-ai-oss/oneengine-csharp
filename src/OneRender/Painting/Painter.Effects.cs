@@ -1092,6 +1092,67 @@ public sealed partial class Painter
         return sized;
     }
 
+    // CSS sizes the viewport of an inline svg: its width and height attributes only hint at that size, and without a viewBox they
+    // never scale the drawing (SVG 2 section 8.2). The backends scale a document with no viewBox from the size it states to the size
+    // it is drawn at, as a picture is, so a root that states another size than its box is given the size of the box.
+    private string SizedViewport(string markup, float width, float height)
+    {
+        int tag = markup.IndexOf('>', StringComparison.Ordinal);
+        if (tag < 0 || !markup.StartsWith("<svg", StringComparison.Ordinal) || markup.AsSpan(0, tag).Contains(" viewBox=", StringComparison.Ordinal))
+        {
+            return markup;
+        }
+
+        bool otherWidth = StatesAnotherSize(markup.AsSpan(0, tag), " width=\"", width, out int widthAt, out int widthLength);
+        bool otherHeight = StatesAnotherSize(markup.AsSpan(0, tag), " height=\"", height, out int heightAt, out int heightLength);
+        if (!otherWidth && !otherHeight)
+        {
+            return markup;
+        }
+
+        var key = (markup, width, height, 1.0);
+        if (!_svgZoomedCache.TryGetValue(key, out string? sized))
+        {
+            if (_svgZoomedCache.Count >= 64)
+            {
+                _svgZoomedCache.Clear();
+            }
+
+            sized = markup;
+            string w = width.ToString("R", CultureInfo.InvariantCulture), h = height.ToString("R", CultureInfo.InvariantCulture);
+            // The later of the two first, so the earlier keeps its place.
+            bool widthFirst = widthAt < heightAt;
+            sized = Replaced(sized, widthFirst ? heightAt : widthAt, widthFirst ? heightLength : widthLength, widthFirst ? h : w);
+            sized = Replaced(sized, widthFirst ? widthAt : heightAt, widthFirst ? widthLength : heightLength, widthFirst ? w : h);
+            _svgZoomedCache[key] = sized;
+        }
+
+        return sized;
+
+        static string Replaced(string s, int at, int length, string value) => length == 0 ? s : string.Concat(s.AsSpan(0, at), value, s.AsSpan(at + length));
+    }
+
+    // Whether the start tag states a plain number for an attribute that is not the given size; where that number stands.
+    private static bool StatesAnotherSize(ReadOnlySpan<char> tag, string opening, float size, out int at, out int length)
+    {
+        at = length = 0;
+        int start = tag.IndexOf(opening, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+
+        start += opening.Length;
+        int end = tag[start..].IndexOf('"');
+        if (end <= 0 || !float.TryParse(tag.Slice(start, end), NumberStyles.Float, CultureInfo.InvariantCulture, out float stated) || stated == size)
+        {
+            return false;
+        }
+
+        (at, length) = (start, end);
+        return true;
+    }
+
     // Documents marked for a backend to take the JPEG files they name as stored (image-orientation: none), made once per document.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, string> _svgAsStored = new();
 
@@ -1128,10 +1189,7 @@ public sealed partial class Painter
             return;
         }
 
-        if (v.Zoom != 1)
-        {
-            markup = ZoomedViewport(markup, cr.Width, cr.Height, v.Zoom);
-        }
+        markup = v.Zoom != 1 ? ZoomedViewport(markup, cr.Width, cr.Height, v.Zoom) : SizedViewport(markup, cr.Width, cr.Height);
 
         var cur = new PaintColor(v.Color.R, v.Color.G, v.Color.B, v.Color.A);
         // CSS Overflow 3 section 3: an svg element is replaced, so an axis is either visible or clipped at its overflow clip edge, which
