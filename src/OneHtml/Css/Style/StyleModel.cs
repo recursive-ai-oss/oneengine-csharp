@@ -890,6 +890,12 @@ internal sealed class ParsedDeclaration
         d.FullValue = value;
         if (node.IsCustomProperty)
         {
+            // CSS Variables 1 section 2: a value that is no <declaration-value>, or holds a malformed var(), drops the declaration.
+            if (!VarSubstitution.IsDeclarationValue(value) || !VarSubstitution.IsValidSyntax(value))
+            {
+                return null;
+            }
+
             string name = node.Name;
             CssWideKeyword kw = CssWideKeywords.Detect(value);
             d.Values = [new StyleValue(-1, name, value, kw, d, false, null) { NeedsAttrs = kw == CssWideKeyword.None && (AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value)) }];
@@ -942,7 +948,7 @@ internal sealed class ParsedDeclaration
 
         bool hasVar = VarSubstitution.ContainsSubstitution(value);
         bool hasAttr = hasVar && (AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value));
-        if (hasVar && !VarSubstitution.IsValidSyntax(value))
+        if (hasVar && (!VarSubstitution.IsDeclarationValue(value) || !VarSubstitution.IsValidSyntax(value)))
         {
             return null;
         }

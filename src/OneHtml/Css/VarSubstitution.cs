@@ -343,6 +343,30 @@ public static class VarSubstitution
         return true;
     }
 
+    // A declaration's value may hold any tokens (CSS Variables 1 section 2) except the ones that would end a declaration: a bad string or bad url
+    // anywhere, and at the top level a semicolon, a "!" (CSS Syntax 3 §8.2; "!important" is not part of the value) or a closing bracket with no opener.
+    internal static bool IsDeclarationValue(ComponentValueList value)
+    {
+        TokenRange r = TokenRange.Of(value);
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (r.Kind(i) is CssTokenKind.BadString or CssTokenKind.BadUrl)
+            {
+                return false;
+            }
+        }
+
+        for (int i = r.From; i < r.To; i = r.Next(i))
+        {
+            if (r.Kind(i) is CssTokenKind.Semicolon or CssTokenKind.RightBracket or CssTokenKind.RightParen or CssTokenKind.RightBrace || r.IsDelim(i, '!'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>True when the value has a <c>var()</c>, <c>env()</c> or <c>attr()</c>: text known only at computed-value time, so the declaration waits for substitution.</summary>
     internal static bool ContainsSubstitution(ComponentValueList value) => ContainsVar(value) || AttrFunction.ContainsAttr(value) || AttrFunction.ContainsTreeCounting(value) || IfFunction.Contains(value) || DashedFunction.Contains(value) || RandomFunction.Contains(value);
 
