@@ -709,7 +709,9 @@ internal sealed partial class InlineWorker
                 bool textRow = FindRubyBaseRow(colFrag, out _, out _, out _, out double rowH) && rowH <= Math.Max(ob.A + ob.D + ob.HL + ob.HB, LineHeightOf(in av, ra, rd, rgap)) + 0.001;
                 double inset = !textRow || HoldsRubyColumn(colFrag) ? 0 : ra - (Math.Round(av.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr);
                 double room = !textRow ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
-                RubyOverlap(_out.Make(el.Frag), ob.HL, ob.HB, inset, room, ref el);
+                // Under rows hang from the content area's bottom edge, also when an atomic inline in the base makes the base row taller.
+                double under = BaseAtomicBottom(colFrag) > 0 ? rowH - (ob.HL + ob.A + ob.D) : ob.HB;
+                RubyOverlap(_out.Make(el.Frag), ob.HL, under, inset, room, ref el);
                 FitUnderAnnotationBoxes(_out.Make(el.Frag));
             }
 
@@ -725,6 +727,12 @@ internal sealed partial class InlineWorker
                 FontBox(in av, ab.Style, out double fa, out double fd, out _, out _);
                 d -= Math.Min(el.RubyUnder, Math.Max(0, ob.HL + Math.Max(0, fa + fd - av.FontSize)));
             }
+            else if (_lineLast && el.RubyUnder > 0)
+            {
+                // Under the last line the annotation may overflow into the block's own bottom padding; the block grows only by the rest.
+                d -= Math.Min(el.RubyUnder, Math.Max(0, Edge(_container.Values.PaddingBottom, _availW)));
+            }
+
             if (el.NoLine)
             {
                 // A ruby column with nothing in its base row takes the height of an empty line of the ruby container around it.

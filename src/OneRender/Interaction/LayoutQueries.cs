@@ -1,3 +1,5 @@
+using OneRender.Painting;
+using System.Diagnostics.CodeAnalysis;
 using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
@@ -282,7 +284,36 @@ public sealed partial class LayoutQueries
     private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner)
     {
         rect = default;
+        if (!TrySvgScene(element, out owner, out Fragment first, out SvgHitScene? scene, out double ox, out double oy)
+            || !scene.TryBounds(element, out double x, out double y, out double w, out double h))
+        {
+            owner = default;
+            return false;
+        }
+
+        Rect box = _hits.AbsoluteBox(first.Index);
+        rect = _hits.ToViewport(first, new Rect(box.X + ox + x, box.Y + oy + y, w, h));
+        return true;
+    }
+
+    internal bool TryMeasureSvgText(Node element, List<SvgCharacterGeometry> into)
+    {
+        if (_hits.SvgGeometry is not { } geometry || !TrySvgScene(element, out _, out _, out SvgHitScene? scene, out _, out _))
+        {
+            return false;
+        }
+
+        int handle = scene.HandleOf(element);
+        return handle >= 0 && geometry.TryMeasureText(scene.Markup, scene.Width, scene.Height, handle, into);
+    }
+
+    // The scene of the inline svg an element is drawn by, with where that svg's content box starts.
+    private bool TrySvgScene(Node element, out StyledNode owner, out Fragment first, [NotNullWhen(true)] out SvgHitScene? found, out double ox, out double oy)
+    {
         owner = default;
+        first = default;
+        found = null;
+        ox = oy = 0;
         if (element.IsNull || !element.IsElement || element.Namespace != ElementNamespace.Svg)
         {
             return false;
@@ -301,15 +332,14 @@ public sealed partial class LayoutQueries
                 continue;
             }
 
-            Fragment first = FirstFragment(svg);
-            if (first.IsNull || _hits.SvgSceneOf(first.Index, svg, out double ox, out double oy) is not { } scene || !scene.TryBounds(element, out double x, out double y, out double w, out double h))
+            first = FirstFragment(svg);
+            if (first.IsNull || _hits.SvgSceneOf(first.Index, svg, out ox, out oy) is not { } scene)
             {
                 return false;
             }
 
-            Rect box = _hits.AbsoluteBox(first.Index);
-            rect = _hits.ToViewport(first, new Rect(box.X + ox + x, box.Y + oy + y, w, h));
             owner = svg;
+            found = scene;
             return true;
         }
 
@@ -630,6 +660,8 @@ public sealed partial class LayoutQueries
             }
             else if ((!sa.IsNull && !root && (sa.Values.Position != PositionKind.Static || sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
                 || FocusRules.IsHtml(a, "body")
+                // SVG 2 section 13.5: a foreignObject is the containing block of everything in it.
+                || IsForeignObject(a)
                 || (isStatic && (FocusRules.IsHtml(a, "td") || FocusRules.IsHtml(a, "th") || FocusRules.IsHtml(a, "table"))))
             {
                 return a;
@@ -690,6 +722,13 @@ public sealed partial class LayoutQueries
         double v = (vertical ? r.Y + sdy : r.X + sdx);
         Node parent = OffsetParent(element);
         // CSSOM View offsetLeft: a null or body offsetParent leaves the value relative to the initial containing block origin.
+        if (!parent.IsNull && IsForeignObject(parent))
+        {
+            // It has no box of the page's own: its place is that of its svg geometry.
+            Rect outer = GetBoundingClientRect(parent), own = GetBoundingClientRect(element);
+            return Round((vertical ? own.Y - outer.Y : own.X - outer.X) / Z(s));
+        }
+
         if (!parent.IsNull && !FocusRules.IsHtml(parent, "body"))
         {
             Fragment pf = FirstFragment(StyledOf(parent));
@@ -703,6 +742,9 @@ public sealed partial class LayoutQueries
 
         return Round(v / Z(s));
     }
+
+    private static bool IsForeignObject(Node node) =>
+        node.Namespace == ElementNamespace.Svg && node.LocalName.Equals("foreignObject", StringComparison.Ordinal);
 
     // ------------------------------------------------------------------ client*
 

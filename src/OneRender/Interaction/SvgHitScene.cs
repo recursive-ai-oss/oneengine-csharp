@@ -87,6 +87,28 @@ internal sealed partial class SvgHitScene
         return s;
     }
 
+    /// <summary>The element's place among the markup's elements, as <see cref="Painting.SvgElementRect.Element"/> counts, or -1.</summary>
+    internal int HandleOf(Node element)
+    {
+        int handle = 0;
+        for (int i = 0; IsValid && i < _count; i++)
+        {
+            if (_nodes[i].Name == "#text")
+            {
+                continue;
+            }
+
+            if (!_nodes[i].Dom.IsNull && _nodes[i].Dom.Index == element.Index)
+            {
+                return string.Equals(_nodes[i].Name, element.LocalName, StringComparison.Ordinal) ? handle : -1;
+            }
+
+            handle++;
+        }
+
+        return -1;
+    }
+
     // Boxes the host's measurer gave, by DOM element index. When present they answer TryBounds for every element, because the measurer
     // lays text out with the fonts that draw it and knows which elements draw nothing.
     private Dictionary<int, (double X, double Y, double W, double H)>? _measured;
@@ -130,7 +152,9 @@ internal sealed partial class SvgHitScene
         for (int i = 0; i < _items.Count; i++)
         {
             Item it = _items[i];
-            if (it.Shape != ShapeText || it.Target.IsNull || !measured.TryGetValue(it.Target.Index, out (double X, double Y, double W, double H) m))
+            // The measurer's box has its sides along the svg's axes: carried back through a rotation or skew it would grow, so those keep the estimate.
+            bool aligned = (it.Forward.B == 0 && it.Forward.C == 0) || (it.Forward.A == 0 && it.Forward.D == 0);
+            if (it.Shape != ShapeText || !aligned || it.Target.IsNull || !measured.TryGetValue(it.Target.Index, out (double X, double Y, double W, double H) m))
             {
                 continue;
             }
@@ -303,6 +327,12 @@ internal sealed partial class SvgHitScene
             return true;
         }
 
+        // SVG 2 section 15.6: text is hit on its character cells, whether it is the fill or the stroke that the value asks for.
+        if (it.Shape == ShapeText)
+        {
+            return needStroke && (!paintedOnly || it.StrokePainted) && InFill(in it, lx, ly);
+        }
+
         return needStroke && (!paintedOnly || it.StrokePainted) && it.StrokeWidth > 0 && InStroke(in it, lx, ly);
     }
 
@@ -349,68 +379,23 @@ internal sealed partial class SvgHitScene
             }
         }
 
-        return it.EvenOdd ? odd : winding != 0;
+        return (it.EvenOdd ? odd : winding != 0) || OnOutline(in it, x, y);
     }
 
-    private static double Cross(double x1, double y1, double x2, double y2, double px, double py) => ((x2 - x1) * (py - y1)) - ((px - x1) * (y2 - y1));
-
-    // The stroke is the set of points within half the stroke width of the outline. Interior vertices and round caps are discs, a square
-    // cap extends the end by half the width, a butt cap stops at the end; miter tips are not extended.
-    private bool InStroke(in Item it, double x, double y)
+    // A point on the edge of a shape is in it, as browsers have it on every side.
+    private bool OnOutline(in Item it, double x, double y)
     {
-        if (it.Shape is ShapeText or ShapeImage)
-        {
-            return false;
-        }
-
-        double hw = it.StrokeWidth / 2, hw2 = hw * hw;
-        if (x < it.MinX - hw || x > it.MaxX + hw || y < it.MinY - hw || y > it.MaxY + hw)
-        {
-            return false;
-        }
-
         for (int s = it.SubStart; s < it.SubStart + it.SubCount; s++)
         {
             Sub sub = _subs[s];
             int n = sub.Count;
-            int segs = sub.Closed ? n : n - 1;
-            for (int i = 0; i < segs; i++)
+            for (int i = 0; n > 2 && i < n; i++)
             {
                 int a = (sub.Start + i) * 2, b = (sub.Start + ((i + 1) % n)) * 2;
-                double x1 = _pts[a], y1 = _pts[a + 1], x2 = _pts[b], y2 = _pts[b + 1];
-                double dx = x2 - x1, dy = y2 - y1, len2 = (dx * dx) + (dy * dy);
-                bool startCap = !sub.Closed && i == 0, endCap = !sub.Closed && i == segs - 1;
-                if (len2 <= 0)
-                {
-                    if (((x - x1) * (x - x1)) + ((y - y1) * (y - y1)) <= hw2 && (!(startCap && endCap) || it.Cap != 0))
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                double t = (((x - x1) * dx) + ((y - y1) * dy)) / len2;
-                double len = Math.Sqrt(len2);
-                double extend = it.Cap == 2 ? hw / len : 0;
-                double lo = startCap ? -extend : 0, hi = endCap ? 1 + extend : 1;
-                if (t >= lo && t <= hi)
-                {
-                    double px = x1 + (t * dx), py = y1 + (t * dy);
-                    if (((x - px) * (x - px)) + ((y - py) * (y - py)) <= hw2)
-                    {
-                        return true;
-                    }
-                }
-
-                // Joins and round caps: a disc at the start of the segment unless it is a butt or square cap, and at its end likewise.
-                bool startDisc = !startCap || it.Cap == 1, endDisc = !endCap || it.Cap == 1;
-                if (startDisc && ((x - x1) * (x - x1)) + ((y - y1) * (y - y1)) <= hw2)
-                {
-                    return true;
-                }
-
-                if (endDisc && ((x - x2) * (x - x2)) + ((y - y2) * (y - y2)) <= hw2)
+                double x1 = _pts[a], y1 = _pts[a + 1], dx = _pts[b] - x1, dy = _pts[b + 1] - y1, len2 = (dx * dx) + (dy * dy);
+                double t = len2 > 0 ? Math.Clamp((((x - x1) * dx) + ((y - y1) * dy)) / len2, 0, 1) : 0;
+                double ex = x - x1 - (t * dx), ey = y - y1 - (t * dy);
+                if ((ex * ex) + (ey * ey) <= 1e-12)
                 {
                     return true;
                 }
@@ -418,6 +403,222 @@ internal sealed partial class SvgHitScene
         }
 
         return false;
+    }
+
+    private static double Cross(double x1, double y1, double x2, double y2, double px, double py) => ((x2 - x1) * (py - y1)) - ((px - x1) * (y2 - y1));
+
+    // The stroke of each subpath, or of each of its dashes (SVG 2 section 13.5): segments half a stroke width to both sides, with the
+    // joins and caps the element asks for.
+    private bool InStroke(in Item it, double x, double y)
+    {
+        if (it.Shape is ShapeText or ShapeImage)
+        {
+            return false;
+        }
+
+        double hw = it.StrokeWidth / 2;
+        // A miter reaches beyond half the width, by at most the limit.
+        double reach = hw * (it.Join == 0 ? Math.Max(it.MiterLimit, 1.5) : 1.5);
+        if (x < it.MinX - reach || x > it.MaxX + reach || y < it.MinY - reach || y > it.MaxY + reach)
+        {
+            return false;
+        }
+
+        for (int s = it.SubStart; s < it.SubStart + it.SubCount; s++)
+        {
+            Sub sub = _subs[s];
+            if (it.Dash is null ? InRun(in it, _pts, sub.Start, sub.Count, sub.Closed, x, y) : InDashes(in it, sub, x, y))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private const int MaxDashes = 10_000;
+
+    private bool InDashes(in Item it, Sub sub, double x, double y)
+    {
+        double[] dash = it.Dash!;
+        double period = 0;
+        foreach (double d in dash)
+        {
+            period += d;
+        }
+
+        // The pattern starts the offset into itself.
+        double into = ((it.DashOffset % period) + period) % period;
+        int k = 0;
+        for (int guard = 0; into >= dash[k] && guard < dash.Length; guard++)
+        {
+            into -= dash[k];
+            k = (k + 1) % dash.Length;
+        }
+
+        double left = dash[k] - into;
+        int segments = sub.Closed ? sub.Count : sub.Count - 1, dashes = 0;
+        var run = new List<double>();
+        if ((k & 1) == 0 && sub.Count > 0)
+        {
+            run.Add(_pts[sub.Start * 2]);
+            run.Add(_pts[(sub.Start * 2) + 1]);
+        }
+
+        for (int i = 0; i < segments && dashes < MaxDashes; i++)
+        {
+            int a = (sub.Start + i) * 2, b = (sub.Start + ((i + 1) % sub.Count)) * 2;
+            double x1 = _pts[a], y1 = _pts[a + 1], dx = _pts[b] - x1, dy = _pts[b + 1] - y1;
+            double length = Math.Sqrt((dx * dx) + (dy * dy)), at = 0;
+            while (length - at > left && dashes < MaxDashes)
+            {
+                at += left;
+                double px = x1 + (dx * at / length), py = y1 + (dy * at / length);
+                if ((k & 1) == 0)
+                {
+                    run.Add(px);
+                    run.Add(py);
+                    if (InRun(in it, run, 0, run.Count / 2, false, x, y))
+                    {
+                        return true;
+                    }
+
+                    run.Clear();
+                }
+                else
+                {
+                    run.Add(px);
+                    run.Add(py);
+                }
+
+                dashes++;
+                k = (k + 1) % dash.Length;
+                left = dash[k];
+            }
+
+            left -= length - at;
+            if ((k & 1) == 0)
+            {
+                run.Add(x1 + dx);
+                run.Add(y1 + dy);
+            }
+        }
+
+        return (k & 1) == 0 && run.Count >= 2 && InRun(in it, run, 0, run.Count / 2, false, x, y);
+    }
+
+    // One stroked polyline: count points from the start-th of pts.
+    private static bool InRun(in Item it, List<double> pts, int start, int count, bool closed, double x, double y)
+    {
+        double hw = it.StrokeWidth / 2, hw2 = (hw * hw) + 1e-12;
+        int segments = closed ? count : count - 1;
+        for (int i = 0; i < segments; i++)
+        {
+            int a = (start + i) * 2, b = (start + ((i + 1) % count)) * 2;
+            double x1 = pts[a], y1 = pts[a + 1], x2 = pts[b], y2 = pts[b + 1];
+            double dx = x2 - x1, dy = y2 - y1, len2 = (dx * dx) + (dy * dy);
+            bool startCap = !closed && i == 0, endCap = !closed && i == segments - 1;
+            if (len2 <= 0)
+            {
+                if (startCap && endCap && it.Cap != 0 && ((x - x1) * (x - x1)) + ((y - y1) * (y - y1)) <= hw2)
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            double t = (((x - x1) * dx) + ((y - y1) * dy)) / len2;
+            double extend = it.Cap == 2 ? hw / Math.Sqrt(len2) : 0;
+            if (t >= (startCap ? -extend : 0) - 1e-12 && t <= (endCap ? 1 + extend : 1) + 1e-12)
+            {
+                double px = x1 + (t * dx), py = y1 + (t * dy);
+                if (((x - px) * (x - px)) + ((y - py) * (y - py)) <= hw2)
+                {
+                    return true;
+                }
+            }
+
+            if (it.Cap == 1 && ((startCap && ((x - x1) * (x - x1)) + ((y - y1) * (y - y1)) <= hw2) || (endCap && ((x - x2) * (x - x2)) + ((y - y2) * (y - y2)) <= hw2)))
+            {
+                return true;
+            }
+
+            if (!endCap)
+            {
+                int c = (start + ((i + 2) % count)) * 2;
+                if (InJoin(in it, x2, y2, dx, dy, pts[c] - x2, pts[c + 1] - y2, x, y))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // The join at a vertex between an incoming direction and an outgoing one: what the two segments leave open on the outer side.
+    private static bool InJoin(in Item it, double vx, double vy, double ix, double iy, double ox, double oy, double x, double y)
+    {
+        double hw = it.StrokeWidth / 2, il = Math.Sqrt((ix * ix) + (iy * iy)), ol = Math.Sqrt((ox * ox) + (oy * oy));
+        if (!(il > 0) || !(ol > 0))
+        {
+            return false;
+        }
+
+        if (it.Join == 1)
+        {
+            return ((x - vx) * (x - vx)) + ((y - vy) * (y - vy)) <= (hw * hw) + 1e-12;
+        }
+
+        (ix, iy, ox, oy) = (ix / il, iy / il, ox / ol, oy / ol);
+        double n1x = -iy, n1y = ix, n2x = -oy, n2y = ox;
+        if ((n1x * ox) + (n1y * oy) > 0)
+        {
+            (n1x, n1y) = (-n1x, -n1y);
+        }
+
+        if ((n2x * ix) + (n2y * iy) < 0)
+        {
+            (n2x, n2y) = (-n2x, -n2y);
+        }
+
+        double ax = vx + (hw * n1x), ay = vy + (hw * n1y), bx = vx + (hw * n2x), by = vy + (hw * n2y);
+        double spread = 1 + (n1x * n2x) + (n1y * n2y);
+        // SVG 2 section 13.5.3: the miter length over the stroke width is 1 / sin(half the angle), and past the limit the join is bevelled.
+        if (it.Join == 0 && spread > 1e-9 && Math.Sqrt(2 / spread) <= it.MiterLimit)
+        {
+            double tx = vx + (hw * (n1x + n2x) / spread), ty = vy + (hw * (n1y + n2y) / spread);
+            return InTriangle(x, y, vx, vy, ax, ay, tx, ty) || InTriangle(x, y, vx, vy, tx, ty, bx, by);
+        }
+
+        return InTriangle(x, y, vx, vy, ax, ay, bx, by);
+    }
+
+    private static bool InTriangle(double x, double y, double ax, double ay, double bx, double by, double cx, double cy)
+    {
+        double one = Cross(ax, ay, bx, by, x, y), two = Cross(bx, by, cx, cy, x, y), three = Cross(cx, cy, ax, ay, x, y);
+        return Math.Abs(Cross(ax, ay, bx, by, cx, cy)) > 1e-12 && ((one >= 0 && two >= 0 && three >= 0) || (one <= 0 && two <= 0 && three <= 0));
+    }
+
+    // stroke-dasharray as lengths, doubled when odd; null for none or a list that draws a solid line (SVG 2 section 13.5.6).
+    private static double[]? DashArray(string text, double fontSize)
+    {
+        string[] parts = text.Split([' ', ',', '\t', '\n', '\r', '\f'], 256, StringSplitOptions.RemoveEmptyEntries);
+        var lengths = new double[(parts.Length & 1) == 0 ? parts.Length : parts.Length * 2];
+        double sum = 0;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            if (!TryLength(parts[i % parts.Length], 0, fontSize, out double v) || v < 0)
+            {
+                return null;
+            }
+
+            lengths[i] = v;
+            sum += v;
+        }
+
+        return sum > 0 && double.IsFinite(sum) ? lengths : null;
     }
 
     // ---------------------------------------------------------------- the markup
@@ -768,6 +969,10 @@ internal sealed partial class SvgHitScene
         public bool Italic;
         public string? Cursor, FontFamily;
         public int Clip;    // the innermost clip-path reference in effect, -1 for none
+        public byte Join;   // 0 miter, 1 round, 2 bevel
+        public double MiterLimit;
+        public double[]? Dash;
+        public double DashOffset;
     }
 
     private struct Sub
@@ -782,8 +987,9 @@ internal sealed partial class SvgHitScene
         public byte Shape;
         public Pe Events;
         public bool Visible, FillPainted, StrokePainted, EvenOdd;
-        public byte Cap;
-        public double StrokeWidth;
+        public byte Cap, Join;
+        public double StrokeWidth, MiterLimit, DashOffset, PathLength;
+        public double[]? Dash;
         public string? Cursor;
         public int Clip;
         public int SubStart, SubCount;
@@ -853,7 +1059,7 @@ internal sealed partial class SvgHitScene
             return;
         }
 
-        var props = new Props { Events = Pe.VisiblePainted, Visible = true, FillPainted = true, StrokePainted = false, StrokeWidth = 1, FontSize = 16, FontWeight = 400, Clip = -1 };
+        var props = new Props { Events = Pe.VisiblePainted, Visible = true, FillPainted = true, StrokePainted = false, StrokeWidth = 1, FontSize = 16, FontWeight = 400, Clip = -1, MiterLimit = 4 };
         var stack = new List<Frame>();
         stack.Add(new Frame { El = root, Ctm = M.Identity, Parent = props, VpW = width, VpH = height });
         // The root's own box is the content box (CSS sizes it); width and height attributes only supply the viewBox when none is given.
@@ -862,6 +1068,45 @@ internal sealed partial class SvgHitScene
             Frame f = stack[^1];
             stack.RemoveAt(stack.Count - 1);
             Visit(in f, root, width, height, stack);
+        }
+
+        SizeGroupBoxes();
+    }
+
+    private List<(int Item, int Element)>? _groupBoxes;
+
+    // The box of each group that is hit on it: what its descendants' boxes cover, in the group's own space.
+    private void SizeGroupBoxes()
+    {
+        foreach ((int index, int el) in _groupBoxes ?? [])
+        {
+            Item group = _items[index];
+            int dom = _nodes[el].Dom.Index;
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            for (int i = index + 1; i < _items.Count; i++)
+            {
+                Item it = _items[i];
+                if (!it.Owners.Contains(dom))
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < 4; k++)
+                {
+                    it.Forward.Apply((k & 1) == 0 ? it.MinX : it.MaxX, (k & 2) == 0 ? it.MinY : it.MaxY, out double px, out double py);
+                    group.Inverse.Apply(px, py, out double lx, out double ly);
+                    (minX, minY, maxX, maxY) = (Math.Min(minX, lx), Math.Min(minY, ly), Math.Max(maxX, lx), Math.Max(maxY, ly));
+                }
+            }
+
+            if (minX > maxX || group.Inverse.IsSingular)
+            {
+                group.Events = Pe.None;
+                (minX, minY, maxX, maxY) = (0, 0, 0, 0);
+            }
+
+            (group.MinX, group.MinY, group.MaxX, group.MaxY) = (minX, minY, maxX, maxY);
+            _items[index] = group;
         }
     }
 
@@ -917,6 +1162,13 @@ internal sealed partial class SvgHitScene
             case "a":
             case "switch":
             case "svg":
+                // SVG 2 section 15.6: pointer-events: bounding-box on a group makes its whole box hit it, under what its children draw.
+                if (el != root && p.Events == Pe.BoundingBox && Prop(el, "pointer-events") is not null && !target.IsNull)
+                {
+                    (_groupBoxes ??= []).Add((_items.Count, el));
+                    _items.Add(NewItem(target, ShapeImage, in ctm, in p, in f, el));
+                }
+
                 PushChildren(el, in ctm, in p, vpW, vpH, f, stack);
                 return;
             case "use":
@@ -974,6 +1226,13 @@ internal sealed partial class SvgHitScene
 
                 return;
             case "text":
+                // The same on a text element: the box of all its characters, the gaps between them included.
+                if (p.Events == Pe.BoundingBox && Prop(el, "pointer-events") is not null && !target.IsNull)
+                {
+                    (_groupBoxes ??= []).Add((_items.Count, el));
+                    _items.Add(NewItem(target, ShapeImage, in ctm, in p, in f, el));
+                }
+
                 AddText(el, target, in ctm, in p, vpW, vpH, f);
                 return;
             default:
@@ -1080,6 +1339,27 @@ internal sealed partial class SvgHitScene
         {
             string c = cap.Trim().ToLowerInvariantAscii();
             p.Cap = c == "round" ? (byte)1 : c == "square" ? (byte)2 : c == "butt" ? (byte)0 : p.Cap;
+        }
+
+        if (Prop(el, "stroke-linejoin") is { } lj)
+        {
+            string j = lj.Trim().ToLowerInvariantAscii();
+            p.Join = j == "round" ? (byte)1 : j == "bevel" ? (byte)2 : j is "miter" or "miter-clip" ? (byte)0 : p.Join;
+        }
+
+        if (Prop(el, "stroke-miterlimit") is { } ml && double.TryParse(ml.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double limit) && limit >= 1)
+        {
+            p.MiterLimit = limit;
+        }
+
+        if (Prop(el, "stroke-dasharray") is { } da)
+        {
+            p.Dash = DashArray(da, p.FontSize);
+        }
+
+        if (Prop(el, "stroke-dashoffset") is { } off && TryLength(off.Trim(), 0, p.FontSize, out double offset))
+        {
+            p.DashOffset = offset;
         }
 
         if (Prop(el, "font-size") is { } fs && TryLength(fs, p.FontSize, p.FontSize, out double fsz) && fsz > 0)
@@ -1258,12 +1538,13 @@ internal sealed partial class SvgHitScene
             return inherited;
         }
 
-        if (!TryUrlRef(v, out int target))
+        if (!TryUrlRef(v, out int target) || target < 0 || _nodes[target].Name != "clipPath")
         {
-            return inherited;       // a basic shape the serializer could not lower, or an unknown form: not applied
+            // A basic shape the serializer could not lower, an unknown form, or a reference to no clipPath, which browsers ignore: not applied.
+            return inherited;
         }
 
-        _clipRefs.Add(new ClipRef { Parent = inherited, ClipEl = target >= 0 && _nodes[target].Name == "clipPath" ? target : -1, RefEl = _nodes[el].Dom.IsNull ? -1 : _nodes[el].Dom.Index, Ctm = ctm });
+        _clipRefs.Add(new ClipRef { Parent = inherited, ClipEl = target, RefEl = _nodes[el].Dom.IsNull ? -1 : _nodes[el].Dom.Index, Ctm = ctm });
         return _clipRefs.Count - 1;
     }
 
@@ -1561,6 +1842,11 @@ internal sealed partial class SvgHitScene
             StrokePainted = p.StrokePainted,
             EvenOdd = p.EvenOdd,
             Cap = p.Cap,
+            Join = p.Join,
+            MiterLimit = p.MiterLimit,
+            Dash = p.Dash,
+            PathLength = p.Dash is not null && double.TryParse(Attr(el, "pathLength"), NumberStyles.Float, CultureInfo.InvariantCulture, out double stated) && stated > 0 ? stated : 0,
+            DashOffset = p.DashOffset,
             StrokeWidth = p.StrokeWidth,
             Cursor = p.Cursor,
             Clip = p.Clip,
@@ -1605,7 +1891,35 @@ internal sealed partial class SvgHitScene
             it.MaxY = maxY;
         }
 
+        if (it.PathLength > 0)
+        {
+            ScaleDashes(ref it);
+        }
+
         _items.Add(it);
+    }
+
+    // SVG 2 section 9.6.1: pathLength states the outline's length in the units dashes are given in.
+    private void ScaleDashes(ref Item it)
+    {
+        double length = 0;
+        for (int s = it.SubStart; s < it.SubStart + it.SubCount; s++)
+        {
+            Sub sub = _subs[s];
+            for (int i = 0, segments = sub.Closed ? sub.Count : sub.Count - 1; i < segments; i++)
+            {
+                int a = (sub.Start + i) * 2, b = (sub.Start + ((i + 1) % sub.Count)) * 2;
+                double dx = _pts[b] - _pts[a], dy = _pts[b + 1] - _pts[a + 1];
+                length += Math.Sqrt((dx * dx) + (dy * dy));
+            }
+        }
+
+        double scale = length / it.PathLength;
+        if (scale > 0 && double.IsFinite(scale))
+        {
+            it.Dash = Array.ConvertAll(it.Dash!, d => d * scale);
+            it.DashOffset *= scale;
+        }
     }
 
     private void AddPoly(ReadOnlySpan<double> xy, bool closed)

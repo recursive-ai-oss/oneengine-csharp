@@ -282,7 +282,8 @@ public sealed partial class HtmlFrontEnd
                 case StyledNodeKind.Element:
                 {
                     ref readonly ComputedValues v = ref _tree.Styles[_tree.StyleOf(n)];
-                    if (v.Display.IsNone || v.IsOutOfFlow)
+                    // CSS Ruby 1 section 3: annotations are not part of the line the first letter is taken from; the bases are.
+                    if (v.Display.IsNone || v.IsOutOfFlow || v.Display.Inside is InnerDisplay.RubyText or InnerDisplay.RubyTextContainer)
                     {
                         break;
                     }
@@ -391,6 +392,12 @@ public sealed partial class HtmlFrontEnd
         if (d.Outside == OuterDisplay.TableInternal)
         {
             return false;
+        }
+
+        // A ruby and its bases are inline content of the line, not atoms (CSS Ruby 1 section 2).
+        if (d.Inside is InnerDisplay.Ruby or InnerDisplay.RubyBase or InnerDisplay.RubyBaseContainer)
+        {
+            return true;
         }
 
         // inline-block is atomic; a block-level or inline-level flow box is entered.

@@ -1088,7 +1088,7 @@ internal sealed partial class Rasterizer : IDisposable
 
             if (paths is null)
             {
-                paths = BuildGlyphs(in run, face, scale, svgFont, glyphs, brush, out long pathBytes);
+                paths = BuildGlyphs(in run, face, scale, svgFont, glyphs, brush, keep, out long pathBytes);
                 if (keep)
                 {
                     GlyphPathCache.Store(hash, in key, glyphs, paths, pathBytes);
@@ -1098,7 +1098,7 @@ internal sealed partial class Rasterizer : IDisposable
             {
                 for (int i = 0; i < paths.Batches.Length - 1; i++)
                 {
-                    DrawPath(brush, paths.Batches[i], IntersectionRule.NonZero);
+                    DrawGlyphBatch(brush, run.Color, paths.Batches[i], keep);
                 }
             }
 
@@ -1128,10 +1128,10 @@ internal sealed partial class Rasterizer : IDisposable
                 return;
             }
 
-            DrawPath(brush, path, IntersectionRule.NonZero);
+            DrawGlyphBatch(brush, run.Color, path, keep);
             if (paths.Bold is Path bold)
             {
-                DrawPath(brush, bold, IntersectionRule.NonZero);
+                DrawGlyphBatch(brush, run.Color, bold, keep);
             }
         }
         finally
@@ -1140,10 +1140,50 @@ internal sealed partial class Rasterizer : IDisposable
         }
     }
 
+    // One batch of upright text is laid down through its kept coverage. Under a turn, a shear or a clip that is not whole pixels, and
+    // for outlines that will not be drawn again, the outlines are filled.
+    private void DrawGlyphBatch(Brush brush, in PaintColor color, Path outlines, bool keep)
+    {
+        if (_clip.IsEmpty)
+        {
+            return;
+        }
+
+        if (keep && _ctm.M12 == 0f && _ctm.M21 == 0f && _ctm.M11 > 0f && _ctm.M22 > 0f && TryPixelClip(out ImageRect? clip)
+            && GlyphMasks.Get(outlines, in _ctm, out int x, out int y) is { } mask)
+        {
+            _target.FillMask(ToRgba(color), mask.Coverage, new ImageRect(x + mask.X, y + mask.Y, mask.Width, mask.Height), 0, clip);
+            return;
+        }
+
+        DrawPath(brush, outlines, IntersectionRule.NonZero);
+    }
+
+    // The clip as a rectangle of whole pixels, null for no clip. False when it is something else.
+    private bool TryPixelClip(out ImageRect? clip)
+    {
+        clip = null;
+        if (_clip.Path is null)
+        {
+            return true;
+        }
+
+        RectF r = _clip.Rect;
+        if (!_clip.IsRect || r.X != MathF.Floor(r.X) || r.Y != MathF.Floor(r.Y) || r.Right != MathF.Floor(r.Right) || r.Bottom != MathF.Floor(r.Bottom))
+        {
+            return false;
+        }
+
+        int left = (int)Math.Clamp(r.X, -1e7f, 1e7f), top = (int)Math.Clamp(r.Y, -1e7f, 1e7f);
+        clip = new ImageRect(left, top, (int)Math.Clamp(r.Right, -1e7f, 1e7f) - left, (int)Math.Clamp(r.Bottom, -1e7f, 1e7f) - top);
+        return true;
+    }
+
     // Builds the outlines of a run, filling each batch but the last as it is closed; the caller fills the last one and the bold copy.
-    private GlyphPaths BuildGlyphs(in GlyphRunView run, FontFace face, float scale, bool svgFont, ReadOnlySpan<PlacedGlyph> glyphs, Brush brush, out long pathBytes)
+    private GlyphPaths BuildGlyphs(in GlyphRunView run, FontFace face, float scale, bool svgFont, ReadOnlySpan<PlacedGlyph> glyphs, Brush brush, bool keep, out long pathBytes)
     {
         GlyphSink sink = GlyphSink.Take();
+        sink.Snap = face.GetNormalizedCoordinates().Length > 0;
         PathBuilder pb = sink.Builder;
         List<Path>? batches = null;
         OneFont.FontMetrics fm = face.Metrics;
@@ -1182,7 +1222,7 @@ internal sealed partial class Rasterizer : IDisposable
                 Path batch = pb.Build();
                 if (!batch.IsEmpty)
                 {
-                    DrawPath(brush, batch, IntersectionRule.NonZero);
+                    DrawGlyphBatch(brush, run.Color, batch, keep);
                     (batches ??= []).Add(batch);
                 }
 
@@ -1387,6 +1427,7 @@ internal sealed partial class Rasterizer : IDisposable
             sink.OffY = 0;
             sink._measure = false;
             sink._fit = false;
+            sink.Snap = false;
             return sink;
         }
 
@@ -1399,6 +1440,12 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         public void NoFit() => _fit = false;
+
+        // A variable font's deltas land points a sliver off the pixel edges its default outlines sit on; a variable face is written on the
+        // 1/64 px grid font rasterizers use, so an instance that draws a static shape colours the same pixels.
+        public bool Snap;
+
+        private float Grid(float v) => Snap ? MathF.Round(v * 64f) / 64f : v;
 
         private bool _fit;
         private float _top, _topTo, _bottom, _bottomTo;
@@ -1471,7 +1518,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.MoveTo(x, t);
+                b.MoveTo(Grid(x), Grid(t));
                 PathBytes += 9;
             }
         }
@@ -1482,7 +1529,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.LineTo(x, t);
+                b.LineTo(Grid(x), Grid(t));
                 PathBytes += 9;
             }
         }
@@ -1494,7 +1541,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.QuadraticBezierTo(cx, c, x, t);
+                b.QuadraticBezierTo(Grid(cx), Grid(c), Grid(x), Grid(t));
                 PathBytes += 17;
             }
         }
@@ -1507,7 +1554,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.CubicBezierTo(c1x, c1, c2x, c2, x, t);
+                b.CubicBezierTo(Grid(c1x), Grid(c1), Grid(c2x), Grid(c2), Grid(x), Grid(t));
                 PathBytes += 25;
             }
         }
