@@ -203,7 +203,7 @@ internal static partial class ShorthandFallbacks
 
         if (name.Equals("columns", StringComparison.OrdinalIgnoreCase))
         {
-            return new[] { PropertyId.ColumnWidth, PropertyId.ColumnCount, PropertyId.ColumnHeight };
+            return new[] { PropertyId.ColumnWidth, PropertyId.ColumnCount, PropertyId.ColumnHeight, PropertyId.ColumnWrap };
         }
 
         if (IsGapShorthand(name))
@@ -540,6 +540,7 @@ internal static partial class ShorthandFallbacks
         output.Add((PropertyId.ColumnWidth, Text(width ?? "auto")));
         output.Add((PropertyId.ColumnCount, Text(count ?? "auto")));
         output.Add((PropertyId.ColumnHeight, Text(height ?? "auto")));
+        output.Add((PropertyId.ColumnWrap, Text("auto")));
         return true;
     }
 
