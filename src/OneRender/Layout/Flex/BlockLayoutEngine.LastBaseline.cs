@@ -54,13 +54,13 @@ public sealed partial class BlockLayoutEngine
     }
 
     /// <summary>
-    /// The last baseline of a horizontal table from its border box top; NaN when the fragment is no table or has no row with a cell. It is
+    /// The last baseline of a table flowing as its parent does, from its border box top; NaN when the fragment is no table or has no row with a cell. It is
     /// the lowest row's baseline: that of its baseline-aligned content, else its cells' lowest content box edge (CSS2 section 17.5.3).
     /// </summary>
     private static double TableLastBaseline(Fragment table)
     {
         Box box = table.Box;
-        if (box.IsNull || box.Context != FormattingContext.Table || box.Values.OwnFrame != FlowFrame.HorizontalTb || box.Values.Frame != FlowFrame.HorizontalTb)
+        if (box.IsNull || box.Context != FormattingContext.Table || box.Values.OwnFrame != box.Values.Frame)
         {
             return double.NaN;
         }
@@ -113,6 +113,12 @@ public sealed partial class BlockLayoutEngine
 
             double edge = r.Y + r.Height - cell.Border.Bottom - cell.Padding.Bottom;
             lowest = double.IsNaN(lowest) ? edge : Math.Max(lowest, edge);
+        }
+
+        // Lines on a central baseline have no alphabetic edge to fall back to: with no baseline-aligned cell the last line box answers.
+        if (double.IsNaN(aligned) && box.Values.OwnFrame != FlowFrame.HorizontalTb)
+        {
+            return double.NaN;
         }
 
         return rowTop + (double.IsNaN(aligned) ? lowest : aligned);

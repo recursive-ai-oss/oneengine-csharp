@@ -173,7 +173,8 @@ internal static class SvgValues
                 : value;
         }
 
-        if (name == "d" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
+        // SVG 2 §13.5.6: stroke-dasharray lists repeat and interpolate but do not add.
+        if (name is "d" or "stroke-dasharray" || !TryPairs(name, underlying, value, out double[] a, out double[] b, out bool[] percent, out int n))
         {
             return value;
         }

@@ -1296,7 +1296,7 @@ Deliberate differences from Chrome 156, kept for the specification or because th
 
 Only the cascade side of grid lanes layout is here; placing and sizing items is the layout engine's.
 
-- **`display`.** `grid-lanes` and `inline-grid-lanes` are single keywords; the two-keyword forms are `[ block | inline ] grid-lanes`
+- **`display`.** `grid-lanes` and `inline-grid-lanes` are single keywords; the two-keyword forms are `[ block | inline | run-in ] grid-lanes`
   in either order (`DisplayInside.GridLanes`). `grid-lanes` does not combine with `list-item`. The computed value serializes as Chrome
   does for these keywords, which web-platform-tests `css/css-display/parsing/tentative/display-computed.html` records: `block grid-lanes`
   is `grid-lanes`, and the inline form keeps its spelling: `inline-grid-lanes` stays `inline-grid-lanes`, while `inline grid-lanes` and

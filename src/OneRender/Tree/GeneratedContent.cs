@@ -635,7 +635,7 @@ internal sealed class GeneratedContent
     }
 
     // The list with each math function that stands for an integer written as that integer (CSS Values 4 section 10.9).
-    private static string ResolveMath(string list)
+    internal static string ResolveMath(string list)
     {
         int open = list.IndexOf('(', StringComparison.Ordinal);
         if (open < 0)
@@ -657,9 +657,10 @@ internal sealed class GeneratedContent
                 words.Append(' ');
             }
 
-            if (CssQuantity.TryParse(r, k, QuantityKinds.Number | QuantityKinds.IntegerOnly, null, out CssQuantity q, out _) && q.Calc is not null)
+            // A math function that folded to a constant at parse time has no calculation left, only its value.
+            if (r.Kind(k) == CssTokenKind.Function && CssQuantity.TryParse(r, k, QuantityKinds.Number | QuantityKinds.IntegerOnly, null, out CssQuantity q, out _))
             {
-                double n = q.Calc.Resolve(LengthContext.Default, 0);
+                double n = q.Calc?.Resolve(LengthContext.Default, 0) ?? q.Value;
                 words.Append((double.IsNaN(n) ? 0 : (long)Math.Clamp(Math.Floor(n + 0.5), -MaxCounter, MaxCounter)).ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             else
@@ -681,12 +682,13 @@ internal sealed class GeneratedContent
         {
             string name = words[i++];
             bool reversed = false;
-            if (name.Contains('(', StringComparison.Ordinal))
+            int open = name.IndexOf('(', StringComparison.Ordinal);
+            if (open >= 0)
             {
-                // reversed(name): the counter counts down from the number of its increments.
+                // reversed(name): the counter counts down from the number of its increments. A word that is not a name may have its brackets in any order.
                 reversed = mode == 0 && name.StartsWith("reversed(", StringComparison.OrdinalIgnoreCase);
                 int close = name.IndexOf(')', StringComparison.Ordinal);
-                name = close > 0 ? name[(name.IndexOf('(', StringComparison.Ordinal) + 1)..close] : name[(name.IndexOf('(', StringComparison.Ordinal) + 1)..];
+                name = close > open ? name[(open + 1)..close] : name[(open + 1)..];
             }
 
             long value = defaultValue;

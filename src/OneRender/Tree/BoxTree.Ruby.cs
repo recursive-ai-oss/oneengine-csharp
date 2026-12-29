@@ -107,7 +107,7 @@ public sealed partial class BoxTree
     private bool InRubyContext(int box)
     {
         DisplayType d = Styled.Styles[new StyleId(_style[box])].Display;
-        return d.IsRubyInternal || d is { Outside: OuterDisplay.Inline, Inside: InnerDisplay.Ruby };
+        return d.IsRubyInternal || d.Inside == InnerDisplay.Ruby;
     }
 
     // CSS Ruby 1 section 2.2: a run of ruby parts (and the white space between them) outside any ruby container is wrapped in an anonymous one.
@@ -151,14 +151,37 @@ public sealed partial class BoxTree
         }
     }
 
+    // CSS Ruby 1 section 2: `display: block ruby` is a block container holding one ruby container, which takes the element's content.
+    private void WrapBlockRuby(int block)
+    {
+        // Content that arrives later belongs in that ruby container too, so edits below the block build the tree again.
+        _flags[block] |= (ushort)BoxTraits.RubyPart;
+        _rubyBoxes++;
+        if (_first[block] < 0)
+        {
+            return;
+        }
+
+        int anon = WrapRunAs(block, _first[block], _last[block], BoxKind.Inline, BoxLevel.Inline, FormattingContext.None, new DisplayType(OuterDisplay.Inline, InnerDisplay.Ruby));
+        if (anon >= 0)
+        {
+            FixupRuby(anon);
+        }
+    }
+
     // Whether a box's block children are inlinized: it is a ruby box, or an inline box inside one.
     private bool InlinizedByRuby(int box)
     {
-        for (int b = box; b >= 0 && (BoxKind)_kind[b] == BoxKind.Inline; b = _parent[b])
+        for (int b = box; b >= 0; b = _parent[b])
         {
             if (InRubyContext(b))
             {
                 return true;
+            }
+
+            if ((BoxKind)_kind[b] != BoxKind.Inline)
+            {
+                break;
             }
         }
 
