@@ -806,6 +806,45 @@ internal sealed partial class AnimationController
     }
 
     /// <summary>
+    /// Cancels the CSS transitions, and with <paramref name="animations"/> the CSS animations, of elements that were taken out of the
+    /// document and put back before the page was styled again: removal ends them all the same (CSS Transitions 1 section 3, CSS Animations 1
+    /// section 3). <c>moveBefore</c> takes nothing out. Keys are those of the styled tree as it is now.
+    /// </summary>
+    internal void CancelReinserted(HashSet<int> removed, bool animations)
+    {
+        foreach (ElementEffects e in _effects.Values)
+        {
+            if (!removed.Contains(AnimationKeys.IsPseudo(e.Key) ? AnimationKeys.ElementOf(e.Key) : e.Key))
+            {
+                continue;
+            }
+
+            bool changed = e.Transitions.Count > 0;
+            foreach (TransitionInstance t in e.Transitions)
+            {
+                CancelTransition(e, t, Clock);
+            }
+
+            e.Transitions.Clear();
+            for (int i = e.Animations.Count - 1; animations && i >= 0; i--)
+            {
+                if (!e.Animations[i].IsScript)
+                {
+                    changed = true;
+                    CancelAnimation(e, e.Animations[i], Clock);
+                    e.Animations.RemoveAt(i);
+                }
+            }
+
+            if (changed && e.HasRow)
+            {
+                EffectsMayChange();
+                RefreshElement(e, e.NodeIndex);
+            }
+        }
+    }
+
+    /// <summary>
     /// Collects the animations that have a target in <paramref name="keys"/> (every one when null) that are relevant, in composite order:
     /// transitions, then CSS animations, then script animations (Web Animations 1 §5.4.1).
     /// </summary>

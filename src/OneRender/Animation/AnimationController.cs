@@ -229,6 +229,9 @@ internal sealed partial class AnimationController : IStyleHolder
 
     // ------------------------------------------------------------------------------------------------------------ identity change
 
+    // Whether any element has a transition or animation, running or finished.
+    internal bool HasEffects => _effects.Count > 0;
+
     /// <summary>
     /// After the document was replaced by a snapshot with other node indices (a mutable document): effects follow their elements to
     /// the new indices, and those of elements that are gone, and queued events for them, are dropped.
