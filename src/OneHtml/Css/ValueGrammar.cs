@@ -470,7 +470,9 @@ internal static partial class ValueGrammar
         {
             if (n.Kids.Length == 0)
             {
-                return true; // name(): any arguments
+                // name(): any arguments. The legacy radial gradients still have no negative radii.
+                return !(n.Text.StartsWith("-webkit-", StringComparison.Ordinal) && n.Text.EndsWith("radial-gradient", StringComparison.Ordinal))
+                    || r.Close(i) >= r.To || !HasNegativeRadius(r.Inner(i));
             }
 
             if (r.Close(i) >= r.To)
@@ -490,6 +492,39 @@ internal static partial class ValueGrammar
             start[0] = true;
             bool[] end = Eval(n.Kids[0], s, start);
             return end[s.Count];
+        }
+
+        // Compatibility Standard, -webkit-radial-gradient(): an argument after the first that is two lengths or percentages is the pair of
+        // radii (the first may be the position, and a colour stop has a colour).
+        private static bool HasNegativeRadius(TokenRange r)
+        {
+            int argument = 0;
+            for (int from = r.From; from < r.To; argument++)
+            {
+                int to = from;
+                while (to < r.To && r.Kind(to) != CssTokenKind.Comma)
+                {
+                    to = r.Next(to);
+                }
+
+                if (argument > 0)
+                {
+                    TokenRange a = r.Sub(from, to);
+                    int x = a.SkipWs(from);
+                    int afterX = ValueKinds.LengthPercentage(a, x);
+                    int y = afterX < 0 ? -1 : a.SkipWs(afterX);
+                    int afterY = y < 0 ? -1 : ValueKinds.LengthPercentage(a, y);
+                    if (afterY >= 0 && a.SkipWs(afterY) >= to
+                        && (ValueKinds.LengthPercentage(a, x, nonNegative: true) < 0 || ValueKinds.LengthPercentage(a, y, nonNegative: true) < 0))
+                    {
+                        return true;
+                    }
+                }
+
+                from = to + 1;
+            }
+
+            return false;
         }
 
         private bool TypeMatches(GNode n, TokenRange r, int i)
