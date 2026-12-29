@@ -116,6 +116,8 @@ internal static class PathInterpolation
 
     internal static List<Command> Absolute(string data) => Read(data, absolute: true);
 
+    internal static List<Command> Written(string data) => Read(data, absolute: false);
+
     // With absolute false a relative command keeps its lower-case letter and its own numbers.
     private static List<Command> Read(string data, bool absolute)
     {

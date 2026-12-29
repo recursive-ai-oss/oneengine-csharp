@@ -40,8 +40,37 @@ public sealed partial class HtmlFrontEnd
             {
                 // Other drawings hold copies of it: they are read and written again.
                 _svgDefsStale = true;
+                RemakeUses(tree);
                 break;
             }
+        }
+    }
+
+    // The drawings with a use element are written again, from new copies of what they name.
+    private void RemakeUses(StyledTree tree)
+    {
+        if (_svgCopies.Count == 0)
+        {
+            return;
+        }
+
+        _svgCopies.Clear();
+        int node = tree.Root.IsNull ? -1 : 0;
+        while (node >= 0)
+        {
+            if (tree.ReplacedOf(node) == ReplacedKind.Svg && tree.ReplacedSourceOf(node)?.Contains("<use", StringComparison.Ordinal) == true)
+            {
+                tree.MarkSvgDirty(node);
+            }
+
+            int next = tree.FirstChildOf(node);
+            while (next < 0 && node >= 0)
+            {
+                next = tree.NextSiblingOf(node);
+                node = next < 0 ? tree.ParentOf(node) : node;
+            }
+
+            node = next;
         }
     }
 

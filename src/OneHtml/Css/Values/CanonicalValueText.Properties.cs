@@ -50,6 +50,9 @@ internal static partial class CanonicalValueText
             case "font-variant-east-asian": return Ordered(items, s_eastAsian);
             case "font-synthesis": return Ordered(items, s_synthesis);
             case "contain": return Ordered(items, s_contain);
+            case "text-justify": return items.Count == 1 && items[0].Word == "distribute" ? "inter-character" : null;
+            case "text-orientation": return items.Count == 1 && items[0].Word == "sideways-right" ? "sideways" : null;
+            case "initial-letter": return items.Count == 2 && items[0].Word is "drop" or "raise" ? items[1].Text + " " + items[0].Text : null;
             case "text-underline-position": return Ordered(items, s_underlinePosition);
             case "scrollbar-gutter": return Ordered(items, s_gutter);
             case "background-clip": return PerLayer(items, l => Ordered(l, s_clip) ?? Join(l));

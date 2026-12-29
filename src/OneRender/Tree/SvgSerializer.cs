@@ -414,7 +414,15 @@ internal static class SvgSerializer
                     // The cascade has put each element's transform on it already; a sheet the renderer reads would apply it again, over it and
                     // about another origin.
                     bool sheet = !styles.IsNull && n.Parent is { Namespace: ElementNamespace.Svg, LocalName: "style" };
-                    Escape(sb, sheet ? WithoutTransformDeclarations(n.Data.ToString()) : n.Data, false);
+                    if (!sheet && !styles.IsNull && n.Parent is { Namespace: ElementNamespace.Svg, LocalName: "text" or "tspan" or "textPath" or "a" } holder
+                        && styles.GetStyle(holder)?.GetValue("text-transform") is { IsInitial: false } cased && Cased(n.Data.ToString(), cased.Text.Trim()) is { } shown)
+                    {
+                        Escape(sb, shown, false);
+                    }
+                    else
+                    {
+                        Escape(sb, sheet ? WithoutTransformDeclarations(n.Data.ToString()) : n.Data, false);
+                    }
                 }
             }
 
@@ -568,6 +576,37 @@ internal static class SvgSerializer
         }
 
         return merged;
+    }
+
+    // CSS Text 3 section 2.1, for the text of an SVG drawing: the renderer draws the characters it is given. Null when the value changes
+    // nothing here.
+    private static string? Cased(string text, string value)
+    {
+        bool upper = value.StartsWith("uppercase", StringComparison.OrdinalIgnoreCase);
+        bool lower = value.StartsWith("lowercase", StringComparison.OrdinalIgnoreCase);
+        bool capitalize = value.StartsWith("capitalize", StringComparison.OrdinalIgnoreCase);
+        if (!upper && !lower && !capitalize)
+        {
+            return null;
+        }
+
+        var shown = new StringBuilder(text.Length);
+        Span<char> mapped = stackalloc char[Text.CaseMapping.MaxMapped];
+        bool inWord = false;
+        for (int i = 0; i < text.Length;)
+        {
+            Rune.DecodeFromUtf16(text.AsSpan(i), out Rune rune, out int used);
+            int cp = rune.Value;
+            i += used;
+            int n = upper ? Text.CaseMapping.Upper(cp, default, mapped)
+                : lower ? Text.CaseMapping.Lower(cp, default, false, false, mapped)
+                : !inWord && Rune.IsLetter(rune) ? Text.CaseMapping.Title(cp, default, mapped)
+                : rune.EncodeToUtf16(mapped);
+            inWord = Rune.IsLetterOrDigit(rune) || cp is '\'' or 0x2019;
+            shown.Append(mapped[..n]);
+        }
+
+        return shown.ToString();
     }
 
     private static bool MayHaveCssMask(ComputedStyle style) => style.IsDeclared("mask-image") || style.IsDeclared("mask");

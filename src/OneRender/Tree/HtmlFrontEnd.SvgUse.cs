@@ -15,6 +15,7 @@ public sealed partial class HtmlFrontEnd
     internal const string SvgCopyMarker = "data-or-copies";
 
     private const int MaxSvgCopies = 64;
+    private const int MaxSvgFileDepth = 4;
     private const int MaxSvgCopyChars = 1 << 18;
     private const int MaxSvgCopiedCharsPerDocument = 1 << 24;
     private const int MaxSpriteFiles = 64;
@@ -310,27 +311,10 @@ public sealed partial class HtmlFrontEnd
         while (!n.IsNull && guard++ < SvgSerializer.MaxNodes)
         {
             if (n.Kind == NodeKind.Element && n.LocalName == "use" && (n.GetAttribute("href") ?? XLinkHref(n)) is { } href
-                && href.IndexOf('#', StringComparison.Ordinal) is int hash && hash > 0 && hash < href.Length - 1 && (done ??= new(StringComparer.Ordinal)).Add(href)
-                && done.Count <= MaxSvgCopies
-                && SpriteAddress(href[..hash].Trim()) is { } address
-                && SpriteFile(resolver, address, idx) is { } file)
+                && IsFileReference(href) && (done ??= new(StringComparer.Ordinal)).Add(href) && done.Count <= MaxSvgCopies
+                && CopyFileTarget(resolver, idx, null, href, dark, copies, ref files, 0) is { } local)
             {
-                LayoutNode target = file.GetElementById(href[(hash + 1)..]);
-                if (!target.IsNull && target.Namespace == ElementNamespace.Svg
-                    && SvgSerializer.Serialize(target, _svgText, dark: dark, referenced: true, idOverride: "or-file-" + (++files) + "-" + target.GetAttribute("id")) is { } copy
-                    && copies.Length + copy.Length <= MaxSvgCopyChars)
-                {
-                    var from = new StringBuilder("href=\"");
-                    SvgSerializer.Escape(from, href, true);
-                    from.Append('"');
-                    var to = new StringBuilder("href=\"#");
-                    SvgSerializer.Escape(to, "or-file-" + files + "-" + target.GetAttribute("id"), true);
-                    to.Append('"');
-                    markup = markup.Replace(from.ToString(), to.ToString(), StringComparison.Ordinal);
-                    copies.Append(copy);
-
-                    CopyNamedInFile(file, target, copy, dark, copies);
-                }
+                markup = PointedAtCopy(markup, href, local);
             }
 
             if (!n.FirstChild.IsNull)
@@ -357,6 +341,108 @@ public sealed partial class HtmlFrontEnd
         }
 
         return CopyPaintFileTargets(resolver, idx, markup, dark, copies, ref files);
+    }
+
+    // "file.svg#name", or a file alone: SVG 2 section 5.5 then has the use stand for the file's root element.
+    private static bool IsFileReference(string href) =>
+        href.IndexOf('#', StringComparison.Ordinal) is int hash && (hash < 0 ? href.Trim().EndsWith(".svg", StringComparison.OrdinalIgnoreCase) : hash > 0 && hash < href.Length - 1);
+
+    // Copies what a use names in another file and returns the id the copy goes by; null when there is nothing to copy. References the
+    // copied elements make to further files are relative to the file they stand in.
+    private string? CopyFileTarget(IResourceResolver resolver, int idx, string? from, string href, bool dark, StringBuilder copies, ref int files, int depth)
+    {
+        int hash = href.IndexOf('#', StringComparison.Ordinal);
+        string reference = (hash < 0 ? href : href[..hash]).Trim();
+        if (from is not null)
+        {
+            reference = ResourceAddress.Resolve(from, reference);
+        }
+
+        if (depth > MaxSvgFileDepth || SpriteAddress(reference) is not { } address || SpriteFile(resolver, address, idx) is not { } file)
+        {
+            return null;
+        }
+
+        LayoutNode target = hash < 0 ? RootSvg(file) : file.GetElementById(href[(hash + 1)..]);
+        if (target.IsNull || target.Namespace != ElementNamespace.Svg)
+        {
+            return null;
+        }
+
+        string name = "or-file-" + (++files) + "-" + target.GetAttribute("id");
+        if (SvgSerializer.Serialize(target, _svgText, dark: dark, referenced: true, idOverride: name) is not { } copy || copies.Length + copy.Length > MaxSvgCopyChars)
+        {
+            return null;
+        }
+
+        if (target.GetAttribute("id") is null && copy.StartsWith("<" + target.LocalName, StringComparison.Ordinal))
+        {
+            var id = new StringBuilder(" id=\"");
+            SvgSerializer.Escape(id, name, true);
+            copy = copy.Insert(1 + target.LocalName.Length, id.Append('"').ToString());
+        }
+
+        int guard = 0;
+        var walk = new Stack<LayoutNode>();
+        walk.Push(target);
+        while (walk.Count > 0 && guard++ < SvgSerializer.MaxNodes)
+        {
+            LayoutNode n = walk.Pop();
+            for (LayoutNode c = n.FirstChild; !c.IsNull; c = c.NextSibling)
+            {
+                walk.Push(c);
+            }
+
+            if (n.Kind != NodeKind.Element || n.LocalName is not ("use" or "image") || (n.GetAttribute("href") ?? XLinkHref(n)) is not { } inner
+                || inner.StartsWith('#') || inner.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (n.LocalName == "image")
+            {
+                copy = WithReference(copy, inner, ResourceAddress.Resolve(address, inner));
+            }
+            else if (files < MaxSvgCopies && IsFileReference(inner) && CopyFileTarget(resolver, idx, address, inner, dark, copies, ref files, depth + 1) is { } further)
+            {
+                copy = PointedAtCopy(copy, inner, further);
+            }
+        }
+
+        copies.Append(copy);
+        CopyNamedInFile(file, target, copy, dark, copies);
+        return name;
+    }
+
+    private static string PointedAtCopy(string markup, string href, string id) => WithReference(markup, href, "#" + id);
+
+    private static string WithReference(string markup, string written, string now)
+    {
+        var from = new StringBuilder("href=\"");
+        SvgSerializer.Escape(from, written, true);
+        var to = new StringBuilder("href=\"");
+        SvgSerializer.Escape(to, now, true);
+        return markup.Replace(from.Append('"').ToString(), to.Append('"').ToString(), StringComparison.Ordinal);
+    }
+
+    private static LayoutNode RootSvg(Document file)
+    {
+        LayoutNode root = file.DocumentElement;
+        LayoutNode body = root.FirstChild;
+        while (!body.IsNull && body.LocalName != "body")
+        {
+            body = body.NextSibling;
+        }
+
+        for (LayoutNode n = body.IsNull ? default : body.FirstChild; !n.IsNull; n = n.NextSibling)
+        {
+            if (n.Kind == NodeKind.Element && n.Namespace == ElementNamespace.Svg && n.LocalName == "svg")
+            {
+                return n;
+            }
+        }
+
+        return default;
     }
 
     // What a copied element names (a gradient, another symbol) is in the same file.
@@ -516,7 +602,10 @@ public sealed partial class HtmlFrontEnd
         }
 
         _spriteChars += source.Length;
-        return _spriteFiles[address] = Document.Parse("<!DOCTYPE html><body>" + source);
+        // An XML file whose root is some other element is read inside an svg element, so that its svg elements are read as such.
+        bool foreign = source.StartsWith("<html", StringComparison.Ordinal) || source.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase)
+            || (!source.Contains("<svg", StringComparison.Ordinal) && source.TrimStart().StartsWith('<'));
+        return _spriteFiles[address] = Document.Parse("<!DOCTYPE html><body>" + (foreign ? "<svg>" : "") + source);
     }
 
     /// <summary>
