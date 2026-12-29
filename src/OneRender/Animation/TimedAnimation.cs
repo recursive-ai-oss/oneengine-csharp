@@ -626,7 +626,8 @@ internal abstract class TimedAnimation
 
         PreviousCurrentTime = CurrentTime;
         bool finished = PlayState == PlayStateKind.Finished;
-        if (finished && !FinishNotified)
+        // The passage of time alone tells a skipped subtree nothing: the notice waits until it shows again.
+        if (finished && !FinishNotified && (didSeek || this is AnimationInstance { IsScript: true } || !Owner.InSkippedContents(Key)))
         {
             if (synchronouslyNotify)
             {
