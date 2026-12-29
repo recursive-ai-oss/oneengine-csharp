@@ -38,6 +38,25 @@ public class CopyTextTests
         Assert.Equal(expected, clip.Text);
     }
 
+    // With a field focused that has nothing selected, a page selection made afterwards is what copies.
+    [Fact]
+    public void APageSelectionMadeAfterAFieldGotTheFocusCopies()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><p id=p>page text</p><textarea id=t>field</textarea>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        var clip = new MemoryClipboard { Text = "before" };
+        p.Clipboard = clip;
+        MutableNode para = md.GetElementById("p");
+        p.SetBaseAndExtent(para, 0, para, 1);
+        p.Focus(md.GetElementById("t"), FocusReason.Script);
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.Equal("before", clip.Text);
+        p.RemoveSelection();
+        p.SetBaseAndExtent(para, 0, para, 1);
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.Equal("page text", clip.Text);
+    }
+
     private static int ChildCount(MutableNode n)
     {
         int count = 0;

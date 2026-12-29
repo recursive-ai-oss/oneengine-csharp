@@ -658,12 +658,16 @@ public sealed partial class InteractivePage
         return cut ? HostEdit("deleteByCut", null, time, (d, s, e) => d.DeleteRange(s, e), ct) : InputOutcome.None;
     }
 
+    // A focused field's own selection is what copies, unless it has none and the page's was set after the field got the focus.
+    private bool PageSelectionIsWhatCopies() => Active() is not { } s
+        || (s.Editor.IsCollapsed && _selectionSinceFocus && !_selAnchor.IsNull && !(_selAnchor.Equals(_selFocus) && _selAnchorOffset == _selFocusOffset));
+
     // Ctrl or Cmd with C over text that no field or editing host holds copies the page's selection (Clipboard API, the copy action).
     private bool TryCopyPageSelection(in KeyInput input, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
         if ((input.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || (input.Modifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) != 0
-            || !input.ShortcutKey.Equals("c", StringComparison.OrdinalIgnoreCase) || Active() is not null || _selFocus.IsNull)
+            || !input.ShortcutKey.Equals("c", StringComparison.OrdinalIgnoreCase) || _selFocus.IsNull || !PageSelectionIsWhatCopies())
         {
             return false;
         }
@@ -683,7 +687,7 @@ public sealed partial class InteractivePage
         {
             outcome = InputOutcome.DefaultPrevented;
         }
-        else if (SelectionText(rendered: true) is { Length: > 0 } text)
+        else if (SelectionText(rendered: true, ofPage: true) is { Length: > 0 } text)
         {
             Clipboard?.SetText(text);
         }

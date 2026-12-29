@@ -296,14 +296,27 @@ public sealed partial class InteractivePage
 
     // What the copy action puts on the clipboard: the selection's text as it is shown, so with white space collapsed as `white-space-collapse`
     // says (CSS Text 3 section 4; HTML innerText's collection steps over a range) and a tab between the cells of a table row.
-    private string SelectionText(bool rendered)
+    private string SelectionText(bool rendered, bool ofPage = false)
     {
-        if (Active() is not null)
+        if (Active() is not null && !ofPage)
         {
             return GetSelectedText();
         }
 
-        if (!TryGetSelectionRange(out Node sn, out int so, out Node en, out int eo) || (sn.Equals(en) && so == eo))
+        Node sn, en;
+        int so, eo;
+        if (Active() is not null)
+        {
+            // The page's own selection, which the focused field's stands in front of.
+            bool backward = ComparePoints(_selFocus, _selFocusOffset, _selAnchor, _selAnchorOffset) < 0;
+            (sn, so, en, eo) = backward ? (_selFocus, _selFocusOffset, _selAnchor, _selAnchorOffset) : (_selAnchor, _selAnchorOffset, _selFocus, _selFocusOffset);
+        }
+        else if (!TryGetSelectionRange(out sn, out so, out en, out eo))
+        {
+            return string.Empty;
+        }
+
+        if (sn.Equals(en) && so == eo)
         {
             return string.Empty;
         }
