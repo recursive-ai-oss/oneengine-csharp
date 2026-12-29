@@ -43,7 +43,9 @@ public sealed partial class BlockLayoutEngine
         // CSS Writing Modes 4 §3.1: a box whose writing-mode differs from its containing block's is an independent formatting context,
         // also when the two modes share a frame (vertical-rl and sideways-rl).
         || (c.Kind == BoxKind.Container && !c.Parent.IsNull && c.Parent.Values.WritingMode != v.WritingMode)
-        || (v.IsMulticol && c.Context is FormattingContext.Block or FormattingContext.FlowRoot)
+        || (v.IsMulticol && HoldsColumns(c.Context))
+        // Multicol 1 section 6.1: a spanner establishes a formatting context of its own.
+        || (_mcOpen > 0 && v.ColumnSpan == ColumnSpanKind.All && !c.FirstChild.IsNull)
         || v.Position is PositionKind.Absolute or PositionKind.Fixed
         // CSS Containment 2 §3.2 and §3.3: layout and paint containment make the box an independent formatting context.
         || ((v.HasLayoutOrPaintContainment || v.IsQueryContainer) && c.Kind == BoxKind.Container && c.Index != _vpSource)
@@ -54,7 +56,7 @@ public sealed partial class BlockLayoutEngine
         || (v.Ext.BlockStepSize > 0 && v.Display.IsBlockLevel && c.Kind == BoxKind.Container)
         // CSS Overflow 4 section 5.3: continue: collapse makes the box an independent formatting context that is a line-clamp container.
         // HTML rendering section, the fieldset element: it is an independent formatting context.
-        || v.Control == OneRender.Forms.ControlKind.Fieldset
+        || v.Control is OneRender.Forms.ControlKind.Fieldset or OneRender.Forms.ControlKind.Legend
         || IsLineClamp(c, in v);
 
     /// <summary>CSS Box 4 section 3.3: margin-trim applies to block containers (and multi-column containers) laid out as block flow.</summary>
@@ -665,7 +667,7 @@ public sealed partial class BlockLayoutEngine
         var frag = new Fragment(_out, t.Frag);
         _out.SetBorderBox(frag, new Rect(t.X + t.RelDx, t.Y + t.RelDy, t.W, bh));
         // CSS Containment 2 §3.2: a box with layout containment has no baseline of its own, whoever asks (flex, grid and inline layout synthesize one).
-        _out.SetBaseline(frag, t.Box >= 0 && (_boxes.Make(t.Box).Values.Contain & ContainParts.Layout) != 0 && _boxes.Make(t.Box).Values.HasLayoutOrPaintContainment ? double.NaN : t.FirstBaseline);
+        _out.SetBaseline(frag, t.Box >= 0 && _boxes.Make(t.Box).Values.HasLayoutContainment ? double.NaN : t.FirstBaseline);
         if (t.Asked)
         {
             NoteAnswer(in t, bh);
@@ -743,6 +745,17 @@ public sealed partial class BlockLayoutEngine
         HandUp(ti, bh, ovR, ovB, emptyClearing, cut);
     }
 
+    // HTML §15.3.13: the space of the fieldset's top border grows to the legend's margin box, and the legend is centred over the border: its
+    // border box in a wider border, else at its own margin but never ending above the border's inner edge. The result is its top from the
+    // fieldset's border edge; `end` is where the content box starts, from the fieldset's content edge.
+    private double PlaceLegend(int pi, double mt, double height, double mb, out double end)
+    {
+        double border = _boxes.Make(_frames[pi].Box).Values.BorderTopWidth;
+        double outer = mt + height + mb;
+        end = Math.Max(0, outer - border);
+        return outer > border ? mt : height < border ? (border - height) / 2 : Math.Max(mt, border - height);
+    }
+
     // The rest of closing a box: what its parent takes of it. A box whose inside is known (StandIn) comes here without having been laid out.
     private void HandUp(int ti, double bh, double ovR, double ovB, bool emptyClearing, bool cut)
     {
@@ -759,7 +772,7 @@ public sealed partial class BlockLayoutEngine
 
         double ovL = t.OvL, ovT = t.OvT;
         bool clipX = (fl & FrameFlags.ClipX) != 0, clipY = (fl & FrameFlags.ClipY) != 0;
-        if (t.Box >= 0 && (_boxes.Make(t.Box).Values.Contain & ContainParts.Layout) != 0 && _boxes.Make(t.Box).Values.HasLayoutOrPaintContainment)
+        if (t.Box >= 0 && _boxes.Make(t.Box).Values.HasLayoutContainment)
         {
             // CSS Containment 2 §3.2: with layout containment all overflow is ink overflow, so what spills out of the box is not scrollable
             // overflow of its ancestors (nothing is clipped).
@@ -821,12 +834,19 @@ public sealed partial class BlockLayoutEngine
             _frames[pi].InflowStartX = Math.Min(_frames[pi].InflowStartX, x + rdx - (tv.MarginLeft.Kind == LengthKind.Px ? tv.MarginLeft.Value : 0));
         }
 
+        double legendEnd = double.NaN;
+        if (tv.Control == ControlKind.Legend && pi >= 0 && _frames[pi].Box >= 0 && _boxes.Make(_frames[pi].Box).Values.Control == ControlKind.Fieldset)
+        {
+            y2 = PlaceLegend(pi, marginTop, bh, mb, out legendEnd);
+            _out.SetBorderBox(frag, new Rect(x + rdx, y2 + rdy, wd, bh));
+            mb = 0;
+        }
+
         // HTML §15.3.13: the rendered legend sits in the fieldset's border, so the fieldset's baseline is the first line of its content, not the legend's.
         Attach(pi, x, y2, wd, bh, mb, QuirkyEnd(in tv, false), tv.Control == ControlKind.Legend ? double.NaN : baseline, ovL, ovT, ovR, ovB, clipX, clipY, rdx, rdy);
-        if (tv.LegendGap > 0)
+        if (!double.IsNaN(legendEnd))
         {
-            // HTML §15.3.13: the fieldset's padding follows its rendered legend; margins after the legend do not merge into it.
-            _frames[pi].Cursor += tv.LegendGap;
+            _frames[pi].Cursor = legendEnd;
         }
 
         if (emptyClearing)
@@ -1331,7 +1351,7 @@ public sealed partial class BlockLayoutEngine
 
         // CSS Containment 2 §4: content-visibility: hidden skips the contents of a replaced element such as the root svg, which then has
         // no natural size either. (A block's own size stays what its styles give: it is the contents that are skipped.)
-        bool contained = v.HasSizeContainment || (v.ContentVisibility == ContentVisibilityKind.Hidden && c.Node.Replaced == ReplacedKind.Svg);
+        bool contained = v.HasSizeContainment;
         if (contained)
         {
             // CSS Sizing 4 §6: size containment replaces the natural size by contain-intrinsic-size (0 for none) and drops the natural ratio.
@@ -1382,6 +1402,13 @@ public sealed partial class BlockLayoutEngine
         else if (node.NaturalRatio > 0 && !contained)
         {
             ratio = turned ? 1 / node.NaturalRatio : node.NaturalRatio;
+        }
+
+        if (node.NaturalIsDefault && ratio > 0 && nw == 2 * nh)
+        {
+            // HTML §15.4: the 300 by 150 of a video or a frame with nothing loaded only stands in for a natural size. With a preferred
+            // ratio it has none, and is sized as other ratio-only replaced content (CSS2 §10.3.2).
+            nw = nh = double.NaN;
         }
 
         if (node.Replaced == ReplacedKind.Canvas && !(double.IsFinite(ratio) && ratio > 0))

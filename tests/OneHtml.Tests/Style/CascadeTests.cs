@@ -116,6 +116,21 @@ public class CascadeTests
     }
 
     [Fact]
+    public void TableAndRuleAttributesAreHints()
+    {
+        const string h = "<body><table id=t bordercolor=red width=0><tr><td id=c width=00 height=0>x</table><hr id=r color=green><table id=w width=1 background='a\\\"b.png'></table>";
+        DocumentStyles s = Styles(h);
+        ComputedStyle Of(string id) => s.GetStyle(s.Document.GetElementById(id));
+        Assert.Equal("red", Of("t").GetPropertyValue("border-left-color"));
+        Assert.False(Of("t").IsDeclared("width"));
+        Assert.False(Of("c").IsDeclared("width"));
+        Assert.False(Of("c").IsDeclared("height"));
+        Assert.Equal("green", Of("r").GetPropertyValue("color"));
+        Assert.Equal("1px", Of("w").GetPropertyValue("width"));
+        Assert.Contains("b.png", Of("w").GetPropertyValue("background-image"));
+    }
+
+    [Fact]
     public void Ua_sheet_hides_and_presentational_hint()
     {
         const string h = "<body><p id=a hidden>x</p><font id=f color=red size=5>y</font><table bgcolor=00ff00 id=t></table>";

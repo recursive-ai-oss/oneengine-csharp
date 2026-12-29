@@ -37,6 +37,12 @@ public sealed partial class HtmlPage
         }
     }
 
+    /// <summary>
+    /// Works out again what is inert after an <c>inert</c> attribute came or went: it reaches every element below, which a restyle in place
+    /// does not visit.
+    /// </summary>
+    internal void RefreshInert(StyleSource styles) => _front?.RefreshInert(styles.Document);
+
     // Called after the boxes were brought up to date: what a modal blocks may have changed.
     private void SettleTopLayer(StyleSource styles)
     {

@@ -759,6 +759,25 @@ public sealed partial class ImageStore
         return false;
     }
 
+    // CSS Color 4 section 10: an image that carries an ICC profile is in that colour space and is converted to sRGB; one without
+    // is sRGB already. A profile that does not fit the pixels is ignored.
+    private static OneImage.Image InSrgb(OneImage.Image image)
+    {
+        if (image.Metadata.EmbeddedColorProfile is not { } profile)
+        {
+            return image;
+        }
+
+        try
+        {
+            return image.ConvertColor(profile.Model == OneImage.ColorModel.Gray ? OneImage.ColorProfile.Gray : OneImage.ColorProfile.Srgb);
+        }
+        catch (ImageException)
+        {
+            return image;
+        }
+    }
+
     // A still image over the size one may take is reduced as its file stores it, so one that carries an orientation is loaded without it.
     private Source StillSource(int handle, OneImage.Image still, byte[] bytes, bool storedOrientation)
     {
@@ -778,7 +797,7 @@ public sealed partial class ImageStore
         // Turned or not as it is read, the size is the upright one.
         return new Source(handle, still.Width, still.Height)
         {
-            Still = turn == 1 ? still : OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false }),
+            Still = turn == 1 ? still : InSrgb(OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false })),
             Orientation = turn,
             Preferred = preferred,
             ByBands = storedOrientation || orientation == 1 || turn != 1,

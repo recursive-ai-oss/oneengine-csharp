@@ -276,6 +276,15 @@ internal sealed partial class StyleComputer
                 }
 
                 return false;
+            case PropertyId.ImageAnimation:
+                if (IsWord(v, "normal") || IsWord(v, "paused") || IsWord(v, "stopped") || IsWord(v, "running"))
+                {
+                    _r.ImageAnimation = IsWord(v, "paused") ? ImageAnimationKind.Paused : IsWord(v, "stopped") ? ImageAnimationKind.Stopped
+                        : IsWord(v, "running") ? ImageAnimationKind.Running : ImageAnimationKind.Normal;
+                    return true;
+                }
+
+                return false;
             case PropertyId.ImageOrientation:
                 if (IsWord(v, "from-image") || IsWord(v, "none"))
                 {
@@ -287,6 +296,13 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange:
                 return ParseWillChange(v);
             case PropertyId.WritingMode:
+                // CSS Writing Modes 4 section 3.2.1: the SVG 1.1 spellings map to the current values.
+                if (Word(v, LegacyWritingModeWords, out int legacy))
+                {
+                    _r.WritingMode = legacy >= 4 ? WritingModeKind.VerticalRl : WritingModeKind.HorizontalTb;
+                    return true;
+                }
+
                 if (Word(v, WritingModeWords, out int wmk))
                 {
                     _r.WritingMode = (WritingModeKind)wmk;
@@ -455,6 +471,7 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange: d.WillChange = s.WillChange; d.WillChangeEffects = s.WillChangeEffects; d.WillChangeContainingBlock = s.WillChangeContainingBlock; d.WillChangeFilterContainingBlock = s.WillChangeFilterContainingBlock; d.WillChangeGroup = s.WillChangeGroup; d.WillChangeZIndex = s.WillChangeZIndex; d.WillChangePosition = s.WillChangePosition; break;
             case PropertyId.BackgroundBlendMode: d.BackgroundBlendModes = s.BackgroundBlendModes; break;
             case PropertyId.ImageOrientation: d.ImageOrientationNone = s.ImageOrientationNone; break;
+            case PropertyId.ImageAnimation: d.ImageAnimation = s.ImageAnimation; break;
             case PropertyId.FontVariationSettings: d.FontVariationSettings = s.FontVariationSettings; break;
             case PropertyId.FontOpticalSizing: d.FontOpticalSizingNone = s.FontOpticalSizingNone; break;
             case PropertyId.WritingMode: d.WritingMode = s.WritingMode; break;
@@ -524,9 +541,10 @@ internal sealed partial class StyleComputer
             return true;
         }
 
-        if (seg.Length == 1 && TryLengthPart(seg[0], LengthAllow.Percent, out Length l) && l.Kind == LengthKind.Percent)
+        // A percentage in a calculation with a factor that needs this element, such as sign(1em - 1px), is kept as a calculation; 100% is 1.
+        if (seg.Length == 1 && TryLengthPart(seg[0], LengthAllow.Percent, out Length l) && l.Kind is LengthKind.Percent or LengthKind.Calc)
         {
-            factor = l.Value / 100;
+            factor = l.ResolveOr(100, 0) / 100;
             return double.IsFinite(factor);
         }
 
@@ -612,6 +630,8 @@ internal sealed partial class StyleComputer
                     }
 
                     f.Kind = TransformKind.Matrix;
+
+                    f.Name = TransformName.Matrix;
                     // CSS Viewport 1 §4: the translation of a matrix is a length, so the zoom scales it.
                     f.M = new Matrix4x4((float)m[0], (float)m[1], 0, 0, (float)m[2], (float)m[3], 0, 0, 0, 0, 1, 0, (float)(m[4] * _zoom), (float)(m[5] * _zoom), 0, 1);
                     return true;
@@ -636,6 +656,8 @@ internal sealed partial class StyleComputer
                     }
 
                     f.Kind = TransformKind.Matrix;
+
+                    f.Name = TransformName.Matrix3d;
                     f.M = new Matrix4x4(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], (float)(m[12] * _zoom), (float)(m[13] * _zoom), (float)(m[14] * _zoom), m[15]);
                     return true;
                 }
@@ -647,6 +669,8 @@ internal sealed partial class StyleComputer
                 }
 
                 f.Kind = TransformKind.Translate;
+
+                f.Name = TransformName.Translate;
                 f.X = l;
                 if (c == 2)
                 {
@@ -661,12 +685,15 @@ internal sealed partial class StyleComputer
                 return true;
             case "translatex":
                 f.Kind = TransformKind.Translate;
+                f.Name = TransformName.TranslateX;
                 return c == 1 && LengthOf(a[0], true, out f.X);
             case "translatey":
                 f.Kind = TransformKind.Translate;
+                f.Name = TransformName.TranslateY;
                 return c == 1 && LengthOf(a[0], true, out f.Y);
             case "translatez":
                 f.Kind = TransformKind.Translate;
+                f.Name = TransformName.TranslateZ;
                 if (c != 1 || !LengthOf(a[0], false, out l) || l.Kind != LengthKind.Px)
                 {
                     return false;
@@ -676,6 +703,7 @@ internal sealed partial class StyleComputer
                 return true;
             case "translate3d":
                 f.Kind = TransformKind.Translate;
+                f.Name = TransformName.Translate3d;
                 if (c != 3 || !LengthOf(a[0], true, out f.X) || !LengthOf(a[1], true, out f.Y) || !LengthOf(a[2], false, out l) || l.Kind != LengthKind.Px)
                 {
                     return false;
@@ -685,6 +713,7 @@ internal sealed partial class StyleComputer
                 return true;
             case "scale":
                 f.Kind = TransformKind.Scale;
+                f.Name = TransformName.Scale;
                 if (c is < 1 or > 2 || !ScaleFactorOf(a[0], out f.A))
                 {
                     return false;
@@ -694,40 +723,49 @@ internal sealed partial class StyleComputer
                 return c == 1 || ScaleFactorOf(a[1], out f.B);
             case "scalex":
                 f.Kind = TransformKind.Scale;
+                f.Name = TransformName.ScaleX;
                 return c == 1 && ScaleFactorOf(a[0], out f.A);
             case "scaley":
                 f.Kind = TransformKind.Scale;
+                f.Name = TransformName.ScaleY;
                 return c == 1 && ScaleFactorOf(a[0], out f.B);
             case "scalez":
                 f.Kind = TransformKind.Scale;
+                f.Name = TransformName.ScaleZ;
                 return c == 1 && ScaleFactorOf(a[0], out f.C);
             case "scale3d":
                 f.Kind = TransformKind.Scale;
+                f.Name = TransformName.Scale3d;
                 return c == 3 && ScaleFactorOf(a[0], out f.A) && ScaleFactorOf(a[1], out f.B) && ScaleFactorOf(a[2], out f.C);
             case "rotate":
             case "rotatez":
                 f.Kind = TransformKind.Rotate;
+                f.Name = lower.Length == 6 ? TransformName.Rotate : TransformName.RotateZ;
                 f.A = 0;
                 f.B = 0;
                 f.C = 1;
                 return c == 1 && AngleOf(a[0], out f.Angle);
             case "rotatex":
                 f.Kind = TransformKind.Rotate;
+                f.Name = TransformName.RotateX;
                 f.A = 1;
                 f.B = 0;
                 f.C = 0;
                 return c == 1 && AngleOf(a[0], out f.Angle);
             case "rotatey":
                 f.Kind = TransformKind.Rotate;
+                f.Name = TransformName.RotateY;
                 f.A = 0;
                 f.B = 1;
                 f.C = 0;
                 return c == 1 && AngleOf(a[0], out f.Angle);
             case "rotate3d":
                 f.Kind = TransformKind.Rotate;
+                f.Name = TransformName.Rotate3d;
                 return c == 4 && MathNumberOf(a[0], out f.A) && MathNumberOf(a[1], out f.B) && MathNumberOf(a[2], out f.C) && AngleOf(a[3], out f.Angle);
             case "skew":
                 f.Kind = TransformKind.Skew;
+                f.Name = TransformName.Skew;
                 f.C = 0;
                 f.B = 0;
                 if (c is < 1 or > 2 || !AngleOf(a[0], out f.A))
@@ -738,16 +776,19 @@ internal sealed partial class StyleComputer
                 return c == 1 || AngleOf(a[1], out f.B);
             case "skewx":
                 f.Kind = TransformKind.Skew;
+                f.Name = TransformName.SkewX;
                 f.C = 1;
                 f.B = 0;
                 return c == 1 && AngleOf(a[0], out f.A);
             case "skewy":
                 f.Kind = TransformKind.Skew;
+                f.Name = TransformName.SkewY;
                 f.C = 2;
                 f.A = 0;
                 return c == 1 && AngleOf(a[0], out f.B);
             case "perspective":
                 f.Kind = TransformKind.Perspective;
+                f.Name = TransformName.Perspective;
                 if (c != 1)
                 {
                     return false;
@@ -830,12 +871,13 @@ internal sealed partial class StyleComputer
         Span<double> s = [1, 1, 1];
         for (int i = 0; i < n; i++)
         {
-            if (!TryLengthPart(_parts[i], LengthAllow.Percent | LengthAllow.Number, out Length l) || l.Kind is not (LengthKind.Number or LengthKind.Percent))
+            if (!TryLengthPart(_parts[i], LengthAllow.Percent | LengthAllow.Number, out Length l) || l.Kind is not (LengthKind.Number or LengthKind.Percent or LengthKind.Calc))
             {
                 return false;
             }
 
-            s[i] = l.Kind == LengthKind.Percent ? l.Value / 100 : l.Value;
+            // A percentage left in a calculation is of 1, as a plain one is.
+            s[i] = l.Kind switch { LengthKind.Percent => l.Value / 100, LengthKind.Calc => l.ResolveOr(100, 0) / 100, _ => l.Value };
         }
 
         if (n == 1)

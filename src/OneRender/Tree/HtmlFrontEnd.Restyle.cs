@@ -101,14 +101,18 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         ComputedStyle cascaded = styles.GetStyle(element);
         tree.SetComputedSource(node, cascaded);
         tree.RestyleCustom(node, cascaded);
-        StyleId resolved = WithScrollbar(WithOwnContainer(WithPermissionBounds(Resolve(cascaded, parentStyle, parent >= 0, parent < 0, previous: new StyleId(tree.StyleOf(node).Index)), source), source), source);
+        StyleId resolved = WithScrollbar(WithRelevance(WithOwnContainer(WithPermissionBounds(Resolve(cascaded, parentStyle, parent >= 0, parent < 0, previous: new StyleId(tree.StyleOf(node).Index)), source), source), source), source);
         resolved = HideNoscript(element, resolved);
-        bool wasSplit = _fieldsetOrig.TryGetValue(node, out int splitFrom);
+        bool wasSplit = FieldsetOrig.TryGetValue(node, out int splitFrom);
         resolved = AdjustControlStyle(element, SplitFieldset(element, node, resolved), parent < 0 ? default : tree.StyleOf(parent));
         NoteFieldsetSplit(tree, node, wasSplit, splitFrom);
         // A select that takes or leaves its base appearance holds other boxes.
         _generatedStale |= element.LocalName == "select" && element.Namespace == ElementNamespace.Html
             && _baseSelects.ContainsKey(node) != (tree.Styles[resolved].Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base) && tree.FirstChildOf(node) >= 0;
+        NoteRenderedLegend(tree, element, node, parent);
+        // A legend may have left these display: contents elements for the fieldset, out of reach of a restyle from here.
+        _generatedStale |= parent >= 0 && tree.Styles[resolved].Display.IsContents && tree.Styles[tree.StyleOf(parent)].IsFieldsetContent
+            && resolved.Index != tree.StyleOf(node).Index;
         tree.SetUnvisitedStyle(node, _unvisitedStyle);
         if (tree.Styles[resolved].Control == Forms.ControlKind.Range)
         {
@@ -266,6 +270,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
                 StyleId ms = marker is null ? tree.Styles.GetAnonymous(parentStyle, DisplayType.Inline) : Resolve(marker, parentStyle, true, false);
                 if (tree.TextOf(node).IsEmpty)
                 {
+                    SizeImageMarker(node, ms);
                     return ms;
                 }
 

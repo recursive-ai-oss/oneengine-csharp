@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
+- `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
+- `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
+- `progress()` in CSS math expressions.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
@@ -14,6 +18,30 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Typing and editing commands leave a text field that a script has hidden unchanged.
 - Ctrl+Backspace or Ctrl+Delete over a selection in an editing host reports `deleteContentBackward` or `deleteContentForward`.
 - Backspace in an editing host that holds only its markup's white space leaves it alone.
+- View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
+- A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
+- `getKeyframes()` of a view transition group animation gives its end keyframe.
+- SVG: `use` reads a file without a fragment, an XML file with another root and the references the copy makes to further files; `text-transform` applies to SVG text; a printed drawing shows its animations at time zero; a `data:` image keeps its fragment out of the drawing, an invalid `viewBox` on a `view` is ignored, a zero `viewBox` shows nothing rather than a broken image, and an overflowing zoomed drawing keeps its zoom and paints no background in its margin.
+- Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
+- A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
+- The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
+- A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
+- `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
+- A capture asked for in a `lostpointercapture` listener waits for the next event and a removed element gets none; an element removed under the pointer and put back is entered again.
+- After `blur()`, keys scroll from the last press again, not from the element that lost the focus.
+- Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
+- Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
+- `flex-flow` takes `balance`, `flex-wrap` serializes as `wrap-reverse balance`, and `flex-line-count` takes math functions.
+- Resolved line names of subgrids (orthogonal ones too), math functions in grid lines, and `subgrid` without a parent grid resolving to `none`.
+- Fieldsets lay their content out in an anonymous content box under the legend; legacy table, rule and background attributes apply.
+- Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
+- List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
+- Floats of no width or height take their place.
+- `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
+- `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
+- `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.
+- Animations: matrices and unpaired transform functions accumulate, filter accumulation clamps only the result, a perspective can reach `0px`, position keywords measured from the far edge interpolate and add correctly, and `clip-rule` and `color-interpolation-filters` animate.
+- `clip` on a positioned box flattens `transform-style: preserve-3d`.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 
@@ -80,6 +108,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - SVG: the geometry and paint properties (`cx`, `r`, `fill`, …) animate from `element.animate()` as from CSS, also on elements outside an `svg`, and compose with `add` and `accumulate`.
 
+- `content-visibility: auto`: an interactive page skips elements that are not relevant to the user, sizes them by `contain-intrinsic-size` and fires `contentvisibilityautostatechange`; `content-visibility: hidden` draws no replaced content and is not scrolled into.
+- Fixed: box `shape-outside` values follow `corner-shape`; percentage parts of `calc()` minimums count as zero in intrinsic sizes; a size-contained item of a column flex container starts from its `contain-intrinsic-size`; an image with a content-keyword minimum or maximum is laid out again when its file arrives.
 - Paged output: a safe printable inset is applied as at most a quarter of the sheet's shorter side, so a very large one no longer shrinks the page area to 1px.
 - The rendered legend of a multi-column fieldset stays in the border, above the columns.
 - Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.

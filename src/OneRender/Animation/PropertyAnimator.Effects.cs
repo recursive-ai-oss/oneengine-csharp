@@ -115,6 +115,7 @@ internal static partial class PropertyAnimator
             for (int i = 0; i < paired; i++)
             {
                 LerpFunction(work!.Functions[i], fa[i], fb[i], t, in ctx);
+                work.Functions[i].Name = NameOfPair(fa[i], fb[i]);
             }
 
             work!.Functions[paired].M = TransformMath.Store(mr);
@@ -151,6 +152,7 @@ internal static partial class PropertyAnimator
             TransformFunction? x = i < fa.Length ? fa[i] : null;
             TransformFunction? y = i < fb.Length ? fb[i] : null;
             LerpFunction(work!.Functions[i], x, y, t, in ctx);
+            work.Functions[i].Name = NameOfPair(x, y);
         }
 
         work!.Touch();
@@ -193,6 +195,27 @@ internal static partial class PropertyAnimator
 
     private static TransformKind KindOfPair(TransformFunction? a, TransformFunction? b) => (a ?? b)!.Kind;
 
+    // CSS Transforms 2 section 12: two functions of one name keep it; others are written as their common primitive, the three-dimensional
+    // one when either is.
+    private static TransformName NameOfPair(TransformFunction? a, TransformFunction? b)
+    {
+        TransformName x = (a ?? b)!.Name, y = (b ?? a)!.Name;
+        if (x == y)
+        {
+            return x;
+        }
+
+        bool deep = ComputedValueText.Is3D(x) || ComputedValueText.Is3D(y);
+        return (a ?? b)!.Kind switch
+        {
+            TransformKind.Translate => deep ? TransformName.Translate3d : TransformName.Translate,
+            TransformKind.Scale => deep ? TransformName.Scale3d : TransformName.Scale,
+            TransformKind.Rotate => deep ? TransformName.Rotate3d : TransformName.Rotate,
+            TransformKind.Matrix => deep ? TransformName.Matrix3d : TransformName.Matrix,
+            _ => TransformName.Unnamed,
+        };
+    }
+
     // CSS Transforms 1 §9: functions of the same primitive type interpolate directly; others make the lists fall back to matrices.
     private static bool Compatible(TransformFunction a, TransformFunction b)
     {
@@ -230,6 +253,14 @@ internal static partial class PropertyAnimator
         return Math.Abs((a.A / la) - (b.A / lb)) < 1e-9 && Math.Abs((a.B / la) - (b.B / lb)) < 1e-9 && Math.Abs((a.C / la) - (b.C / lb)) < 1e-9;
     }
 
+    // One offset of a translation. A zero percentage met by a zero length is no offset and reads 0px, as a function that leaves the
+    // offset out does.
+    private static Length Offset(Length a, Length b, double t)
+    {
+        Length r = LerpLength(a, b, t, false);
+        return a.Kind != b.Kind && r is { Kind: LengthKind.Percent, Value: 0 } ? Length.Zero : r;
+    }
+
     private static void LerpFunction(TransformFunction r, TransformFunction? a, TransformFunction? b, double t, in InterpolationContext ctx)
     {
         switch (r.Kind)
@@ -237,8 +268,8 @@ internal static partial class PropertyAnimator
             case TransformKind.Translate:
             {
                 Length ax = a?.X ?? Length.Zero, ay = a?.Y ?? Length.Zero, bx = b?.X ?? Length.Zero, by = b?.Y ?? Length.Zero;
-                r.X = LerpLength(ax, bx, t, false);
-                r.Y = LerpLength(ay, by, t, false);
+                r.X = Offset(ax, bx, t);
+                r.Y = Offset(ay, by, t);
                 r.Z = Lerp(a?.Z ?? 0, b?.Z ?? 0, t);
                 break;
             }
@@ -434,13 +465,8 @@ internal static partial class PropertyAnimator
             FilterKind kind = i < a.Functions.Length ? a.Functions[i].Kind : b.Functions[i].Kind;
             FilterFunction x = i < a.Functions.Length ? a.Functions[i] : Identity(kind);
             FilterFunction y = i < b.Functions.Length ? b.Functions[i] : Identity(kind);
+            // The sum is not clamped here: interpolation runs between the sums, and its result is what the range applies to.
             double amount = x.Amount + y.Amount - NeutralAmount(kind);
-            amount = kind switch
-            {
-                FilterKind.Grayscale or FilterKind.Invert or FilterKind.Opacity or FilterKind.Sepia => Math.Clamp(amount, 0, 1),
-                FilterKind.HueRotate => amount,
-                _ => Math.Max(0, amount),
-            };
             fns[i] = new FilterFunction(kind, amount, x.OffsetX + y.OffsetX, x.OffsetY + y.OffsetY, x.Color, null);
             if (i > 0)
             {
@@ -657,6 +683,20 @@ internal static partial class PropertyAnimator
         return CssQuantity.TryParse(CssTree.ParseComponentValueList(text).Values, QuantityKinds.LengthPercentage, out CssQuantity q)
             ? new Length(LengthKind.Calc, 0, new CalcValue(q, LengthContext.Default, AnimZoom))
             : Length.Zero;
+    }
+
+    // CSS Borders 4, border-shape: two values of as many shapes interpolate shape by shape, as clip-path does.
+    private static bool BorderShapesInterpolable(in ComputedValues a, in ComputedValues b) =>
+        a.Ext.BorderShapeOuter is { } outer && b.Ext.BorderShapeOuter is { } other && ClipPathsInterpolable(outer, other)
+        && (a.Ext.BorderShapeInner is null
+            ? b.Ext.BorderShapeInner is null
+            : b.Ext.BorderShapeInner is { } inner && ClipPathsInterpolable(a.Ext.BorderShapeInner, inner));
+
+    private static ClipPathSpec LerpBorderShape(ClipPathSpec a, ClipPathSpec b, double t)
+    {
+        ClipPathSpec mixed = LerpClipPaths(a, b, t);
+        string written = a.Text[(a.Text.LastIndexOf(')') + 1)..]; // the reference box, where the value names one
+        return written.Length == 0 ? mixed : mixed.Rebox(a.Box, mixed.Text + written);
     }
 
     private static ClipPathSpec LerpClipPaths(ClipPathSpec a, ClipPathSpec b, double t) => MixClipPaths(a, b, t, add: false);

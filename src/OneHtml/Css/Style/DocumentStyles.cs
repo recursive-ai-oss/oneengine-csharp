@@ -2096,7 +2096,7 @@ public sealed partial class DocumentStyles
         DocumentStyles fallback = this;
         if (oldToNew is not null)
         {
-            newToOld = Inverse(oldToNew, newDocument.NodeCount);
+            newToOld = IsIdentity(oldToNew, newDocument.NodeCount) ? oldToNew : Inverse(oldToNew, newDocument.NodeCount);
 
             fallback = Remapped(newDocument, newContext, engine, newToOld, oldToNew);
         }
@@ -4597,8 +4597,20 @@ public sealed partial class DocumentStyles
         const SelectorDependencies ReadsMoreThanAncestors = SelectorDependencies.Has | SelectorDependencies.Empty | SelectorDependencies.Structural
             | SelectorDependencies.SiblingCombinator | SelectorDependencies.FormState | SelectorDependencies.ScriptFormState
             | SelectorDependencies.CustomState | SelectorDependencies.LangOrDir;
-        if (newToOld is null || change.Seed is not { Moved.Length: 0 } || rules is { Removed.Count: > 0 } or { Added.Count: > 0 }
-            || change.EndedStates is not null || StateChainsChanged(view, oldToNew) || FullscreenReachChanged(view, oldToNew)
+        if (change.Seed is not { Moved.Length: 0 } || rules is { Removed.Count: > 0 } or { Added.Count: > 0 }
+            || change.EndedStates is not null || StateChainsChanged(view, oldToNew) || FullscreenReachChanged(view, oldToNew))
+        {
+            return true;
+        }
+
+        // A script that sizes a box or notes something on an element (style, data-*) changes what no scoped rule reads, whatever else they read.
+        if (change.Elements.Count > 0 && OnlyUnreadAttributes())
+        {
+            return false;
+        }
+
+        // No map from new to old indices (every node kept its own) says nothing about what moved between slots.
+        if (newToOld is null
             || ((_engine.Db.ScopedDependencies | view._engine.Db.ScopedDependencies) & ReadsMoreThanAncestors) != 0
             || HasForwardingSlot(_doc) || HasForwardingSlot(view._doc))
         {
@@ -4615,6 +4627,28 @@ public sealed partial class DocumentStyles
         }
 
         return false;
+
+        bool OnlyUnreadAttributes()
+        {
+            foreach (ElementChange ch in change.Elements)
+            {
+                if (ch.AttributeNames is not { Count: > 0 } changed || OldIndex(newToOld, ch.NodeIndex) < 0)
+                {
+                    return false;
+                }
+
+                foreach (string name in changed)
+                {
+                    if (!(name.Equals("style", StringComparison.OrdinalIgnoreCase) || name.StartsWith("data-", StringComparison.OrdinalIgnoreCase))
+                        || _engine.Db.ScopedRulesMayRead(name) || view._engine.Db.ScopedRulesMayRead(name))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
 
         // A slot that is itself assigned to a slot passes its elements on: they can get other ::slotted() rules and keep their flat parent.
         static bool HasForwardingSlot(Document doc)

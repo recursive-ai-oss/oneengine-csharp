@@ -84,6 +84,9 @@ public class EditPatchTests
     {
         { Field, false },
         { Field, true },
+        // A page with a frame: its field is patched all the same.
+        { Field + "<iframe srcdoc='framed' style='height:40px'></iframe>", false },
+        { "<textarea id=f style='width:560px;height:40px'>hello world</textarea><iframe srcdoc='framed' style='height:40px'></iframe>", false },
         { "<div style='transform:translate(13px,7px) rotate(2deg);width:200px'>" + Field + "</div>", false },
         { "<div style='overflow:hidden;border-radius:12px;width:120px;padding:4px;margin:10px'>" + Field + "</div>", false },
         { "<div style='height:60px;overflow:auto;width:200px'><div style='height:40px'></div>" + Field + "<div style='height:200px'></div></div>", false },

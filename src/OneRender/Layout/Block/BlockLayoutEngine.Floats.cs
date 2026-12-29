@@ -400,7 +400,7 @@ public sealed partial class BlockLayoutEngine : IFloatMover
     {
         for (Box c = _boxes.Make(box).FirstChild; !c.IsNull; c = c.NextSibling)
         {
-            if (c.Values.ColumnSpan == ColumnSpanKind.All || Fragmenter.IsColumnedLegend(c))
+            if (c.Values.ColumnSpan == ColumnSpanKind.All)
             {
                 return true;
             }
@@ -553,7 +553,7 @@ public sealed partial class BlockLayoutEngine : IFloatMover
             s.MaxBottomRight = bottom;
         }
 
-        if (w > 0 && h > 0 && !s.Capped)
+        if ((w > 0 || h > 0) && !s.Capped)
         {
             if (_floatCount - s.FloatBase >= MaxFloats)
             {
@@ -799,5 +799,34 @@ public sealed partial class BlockLayoutEngine : IFloatMover
         };
         marginBox = PlaceFloatRecord(in rec, request.BfcTop, minBfcTop);
         return frag;
+    }
+
+    private static bool ForcesPage(BreakKind k) => k is BreakKind.Page or BreakKind.Left or BreakKind.Right or BreakKind.Recto or BreakKind.Verso;
+
+    // Paged Media 3 section 7.3: a change of page name from the in-flow box before forces a break as well.
+    private static bool ChangesPageName(Box box)
+    {
+        Box before = box.PreviousSibling;
+        for (int steps = 0; !before.IsNull && steps < 8; before = before.PreviousSibling, steps++)
+        {
+            if ((before.Flags & BoxTraits.OutOfFlow) == 0)
+            {
+                return !string.Equals(before.Values.PageName, box.Values.PageName, StringComparison.Ordinal);
+            }
+        }
+
+        return false;
+    }
+
+    // Whether floats are pending whose end is less than a page away. A longer float goes on beside the content after the break.
+    private bool FloatsEndOnThisPage(int pi)
+    {
+        if (_bsp == 0 || _floatCount <= _bfcs[_bsp - 1].FloatBase)
+        {
+            return false;
+        }
+
+        ref readonly Frame f = ref _frames[pi];
+        return _bfcs[_bsp - 1].MaxBottom - (f.BfcTop + f.Cursor) <= _icbH;
     }
 }

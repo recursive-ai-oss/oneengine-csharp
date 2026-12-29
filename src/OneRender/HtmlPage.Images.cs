@@ -292,6 +292,12 @@ public sealed partial class HtmlPage
             return false;
         }
 
+        // CSS Sizing 3 §3.2: a minimum or maximum in a content keyword is measured from the file (min-width: min-content lifts a given width).
+        if (v.MinWidth.IsIntrinsicKeyword || v.MaxWidth.IsIntrinsicKeyword || v.MinHeight.IsIntrinsicKeyword || v.MaxHeight.IsIntrinsicKeyword)
+        {
+            return false;
+        }
+
         // CSS Sizing 4 §5.1: with `auto <ratio>` the file's ratio wins once it is known, so the two must agree.
         double ratioAfter = UsedNaturalRatio(st, node);
         bool fixedRatio = v.AspectRatio > 0 && (!v.AspectRatioAuto || (Agrees(ratioBefore, v.AspectRatio) && Agrees(ratioAfter, v.AspectRatio)));
@@ -379,5 +385,18 @@ public sealed partial class HtmlPage
         }
 
         return false;
+    }
+
+    // The typed values of a cascaded style that no styled node holds, such as those of an element inside an inline svg.
+    internal bool TryComputeValues(RecursiveAI.OneHtml.Css.ComputedStyle style, out OneRender.Style.ComputedValues values)
+    {
+        values = default;
+        if (_front is null)
+        {
+            return false;
+        }
+
+        values = _front.ComputeDetached(style);
+        return true;
     }
 }

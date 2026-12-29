@@ -566,6 +566,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
+        _fieldSelectionSet = true;
         int anchor = s.Editor.Anchor, focus = s.Editor.Focus;
         s.Editor.Select(start, end);
         s.UpdateView(_lastTime);
@@ -656,7 +657,18 @@ public sealed partial class InteractivePage
             return HostInsertText(text, "insertText", time, cancellationToken);
         }
 
-        return RunEdit(s => s.Insert(_editHost!, text, "insertText", text, TextEditor.EditKind.Typing, time), time, cancellationToken);
+        InputOutcome outcome;
+        _keyDepth++;
+        try
+        {
+            outcome = RunEdit(s => s.Insert(_editHost!, text, "insertText", text, TextEditor.EditKind.Typing, time), time, cancellationToken);
+        }
+        finally
+        {
+            _keyDepth--;
+        }
+
+        return outcome | ShowHoverAfterKey();
     }
 
     /// <summary>Copies the selection of the focused control to <see cref="Clipboard"/> (fires <c>copy</c>).</summary>

@@ -30,7 +30,7 @@ internal static partial class ComputedValueText
             case PropertyId.Scale: return ScaleText(v.Scale);
             case PropertyId.TransformOrigin: return PositionText(v.TransformOrigin) + (v.TransformOriginZ != 0 ? " " + CssText.Px(v.TransformOriginZ) : string.Empty);
             case PropertyId.TransformBox: return TransformBoxNames[(int)v.TransformBox];
-            case PropertyId.Perspective: return v.Perspective > 0 ? CssText.Px(v.Perspective) : "none";
+            case PropertyId.Perspective: return v.Perspective == double.Epsilon ? "0px" : v.Perspective > 0 ? CssText.Px(v.Perspective) : "none";
             case PropertyId.PerspectiveOrigin: return PositionText(v.PerspectiveOrigin);
             case PropertyId.TransformStyle: return v.TransformStyle == TransformStyleKind.Flat ? "flat" : "preserve-3d";
             case PropertyId.BackfaceVisibility: return v.BackfaceHidden ? "hidden" : "visible";
@@ -65,6 +65,7 @@ internal static partial class ComputedValueText
             case PropertyId.ContainIntrinsicWidth: return ContainIntrinsicText(v.ContainIntrinsicWidth, (v.RemembersSize & 1) != 0);
             case PropertyId.ContainIntrinsicHeight: return ContainIntrinsicText(v.ContainIntrinsicHeight, (v.RemembersSize & 2) != 0);
             case PropertyId.ImageOrientation: return v.ImageOrientationNone ? "none" : "from-image";
+            case PropertyId.ImageAnimation: return v.ImageAnimation switch { ImageAnimationKind.Paused => "paused", ImageAnimationKind.Stopped => "stopped", ImageAnimationKind.Running => "running", _ => "normal" };
             case PropertyId.FontVariationSettings: return v.FontVariationSettings is null ? "normal" : v.FontVariationSettings.ToString();
             case PropertyId.WritingMode: return WritingModeNames[(int)v.WritingMode];
             case PropertyId.TextOrientation: return TextOrientationNames[(int)v.TextOrientation];

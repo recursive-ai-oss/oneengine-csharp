@@ -1525,7 +1525,8 @@ public sealed partial class InteractivePage
         }
 
         int visited = 0;
-        for (Node n = sn; !n.IsNull && visited++ < 200_000; n = NextInTree(n))
+        bool composed = !SameTree(sn, en);
+        for (Node n = sn; !n.IsNull && visited++ < 200_000; n = composed ? NextShadowIncluding(n) : NextInTree(n))
         {
             if (n.Kind != NodeKind.Text)
             {

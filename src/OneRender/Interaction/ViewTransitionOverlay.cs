@@ -214,6 +214,9 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
         return _styles.GetValueOrDefault(node)?.GetPropertyValue(property) ?? string.Empty;
     }
 
+    // What the cascade gave one box, no animation applied.
+    public string Cascaded(int node, string property) => _styles.GetValueOrDefault(node)?.GetPropertyValue(property) ?? string.Empty;
+
     // The user agent declarations of a part that shows no group yet.
     public static string UserAgentOf(ViewTransitionPart part) => UserAgent(new Box(0, -1, new ViewTransitionPseudoElement(part), null, null));
 

@@ -21,6 +21,9 @@ internal struct TextExt
     /// <summary><c>text-transform</c> keywords beyond the case ones: 1 full-width, 2 full-size-kana.</summary>
     public byte TransformFlags;
 
+    /// <summary>The <c>math-auto</c> value of <see cref="TransformFlags"/> (MathML Core), which stands alone.</summary>
+    public const byte MathAuto = 4;
+
     /// <summary><c>reading-flow</c> (CSS Display 4 section 5): a <see cref="ReadingFlowKind"/>; 0 is <c>normal</c>.</summary>
     public byte ReadingFlow;
 
@@ -201,6 +204,9 @@ internal struct TextExt
     /// <summary><c>hyphenate-character</c> (CSS Text 4 section 6.3): the string drawn at a hyphenation break, or null for <c>auto</c> (a hyphen). Inherited.</summary>
     public string? HyphenString;
 
+    /// <summary><c>hyphenate-limit-chars</c> (CSS Text 4 section 6.5): word length, characters before and after a break, one byte each from the high end; 0 in a byte is <c>auto</c>. Inherited.</summary>
+    public int HyphenLimits;
+
     /// <summary>text-autospace (CSS Text 4 section 8.4) as the spacings that are switched off: 1 ideograph-alpha, 2 ideograph-numeric. 0 is normal, the initial value.</summary>
     public byte Autospace;
 
@@ -323,6 +329,7 @@ internal struct TextExt
         t.LanguageOverride = parent.LanguageOverride;
         t.FontPalette = parent.FontPalette;
         t.HyphenString = parent.HyphenString;
+        t.HyphenLimits = parent.HyphenLimits;
         t.Autospace = parent.Autospace;
         t.SpacingTrim = parent.SpacingTrim;
         t.TextFit = parent.TextFit;
@@ -334,7 +341,7 @@ internal struct TextExt
         return t;
     }
 
-    public readonly bool Equals(in TextExt o) => InsetStart.Equals(o.InsetStart) && InsetEnd.Equals(o.InsetEnd) && WordSpaceTransform == o.WordSpaceTransform && TransformFlags == o.TransformFlags && SkipInk == o.SkipInk && RubyAlign == o.RubyAlign && RubyPosition == o.RubyPosition && RubyOverhang == o.RubyOverhang && RubyMerge == o.RubyMerge
+    public readonly bool Equals(in TextExt o) => InsetStart.Equals(o.InsetStart) && InsetEnd.Equals(o.InsetEnd) && WordSpaceTransform == o.WordSpaceTransform && HyphenLimits == o.HyphenLimits && TransformFlags == o.TransformFlags && SkipInk == o.SkipInk && RubyAlign == o.RubyAlign && RubyPosition == o.RubyPosition && RubyOverhang == o.RubyOverhang && RubyMerge == o.RubyMerge
         && ReadingFlow == o.ReadingFlow && ReadingOrder == o.ReadingOrder && FrameSizing == o.FrameSizing
         && BlockStepSize.Equals(o.BlockStepSize) && BlockStepInsert == o.BlockStepInsert && BlockStepAlign == o.BlockStepAlign && BlockStepRound == o.BlockStepRound
         && ShapeMargin.Equals(o.ShapeMargin) && ShapeImageThreshold.Equals(o.ShapeImageThreshold) && Equals(ShapeOutline, o.ShapeOutline) && Equals(ShapeImage, o.ShapeImage)
@@ -404,6 +411,7 @@ internal struct TextExt
         h.Add(LanguageOverride, StringComparer.Ordinal);
         h.Add(FontPalette, StringComparer.Ordinal);
         h.Add(HyphenString, StringComparer.Ordinal);
+        h.Add(HyphenLimits);
         h.Add(MathDepth);
         h.Add(MathCompact);
         h.Add(FlexLineCountM1);
@@ -477,6 +485,7 @@ internal struct TextExt
             case PropertyId.FontLanguageOverride: d.LanguageOverride = s.LanguageOverride; break;
             case PropertyId.FontPalette: d.FontPalette = s.FontPalette; break;
             case PropertyId.HyphenateCharacter: d.HyphenString = s.HyphenString; break;
+            case PropertyId.HyphenateLimitChars: d.HyphenLimits = s.HyphenLimits; break;
             case PropertyId.TextAutospace: d.Autospace = s.Autospace; break;
             case PropertyId.TextSpacingTrim: d.SpacingTrim = s.SpacingTrim; break;
             case PropertyId.TextFit: d.TextFit = s.TextFit; d.TextFitLimit = s.TextFitLimit; break;
@@ -497,6 +506,14 @@ internal struct TextExt
         }
     }
 
+    // CSS Text 4 section 6.5: an omitted third value is the second, and an omitted second is auto, so the shortest form leaves those out.
+    private static string HyphenLimitText(int packed)
+    {
+        static string One(int n) => n == 0 ? "auto" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        int word = packed >> 16, before = (packed >> 8) & 255, after = packed & 255;
+        return after != before ? One(word) + " " + One(before) + " " + One(after) : before != 0 ? One(word) + " " + One(before) : One(word);
+    }
+
     /// <summary>The serialized <c>text-transform</c>: the case keyword (omitted when none and a flag follows), then the flags.</summary>
     public static string TransformText(in ComputedValues v)
     {
@@ -508,6 +525,11 @@ internal struct TextExt
             _ => "none",
         };
         int f = v.Ext.TransformFlags;
+        if (f == MathAuto)
+        {
+            return "math-auto";
+        }
+
         if (f == 0)
         {
             return kase;
@@ -643,6 +665,8 @@ internal struct TextExt
             }
             case PropertyId.HyphenateCharacter:
                 return v.Ext.HyphenString is null ? "auto" : "\"" + v.Ext.HyphenString.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+            case PropertyId.HyphenateLimitChars:
+                return HyphenLimitText(v.Ext.HyphenLimits);
             case PropertyId.FontPalette:
                 return v.Ext.FontPalette ?? "normal";
             case PropertyId.MathDepth:

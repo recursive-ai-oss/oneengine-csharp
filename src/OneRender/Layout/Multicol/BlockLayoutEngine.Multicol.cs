@@ -10,6 +10,11 @@ public sealed partial class BlockLayoutEngine
 
     private readonly Fragmenter _frag = new();
 
+    // Multicol 1 section 2: the column properties apply to block containers, table cells and captions among them; a table box
+    // and the other layout modes' containers are not block containers.
+    private static bool HoldsColumns(FormattingContext context) =>
+        context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.TableCell or FormattingContext.TableCaption;
+
     /// <summary>
     /// Multicol 1 §3.4: the used column count and width for a container whose content box is <paramref name="available"/> wide.
     /// <c>column-gap: normal</c> is 1em (§4.1).
@@ -32,7 +37,8 @@ public sealed partial class BlockLayoutEngine
         int n;
         if (v.ColumnWidth.Kind != LengthKind.Auto)
         {
-            double cw = Math.Max(0, v.ColumnWidth.Value);
+            // Multicol 1 section 3.1: used column widths are at least 1px.
+            double cw = Math.Max(1, v.ColumnWidth.Value);
             double denom = cw + gap;
             double fit = denom > 0 ? Math.Floor((w + gap) / denom) : MaxColumns;
             n = (int)Math.Clamp(fit, 1, MaxColumns);
@@ -76,6 +82,21 @@ public sealed partial class BlockLayoutEngine
         return false;
     }
 
+    // Whether the in-flow box before this one is a spanner. A few boxes out of flow between them are passed over.
+    private static bool FollowsSpanner(Box box)
+    {
+        Box before = box.PreviousSibling;
+        for (int steps = 0; !before.IsNull && steps < 8; before = before.PreviousSibling, steps++)
+        {
+            if ((before.Flags & BoxTraits.OutOfFlow) == 0)
+            {
+                return before.Values.ColumnSpan == ColumnSpanKind.All;
+            }
+        }
+
+        return false;
+    }
+
     private static void MulticolOpen(ref Frame nf, in ComputedValues v, double contentW)
     {
         ResolveColumns(in v, contentW, out double colW, out double gap, out int count);
@@ -108,6 +129,14 @@ public sealed partial class BlockLayoutEngine
         if (double.IsNaN(height) && !double.IsInfinity(t.MaxH))
         {
             height = t.MaxH;
+        }
+
+        // CSS 2.2 section 17.5.3: a table cell's height is a minimum for its row, so balanced columns are as tall as their content asks,
+        // however small the height; a taller one is applied to the cell by the row.
+        bool balancedCell = _boxes.Make(t.Box).Context == FormattingContext.TableCell && v.ColumnFill == ColumnFillKind.Balance && v.ColumnHeight.Kind != LengthKind.Px && v.ColumnWrap != ColumnWrapKind.Wrap;
+        if (balancedCell)
+        {
+            height = double.NaN;
         }
 
         // Multicol 2 section 4.2 and 4.4: a set column-height fixes the columns' block size and column-wrap (auto: wrap) puts overflow
@@ -193,6 +222,11 @@ public sealed partial class BlockLayoutEngine
         }
 
         double contentH = !double.IsNaN(t.SpecH) ? (plan.Nested ? outH : t.SpecH) : Math.Max(t.MinH, Math.Min(t.MaxH, outH));
+        if (balancedCell)
+        {
+            // A cell is at least as tall as its columns; max-height has no meaning on it (CSS 2.2 section 10.7).
+            contentH = Math.Max(outH, double.IsNaN(t.SpecH) ? t.MinH : t.SpecH);
+        }
 
         // The strip is as tall as all the columns together; the container's overflow is its columns, which can stick out sideways.
         t.OvT = 0;
@@ -363,7 +397,7 @@ public sealed partial class BlockLayoutEngine
     private static void MulticolIntrinsic(Box b, ref double min, ref double max, double spanMin = 0, double spanMax = 0)
     {
         ref readonly ComputedValues v = ref b.Values;
-        if (!v.IsMulticol || b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
+        if (!v.IsMulticol || !HoldsColumns(b.Context))
         {
             return;
         }

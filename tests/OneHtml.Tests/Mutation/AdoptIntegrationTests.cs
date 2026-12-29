@@ -183,4 +183,42 @@ public class AdoptIntegrationTests
         MutableNode far = other.ImportNode(top, true);
         Assert.Equal(DomExceptionKind.LimitExceeded, Assert.Throws<DomException>(() => low.AppendChild(far)).Kind);
     }
+
+    [Fact]
+    public void The_adoption_hooks_can_read_what_a_column_of_the_old_document_holds_for_each_node()
+    {
+        MutableDocument a = WptNodes.Html("<div id=one><b>x</b></div>");
+        MutableDocument b = WptNodes.Html();
+        var column = a.Store.CreateColumn<object?>();
+        var hooks = new ColumnReader(column);
+        using IDisposable registration = b.AddMutationHooks(hooks);
+
+        // One root, then all the children of a fragment at once: the two ways a subtree is adopted.
+        MutableNode one = a.GetElementById("one");
+        MutableNode fragment = a.CreateDocumentFragment();
+        MutableNode first = fragment.AppendChild(a.CreateElement("i"));
+        MutableNode second = fragment.AppendChild(a.CreateElement("u"));
+        MutableNode[] old = [one, one.FirstChild, one.FirstChild.FirstChild, first, second];
+        foreach (MutableNode node in old)
+        {
+            column[node.Slot] = node.NodeName;
+        }
+
+        b.AdoptNode(one);
+        WptNodes.Body(b).AppendChild(fragment);
+
+        Assert.Equal(old.Length, hooks.Moved.Count);
+        Assert.All(hooks.Moved, moved => Assert.Equal(moved.Name, moved.Held));
+        Assert.All(old, node => Assert.True(node.IsStale));
+        Assert.All(old, node => Assert.Null(column[node.Slot]));
+    }
+
+    private sealed class ColumnReader(RecursiveAI.OneEngine.NodeColumn<object?> column) : MutationHooks
+    {
+        public List<(string Name, object? Held)> Moved { get; } = [];
+
+        public override MutationSteps Steps => MutationSteps.Adopting;
+
+        public override void NodeAdopted(MutableNode oldNode, MutableNode newNode) => Moved.Add((newNode.NodeName, column[oldNode.Slot]));
+    }
 }
