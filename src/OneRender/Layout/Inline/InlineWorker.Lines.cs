@@ -491,9 +491,9 @@ internal sealed partial class InlineWorker
                 _besideFloat = avail < _availW - 0.001;
                 if (avail <= 0 && !double.IsPositiveInfinity(next))
                 {
-                    // All that is left fits beside the floats when none of it has a width, as browsers place it.
+                    // Content with no width fits beside the floats, as browsers place it; a line of box edges alone still moves below.
                     ScanLine(e, c, 0, indent);
-                    if (_lineW > Eps || (_endE < _elN && !_endForced))
+                    if (_lineW > Eps || (_endE < _elN && !_endForced) || !MoreContent(e, c))
                     {
                         top = next - request.BfcTop;
                         continue;
