@@ -186,12 +186,12 @@ internal sealed partial class TreeBuilder
                         attrs.Add(new MutableAttr((AttributeNamespace)((_a.AFlags[row] & AF.NsMask) >> AF.NsShift), _names.NameOf(_a.AName[row]), new string(AttrValue(row))));
                     }
 
-                    slot = doc.ParserCreateForToken(_names.NameOf(_a.Name[id]), (ElementNamespace)_a.Ns[id], attrs, (_a.Flags[id] & F.IntegrationPoint) != 0, parent >= 0 ? RealOf(parent) : -1);
+                    slot = doc.ParserCreateForToken(_names.NameOf(_a.Name[id]), (ElementNamespace)_a.Ns[id], attrs, (ushort)(_a.Flags[id] & (F.IntegrationPoint | F.DuplicateAttribute)), parent >= 0 ? RealOf(parent) : -1);
                     SetKey(id, doc, slot);
                 }
                 else
                 {
-                    slot = doc.ParserCreateElement((ElementNamespace)_a.Ns[id], AtomIn(doc, _a.Name[id]), (_a.Flags[id] & F.IntegrationPoint) != 0);
+                    slot = doc.ParserCreateElement((ElementNamespace)_a.Ns[id], AtomIn(doc, _a.Name[id]), (ushort)(_a.Flags[id] & (F.IntegrationPoint | F.DuplicateAttribute)));
                     SetKey(id, doc, slot);
                     int start = _a.AttrStart[id];
                     for (int i = 0; i < _a.AttrCount[id]; i++)

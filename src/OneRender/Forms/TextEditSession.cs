@@ -117,6 +117,11 @@ internal sealed class TextEditSession
 
     public bool FedCascade { get; set; }
 
+    // The direction dir=auto gave the value the cascade last saw, and the one the text gives now (HTML 3.2.6.4).
+    public bool CascadeRtl { get; set; }
+
+    public bool TextIsRtl => RecursiveAI.OneHtml.Selectors.ElementState.FirstStrong(Editor.Text) == 2;
+
     // Whether the text is what the user left there: a value replaced since is not. Only such a value can be too long (HTML §4.10.19.3).
     private int _typedAt = -1;
 

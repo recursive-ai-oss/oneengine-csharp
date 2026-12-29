@@ -38,4 +38,23 @@ public class TabStartingPointTests
         p.HandleKey(Ix.Key("Tab", m: back ? KeyModifiers.Shift : KeyModifiers.None));
         Assert.Equal(expected, p.FocusedElement.GetAttribute("id"));
     }
+
+    // Chrome: from inside a dialog closed at the end of the page Tab goes to the first stop; from the blurred last button it leaves the page first.
+    [Fact]
+    public void AStartingPointWithNothingAfterItWrapsToTheFirstStop()
+    {
+        InteractivePage p = InteractivePage.Create("<!DOCTYPE html><button id=a>a</button><button id=b>b</button><dialog id=d><button>in</button></dialog>",
+            new HtmlPageOptions(FontProviders.CreateDefault()));
+        p.ShowModal(Ix.Id(p, "d"));
+        p.CloseDialog(Ix.Id(p, "d"));
+        p.HandleKey(Ix.Key("Tab"));
+        Assert.Equal("a", p.FocusedElement.GetAttribute("id"));
+
+        p.Focus(Ix.Id(p, "b"), FocusReason.Script);
+        p.Blur();
+        p.HandleKey(Ix.Key("Tab"));
+        Assert.True(p.FocusedElement.IsNull);
+        p.HandleKey(Ix.Key("Tab"));
+        Assert.Equal("a", p.FocusedElement.GetAttribute("id"));
+    }
 }
