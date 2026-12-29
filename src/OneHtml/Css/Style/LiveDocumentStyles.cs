@@ -215,6 +215,14 @@ public sealed class LiveDocumentStyles
     private readonly ConcurrentDictionary<string, int> _highlightNames = new(StringComparer.Ordinal);
     private int _stateVersion = 1;
 
+    // A cached pseudo-element answer that reads more than rules and its element's style is good while nothing it reads can have moved:
+    // since the last change of anything but state (_allStaleAt), and since the last change of state that reached its element (_staleAt).
+    private int _allStaleAt = 1;
+    private NodeSlots<int>? _staleAt;
+
+    private bool StillGood(long key, int version) =>
+        key < 0 ? version == _stateVersion : version >= _allStaleAt && (_staleAt is null || version >= _staleAt[(int)(key >> 6)]);
+
     [ThreadStatic]
     private static List<int>? t_chain;
 
@@ -1176,8 +1184,15 @@ public sealed class LiveDocumentStyles
             return false;
         }
 
-        if ((_boxlessUnderState.TryGetValue(key, out int version) && version == _stateVersion) || !_engine.MayHaveBox(element, kind, _cur))
+        if (_boxlessUnderState.TryGetValue(key, out int version) && StillGood(key, version))
         {
+            return false;
+        }
+
+        // No rule files itself under a name the element has: no state can change that, only the element.
+        if (!_engine.MayHaveBox(element, kind, _cur))
+        {
+            _boxless.MarkBoxless(key);
             return false;
         }
 
@@ -1226,7 +1241,7 @@ public sealed class LiveDocumentStyles
         (long, ScrollbarState) key = (PseudoNames.Key(element.Index, kind), state);
         if (_scrollbars.TryGetValue(key, out PseudoSlot? held) && held.TryRead(out PseudoValue slot)
             && ReferenceEquals(slot.Origin, origin)
-            && (!slot.Contextual || slot.Version == _stateVersion))
+            && (!slot.Contextual || StillGood(key.Item1, slot.Version)))
         {
             return slot.Style;
         }
@@ -1331,7 +1346,7 @@ public sealed class LiveDocumentStyles
             && ReferenceEquals(slot.Origin, origin)
             && ReferenceEquals(slot.HighlightParent, highlightParent)
             && slot.ButtonStamp == ButtonStampOf(key)
-            && (!slot.Contextual || slot.Version == _stateVersion))
+            && (!slot.Contextual || StillGood(key, slot.Version)))
         {
             style = slot.Style;
             return true;
@@ -1559,11 +1574,14 @@ public sealed class LiveDocumentStyles
         _focusSource = source;
         SetState(_state, focus, source, hover, active, target, targetCurrent);
         _bulk?.InvalidateInteraction();
-        _stateVersion++;
+        // Everything is stale unless the walk below ends with the elements named.
+        int allStaleAt = _allStaleAt;
+        _allStaleAt = ++_stateVersion;
         RuleDatabase db = _engine.Db;
         if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
         {
             _pseudoReachKnown = true;
+            _allStaleAt = allStaleAt;
             return;
         }
 
@@ -1587,6 +1605,15 @@ public sealed class LiveDocumentStyles
         AddScopedAffected();
         AddScopedPseudoReached();
         Restyle();
+        if (_pseudoReachKnown)
+        {
+            _allStaleAt = allStaleAt;
+            _staleAt ??= new NodeSlots<int>(_queuedStamp.Length);
+            for (int i = 0; i < _pseudoCount; i++)
+            {
+                _staleAt[_pseudoReached[i]] = _stateVersion;
+            }
+        }
     }
 
     /// <summary>
@@ -1611,7 +1638,7 @@ public sealed class LiveDocumentStyles
         _env = environment;
         _cur.Environment = environment;
         _prev.Environment = environment;
-        _stateVersion++;
+        _allStaleAt = ++_stateVersion;
         if (!_engine.EnvironmentUsed)
         {
             return;
@@ -1680,7 +1707,7 @@ public sealed class LiveDocumentStyles
             _prevState.CopyFrom(_state);
             _bulk?.InvalidateInteraction();
             RuleDatabase db = _engine.Db;
-            _stateVersion++;
+            _allStaleAt = ++_stateVersion;
             if (db.DynamicIndex.Count == 0 && !db.HasDynamicScoped && !db.PseudoAnyDynamic)
             {
                 _pseudoReachKnown = true;
@@ -2623,6 +2650,11 @@ public sealed class LiveDocumentStyles
             bool queries = db.HasContainerRules && (db.HasContainerCustomReaders || (_queriesStamp is not null && p >= 0 && _queriesStamp[p] == _epoch));
             ComputedStyle? old = _styles[idx];
             RestyleWork.Cascaded++;
+            if (queries)
+            {
+                (_staleAt ??= new NodeSlots<int>(_queuedStamp.Length))[idx] = _stateVersion;
+            }
+
             ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null ? _engine.Reparent(old, parent, _cur) : null;
             if (fresh is null)
             {

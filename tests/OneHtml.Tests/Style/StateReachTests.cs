@@ -78,6 +78,8 @@ public class StateReachTests
             div:hover > i{color:red} div:hover i{margin-left:1px} .a:hover > * > .c{margin-top:1px} .a:hover #u{margin-right:1px}
             div:hover foreignObject{margin-bottom:1px} section:hover [data-x]{padding-left:1px} .a:hover .C{padding-top:1px}
             .a:hover::after{content:'x'} .a:hover + .b i{width:1px} .a:hover ~ i{height:1px} div:hover .c.d::before{content:'y'}
+            .a:hover{--x:1} i{--y:0} .c::after{content:'z'} .c:hover::after{color:red} div:hover > .c::after{width:1px}
+            @container style(--x: 1) { .c.d > *::before, i.c::before { content:'q' } }
             """;
         const string Body = "<div class=a><div class='x c d'><i class=c id=u>1</i><svg><foreignObject><i class=c>2</i></foreignObject></svg></div></div>"
             + "<div class=b><i data-x class=C>3</i></div><i>4</i>"
@@ -100,7 +102,40 @@ public class StateReachTests
                     $"step {step}: {e.LocalName}.{e.GetAttribute("class")} #{e.Index}");
                 Assert.Equal(fresh.HasGeneratedContent(e, PseudoElementKind.After), live.HasGeneratedContent(e, PseudoElementKind.After));
                 Assert.Equal(fresh.HasGeneratedContent(e, PseudoElementKind.Before), live.HasGeneratedContent(e, PseudoElementKind.Before));
+                foreach (PseudoElementKind kind in new[] { PseudoElementKind.Before, PseudoElementKind.After })
+                {
+                    ComputedStyle? held = live.GetPseudoStyle(e, kind), made = fresh.GetPseudoStyle(e, kind);
+                    Assert.True(
+                        held is null ? made is null : made is not null && held.FirstComputedDifference(made) is null,
+                        $"step {step}: {e.LocalName}.{e.GetAttribute("class")}::{kind}");
+                }
             }
         }
+    }
+
+    // In a shadow tree a pseudo-element's rules read more than the element's own style, so its cached answer is dated: a state that
+    // does not reach the element leaves it good.
+    [Fact]
+    public void HoverElsewhereLeavesPseudoStylesInAShadowTreeCached()
+    {
+        MutableDocument mutable = MutableDocument.Parse(
+            "<!doctype html><div id=h><template shadowrootmode=open><style>i::before{content:'a'} p:hover{color:red}</style><i></i><p>x</p></template></div>");
+        Document document = mutable.Commit().Snapshot.Document;
+        LiveDocumentStyles live = LiveDocumentStyles.Create(DocumentStyles.Create(document));
+        ShadowRootRead(document, out Node i, out Node p);
+        Assert.NotNull(live.GetPseudoStyle(i, PseudoElementKind.Before));
+        live.ApplyState(ElementStateChange.Hover(p));
+        RestyleWork.PseudoMatched = 0;
+
+        Assert.NotNull(live.GetPseudoStyle(i, PseudoElementKind.Before));
+
+        Assert.Equal(0, RestyleWork.PseudoMatched);
+    }
+
+    private static void ShadowRootRead(Document document, out Node i, out Node p)
+    {
+        Node root = document.GetElementById("h").ShadowRoot;
+        i = root.QuerySelector("i");
+        p = root.QuerySelector("p");
     }
 }
