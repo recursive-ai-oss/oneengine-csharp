@@ -84,6 +84,12 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
         return !nested && images is not null && images.AdvanceAnimatedImages(nowMs, paused, out nextMs);
     }
 
+    public bool TryGetStillImage(ImageHandle shown, bool first, out ImageHandle still)
+    {
+        still = shown;
+        return images is not null && images.TryGetStillImage(shown, first, out still);
+    }
+
     public void NoteImageVisibility(ReadOnlySpan<int> drawn, ReadOnlySpan<int> inView)
     {
         if (!nested)

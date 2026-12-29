@@ -640,6 +640,29 @@ public sealed partial class Painter
         return FillRule.EvenOdd;
     }
 
+    // The bounds of a border shape's ring, control points included.
+    private RectF ShapedRingBounds(int f, in ComputedValues v, in BoxGeometry g)
+    {
+        RelevantSide(in v, out double width, out _);
+        ShapedRingPath(f, in v, in g, width);
+        ReadOnlySpan<float> c = _shC.Coords;
+        if (c.Length < 2)
+        {
+            return RectF.Empty;
+        }
+
+        float left = c[0], top = c[1], right = c[0], bottom = c[1];
+        for (int i = 2; i + 1 < c.Length; i += 2)
+        {
+            left = Math.Min(left, c[i]);
+            top = Math.Min(top, c[i + 1]);
+            right = Math.Max(right, c[i]);
+            bottom = Math.Max(bottom, c[i + 1]);
+        }
+
+        return new RectF(left, top, right - left, bottom - top);
+    }
+
     // background-clip: border-area of a shaped box: the area its border is drawn in (Backgrounds 4 §3.7, Borders 4 §7).
     private void PushShapedRingClip(int f, ItemId id, in BoxGeometry g)
     {

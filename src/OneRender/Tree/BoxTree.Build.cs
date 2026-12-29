@@ -278,7 +278,7 @@ public sealed partial class BoxTree
             combinedCell = true;
         }
 
-        if (kind == StyledNodeKind.Element && replaced == ReplacedKind.None && v.Control != Forms.ControlKind.None && d.Outside != OuterDisplay.None)
+        if (kind == StyledNodeKind.Element && replaced == ReplacedKind.None && v.Control is not (Forms.ControlKind.None or Forms.ControlKind.Legend) && d.Outside != OuterDisplay.None)
         {
             // CSS Display 3 §2.7 and CSS Tables 3 §5.2: a replaced element given a table display type (a form control counts) is handled as block for
             // table and as inline for every other table value, so it stays an atomic box and never becomes a table part.
