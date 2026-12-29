@@ -1144,7 +1144,7 @@ internal sealed partial class Rasterizer : IDisposable
     private GlyphPaths BuildGlyphs(in GlyphRunView run, FontFace face, float scale, bool svgFont, ReadOnlySpan<PlacedGlyph> glyphs, Brush brush, out long pathBytes)
     {
         GlyphSink sink = GlyphSink.Take();
-        sink.Snap = face.Variations.Count > 0;
+        sink.Snap = face.GetNormalizedCoordinates().Length > 0;
         PathBuilder pb = sink.Builder;
         List<Path>? batches = null;
         OneFont.FontMetrics fm = face.Metrics;
