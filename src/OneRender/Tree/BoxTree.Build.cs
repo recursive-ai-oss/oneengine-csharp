@@ -37,6 +37,7 @@ public sealed partial class BoxTree
         _twinOrigin.Clear();
         _spanOverride.Clear();
         _rubyBoxes = 0;
+        _runInSeen = false;
         _inlineTableParts = false;
         _rubyHome.Clear();
         _firstLineBackground.Clear();
@@ -416,6 +417,15 @@ public sealed partial class BoxTree
         {
             // The inline box this block split (CSS2 §9.2.1.1); layout moves the block by that box's relative offset (CSS2 §9.4.3).
             _splitOrigin[b] = parentBox;
+        }
+
+        if (d.IsRunIn)
+        {
+            _runInSeen = true;
+            if (_structMode)
+            {
+                _regenFailed = true; // run-ins move between subtrees: generate the whole tree again
+            }
         }
 
         if (level == BoxLevel.Block && !outOfFlow && placeParent >= 0 && (BoxKind)_kind[placeParent] == BoxKind.Container)
@@ -939,6 +949,11 @@ public sealed partial class BoxTree
 
     private void FinishFlow(int box)
     {
+        if (_runInSeen && ((BoxTraits)_flags[box] & BoxTraits.HasBlockChild) != 0)
+        {
+            RunInFixup(box);
+        }
+
         if ((((BoxTraits)_flags[box]) & (BoxTraits.ListItem | BoxTraits.HasBlockChild)) == (BoxTraits.ListItem | BoxTraits.HasBlockChild))
         {
             MoveMarkerToFirstLine(box);
