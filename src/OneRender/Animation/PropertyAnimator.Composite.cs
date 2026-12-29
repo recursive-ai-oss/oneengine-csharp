@@ -1,3 +1,4 @@
+using System.Numerics;
 using OneRender.Interaction;
 using OneRender.Style;
 using RecursiveAI.OneHtml.Css;
@@ -224,32 +225,69 @@ internal static partial class PropertyAnimator
         table.CopyProperty(id, ref result, in effect);
     }
 
-    // CSS Transforms 2 section 12: lists whose functions pair up accumulate function by function, the values of each pair added (scales
-    // about their identity 1). Lists that don't pair up are appended, as add does: matrix accumulation is not implemented.
+    // CSS Transforms 2 section 12: lists accumulate function by function while the functions pair up, the values of each pair added (scales
+    // about their identity 1). From the first pair that does not, or that is a matrix, the rest of each list is one matrix and the two
+    // matrices accumulate. Null where a matrix is needed of a list with a percentage, which has no size here: the lists are then appended.
     private static TransformSpec? AccumulateTransforms(TransformSpec a, TransformSpec b)
     {
         int shorter = Math.Min(a.Functions.Length, b.Functions.Length);
-        for (int i = 0; i < shorter; i++)
+        int paired = 0;
+        while (paired < shorter && Compatible(a.Functions[paired], b.Functions[paired]) && a.Functions[paired].Kind != TransformKind.Matrix)
         {
-            if (!Compatible(a.Functions[i], b.Functions[i]) || a.Functions[i].Kind == TransformKind.Matrix)
-            {
-                return null;
-            }
+            paired++;
         }
 
-        var sum = new TransformFunction[Math.Max(a.Functions.Length, b.Functions.Length)];
-        for (int i = 0; i < sum.Length; i++)
+        bool rest = paired < shorter;
+        var sum = new TransformFunction[rest ? paired + 1 : Math.Max(a.Functions.Length, b.Functions.Length)];
+        for (int i = 0; i < paired; i++)
         {
-            if (i >= shorter)
-            {
-                sum[i] = i < a.Functions.Length ? a.Functions[i] : b.Functions[i];
-                continue;
-            }
-
             sum[i] = CombineOne(a.Functions[i], b.Functions[i], true);
         }
 
+        if (rest)
+        {
+            if (HasPercentage(a, paired) || HasPercentage(b, paired))
+            {
+                return null;
+            }
+
+            sum[paired] = new TransformFunction { Kind = TransformKind.Matrix, M = TransformMath.Accumulate(Tail(a, paired), Tail(b, paired)) };
+        }
+        else
+        {
+            for (int i = paired; i < sum.Length; i++)
+            {
+                sum[i] = i < a.Functions.Length ? a.Functions[i] : b.Functions[i];
+            }
+        }
+
         return new TransformSpec(sum, a.Text + " " + b.Text);
+    }
+
+    private static bool HasPercentage(TransformSpec spec, int from)
+    {
+        for (int i = from; i < spec.Functions.Length; i++)
+        {
+            TransformFunction f = spec.Functions[i];
+            if (f.Kind == TransformKind.Translate && (f.X.Kind is LengthKind.Percent or LengthKind.Calc || f.Y.Kind is LengthKind.Percent or LengthKind.Calc))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The functions from one position on as one matrix, the first of them outermost.
+    private static Matrix4x4 Tail(TransformSpec spec, int from)
+    {
+        Matrix4x4 m = Matrix4x4.Identity;
+        for (int i = from; i < spec.Functions.Length; i++)
+        {
+            m = spec.Functions[i].ToMatrix(0, 0) * m;
+        }
+
+        return m;
     }
 
     // One function of each side as a single one. CSS Transforms 2 section 12: add multiplies scales, accumulate adds them about their
