@@ -111,6 +111,17 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.InterpolateSize:
+            {
+                if (!Word(v, ["numeric-only", "allow-keywords"], out int mode))
+                {
+                    return false;
+                }
+
+                _r.Ext.InterpolateKeywords = mode == 1;
+                return true;
+            }
+
             case PropertyId.AppRegion:
             {
                 if (!Word(v, TextExt.AppRegionWords, out int region))

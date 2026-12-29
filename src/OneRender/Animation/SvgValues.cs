@@ -13,7 +13,7 @@ internal static class SvgValues
     // In ordinal order.
     public static readonly string[] Names =
     [
-        "clip-rule", "color-interpolation-filters", "cx", "cy", "fill", "fill-opacity", "height", "r", "rx", "ry", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity",
+        "clip-rule", "color-interpolation", "color-interpolation-filters", "cx", "cy", "fill", "fill-opacity", "fill-rule", "height", "r", "rx", "ry", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity",
         "stroke-width", "width", "x", "y",
     ];
 
@@ -22,7 +22,7 @@ internal static class SvgValues
 
     public static bool IsName(string name) => Array.IndexOf(Names, name) >= 0;
 
-    public static bool IsInherited(string name) => name is "clip-rule" or "color-interpolation-filters" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset";
+    public static bool IsInherited(string name) => name is "clip-rule" or "color-interpolation" or "color-interpolation-filters" or "fill-rule" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset";
 
     public static bool IsGeometry(string name) => name is "cx" or "cy" or "r" or "rx" or "ry" or "x" or "y" or "width" or "height";
 
@@ -30,7 +30,8 @@ internal static class SvgValues
     {
         "fill" => "rgb(0, 0, 0)",
         "stroke" or "stroke-dasharray" => "none",
-        "clip-rule" => "nonzero",
+        "clip-rule" or "fill-rule" => "nonzero",
+        "color-interpolation" => "srgb",
         "color-interpolation-filters" => "linearrgb",
         "fill-opacity" or "stroke-opacity" or "stroke-width" => "1",
         "stroke-dashoffset" or "cx" or "cy" or "r" or "x" or "y" => "0",
