@@ -239,6 +239,17 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.FieldSizing:
+            {
+                if (!Word(v, ["fixed", "content"], out int sizing))
+                {
+                    return false;
+                }
+
+                _r.Ext.FieldSizingContent = sizing == 1;
+                return true;
+            }
+
             case PropertyId.BlockStepInsert:
             {
                 if (!Word(v, TextExt.BlockStepInsertWords, out int bi))
