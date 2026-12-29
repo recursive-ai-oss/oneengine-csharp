@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+
+- A `filter: url()` is not applied to a frame element that shows another origin's document, when the host says so with `IFrameHost.ShowsCrossOriginContent`.
+- A frame of an animated inline `svg` draws it as a full paint does: size attributes that CSS overrides do not scale it.
+
 ### Added (timeline triggers)
 
 - CSS animations are played by timeline triggers: `timeline-trigger`, `animation-trigger` and `trigger-scope` (Animation Triggers 1).
