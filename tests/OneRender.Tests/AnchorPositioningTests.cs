@@ -1,3 +1,4 @@
+using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Style;
 using Xunit;
@@ -27,6 +28,106 @@ public class AnchorPositioningTests
             "<div id=t style='position:absolute;left:anchor(--a left);top:anchor(--a top);width:anchor-size(--a width);height:anchor-size(--a height)'></div>" +
             "</div></div>");
         Assert.Equal(new Rect(0, 0, 170, 50), l["t"]);
+    }
+
+    [Fact]
+    public void ABoxWhoseContainingBlockIsOutsideTheColumnsIsNotCutByThem()
+    {
+        // Break 3 §5.1: offsets are kept, and only an axis left to the static position follows the column.
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;width:200px;height:50px'><div style='height:80px'></div>" +
+            "<div id=a style='position:absolute;top:100px;left:10px;width:20px;height:20px'></div>" +
+            "<div id=b style='position:absolute;left:150px;width:20px;height:20px'></div>" +
+            "<div id=c style='position:absolute;top:150px;width:20px;height:20px'></div></div>");
+        Assert.Equal(new Rect(10, 100, 20, 20), l["a"]);
+        Assert.Equal(new Rect(150, 30, 20, 20), l["b"]);
+        Assert.Equal(new Rect(100, 150, 20, 20), l["c"]);
+    }
+
+    [Theory]
+    [InlineData("vertical-rl", 28)]
+    [InlineData("vertical-lr", 28)]
+    public void APageBoxInsideVerticalColumnsKeepsItsOffsets(string mode, double x)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='writing-mode:" + mode + ";columns:1;column-fill:auto;width:70px;height:100px;border-left:20px solid;border-right:10px solid'>" +
+            "<div style='width:30px'></div><div id=t style='position:absolute;left:28px;top:10px;width:80px;height:20px'></div></div>");
+        Assert.Equal(new Rect(x, 10, 80, 20), l["t"]);
+    }
+
+    [Theory]
+    [InlineData("horizontal-tb", "top")]
+    [InlineData("vertical-rl", "right")]
+    public void ABoxPlacedBeforeASpannerIsCutWithTheColumnsBeforeIt(string mode, string start)
+    {
+        bool vertical = mode == "vertical-rl";
+        string block = vertical ? "width" : "height";
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='writing-mode:" + mode + ";columns:2;column-gap:0;width:100px;height:100px'><div style='position:relative'>" +
+            "<div style='" + block + ":80px'></div><div style='column-span:all;" + block + ":10px'></div><div style='" + block + ":20px'></div>" +
+            "<div id=t style='position:absolute;" + start + ":0;" + (vertical ? "top:0" : "left:0") + ";width:10px;height:10px'></div></div></div>");
+        Assert.Equal(vertical ? new Rect(90, 0, 10, 10) : new Rect(0, 0, 10, 10), l["t"]);
+    }
+
+    [Fact]
+    public void ABoxInAVerticalFlowMeasuresAFragmentedAnchorInThatFlow()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='writing-mode:vertical-rl;position:relative;width:100px;height:100px'>" +
+            "<div style='columns:2;column-gap:0;column-fill:auto;inline-size:100px;block-size:70px'>" +
+            "<div style='block-size:30px'></div><div style='anchor-name:--a;block-size:60px'></div></div>" +
+            "<div id=t style='position:absolute;left:anchor(--a left);top:anchor(--a top);width:anchor-size(--a width);height:anchor-size(--a height)'></div></div>");
+        // Columns run downwards: 40px of the anchor end the first and 20px start the second.
+        Assert.Equal(new Rect(30, 0, 70, 100), l["t"]);
+    }
+
+    [Fact]
+    public void ABottomOffsetInAGridInsideColumnsIsCutByThem()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;width:200px;height:100px'>" +
+            "<div style='display:grid;position:relative;grid-template-rows:160px'><div></div>" +
+            "<div id=t style='position:absolute;bottom:0;left:0;width:10px;height:100px'></div></div></div>");
+        Assert.Equal(new Rect(0, 0, 110, 100), l["t"]); // 40px ends the first column, 60px starts the second
+    }
+
+    [Theory]
+    [InlineData("horizontal-tb", "ltr", 160, 90)]
+    [InlineData("horizontal-tb", "rtl", 90, 90)]
+    [InlineData("vertical-rl", "ltr", 90, 90)]
+    [InlineData("vertical-rl", "rtl", 90, 40)]
+    [InlineData("vertical-lr", "ltr", 160, 90)]
+    [InlineData("sideways-lr", "ltr", 160, 40)]
+    public void LogicalInsetsInAPositionTryRuleFollowTheWritingMode(string mode, string direction, double x, double y)
+    {
+        // Past the block end of the anchor and past its inline end: both axes turn with the box's own writing mode.
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}@position-try --f{inset:auto;inset-block-start:anchor(self-end);inset-inline-start:anchor(self-end)}</style>" +
+            "<div style='position:relative;width:400px;height:300px'>" + Anchor +
+            "<div id=t style='position:absolute;position-anchor:--a;writing-mode:" + mode + ";direction:" + direction +
+            ";position-try-fallbacks:--f;left:900px;top:0;width:10px;height:10px'></div></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Assert.Equal(new Rect(x, y, 10, 10), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
+    }
+
+    [Theory]
+    [InlineData("calc(10% + 20%)", 118)]
+    [InlineData("min(50%, 25% * 2)", 130)]
+    [InlineData("calc(10px + 20%)", 0)]
+    public void AMathFunctionThatComesToAPercentageIsAnAnchorSide(string side, double x)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(Anchor + "<div id=t style='position:absolute;position-anchor:--a;top:0;left:anchor(" + side + ");width:10px;height:10px'></div>");
+        Assert.Equal(x, l["t"].X, 3);
+    }
+
+    [Theory]
+    [InlineData("width:anchor-size(width)", 60, 60)]
+    [InlineData("min-height:anchor-size(width)", 60, 60)]
+    [InlineData("max-width:anchor-size(height)", 16, 16)]
+    public void AnchorSizeSizesAReplacedBox(string style, double width, double height)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(Anchor + "<img id=t src=i.png style='position:absolute;position-anchor:--a;left:0;top:0;" + style + "'>", images: new PositioningTests.FixedImages(16, 16));
+        Assert.Equal(new Rect(0, 0, width, height), l["t"]);
     }
 
     [Fact]

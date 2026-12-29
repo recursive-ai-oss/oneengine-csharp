@@ -480,14 +480,7 @@ public sealed partial class BlockLayoutEngine
     private int FindAnchor(string name, int query, int tree)
     {
         EnsureAnchorIndex();
-        for (int b = _boxes.ParentOf(query); b >= 0; b = _boxes.ParentOf(b))
-        {
-            if (HasName(_boxes.Make(b).Values.AnchorData, name) && AcceptableAnchor(b, query, name, tree))
-            {
-                return b;
-            }
-        }
-
+        // CSS Anchor Positioning 1 §2.3: the last acceptable element in tree order, so a later sibling wins over an ancestor.
         for (int k = _anNamedCount - 1; k >= 0; k--)
         {
             int b = _anNamed[k];
@@ -735,6 +728,7 @@ public sealed partial class BlockLayoutEngine
     private bool[] _anFrHas = new bool[32];
     private int _anWantN;
     private bool _anFinalPass;
+    private Rect[] _anWantColumns = new Rect[8]; // per wanted anchor: its multi-column container in the measured, physical tree
 
     private int MulticolOfBox(int box)
     {
@@ -784,6 +778,11 @@ public sealed partial class BlockLayoutEngine
                             }
 
                             double fl = _anFrR[j * 4], ft = _anFrR[(j * 4) + 1], fr = _anFrR[(j * 4) + 2], fb = _anFrR[(j * 4) + 3];
+                            if (_anFrame != FlowFrame.HorizontalTb)
+                            {
+                                ToFlowFrame(m, _anWantColumns[w], ref fl, ref ft, ref fr, ref fb);
+                            }
+
                             _anChainBox = box;
                             _anChainM = _anFrM[j];
                             _anChainHas = _anFrHas[j];
@@ -821,8 +820,16 @@ public sealed partial class BlockLayoutEngine
         EnsureOrigins(n);
         FillOrigins(0, n);
         _anFrN = 0;
+        if (_anWantColumns.Length < _anWantN)
+        {
+            Array.Resize(ref _anWantColumns, _anWant.Length);
+        }
+
         for (int i = 0; i < _anWantN; i++)
         {
+            int columns = MulticolOfBox(_anWant[i]);
+            int cf = columns >= 0 ? _out.FirstFragmentOfBox(columns) : -1;
+            _anWantColumns[i] = cf >= 0 ? new Rect(_ox[cf], _oy[cf], _out.BorderBoxOf(cf).Width, _out.BorderBoxOf(cf).Height) : default;
             for (int piece = _anWant[i], guard = 0; piece >= 0 && guard < 1024; piece = _boxes.NextPieceOf(piece), guard++)
             {
                 for (int f = _out.FirstFragmentOfBox(piece); f >= 0; f = _out.NextOfBoxOf(f))
@@ -851,6 +858,29 @@ public sealed partial class BlockLayoutEngine
                 }
             }
         }
+    }
+
+    // The cut tree was measured after it was turned into the page's axes, while a box inside a vertical flow is resolved in the
+    // flow's own frame: the rectangle is turned back about the multi-column container, then placed where this pass has it.
+    private void ToFlowFrame(int columns, Rect physical, ref double l, ref double t, ref double r, ref double b)
+    {
+        int cf = _out.FirstFragmentOfBox(columns);
+        if (cf < 0)
+        {
+            return;
+        }
+
+        double x = l - physical.X, y = t - physical.Y, w = r - l, h = b - t;
+        (double fx, double fy) = _anFrame switch
+        {
+            FlowFrame.VerticalRl => (y, physical.Width - x - w),
+            FlowFrame.VerticalLr => (y, x),
+            _ => (physical.Height - y - h, x),
+        };
+        l = _ox[cf] + fx;
+        t = _oy[cf] + fy;
+        r = l + h;
+        b = t + w;
     }
 
     // The same without the fragmentation rule.

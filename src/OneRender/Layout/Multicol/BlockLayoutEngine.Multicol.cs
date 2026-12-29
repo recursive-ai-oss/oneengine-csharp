@@ -374,6 +374,7 @@ public sealed partial class BlockLayoutEngine
 
     private void ApplyColumns()
     {
+        _frag.ShiftStaticPositioned(_out);
         for (int i = 0; i < _frag.PlanCount; i++)
         {
             _frag.Apply(_out, i, _token);

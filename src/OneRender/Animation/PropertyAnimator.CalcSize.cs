@@ -41,35 +41,92 @@ internal static partial class PropertyAnimator
             return allowKeywords && sa != sb;
         }
 
-        return BasisOf(a) is not { } x || BasisOf(b) is not { } y || x == y;
+        return Prepare(a) is { } x && Prepare(b) is { } y && (x.Basis is null || y.Basis is null || x.Basis == y.Basis);
     }
 
-    // The keyword or calc-size() a side is measured over; null when it has none, as a length or the basis any.
-    private static Length? BasisOf(Length l)
+    // CSS Sizing 4 section 7.2.1 "prepare for interpolation". The basis is null for any, or else a sizing keyword or 100%.
+    private static (Length? Basis, string Calculation)? Prepare(Length l)
     {
-        if (SideOf(l) == SizeSide.Keyword)
+        switch (SideOf(l))
         {
-            return l;
+            case SizeSide.Keyword:
+                return (l, "size");
+            case SizeSide.Length:
+                return (null, UnzoomedCss(l));
         }
 
-        return l.CalcSize is { Any: false } value && SideOf(value.Basis) != SizeSide.Length ? value.Basis : null;
+        // A basis that is a calc-size() is taken apart: each inner calculation takes the place of size in the one around it.
+        CalcSizeValue value = l.CalcSize!;
+        string calculation = value.Expression;
+        while (!value.Any && value.Basis.CalcSize is { } inner)
+        {
+            if (Substitute(calculation, inner.Expression) is not { } substituted)
+            {
+                return null;
+            }
+
+            calculation = substituted;
+            value = inner;
+        }
+
+        Length? basis = value.Any ? null : value.Basis;
+        if (basis is { } length && SideOf(length) == SizeSide.Length)
+        {
+            // A length takes the place of size; one with a percentage leaves the basis 100% and becomes a fraction of size.
+            string css = UnzoomedCss(length);
+            basis = length.IsPercentage ? Length.FromPercent(100) : null;
+            if (Substitute(calculation, length.IsPercentage ? DePercentify(css) : css) is not { } substituted)
+            {
+                return null;
+            }
+
+            calculation = substituted;
+        }
+
+        return CalcSizeText.Simplify(calculation, value.Context, allowSize: true) is { } simplified ? (basis, simplified) : null;
     }
 
-    // The calculation of a side over that basis.
-    private static string CalculationOf(Length l)
+    // Null past the length limit, as for a var() that expands too far (CSS Variables 1 section 3.3).
+    private static string? Substitute(string calculation, string value)
     {
-        if (SideOf(l) == SizeSide.Keyword)
+        int sizes = 0;
+        string marked = ReplaceSize(calculation, "\u0001");
+        foreach (char c in marked)
         {
-            return "size";
+            sizes += c == '\u0001' ? 1 : 0;
         }
 
-        if (l.CalcSize is not { } value)
+        return marked.Length + ((long)sizes * (value.Length + 1)) > CalcSizeText.MaxLength
+            ? null
+            : marked.Replace("\u0001", "(" + value + ")", System.StringComparison.Ordinal);
+    }
+
+    // Each percentage N% becomes (size * N/100).
+    private static string DePercentify(string calculation)
+    {
+        var sb = new StringBuilder(calculation.Length + 16);
+        int copied = 0;
+        for (int at = 0; at < calculation.Length; at++)
         {
-            return UnzoomedCss(l);
+            if (calculation[at] != '%')
+            {
+                continue;
+            }
+
+            int from = at;
+            while (from > copied && (char.IsAsciiDigit(calculation[from - 1]) || calculation[from - 1] is '.' or '-'))
+            {
+                from--;
+            }
+
+            if (double.TryParse(calculation.AsSpan(from, at - from), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double percent))
+            {
+                sb.Append(calculation, copied, from - copied).Append("(size * ").Append(CssText.Number(percent / 100)).Append(')');
+                copied = at + 1;
+            }
         }
 
-        // A basis that is a length takes the place of size in the calculation.
-        return !value.Any && SideOf(value.Basis) == SizeSide.Length ? ReplaceSize(value.Expression, "(" + UnzoomedCss(value.Basis) + ")") : value.Expression;
+        return sb.Append(calculation, copied, calculation.Length - copied).ToString();
     }
 
     private static string ReplaceSize(string expression, string with)
@@ -109,47 +166,23 @@ internal static partial class PropertyAnimator
     /// <summary>The <c>calc-size()</c> of <paramref name="a"/> times <paramref name="wa"/> plus <paramref name="b"/> times <paramref name="wb"/>.</summary>
     private static Length CombineCalcSize(Length a, double wa, Length b, double wb)
     {
+        if (Prepare(a) is not { } x || Prepare(b) is not { } y)
+        {
+            return wa > wb ? a : b;
+        }
+
         CalcSizeValue? written = b.CalcSize ?? a.CalcSize;
-        Length? basis = BasisOf(a) ?? BasisOf(b);
-        string first = Weighted(CalculationOf(a), wa), second = Weighted(CalculationOf(b), wb);
-
-        // A constant is written before a term in size (CSS Values 4 section 10.13 "Serialization").
-        if (first.StartsWith("size", System.StringComparison.Ordinal) && IsPx(second, out _))
-        {
-            (first, second) = (second, first);
-        }
-
-        string sum = first.Length == 0 ? second : second.Length == 0 ? first : first + " + " + second;
+        Length? basis = x.Basis ?? y.Basis;
         LengthContext context = written is null ? LengthContext.Default : written.Context;
-        var value = new CalcSizeValue(basis ?? Length.Auto, basis is null, sum.Length == 0 ? "0px" : sum, in context, written?.Zoom ?? AnimZoom);
+        string sum = "(" + x.Calculation + ") * " + CssText.Number(wa) + " + (" + y.Calculation + ") * " + CssText.Number(wb);
+
+        // Each effect stacked on another adds its calculation to the sum, so the length is bounded here as in a substitution.
+        if (sum.Length > CalcSizeText.MaxLength || CalcSizeText.Simplify(sum, context, allowSize: true) is not { } simplified)
+        {
+            return wa > wb ? a : b;
+        }
+
+        var value = new CalcSizeValue(basis ?? Length.Auto, basis is null, simplified, in context, written?.Zoom ?? AnimZoom);
         return value.TryEval(0, 0, out _) ? new Length(value) : wa > wb ? a : b;
-    }
-
-    // Empty for a term that adds nothing.
-    private static string Weighted(string calculation, double weight)
-    {
-        if (weight == 0)
-        {
-            return string.Empty;
-        }
-
-        if (IsPx(calculation, out double px))
-        {
-            return CssText.Px(px * weight);
-        }
-
-        if (weight == 1)
-        {
-            return calculation;
-        }
-
-        return (calculation == "size" ? calculation : "(" + calculation + ")") + " * " + CssText.Number(weight);
-    }
-
-    private static bool IsPx(string text, out double px)
-    {
-        px = 0;
-        return text.EndsWith("px", System.StringComparison.Ordinal)
-            && double.TryParse(text.AsSpan(0, text.Length - 2), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out px);
     }
 }
