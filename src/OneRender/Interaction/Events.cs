@@ -282,6 +282,13 @@ public class DomEvent
         Inner.Reset(type, bubbles, cancelable, ComposedFor(type));
         Inner.IsTrusted = true;
         Inner.TimeStamp = timeStamp;
+
+        // Each dispatch is a new event to a host that kept the last one's object on it. A host that hears a composed event at the window
+        // sets that aside itself and may have to close what it kept; a non-composed one never gets there from inside a shadow tree.
+        if (!Inner.Composed)
+        {
+            Inner.HostData = this;
+        }
     }
 
     // Finishes what needs the page's node numbering, just before the dispatch.
