@@ -27,7 +27,7 @@ internal sealed partial class StyleEngine
         for (int i = 0; i < ids.Length; i++)
         {
             if ((ids[i] == PropertyIds.FontSize || ids[i] == PropertyIds.LineHeight)
-                && vals[i] is { Keyword: CssWideKeyword.None, Pending: true } sink && sink.Declaration?.ShorthandName is null)
+                && vals[i] is { Keyword: CssWideKeyword.None, Pending: true, NeedsAttrs: false } sink && sink.Declaration?.ShorthandName is null)
             {
                 UnitCycle(registry, parent, sink.Tokens, ids[i] == PropertyIds.FontSize, names, values, ref found);
             }

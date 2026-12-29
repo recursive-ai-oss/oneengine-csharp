@@ -3404,8 +3404,8 @@ internal sealed partial class StyleEngine
         }
 
         SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
-        if (!r.IsValid || UrlTaint.Violates(r) || (custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains))
-            || (v.NeedsAttrs && slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)))
+        if (!r.IsValid || UrlTaint.Violates(r) || (v.NeedsAttrs ? slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)
+                : custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains)))
         {
             return null;
         }
