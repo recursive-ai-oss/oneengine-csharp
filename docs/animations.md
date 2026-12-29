@@ -64,6 +64,7 @@ Scroll-driven Animations 1. `animation-timeline` takes `scroll()`, `view()`, nam
 - **Sticky subjects.** Each end of a view range is the distance at which the sticky box, moved as it would be there, reaches it. Only the innermost sticky box around the subject is followed.
 - **Duration.** A CSS animation duration of `0s` counts as `auto` on a progress timeline, because the `animation` shorthand writes an omitted duration as `0s`.
 - **Source key.** `PageTimeline.SourceKey` is the key a frame commit gives the measured scroll container, so a compositor can drive an animation from its own scroll offset.
+- **Limits** keep a frame bounded. Style sheets get at most 10,000 timelines on a page, and scripts 10,000 more; past that an animation has an inactive timeline. Sticky view subjects share a search of 20,000 levels of box nesting a frame (the sum of their depths), and those past it are inactive. A name is searched for in at most 2,000,000 elements between two changes of styles or the tree. A range or inset that overflows is taken as the start or end of the timeline, and places are kept within ±1,000,000,000 percent.
 
 ## Known deviations
 

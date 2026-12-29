@@ -30,8 +30,8 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
     rm -rf "$BUILD"
     dotnet publish "$ROOT/fuzz/OneRender.Fuzz.Values" -c Release -o "$BUILD" -v quiet -clp:NoSummary
     # Instrument the engine only; the harness and the libraries it uses stay plain.
-    "$SHARPFUZZ" "$BUILD/OneEngine.dll"
-    "$SHARPFUZZ" "$BUILD/OneEngine.Layout.dll"
+    "$SHARPFUZZ" "$BUILD/RecursiveAI.OneEngine.dll"
+    "$SHARPFUZZ" "$BUILD/RecursiveAI.OneEngine.Layout.dll"
 fi
 
 mkdir -p "$OUT/corpus" "$OUT/crashes"

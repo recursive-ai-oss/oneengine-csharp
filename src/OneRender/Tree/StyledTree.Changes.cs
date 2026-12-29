@@ -111,7 +111,7 @@ public sealed partial class StyledTree
     /// </summary>
     public int StructureEpoch => _structureEpoch;
 
-    // Counts the restyles that may have changed what a node declares about progress timelines; names are looked up again after one.
+    // Counts the restyles that changed what a node declares about progress timelines; names are looked up again after one.
     internal int TimelineEpoch => _timelineEpoch;
 
     /// <summary>The number of distinct nodes with a pending change.</summary>
@@ -1272,7 +1272,7 @@ public sealed partial class StyledTree
             _oldCustom[n] = customChanged ? _customPrevious : _custom[n];
         }
 
-        if (Styles[new StyleId(_style[n])].Timelines is not null || Styles[next].Timelines is not null)
+        if (!Equals(Styles[new StyleId(_style[n])].Timelines, Styles[next].Timelines))
         {
             _timelineEpoch++;
         }
