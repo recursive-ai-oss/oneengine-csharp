@@ -15,6 +15,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
 - Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
 - `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
+- Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
+- Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
+- `flex-flow` takes `balance`, `flex-wrap` serializes as `wrap-reverse balance`, and `flex-line-count` takes math functions.
+- Resolved line names of subgrids (orthogonal ones too), math functions in grid lines, and `subgrid` without a parent grid resolving to `none`.
+- Fieldsets lay their content out in an anonymous content box under the legend; legacy table, rule and background attributes apply.
+- Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
+- List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
+- Floats of no width or height take their place.
 - `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
 - `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
 - `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.

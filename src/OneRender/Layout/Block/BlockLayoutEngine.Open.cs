@@ -124,6 +124,14 @@ public sealed partial class BlockLayoutEngine
             clampLimit = ProbeFittingLines(c, FragmentAt(in f), shrink || outOfFlow, w, PercentBasisFor(in f, in v), true);
             f = ref _frames[pi];
         }
+        // Multicol 1 section 6.1: the margin after a spanner does not collapse with that of the column content following it.
+        if (_mcOpen > 0 && !outOfFlow && v.ColumnSpan != ColumnSpanKind.All && FollowsSpanner(c))
+        {
+            double beside = ResolveStrut();
+            f = ref _frames[pi];
+            f.Cursor += beside;
+        }
+
         bool rtl = (f.Flags & FrameFlags.Rtl) != 0;
         bool isFloat = outOfFlow;
         // A box whose writing mode runs along other axes than its parent's is sized like a replaced box and lays its content out in its own frame.
@@ -518,7 +526,21 @@ public sealed partial class BlockLayoutEngine
                 f.PercentChild = true;
             }
 
-            ResolveHeights(in v, PercentBasisFor(in f, in v), pv, smt, smb, borderW, gutterInWidth ? contentW : contentW + gutL + gutR, out specH, out minH, out maxH, out ratioH, cell: tableCell, quirks: _quirks);
+            // The content box of a fieldset is not one of the boxes a quirks-mode percentage passes through.
+            double basisH = v.IsFieldsetContent ? PercentBasisH(in f) : PercentBasisFor(in f, in v);
+            if (v.IsFieldsetContent)
+            {
+                // HTML §15.3.13: the legend's margin box that spills past the border comes out of the fieldset's block size.
+                basisH = Math.Max(0, basisH - f.Cursor) + pv;
+            }
+
+            ResolveHeights(in v, basisH, pv, smt, smb, borderW, gutterInWidth ? contentW : contentW + gutL + gutR, out specH, out minH, out maxH, out ratioH, cell: tableCell, quirks: _quirks);
+            if (v.IsFieldsetContent && double.IsNaN(basisH))
+            {
+                // A fieldset of automatic height still holds its content box to its own limits.
+                maxH = Math.Min(maxH, Math.Max(0, f.MaxH - f.Cursor));
+                minH = Math.Max(minH, f.MinH - f.Cursor);
+            }
             if (c.Index == _contentBlockRoot)
             {
                 // Sizing the root by its lines alone: the specified block size is not part of the content size.
@@ -892,9 +914,10 @@ public sealed partial class BlockLayoutEngine
             // must not seed that edge; it is put back after the padding is added.
             OvR = scrollC || v.HasLayoutOrPaintContainment ? double.NegativeInfinity : borderW,
             OvB = scrollC ? double.NegativeInfinity : 0,
-            CbFrag = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.CbFrag,
+            // In a fieldset that is a containing block, the anonymous content box takes that over, below the legend (observed in Chrome).
+            CbFrag = (v.IsFieldsetContent && f.CbFrag == f.Frag) || v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.CbFrag,
             CbInlinePlus1 = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock ? 0 : cbInline,
-            TfFrag = v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.TfFrag,
+            TfFrag = (v.IsFieldsetContent && f.TfFrag == f.Frag) || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || _aloneRun)) ? frag.Index : f.TfFrag,
             RelDx = relDx,
             RelDy = relDy,
             Settled = settled,
@@ -915,7 +938,7 @@ public sealed partial class BlockLayoutEngine
             nf.TrimLast = LastBoxWithContent(c);
         }
 
-        if (v.IsMulticol && c.Context is FormattingContext.Block or FormattingContext.FlowRoot)
+        if (v.IsMulticol && HoldsColumns(c.Context))
         {
             MulticolOpen(ref nf, in v, contentW);
             _mcOpen++;
@@ -1473,7 +1496,9 @@ public sealed partial class BlockLayoutEngine
             double fill = intrudes ? Math.Max(0, bandRight - bandLeft) : containing;
             // CSS2 §9.5: only the border box of a box that establishes a block formatting context must stay clear of a float's margin
             // box; its own margin may overlap the float, so just the part of a margin reaching beyond the float counts.
-            double mlE = mlv, mrE = mrv;
+            // Beside floats a negative margin no longer than the room between them does not widen the box, on either side.
+            double mlE = intrudes && -mlv <= fill + FitEpsilon ? Math.Max(0, mlv) : mlv;
+            double mrE = intrudes && -mrv <= fill + FitEpsilon ? Math.Max(0, mrv) : mrv;
             if (bandLeft > cbL && !mlAuto)
             {
                 mlE = Math.Max(0, mlv - (bandLeft - cbL));

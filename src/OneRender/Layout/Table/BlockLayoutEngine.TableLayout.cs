@@ -986,6 +986,13 @@ public sealed partial class BlockLayoutEngine
                 va = VerticalAlignKind.Top;
             }
         }
+        int columns = cv.IsMulticol ? _frag.PlanOf(cell.Frag) : -1;
+        if (orthAxis == 0 && columns >= 0 && va is VerticalAlignKind.Bottom or VerticalAlignKind.Middle)
+        {
+            // The children still lie in the strip the columns are cut from, so what the cell is filled with is the columns' height.
+            PlanRecord plan = _frag.PlanAt(columns);
+            used = Math.Min(used, plan.ContentTop + plan.OutH + cell.Bb + BlockPad(cv.PaddingBottom, cell.Width));
+        }
         else if (va is VerticalAlignKind.Bottom or VerticalAlignKind.Middle && !cv.Height.IsAuto)
         {
             // A cell's own height is a minimum (CSS2 §17.5.3): the content to align is what its children fill, plus the bottom padding and border.
@@ -1022,6 +1029,10 @@ public sealed partial class BlockLayoutEngine
         {
             // The content is moved where it lies, so a copy of it would be moved a second time.
             ForgetRecord(cell.Box);
+            if (columns >= 0 && orthAxis == 0)
+            {
+                _frag.ShiftPlan(columns, dy);
+            }
 
             for (int c = _out.FirstChildOf(cell.Frag); c >= 0; c = _out.NextSiblingOf(c))
             {

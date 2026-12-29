@@ -68,6 +68,7 @@ internal static partial class CanonicalValueText
             case "display": return Display(items);
             case "font-style": return items.Count == 2 && items[0].Word == "oblique" && items[1].Text == "0deg" ? "normal" : null;
             case "flex-flow": return FlexFlow(items);
+            case "flex-wrap": return FlexWrap(items);
             case "paint-order": return PaintOrder(items);
             case "grid-auto-flow": return GridAutoFlow(items);
             case "flex": return Flex(items);
@@ -495,18 +496,41 @@ internal static partial class CanonicalValueText
 
     private static string? FlexFlow(List<Item> items)
     {
-        string direction = "row", wrap = "nowrap";
+        string direction = "row";
+        List<Item> wraps = [];
+        foreach (Item x in items)
+        {
+            if (x.Word is "row" or "row-reverse" or "column" or "column-reverse")
+            {
+                direction = x.Word;
+            }
+            else
+            {
+                wraps.Add(x);
+            }
+        }
+
+        string? wrap = wraps.Count == 0 ? "nowrap" : FlexWrap(wraps);
+        return wrap is null ? null : wrap == "nowrap" ? direction : direction == "row" ? wrap : direction + " " + wrap;
+    }
+
+    // Flexbox 2 section 5.2: balance implies wrap, and wrap-reverse goes before it.
+    private static string? FlexWrap(List<Item> items)
+    {
+        bool balance = false, reverse = false;
         foreach (Item x in items)
         {
             switch (x.Word)
             {
-                case "row" or "row-reverse" or "column" or "column-reverse": direction = x.Word; break;
-                case "nowrap" or "wrap" or "wrap-reverse": wrap = x.Word; break;
+                case "balance": balance = true; break;
+                case "wrap-reverse": reverse = true; break;
+                case "wrap": break;
+                case "nowrap" when items.Count == 1: return "nowrap";
                 default: return null;
             }
         }
 
-        return wrap == "nowrap" ? direction : direction == "row" ? wrap : direction + " " + wrap;
+        return balance ? (reverse ? "wrap-reverse balance" : "balance") : reverse ? "wrap-reverse" : "wrap";
     }
 
     private static string? GridAutoFlow(List<Item> items)

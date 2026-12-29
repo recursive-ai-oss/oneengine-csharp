@@ -701,7 +701,7 @@ internal sealed class ReadingFlowOrder
             block.Sort((x, y) =>
             {
                 int k = CompareKeys(x.Key, y.Key);
-                return k != 0 ? k : x.Node.Index.CompareTo(y.Node.Index);
+                return k != 0 ? k : x.Node.Document!.PlaceOf(x.Node.Index).CompareTo(y.Node.Document!.PlaceOf(y.Node.Index));
             });
             foreach (var item in block)
             {
