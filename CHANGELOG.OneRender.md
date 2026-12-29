@@ -19,6 +19,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `frameset` and `frame` are rendered (HTML rendering, frames and framesets): `cols`, `rows`, borders and nested framesets; a frame shows its document as an `iframe` does.
+- `field-sizing: content` for text fields, text areas, drop-downs and list boxes; `::placeholder` font properties apply.
 - `ViewportMeta.Resolve` and `InteractivePage.MetaViewportDevice`: a host that shows a page as a mobile browser does gets the layout viewport `<meta name="viewport">` asks for, also when a script writes the element.
 - `InteractivePage.Scrollbars` changes the scrollbar mode of a live page.
 - `InteractivePage.ResetClickCount`, for a host whose input source starts over.
