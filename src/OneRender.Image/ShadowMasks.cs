@@ -6,7 +6,10 @@ namespace OneRender.Image;
 // Everything a blurred shadow's coverage depends on. Its color is not part of it.
 internal readonly record struct ShadowKey(
     bool Inset, bool Cut, float Width, float Height, CornerRadii Radii, Matrix3x2 Place, float Sigma, int Columns, int Rows,
-    RectF Box, CornerRadii BoxRadii);
+    RectF Box, CornerRadii BoxRadii, OneImage.Drawing.Path? Glyphs = null);
+
+// Lines of a mask left out: the line at At stands for itself and the Count lines after it.
+internal readonly record struct Stretch(int At, int Count);
 
 // Coverage of a shadow. A kept one is shared and never written again; one too large to keep borrows its array until Done.
 internal readonly record struct ShadowMask(byte[] Bytes, bool Borrowed)
@@ -31,6 +34,15 @@ internal static class ShadowMasks
     private static readonly Lock s_gate = new();
     private static long s_bytes;
 
+    public static void Clear()
+    {
+        lock (s_gate)
+        {
+            s_masks.Clear();
+            s_bytes = 0;
+        }
+    }
+
     public static ShadowMask? Find(in ShadowKey key)
     {
         lock (s_gate)
@@ -53,8 +65,7 @@ internal static class ShadowMasks
         {
             if (s_bytes + length > MaxBytes)
             {
-                s_masks.Clear();
-                s_bytes = 0;
+                Clear();
             }
 
             if (s_masks.TryAdd(key, kept))

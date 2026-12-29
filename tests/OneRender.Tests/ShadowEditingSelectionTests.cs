@@ -151,9 +151,10 @@ public class ShadowEditingSelectionTests
         Assert.True(p.SelectionContainsNode(p.NodeOf(text), allowPartial: true));
         Assert.False(p.SelectionContainsNode(p.NodeOf(Find(md, "out").FirstChild), allowPartial: true));
 
-        // Ends in two trees are refused; extending into another tree puts the caret there.
+        // Ends in two trees make a composed selection; extending into another tree puts the caret there.
         MutableNode outside = Find(md, "out").FirstChild;
-        Assert.False(p.SetBaseAndExtent(outside, 0, text, 4));
+        Assert.True(p.SetBaseAndExtent(outside, 0, text, 4));
+        Assert.True(p.SetBaseAndExtent(text, 1, text, 4));
         Assert.True(p.ExtendSelection(outside, 2));
         AssertSelection(p, outside, 2, 2);
         Assert.True(p.ExtendSelection(text, 3));
