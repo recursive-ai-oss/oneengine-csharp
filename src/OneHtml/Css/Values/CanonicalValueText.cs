@@ -221,7 +221,7 @@ internal static partial class CanonicalValueText
             }
 
             case "path":
-                return property is "d" ? null : Path(inner, depth);
+                return Path(inner, depth);
             case "polygon":
                 return Polygon(inner, property, depth);
             case "circle" or "ellipse":
