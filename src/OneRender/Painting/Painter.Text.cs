@@ -1967,6 +1967,12 @@ public sealed partial class Painter
     // Images 3 §5.5 and §5.6: object-fit sizes the image within the content box and object-position places it.
     private void PaintReplaced(int f, Box box, in ComputedValues v, in BoxGeometry g)
     {
+        // CSS Containment 2 §4: content-visibility: hidden skips the contents of a replaced element too; its box is still decorated.
+        if (v.ContentVisibility == ContentVisibilityKind.Hidden)
+        {
+            return;
+        }
+
         if (box.Node.Replaced == ReplacedKind.Video)
         {
             PaintMediaBox(f, box, in v, in g);
@@ -1982,12 +1988,7 @@ public sealed partial class Painter
         SyncTags(f, true);
         if (box.Node.Replaced == ReplacedKind.Svg)
         {
-            // CSS Containment 2 §4: content-visibility: hidden skips the contents of the root svg element as well; the svg is atomic, so it applies.
-            if (v.ContentVisibility != ContentVisibilityKind.Hidden)
-            {
-                PaintSvg(f, box, in v, in g);
-            }
-
+            PaintSvg(f, box, in v, in g);
             return;
         }
 

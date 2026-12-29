@@ -306,6 +306,33 @@ public sealed partial class HtmlPage
         return false;
     }
 
+    // Restyles in place the elements that started or stopped skipping their contents under content-visibility: auto; which boxes exist does
+    // not change. False when the page cannot be patched and is to be built again.
+    internal bool TryRestyleRelevance(List<int> elements, double now, CancellationToken cancellationToken)
+    {
+        StyledTree st = Styled;
+        if (_updater is null || _front is null || st.HasMarkerText || st.HasLineSplit || st.HasSplitText)
+        {
+            return false;
+        }
+
+        foreach (int element in elements)
+        {
+            st.MarkStyleDirty(element);
+        }
+
+        _updater.Restyle();
+        if (_front.TakeGeneratedStale())
+        {
+            return false;
+        }
+
+        Motion?.RecalcPending(st, now, _front.CurrentStyles);
+        _updater.InvalidateBoxes();
+        _updater.UpdateBoxesAndLayout(cancellationToken);
+        return true;
+    }
+
     /// <summary>
     /// Restyles only the given scroll parts (buttons, groups, markers) in place after their state (<c>:disabled</c>, <c>:target-current</c>) changed:
     /// their styles are computed again, the boxes patched and the affected subtrees laid out. The cascade already knows the new state.
