@@ -62,6 +62,18 @@ public class ScopeTests
     }
 
     [Fact]
+    public void Shadow_trees_with_the_same_sheets_keep_their_own_implicit_roots()
+    {
+        const string Tree = "<template shadowrootmode=open><div><style>@scope { div { color: green } }</style><div class=a></div></div></template>";
+        Document doc = Document.Parse(Encoding.UTF8.GetBytes($"<!doctype html><div id=one>{Tree}</div><div id=two>{Tree}</div>"));
+        DocumentStyles styles = DocumentStyles.Create(doc, StyleContext.Default);
+        foreach (string id in (string[])["one", "two"])
+        {
+            Assert.Equal(Green, styles.GetStyle(doc.GetElementById(id).ShadowRoot.QuerySelector(".a")).GetComputedValue("color"));
+        }
+    }
+
+    [Fact]
     public void A_change_to_what_makes_a_root_or_a_limit_restyles_what_is_below()
     {
         var d = MutableDocument.Parse("<style>@scope (.on) to (.stop) { span { color: green } }</style><div id=r><p id=p><span id=t></span></p></div>");

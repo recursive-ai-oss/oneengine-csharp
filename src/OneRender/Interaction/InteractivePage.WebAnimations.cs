@@ -81,8 +81,8 @@ public sealed partial class InteractivePage
     }
 
     /// <summary>
-    /// <see cref="Animate(Node, IReadOnlyList{AnimationKeyframe}, AnimationTiming?, AnimationComposite, PageTimeline?, bool)"/> for the <c>::before</c> or
-    /// <c>::after</c> box of an element (<c>element.animate(keyframes, {pseudoElement: '::before'})</c>, Web Animations 1 §6.7). The animation applies
+    /// <see cref="Animate(Node, IReadOnlyList{AnimationKeyframe}, AnimationTiming?, AnimationComposite, PageTimeline?, bool)"/> for a pseudo-element's box of an element: <c>::before</c>,
+    /// <c>::after</c>, <c>::picker(select)</c>, <c>::picker-icon</c> or <c>::checkmark</c> (<c>element.animate(keyframes, {pseudoElement: '::before'})</c>, Web Animations 1 §6.7). The animation applies
     /// while the element has that generated box, and starts over where it was when the box comes back.
     /// </summary>
     /// <param name="target">The element the generated box belongs to.</param>
@@ -94,7 +94,7 @@ public sealed partial class InteractivePage
     /// <param name="play">False makes the animation idle.</param>
     /// <returns>The animation.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="keyframes"/> is null.</exception>
-    /// <exception cref="ArgumentException">The element is not of this page, <paramref name="pseudo"/> is not the element, <c>::before</c> or <c>::after</c>, or keyframes or timing are invalid.</exception>
+    /// <exception cref="ArgumentException">The element is not of this page, <paramref name="pseudo"/> is not the element or a pseudo-element with a box, or keyframes or timing are invalid.</exception>
     /// <exception cref="AnimationStateException">The page already holds 65,536 script animations.</exception>
     public PageAnimation Animate(Node target, PseudoElementTarget pseudo, IReadOnlyList<AnimationKeyframe> keyframes, AnimationTiming? timing = null, AnimationComposite composite = AnimationComposite.Replace,
         PageTimeline? timeline = null, bool play = true)
@@ -141,6 +141,11 @@ public sealed partial class InteractivePage
             TimelineOrigin = timeline?.OriginTime ?? 0,
         };
         ScriptEffects.ApplyTiming(inst, timing ?? new AnimationTiming());
+        if (timeline?.Progress is { } progress)
+        {
+            inst.TimelineObject = null;
+            inst.Progress = NewBinding(inst, progress);
+        }
         inst.Handle = new PageAnimation(this, inst);
         if (play)
         {
@@ -245,7 +250,7 @@ public sealed partial class InteractivePage
     public PageAnimation Animate(MutableNode target, IReadOnlyList<AnimationKeyframe> keyframes, AnimationTiming? timing = null, AnimationComposite composite = AnimationComposite.Replace,
         PageTimeline? timeline = null, bool play = true) => Animate(target, PseudoElementTarget.None, keyframes, timing, composite, timeline, play);
 
-    /// <summary><see cref="Animate(MutableNode, IReadOnlyList{AnimationKeyframe}, AnimationTiming?, AnimationComposite, PageTimeline?, bool)"/> for the <c>::before</c> or <c>::after</c> box of an element.</summary>
+    /// <summary><see cref="Animate(MutableNode, IReadOnlyList{AnimationKeyframe}, AnimationTiming?, AnimationComposite, PageTimeline?, bool)"/> for a pseudo-element's box of an element.</summary>
     /// <param name="target">An element of the page's mutable document.</param>
     /// <param name="pseudo">The box; <see cref="PseudoElementTarget.None"/> is the element itself.</param>
     /// <param name="keyframes">The keyframes.</param>
@@ -255,7 +260,7 @@ public sealed partial class InteractivePage
     /// <param name="play">False makes the animation idle.</param>
     /// <returns>The animation.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="keyframes"/> is null.</exception>
-    /// <exception cref="ArgumentException">The node is not an element of the page's mutable document, <paramref name="pseudo"/> is not the element, <c>::before</c> or <c>::after</c>, or keyframes or timing are invalid.</exception>
+    /// <exception cref="ArgumentException">The node is not an element of the page's mutable document, <paramref name="pseudo"/> is not the element or a pseudo-element with a box, or keyframes or timing are invalid.</exception>
     /// <exception cref="InvalidOperationException">The page follows no mutable document.</exception>
     /// <exception cref="AnimationStateException">The page already holds 65,536 script animations.</exception>
     public PageAnimation Animate(MutableNode target, PseudoElementTarget pseudo, IReadOnlyList<AnimationKeyframe> keyframes, AnimationTiming? timing = null, AnimationComposite composite = AnimationComposite.Replace,
@@ -293,13 +298,11 @@ public sealed partial class InteractivePage
         if (subtree)
         {
             // The generated boxes of the element and of its descendants belong to its subtree (Web Animations 1 section 6.14).
-            keys.Add(AnimationKeys.PseudoKey(target.Index, false));
-            keys.Add(AnimationKeys.PseudoKey(target.Index, true));
+            AddPseudoKeys(keys, target.Index);
             foreach (Node d in target.Descendants)
             {
                 keys.Add(d.Index);
-                keys.Add(AnimationKeys.PseudoKey(d.Index, false));
-                keys.Add(AnimationKeys.PseudoKey(d.Index, true));
+                AddPseudoKeys(keys, d.Index);
             }
         }
 
@@ -406,6 +409,20 @@ public sealed partial class InteractivePage
                     return true;
                 }
             }
+        }
+
+        while (_endedMotions.Count > 0)
+        {
+            while (_endedMotions[0].TryDequeueNotification(out PlaybackNotification n))
+            {
+                if (n.Animation.Handle is { } h)
+                {
+                    animationEvent = new AnimationPlaybackEvent((AnimationPlaybackEventKind)(byte)n.Kind, h, n.CurrentTime, n.TimelineTime, n.ScheduledTime);
+                    return true;
+                }
+            }
+
+            _endedMotions.RemoveAt(0);
         }
 
         animationEvent = default;
@@ -519,15 +536,24 @@ public sealed partial class InteractivePage
     }
 
     // Only the element and its ::before and ::after boxes animate; another pseudo-element must not quietly land on ::before.
+    private static void AddPseudoKeys(HashSet<int> keys, int index)
+    {
+        foreach (PseudoElementTarget pseudo in (ReadOnlySpan<PseudoElementTarget>)[PseudoElementTarget.Before, PseudoElementTarget.After,
+            PseudoElementTarget.Picker, PseudoElementTarget.PickerIcon, PseudoElementTarget.Checkmark])
+        {
+            keys.Add(AnimationKeys.PseudoKey(index, pseudo));
+        }
+    }
+
     private static int KeyOfTarget(Node target, PseudoElementTarget pseudo)
     {
         CheckPseudo(pseudo);
-        return target.IsNull ? -1 : pseudo == PseudoElementTarget.None ? target.Index : AnimationKeys.PseudoKey(target.Index, pseudo == PseudoElementTarget.After);
+        return target.IsNull ? -1 : pseudo == PseudoElementTarget.None ? target.Index : AnimationKeys.PseudoKey(target.Index, pseudo);
     }
 
     private static void CheckPseudo(PseudoElementTarget pseudo)
     {
-        if (pseudo is not (PseudoElementTarget.None or PseudoElementTarget.Before or PseudoElementTarget.After))
+        if (pseudo != PseudoElementTarget.None && !AnimationKeys.HasBox(pseudo))
         {
             throw new ArgumentException("Only the element itself, ::before and ::after can be animated.", nameof(pseudo));
         }
@@ -636,9 +662,9 @@ public sealed partial class InteractivePage
     internal void SetAnimationTimeline(TimedAnimation core, PageTimeline timeline)
     {
         ArgumentNullException.ThrowIfNull(timeline);
-        if (core is not AnimationInstance { IsScript: true } a)
+        if (core is not AnimationInstance a)
         {
-            throw new ArgumentException("Only a script animation can change its timeline.", nameof(timeline));
+            throw new ArgumentException("A transition keeps its timeline.", nameof(timeline));
         }
 
         if (!ReferenceEquals(timeline.Page, this))
@@ -652,6 +678,12 @@ public sealed partial class InteractivePage
         }
 
         PrepareAnimationOperation(a);
+        if (timeline.Progress is not null || a.Progress is not null)
+        {
+            SetProgressTimeline(a, timeline);
+            return;
+        }
+
         a.TimelineObject = ReferenceEquals(timeline, DocumentTimeline) ? null : timeline;
         a.TimelineOrigin = timeline.OriginTime;
         // §4.4.3: a resolved start time stays and the hold time goes, then the finished state is brought up to date.
@@ -715,9 +747,21 @@ public sealed partial class InteractivePage
 
     internal static PseudoElementTarget PseudoOf(TimedAnimation core) =>
         core is AnimationInstance w && (w.Waiting || !w.WaitingNode.IsNull) ? w.WaitingPseudo :
-        !AnimationKeys.IsPseudo(core.Key) ? PseudoElementTarget.None : AnimationKeys.IsAfter(core.Key) ? PseudoElementTarget.After : PseudoElementTarget.Before;
+        AnimationKeys.IsPseudo(core.Key) ? AnimationKeys.PseudoOf(core.Key) : PseudoElementTarget.None;
 
-    internal PageTimeline TimelineOf(TimedAnimation core) => core.TimelineObject ?? DocumentTimeline;
+    internal PageTimeline TimelineOf(TimedAnimation core)
+    {
+        ResolveTimeline(core);
+        return core.Progress is { } p ? p.Timeline is { } t ? HandleOf(t) : NoTimeline : core.TimelineObject ?? DocumentTimeline;
+    }
+
+    internal void ResolveTimeline(TimedAnimation core)
+    {
+        if (core is AnimationInstance a && a.Progress is { Timeline: null })
+        {
+            _page.Motion?.ResolveTimeline(a);
+        }
+    }
 
     internal static AnimationTiming TimingOf(TimedAnimation core)
     {
@@ -726,8 +770,8 @@ public sealed partial class InteractivePage
             case AnimationInstance a:
                 return new AnimationTiming
                 {
-                    Delay = a.Delay,
-                    EndDelay = a.EndDelay,
+                    Delay = a.Progress?.Delay ?? a.Delay,
+                    EndDelay = a.Progress?.EndDelay ?? a.EndDelay,
                     Fill = a.IsScript && a.FillAuto ? AnimationFill.Auto : a.Fill switch
                     {
                         AnimationFillKind.Forwards => AnimationFill.Forwards,
@@ -737,7 +781,7 @@ public sealed partial class InteractivePage
                     },
                     IterationStart = a.IterationStart,
                     Iterations = a.Iterations,
-                    Duration = a.DurationAuto ? double.NaN : a.Duration,
+                    Duration = a.DurationAuto ? double.NaN : a.Progress?.Duration ?? a.Duration,
                     Direction = (AnimationPlaybackDirection)(byte)a.Direction,
                     Easing = a.EffectEasingText,
                 };
@@ -753,13 +797,23 @@ public sealed partial class InteractivePage
         switch (core)
         {
             case AnimationInstance a:
-                (double delay, double duration, double iterations, AnimationDirectionKind direction, AnimationFillKind fill) = (a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill);
+                // Compare with the timing as written, not with what a progress timeline made of it.
+                (double delay, double duration, double iterations, AnimationDirectionKind direction, AnimationFillKind fill) =
+                    (a.Progress?.Delay ?? a.Delay, a.Progress?.Duration ?? a.Duration, a.Iterations, a.Direction, a.Fill);
                 ScriptEffects.ApplyTiming(a, timing);
                 if (!a.IsScript)
                 {
                     a.TimingOverridden |= (a.Delay != delay ? TimingMembers.Delay : 0) | (a.Duration != duration ? TimingMembers.Duration : 0) |
                         (a.Iterations != iterations ? TimingMembers.Iterations : 0) | (a.Direction != direction ? TimingMembers.Direction : 0) |
                         (a.Fill != fill ? TimingMembers.Fill : 0);
+                }
+
+                // On a progress timeline the timing as written is kept aside and the animation runs on its share of the range.
+                if (a.Progress is { } binding)
+                {
+                    binding.DurationAuto = a.DurationAuto;
+                    AnimationController.KeepTiming(a, binding);
+                    AnimationController.Normalize(a, binding);
                 }
 
                 break;
@@ -787,7 +841,7 @@ public sealed partial class InteractivePage
         {
             case AnimationInstance a:
             {
-                EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0);
+                EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
                 double progress = s.InEffect ? (a.EffectEasing is { } ee ? ee.Evaluate(s.Progress, s.BeforeFlag) : s.Progress) : double.NaN;
                 AnimationTiming t = TimingOf(a);
                 return new ComputedAnimationTiming(a.Delay, a.EndDelay, t.Fill == AnimationFill.Auto ? AnimationFill.None : t.Fill, a.IterationStart, a.Iterations, a.Duration,

@@ -292,20 +292,38 @@ public sealed partial class InteractivePage
     /// <see cref="IsInSelectionText"/> says is no part of it. It does not apply CSS white-space collapsing.
     /// </summary>
     /// <returns>The text; empty for no selection or a collapsed one.</returns>
-    public string GetDocumentSelectionText()
+    public string GetDocumentSelectionText() => SelectionText(rendered: false);
+
+    // What the copy action puts on the clipboard: the selection's text as it is shown, so with white space collapsed as `white-space-collapse`
+    // says (CSS Text 3 section 4; HTML innerText's collection steps over a range) and a tab between the cells of a table row.
+    private string SelectionText(bool rendered, bool ofPage = false)
     {
-        if (Active() is not null)
+        if (Active() is not null && !ofPage)
         {
             return GetSelectedText();
         }
 
-        if (!TryGetSelectionRange(out Node sn, out int so, out Node en, out int eo) || (sn.Equals(en) && so == eo))
+        Node sn, en;
+        int so, eo;
+        if (Active() is not null)
+        {
+            // The page's own selection, which the focused field's stands in front of.
+            bool backward = ComparePoints(_selFocus, _selFocusOffset, _selAnchor, _selAnchorOffset) < 0;
+            (sn, so, en, eo) = backward ? (_selFocus, _selFocusOffset, _selAnchor, _selAnchorOffset) : (_selAnchor, _selAnchorOffset, _selFocus, _selFocusOffset);
+        }
+        else if (!TryGetSelectionRange(out sn, out so, out en, out eo))
+        {
+            return string.Empty;
+        }
+
+        if (sn.Equals(en) && so == eo)
         {
             return string.Empty;
         }
 
         var sb = new StringBuilder();
         Node prev = default;
+        var copy = default(CopyState);
         // Walk the range's tree (the document's or a shadow tree) in order from its start; a text node contributes the part of its data inside the range.
         bool composed = !SameTree(sn, en);
         for (Node n = sn; !n.IsNull; n = composed ? NextShadowIncluding(n) : NextInTree(n))
@@ -313,6 +331,7 @@ public sealed partial class InteractivePage
             if (n.IsElement && n.LocalName == "br" && sb.Length > 0 && ComparePoints(n, 0, sn, so) >= 0 && ComparePoints(n, 0, en, eo) < 0)
             {
                 sb.Append('\n');
+                copy.Space = false;
                 continue;
             }
 
@@ -346,23 +365,157 @@ public sealed partial class InteractivePage
 
             if (to > from)
             {
-                if (!prev.IsNull)
+                if (rendered)
                 {
-                    int want = BlockBreaks(prev, n), have = 0;
-                    while (have < sb.Length && sb[sb.Length - 1 - have] == '\n')
+                    AppendRendered(sb, ref copy, ref prev, n, from, to);
+                }
+                else
+                {
+                    if (!prev.IsNull)
                     {
-                        have++;
+                        AppendBreaks(sb, BlockBreaks(prev, n));
                     }
 
-                    sb.Append('\n', Math.Max(0, want - have));
+                    sb.Append(n.Data.Slice(from, to - from));
+                    prev = n;
                 }
-
-                sb.Append(n.Data.Slice(from, to - from));
-                prev = n;
             }
         }
 
+        // A space the range ends with, in the middle of a line, is part of what was selected.
+        if (copy.Space && en.Kind == NodeKind.Text && eo < en.Data.Length && !IsCollapsibleSpace(en.Data[eo]) && sb.Length > 0 && sb[^1] is not ('\n' or '\t'))
+        {
+            sb.Append(' ');
+        }
+
         return sb.ToString();
+    }
+
+    private struct CopyState
+    {
+        // A run of collapsible white space waits for the next character of its line.
+        public bool Space;
+
+        // The atomic inline box (inline-block, button) the last text node was in, and whether the waiting space is from inside it.
+        public Node Box;
+        public bool SpaceInBox;
+    }
+
+    private static bool IsCollapsibleSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+
+    private static void AppendBreaks(StringBuilder sb, int want)
+    {
+        int have = 0;
+        while (have < sb.Length && sb[sb.Length - 1 - have] == '\n')
+        {
+            have++;
+        }
+
+        sb.Append('\n', Math.Max(0, want - have));
+    }
+
+    private ComputedStyle StyleForText(Node element)
+    {
+        Node inSnapshot = InSnapshot(element);
+        return _live is not null ? _live.GetStyle(inSnapshot) : _view.GetStyle(inSnapshot);
+    }
+
+    private void AppendRendered(StringBuilder sb, ref CopyState state, ref Node prev, Node n, int from, int to)
+    {
+        Node box = default, cell = default;
+        for (Node e = n.Parent; e.IsElement; e = e.Parent)
+        {
+            string display = StyleForText(e).GetPropertyValue("display");
+            if (box.IsNull && display.StartsWith("inline-", StringComparison.Ordinal))
+            {
+                box = e;
+            }
+
+            if (display == "table-cell")
+            {
+                cell = e;
+                break;
+            }
+        }
+
+        // White space at the start and at the end of an atomic inline box's own lines goes; what is outside it stays.
+        bool entering = !box.IsNull && !box.Equals(state.Box);
+        if (state.Space && state.SpaceInBox && !box.Equals(state.Box))
+        {
+            state.Space = false;
+        }
+
+        state.Box = box;
+        string collapse = n.Parent.IsElement ? StyleForText(n.Parent).GetPropertyValue("white-space-collapse") : "collapse";
+        bool keepSpaces = collapse is "preserve" or "break-spaces" or "preserve-spaces", keepBreaks = keepSpaces && collapse != "preserve-spaces"
+            || collapse == "preserve-breaks";
+        ReadOnlySpan<char> data = n.Data;
+
+        // A range that starts in the middle of a line keeps a space it starts with.
+        bool midLine = prev.IsNull && sb.Length == 0 && from > 0 && !IsCollapsibleSpace(data[from - 1]);
+        bool first = true;
+        for (int i = from; i < to; i++)
+        {
+            char c = data[i];
+            if (IsCollapsibleSpace(c) && !(keepSpaces && c is ' ' or '\t') && !(keepBreaks && c == '\n'))
+            {
+                if (!(entering && first) && !state.Space)
+                {
+                    state.Space = true;
+                    state.SpaceInBox = !box.IsNull;
+                }
+
+                continue;
+            }
+
+            if (first)
+            {
+                first = false;
+                if (!prev.IsNull)
+                {
+                    // Cells of one row are blocks to the layout and are one line of the text.
+                    if (!cell.IsNull && IsNextCell(prev, cell))
+                    {
+                        sb.Append('\t');
+                        state.Space = false;
+                    }
+                    else if (BlockBreaks(prev, n) is int want and > 0)
+                    {
+                        AppendBreaks(sb, want);
+                        state.Space = false;
+                    }
+                }
+
+                prev = n;
+            }
+
+            if (state.Space && c != '\n' && (sb.Length > 0 ? sb[^1] is not ('\n' or '\t') : midLine))
+            {
+                sb.Append(' ');
+            }
+
+            state.Space = false;
+            sb.Append(c);
+        }
+    }
+
+    // True when the text before was in an earlier cell of the same row.
+    private static bool IsNextCell(Node before, Node cell)
+    {
+        for (Node e = before.Parent; e.IsElement; e = e.Parent)
+        {
+            if (e.Equals(cell))
+            {
+                return false;
+            }
+
+            if (e.Parent.Equals(cell.Parent))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

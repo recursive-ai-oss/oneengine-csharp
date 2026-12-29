@@ -39,7 +39,7 @@ public sealed partial class ComputedStyle
             "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "column-rule-color", "text-decoration-color",
             "text-emphasis-color", "-webkit-text-fill-color", "-webkit-text-stroke-color", "caret-color", "accent-color", "fill", "stroke", "flood-color",
             "stop-color", "lighting-color", "scrollbar-color", "column-rule-width", "line-height", "-webkit-border-horizontal-spacing",
-            "-webkit-border-vertical-spacing", "font-stretch", "font-width", "column-width", "column-count", "background-repeat",
+            "-webkit-border-vertical-spacing", "font-stretch", "font-width", "column-width", "column-height", "column-count", "background-repeat",
             "background-attachment", "background-origin", "background-clip", "background-size", "background-position-x", "background-position-y",
             "shape-image-threshold", "corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape",
             "speak", "grid-lanes-direction", "grid-lanes-pack", "clip", "fit-tolerance", "flow-tolerance", "vertical-align", "word-spacing",

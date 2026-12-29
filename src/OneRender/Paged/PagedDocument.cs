@@ -279,7 +279,6 @@ public sealed partial class PagedDocument
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxPages, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxPages, 100_000);
         Document doc = Document.Parse(html, null, cancellationToken);
-        bool animatedDrawing = html.Contains("<set", StringComparison.OrdinalIgnoreCase) || html.Contains("<animate", StringComparison.OrdinalIgnoreCase);
         HtmlPageOptions Layout(double w, double h) => new(options.Fonts)
         {
             ViewportWidth = w,
@@ -291,8 +290,8 @@ public sealed partial class PagedDocument
             DevicePixelRatio = 1,
             Layout = options.Layout,
             ScriptingEnabled = options.ScriptingEnabled,
-            // SVG Animations: a drawing is printed as it stands at the start of its timeline, with what begins there applied.
-            AnimationTime = animatedDrawing ? 0 : null,
+            // Pages are printed as they stand at the start of the timeline: CSS and SVG animations that begin there are applied.
+            AnimationTime = 0,
             HostRunsScripts = options.HostRunsScripts,
             Environment = options.Environment,
             PrintMedia = true,

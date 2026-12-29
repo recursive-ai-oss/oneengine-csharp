@@ -4,6 +4,8 @@ using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Mutation;
+using RecursiveAI.OneHtml.Selectors;
 
 namespace OneRender.Interaction;
 
@@ -18,6 +20,68 @@ public sealed partial class InteractivePage
 
     private bool IsBaseDropDown(Node select) =>
         !IsMultipleOrList(select) && _page.Styled.FindBySource(select.Index) is { IsNull: false } s && s.Values.Appearance is AppearanceKind.BaseSelect or AppearanceKind.Base;
+
+    // What the open picker of a select is made of: whether it is a list box, and whether the select and its picker have their base appearance.
+    private int PickerMode(Node select)
+    {
+        StyleSource styles = _live is not null ? new StyleSource(_live) : new StyleSource(_view);
+        static bool Base(ComputedStyle? style) => style?.GetPropertyValue("appearance") is "base-select" or "base";
+        return (IsMultipleOrList(select) ? 4 : 0) | (Base(styles.GetStyle(select)) ? 1 : 0) | (Base(styles.GetPseudoStyle(select, PseudoElementKind.Picker)) ? 2 : 0);
+    }
+
+    // HTML, the select element: the picker closes when the select stops or starts being drawn with its base appearance, or becomes a list
+    // box. The page follows the document's state at its next flush.
+    private void CloseStaleSelectPicker()
+    {
+        int open = _page.Form.OpenIndex;
+        if (open < 0)
+        {
+            return;
+        }
+
+        Node select = _page.Document.GetNode(open);
+        if (!FocusRules.IsHtml(select, "select"))
+        {
+            return;
+        }
+
+        int mode = PickerMode(select);
+        if (_page.Form.OpenMode < 0)
+        {
+            _page.Form.OpenMode = mode;
+        }
+        else if (_page.Form.OpenMode != mode && _bridge.ToMutable(select) is { IsNull: false } m)
+        {
+            _page.Form.OpenMode = mode;
+            _bridge.Doc.SetFormState(m, FormStateKind.Open, null);
+        }
+    }
+
+    // A select's picker is an auto popover (HTML, the select element): showing another one, or a modal dialog, that is not inside it closes it.
+    private InputOutcome CloseSelectPickerFor(Node shown, CancellationToken ct)
+    {
+        int open = _page.Form.OpenIndex;
+        if (open < 0)
+        {
+            return InputOutcome.None;
+        }
+
+        Node select = _page.Document.GetNode(open);
+        if (!FocusRules.IsHtml(select, "select") || !IsBaseDropDown(select))
+        {
+            return InputOutcome.None;
+        }
+
+        for (Node n = shown; !n.IsNull; n = n.Parent)
+        {
+            if (n.Equals(select))
+            {
+                return InputOutcome.None;
+            }
+        }
+
+        return CloseDropdown(ct);
+    }
 
     // Whether a click on a select landed on its picker: on content in it, or on the picker's own box, which has no element of its own.
     private bool ClickedInPicker(Node select, Node target, DomEvent click)

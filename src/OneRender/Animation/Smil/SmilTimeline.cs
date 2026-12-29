@@ -106,6 +106,7 @@ internal sealed class SmilTimeline
         foreach (SmilElement e in fresh)
         {
             e.Reset();
+            e.Since = Time;
         }
 
         // What others already know reaches the new ones, then they are resolved and tell theirs.
@@ -393,7 +394,10 @@ internal sealed class SmilTimeline
                 if (iteration > e.Iteration)
                 {
                     e.Iteration = iteration;
-                    Events.Add(new SmilEvent(e, SmilEventKind.Repeat, iteration));
+                    if (interval.Begin + (iteration * e.Simple) > e.Since)
+                    {
+                        Events.Add(new SmilEvent(e, SmilEventKind.Repeat, iteration));
+                    }
                 }
             }
         }

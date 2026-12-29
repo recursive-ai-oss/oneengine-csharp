@@ -219,6 +219,13 @@ public sealed partial class LayoutQueries
                 BoxKind kind = c.Box.Kind;
                 if (kind == BoxKind.Inline && (c.Box.Flags & BoxTraits.Wbr) == 0 && IsCulledInline(c))
                 {
+                    // Text raised or lowered off the baseline is not where the element's own boxes are: it keeps those.
+                    ComputedValues cv = c.Box.Values;
+                    if (cv.VerticalAlign != VerticalAlignKind.Baseline || cv.VerticalAlignOffset.Value != 0)
+                    {
+                        return false;
+                    }
+
                     if (!c.FirstChild.IsNull)
                     {
                         c = c.FirstChild;
@@ -298,6 +305,24 @@ public sealed partial class LayoutQueries
 
         int handle = scene.HandleOf(element);
         return handle >= 0 && geometry.TryMeasureText(scene.Markup, scene.Width, scene.Height, handle, into);
+    }
+
+    // A point of an element's content box where it shows in the viewport, through the scrolling and transforms around it.
+    internal bool TryMapContentPoint(Node element, double x, double y, out double viewportX, out double viewportY)
+    {
+        viewportX = viewportY = 0;
+        StyledNode s = StyledOf(element);
+        Fragment f = s.IsNull ? default : FirstFragment(s);
+        if (f.IsNull)
+        {
+            return false;
+        }
+
+        Rect box = _hits.AbsoluteBox(f.Index);
+        Insets border = _fragments.BorderOf(f.Index), padding = _fragments.PaddingOf(f.Index);
+        Rect at = _hits.ToViewport(f, new Rect(box.X + border.Left + padding.Left + x, box.Y + border.Top + padding.Top + y, 0, 0));
+        (viewportX, viewportY) = (at.X, at.Y);
+        return true;
     }
 
     // The scene of the inline svg an element is drawn by, with where that svg's content box starts.
@@ -976,7 +1001,7 @@ public sealed partial class LayoutQueries
             {
                 reach = Math.Max(reach, ChildReach(c, ox + r.X, oy + r.Y, horizontal, depth + 1));
             }
-            else if (c.Kind == FragmentKind.Box)
+            else if (c.Kind == FragmentKind.Box && !IsPoint(c))
             {
                 reach = Math.Max(reach, horizontal ? ox + r.Right : oy + r.Bottom);
             }
@@ -984,6 +1009,10 @@ public sealed partial class LayoutQueries
 
         return reach;
     }
+
+    // CSS Overflow 3 §2.2: a border box with no area does not extend the scrollable overflow. As browsers do, a box that is flat in one
+    // direction only still reaches along the other.
+    private static bool IsPoint(Fragment f) => f.BorderBox.Width <= 0 && f.BorderBox.Height <= 0;
 
     // CSS Overflow 3 §2.2: the scrollable overflow of a box holds the boxes it is in the containing block chain of. The stored area also
     // takes in the absolutely positioned descendants that are placed against a box further out, so where there are such boxes the reach is
@@ -1016,7 +1045,7 @@ public sealed partial class LayoutQueries
             Rect r = c.BorderBox;
             if (box)
             {
-                reach = Math.Max(reach, horizontal ? ox + r.Right : oy + r.Bottom);
+                reach = IsPoint(c) ? reach : Math.Max(reach, horizontal ? ox + r.Right : oy + r.Bottom);
                 if ((horizontal ? c.Box.Values.OverflowX : c.Box.Values.OverflowY) != OverflowKind.Visible)
                 {
                     continue;

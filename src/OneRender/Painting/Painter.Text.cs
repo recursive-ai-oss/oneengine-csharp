@@ -2174,7 +2174,7 @@ public sealed partial class Painter
                 _scopes++;
             }
 
-            PaintPicture(f, picture, in dest);
+            PaintPicture(f, picture, in dest, viewed);
             if (cut)
             {
                 _list.PopClip();
