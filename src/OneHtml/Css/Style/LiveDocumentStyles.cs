@@ -191,6 +191,8 @@ public sealed class LiveDocumentStyles
 
     internal StyleEngine Engine => _engine;
 
+    internal bool MayHaveScrollButtons => _engine.MayHaveScrollButtons;
+
     internal global::OneRender.Style.ColorSchemes PageSchemes => (global::OneRender.Style.ColorSchemes)_engine.Basis.PageSchemes;
     private readonly NodeSlots<ComputedStyle?> _styles;
     private readonly NodeSlots<int> _depth;
