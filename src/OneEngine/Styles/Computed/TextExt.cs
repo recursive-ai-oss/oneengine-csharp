@@ -658,7 +658,7 @@ internal struct TextExt
             case PropertyId.TextFillColor:
                 return v.Ext.FillColor.ToCss();
             case PropertyId.TextStrokeWidth:
-                return v.Ext.StrokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture) + "px";
+                return CssText.Px(v.Ext.StrokeWidth);
             case PropertyId.TextStrokeColor:
                 return v.Ext.StrokeColor.ToCss();
             case PropertyId.PaintOrder:
