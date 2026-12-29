@@ -91,6 +91,7 @@ public sealed partial class StyledTree
     private int[] _work = new int[64];
     private char[] _textSpare = [];
     private int _structureEpoch;
+    private int _timelineEpoch;
     private INodeStyler? _styler;
     private readonly LayerTier _layerRoot = new();
     private readonly LayeredSource _layered = new();
@@ -109,6 +110,9 @@ public sealed partial class StyledTree
     /// per-structure data compare it with the value they saw last.
     /// </summary>
     public int StructureEpoch => _structureEpoch;
+
+    // Counts the restyles that changed what a node declares about progress timelines; names are looked up again after one.
+    internal int TimelineEpoch => _timelineEpoch;
 
     /// <summary>The number of distinct nodes with a pending change.</summary>
     public int PendingCount => _chgCount;
@@ -1266,6 +1270,11 @@ public sealed partial class StyledTree
         {
             _oldStyle[n] = _style[n];
             _oldCustom[n] = customChanged ? _customPrevious : _custom[n];
+        }
+
+        if (!Equals(Styles[new StyleId(_style[n])].Timelines, Styles[next].Timelines))
+        {
+            _timelineEpoch++;
         }
 
         _style[n] = next.Index;

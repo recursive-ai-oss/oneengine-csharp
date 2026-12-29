@@ -208,6 +208,29 @@ internal readonly struct TextGeometry
         return true;
     }
 
+    /// <summary>
+    /// One rectangle per line (and per run of one direction) for the characters from <paramref name="from"/> to <paramref name="to"/>,
+    /// in document space. Returns the number written.
+    /// </summary>
+    public int RangeRects(int from, int to, Span<Rect> rects)
+    {
+        int count = 0;
+        for (int i = FirstFragment(); i >= 0 && count < rects.Length; i = NextFragment(i))
+        {
+            int start = _tree.TextStartOf(i), end = start + _tree.TextLengthOf(i);
+            if (end <= from || start >= to)
+            {
+                continue;
+            }
+
+            CaretIn(i, Math.Max(from, start), false, out double x0, out double y, out double h);
+            CaretIn(i, Math.Min(to, end), false, out double x1, out _, out _);
+            rects[count++] = new Rect(Math.Min(x0, x1), y, Math.Abs(x1 - x0), h);
+        }
+
+        return count;
+    }
+
     public int CountBreaks(int from, int to)
     {
         ReadOnlySpan<char> all = _text.Text;

@@ -160,6 +160,9 @@ internal sealed partial class Fragmenter
 
     // Whether the container being collected is filled in order (not balanced): only then is a float cut where its column ends.
     private bool _floatsBreak;
+
+    // The columns are being balanced: only a float with nothing in it that could be sliced through is cut to make them even.
+    private bool _balancingFloats;
     private int _fn;
     private Span2[] _floats = new Span2[16];
     private int _flN;
@@ -1035,7 +1038,7 @@ internal sealed partial class Fragmenter
 
                 // A float with a legal break before it that does not fit is moved to the next fragmentainer whole; one with none (the
                 // first thing in its block, or after lines only) is cut where its column ends (Fragmentation 3 section 5.1).
-                AddMonoFiller(wi, cTop, cBot, in v, true, !breakBefore);
+                AddMonoFiller(wi, cTop, cBot, in v, true, !breakBefore && (!_balancingFloats || (_t.FirstChildOf(c) < 0 && !v.HasSizeContainment)));
                 if (_flN == _floats.Length)
                 {
                     Array.Resize(ref _floats, _floats.Length * 2);

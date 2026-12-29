@@ -766,6 +766,14 @@ internal sealed partial class StyleComputer
             }
         }
 
+        // A lone alphabetic names the under edge only; the over edge is then text.
+        if (count == 1 && _parts[0].Raw.Equals("alphabetic", StringComparison.OrdinalIgnoreCase))
+        {
+            _r.Ext.TextBoxOver = 1;
+            _r.Ext.TextBoxUnder = 2;
+            return true;
+        }
+
         int over = -1;
         for (int i = 1; i < TextExt.TextBoxOverWords.Length; i++)
         {

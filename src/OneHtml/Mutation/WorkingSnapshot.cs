@@ -248,6 +248,16 @@ public sealed partial class MutableDocument
 
     internal int AttrCountOf(int s) => _kind[s] == (byte)NodeKind.Element ? _attrCount[s] : 0;
 
+    internal string AttrLocalNameAt(int s, int index)
+    {
+        if (index < 0 || index >= AttrCountOf(s))
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        return _names.NameOf(_aName[_attrStart[s] + index]);
+    }
+
     internal MutableAttr AttrAt(int s, int index)
     {
         if (index < 0 || index >= AttrCountOf(s))
@@ -1182,7 +1192,7 @@ public sealed partial class MutableDocument
             a.Last[i] = Map(idx, dict, _last[s]);
             a.Next[i] = s == root ? -1 : Map(idx, dict, _next[s]);
             a.Prev[i] = s == root ? -1 : Map(idx, dict, _prev[s]);
-            var flags = (ushort)(F.Synthesized | (_flags[s] & F.StyleAttributeIgnored));
+            var flags = (ushort)(F.Synthesized | (_flags[s] & (F.StyleAttributeIgnored | F.DuplicateAttribute)));
             if ((_flags[s] & FIntegration) != 0)
             {
                 flags |= F.IntegrationPoint;
