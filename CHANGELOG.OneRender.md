@@ -10,6 +10,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The permission elements (`geolocation`, `usermedia`, `camera`, `microphone`, `install`) have bounded computed values: font, spacing, sizes, padding, radius, inset shadows and outline offset (Page Embedded Permission Control).
+- Typing and editing commands leave a text field that a script has hidden unchanged.
+- Ctrl+Backspace or Ctrl+Delete over a selection in an editing host reports `deleteContentBackward` or `deleteContentForward`.
+- Backspace in an editing host that holds only its markup's white space leaves it alone.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 
