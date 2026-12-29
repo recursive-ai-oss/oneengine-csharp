@@ -96,6 +96,7 @@ internal sealed class CalcParser
             case "exp": op = CalcOp.Exp; return true;
             case "abs": op = CalcOp.Abs; return true;
             case "sign": op = CalcOp.Sign; return true;
+            case "progress": op = CalcOp.Progress; return true;
             case "random": op = CalcOp.Random; return true;
             default: return false;
         }
@@ -399,6 +400,9 @@ internal sealed class CalcParser
             case "infinity": v = double.PositiveInfinity; break;
             case "-infinity": v = double.NegativeInfinity; break;
             case "nan": v = double.NaN; break;
+            case "no-clamp" when f.Op == CalcOp.Progress && f.Results.Count == 0 && f.Operands.Count == 0 && f.Strategy == 0:
+                f.Strategy = 1;
+                return true;
             case "none" when f.Op == CalcOp.Clamp && f.Results.Count is 0 or 2:
             {
                 // clamp() accepts none for either bound; it takes the type of the other operands.
@@ -822,7 +826,7 @@ internal sealed class CalcParser
         int n = a.Count;
         int minArgs = op switch
         {
-            CalcOp.Clamp => 3,
+            CalcOp.Clamp or CalcOp.Progress => 3,
             CalcOp.Round => 1,
             CalcOp.Random => 2,
             CalcOp.Mod or CalcOp.Rem or CalcOp.Atan2 or CalcOp.Pow => 2,
@@ -830,7 +834,7 @@ internal sealed class CalcParser
         };
         int maxArgs = op switch
         {
-            CalcOp.Clamp or CalcOp.Random => 3,
+            CalcOp.Clamp or CalcOp.Random or CalcOp.Progress => 3,
             CalcOp.Round => 2,
             CalcOp.Mod or CalcOp.Rem or CalcOp.Atan2 or CalcOp.Pow => 2,
             CalcOp.Min or CalcOp.Max or CalcOp.Hypot => int.MaxValue,
@@ -855,6 +859,7 @@ internal sealed class CalcParser
             case CalcOp.Atan2:
             case CalcOp.Round:
             case CalcOp.Random:
+            case CalcOp.Progress:
             {
                 CalcType? t = null;
                 foreach (int x in a)
@@ -883,6 +888,12 @@ internal sealed class CalcParser
                     return Fail();
                 }
 
+                // CSS Values 5 progress(): its three calculations are of one type, a number or one dimension or a percentage.
+                if (op == CalcOp.Progress && !(a.TrueForAll(x => _nodes[x].Type.Equals(_nodes[a[0]].Type)) && t.Value.IsSimple))
+                {
+                    return Fail();
+                }
+
                 if (op == CalcOp.Round && n == 1 && !t.Value.IsNumber)
                 {
                     return Fail();
@@ -896,6 +907,10 @@ internal sealed class CalcParser
                 if (op == CalcOp.Atan2)
                 {
                     result = CalcType.Of(CalcBase.Angle);
+                }
+                else if (op == CalcOp.Progress)
+                {
+                    result = CalcType.Number;
                 }
                 else
                 {
@@ -1004,7 +1019,7 @@ internal sealed class CalcParser
         // A percentage may resolve against a negative value, so which of two is smaller is not known until it does: a specified value keeps
         // the list (CSS Values 4 §10.10).
         bool openList = _keepPercentLists && sameUnit && firstUnit == CssUnit.Percent && a.Count > 1 && op is CalcOp.Min or CalcOp.Max;
-        if (allConst && !openList && (!rel || (sameUnit && (firstUnit != CssUnit.Percent || op is CalcOp.Min or CalcOp.Max or CalcOp.Clamp) && op is not (CalcOp.Sin or CalcOp.Cos or CalcOp.Tan or CalcOp.Asin or CalcOp.Acos or CalcOp.Atan or CalcOp.Atan2 or CalcOp.Hypot or CalcOp.Pow or CalcOp.Sqrt or CalcOp.Log or CalcOp.Exp or CalcOp.Sign))))
+        if (allConst && !openList && (!rel || (sameUnit && (firstUnit != CssUnit.Percent || op is CalcOp.Min or CalcOp.Max or CalcOp.Clamp) && op is not (CalcOp.Sin or CalcOp.Cos or CalcOp.Tan or CalcOp.Asin or CalcOp.Acos or CalcOp.Atan or CalcOp.Atan2 or CalcOp.Hypot or CalcOp.Pow or CalcOp.Sqrt or CalcOp.Log or CalcOp.Exp or CalcOp.Sign or CalcOp.Progress))))
         {
             double[] vals = new double[a.Count];
             int[] idx = new int[a.Count];
@@ -1029,7 +1044,7 @@ internal sealed class CalcParser
 
             if (dim is not null || result.IsNumber)
             {
-                if (op is CalcOp.Sign or CalcOp.Pow)
+                if (op is CalcOp.Sign or CalcOp.Pow or CalcOp.Progress)
                 {
                     unit = CssUnit.None;
                 }
@@ -1289,6 +1304,11 @@ internal static class CalcSerializer
         if (n.Op == CalcOp.Round && n.Strategy != 0)
         {
             sb.Append(n.Strategy switch { 1 => "up", 2 => "down", _ => "to-zero" }).Append(", ");
+        }
+
+        if (n.Op == CalcOp.Progress && n.Strategy == 1)
+        {
+            sb.Append("no-clamp ");
         }
 
         for (int k = start; k < n.ArgCount; k++)

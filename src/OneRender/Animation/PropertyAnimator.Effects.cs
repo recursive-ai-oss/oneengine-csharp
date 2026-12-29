@@ -434,13 +434,8 @@ internal static partial class PropertyAnimator
             FilterKind kind = i < a.Functions.Length ? a.Functions[i].Kind : b.Functions[i].Kind;
             FilterFunction x = i < a.Functions.Length ? a.Functions[i] : Identity(kind);
             FilterFunction y = i < b.Functions.Length ? b.Functions[i] : Identity(kind);
+            // The sum is not clamped here: interpolation runs between the sums, and its result is what the range applies to.
             double amount = x.Amount + y.Amount - NeutralAmount(kind);
-            amount = kind switch
-            {
-                FilterKind.Grayscale or FilterKind.Invert or FilterKind.Opacity or FilterKind.Sepia => Math.Clamp(amount, 0, 1),
-                FilterKind.HueRotate => amount,
-                _ => Math.Max(0, amount),
-            };
             fns[i] = new FilterFunction(kind, amount, x.OffsetX + y.OffsetX, x.OffsetY + y.OffsetY, x.Color, null);
             if (i > 0)
             {
