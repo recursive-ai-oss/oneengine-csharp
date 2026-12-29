@@ -175,8 +175,8 @@ public sealed partial class InteractivePage
             return true;
         }
 
-        // With nothing focused, keys are the body's: an editable body or root element takes them (Chrome).
-        if (_focused.IsNull && (host.Equals(_page.Document.DocumentElement) || FocusRules.IsHtml(host, "body")))
+        // With nothing focused, keys are the body's, which an editable root element makes editable (Chrome; an editable body alone takes none).
+        if (_focused.IsNull && host.Equals(_page.Document.DocumentElement))
         {
             return true;
         }

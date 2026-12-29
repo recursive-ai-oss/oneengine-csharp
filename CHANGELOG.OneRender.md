@@ -42,7 +42,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
-- With nothing focused, typing edits at the selection when the body or the root element is editable.
+- With nothing focused, typing edits at the selection when the root element is editable.
 - A mouse event after a pointer listener removed the slot of its target goes to the slot's parent.
 - A finger that drags content fires `scrollend` once, when it lifts.
 - As in Chrome, a touch drag `touch-action` allows is the browser's also when nothing can scroll, two fingers are taken only where pinch-zoom is allowed, and `touchmove` and `touchend` go on after the `pointercancel`.
