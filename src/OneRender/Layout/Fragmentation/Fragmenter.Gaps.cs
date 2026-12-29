@@ -392,6 +392,12 @@ internal sealed partial class Fragmenter
             double lo = j == 0 ? 0 : YsV(k, in p) - TV(k, in p) + _pcTop[piece] - cTop;
             double hi = k == kE ? double.MaxValue : lo + _t.BorderBoxOf(piece).Height + _gridCut[j];
             double reach = k == kE ? hi : Math.Max(hi, _gapReach[j]);
+            if (k != kE && gv.BoxDecorationBreak == BoxDecorationBreakKind.Clone)
+            {
+                // A rule stops at the content's end: the piece's own bottom padding and border are below it.
+                reach -= _t.BorderOf(piece).Bottom + _t.PaddingOf(piece).Bottom;
+            }
+
             // A flex container with a definite height measures its segments along the break axis in the block sizes the fragments consumed, not in where their
             // items sit: a break that trims a gap moves the items up, and a monolithic item that overflows its fragmentainer makes that
             // fragment longer, yet the segments run on from where the previous fragment's size ended (Break 3 §5.1).

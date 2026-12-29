@@ -934,6 +934,12 @@ internal sealed partial class Fragmenter
 
                 Add(ye, ys, in lw, level, false, true, BreakBits.None);
             }
+            else if (_kind == FragmentationKind.Column && _flN > 0 && cTop > lw.Top + Eps && FloatEndsAt(cTop, out double floatEnd))
+            {
+                // Break 3 section 4.1, class C: a float holds the block's first line down, and the room between the float's end and
+                // the line is a place to break.
+                Add(floatEnd, cTop, in lw, AvoidLevel(in lw), false, false, BreakBits.None);
+            }
 
             if (lw.IsRoot)
             {
@@ -1231,7 +1237,16 @@ internal sealed partial class Fragmenter
         {
             if (box.Kind != BoxKind.Marker)
             {
-                AddMonoFiller(wi, cTop, cBot, in v, wholeGroup: box.Context is FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup);
+                double top = cTop, bottom = cBot;
+                if (v.Control == OneRender.Forms.ControlKind.Legend && _t.ParentOf(c) is >= 0 and int fieldset)
+                {
+                    // HTML rendering section 15.3.13: the legend and the block-start border it sits in are one piece.
+                    top = Math.Min(cTop, cTop - r.Y);
+                    bottom = Math.Max(cBot, cTop - r.Y + _t.BorderOf(fieldset).Top);
+                    _walk[wi].PrevBottom = bottom;
+                }
+
+                AddMonoFiller(wi, top, bottom, in v, wholeGroup: box.Context is FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup);
             }
 
             return;
@@ -1402,7 +1417,8 @@ internal sealed partial class Fragmenter
     private void AddMonoFiller(int wi, double top, double bottom, in ComputedValues v, bool floatBox = false, bool breakable = false, bool wholeGroup = false)
     {
         ref Walk w = ref _walk[wi];
-        if ((_kind != FragmentationKind.Page && !(floatBox && _kind == FragmentationKind.Column)) || bottom - top <= Eps || w.KeptWhole || (!wholeGroup && AvoidInside(v.BreakInside)))
+        // In columns a float needs a filler, and so does a rendered legend: it overflows its column and is never cut.
+        if ((_kind != FragmentationKind.Page && !(_kind == FragmentationKind.Column && (floatBox || v.Control == OneRender.Forms.ControlKind.Legend))) || bottom - top <= Eps || w.KeptWhole || (!wholeGroup && AvoidInside(v.BreakInside)))
         {
             return;
         }
