@@ -62,6 +62,19 @@ public class FieldsetContentBoxTests
 
     // A display: contents element generates no box, so a legend inside one is the fieldset's rendered legend.
     [Fact]
+    public void AFloatedOrPositionedLegendIsPassedOverForTheNextOne()
+    {
+        InteractivePage p = Page("<style>.f{float:left}.p{position:absolute}legend{height:30px;width:10px}</style><fieldset><legend id=a class=f></legend><legend id=b class=p></legend><legend id=c></legend></fieldset>");
+        Assert.Equal(0, Of(p, "c").Y);
+        Assert.NotEqual(0, Of(p, "a").Y);
+        p.SetAttribute(Ix.Id(p, "a"), "class", "");
+        Assert.Equal(0, Of(p, "a").Y);
+        Assert.NotEqual(0, Of(p, "c").Y);
+        p.SetAttribute(Ix.Id(p, "a"), "class", "f");
+        Assert.Equal(0, Of(p, "c").Y);
+    }
+
+    [Fact]
     public void ALegendInsideADisplayContentsElementSitsOnTheTopBorder()
     {
         InteractivePage p = Page("<fieldset><div style='display:contents'><legend id=a style='height:30px'></legend></div><div id=b style='height:5px'></div></fieldset>");

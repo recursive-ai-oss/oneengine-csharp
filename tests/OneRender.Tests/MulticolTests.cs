@@ -703,6 +703,16 @@ public class MulticolTests
     }
 
     [Fact]
+    public void ABlockHoldingOnlyABrokenFloatKeepsNoHeightInTheColumnsTheFloatReaches()
+    {
+        // CSS 2 section 10.6.3: floats do not count towards a block's height, in every column the float is cut into.
+        Lay l = Run("<div id=m style='columns:3;column-fill:auto;column-gap:0;width:300px;height:100px'><div id=w><div style='float:left;width:10px;height:250px'></div></div></div>");
+        Rect[] p = l.Pieces("w");
+        Assert.Equal(3, p.Length);
+        Assert.All(p, r => Assert.Equal(0, r.Height, 2));
+    }
+
+    [Fact]
     public void ABoxThatFlowsPastAFloatPushedToTheNextColumnContinuesInTheColumnThatPushedIt()
     {
         // Break 3 section 5.1: the float that must stay whole goes to the second column, and the block formatting context root after it

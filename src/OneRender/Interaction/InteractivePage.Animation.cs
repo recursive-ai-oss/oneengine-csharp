@@ -724,8 +724,6 @@ public sealed partial class InteractivePage
                 TransitionEvent e = _transitionEvent is { IsDispatching: false } free ? free : new TransitionEvent(type);
                 _transitionEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
-                // Each dispatch is a new event to a host that kept the last one's object on it.
-                e.Inner.HostData = e;
                 e.PropertyName = p.Name;
                 (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
@@ -737,8 +735,6 @@ public sealed partial class InteractivePage
                 AnimationEvent e = _animationEvent is { IsDispatching: false } free ? free : new AnimationEvent(type);
                 _animationEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
-                // Each dispatch is a new event to a host that kept the last one's object on it.
-                e.Inner.HostData = e;
                 e.AnimationName = p.Name;
                 (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
