@@ -916,7 +916,7 @@ public sealed partial class BlockLayoutEngine
             MaxH = maxH,
             RatioH = ratioH,
             // A flex item ends the quirk's walk up: its stretched or flexed height is the basis (measured in Chrome).
-            QuirkPass = _quirks && !parentIsFlex && v.Height.Kind == LengthKind.Auto && (c.Context is FormattingContext.Block or FormattingContext.FlowRoot) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed) && !KeepsPercentagesInside(in v),
+            QuirkPass = _quirks && (!parentIsFlex || IsControlPart(c)) && v.Height.Kind == LengthKind.Auto && (c.Context is FormattingContext.Block or FormattingContext.FlowRoot) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed) && !KeepsPercentagesInside(in v),
             QuirkH = _quirks ? QuirkBasisBelow(in f, c, mt + mb + bt + bb + pt + pb) : double.NaN,
             QuirkFill = quirkFill,
             Cursor = 0,
@@ -1777,6 +1777,9 @@ public sealed partial class BlockLayoutEngine
         _quirks && f.QuirkPass && (childValues.Height.Kind == LengthKind.Percent || childValues.Height.Kind == LengthKind.Stretch && FillsInQuirks(f.Box)) && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
             ? f.QuirkH
             : PercentBasisThroughAnonymous(in f);
+
+    // Parts a control or a pseudo-element makes (no tag of their own) may be flex items the quirk walks through like the page's blocks.
+    private static bool IsControlPart(Box c) => c.Node.IsNull || c.Node.TagName.Length == 0;
 
     // A stretch height takes the quirk only where the box it is in fills the viewport (the root and body quirks); elsewhere an auto height
     // behaves as usual (Sizing 4 §4.2).
