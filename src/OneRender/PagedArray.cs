@@ -58,14 +58,6 @@ internal struct PagedArray<T, TBlock>
 
     public readonly ref T this[int index] => ref _blocks[index >> TBlock.Shift][index & ((1 << TBlock.Shift) - 1)];
 
-    // The elements from start up to end that stand in one block with start, for a loop that reads them all.
-    public readonly System.Span<T> Run(int start, int end)
-    {
-        int offset = start & ((1 << TBlock.Shift) - 1);
-        T[] block = _blocks[start >> TBlock.Shift];
-        return block.AsSpan(offset, Math.Min(end - start, block.Length - offset));
-    }
-
     /// <summary>Makes the array at least <paramref name="length"/> long. What it holds stays; new elements are default.</summary>
     public void Grow(int length)
     {

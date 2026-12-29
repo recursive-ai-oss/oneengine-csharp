@@ -70,17 +70,10 @@ public sealed partial class DisplayList
     /// </summary>
     internal void CollectImageHandles(double viewWidth, double viewHeight, List<int> drawn, List<int> inView)
     {
-        // Most items are no picture, and this runs over the whole list on every scroll step and patch: it reads a block of items at a time.
-        System.Span<ItemRecord> run = default;
-        for (int i = 0, at = 0; i < _count; i++, at++)
+        for (int i = 0; i < _count; i++)
         {
-            if (at == run.Length)
-            {
-                run = _items.Run(i, _count);
-                at = 0;
-            }
-
-            ref ItemRecord r = ref run[at];
+            ref ItemRecord r = ref _items[i];
+            // Most items are no picture, and this runs over the whole list on every scroll step and patch: their kind is looked at here.
             if (r.Kind is not (ItemKind.Image or ItemKind.SvgImage or ItemKind.PushFilter or ItemKind.BackdropFilter) || !NamesImage(i))
             {
                 continue;

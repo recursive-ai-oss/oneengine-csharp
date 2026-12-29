@@ -70,6 +70,8 @@ public sealed partial class HtmlPage
             || !s_readAttributes.Contains(name)
             || !ReadsResource(element.LocalName, name)
             || name == "popover"
+            // A meta element's alone is read, and it has no box.
+            || (name == "content" && element.LocalName != "meta")
             || (name == "open" && element.LocalName == "dialog")
             || (name == "value" && ValueIsNotShown(element))
             || (name == "name" && element.LocalName == "input" && HtmlFrontEnd.Classify(element) != ControlKind.Radio)
