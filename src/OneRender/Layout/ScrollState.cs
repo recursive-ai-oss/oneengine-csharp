@@ -194,6 +194,9 @@ public sealed class ScrollState
     /// <summary>The column scroll markers' counts and current columns, kept with the scroll positions so a page built again starts from them.</summary>
     internal ColumnMarkerState Columns { get; } = new();
 
+    /// <summary>What progress timelines remember of the boxes within one frame; kept here so a frame allocates nothing.</summary>
+    internal TimelineWalk? TimelineWalk { get; set; }
+
     private double[] _x = new double[16];
     private double[] _y = new double[16];
     // Generation of the node's slot plus one when the position was set; 0 for never set.
