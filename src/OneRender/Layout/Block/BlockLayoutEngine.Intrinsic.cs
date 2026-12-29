@@ -18,8 +18,6 @@ public sealed partial class BlockLayoutEngine
         public double Max;
 
         // The widest direct column-span: all children of a multi-column container, which sit outside the columns (Multicol 1 §6).
-        public double SpanMin;
-        public double SpanMax;
 
         // Sum of the max-content contributions of the floats since the last clear.
         public double FloatRun;
@@ -531,13 +529,7 @@ public sealed partial class BlockLayoutEngine
                 {
                     MergeFlex(ref _istack[top], c, a, b);
                 }
-                else if (c.Values.ColumnSpan == ColumnSpanKind.All && c.Kind == BoxKind.Container && c.Level == BoxLevel.Block && _boxes.Make(_istack[top].Box).Values.IsMulticol)
-                {
-                    // Multicol 1 section 6.1: a spanner is outside the columns, so its width is a floor for the container, not part of the columns' content.
-                    _istack[top].SpanMin = Math.Max(_istack[top].SpanMin, a);
-                    _istack[top].SpanMax = Math.Max(_istack[top].SpanMax, b);
-                }
-                else
+                else if (!SpansColumns(c))
                 {
                     Merge(ref _istack[top], c, a, b);
                 }
@@ -552,7 +544,7 @@ public sealed partial class BlockLayoutEngine
             }
 
             double dmin = Math.Max(0, done.Min), dmax = Math.Max(0, Math.Max(done.Max, done.FloatRun));
-            MulticolIntrinsic(_boxes.Make(done.Box), ref dmin, ref dmax, done.SpanMin, done.SpanMax);
+            MulticolIntrinsic(_boxes.Make(done.Box), ref dmin, ref dmax);
             _minContent[done.Box] = dmin;
             _maxContent[done.Box] = dmax;
             _isp--;
@@ -564,13 +556,7 @@ public sealed partial class BlockLayoutEngine
                 {
                     MergeFlex(ref _istack[_isp - 1], d, a, b);
                 }
-                else if (d.Values.ColumnSpan == ColumnSpanKind.All && _boxes.Make(_istack[_isp - 1].Box).Values.IsMulticol && d.Kind == BoxKind.Container && d.Level == BoxLevel.Block)
-                {
-                    ref IntrinsicFrame mf = ref _istack[_isp - 1];
-                    mf.SpanMin = Math.Max(mf.SpanMin, a);
-                    mf.SpanMax = Math.Max(mf.SpanMax, b);
-                }
-                else
+                else if (!SpansColumns(d))
                 {
                     Merge(ref _istack[_isp - 1], d, a, b);
                 }
@@ -946,7 +932,7 @@ public sealed partial class BlockLayoutEngine
             // of the whole content box, columns included (CSS Sizing 4 §5.2).
             if (double.IsNaN(cw))
             {
-                MulticolIntrinsic(b, ref cmin, ref cmax);
+                MulticolIntrinsic(b, ref cmin, ref cmax, spanners: false);
             }
 
             if (b.Values.Frame == FlowFrame.HorizontalTb && double.IsNaN(cw) && ContainedGridExtent(b, columns: true) is var gw && !double.IsNaN(gw))

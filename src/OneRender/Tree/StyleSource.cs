@@ -55,6 +55,9 @@ internal readonly struct StyleSource
         return _live is not null && _live.TryGetPseudoElementReach(out elements);
     }
 
+    /// <summary>Whether any rule can give an element a <c>::scroll-button()</c> box.</summary>
+    public bool MayHaveScrollButtons => _live is not null ? _live.MayHaveScrollButtons : _snapshot!.MayHaveScrollButtons;
+
     public ComputedStyle? GetPseudoStyle(Node element, PseudoElementKind kind) =>
         _live is not null ? _live.GetPseudoStyle(element, kind) : _snapshot!.GetPseudoStyle(element, kind);
 

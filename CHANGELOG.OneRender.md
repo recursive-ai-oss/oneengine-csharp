@@ -6,15 +6,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.
 - `container-type: anchored` and `@container anchored(fallback)` queries (CSS Anchor Positioning 2).
 - `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
+- Animations, transitions and `Animate` on `::picker(select)`, `::picker-icon` and `::checkmark`; `PseudoElementTarget` has `Picker`, `PickerIcon` and `Checkmark`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
+- A value a script or the user gives a `dir=auto` text control turns its direction.
+- Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
+- The focus ring follows browsers: script focus after a press on nothing shows it, and a key press or a change to a text control shows it.
+- `:user-valid` and `:user-invalid` match once the user commits a change or submits the form, and no longer after a reset.
+- The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.
+- A `textarea` whose text does not fit gets scrollbars.
+- Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
+- Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
+- `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
 - The permission elements (`geolocation`, `usermedia`, `camera`, `microphone`, `install`) have bounded computed values: font, spacing, sizes, padding, radius, inset shadows and outline offset (Page Embedded Permission Control).
 - Typing and editing commands leave a text field that a script has hidden unchanged.
 - Ctrl+Backspace or Ctrl+Delete over a selection in an editing host reports `deleteContentBackward` or `deleteContentForward`.
@@ -30,9 +42,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
-- A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
+- With nothing focused, typing edits at the selection when the root element is editable.
+- A mouse event after a pointer listener removed the slot of its target goes to the slot's parent.
+- A finger that drags content fires `scrollend` once, when it lifts.
+- As in Chrome, a touch drag `touch-action` allows is the browser's also when nothing can scroll, two fingers are taken only where pinch-zoom is allowed, and `touchmove` and `touchend` go on after the `pointercancel`.
+- A relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
 - `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
 - A capture asked for in a `lostpointercapture` listener waits for the next event and a removed element gets none; an element removed under the pointer and put back is entered again.
+- Tab from a lost starting point with nothing after it, such as inside a closed dialog, goes to the first stop instead of doing nothing.
+- Copying page or editing host text puts it on the clipboard with white space collapsed as shown, and a tab between table cells.
 - After `blur()`, keys scroll from the last press again, not from the element that lost the focus.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
 - Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
@@ -42,6 +60,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
 - List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
 - Floats of no width or height take their place.
+- The `d` property takes `path()`: style rules replace a path's attribute, its computed value has absolute commands, and it animates and transitions.
+- SVG animation elements that conditional processing leaves out do not run, and an element added to a running timeline is not told of repeats before it.
 - `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
 - `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
 - `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.
@@ -119,6 +139,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The rendered legend of a multi-column fieldset stays in the border, above the columns.
 - Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.
 - Inline SVG: 3D transforms and `perspective()` on SVG elements scale them by their distance, and the `perspective` of an `svg` without a view box reaches its child elements.
+- Scrollable overflow: empty blocks with a width count, boxes with no area or wholly before the scroll origin do not, end padding follows the flow position of relatively positioned boxes, a clipping child counts up to its `overflow-clip-margin` edge, transformed inline-blocks count where they are drawn, and a grid with `overflow: clip` no longer counts its item margins.
+- Hit testing: table rows and row groups are no longer targets, and `elementsFromPoint` lists the SVG shapes under the point and the `svg` element.
+- `scroll-axis-lock: none` on a scroll container lets a touch drag move it on both axes.
+- Scroll anchoring passes over boxes wholly beside the viewing region; an inline whose descendant is off the baseline reports its own client rectangles.
+- `rem` and other root-relative lengths are no longer zoomed twice when the root element has `zoom`; `zoom: normal` parses; `scroll-marker-group` takes its placement before `links` or `tabs`.
+- Range rectangles take whole surrogate pairs and measure text of an inline `svg`.
+- Inline `svg`: each axis is clipped on its own, `overflow-clip-margin` and paint containment move or set the clip edge, and corners are rounded only when both axes clip.
 - A scroller with `perspective` is painted again after it scrolls, so its perspective origin stays with the box.
 - Animations: `unset` in an `element.animate()` keyframe stands for the property's unset value, nothing is added to `perspective: none`, an interpolated `rotate` axis is a unit vector, and the `rotate` axis takes math functions.
 - Animations: `element.animate()` keyframes in `em` or with `var()` follow the element when its font size or custom properties change; `skewX()` and `skewY()` no longer pair with each other or with `skew()`, and an extrapolated `perspective()` under 1px counts as 1px.
@@ -547,6 +574,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `ImageStore.ResolveAll` decodes a set of pictures, several at once, with a limit on the degree of parallelism.
 - `IImageSource.AllowsEmbeddedResource` and `IResourceResolver.AllowsEmbeddedResource`: a host can refuse the address an `iframe`, `object` or `embed` names, and then nothing looks it up. A refused `object` shows its fallback content. A class that wraps an image source or resolver has to forward the member.
 - A font file that is not there yet: `HtmlPageOptions.FontPending` (or `IFontResourceResolver.IsPending`) keeps the face loading and text in the next family, and `InteractivePage.FontArrived` asks again and lays out only the text set in the families that waited.
+
+### Deprecated
+
+- `display: run-in` is an invalid value, as in browsers. `DisplayType.IsRunIn` (now always false) and the constructor that takes it are obsolete.
 
 ## [1.13.1] - 2026-12-25
 

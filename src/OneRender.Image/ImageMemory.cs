@@ -48,6 +48,7 @@ public static class ImageMemory
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, GlyphPathCache.MaxBytes);
             Interlocked.Exchange(ref s_glyphOutlineLimit, value);
             GlyphPathCache.Clear();
+            GlyphMasks.Clear();
         }
     }
 
@@ -65,6 +66,9 @@ public static class ImageMemory
     {
         ClearEffectArrays();
         GlyphPathCache.Clear();
+        GlyphMasks.Clear();
+        ShadowMasks.Clear();
+        FilterResults.Clear();
         FontProviders.ReleaseShared();
         Rasterizer.ReleaseSvgFonts();
         SvgSystemFonts.Release();

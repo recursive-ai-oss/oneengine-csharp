@@ -680,6 +680,12 @@ public sealed partial class InteractivePage
             _styleStep = null;
             // An element taken out and put back where it was is the same document, but its scrolling starts again.
             HashSet<int>? gone = TakeRemovedElements(_snap!);
+            // Nothing is styled again here, so animations, which a restyle would start anew, go on.
+            if (gone is not null)
+            {
+                _page.Motion?.CancelReinserted(gone, false);
+            }
+
             bool reload = gone is not null && _page.Styled.Frames?.Forget(gone) == true;
             if (reload)
             {
@@ -730,6 +736,14 @@ public sealed partial class InteractivePage
         step = PendingStep() ?? NextStep(null, to, changes, ct);
         _styleStep = null;
         outcome |= ApplyStep(step, ct);
+        if (!_focusedTextEntry && !_focused.IsNull && FocusRules.IsTextEntry(_focused))
+        {
+            // A script made the focused element a text control.
+            _focusedTextEntry = true;
+            ShowFocusRing();
+            outcome |= FlushStates(ct);
+        }
+
         ReleaseGoneFrames();
         return outcome;
     }
@@ -1254,6 +1268,11 @@ public sealed partial class InteractivePage
         _page.Form.Remap(oldToNew, keyOf, _parkedForm);
         // Before the styled tree takes the new numbering.
         HashSet<int>? left = TakeRemovedElements(from);
+        if (left is not null)
+        {
+            _page.Motion?.CancelReinserted(left, true);
+        }
+
         _page.Scroll.Forget(_page.Styled, left);
         _page.Scroll.Renumber(oldToNew, left);
         _page.Scroll.Remembered.Renumber(oldToNew, left);

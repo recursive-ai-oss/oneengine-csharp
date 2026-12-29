@@ -38,7 +38,14 @@ internal sealed partial class AnimationController
         }
 
         Node element = _styles.Document.GetNode(source);
-        PseudoElementKind? pseudo = !AnimationKeys.IsPseudo(key) ? null : AnimationKeys.IsAfter(key) ? PseudoElementKind.After : PseudoElementKind.Before;
+        PseudoElementKind? pseudo = !AnimationKeys.IsPseudo(key) ? null : AnimationKeys.PseudoOf(key) switch
+        {
+            Interaction.PseudoElementTarget.Before => PseudoElementKind.Before,
+            Interaction.PseudoElementTarget.After => PseudoElementKind.After,
+            Interaction.PseudoElementTarget.Picker => PseudoElementKind.Picker,
+            Interaction.PseudoElementTarget.PickerIcon => PseudoElementKind.PickerIcon,
+            _ => PseudoElementKind.Checkmark,
+        };
         if (element.Kind != NodeKind.Element || _styles.GetStartingStyle(element, pseudo) is not { } starting)
         {
             return false;

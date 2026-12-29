@@ -1096,7 +1096,7 @@ public sealed partial class Painter : IBoxMatrixSource
             || i == _captureRoot
             // CSS View Transitions 2 section 4: a scope holds its pseudo-elements above everything in it.
             || ScopedViewTransitionOf(i) is not null
-            || SplitInlineEffects(boxIndex, out _, out _)
+            || SplitInlineEffects(boxIndex, out _, out _, out _)
             // Transforms 2 §4.1.5: hiding the back face gives a participant in a 3D rendering context a plane of its own.
             || (v.BackfaceHidden && ThreeDimensional.Participates(this, i))
             // Transforms 2 §4.1.2: a positioned box of a 3D rendering context that no transform above it moves sorts among the planes, so it
@@ -1561,11 +1561,12 @@ public sealed partial class Painter : IBoxMatrixSource
     // The values a box that split inline boxes is painted with; used up before the next box is entered.
     private ComputedValues _splitValues;
 
-    // The opacity and mask of the inline boxes that hold a box painted apart from them: a block that splits them (CSS2 §9.2.1.1) or a float.
-    private bool SplitInlineEffects(int box, out double opacity, out MaskSpec? mask)
+    // The opacity, mask and filter of the inline boxes that hold a box painted apart from them: a block that splits them (CSS2 §9.2.1.1) or a float.
+    private bool SplitInlineEffects(int box, out double opacity, out MaskSpec? mask, out FilterSpec filter)
     {
         opacity = 1;
         mask = null;
+        filter = FilterSpec.None;
         int origin = _boxes.SplitOriginOf(box);
         if (origin < 0 && _boxes.Make(box) is { Values.Floating: not FloatKind.None, Parent: { IsNull: false, Kind: BoxKind.Inline } holder })
         {
@@ -1588,10 +1589,15 @@ public sealed partial class Painter : IBoxMatrixSource
                 mask = v.Mask;
             }
 
+            if (filter.IsNone)
+            {
+                filter = v.Filter;
+            }
+
             i = inline.Parent.IsNull ? -1 : inline.Parent.Index;
         }
 
-        return opacity < 1 || mask is not null;
+        return opacity < 1 || mask is not null || !filter.IsNone;
     }
 
     private bool RootGroupsCanvas()
@@ -1917,15 +1923,20 @@ public sealed partial class Painter : IBoxMatrixSource
             _stack[top].ClampClip = true;
         }
 
-        // The opacity and mask of an inline box also cover the blocks that split it (CSS2 §9.2.1.1) and the floats in it. No patch of the
+        // The opacity, mask and filter of an inline box also cover the blocks that split it (CSS2 §9.2.1.1) and the floats in it. No patch of the
         // list follows a change of them from the inline box to those.
-        if (SplitInlineEffects(_tree.BoxOf(f), out double splitOpacity, out MaskSpec? splitMask))
+        if (SplitInlineEffects(_tree.BoxOf(f), out double splitOpacity, out MaskSpec? splitMask, out FilterSpec splitFilter))
         {
             _splitValues = v;
             _splitValues.Opacity *= splitOpacity;
             if (splitMask is not null && !_splitValues.Mask.HasImages)
             {
                 _splitValues.Mask = splitMask;
+            }
+
+            if (_splitValues.Filter.IsNone)
+            {
+                _splitValues.Filter = splitFilter;
             }
 
             v = ref _splitValues;

@@ -123,8 +123,10 @@ internal static class ScriptEffects
                 }
                 else
                 {
-                    f.ContextBound |= AnimationController.DependsOnContext(v.Key, v.Value);
-                    f.Declaration.TrySet(v.Key, Declared(v.Key, v.Value));
+                    // CSS Inline 3 §4: baseline-shift shares its computed value with vertical-align, which is what animates.
+                    string name = v.Key == "baseline-shift" ? "vertical-align" : v.Key;
+                    f.ContextBound |= AnimationController.DependsOnContext(name, v.Value);
+                    f.Declaration.TrySet(name, Declared(name, v.Value));
                 }
             }
 

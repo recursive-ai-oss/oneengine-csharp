@@ -152,7 +152,9 @@ internal sealed partial class SvgHitScene
         for (int i = 0; i < _items.Count; i++)
         {
             Item it = _items[i];
-            if (it.Shape != ShapeText || it.Target.IsNull || !measured.TryGetValue(it.Target.Index, out (double X, double Y, double W, double H) m))
+            // The measurer's box has its sides along the svg's axes: carried back through a rotation or skew it would grow, so those keep the estimate.
+            bool aligned = (it.Forward.B == 0 && it.Forward.C == 0) || (it.Forward.A == 0 && it.Forward.D == 0);
+            if (it.Shape != ShapeText || !aligned || it.Target.IsNull || !measured.TryGetValue(it.Target.Index, out (double X, double Y, double W, double H) m))
             {
                 continue;
             }
@@ -185,6 +187,13 @@ internal sealed partial class SvgHitScene
 
     internal bool TryHit(double x, double y, out Node target, out string? cursor, out bool isText)
     {
+        int from = int.MaxValue;
+        return TryHitBelow(ref from, x, y, out target, out cursor, out isText);
+    }
+
+    // The topmost shape at the point among those painted before item `below`, which becomes that shape's index.
+    internal bool TryHitBelow(ref int below, double x, double y, out Node target, out string? cursor, out bool isText)
+    {
         target = default;
         cursor = null;
         isText = false;
@@ -193,7 +202,7 @@ internal sealed partial class SvgHitScene
             return false;
         }
 
-        for (int i = _items.Count - 1; i >= 0; i--)
+        for (int i = Math.Min(below, _items.Count) - 1; i >= 0; i--)
         {
             Item it = _items[i];
             if (it.Events == Pe.None)
@@ -207,6 +216,7 @@ internal sealed partial class SvgHitScene
                 target = it.Target;
                 cursor = it.Cursor;
                 isText = it.Shape == ShapeText;
+                below = i;
                 return true;
             }
         }
@@ -1216,6 +1226,13 @@ internal sealed partial class SvgHitScene
 
                 return;
             case "text":
+                // The same on a text element: the box of all its characters, the gaps between them included.
+                if (p.Events == Pe.BoundingBox && Prop(el, "pointer-events") is not null && !target.IsNull)
+                {
+                    (_groupBoxes ??= []).Add((_items.Count, el));
+                    _items.Add(NewItem(target, ShapeImage, in ctm, in p, in f, el));
+                }
+
                 AddText(el, target, in ctm, in p, vpW, vpH, f);
                 return;
             default:

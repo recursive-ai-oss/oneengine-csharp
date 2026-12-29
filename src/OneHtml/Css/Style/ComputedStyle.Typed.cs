@@ -578,12 +578,30 @@ public sealed partial class ComputedStyle
         return value;
     }
 
+    // SVG 2 section 9.3: the computed d is none, or path() with its commands made absolute.
+    private static string ComputedPath(string text)
+    {
+        int open = text.IndexOf('(');
+        if (open < 0 || !text.EndsWith(')') || !text.StartsWith("path(", StringComparison.OrdinalIgnoreCase))
+        {
+            return text;
+        }
+
+        string data = text.Substring(open + 1, text.Length - open - 2).Trim().Trim('\"', '\'');
+        return "path(\"" + SvgPathCommands.Canonical(data) + "\")";
+    }
+
     internal string WriteComputedValue(int pid, string property, bool concreteColors)
     {
         RestyleWork.ValuesWritten++;
         if (pid < 0)
         {
             return property.StartsWith("--", StringComparison.Ordinal) && TryGetCustomProperty(property, out string cv) ? cv : string.Empty;
+        }
+
+        if (property == "d")
+        {
+            return ComputedPath(Get(pid).Text);
         }
 
         // Colors and numbers in a computed value are written as Chrome writes them (the used color forms, six significant digits); a keyframe keeps the
@@ -724,8 +742,10 @@ public sealed partial class ComputedStyle
                 return SpacingText(Get(id));
             case "font-stretch" or "font-width" when concreteColors:
                 return StretchText(Get(id).Text.Trim());
-            case "column-width" when concreteColors:
-                return Get(id).Text.Trim() is { Length: > 0 } cw && cw != "auto" ? LengthOrPercentageText(cw) : "auto";
+            case "column-width" or "column-height" when concreteColors:
+                // Multicol 1 section 3: neither may be negative, so a calc() below zero computes to zero.
+                return Get(id).Text.Trim() is { Length: > 0 } cw && !cw.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                    ? (LengthOrPercentageText(cw) is var cl && cl.StartsWith('-') ? "0px" : cl) : "auto";
             case "column-count" when concreteColors && Get(id).Text.Trim().Length == 0:
                 return "auto";
             case "background-repeat" or "background-attachment" or "background-origin" or "background-clip" or "background-size" or "background-position-x"
