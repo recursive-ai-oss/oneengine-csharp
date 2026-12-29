@@ -56,6 +56,7 @@ internal static class SvgFilterDefs
                     if (markup is not null)
                     {
                         markup = WithInheritedInterpolation(n, markup);
+                        markup = WithImagedElements(root, n, markup, sb, styles, color, dark);
                         defs[id] = new FilterDef(markup, Attribute(n, "x"), Attribute(n, "y"), Attribute(n, "width"), Attribute(n, "height"),
                             string.Equals(Attribute(n, "filterUnits"), "userSpaceOnUse", StringComparison.Ordinal), FontSizeOf(n));
                     }
@@ -90,6 +91,64 @@ internal static class SvgFilterDefs
                 }
             }
         }
+    }
+
+    private const int MaxImagedElements = 16;
+    private const int MaxImagedChars = 1 << 18;
+
+    // Filter Effects 1 section 9.15: an feImage may name an element, which then has to go wherever the filter goes. The copies follow
+    // the filter in a defs, so they are not drawn by themselves.
+    private static string WithImagedElements(Node root, Node filter, string markup, StringBuilder sb, StyleSource styles, ColorValue color, bool dark)
+    {
+        StringBuilder? copies = null;
+        int count = 0;
+        for (Node child = filter.FirstChild; !child.IsNull && count < MaxImagedElements; child = child.NextSibling)
+        {
+            if (child.Kind != NodeKind.Element || child.LocalName != "feImage"
+                || (Attribute(child, "href") ?? child.GetAttribute("xlink:href")) is not { Length: > 1 } href || href[0] != '#'
+                || ElementById(root, href.AsSpan(1)) is not { IsNull: false } target
+                || SvgSerializer.Serialize(target, sb, styles, color, dark, referenced: true) is not { } copy
+                || (copies?.Length ?? 0) + copy.Length > MaxImagedChars)
+            {
+                continue;
+            }
+
+            (copies ??= new StringBuilder("<defs>")).Append(copy);
+            count++;
+        }
+
+        return copies is null ? markup : string.Concat(markup, copies.Append("</defs>").ToString());
+    }
+
+    private static Node ElementById(Node root, ReadOnlySpan<char> id)
+    {
+        int nodes = 0;
+        for (Node n = root; !n.IsNull && ++nodes <= SvgSerializer.MaxNodes;)
+        {
+            if (n.Kind == NodeKind.Element && Attribute(n, "id") is { } own && id.SequenceEqual(own))
+            {
+                // A filter or an ancestor of one would contain itself.
+                return n.LocalName is "filter" or "svg" ? default : n;
+            }
+
+            Node next = n.FirstChild;
+            while (next.IsNull && n.Index != root.Index)
+            {
+                next = n.NextSibling;
+                if (next.IsNull)
+                {
+                    n = n.Parent;
+                    if (n.IsNull)
+                    {
+                        return default;
+                    }
+                }
+            }
+
+            n = next;
+        }
+
+        return default;
     }
 
     private const string Interpolation = "color-interpolation-filters";
