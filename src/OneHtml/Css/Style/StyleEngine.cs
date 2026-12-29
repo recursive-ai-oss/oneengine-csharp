@@ -3512,14 +3512,14 @@ internal sealed partial class StyleEngine
             return null;
         }
 
-        // What an attr() produced is checked against the property's full grammar: the parse-time check of untyped properties is lenient, but a value that
+        // What an attr() produced, or a value the end of the substitution cut off, is checked against the property's full grammar: the parse-time check of untyped properties is lenient, but a value that
         // came out of an attribute has to be valid as written (CSS Values 5 section 8.7: otherwise the declaration is invalid at computed-value time).
-        if (v.NeedsAttrs && TypedOrChecked(slot) && !DeclarationSupport.IsSupported(PropertyIds.Info[slot].Name, value))
+        if ((v.NeedsAttrs || r.ClosedAtEnd) && TypedOrChecked(slot) && !DeclarationSupport.IsSupported(PropertyIds.Info[slot].Name, value))
         {
             return null;
         }
 
-        return new StyleValue(slot, null, value, CssWideKeyword.None, d, false, rewritten ? null : r.Text);
+        return new StyleValue(slot, null, value, CssWideKeyword.None, d, false, rewritten || r.ClosedAtEnd ? null : r.Text);
     }
 
     // A font-size whose attr() leads to a registered property written in font-relative units of this element is a cycle too, though its

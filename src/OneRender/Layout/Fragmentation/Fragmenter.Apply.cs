@@ -469,6 +469,10 @@ internal sealed partial class Fragmenter
         {
             AddOverflowColumns(root, plan, rec);
         }
+        else if (_kind == FragmentationKind.Column && row < plan.RowCount - 1 && !plan.Wrap && !plan.Nested && _rCount < plan.PerRow)
+        {
+            AddRowColumnsForPositioned(root, plan, rec);
+        }
 
         if (_pieces.Length < _rCount)
         {
@@ -583,10 +587,32 @@ internal sealed partial class Fragmenter
         AddOverflowColumns(root, plan, rec);
     }
 
+    // Multicol 1 section 7.1: a positioned box that starts in a row before a spanner and reaches past its columns goes into the row's
+    // further columns, up to the column count.
+    private void AddRowColumnsForPositioned(int root, in PlanRecord plan, RowRecord rec)
+    {
+        double start = _pYs[_rFk], end = _pYe[_rFk + _rCount - 1], reach = double.NegativeInfinity;
+        for (int i = 0; i < _ivCurN; i++)
+        {
+            if (_ivCur[i].Start >= start - Eps && _ivCur[i].Start < end - Eps && !_ivCur[i].Mono)
+            {
+                reach = Math.Max(reach, _ivCur[i].End);
+            }
+        }
+
+        if (reach > end + Eps)
+        {
+            double all = _oofEnd;
+            _oofEnd = reach;
+            AddOverflowColumns(root, plan, rec, plan.PerRow);
+            _oofEnd = all;
+        }
+    }
+
     // Multicol 1 section 7.1: absolutely positioned content that reaches past the last column goes into further columns, which the
     // container's width does not make room for (they overflow it). Abspos boxes are only positioned after the strip was planned, so the
     // extra columns are added here: the row's fragmentainer records are copied to the end of the pool with the new ones appended.
-    private void AddOverflowColumns(int root, in PlanRecord plan, RowRecord rec)
+    private void AddOverflowColumns(int root, in PlanRecord plan, RowRecord rec, int most = int.MaxValue)
     {
         double h = rec.H;
         if (!(h >= 1) || h >= 1e29 || !(_oofEnd > double.NegativeInfinity))
@@ -604,6 +630,7 @@ internal sealed partial class Fragmenter
         }
 
         int extra = (int)Math.Min(1000, Math.Ceiling(Math.Max(0, _oofEnd - limit - Eps) / h));
+        extra = Math.Min(extra, most - _rCount);
         if (plan.Balanced && !plan.Nested)
         {
             // Balancing made the columns tall enough for what it was told of; it opens columns up to the count, none beyond it.

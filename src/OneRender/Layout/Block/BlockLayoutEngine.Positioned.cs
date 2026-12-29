@@ -82,6 +82,8 @@ public sealed partial class BlockLayoutEngine
     private void BeginPositioning(BoxTree boxes, in LayoutInput input)
     {
         _absCount = 0;
+        _oofBox = -1;
+        _oofPlans.Clear();
         _movedByColumns.Clear();
         _absPre = -1;
         _absForce = false;
@@ -1158,7 +1160,21 @@ public sealed partial class BlockLayoutEngine
         }
 
         _tfOverride = a.Tf;
+        int plans = _frag.PlanCount;
+        double borderTop = heightKnown ? cby + usedTop + mt : !double.IsNaN(top) ? cby + top + (double.IsNaN(mtv) ? 0 : mtv)
+            : double.IsNaN(bottom) && !a.StaticBottom ? py + a.StaticTop + (double.IsNaN(mtv) ? 0 : mtv) : double.NaN;
+        if (plans > 0 && a.Cb >= 0 && !double.IsNaN(borderTop))
+        {
+            (_oofBox, _oofCb, _oofTop) = (c.Index, a.Cb, borderTop);
+        }
+
         RunIndependent(c, parent, cbw, stretchIndefinite ? double.NaN : cbh, out _);
+        _oofBox = -1;
+        if (_frag.PlanCount > plans && plans > 0)
+        {
+            _oofPlans.Add(plans);
+        }
+
         _tfOverride = -1;
         _absPre = -1;
         _absForce = false;
