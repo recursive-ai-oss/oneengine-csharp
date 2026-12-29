@@ -594,7 +594,7 @@ public sealed partial class BlockLayoutEngine
                 p.InflowEnd = double.IsNaN(p.InflowEnd) ? inflow : Math.Max(p.InflowEnd, inflow);
                 p.InflowEndX = Math.Max(p.InflowEndX, px + w + MarginPx(_boxes.Make(it.Box).Values.MarginRight, fx.CW));
                 p.InflowStartX = Math.Min(p.InflowStartX, px - Math.Max(0, MarginPx(mv.MarginLeft, fx.CW)));
-                p.InflowStartY = Math.Min(p.InflowStartY, py);
+                p.InflowStartY = Math.Min(p.InflowStartY, py - Math.Max(0, BlockMargin(mv.MarginTop, fx.CW)));
                 if ((it.Flags & LastBaselineFlag) != 0)
                 {
                     // Walking down the last children costs the item's depth, so it is only done for items that align on it.
