@@ -390,32 +390,34 @@ public sealed class StyleValue
     /// True when the value holds a substitution function and writes a CSS-wide keyword somewhere, such as in a fallback or a branch of
     /// <c>if()</c>, so that substituting it may give that keyword. Found on first use.
     /// </summary>
-    internal bool MaySubstituteKeyword
+    internal bool MaySubstituteKeyword => SubstitutedKeywords() >= 2;
+
+    /// <summary>As <see cref="MaySubstituteKeyword"/>, for <c>revert</c>, <c>revert-layer</c> and <c>revert-rule</c>, which only the cascade can act on.</summary>
+    internal bool MaySubstituteRollback => SubstitutedKeywords() == 3;
+
+    // 1 none, 2 initial, inherit or unset, 3 a rollback keyword.
+    private int SubstitutedKeywords()
     {
-        get
+        int u = System.Threading.Volatile.Read(ref _substitutesKeyword);
+        if (u == 0)
         {
-            int u = System.Threading.Volatile.Read(ref _substitutesKeyword);
-            if (u == 0)
+            u = 1;
+            if (VarSubstitution.ContainsSubstitution(Tokens))
             {
-                u = 2;
-                if (VarSubstitution.ContainsSubstitution(Tokens))
+                TokenRange r = TokenRange.Of(Tokens);
+                for (int i = r.From; i < r.To && u < 3; i++)
                 {
-                    TokenRange r = TokenRange.Of(Tokens);
-                    for (int i = r.From; i < r.To; i++)
+                    if (r.Kind(i) == CssTokenKind.Ident && CssWideKeywords.FromName(r.Name(i, out _)) is var keyword and not CssWideKeyword.None)
                     {
-                        if (r.Kind(i) == CssTokenKind.Ident && CssWideKeywords.FromName(r.Name(i, out _)) != CssWideKeyword.None)
-                        {
-                            u = 1;
-                            break;
-                        }
+                        u = keyword is CssWideKeyword.Revert or CssWideKeyword.RevertLayer or CssWideKeyword.RevertRule ? 3 : 2;
                     }
                 }
-
-                System.Threading.Volatile.Write(ref _substitutesKeyword, u);
             }
 
-            return u == 1;
+            System.Threading.Volatile.Write(ref _substitutesKeyword, u);
         }
+
+        return u;
     }
 
     // The parsed form the typed style computes from, kept so that a declaration is parsed once; InvalidTyped for an

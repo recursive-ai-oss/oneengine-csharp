@@ -51,12 +51,15 @@ internal sealed partial class StyleEngine
     private Cand Keyworded(Node el, CascadeScratch s, ComputedStyle? parent, Cand c)
     {
         StyleValue v = c.V!;
-        if (v.Keyword != CssWideKeyword.None || !(v.NeedsAttrs || ((v.Pending || v.CustomName is not null) && v.MaySubstituteKeyword)))
+        // initial, inherit and unset in an ordinary property's value are acted on where it is substituted; looking for them here as well would
+        // resolve the custom properties of every element for the common fallback that names one.
+        bool reads = v.CustomName is not null ? v.MaySubstituteKeyword : v.Pending && v.MaySubstituteRollback;
+        if (v.Keyword != CssWideKeyword.None || !(v.NeedsAttrs || reads))
         {
             return c;
         }
 
-        CssWideKeyword? keyword = v.MaySubstituteKeyword
+        CssWideKeyword? keyword = reads
             ? SubstitutedKeyword(AttrOwner(el, s, c.Rule), v, KeywordCustom(s, parent))
             : AttrKeyword(AttrOwner(el, s, c.Rule), v);
         if (keyword is { } found)
