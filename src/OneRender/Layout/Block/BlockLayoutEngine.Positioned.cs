@@ -924,6 +924,14 @@ public sealed partial class BlockLayoutEngine
                 maxW = double.PositiveInfinity;
             }
 
+            if (!double.IsNaN(sizeW) && c.Kind == BoxKind.Container && c.Context == FormattingContext.Table)
+            {
+                // CSS Tables 3 section 3.9.1: a table is never narrower than its columns can be, whatever its widths say.
+                GetIntrinsic(c, out double columns, out _);
+                minW = Math.Max(minW, columns);
+                maxW = Math.Max(maxW, columns);
+            }
+
             if (double.IsNaN(sizeW) && v.Width.Kind == LengthKind.Auto && v.AspectRatio > 0)
             {
                 // CSS Sizing 4 §5.1: an auto width takes the preferred aspect ratio from a definite height, either the height property or
@@ -973,6 +981,11 @@ public sealed partial class BlockLayoutEngine
                     sizeW = v.JustifySelf == AlignKind.Stretch && !double.IsNaN(left) && !double.IsNaN(right)
                         ? Math.Max(fitMin, room)
                         : Math.Min(fitMax, Math.Max(fitMin, Math.Max(0, room)));
+                }
+                else if (c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && !a.HasArea && !a.HasGridArea)
+                {
+                    // Nor does a static position before the containing block's start edge give a table more room than the block has.
+                    maxW = Math.Min(maxW, Math.Max(fitMin, cbw - (double.IsNaN(mlv) ? 0 : mlv) - (double.IsNaN(mrv) ? 0 : mrv) - ph));
                 }
                 else if ((anchored ? _anShrinkX : AlignsAwayFromStretch(v.JustifySelf)) && !double.IsNaN(left) && !double.IsNaN(right))
                 {
