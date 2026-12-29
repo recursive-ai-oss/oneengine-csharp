@@ -9,6 +9,7 @@ internal enum Relevance : byte
     Focused = 2,
     Selected = 4,
     TopLayer = 8,
+    Anchoring = 16,
 }
 
 internal sealed partial class RememberedSizes

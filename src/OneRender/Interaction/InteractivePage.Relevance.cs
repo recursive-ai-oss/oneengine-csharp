@@ -23,6 +23,8 @@ public sealed partial class InteractivePage
     private readonly HashSet<int> _autoNodes = [];
     private readonly Dictionary<int, Relevance> _reasons = [];
     private readonly List<int> _relevanceChanged = [];
+    private readonly Dictionary<string, int> _anchorUsers = new(System.StringComparer.Ordinal);
+    private readonly List<int> _anchorNamed = [];
     private ContentVisibilityAutoStateChangeEvent? _relevanceEvent;
 
     private RelevanceStamp StampRelevance() => new(
@@ -112,6 +114,7 @@ public sealed partial class InteractivePage
         }
 
         AddSelectionReasons();
+        AddAnchorReasons();
         // What an element that is about to skip was sized with is what contain-intrinsic-size: auto gives it from now on.
         RememberSizes();
         LayoutQueries queries = _queries;
@@ -189,6 +192,106 @@ public sealed partial class InteractivePage
 
             _reasons[source] = had | reason;
         }
+    }
+
+    // Anchor Positioning 1, anchor relevance: an element that holds an anchor which a positioned box outside it refers to does not skip, so
+    // the box keeps what it is anchored to.
+    private void AddAnchorReasons()
+    {
+        BoxTree boxes = _page.Boxes;
+        _anchorUsers.Clear();
+        _anchorNamed.Clear();
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            Box box = boxes.Make(i);
+            AnchorStyle? anchoring = box.Values.AnchorData;
+            if (anchoring is null || box.Node.IsNull)
+            {
+                continue;
+            }
+
+            if (anchoring.Names is not null)
+            {
+                _anchorNamed.Add(i);
+            }
+
+            if (box.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
+            {
+                if (anchoring.AnchorKind == 3 && anchoring.AnchorName is { } name)
+                {
+                    _anchorUsers.TryAdd(name, i);
+                }
+
+                if (anchoring.Exprs is { } exprs)
+                {
+                    foreach (AnchorExpr? expr in exprs)
+                    {
+                        AddAnchorUses(expr, i, depth: 0);
+                    }
+                }
+            }
+        }
+
+        if (_anchorUsers.Count == 0)
+        {
+            return;
+        }
+
+        foreach (int i in _anchorNamed)
+        {
+            Box box = boxes.Make(i);
+            foreach (string name in box.Values.AnchorData!.Names!)
+            {
+                if (!_anchorUsers.TryGetValue(name, out int user))
+                {
+                    continue;
+                }
+
+                // Only what the anchor is inside and the box that uses it is not: a box never keeps its own surroundings from skipping.
+                for (StyledNode a = box.Node; !a.IsNull && !IsAncestorOrSelf(a, boxes.Make(user).Node); a = a.Parent)
+                {
+                    int source = _page.Styled.SourceIndexOf(a.Index);
+                    if (source >= 0)
+                    {
+                        _reasons[source] = _reasons.GetValueOrDefault(source) | Relevance.Anchoring;
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool IsAncestorOrSelf(StyledNode ancestor, StyledNode node)
+    {
+        for (StyledNode n = node; !n.IsNull; n = n.Parent)
+        {
+            if (n.Index == ancestor.Index)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The walk is bounded by AnchorExpr.MaxNodes; the depth guard matches the evaluator's.
+    private void AddAnchorUses(AnchorExpr? expr, int user, int depth)
+    {
+        if (expr is null || depth > 64)
+        {
+            return;
+        }
+
+        if (expr.Name is { } name)
+        {
+            _anchorUsers.TryAdd(name, user);
+        }
+
+        foreach (AnchorExpr arg in expr.Args)
+        {
+            AddAnchorUses(arg, user, depth + 1);
+        }
+
+        AddAnchorUses(expr.Fallback, user, depth + 1);
     }
 
     private void AddSelected(int source)

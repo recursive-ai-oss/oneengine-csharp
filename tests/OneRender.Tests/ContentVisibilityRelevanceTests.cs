@@ -83,6 +83,29 @@ public class ContentVisibilityRelevanceTests
         Assert.Equal(40, Height(p, "a"));
     }
 
+    [Theory]
+    [InlineData("hidden", 0)]
+    [InlineData("visible", 200)]
+    public void AHiddenElementHasNoAnchorForBoxesOutsideIt(string visibility, double left)
+    {
+        InteractivePage p = Ix.Page("<div style='position:relative'><div style='width:400px;content-visibility:" + visibility + "'><div style='anchor-name:--a;width:200px;height:20px'></div></div>"
+            + "<div id=b style='position:absolute;position-anchor:--a;left:anchor(right);width:10px;height:10px'></div></div>");
+        Assert.Equal(left, p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).X);
+    }
+
+    [Fact]
+    public void AnAnchorInUseKeepsItsElementFromSkipping()
+    {
+        InteractivePage p = Ix.Page("<div style='position:relative'><div id=lock style='content-visibility:auto;contain-intrinsic-height:100px'><div style='anchor-name:--a;height:20px'></div></div>"
+            + "<div style='position:absolute;top:anchor(--a bottom);width:10px;height:10px'></div></div><div style='height:5000px'></div>");
+        double time = 0;
+        Frame(p, ref time);
+        p.ScrollViewport(new ScrollToOptions { Top = 4000 });
+        Frame(p, ref time);
+        Frame(p, ref time);
+        Assert.Equal(20, Height(p, "lock"));
+    }
+
     [Fact]
     public void AFrameWithNothingMovedAllocatesNothing()
     {
