@@ -175,6 +175,40 @@ internal static partial class PropertyAnimator
                 return;
             }
 
+            case Kind.RuleColors:
+            {
+                bool column = id == PropertyId.ColumnRuleColor;
+                ColorValue current = underlying.Color;
+                RuleList<ColorValue> a = column ? underlying.ColumnRules.Colors : underlying.RowRules.Colors, b = column ? effect.ColumnRules.Colors : effect.RowRules.Colors;
+                if (!RuleListsInterpolable(a, b))
+                {
+                    break;
+                }
+
+                RuleList<ColorValue> sum = LerpRules(a, b, (x, y) => AddColors(x.Resolve(current), y.Resolve(current)));
+                if (column)
+                {
+                    result.ColumnRules = result.ColumnRules.WithColors(sum);
+                }
+                else
+                {
+                    result.RowRules = result.RowRules.WithColors(sum);
+                }
+
+                return;
+            }
+
+            case Kind.ColorPair:
+                if (underlying.ScrollbarColorAuto || effect.ScrollbarColorAuto)
+                {
+                    break;
+                }
+
+                result.ScrollbarColorAuto = false;
+                result.ScrollbarThumbColor = AddColors(underlying.ScrollbarThumbColor.Resolve(underlying.Color), effect.ScrollbarThumbColor.Resolve(underlying.Color));
+                result.ScrollbarTrackColor = AddColors(underlying.ScrollbarTrackColor.Resolve(underlying.Color), effect.ScrollbarTrackColor.Resolve(underlying.Color));
+                return;
+
             case Kind.Offset:
                 if (!AddOffset(id, in underlying, in effect, ref result))
                 {
@@ -376,7 +410,8 @@ internal static partial class PropertyAnimator
         return b;
     }
 
-    // CSS Color 4 §12.3 addition of premultiplied colors, clamped to the gamut.
+    // CSS Color 4 §12.3 addition of premultiplied colors. The channels stay unclamped: interpolation clamps its result, and a sum out of
+    // range still counts for the values between two keyframes.
     private static ColorValue AddColors(ColorValue a, ColorValue b)
     {
         double alpha = Math.Clamp((double)a.A + b.A, 0, 1);
@@ -386,9 +421,9 @@ internal static partial class PropertyAnimator
         }
 
         return new ColorValue(
-            Chan(((a.R * a.A) + (b.R * b.A)) / alpha),
-            Chan(((a.G * a.A) + (b.G * b.A)) / alpha),
-            Chan(((a.B * a.A) + (b.B * b.A)) / alpha),
+            (float)(((a.R * a.A) + (b.R * b.A)) / alpha),
+            (float)(((a.G * a.A) + (b.G * b.A)) / alpha),
+            (float)(((a.B * a.A) + (b.B * b.A)) / alpha),
             (float)alpha);
     }
 }

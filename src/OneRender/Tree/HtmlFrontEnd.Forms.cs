@@ -1008,7 +1008,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             // HTML §15.3.13: a floated or absolutely positioned legend is out of flow, so it is not the rendered legend.
-            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle, !IsHtmlTag(element.Parent, "fieldset")) : style;
+            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle, !IsHtmlTag(element.Parent, "fieldset")) : Blockify(style);
         }
 
         return AdjustControl(element, kind, style, parentStyle);
@@ -1696,6 +1696,20 @@ public sealed partial class HtmlFrontEnd
         double natural = FormMetrics.LineSpacing(fonts, in v, withGap: !menulist);
         double used = menulist ? natural : FormMetrics.UsedLineHeight(fonts, in v);
         return asc + ((used - natural) / 2);
+    }
+
+    // A legend's display is blockified wherever it is, not only as a fieldset's rendered legend (Chrome does so).
+    private StyleId Blockify(StyleId style)
+    {
+        ComputedValues v = _tree.Styles[style];
+        DisplayType blockified = v.Display.Blockified();
+        if (v.Display.IsNone || v.Display.IsContents || blockified.Equals(v.Display))
+        {
+            return style;
+        }
+
+        v.Display = blockified;
+        return _tree.Styles.Derive(style, in v);
     }
 
     // HTML §15.3.13: the rendered legend is blockified and establishes a formatting context. Layout places it over the fieldset's top border.

@@ -339,11 +339,19 @@ public sealed class StyleTable
     internal double RootFontSizeValue => _rootFontSize;
 
     // For computing under an animated root font size; returns the one to put back.
-    internal double SwapRootFontSize(double size)
+    internal ComputeEnvironment SwapRootFont(in ComputedValues root)
     {
-        double was = _rootFontSize;
-        _rootFontSize = size;
+        ComputeEnvironment was = _rootEnv;
+        _rootFontSize = root.FontSize;
+        _rootEnv = _computer.WithRootFont(_rootEnv, in root);
         return was;
+    }
+
+    /// <summary>Puts back the root font facts <see cref="SwapRootFont"/> returned.</summary>
+    internal void RestoreRootFont(in ComputeEnvironment was)
+    {
+        _rootFontSize = was.RootFontSize;
+        _rootEnv = was;
     }
 
     /// <summary>The root font facts that <c>rem</c>, <c>rex</c>, <c>rcap</c>, <c>rch</c> and <c>ric</c> resolve against; it changes with the root's font size, family, weight or style.</summary>
@@ -814,7 +822,7 @@ public sealed class StyleTable
     /// </summary>
     internal ComputedValues ComputeDetached(DeclarationSource declarations, StyleId parent, bool hasParent)
     {
-        var env = new ComputeEnvironment(_viewportWidth, _viewportHeight, _rootEnv.RootFontSize, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes);
+        ComputeEnvironment env = _rootEnv with { ViewportWidth = _viewportWidth, ViewportHeight = _viewportHeight, PrefersDark = _prefersDark, DevicePixelRatio = _dpr, Palette = _systemColors, ForcedColors = _forcedColors, PageSchemes = _pageSchemes };
         _computer.KeepWidthsUnresolved = true;
         try
         {
