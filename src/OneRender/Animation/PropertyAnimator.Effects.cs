@@ -115,6 +115,7 @@ internal static partial class PropertyAnimator
             for (int i = 0; i < paired; i++)
             {
                 LerpFunction(work!.Functions[i], fa[i], fb[i], t, in ctx);
+                work.Functions[i].Name = NameOfPair(fa[i], fb[i]);
             }
 
             work!.Functions[paired].M = TransformMath.Store(mr);
@@ -151,6 +152,7 @@ internal static partial class PropertyAnimator
             TransformFunction? x = i < fa.Length ? fa[i] : null;
             TransformFunction? y = i < fb.Length ? fb[i] : null;
             LerpFunction(work!.Functions[i], x, y, t, in ctx);
+            work.Functions[i].Name = NameOfPair(x, y);
         }
 
         work!.Touch();
@@ -192,6 +194,27 @@ internal static partial class PropertyAnimator
     }
 
     private static TransformKind KindOfPair(TransformFunction? a, TransformFunction? b) => (a ?? b)!.Kind;
+
+    // CSS Transforms 2 section 12: two functions of one name keep it; others are written as their common primitive, the three-dimensional
+    // one when either is.
+    private static TransformName NameOfPair(TransformFunction? a, TransformFunction? b)
+    {
+        TransformName x = (a ?? b)!.Name, y = (b ?? a)!.Name;
+        if (x == y)
+        {
+            return x;
+        }
+
+        bool deep = ComputedValueText.Is3D(x) || ComputedValueText.Is3D(y);
+        return (a ?? b)!.Kind switch
+        {
+            TransformKind.Translate => deep ? TransformName.Translate3d : TransformName.Translate,
+            TransformKind.Scale => deep ? TransformName.Scale3d : TransformName.Scale,
+            TransformKind.Rotate => deep ? TransformName.Rotate3d : TransformName.Rotate,
+            TransformKind.Matrix => deep ? TransformName.Matrix3d : TransformName.Matrix,
+            _ => TransformName.Unnamed,
+        };
+    }
 
     // CSS Transforms 1 §9: functions of the same primitive type interpolate directly; others make the lists fall back to matrices.
     private static bool Compatible(TransformFunction a, TransformFunction b)
