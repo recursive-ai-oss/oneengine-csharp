@@ -1,3 +1,5 @@
+using OneRender.Painting;
+using System.Diagnostics.CodeAnalysis;
 using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
@@ -275,7 +277,36 @@ public sealed partial class LayoutQueries
     private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner)
     {
         rect = default;
+        if (!TrySvgScene(element, out owner, out Fragment first, out SvgHitScene? scene, out double ox, out double oy)
+            || !scene.TryBounds(element, out double x, out double y, out double w, out double h))
+        {
+            owner = default;
+            return false;
+        }
+
+        Rect box = _hits.AbsoluteBox(first.Index);
+        rect = _hits.ToViewport(first, new Rect(box.X + ox + x, box.Y + oy + y, w, h));
+        return true;
+    }
+
+    internal bool TryMeasureSvgText(Node element, List<SvgCharacterGeometry> into)
+    {
+        if (_hits.SvgGeometry is not { } geometry || !TrySvgScene(element, out _, out _, out SvgHitScene? scene, out _, out _))
+        {
+            return false;
+        }
+
+        int handle = scene.HandleOf(element);
+        return handle >= 0 && geometry.TryMeasureText(scene.Markup, scene.Width, scene.Height, handle, into);
+    }
+
+    // The scene of the inline svg an element is drawn by, with where that svg's content box starts.
+    private bool TrySvgScene(Node element, out StyledNode owner, out Fragment first, [NotNullWhen(true)] out SvgHitScene? found, out double ox, out double oy)
+    {
         owner = default;
+        first = default;
+        found = null;
+        ox = oy = 0;
         if (element.IsNull || !element.IsElement || element.Namespace != ElementNamespace.Svg)
         {
             return false;
@@ -294,15 +325,14 @@ public sealed partial class LayoutQueries
                 continue;
             }
 
-            Fragment first = FirstFragment(svg);
-            if (first.IsNull || _hits.SvgSceneOf(first.Index, svg, out double ox, out double oy) is not { } scene || !scene.TryBounds(element, out double x, out double y, out double w, out double h))
+            first = FirstFragment(svg);
+            if (first.IsNull || _hits.SvgSceneOf(first.Index, svg, out ox, out oy) is not { } scene)
             {
                 return false;
             }
 
-            Rect box = _hits.AbsoluteBox(first.Index);
-            rect = _hits.ToViewport(first, new Rect(box.X + ox + x, box.Y + oy + y, w, h));
             owner = svg;
+            found = scene;
             return true;
         }
 

@@ -87,6 +87,28 @@ internal sealed partial class SvgHitScene
         return s;
     }
 
+    /// <summary>The element's place among the markup's elements, as <see cref="Painting.SvgElementRect.Element"/> counts, or -1.</summary>
+    internal int HandleOf(Node element)
+    {
+        int handle = 0;
+        for (int i = 0; IsValid && i < _count; i++)
+        {
+            if (_nodes[i].Name == "#text")
+            {
+                continue;
+            }
+
+            if (!_nodes[i].Dom.IsNull && _nodes[i].Dom.Index == element.Index)
+            {
+                return string.Equals(_nodes[i].Name, element.LocalName, StringComparison.Ordinal) ? handle : -1;
+            }
+
+            handle++;
+        }
+
+        return -1;
+    }
+
     // Boxes the host's measurer gave, by DOM element index. When present they answer TryBounds for every element, because the measurer
     // lays text out with the fonts that draw it and knows which elements draw nothing.
     private Dictionary<int, (double X, double Y, double W, double H)>? _measured;
