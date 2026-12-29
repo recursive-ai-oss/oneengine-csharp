@@ -319,4 +319,36 @@ public class SelectPickerTests
     private static readonly string[] ListIds = ["a", "b", "c"];
 
     private static int[] Selected(InteractivePage p) => [.. ListIds.Select((id, i) => (id, i)).Where(o => p.IsOptionSelected(Ix.Id(p, o.id))).Select(o => o.i)];
+
+    // HTML, the select element: the picker closes when the select stops having its base appearance or becomes a list box.
+    [Theory]
+    [InlineData("style", "appearance:auto")]
+    [InlineData("size", "4")]
+    [InlineData("multiple", "")]
+    public void AChangeOfWhatThePickerIsClosesIt(string attribute, string value)
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>" + Base + "</style><select id=s><option>One</option></select>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400 });
+        MutableNode s = md.GetElementById("s");
+        p.Focus(p.NodeOf(s));
+        p.HandleKey(Ix.Key("ArrowDown"));
+        Assert.True(md.GetFormState(s, FormStateKind.Open));
+        s.SetAttribute(attribute, value);
+        p.Flush();
+        Assert.NotEqual(true, md.GetFormState(s, FormStateKind.Open));
+        p.Flush();
+        Assert.False(p.IsDropdownOpen(p.NodeOf(s)));
+    }
+
+    [Theory]
+    [InlineData("<div id=o popover>x</div>", true, false)]
+    [InlineData("", false, true)]
+    public void AnotherPopoverClosesThePickerButOneInsideItDoesNot(string outside, bool closes, bool inside)
+    {
+        InteractivePage p = Page("<select id=s><option>One" + (inside ? "<div id=o popover>x</div>" : "") + "</option></select>" + outside);
+        p.Focus(Ix.Id(p, "s"));
+        p.HandleKey(Ix.Key("ArrowDown"));
+        p.ShowPopover(Ix.Id(p, "o"));
+        Assert.Equal(closes, !p.IsDropdownOpen(Ix.Id(p, "s")));
+    }
 }

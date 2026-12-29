@@ -77,10 +77,10 @@ internal static class ScrollbarBits
     }
 
     /// <summary>
-    /// Whether a box gets scrollbars at all. A text area scrolls its own text and keeps the space its column count already reserves,
-    /// so it is left out here.
+    /// Whether a box gets scrollbars at all. A text area is a scroll container like any other: the room its column count reserves
+    /// for the vertical bar is content width until a bar shows.
     /// </summary>
-    public static bool Applies(in ComputedValues v) => v.IsScrollContainer && v.Control != Forms.ControlKind.TextArea && (Width(in v) > 0 || Height(in v) > 0);
+    public static bool Applies(in ComputedValues v) => v.IsScrollContainer && (Width(in v) > 0 || Height(in v) > 0);
 
     /// <summary>The bars a box with these overflow values wants when its content does or does not extend beyond the scrollport on each axis.</summary>
     public static byte Desired(OverflowKind overflowX, OverflowKind overflowY, double width, double height, bool exceedsY, bool exceedsX)
@@ -108,7 +108,7 @@ internal static class ScrollbarBits
     {
         left = right = bottom = 0;
         double t = Width(in v), bt = Height(in v);
-        if (!(t > 0 || bt > 0) || v.Control == Forms.ControlKind.TextArea)
+        if (!(t > 0 || bt > 0))
         {
             return;
         }

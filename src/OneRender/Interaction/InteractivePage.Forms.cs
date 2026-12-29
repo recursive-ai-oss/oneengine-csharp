@@ -811,8 +811,13 @@ public sealed partial class InteractivePage
 
         public override void LegacyCanceledActivation(MutableNode element, RecursiveAI.OneHtml.Events.DomEvent e, object? state) => page.MirrorChecked(element);
 
+        // A click of the user's own that changes a checkbox or radio button makes its value the user's (HTML section 4.13).
         public override void Activate(MutableNode element, RecursiveAI.OneHtml.Events.DomEvent e)
         {
+            if (e.IsTrusted && page._bridge.ToNode(element) is { IsNull: false } control)
+            {
+                page.SetUserValidity([control], true);
+            }
         }
     }
 
@@ -848,6 +853,13 @@ public sealed partial class InteractivePage
         if (!submitterNode.IsNull && IsCommandButton(submitterNode))
         {
             return false;
+        }
+
+        if (!form.IsNull)
+        {
+            SetUserValidity(FormControls(form), true);
+            form = _bridge.ToNode(formNode);
+            submitter = _bridge.ToNode(submitterNode);
         }
 
         if (form.IsNull || formNode.HasAttribute("novalidate") || (!submitterNode.IsNull && submitterNode.HasAttribute("formnovalidate")))
@@ -907,6 +919,9 @@ public sealed partial class InteractivePage
         {
             return;
         }
+
+        SetUserValidity(FormControls(form), null);
+        form = _bridge.ToNode(formNode);
 
         // Every control goes back to what its attributes say (HTML §4.10.21.4).
         var changed = new List<Node>();
@@ -1051,6 +1066,16 @@ public sealed partial class InteractivePage
     private void FireSimple(string type, bool bubbles, bool cancelable, Node target, double time)
     {
         // Events the engine fires for the user's action (change after a commit or a pick) are trusted (DOM Standard §2.2 isTrusted; HTML §4.10.5.5).
+        if (type == "change" && target.IsElement)
+        {
+            // Before the listeners run, so that they see the control as the user's. A listener of an earlier event may have removed it.
+            SetUserValidity([target], true);
+            if (Renode(target) is { IsNull: false } current)
+            {
+                target = current;
+            }
+        }
+
         var e = new DomEvent(type, bubbles, cancelable);
         e.Reset(type, bubbles, cancelable, time);
         _events.Dispatch(e, TargetOf(target));
@@ -1443,6 +1468,8 @@ public sealed partial class InteractivePage
             ShowSelectPicker(select, open);
             outcome |= Rebuild(ct) | PlaceSelectPopup(ct);
         }
+
+        CloseStaleSelectPicker();
 
         return outcome;
     }
