@@ -568,6 +568,11 @@ internal sealed class VariationPlan
                         v = -(e.Style == FontStyleKind.Oblique ? Math.Clamp(14f, e.ObliqueMin, e.ObliqueMax) : 14f);
                         italicFromAxis = true;
                     }
+                    else if (r.Style == FontStyleKind.Normal && e.Style == FontStyleKind.Oblique)
+                    {
+                        // A rule whose slant range lies to one side of upright serves an upright request with its nearest angle (CSS Fonts 4 §5.2).
+                        v = -Math.Clamp(0f, e.ObliqueMin, e.ObliqueMax);
+                    }
 
                     break;
                 case "opsz":
