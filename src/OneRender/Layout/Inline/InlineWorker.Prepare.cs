@@ -534,6 +534,13 @@ internal sealed partial class InlineWorker
                     continue;
                 }
 
+                if ((v.WordBreak == WordBreakKind.KeepAll || v.WordBreak == WordBreakKind.AutoPhrase && IsChineseOrJapanese(e.Box))
+                    && IsLetterOrNumber(a) && IsLetterOrNumber(b))
+                {
+                    // CSS Text 3 section 5.2: these keep the letters of a word together, small kana and the sound mark included.
+                    continue;
+                }
+
                 bool allow = IsSmallKana(b) || b is '\u30FC' or '\uFF70';
                 if (!allow && b is '\u301C' or '\u30A0')
                 {
