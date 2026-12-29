@@ -7,6 +7,23 @@ public sealed partial class InteractivePage
 {
     private int _anchorScrollSeen;
 
+    // A scroll laid anchored boxes out again, so anchored() queries may answer otherwise at the next frame.
+    private bool _anchoredQueriesStale;
+
+    // Not part of SyncAnchorScroll, which also runs inside layout queries, where the page must not be built again.
+    private InputOutcome SettleMovedAnchors(CancellationToken ct)
+    {
+        if (!_anchoredQueriesStale || _flushing || _disposed)
+        {
+            return InputOutcome.None;
+        }
+
+        _anchoredQueriesStale = false;
+        int restyles = ContainerRestyleCount;
+        SettleContainers(ct);
+        return ContainerRestyleCount == restyles ? InputOutcome.None : InputOutcome.Relaid;
+    }
+
     // CSS Anchor Positioning 1 §3.5: painting follows the default anchor's scrolling by translating the box, but the position area, the
     // fallback choice and position-visibility depend on where the anchor shows too, so a box whose anchor has moved is laid out again at
     // the next flush. Nothing is done unless a scroll position changed and a box follows an anchor.
@@ -56,6 +73,7 @@ public sealed partial class InteractivePage
         updater.LayoutAll(ct);
         _hits.RebuildAfterSplice();
         _generation++;
+        _anchoredQueriesStale |= page.MayHaveContainers;
         return InputOutcome.Relaid;
     }
 }

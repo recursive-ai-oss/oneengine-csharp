@@ -343,14 +343,18 @@ public sealed partial class BlockLayoutEngine
 
         // Laid out strictly before: an anchor that is positioned (or sits in a positioned box) counts only once that box is placed, and
         // never when it is the box itself or sits inside it.
+        // What the positioned box's containing block is in, or is, moves both alike and need not be placed yet.
+        int cb = OriginalCbOf(query);
+        bool below = true;
         for (int x = anchor; x >= 0; x = _boxes.ParentOf(x))
         {
+            below &= x != cb;
             if (x == query)
             {
                 return false;
             }
 
-            if (IsAbsolutelyPositioned(x) && _anDone[x] != _anGen)
+            if (below && IsAbsolutelyPositioned(x) && _anDone[x] != _anGen)
             {
                 return false;
             }

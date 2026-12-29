@@ -131,6 +131,7 @@ public sealed partial class InteractivePage
         StartWaitingAnimations();
         ShowEditedSvgAnimations();
         outcome |= SyncAnchorScroll(cancellationToken);
+        outcome |= SettleMovedAnchors(cancellationToken);
         outcome |= SyncScrollControlsAtFlush(cancellationToken);
         return outcome;
     }

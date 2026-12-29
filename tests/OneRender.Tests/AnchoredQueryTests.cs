@@ -66,11 +66,54 @@ public class AnchoredQueryTests
     [Theory]
     [InlineData("position-try-fallbacks", "flip-inline flip-x --b, top left, start start", "--b flip-inline flip-x, left top, start")]
     [InlineData("position-try", "normal --b", "--b")]
+    [InlineData("position-try", "most-width none", "most-width none")]
+    [InlineData("position-try-order", "normal", "normal")]
     [InlineData("position-try", "most-width flip-y", "most-width flip-y")]
     [InlineData("container-type", "anchored size", "size anchored")]
     public void TheComputedValueIsCanonical(string property, string specified, string computed)
     {
         InteractivePage page = Page(out _, "#s{" + property + ":" + specified + "}", "<div id=s></div>");
         Assert.Equal(computed, Read(page, "s", property));
+    }
+
+    [Fact]
+    public void TheAnswerFollowsAScroll()
+    {
+        InteractivePage page = Page(out MutableDocument document, "#a{margin-top:100px}.c{position:fixed;position-area:top;position-try-fallbacks:flip-block}"
+            + "#t{--got:unknown}@container anchored(fallback:none){#t{--got:none}}@container anchored(fallback:flip-block){#t{--got:flipped}}",
+            "<div class=c><div id=t></div></div><div style=height:3000px></div>");
+        page.Advance(0);
+        Assert.Equal("none", Read(page, "t", "--got"));
+        page.ScrollTo(document.DocumentElement, new ScrollToOptions { Top = 100 });
+        page.Advance(16);
+        page.Advance(32);
+        Assert.Equal("flipped", Read(page, "t", "--got"));
+    }
+
+    // A logical keyword of the query is read in the writing mode of the containing block, a self- one in the positioned box's own.
+    [Theory]
+    [InlineData("bottom right")]
+    [InlineData("self-inline-start self-block-end")]
+    [InlineData("inline-end block-end")]
+    public void TheQueryIsReadInTheFramesOfTheOption(string asked)
+    {
+        InteractivePage page = Page(out _, "#p{writing-mode:vertical-lr;position:absolute;width:400px;height:400px}#b{direction:rtl;anchor-name:--b;width:100px;height:100px}"
+            + ".c{writing-mode:horizontal-tb;direction:rtl;position-anchor:--b;position-area:left;position-try-fallbacks:self-block-end self-inline-start}"
+            + "#t{--got:no}@container anchored(fallback:" + asked + "){#t{--got:yes}}", "<div id=p><div id=b></div><div class=c id=c><div id=t></div></div></div>");
+        Assert.Equal("yes", Read(page, "t", "--got"));
+    }
+
+    // Anchor Positioning 1 §2.3: an anchor in the same containing block is acceptable whether or not that block, itself absolutely
+    // positioned, has been placed yet.
+    [Theory]
+    [InlineData("vertical-lr", 100)]
+    [InlineData("vertical-rl", 400)]
+    [InlineData("horizontal-tb", 100)]
+    public void AnAnchorInAPositionedContainingBlockIsFound(string writingMode, double x)
+    {
+        InteractivePage page = Page(out _, "#p{position:absolute;width:400px;height:400px;writing-mode:" + writingMode + "}#b{anchor-name:--b;width:100px;height:100px}"
+            + "#q{position:absolute;writing-mode:horizontal-tb;width:100px;height:100px;left:anchor(--b right);top:anchor(--b bottom)}", "<div id=p><div id=b></div><div id=q></div></div>");
+        var box = page.Layout.GetBoundingClientRect(page.FlushStyles().Document.GetElementById("q"));
+        Assert.Equal((x, 200.0), (box.X, box.Y));
     }
 }
