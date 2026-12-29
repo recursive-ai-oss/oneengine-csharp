@@ -850,6 +850,13 @@ public sealed partial class InteractivePage
             return false;
         }
 
+        if (!form.IsNull)
+        {
+            SetUserValidity(FormControls(form), true);
+            form = _bridge.ToNode(formNode);
+            submitter = _bridge.ToNode(submitterNode);
+        }
+
         if (form.IsNull || formNode.HasAttribute("novalidate") || (!submitterNode.IsNull && submitterNode.HasAttribute("formnovalidate")))
         {
             return true;
@@ -907,6 +914,9 @@ public sealed partial class InteractivePage
         {
             return;
         }
+
+        SetUserValidity(FormControls(form), null);
+        form = _bridge.ToNode(formNode);
 
         // Every control goes back to what its attributes say (HTML §4.10.21.4).
         var changed = new List<Node>();
@@ -1051,6 +1061,13 @@ public sealed partial class InteractivePage
     private void FireSimple(string type, bool bubbles, bool cancelable, Node target, double time)
     {
         // Events the engine fires for the user's action (change after a commit or a pick) are trusted (DOM Standard §2.2 isTrusted; HTML §4.10.5.5).
+        if (type == "change" && target.IsElement)
+        {
+            // Before the listeners run, so that they see the control as the user's.
+            SetUserValidity([target], true);
+            target = Renode(target);
+        }
+
         var e = new DomEvent(type, bubbles, cancelable);
         e.Reset(type, bubbles, cancelable, time);
         _events.Dispatch(e, TargetOf(target));

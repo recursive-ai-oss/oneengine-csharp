@@ -327,6 +327,29 @@ public sealed partial class InteractivePage
     public InputOutcome SetUserInteracted(Node element, bool? interacted, CancellationToken cancellationToken = default) =>
         SetHostFormState(element, FormStateKind.UserInteracted, interacted, cancellationToken);
 
+    // HTML §4.13 "user validity": :user-valid and :user-invalid match once the user commits a change to a control or tries to submit its
+    // form, and no longer after a reset. The flags go to the document's form state together, so the page restyles once.
+    private void SetUserValidity(IReadOnlyList<Node> controls, bool? value)
+    {
+        FlushPending();
+        MutableDocument doc = _bridge.Doc;
+        bool changed = false;
+        foreach (Node n in controls)
+        {
+            MutableNode m = _bridge.ToMutable(n);
+            if (!m.IsNull && doc.GetFormState(m, FormStateKind.UserInteracted) != value)
+            {
+                doc.SetFormState(m, FormStateKind.UserInteracted, value);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            _carriedOutcome |= DrainDomFormState(default);
+        }
+    }
+
     private InputOutcome SetHostFormState(Node element, FormStateKind kind, bool? value, CancellationToken ct)
     {
         if (element.IsNull || !element.IsElement)

@@ -129,6 +129,11 @@ internal static class SelectorSerializer
     {
         foreach (Simple s in k.Parts)
         {
+            if (s.Implied)
+            {
+                continue;
+            }
+
             // CSSOM: a universal selector with no namespace is left out when other simple selectors follow it.
             if (s.Kind == SimpleKind.Type && s.IsUniversal && s.Ns is NsKind.Unspecified or NsKind.Any && k.Parts.Length > 1)
             {

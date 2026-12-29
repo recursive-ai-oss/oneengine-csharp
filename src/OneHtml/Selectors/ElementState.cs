@@ -762,7 +762,7 @@ internal static class ElementState
     public static bool IsPlaceholderShown(Node n) => IsPlaceholderShown(n, null);
 
     /// <summary>
-    /// <c>:placeholder-shown</c>: the control has a non-empty placeholder and its value is empty. The value is the one a user or script set
+    /// <c>:placeholder-shown</c>: the control has a placeholder attribute, empty or not, and its value is empty. The value is the one a user or script set
     /// (<see cref="FormStateKind.Value"/>) when the overrides have it, else the <c>value</c> attribute (a <c>textarea</c>'s text).
     /// </summary>
     public static bool IsPlaceholderShown(Node n, FormStateOverrides? ov)
@@ -774,7 +774,7 @@ internal static class ElementState
             return false;
         }
 
-        if (AttrSpan(n, "placeholder").Length == 0)
+        if (!Has(n, "placeholder"))
         {
             return false;
         }
@@ -1695,6 +1695,10 @@ internal static class ElementState
 
     public static bool IsLink(Node n) => n.Namespace == ElementNamespace.Html && (IsHtml(n, "a") || IsHtml(n, "area")) && Has(n, "href");
 
+    // Selectors 4 section 8.2 with SVG 2 section 16: an SVG a element with an href or xlink:href is a link to selectors as well.
+    public static bool IsSelectorLink(Node n) =>
+        IsLink(n) || (n.Namespace == ElementNamespace.Svg && n.LocalName == "a" && (Has(n, "href") || Has(n, "xlink:href")));
+
     public static bool IsListBoxSelect(Node n) =>
         IsHtml(n, "select") && (Has(n, "multiple") || (n.GetAttribute("size") is { } size && int.TryParse(size, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) && rows > 1));
 
@@ -1779,6 +1783,15 @@ internal static class ElementState
         if (tag.Length == 0)
         {
             return false;
+        }
+
+        // A tag with a subtag longer than eight characters is not a language tag (BCP 47 section 2.1), and no range but itself names it.
+        for (int at = 0; NextSubtag(tag, ref at, out ReadOnlySpan<char> part);)
+        {
+            if (part.Length > 8)
+            {
+                return SubtagEquals(range, tag);
+            }
         }
 
         int rp = 0;
