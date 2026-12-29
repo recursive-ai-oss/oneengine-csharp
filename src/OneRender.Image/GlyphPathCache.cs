@@ -8,7 +8,7 @@ namespace OneRender.Image;
 internal readonly record struct PlacedGlyph(int Id, float X, float Y);
 
 /// <summary>Everything besides the glyphs themselves that decides the outlines of a run.</summary>
-internal readonly record struct GlyphRunKey(int Face, float Scale, float BoldExtra, bool Bold, bool Blurred, bool Turned);
+internal readonly record struct GlyphRunKey(int Face, float Scale, float BoldExtra, bool Bold, bool Blurred, bool Turned, bool Stroked = false);
 
 /// <summary>The built outlines of a run: the paths filled one after the other, and the shifted copy that makes synthetic bold.</summary>
 internal sealed record GlyphPaths(Path[] Batches, Path? Bold);

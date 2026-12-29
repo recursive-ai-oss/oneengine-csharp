@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `-webkit-text-stroke` on HTML text, ordered against the fill by `paint-order`. Display list format 1.8 adds `ItemKind.StrokeGlyphRun` and `DisplayList.DrawStrokeGlyphRun`.
+- `-webkit-linear-gradient()` and `-webkit-repeating-linear-gradient()` paint.
 - `container-type: anchored` and `@container anchored(fallback)` queries (CSS Anchor Positioning 2).
 - `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.

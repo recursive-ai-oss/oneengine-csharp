@@ -9,6 +9,9 @@ using ImageRect = OneImage.ImageRect;
 using IntersectionRule = OneImage.Drawing.IntersectionRule;
 using OBlend = OneImage.BlendMode;
 using Path = OneImage.Drawing.Path;
+using Pen = OneImage.Drawing.Pen;
+using StrokeCap = OneImage.Drawing.StrokeCap;
+using StrokeJoin = OneImage.Drawing.StrokeJoin;
 using PathBuilder = OneImage.Drawing.PathBuilder;
 using PathBoolean = OneImage.Drawing.PathBoolean;
 using PixelFormat = OneImage.PixelFormat;
@@ -299,7 +302,7 @@ internal sealed partial class Rasterizer : IDisposable
             {
                 DrawItem(i, in it);
             }
-            catch (OneImage.ImageException) when (it.Kind is ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow or ItemKind.Image or ItemKind.GlyphRun or ItemKind.SvgImage)
+            catch (OneImage.ImageException) when (it.Kind is ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow or ItemKind.Image or ItemKind.GlyphRun or ItemKind.StrokeGlyphRun or ItemKind.SvgImage)
             {
                 // Geometry beyond what the imaging library can draw: this one item is left out and the rest of the picture is drawn.
                 _diagnostics?.Add(DiagnosticKind.LimitExceeded, "a shape is too large or too detailed to draw and is left out");
@@ -368,6 +371,13 @@ internal sealed partial class Rasterizer : IDisposable
                 if (Visible(it))
                 {
                     DrawGlyphs(it);
+                }
+
+                break;
+            case ItemKind.StrokeGlyphRun:
+                if (Visible(it))
+                {
+                    StrokeGlyphs(it);
                 }
 
                 break;
@@ -1132,6 +1142,89 @@ internal sealed partial class Rasterizer : IDisposable
             if (paths.Bold is Path bold)
             {
                 DrawPath(brush, bold, IntersectionRule.NonZero);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<PlacedGlyph>.Shared.Return(placed);
+        }
+    }
+
+    // -webkit-text-stroke: the outlines of the whole run as one path, so a translucent stroke does not darken where letters meet.
+    private void StrokeGlyphs(in DisplayItem it)
+    {
+        GlyphRunView run = it.GlyphRun;
+        ReadOnlySpan<int> ids = run.GlyphIds;
+        FontFace face = run.Face;
+        if (ids.Length == 0 || run.Color.IsTransparent || _clip.IsEmpty || ColorBitmapGlyphs.HasBitmaps(face))
+        {
+            return;
+        }
+
+        float scale = run.FontSize / Math.Max(1, face.UnitsPerEm);
+        PlacedGlyph[] placed = System.Buffers.ArrayPool<PlacedGlyph>.Shared.Rent(ids.Length);
+        try
+        {
+            ReadOnlySpan<float> xs = run.X, ys = run.Y;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                SnapGlyphOrigin(run.OriginX + xs[i], run.OriginY + ys[i], out float x, out float y);
+                placed[i] = new PlacedGlyph(ids[i], x, y);
+            }
+
+            ReadOnlySpan<PlacedGlyph> glyphs = placed.AsSpan(0, ids.Length);
+            bool keep = ids.Length <= GlyphPathCache.MaxGlyphs;
+            GlyphRunKey key = new(GlyphPathCache.FaceId(face), scale, run.BoldExtra, run.SyntheticBold, false, false, true);
+            int hash = keep ? GlyphPathCache.Hash(in key, glyphs) : 0;
+            GlyphPaths? paths = keep ? GlyphPathCache.Find(hash, in key, glyphs) : null;
+            if (paths is null)
+            {
+                GlyphSink sink = GlyphSink.Take();
+                sink.Snap = face.GetNormalizedCoordinates().Length > 0;
+                OneFont.FontMetrics fm = face.Metrics;
+                foreach (PlacedGlyph g in glyphs)
+                {
+                    if (g.Id == 0)
+                    {
+                        continue;
+                    }
+
+                    GlyphOutline outline = face.GetOutline(g.Id);
+                    if (outline.IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    // Fitted to the line box as the filled outline is, so the two stay centered on one another.
+                    Matrix3x2 m = new(scale, 0, 0, -scale, g.X, g.Y);
+                    sink.BeginMeasure();
+                    outline.Write(sink, m);
+                    sink.EndMeasure();
+                    sink.SetZones(g.Y, fm.Ascender * scale, -fm.Descender * scale);
+                    outline.Write(sink, m);
+                    if (run.SyntheticBold)
+                    {
+                        sink.NoFit();
+                        outline.Write(sink, new Matrix3x2(scale, 0, 0, -scale, g.X + run.BoldExtra, g.Y));
+                    }
+                }
+
+                Path built = sink.Builder.Build();
+                paths = new GlyphPaths(built.IsEmpty ? [] : [built], null);
+                if (keep)
+                {
+                    GlyphPathCache.Store(hash, in key, glyphs, paths, sink.PathBytes);
+                }
+
+                sink.Return();
+            }
+
+            if (paths.Batches.Length != 0)
+            {
+                Path path = paths.Batches[0];
+                Pen pen = new(SolidBrush(run.Color), run.StrokeWidth, StrokeJoin.Miter, StrokeCap.Butt, 4f);
+                // The clip is the whole one: ClipFor's shortcut looks at the outline, and the line reaches past it.
+                _target.Draw(pen, path, true, 1f, OBlend.Normal, AlphaComposition.SrcOver, false, _ctm, _clip.Path, IntersectionRule.NonZero);
             }
         }
         finally

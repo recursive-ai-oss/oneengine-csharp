@@ -271,6 +271,9 @@ internal enum PropertyId : ushort
     ColumnWrap,
     OverflowAnchor,
     TextFillColor,
+    TextStrokeWidth,
+    TextStrokeColor,
+    PaintOrder,
     MaxLines,
     BlockEllipsis,
     Continue,
@@ -397,7 +400,7 @@ internal static class Properties
         "text-decoration-inset", "word-space-transform", "baseline-shift", "reading-flow", "reading-order", "frame-sizing",
         "text-emphasis-style", "text-emphasis-color", "text-emphasis-position", "touch-action",
         "block-step-size", "block-step-insert", "block-step-align", "block-step-round",
-        "column-height", "column-wrap", "overflow-anchor", "-webkit-text-fill-color",
+        "column-height", "column-wrap", "overflow-anchor", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color", "paint-order",
         "max-lines", "block-ellipsis", "continue", "-webkit-box-orient",
         "anchor-name", "anchor-scope", "position-anchor", "position-area", "position-try-fallbacks", "position-try-order", "position-visibility",
         "text-decoration-skip-ink", "ruby-align", "ruby-position", "ruby-overhang", "ruby-merge",
@@ -436,7 +439,7 @@ internal static class Properties
             or PropertyId.Direction or PropertyId.Color or PropertyId.ListStyleType or PropertyId.ListStylePosition or PropertyId.Orphans or PropertyId.Widows
             or PropertyId.TextShadow or PropertyId.ImageRendering or PropertyId.ListStyleImage or PropertyId.ImageOrientation or PropertyId.ImageAnimation
             or PropertyId.TextUnderlineOffset or PropertyId.TextUnderlinePosition or PropertyId.WordSpaceTransform
-            or PropertyId.TextFillColor or PropertyId.TextEmphasisStyle or PropertyId.TextEmphasisColor or PropertyId.TextEmphasisPosition
+            or PropertyId.TextFillColor or PropertyId.TextStrokeWidth or PropertyId.TextStrokeColor or PropertyId.PaintOrder or PropertyId.TextEmphasisStyle or PropertyId.TextEmphasisColor or PropertyId.TextEmphasisPosition
             or PropertyId.FontVariantLigatures or PropertyId.FontVariantCaps or PropertyId.FontVariantNumeric or PropertyId.FontVariantEastAsian or PropertyId.FontVariantPosition or PropertyId.FontVariantAlternates or PropertyId.FontVariantEmoji or PropertyId.FontFeatureSettings or PropertyId.FontSynthesisPosition or PropertyId.TextWrapStyle or PropertyId.FontLanguageOverride or PropertyId.TextBoxEdge or PropertyId.HyphenateCharacter or PropertyId.TextAutospace or PropertyId.TextSpacingTrim or PropertyId.TextFit or PropertyId.HangingPunctuation
             or PropertyId.FontVariantLigatures or PropertyId.FontVariantCaps or PropertyId.FontVariantNumeric or PropertyId.FontVariantEastAsian or PropertyId.FontVariantPosition or PropertyId.FontVariantAlternates or PropertyId.FontVariantEmoji or PropertyId.FontFeatureSettings or PropertyId.FontPalette or PropertyId.MathDepth or PropertyId.MathStyle or PropertyId.FontSynthesisPosition or PropertyId.TextWrapStyle or PropertyId.FontLanguageOverride or PropertyId.TextBoxEdge or PropertyId.HyphenateCharacter
             or PropertyId.TextDecorationSkipInk or PropertyId.RubyAlign or PropertyId.RubyPosition or PropertyId.RubyOverhang or PropertyId.RubyMerge

@@ -127,6 +127,15 @@ internal struct TextExt
     /// <summary><c>shape-outside</c> when it names an image: the image, or null.</summary>
     public ImageSpec? ShapeImage;
 
+    /// <summary><c>-webkit-text-stroke-width</c> (Compatibility Standard): the width of the line drawn centered on each glyph outline, in CSS px; 0 initially.</summary>
+    public float StrokeWidth;
+
+    /// <summary><c>-webkit-text-stroke-color</c>; currentcolor initially.</summary>
+    public ColorValue StrokeColor;
+
+    /// <summary><c>paint-order</c> (SVG 2 §13.8) paints the stroke before the fill; false initially.</summary>
+    public bool StrokeBeforeFill;
+
     /// <summary><c>shape-margin</c> (CSS Shapes 1 §6.2): a length or percentage of the containing block's inline size; zero initially.</summary>
     public Length ShapeMargin;
 
@@ -304,7 +313,7 @@ internal struct TextExt
     public static readonly string[] UserSelectWords = ["auto", "text", "none", "contain", "all"];
 
     /// <summary>The initial values.</summary>
-    public static TextExt Initial => new() { MaxLinesAuto = true, OwnZoom = 1, EffZoom = 1, InsetStart = Length.Zero, InsetEnd = Length.Zero, ShapeMargin = Length.Zero, EmphasisColor = new ColorValue(0, 0, 0, 1, true), FillColor = new ColorValue(0, 0, 0, 1, true) };
+    public static TextExt Initial => new() { MaxLinesAuto = true, OwnZoom = 1, EffZoom = 1, InsetStart = Length.Zero, InsetEnd = Length.Zero, ShapeMargin = Length.Zero, EmphasisColor = new ColorValue(0, 0, 0, 1, true), FillColor = new ColorValue(0, 0, 0, 1, true), StrokeColor = new ColorValue(0, 0, 0, 1, true) };
 
     /// <summary>The values a child gets from its parent without declaring anything: the inherited properties only.</summary>
     public static TextExt Inherited(in TextExt parent)
@@ -318,6 +327,9 @@ internal struct TextExt
         t.EmphasisString = parent.EmphasisString;
         t.EmphasisColor = parent.EmphasisColor;
         t.FillColor = parent.FillColor;
+        t.StrokeWidth = parent.StrokeWidth;
+        t.StrokeColor = parent.StrokeColor;
+        t.StrokeBeforeFill = parent.StrokeBeforeFill;
         t.EmphasisPosition = parent.EmphasisPosition;
         t.SkipInk = parent.SkipInk;
         t.RubyAlign = parent.RubyAlign;
@@ -351,6 +363,7 @@ internal struct TextExt
     public readonly bool Equals(in TextExt o) => InsetStart.Equals(o.InsetStart) && InsetEnd.Equals(o.InsetEnd) && WordSpaceTransform == o.WordSpaceTransform && HyphenLimits == o.HyphenLimits && TransformFlags == o.TransformFlags && SkipInk == o.SkipInk && RubyAlign == o.RubyAlign && RubyPosition == o.RubyPosition && RubyOverhang == o.RubyOverhang && RubyMerge == o.RubyMerge
         && ReadingFlow == o.ReadingFlow && ReadingOrder == o.ReadingOrder && FrameSizing == o.FrameSizing
         && BlockStepSize.Equals(o.BlockStepSize) && BlockStepInsert == o.BlockStepInsert && BlockStepAlign == o.BlockStepAlign && BlockStepRound == o.BlockStepRound
+        && StrokeWidth.Equals(o.StrokeWidth) && StrokeColor.Equals(o.StrokeColor) && StrokeBeforeFill == o.StrokeBeforeFill
         && ShapeMargin.Equals(o.ShapeMargin) && ShapeImageThreshold.Equals(o.ShapeImageThreshold) && Equals(ShapeOutline, o.ShapeOutline) && Equals(ShapeImage, o.ShapeImage)
         && EmphasisShape == o.EmphasisShape && EmphasisOpen == o.EmphasisOpen && string.Equals(EmphasisString, o.EmphasisString, StringComparison.Ordinal)
         && MaxLines == o.MaxLines && MaxLinesAuto == o.MaxLinesAuto && BlockEllipsisKind == o.BlockEllipsisKind && string.Equals(BlockEllipsisString, o.BlockEllipsisString, StringComparison.Ordinal)
@@ -379,6 +392,9 @@ internal struct TextExt
         h.Add(EmphasisString, StringComparer.Ordinal);
         h.Add(EmphasisColor);
         h.Add(FillColor);
+        h.Add(StrokeWidth);
+        h.Add(StrokeColor);
+        h.Add(StrokeBeforeFill);
         h.Add(EmphasisPosition);
         h.Add(BlockStepSize);
         h.Add(BlockStepInsert);
@@ -460,6 +476,9 @@ internal struct TextExt
             case PropertyId.TextEmphasisStyle: d.EmphasisShape = s.EmphasisShape; d.EmphasisOpen = s.EmphasisOpen; d.EmphasisString = s.EmphasisString; break;
             case PropertyId.TextEmphasisColor: d.EmphasisColor = s.EmphasisColor; break;
             case PropertyId.TextFillColor: d.FillColor = s.FillColor; break;
+            case PropertyId.TextStrokeWidth: d.StrokeWidth = s.StrokeWidth; break;
+            case PropertyId.TextStrokeColor: d.StrokeColor = s.StrokeColor; break;
+            case PropertyId.PaintOrder: d.StrokeBeforeFill = s.StrokeBeforeFill; break;
             case PropertyId.TextEmphasisPosition: d.EmphasisPosition = s.EmphasisPosition; break;
             case PropertyId.BlockStepSize: d.BlockStepSize = s.BlockStepSize; break;
             case PropertyId.BlockStepInsert: d.BlockStepInsert = s.BlockStepInsert; break;
@@ -611,6 +630,12 @@ internal struct TextExt
                 return v.Ext.EmphasisColor.ToCss();
             case PropertyId.TextFillColor:
                 return v.Ext.FillColor.ToCss();
+            case PropertyId.TextStrokeWidth:
+                return v.Ext.StrokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture) + "px";
+            case PropertyId.TextStrokeColor:
+                return v.Ext.StrokeColor.ToCss();
+            case PropertyId.PaintOrder:
+                return v.Ext.StrokeBeforeFill ? "stroke" : "normal";
             case PropertyId.TextEmphasisPosition:
             {
                 int p = v.Ext.EmphasisPosition;

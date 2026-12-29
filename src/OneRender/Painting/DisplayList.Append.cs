@@ -188,6 +188,7 @@ public sealed partial class DisplayList
                 rec.C = CopyPath(source, rec.C);
                 break;
             case ItemKind.GlyphRun:
+            case ItemKind.StrokeGlyphRun:
                 {
                     int glyphs = rec.C, chars = rec.E;
                     Grow(ref _glyphIds, _glyphCount + glyphs);
