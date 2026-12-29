@@ -1624,7 +1624,7 @@ internal sealed partial class InlineWorker
         e.RubyMoved = false;
         e.RubyTop = 0;
         e.RubyUnder = 0;
-        if ((b.Flags & BoxTraits.RubyColumn) != 0 && bv.Frame == FlowFrame.HorizontalTb && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
+        if ((b.Flags & BoxTraits.RubyColumn) != 0 && (bv.Frame == FlowFrame.HorizontalTb || !bv.IsFlowRoot) && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
         {
             // CSS Ruby 1 section 3.6: a ruby column sits on its bases' baseline, and the annotation rows above and below it hang outside the
             // line's own height.
