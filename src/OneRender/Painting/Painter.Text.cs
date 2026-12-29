@@ -831,7 +831,13 @@ public sealed partial class Painter
     private int CollectDecorators(int f)
     {
         int n = 0;
-        int p = _tree.ParentOf(f);
+        int parent = _tree.ParentOf(f), p = parent;
+        // Most text has no decoration above it, and the texts of one parent walk the same way up: an empty walk is remembered.
+        if (parent >= 0 && parent < _undecorated.Length && _undecorated[parent] == _undecoratedStamp)
+        {
+            return 0;
+        }
+
         for (int steps = 0; p >= 0 && steps < 4096 && n < MaxDecorators; steps++, p = _tree.ParentOf(p))
         {
             if ((FragmentKind)_tree.KindOf(p) != FragmentKind.Box)
@@ -889,8 +895,22 @@ public sealed partial class Painter
             }
         }
 
+        if (n == 0 && parent >= 0)
+        {
+            if (parent >= _undecorated.Length)
+            {
+                Array.Resize(ref _undecorated, Math.Max(parent + 1, _tree.Count));
+            }
+
+            _undecorated[parent] = _undecoratedStamp;
+        }
+
         return n;
     }
+
+    // By fragment: stamped when the walk up from it found no decorating box. The stamp moves on with every paint or patch of a tree.
+    private int[] _undecorated = [];
+    private int _undecoratedStamp = 1;
 
     // The decorations of one run as one of its text shadows: moved, in the shadow's color, and blurred as it is.
     private double _decoShadowX, _decoShadowY;
