@@ -70,6 +70,9 @@ internal sealed class CascadeScratch
 
     /// <summary>Set when such a rule applied.</summary>
     public bool SawStarting;
+
+    /// <summary>True while the style is cascaded as if no author-origin rules were there, which is what <c>revert</c> in a keyframe stands for.</summary>
+    public bool NoAuthor;
     public readonly List<int> Touched = [];
 
     /// <summary>The element's custom properties as a substitution that looks for a CSS-wide keyword reads them; null until one does.</summary>
@@ -1375,6 +1378,24 @@ internal sealed partial class StyleEngine
     // ---- the cascade for one element ----
 
     /// <summary>
+    /// The style an element would have without any author-origin rule, presentational hint or style attribute, inheriting from
+    /// <paramref name="parent"/> (CSS Cascade 5 section 7.3.4: what <c>revert</c> in the animation origin rolls back to).
+    /// </summary>
+    public ComputedStyle ComputeReverted(Node el, ComputedStyle? parent, SelectorMatchOptions options)
+    {
+        CascadeScratch s = GetScratch();
+        s.NoAuthor = true;
+        try
+        {
+            return Compute(el, parent, options);
+        }
+        finally
+        {
+            s.NoAuthor = false;
+        }
+    }
+
+    /// <summary>
     /// The starting style (CSS Transitions 2 §3.2) of an element, or of its pseudo-element when <paramref name="pseudo"/> names one: the
     /// cascade with the rules of <c>@starting-style</c> blocks, inheriting from <paramref name="parent"/>. Null when none of those rules
     /// matches, found without a cascade when the sheets have no such block.
@@ -1494,7 +1515,7 @@ internal sealed partial class StyleEngine
         }
 
         MatchRules(el, options, s, staticMatches);
-        if (overrides is null && !baseSelect)
+        if (overrides is null && !baseSelect && !s.NoAuthor)
         {
             Matched?.Invoke(el, s.Matched);
         }
@@ -1512,6 +1533,11 @@ internal sealed partial class StyleEngine
         if (baseSelect)
         {
             AddBaseSelectRules(el, options, s.Sources);
+        }
+
+        if (s.NoAuthor)
+        {
+            s.Sources.RemoveAll(static source => source.Rule.Origin == StyleOrigin.Author);
         }
 
         if (s.Meter is { UserAgentOnly: false } meter)

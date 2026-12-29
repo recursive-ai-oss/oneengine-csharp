@@ -561,6 +561,12 @@ internal sealed partial class AnimationController
             return track.Composites[index] == AnimationComposite.Replace ? text : SvgValues.Add(track.Name, underlying, text);
         }
 
+        // They roll back the animation's own declaration, which leaves the element's value.
+        if (IsKeyword(text, "revert-layer") || IsKeyword(text, "revert-rule"))
+        {
+            return underlying;
+        }
+
         bool attributes = text.Contains("attr(", StringComparison.OrdinalIgnoreCase);
         if (attributes && script)
         {

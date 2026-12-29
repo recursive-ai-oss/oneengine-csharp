@@ -42,6 +42,9 @@ internal readonly struct StyleSource
     public ComputedStyle? GetStartingStyle(Node element, PseudoElementKind? pseudo) =>
         _live is not null ? _live.GetStartingStyle(element, pseudo) : _snapshot!.GetStartingStyle(element, pseudo);
 
+    public ComputedStyle GetRevertedStyle(Node element) =>
+        _live is not null ? _live.GetRevertedStyle(element) : _snapshot!.GetRevertedStyle(element);
+
     public ComputedStyle GetStyle(Node element) => _live is not null ? _live.GetStyle(element) : _snapshot!.GetStyle(element);
 
     /// <summary>The style of an element when the caller supplies values for some custom properties (animation and transition origins).</summary>

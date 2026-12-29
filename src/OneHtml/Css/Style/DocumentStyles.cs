@@ -598,6 +598,15 @@ public sealed partial class DocumentStyles
         return _engine.ComputeStarting(element, null, parent, _match);
     }
 
+    // The style of an element without its author-origin declarations; made on each call.
+    internal ComputedStyle GetRevertedStyle(Node element)
+    {
+        GetStyle(element);
+        int up = _doc.Shadow.HasRoots ? _doc.Shadow.FlatParent(_doc.Arena, element.Index) : _doc.Arena.Parent[element.Index];
+        ComputedStyle? parent = up >= 0 && _doc.Arena.Kind[up] == (byte)NodeKind.Element ? StyleOf(up) : null;
+        return _engine.ComputeReverted(element, parent, _match);
+    }
+
     /// <summary>
     /// The properties whose <c>:visited</c> values take effect: the color-type ones (HTML Standard 4.16.3 and Selectors 4 section 8.3). Everything else a
     /// <c>:visited</c> rule sets is for layout and so is never read from <see cref="GetVisitedStyle"/>.
