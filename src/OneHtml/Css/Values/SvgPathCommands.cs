@@ -30,7 +30,9 @@ internal static class SvgPathCommands
             sb.Append(sb.Length == 0 ? string.Empty : " ").Append(command.Letter);
             foreach (double value in command.Arguments)
             {
-                sb.Append(' ').Append(CssUnits.FormatNumber(double.IsFinite(value) ? value : 0));
+                // Six significant digits, as browsers write path data: sums of relative commands would show their rounding error.
+                double rounded = double.IsFinite(value) ? double.Parse(value.ToString("G6", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) : 0;
+                sb.Append(' ').Append(CssUnits.FormatNumber(rounded + 0.0));
             }
         }
 
