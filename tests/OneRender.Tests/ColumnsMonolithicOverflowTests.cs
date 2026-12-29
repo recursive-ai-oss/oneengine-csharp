@@ -32,4 +32,15 @@ public class ColumnsMonolithicOverflowTests
         Assert.Equal(l.Pieces("a")[1].X, c.X, 2);
         Assert.Equal(l.Pieces("a")[1].Y - 30, c.Y, 2);
     }
+
+    [Fact]
+    public void WhatOverflowsABlockBeforeASpannerIsCutAtTheFullColumnHeight()
+    {
+        // Break 3 section 5.1: the overflow is a flow of its own beside the sibling that follows the block, so the four columns are
+        // balanced to its 200px, not broken where the sibling starts.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:4;column-gap:0;width:100px'><div style='height:20px'><div style='height:40px'></div><div style='height:160px'></div></div>"
+            + "<div style='height:20px'></div><div id=s style='column-span:all;height:50px'></div></div>");
+        Assert.Equal(50, Assert.Single(l.Pieces("s")).Y, 2);
+    }
 }

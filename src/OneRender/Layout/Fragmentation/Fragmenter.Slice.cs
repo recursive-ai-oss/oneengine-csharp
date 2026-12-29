@@ -179,6 +179,36 @@ internal sealed partial class Fragmenter
         return false;
     }
 
+    // Where to cut a fragmentainer that starts at start at its full height (limit) without cutting an unbreakable box that can move
+    // to the next one (CSS Fragmentation 3 section 4.1). The few fillers that start last before the limit are asked, as FindFiller does.
+    private double BeforeUnbreakable(double limit, double start)
+    {
+        int lo = 0, hi = _fn;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (_fillers[mid].Top < limit - Eps)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        for (int i = lo - 1; i >= 0 && i >= lo - 16; i--)
+        {
+            ref Filler f = ref _fillers[i];
+            if (f.Mono && f.Top < limit - Eps && f.Bottom > limit + Eps && f.Top > start + Eps)
+            {
+                limit = f.Top;
+            }
+        }
+
+        return limit;
+    }
+
     /// <summary>
     /// Cuts the strip between <paramref name="rowStart"/> and <paramref name="rowEnd"/> into fragmentainers of the given block sizes by the
     /// rules of CSS Fragmentation 3 §4.4: forced breaks first, then the latest break the rules allow, dropping orphans and widows and
@@ -323,12 +353,12 @@ internal sealed partial class Fragmenter
                     }
                 }
 
-                if (!filler && _inEnd <= limit + Eps && (cut < 0 || (!_c[cut].Forced && _oofEnd > limit + Eps && _blockEnd <= limit + Eps)))
+                if (!filler && _inEnd <= limit + Eps && (cut < 0 || (!_c[cut].Forced && ((_kind == FragmentationKind.Column && rowEnd > limit + Eps) || (_oofEnd > limit + Eps && _blockEnd <= limit + Eps)))))
                 {
                     // The flow's own content ends in this fragmentainer; what follows is overflow or absolutely positioned content that
                     // reaches further (CSS Break 3 §5.1), so the next fragmentainer starts where this one ends.
                     filler = true;
-                    fy = limit;
+                    fy = BeforeUnbreakable(limit, s);
                 }
 
                 if (cut < 0 && !filler && _leadTop > limit + Eps && s < _leadTop - Eps)
