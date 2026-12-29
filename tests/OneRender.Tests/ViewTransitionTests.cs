@@ -609,4 +609,23 @@ public class ViewTransitionTests
 
         Assert.Equal(before, points.Select(p => page.Pixel(p.X, p.Y)).ToList());
     }
+
+    // CSS Animations 1 section 4.2: the events of a pseudo-element's animations go to its originating element, which names it.
+    [Fact]
+    public void ThePseudoElementsAnimationsSendEvents()
+    {
+        var page = new Page();
+        page.Frame(0);
+        var seen = new List<string>();
+        page.Live.Events.AddEventListener(EventTarget.Of(page.Live.Page.Document.DocumentElement), "animationstart", e => seen.Add(((AnimationEvent)e).PseudoElement));
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+        page.Frame(16);
+
+        Assert.Contains("::view-transition-group(box)", seen);
+        Assert.Contains("::view-transition-new(box)", seen);
+    }
 }
