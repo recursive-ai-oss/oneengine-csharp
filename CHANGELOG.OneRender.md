@@ -13,6 +13,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: `use` reads a file without a fragment, an XML file with another root and the references the copy makes to further files; `text-transform` applies to SVG text; a printed drawing shows its animations at time zero; a `data:` image keeps its fragment out of the drawing, an invalid `viewBox` on a `view` is ignored, a zero `viewBox` shows nothing rather than a broken image, and an overflowing zoomed drawing keeps its zoom and paints no background in its margin.
 - Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
