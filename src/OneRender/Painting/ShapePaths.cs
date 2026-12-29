@@ -406,48 +406,76 @@ internal static class ShapePaths
             return;
         }
 
-        double limit2 = miterLimit * miterLimit;
-        for (int i = 0; i < n; i++)
+        if (n == 2)
         {
-            int q = (i + 1) % n, p = (i + n - 1) % n;
-            if (n == 2 && i == 1)
-            {
-                break;
-            }
+            Normal(xs[0], ys[0], xs[1], ys[1], 1, out double ex, out double ey);
+            Quad(dst, xs[0] + (ex * h), ys[0] + (ey * h), xs[1] + (ex * h), ys[1] + (ey * h), xs[1] - (ex * h), ys[1] - (ey * h), xs[0] - (ex * h), ys[0] - (ey * h));
+            return;
+        }
 
-            // The segment i to q.
-            Normal(xs[i], ys[i], xs[q], ys[q], 1, out double nx, out double ny);
-            Quad(dst, xs[i] + (nx * h), ys[i] + (ny * h), xs[q] + (nx * h), ys[q] + (ny * h), xs[q] - (nx * h), ys[q] - (ny * h), xs[i] - (nx * h), ys[i] - (ny * h));
-            if (n == 2)
-            {
-                break;
-            }
+        // Two contours, one on each side and wound against each other, so that no pixel along the line is covered by two pieces
+        // of the outline: pieces that overlap add up their partial coverage and darken the antialiased edge.
+        StrokeSide(xs, ys, n, h, miterLimit * miterLimit, 1, dst);
+        StrokeSide(xs, ys, n, h, miterLimit * miterLimit, -1, dst);
+    }
 
-            // The join at vertex i between the segment p to i and the segment i to q, on the outside of the turn.
+    // The offset of a closed polyline to one side, walked forward on the side of the positive normals and backward on the other.
+    private static void StrokeSide(double[] xs, double[] ys, int n, double h, double limit2, int side, PathBuffer dst)
+    {
+        bool first = true;
+        for (int step = 0; step < n; step++)
+        {
+            int i = side > 0 ? step : n - 1 - step;
+            int p = (i + n - 1) % n, q = (i + 1) % n;
             Normal(xs[p], ys[p], xs[i], ys[i], 1, out double mx, out double my);
-            double cross = (mx * ny) - (my * nx);
-            if (Math.Abs(cross) < 1e-12 && (mx * nx) + (my * ny) > 0)
+            Normal(xs[i], ys[i], xs[q], ys[q], 1, out double nx, out double ny);
+            double cross = (mx * ny) - (my * nx), dot = (mx * nx) + (my * ny), k = 1 + dot;
+            double ax = xs[i] + (mx * h * side), ay = ys[i] + (my * h * side);
+            double bx = xs[i] + (nx * h * side), by = ys[i] + (ny * h * side);
+            if (Math.Abs(cross) < 1e-12 && dot > 0)
             {
+                Put(dst, first, ax, ay);
+                first = false;
                 continue;
             }
 
-            double side = cross > 0 ? 1 : -1;
-            double ax = xs[i] + (mx * h * side), ay = ys[i] + (my * h * side);
-            double bx = xs[i] + (nx * h * side), by = ys[i] + (ny * h * side);
-            double k = 1 + ((mx * nx) + (my * ny));
-            if (k < 1e-9 || 2 / k > limit2)
+            bool outer = (cross > 0 ? 1 : -1) == side;
+            bool meet;
+            if (outer)
             {
-                Tri(dst, xs[i], ys[i], ax, ay, bx, by);
+                meet = k >= 1e-9 && 2 / k <= limit2;
             }
             else
             {
-                double s = h * side / k;
-                Quad(dst, xs[i], ys[i], ax, ay, xs[i] + ((mx + nx) * s), ys[i] + ((my + ny) * s), bx, by);
+                // The two offset lines meet this far back along each segment; past the middle of a segment the meeting point of
+                // one end would cross that of the other, so the outline goes through the corner instead.
+                double back = k >= 1e-9 ? h * Math.Sqrt(Math.Max(0, 1 - dot) / k) : double.PositiveInfinity;
+                meet = 2 * back <= double.Min(Math.Sqrt(Square(xs[i] - xs[p]) + Square(ys[i] - ys[p])), Math.Sqrt(Square(xs[q] - xs[i]) + Square(ys[q] - ys[i])));
             }
+
+            if (meet)
+            {
+                double s = h * side / k;
+                Put(dst, first, xs[i] + ((mx + nx) * s), ys[i] + ((my + ny) * s));
+            }
+            else
+            {
+                Put(dst, first, side > 0 ? ax : bx, side > 0 ? ay : by);
+                if (!outer)
+                {
+                    Put(dst, false, xs[i], ys[i]);
+                }
+
+                Put(dst, false, side > 0 ? bx : ax, side > 0 ? by : ay);
+            }
+
+            first = false;
         }
+
+        dst.Close();
     }
 
-    private static void Tri(PathBuffer dst, double x0, double y0, double x1, double y1, double x2, double y2) => Quad(dst, x0, y0, x1, y1, x2, y2, x2, y2);
+    private static double Square(double v) => v * v;
 
     // A polygon wound positively whichever way its corners were given.
     private static void Quad(PathBuffer dst, double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3)

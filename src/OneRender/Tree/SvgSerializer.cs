@@ -19,15 +19,18 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
         sb.Clear();
+        int percentFrom = percent?.Count ?? 0;
         int nodes = 0, clips = 0, masks = 0;
         int taintedFilter = -1;
         HashSet<int>? passThrough = null;
         TransformReference(root, styles.IsNull ? null : styles.GetStyle(root), out double refW, out double refH);
+        // An outermost svg without a view box whose size only layout knows: percentages are filled in when it is painted.
+        bool unsized = !referenced && root.LocalName == "svg" && (refW == 0 || refH == 0) && root.GetAttribute("viewBox") is null;
         Node n = root;
         while (true)
         {
@@ -145,10 +148,12 @@ internal static class SvgSerializer
                 // A clipPath serialized as a definition of its own has no box the painter could transform, so its CSS transform goes in the markup.
                 bool cssCarried = n.Index != rootIndex || n.LocalName == "clipPath";
                 bool originApplied = false;
+                bool ofViewport = false;
                 List<(string Name, string Value)>? geometry = null;
                 if (cascaded is not null && cssCarried)
                 {
                     cssTransformDeclared = CssTransform(cascaded, n.GetAttribute("transform"), refW, refH, out cssTransform, out originApplied);
+                    ofViewport = unsized && cssTransform is not null && n.Index != rootIndex;
                     geometry = CssGeometry(cascaded, n.LocalName, timed?.Attributes);
                 }
 
@@ -166,7 +171,7 @@ internal static class SvgSerializer
                 // markup; until then the element carries what that needs.
                 string? marker = null;
                 if (styleOf is not null && cascaded is not null && n.Index != rootIndex && n.Namespace == ElementNamespace.Svg && offsetTransform is null
-                    && NeedsOwnTransform(n, cascaded, cssTransformDeclared, cssTransform))
+                    && NeedsOwnTransform(n, cascaded, cssTransformDeclared, cssTransform, unsized))
                 {
                     marker = string.Create(CultureInfo.InvariantCulture, $"{styleOf(n, cascaded)}|{(cssTransformDeclared ? "c" : "")}{(cascaded.IsDeclared("transform-origin") ? "o" : "")}|{(cssTransformDeclared ? null : n.GetAttribute("transform"))?.Replace('|', ' ')}|{n.GetAttribute("transform-origin")?.Replace('|', ' ')}");
                     // Transforms 2 §7: the perspective of the outermost svg reaches its child elements. Without a view box its lengths
@@ -381,6 +386,12 @@ internal static class SvgSerializer
                     if (offsetTransform is null)
                     {
                         // SVG 2 section 13: the transform property of a paint server is what its own transform attribute states.
+                        // Held beside the markup under where its element is being written; counted into elements at the end.
+                        if (ofViewport && percent is not null && PaintServerTransform(n.LocalName) is null && PercentTerms(cascaded!, sb.Length) is { } terms)
+                        {
+                            percent.Add(terms);
+                        }
+
                         sb.Append(' ').Append(PaintServerTransform(n.LocalName) ?? "transform").Append("=\"");
                         Escape(sb, cssTransform, true);
                         sb.Append('"');
@@ -453,7 +464,7 @@ internal static class SvgSerializer
             {
                 if (n.Index == root.Index)
                 {
-                    return sb.ToString();
+                    return Finish(sb, percent, percentFrom);
                 }
 
                 Node next = n.NextSibling;
@@ -467,7 +478,7 @@ internal static class SvgSerializer
                 sb.Append("</").Append(n.Index != rootIndex && IsContents(n, styles) ? HoistedName(n) : n.LocalName).Append('>');
                 if (n.Index == root.Index)
                 {
-                    return sb.ToString();
+                    return Finish(sb, percent, percentFrom);
                 }
             }
         }
@@ -936,7 +947,7 @@ internal static class SvgSerializer
 
     // True when the element is transformed and the matrix or its origin is more than the attribute and two pixel values can say: a
     // transform-box other than the view box, translate, rotate or scale, or an origin or a transform that depends on a size.
-    private static bool NeedsOwnTransform(Node element, ComputedStyle style, bool cssDeclared, string? cssMatrix)
+    private static bool NeedsOwnTransform(Node element, ComputedStyle style, bool cssDeclared, string? cssMatrix, bool unsized)
     {
         bool individual = style.IsDeclared("translate") || style.IsDeclared("rotate") || style.IsDeclared("scale");
         if (!individual && (cssDeclared ? cssMatrix is null : !element.HasAttribute("transform")))
@@ -950,8 +961,9 @@ internal static class SvgSerializer
             return true;
         }
 
-        // A three-dimensional function needs the full matrix before it is flattened.
-        if (cssDeclared && style.GetValue("transform") is { } t && (t.Text.Contains('%', StringComparison.Ordinal) || t.Text.Contains('(', StringComparison.Ordinal) && t.Text.Contains("calc", StringComparison.OrdinalIgnoreCase)
+        // A three-dimensional function needs the full matrix before it is flattened. Percentages of a viewport only layout knows stay
+        // with the plain matrix, which is completed when it is painted.
+        if (cssDeclared && style.GetValue("transform") is { } t && ((!unsized && t.Text.Contains('%', StringComparison.Ordinal)) || t.Text.Contains('(', StringComparison.Ordinal) && t.Text.Contains("calc", StringComparison.OrdinalIgnoreCase)
             || t.Text.Contains("3d(", StringComparison.OrdinalIgnoreCase) || t.Text.Contains("perspective(", StringComparison.OrdinalIgnoreCase) || t.Text.Contains("translateZ(", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
@@ -998,6 +1010,13 @@ internal static class SvgSerializer
             return true;
         }
 
+        matrix = Matrix(AboutOrigin(style, text, refW, refH, out originApplied));
+        return true;
+    }
+
+    private static Interaction.SvgHitScene.M AboutOrigin(ComputedStyle style, string text, double refW, double refH, out bool originApplied)
+    {
+        originApplied = false;
         Interaction.SvgHitScene.M m = Interaction.SvgHitScene.ParseTransform(text, refW, refH);
         if (style.IsDeclared("transform-origin") && style.GetValue("transform-origin") is { IsInitial: false } o)
         {
@@ -1009,8 +1028,35 @@ internal static class SvgSerializer
             }
         }
 
-        matrix = string.Create(CultureInfo.InvariantCulture, $"matrix({m.A + 0.0:R} {m.B + 0.0:R} {m.C + 0.0:R} {m.D + 0.0:R} {m.E + 0.0:R} {m.F + 0.0:R})");
-        return true;
+        return m;
+    }
+
+    private static string Matrix(in Interaction.SvgHitScene.M m) =>
+        string.Create(CultureInfo.InvariantCulture, $"matrix({m.A + 0.0:R} {m.B + 0.0:R} {m.C + 0.0:R} {m.D + 0.0:R} {m.E + 0.0:R} {m.F + 0.0:R})");
+
+    // Percentages only move a transform, and in proportion to the box: the matrix at no size and what a unit of width and of height add to
+    // its translation give the matrix at any size. Null when the size changes nothing.
+    private static SvgPercentTransform? PercentTerms(ComputedStyle style, int offset)
+    {
+        string text = style.GetValue("transform") is { IsInitial: false } v ? v.Text.Trim() : "";
+        if (!text.Contains('%'))
+        {
+            return null;
+        }
+
+        Interaction.SvgHitScene.M m = AboutOrigin(style, text, 0, 0, out _), w = AboutOrigin(style, text, 1, 0, out _), h = AboutOrigin(style, text, 0, 1, out _);
+        return new SvgPercentTransform(offset, m, w.E - m.E, h.E - m.E, w.F - m.F, h.F - m.F);
+    }
+
+    private static string Finish(StringBuilder sb, List<SvgPercentTransform>? percent, int from)
+    {
+        string markup = sb.ToString();
+        if (percent is not null)
+        {
+            SvgPercentTransforms.CountElements(markup, percent, from);
+        }
+
+        return markup;
     }
 
     // The reference box of percentages in a CSS transform on an SVG element without a CSS box: the nearest viewport's view box

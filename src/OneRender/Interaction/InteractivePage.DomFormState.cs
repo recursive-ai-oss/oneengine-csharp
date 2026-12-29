@@ -400,7 +400,17 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        _domForm.Clear();
+        if (_domForm.Count != 0)
+        {
+            _domForm.Clear();
+        }
+
+        // Asked before every query, and mostly nothing waits.
+        if (!_topLayerLeft && _feed is { } quiet && quiet.IsQuiet(_bridge.Doc))
+        {
+            return InputOutcome.None;
+        }
+
         FormStateFeed.Subscription feed = Feed;
         ForgetRemovedFromTopLayer();
         if (feed.Drain(_bridge.Doc, _bridge.Snap, _domForm) == 0 && !_topLayerLeft)
