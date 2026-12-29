@@ -41,6 +41,8 @@ public sealed partial class Painter
     private ItemId _caretId;
     private int _caretFrag;
     private bool _caretEmpty;
+    // The list holds the items of the fixed shape; _caretValid adds that the shortcut of TryPatchCaret may rewrite them.
+    private bool _caretFixed;
     private int _slotFirst = -1;
     private int _slotFragment = -1;
     private int _recolorFirst = -1;
@@ -67,10 +69,13 @@ public sealed partial class Painter
 
     private void RecordCaret(FragmentTree fragments, RetainedDisplayList retained, in PaintOptions options)
     {
-        _caretValid = _edCaretItem >= 0 && options.Editing is { CompositionStart: < 0 } && !(options.Frames is not null && fragments.Boxes.Styled.HasEmbedded)
+        _caretFixed = _edCaretItem >= 0 && options.Editing is { CompositionStart: < 0 }
             && options.HostEditing is null && !options.Tags && Observer is null && Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0
             && (_edEmpty ? _edSlotFirst < 0 : _edSlotFirst >= 0 && _edSlotsOk);
-        if (!_caretValid)
+        // A frame's content changes with nothing to tell of it here, so the shortcut, which does not look at frames, is not for such a page.
+        // A patch does look at them.
+        _caretValid = _caretFixed && !(options.Frames is not null && fragments.Boxes.Styled.HasEmbedded);
+        if (!_caretFixed)
         {
             return;
         }

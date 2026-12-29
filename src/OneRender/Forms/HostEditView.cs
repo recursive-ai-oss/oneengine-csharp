@@ -69,8 +69,9 @@ public sealed class HostEditView
     /// </summary>
     public bool HasSelectionRange { get; internal set; }
 
-    // The range as two boundary points in document order. A point is a text node's index with an offset into its data; a point that is not in a text node
-    // is the index of the first node after it in document order with offset 0 (int.MaxValue after the last), so one comparison of (index, offset) places
+    // The range as two boundary points in document order. A point is a text node's place in tree order (Document.PlaceOf; its index where indices are
+    // in tree order) with an offset into its data; a point that is not in a text node
+    // is the place of the first node after it in document order with offset 0 (int.MaxValue after the last), so one comparison of (index, offset) places
     // any text before, in or after the range. The end is exclusive.
     internal int RangeStartSource, RangeStartOffset, RangeEndSource, RangeEndOffset;
 

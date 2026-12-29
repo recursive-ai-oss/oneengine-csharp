@@ -26,10 +26,10 @@ public sealed partial class Painter
     /// <see cref="RetainedDisplayList.Damage"/>.
     /// </summary>
     /// <returns>False, with the list as it was or with the painter's record of it dropped, when something else may differ; the caller paints in full.</returns>
-    internal bool TryRepaintUnit(FragmentTree fragments, RetainedDisplayList retained, in PaintOptions options, LayoutDelta? delta, bool layoutRan)
+    internal bool TryRepaintUnit(FragmentTree fragments, RetainedDisplayList retained, in PaintOptions options, LayoutDelta? delta, bool layoutRan, int layouts = 1)
     {
         if (_has3D || _scrollingPerspective || !(_journalValid || _journalRecoverable) || !ReferenceEquals(_journalTree, fragments) || !ReferenceEquals(_journalRetained, retained) || Observer is not null
-            || fragments.Count != _journalCount || fragments.Version != _journalVersion + (layoutRan ? 1 : 0))
+            || fragments.Count != _journalCount || fragments.Version != _journalVersion + (layoutRan ? layouts : 0))
         {
             return false;
         }
@@ -466,11 +466,12 @@ public sealed partial class Painter
         _journalEditBox = _editControlBox;
         _journalEditSource = options.Editing?.SourceElement ?? -1;
         _caretValid = false;
+        _caretFixed = false;
         _journalEditView = null;
         if (editsThis)
         {
             RecordCaret(_tree, retained, in options);
-            _journalEditView = _caretValid && !_caretEmpty && options.Editing is { } view && (view.Multiline || _slotFragment == _caretFrag) ? view : null;
+            _journalEditView = _caretFixed && !_caretEmpty && options.Editing is { } view && (view.Multiline || _slotFragment == _caretFrag) ? view : null;
             if (_journalEditView is not null)
             {
                 _journalEditSig = PatchSignature(_journalEditView);
