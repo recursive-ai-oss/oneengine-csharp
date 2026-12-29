@@ -747,13 +747,13 @@ internal static class SelectorMatcher
         {
             // Several trees can read the rule. It is read from the element's own shadow tree when it names the host, else from the tree it is in.
             int own = c.A.Aux[el];
-            if (sel.SubjectMentionsHost && own >= 0 && c.A.Kind[own] == (byte)NodeKind.ShadowRoot && map.Of(own) == scope)
+            if (sel.SubjectMentionsHost && own >= 0 && c.A.Kind[own] == (byte)NodeKind.ShadowRoot && map.Reads(own, scope))
             {
                 (c.ScopeRoot, c.HostEl) = (own, el);
                 return true;
             }
 
-            if (c.ElScope < 0 || map.Of(c.ElScope) != scope)
+            if (c.ElScope < 0 || !map.Reads(c.ElScope, scope))
             {
                 return false;
             }
@@ -1463,8 +1463,8 @@ internal static class SelectorMatcher
             if (anchor.ScopeRoot >= 0 && a.TreeMap is { } map)
             {
                 int r0 = Node.RootIndex(a.A, element.Index);
-                treeRoot = a.A.Kind[r0] == (byte)NodeKind.ShadowRoot && map.Of(r0) == anchor.ScopeRoot ? r0 : -1;
-                ownRoot = isHost && map.Of(a.A.Aux[element.Index]) == anchor.ScopeRoot ? a.A.Aux[element.Index] : -1;
+                treeRoot = a.A.Kind[r0] == (byte)NodeKind.ShadowRoot && map.Reads(r0, anchor.ScopeRoot) ? r0 : -1;
+                ownRoot = isHost && map.Reads(a.A.Aux[element.Index], anchor.ScopeRoot) ? a.A.Aux[element.Index] : -1;
                 if (treeRoot < 0)
                 {
                     (treeRoot, ownRoot) = (ownRoot, -1);
