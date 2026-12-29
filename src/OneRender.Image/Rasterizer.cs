@@ -1113,6 +1113,7 @@ internal sealed partial class Rasterizer : IDisposable
     private GlyphPaths BuildGlyphs(in GlyphRunView run, FontFace face, float scale, bool svgFont, ReadOnlySpan<PlacedGlyph> glyphs, Brush brush, out long pathBytes)
     {
         GlyphSink sink = GlyphSink.Take();
+        sink.Snap = face.Axes.Count > 0;
         PathBuilder pb = sink.Builder;
         List<Path>? batches = null;
         OneFont.FontMetrics fm = face.Metrics;
@@ -1356,6 +1357,7 @@ internal sealed partial class Rasterizer : IDisposable
             sink.OffY = 0;
             sink._measure = false;
             sink._fit = false;
+            sink.Snap = false;
             return sink;
         }
 
@@ -1368,6 +1370,12 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         public void NoFit() => _fit = false;
+
+        // A variable font's deltas land points a sliver off the pixel edges its default outlines sit on; a variable face is written on the
+        // 1/64 px grid font rasterizers use, so an instance that draws a static shape colours the same pixels.
+        public bool Snap;
+
+        private float Grid(float v) => Snap ? MathF.Round(v * 64f) / 64f : v;
 
         private bool _fit;
         private float _top, _topTo, _bottom, _bottomTo;
@@ -1440,7 +1448,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.MoveTo(x, t);
+                b.MoveTo(Grid(x), Grid(t));
                 PathBytes += 9;
             }
         }
@@ -1451,7 +1459,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.LineTo(x, t);
+                b.LineTo(Grid(x), Grid(t));
                 PathBytes += 9;
             }
         }
@@ -1463,7 +1471,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.QuadraticBezierTo(cx, c, x, t);
+                b.QuadraticBezierTo(Grid(cx), Grid(c), Grid(x), Grid(t));
                 PathBytes += 17;
             }
         }
@@ -1476,7 +1484,7 @@ internal sealed partial class Rasterizer : IDisposable
             TrackX(x);
             if (!_measure)
             {
-                b.CubicBezierTo(c1x, c1, c2x, c2, x, t);
+                b.CubicBezierTo(Grid(c1x), Grid(c1), Grid(c2x), Grid(c2), Grid(x), Grid(t));
                 PathBytes += 25;
             }
         }
