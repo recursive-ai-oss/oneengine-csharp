@@ -23,6 +23,7 @@ internal sealed class CalcParser
     private readonly Dictionary<string, double>? _symbols;
     private readonly LengthContext? _lengths;
     private bool _keepPercentLists;
+    private CalcKeywords _keywords;
     private bool _failed;
 
     private CalcParser(Dictionary<string, double>? symbols, LengthContext? lengths)
@@ -40,7 +41,7 @@ internal sealed class CalcParser
     /// Without it, terms that share a relative unit fold in that unit.
     /// </summary>
     public static bool TryParse(TokenRange range, int functionIndex, Dictionary<string, double>? symbols, out Result result, LengthContext? lengths = null,
-        bool keepPercentLists = false)
+        bool keepPercentLists = false, CalcKeywords keywords = CalcKeywords.None)
     {
         result = default;
         string name = range.IdentString(functionIndex);
@@ -49,7 +50,7 @@ internal sealed class CalcParser
             return false;
         }
 
-        var p = new CalcParser(symbols, lengths) { _keepPercentLists = keepPercentLists };
+        var p = new CalcParser(symbols, lengths) { _keepPercentLists = keepPercentLists, _keywords = keywords };
         int root = p.Run(range, functionIndex);
         if (root < 0 || p._failed)
         {
@@ -217,6 +218,14 @@ internal sealed class CalcParser
                     }
 
                     ReadOnlySpan<char> name = r.Name(i, out _);
+                    if (_keywords != 0 && TreeKeyword(name) is var counting and not CalcKeywords.None && (_keywords & counting) != 0 && r.Inner(i).Trim().IsEmpty)
+                    {
+                        PushKeyword(f, counting, CalcType.Number);
+                        f.Pos = Math.Min(r.Close(i) + 1, f.End);
+                        f.SawWs = false;
+                        continue;
+                    }
+
                     if (!name.Equals("calc", StringComparison.OrdinalIgnoreCase) && !FunctionOp(name, out _))
                     {
                         return Fail();
@@ -390,8 +399,25 @@ internal sealed class CalcParser
         return AddNode(new CalcNode { Op = CalcOp.Const, Value = v, Unit = unit, Relative = relative, Type = CalcType.OfDimension(d) });
     }
 
+    private static CalcKeywords TreeKeyword(ReadOnlySpan<char> name) =>
+        name.Equals("sibling-index", StringComparison.OrdinalIgnoreCase) ? CalcKeywords.SiblingIndex
+        : name.Equals("sibling-count", StringComparison.OrdinalIgnoreCase) ? CalcKeywords.SiblingCount
+        : CalcKeywords.None;
+
+    private void PushKeyword(Frame f, CalcKeywords keyword, CalcType type)
+    {
+        f.Operands.Add(AddNode(new CalcNode { Op = CalcOp.Keyword, Strategy = (byte)keyword, Relative = true, Type = type }));
+        f.ExpectOperand = false;
+    }
+
     private bool PushIdent(Frame f, string ident)
     {
+        if ((_keywords & CalcKeywords.Size) != 0 && ident.Equals("size", StringComparison.OrdinalIgnoreCase))
+        {
+            PushKeyword(f, CalcKeywords.Size, CalcType.Of(CalcBase.Length));
+            return true;
+        }
+
         double v;
         switch (ident.AsciiLower())
         {
@@ -695,13 +721,13 @@ internal sealed class CalcParser
             }
         }
 
-        // number × Sum of constants distributes (§10.10).
-        if (na.Op == CalcOp.Const && na.Unit == CssUnit.None && nb.Op == CalcOp.Sum)
+        // A number times a sum of numeric values distributes; a sum with anything else in it stays a factor (§10.10.1).
+        if (na.Op == CalcOp.Const && na.Unit == CssUnit.None && nb.Op == CalcOp.Sum && AllConst(nb))
         {
             return Distribute(b, na.Value);
         }
 
-        if (nb.Op == CalcOp.Const && nb.Unit == CssUnit.None && na.Op == CalcOp.Sum)
+        if (nb.Op == CalcOp.Const && nb.Unit == CssUnit.None && na.Op == CalcOp.Sum && AllConst(na))
         {
             return Distribute(a, nb.Value);
         }
@@ -754,6 +780,19 @@ internal sealed class CalcParser
         {
             yield return _args[n.ArgStart + k];
         }
+    }
+
+    private bool AllConst(CalcNode sum)
+    {
+        for (int k = 0; k < sum.ArgCount; k++)
+        {
+            if (_nodes[_args[sum.ArgStart + k]].Op != CalcOp.Const)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private int AddConstNode(double v, CssUnit unit, bool relative, CalcType type) =>
@@ -1154,6 +1193,14 @@ internal static class CalcSerializer
                 case CalcOp.Const:
                     text[i] = ConstText(n);
                     break;
+                case CalcOp.Keyword:
+                    text[i] = (CalcKeywords)n.Strategy switch
+                    {
+                        CalcKeywords.SiblingIndex => "sibling-index()",
+                        CalcKeywords.SiblingCount => "sibling-count()",
+                        _ => "size",
+                    };
+                    break;
                 case CalcOp.Negate:
                     text[i] = "(-1 * " + text[args[n.ArgStart]] + ")";
                     break;
@@ -1223,7 +1270,7 @@ internal static class CalcSerializer
 
         CalcNode r = nodes[root];
         string body = text[root];
-        if (r.Op is CalcOp.Const or CalcOp.Sum or CalcOp.Product or CalcOp.Negate or CalcOp.Invert)
+        if (r.Op is CalcOp.Const or CalcOp.Keyword or CalcOp.Sum or CalcOp.Product or CalcOp.Negate or CalcOp.Invert)
         {
             if (r.Op == CalcOp.Const && (double.IsNaN(r.Value) || double.IsInfinity(r.Value)))
             {

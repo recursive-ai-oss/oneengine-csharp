@@ -1,0 +1,4 @@
+calc-size(any, 50px + 30%)
+calc-size(50px + 30%, size / 2)
+var(--v)
+calc(NaN * 1)

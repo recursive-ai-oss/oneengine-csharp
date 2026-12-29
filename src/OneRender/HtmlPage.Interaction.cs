@@ -189,12 +189,12 @@ public sealed partial class HtmlPage
         if (registering)
         {
             // As after an edit: only an element some motion reads custom properties from is listed for a change of those alone.
-            st.CustomOnlyIsQuiet = Motion is null || (Motion.ElementCount == 0 && !AnyMotionConfigured(st));
+            st.JudgeCustomQuiet(NothingMoves);
             st.CustomReaders = Motion;
         }
 
         _updater.Restyle();
-        st.CustomOnlyIsQuiet = false;
+        st.JudgeCustomQuiet(null);
         st.CustomReaders = null;
         if (_front.TakeGeneratedStale() || LineStyleMoved(st) )
         {
@@ -421,6 +421,11 @@ public sealed partial class HtmlPage
     }
 
     private byte[] _displayScratch = [];
+
+    private Func<bool>? _nothingMoves;
+
+    // No transition or animation runs or is set up: nothing reads the custom properties a node had before.
+    private Func<bool> NothingMoves => _nothingMoves ??= () => Motion is null || (Motion.ElementCount == 0 && !AnyMotionConfigured(Styled));
 
     private static bool AnyMotionConfigured(StyledTree st)
     {

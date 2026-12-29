@@ -46,7 +46,8 @@ public class InterpolateSizeTests
         a.CurrentTime = 200;
         string? value = p.GetResolvedValue(Ix.Id(p, "box"), "min-height");
         Assert.StartsWith("calc-size(auto, -", value, StringComparison.Ordinal);
-        Assert.Contains("px + size * 1.", value, StringComparison.Ordinal);
+        Assert.Contains("px + (1.", value, StringComparison.Ordinal);
+        Assert.EndsWith(" * size))", value, StringComparison.Ordinal);
     }
 
     [Fact]

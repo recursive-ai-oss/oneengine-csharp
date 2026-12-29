@@ -25,7 +25,7 @@ internal sealed partial class AnimationController
         e.FollowerOriginals = [];
         e.FollowerResolved = [];
         e.PassesUninherited = false;
-        e.FontDependent = Array.IndexOf(e.Touched, PropertyId.FontSize) >= 0 && ReadsFontSize(tree, node);
+        e.FontDependent = (Array.IndexOf(e.Touched, PropertyId.FontSize) >= 0 || Array.IndexOf(e.Touched, PropertyId.LineHeight) >= 0) && ReadsFontSize(tree, node);
         CollectCustomNames(e);
         StyleTable table = tree.Styles;
         var list = new List<PropertyId>();

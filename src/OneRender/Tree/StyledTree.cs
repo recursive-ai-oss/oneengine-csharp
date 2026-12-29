@@ -329,7 +329,7 @@ public sealed partial class StyledTree : IStyleHolder
             throw new ArgumentException("The node does not belong to this tree, or it was removed and its slot reclaimed.", nameof(node));
         }
 
-        if (!string.Equals(_src[node.Index], source, StringComparison.Ordinal))
+        if (!SvgPercentTransforms.Same(_src[node.Index], source))
         {
             ReplacedChanges++;
             _src[node.Index] = source;
@@ -537,7 +537,7 @@ public sealed partial class StyledTree : IStyleHolder
 
     internal void SetReplacedSource(int i, string? source)
     {
-        if (!string.Equals(_src[i], source, StringComparison.Ordinal))
+        if (!SvgPercentTransforms.Same(_src[i], source))
         {
             ReplacedChanges++;
             _src[i] = source;

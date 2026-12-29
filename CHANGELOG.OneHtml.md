@@ -93,6 +93,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A style sheet that shadow trees with otherwise different sheets all apply is flattened and filed once, so such a page holds its rules once.
 - Serializing a large subtree (`SerializeChildren`, `SerializeNode`) is faster and allocates little more than the result, also in documents with custom elements.
 - `:visited` rules can set `row-rule-color`.
 - A text change, or a change away from the focused, hovered or active element, no longer makes a `:has()` with such a state inside compare
@@ -185,10 +186,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A MathML `annotation-xml` element with an HTML `encoding` that `innerHTML` or a script made parses its own `innerHTML` as HTML.
 - A document whose styles a thread computed last, and a snapshot that a live page's styles read last, are no longer kept in memory by the
   style caches.
-
-### Deprecated
-
-- `display: run-in` is an invalid value, as in browsers. `DisplayOutside.RunIn` is obsolete and no parsed value has it.
 
 ## [1.15.0] - 2026-12-26
 

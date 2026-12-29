@@ -22,7 +22,7 @@ public class PositioningTests
         public FontMetricsInfo GetMetrics(in ComputedValues style) => throw new NotSupportedException();
     }
 
-    private sealed class FixedImages(double w, double h) : IResourceResolver
+    internal sealed class FixedImages(double w, double h) : IResourceResolver
     {
         public bool TryGetNaturalSize(ReplacedKind kind, ReadOnlySpan<char> source, out double width, out double height)
         {

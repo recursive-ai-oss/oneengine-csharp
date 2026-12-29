@@ -26,13 +26,16 @@ public sealed partial class Painter
             if (squeeze < 1)
             {
                 // CSS Writing Modes 4 §9.1.1: text wider than the one-em cell is compressed horizontally to fit it.
-                // The text's left edge lands on the cell's content edge, so text that overflows its start side (a right-to-left override) fits too.
+                // The run is moved to start on the cell's content edge before it is squeezed about that edge, so text that overflows the
+                // cell's start side (a right-to-left override) fits too, and draws the same pixels as text that does not.
                 double x0 = _absX[f];
-                _list.PushTransform(Id2(f, 42, 0), new System.Numerics.Matrix3x2((float)squeeze, 0, 0, 1, C(cellLeft - (x0 * squeeze)), 0));
+                _absX[f] = cellLeft;
+                _list.PushTransform(Id2(f, 42, 0), new System.Numerics.Matrix3x2((float)squeeze, 0, 0, 1, C(cellLeft - (cellLeft * squeeze)), 0));
                 _scopes++;
                 PaintTextHorizontal(f);
                 _list.PopTransform();
                 _scopes--;
+                _absX[f] = x0;
                 return;
             }
 

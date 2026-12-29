@@ -1,0 +1,4 @@
+calc(sibling-index() * 10px)
+calc-size(min-content, clamp(10px, size, 40%))
+calc(infinity * 1px)
+reversed(c) calc(3)
