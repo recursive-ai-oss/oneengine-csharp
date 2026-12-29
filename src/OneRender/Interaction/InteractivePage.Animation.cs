@@ -170,6 +170,7 @@ public sealed partial class InteractivePage
 
         if (motion is null)
         {
+            DispatchViewTransitionMotionEvents();
             return caret;
         }
 
@@ -187,6 +188,7 @@ public sealed partial class InteractivePage
 
         _carryOutcome = InputOutcome.None;
         DispatchMotionEvents(motion);
+        DispatchViewTransitionMotionEvents();
         DispatchSvgEvents(motion);
         NoteFontFaces();
         return outcome | scrolled;
@@ -635,7 +637,25 @@ public sealed partial class InteractivePage
 
     private int _paintedSvgDefs;
 
-    private void DispatchMotionEvents(AnimationController motion)
+    // The animations of a view transition's pseudo-elements tell the element the transition belongs to (CSS Animations 1 section 4.2,
+    // CSS View Transitions 1 section 4).
+    private void DispatchViewTransitionMotionEvents()
+    {
+        if (_transition is { Overlay: { } document } root && document.Motion.PendingEvents.Length > 0)
+        {
+            DispatchMotionEvents(document.Motion, root);
+        }
+
+        for (int i = _scoped.Count - 1; i >= 0; i--)
+        {
+            if (i < _scoped.Count && _scoped[i] is { Overlay: { } overlay } scoped && overlay.Motion.PendingEvents.Length > 0)
+            {
+                DispatchMotionEvents(overlay.Motion, scoped);
+            }
+        }
+    }
+
+    private void DispatchMotionEvents(AnimationController motion, ActiveTransition? viewTransition = null)
     {
         ReadOnlySpan<PendingMotionEvent> pending = motion.PendingEvents;
         if (pending.Length == 0)
@@ -661,14 +681,25 @@ public sealed partial class InteractivePage
         {
             PendingMotionEvent p = batch[i];
             bool pseudo = AnimationKeys.IsPseudo(p.Key);
-            if (p.Key < 0 && !pseudo)
+            if (p.Key < 0 && !pseudo && viewTransition is null)
             {
                 continue;
             }
 
             // An event of a generated box goes to the element it belongs to, with the box named in pseudoElement (CSS Animations 1 §4.2).
-            Node target = p.Target.IsNull ? doc.GetNode(pseudo ? AnimationKeys.ElementOf(p.Key) : p.Key) : p.Target;
-            string pseudoName = !pseudo ? string.Empty : AnimationKeys.NameOf(p.Key);
+            Node target;
+            string pseudoName;
+            if (viewTransition is null)
+            {
+                target = p.Target.IsNull ? doc.GetNode(pseudo ? AnimationKeys.ElementOf(p.Key) : p.Key) : p.Target;
+                pseudoName = !pseudo ? string.Empty : AnimationKeys.NameOf(p.Key);
+            }
+            else
+            {
+                target = viewTransition.Scope.IsNull ? ViewTransitionOverlay.DocumentElement(doc) : ScopeElement(viewTransition);
+                pseudoName = viewTransition.Overlay!.SelectorOf(-2 - p.Key) ?? string.Empty;
+            }
+
             if (target.IsNull)
             {
                 continue;
