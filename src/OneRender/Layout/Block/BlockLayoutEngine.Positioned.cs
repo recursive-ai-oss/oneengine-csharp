@@ -237,6 +237,30 @@ public sealed partial class BlockLayoutEngine
     }
 
     /// <summary>
+    /// A positioned box queued from inside an inline box that asks to be aligned: CSS Position 3 §4 and Box Alignment 3 §9.2 align it in a
+    /// static-position rectangle as wide as nothing and as tall as <paramref name="lineHeight"/>, at the place it would have started.
+    /// </summary>
+    internal void AlignStaticInInline(Box c, double lineHeight)
+    {
+        ref readonly ComputedValues kv = ref c.Values;
+        AlignKind ja = kv.JustifySelf == AlignKind.Auto ? AlignKind.Normal : kv.JustifySelf;
+        AlignKind aa = kv.AlignSelf == AlignKind.Auto ? AlignKind.Normal : kv.AlignSelf;
+        if (_absCount == 0 || _abs[_absCount - 1].Box != c.Index || (ja == AlignKind.Normal && aa is AlignKind.Normal or AlignKind.Stretch))
+        {
+            return;
+        }
+
+        ref AbsEntry e = ref _abs[_absCount - 1];
+        e.HasArea = true;
+        e.AreaX = e.ParentRtl ? e.StaticEnd : e.StaticStart;
+        e.AreaY = e.StaticTop;
+        e.AreaW = 0;
+        e.AreaH = lineHeight;
+        e.FracX = SelfFraction(ja, in kv, kv.Frame, e.ParentRtl, inlineAxis: true);
+        e.FracY = SelfFraction(aa, in kv, kv.Frame, false, inlineAxis: false);
+    }
+
+    /// <summary>
     /// Absolutely positioned boxes inside the inline content of a block container. Until the inline layout reports where it met
     /// them, their static position is the start of the container's content box. This is the seam for it: an inline layout that
     /// knows the position of the hypothetical box can call the same queue with that position instead.

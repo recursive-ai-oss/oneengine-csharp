@@ -83,6 +83,8 @@ internal sealed class FormStateFeed
         // Named, so that the document prepares none of the other steps for every edit.
         public override MutationSteps Steps => MutationSteps.Removing;
 
+        public override bool ElementsOnly => true;
+
         // This runs for every node that leaves the tree: what has no state here must cost next to nothing.
         public override void RemovingSteps(MutableNode removed, MutableNode oldParent)
         {
