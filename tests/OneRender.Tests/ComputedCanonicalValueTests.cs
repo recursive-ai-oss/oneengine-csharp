@@ -23,6 +23,14 @@ public class ComputedCanonicalValueTests
     [InlineData("shape(from 10px 10px, arc to 50px 4px of 10px small ccw rotate 0deg)", "shape(from 10px 10px, arc to 50px 4px of 10px)")]
     public void ShapeOutside(string written, string expected) => Assert.Equal(expected, Value("shape-outside", written));
 
+    // CSS Borders 4 section 7: default reference boxes are left out and two alike shapes are one.
+    [Theory]
+    [InlineData("circle() half-border-box", "circle()")]
+    [InlineData("circle(closest-corner) border-box", "circle(closest-corner) border-box")]
+    [InlineData("circle() border-box circle() border-box", "circle() border-box")]
+    [InlineData("circle() border-box inset(1px) padding-box", "circle() inset(1px)")]
+    public void BorderShape(string written, string expected) => Assert.Equal(expected, Value("border-shape", written));
+
     [Theory]
     [InlineData("radial-gradient(at center, red, blue)", "radial-gradient(rgb(255, 0, 0), rgb(0, 0, 255))")]
     [InlineData("radial-gradient(ellipse farthest-corner at 10%, red, blue)", "radial-gradient(at 10% 50%, rgb(255, 0, 0), rgb(0, 0, 255))")]
