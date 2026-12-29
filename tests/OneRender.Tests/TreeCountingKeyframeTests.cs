@@ -19,4 +19,16 @@ public class TreeCountingKeyframeTests
         StructuralEditEqualityTests.Find(md, "first").Remove();
         Assert.Equal("2", p.GetResolvedValue(t, "--n"));
     }
+
+    [Fact]
+    public void APropertyWithoutABoxSlotCountsItsElementToo()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>@keyframes k{from{text-size-adjust:calc(50% * sibling-index())}to{text-size-adjust:90%}}#t{animation:k 1000s step-end}</style>"
+            + "<body><div><div id=first></div><div></div><div id=t></div></div>");
+        var p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        MutableNode t = StructuralEditEqualityTests.Find(md, "t");
+        Assert.Equal("150%", p.GetAnimatedValue(t, "text-size-adjust"));
+        StructuralEditEqualityTests.Find(md, "first").Remove();
+        Assert.Equal("100%", p.GetAnimatedValue(t, "text-size-adjust"));
+    }
 }
