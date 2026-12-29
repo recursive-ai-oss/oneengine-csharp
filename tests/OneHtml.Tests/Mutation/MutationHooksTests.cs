@@ -558,6 +558,39 @@ public class MutationHooksTests
             lines.Add(name + " attr " + Name(element) + " " + localName);
     }
 
+    private sealed class Elements(List<string> lines) : MutationHooks
+    {
+        public override bool ElementsOnly => true;
+        public override void InsertionSteps(MutableNode inserted) => lines.Add("insert " + Name(inserted));
+        public override void RemovingSteps(MutableNode removed, MutableNode oldParent) =>
+            lines.Add("remove " + Name(removed) + " from " + Name(oldParent));
+        public override void ChildrenChangedSteps(MutableNode parent) => lines.Add("children " + Name(parent));
+    }
+
+    [Fact]
+    public void A_registration_for_elements_only_hears_nothing_of_other_nodes()
+    {
+        MutableDocument d = Doc("<div id=p></div>");
+        var lines = new List<string>();
+        d.AddMutationHooks(new Elements(lines));
+        MutableNode p = Find(d, "p");
+        p.SetInnerHtml("x<i id=a>y<!--z--></i>");
+        p.SetInnerHtml(string.Empty);
+        d.CreateDocumentFragment().AppendChild(d.CreateTextNode("t"));
+
+        Assert.Equal(["insert a", "children p", "remove a from p", "children p"], lines);
+    }
+
+    [Fact]
+    public void Attribute_names_are_read_by_index()
+    {
+        MutableDocument d = Doc("<div id=p onclick=go()></div>");
+        MutableAttributes attributes = Find(d, "p").Attributes;
+
+        Assert.Equal(["id", "onclick"], [attributes.NameAt(0), attributes.NameAt(1)]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => attributes.NameAt(2));
+    }
+
     [Fact]
     public void Each_step_reaches_only_the_registrations_that_ask_for_it_in_registration_order()
     {
