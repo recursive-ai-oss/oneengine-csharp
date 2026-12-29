@@ -88,7 +88,7 @@ public sealed partial class InteractivePage
             {
                 // Only a paint of the whole list commits it.
                 kept.Fulls = kept.List.Commits == commits ? 0 : Math.Min(kept.Fulls + 1, 8);
-                kept.Direct = kept.Fulls < 3 ? 0 : Math.Min(1 << (kept.Fulls - 2), 32);
+                kept.Direct = kept.Fulls < 2 ? 0 : Math.Min(1 << (kept.Fulls - 1), 32);
             }
 
             kept.Scroll = _page.Scroll.Version;
