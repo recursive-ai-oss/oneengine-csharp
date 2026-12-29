@@ -42,6 +42,22 @@ public class PseudoStateReachTests
         Assert.Equal(0, page.PseudoElementsCompared);
     }
 
+    [Fact]
+    public void AnElementRuleThatNeedsEveryElementLeavesThePseudoElementsNamed()
+    {
+        string rows = string.Concat(Enumerable.Range(0, 2000).Select(i => $"<li id=r{i}><span>row {i}</span></li>"));
+        InteractivePage p = Ix.Page("<ul>" + rows + "</ul>", 400, 300,
+            "ul{margin:0;padding:0;list-style:none}li{height:20px}li:hover::before{content:'+ '}li:nth-child(2 of :not(:hover)){color:red}");
+        p.HandlePointer(Ix.Move(5, 5, 0));
+        HtmlPage page = p.Page;
+        page.PseudoElementsCompared = 0;
+
+        p.HandlePointer(Ix.Move(5, 45, 1));
+
+        // The rows whose colour moves with the positions, not every element of the page.
+        Assert.InRange(page.PseudoElementsCompared, 1, 10);
+    }
+
     private const string Style =
         "div,p,label{height:14px;margin:0;padding:1px;font:10px/12px Liberation Sans}#list,#card{height:auto}" +
         "p::before{content:'.'}p:hover::before{content:'h'}p:hover+p::after{content:'n'}p:focus~p::before{content:'f'}" +
