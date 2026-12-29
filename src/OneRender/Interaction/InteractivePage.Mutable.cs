@@ -1320,6 +1320,7 @@ public sealed partial class InteractivePage
         _scrollStart = Re(_scrollStart);
         _lastDownNode = Re(_lastDownNode);
         _dragRange = Re(_dragRange);
+        _spinPressed = Re(_spinPressed);
         RemapPointers(Re);
         RemapPendingScroll(Re);
         _deferredChange = Re(_deferredChange);

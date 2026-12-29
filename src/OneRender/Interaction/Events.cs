@@ -137,6 +137,10 @@ public class DomEvent
     // The event OneHtml dispatches; this object is its host-side view (its HostData points back here).
     internal readonly H.DomEvent Inner;
     internal EventBridge? Ctx;
+
+    // A scripting binding wraps the event it is given and takes over the HostData slot: a page's script may keep that wrapper, so this
+    // object is not filled again.
+    internal bool KeptByScript => !ReferenceEquals(Inner.HostData, this);
     private EventTarget[] _pathBuffer = [];
     private H.EventTargetRef[] _refBuffer = [];
 
