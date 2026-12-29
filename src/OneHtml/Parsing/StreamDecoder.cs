@@ -62,6 +62,12 @@ internal sealed class StreamDecoder
         }
 
         Decode(final, ref output, out outputLength, cancellationToken);
+        if (final && _start == _length)
+        {
+            // The parser is kept with its document; the bytes it was fed are not.
+            _pending = [];
+            _start = _length = 0;
+        }
     }
 
     private void Append(ReadOnlySpan<byte> bytes)

@@ -45,6 +45,13 @@ internal static class DisplayListCopier
                     }
 
                     break;
+                case ItemKind.StrokeGlyphRun:
+                    {
+                        GlyphRunView r = it.GlyphRun;
+                        target.DrawStrokeGlyphRun(it.Id, r.Face, r.FontSize, r.OriginX, r.OriginY, r.Color, r.StrokeWidth, r.GlyphIds, r.X, r.Y, r.Clusters, r.Text, r.RightToLeft, r.SyntheticBold, r.CarriesText);
+                        break;
+                    }
+
                 case ItemKind.GlyphRun:
                     {
                         GlyphRunView r = it.GlyphRun;

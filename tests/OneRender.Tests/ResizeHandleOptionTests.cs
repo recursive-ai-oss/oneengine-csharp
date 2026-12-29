@@ -55,4 +55,13 @@ public class ResizeHandleOptionTests
         page.HandlePointer(Ix.Up(x + 40, y + 40, 30));
         Assert.Equal(r.Height, page.Layout.GetBoundingClientRect(Ix.Id(page, "t")).Height);
     }
+
+    [Fact]
+    public void ATextAreaThatHidesItsOverflowStillShowsItsHandle()
+    {
+        // CSS UI 4 section 5.1: resize applies to scroll containers, which overflow: hidden makes.
+        string hidden = Area.Replace("style='", "style='overflow:hidden;", StringComparison.Ordinal);
+        RgbaImage none = Draw(Open(hidden.Replace("style='", "style='resize:none;", StringComparison.Ordinal), true));
+        Assert.True(Differing(Draw(Open(hidden, true)), none) > 0);
+    }
 }
