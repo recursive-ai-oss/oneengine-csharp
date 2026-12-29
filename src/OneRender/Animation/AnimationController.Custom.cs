@@ -688,7 +688,7 @@ internal sealed partial class AnimationController
         }
 
         double o0 = offsets[i], o1 = offsets[i + 1];
-        double local = o1 > o0 ? (p - o0) / (o1 - o0) : 1;
+        double local = o1 > o0 ? (p - o0) / (o1 - o0) : p < o0 ? 0 : 1;
         double eased = (track.Easings[i] ?? a.Easing).Evaluate(local, s.BeforeFlag);
         RecursiveAI.OneHtml.Node node = default;
         if (_tree is { } tree && e.NodeIndex >= 0 && !_styles.IsNull && tree.SourceIndexOf(e.NodeIndex) is >= 0 and var source)
@@ -710,7 +710,7 @@ internal sealed partial class AnimationController
 
         // What the effects below this one left, else the element's own value.
         string? own = null;
-        if (track.Name[0] != '-' || e.CustomNow is null || !e.CustomNow.TryGetValue(track.Name, out own))
+        if (e.CustomNow is null || !e.CustomNow.TryGetValue(track.Name, out own))
         {
             own = _tree is { } t && e.NodeIndex >= 0 ? ValueOf(t.CustomOf(e.NodeIndex), track.Name) : string.Empty;
             if (own.Length == 0 && track.Name[0] == '-' && !node.IsNull && _styles.GetStyle(node).TryGetCustomProperty(track.Name, out string initial))

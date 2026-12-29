@@ -62,6 +62,9 @@ public sealed partial class BlockLayoutEngine
         public ushort FlagsAdded;
         public bool PercentChild;
 
+        // For a leaf block: the floats its lines went around.
+        public long FloatSig;
+
         // For a box that starts a formatting context: how far its floats reach, which closing it takes into its height and overflow.
         public double FloatBottom;
         public double FloatL;
@@ -496,13 +499,14 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        if (!LeafEligible(c, in f, ni))
+        if (!LeafEligible(c, in f, ni, out long floats))
         {
             DropRecord(c.Index);
             return false;
         }
 
         f.MemoKey = KeyOf(in f);
+        f.MemoFloats = floats;
         f.MemoRec = _trialNesting == 0 && !_asking;
         if (_prevTree is null || IsStale(c.Index))
         {
@@ -528,8 +532,9 @@ public sealed partial class BlockLayoutEngine
         _m.Invalidate(box);
     }
 
-    private bool LeafEligible(Box c, in Frame f, int ni)
+    private bool LeafEligible(Box c, in Frame f, int ni, out long floats)
     {
+        floats = 0;
         if (c.Context != FormattingContext.Block
             || c.IsAnonymous
             || c.ChildLayout != ChildLayout.Inline
@@ -542,10 +547,51 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        // Floats beside the block (or deferred until its position is known) would shorten its lines. One that ends above the block is not beside it:
-        // no line of the block starts higher than its content box (CSS 2 section 9.5).
+        // Floats beside the block shorten its lines, so the record says which ones were there; floats deferred until the block's position is known
+        // are not described.
         ref BfcState s = ref _bfcs[_bsp - 1];
-        return (_floatCount == s.FloatBase || s.MaxBottom <= f.BfcTop) && _defCount == s.DefBase && ClampFrameOf(ni) < 0;
+        return _defCount == s.DefBase && ClampFrameOf(ni) < 0 && FloatsBeside(in s, in f, out floats);
+    }
+
+    // What the floats take from the lines of a block at this place: each float that ends below the block's top, relative to the block. A float that ends
+    // above it is not beside it, since no line of the block starts higher than its content box (CSS 2 section 9.5). Zero when none does. False when one
+    // of them has a shape, which the edges do not describe.
+    private bool FloatsBeside(in BfcState s, in Frame f, out long signature)
+    {
+        signature = 0;
+        if (_floatCount == s.FloatBase || s.MaxBottom <= f.BfcTop)
+        {
+            return true;
+        }
+
+        ulong h = 14695981039346656037;
+        bool any = false;
+        for (int i = s.FloatBase; i < _floatCount; i++)
+        {
+            ref readonly FloatRect r = ref _floats[i];
+            if (r.Bottom <= f.BfcTop)
+            {
+                continue;
+            }
+
+            if (r.Shape >= 0)
+            {
+                return false;
+            }
+
+            any = true;
+            Mix(ref h, r.Left - f.BfcLeft);
+            Mix(ref h, r.Right - f.BfcLeft);
+            Mix(ref h, r.Top - f.BfcTop);
+            Mix(ref h, r.Bottom - f.BfcTop);
+            h = (h ^ (r.IsLeft ? 1UL : 2UL)) * 1099511628211;
+        }
+
+        signature = any ? (long)h | 1 : 0;
+        return true;
+
+        // Rounded far below anything layout can tell apart: a block that moved with its floats gets the same numbers.
+        static void Mix(ref ulong h, double v) => h = (h ^ (ulong)(long)Math.Round(v * 65536)) * 1099511628211;
     }
 
     // The records of long preformatted paragraphs (see HardLineMemo), by the index of the container box.
@@ -607,7 +653,7 @@ public sealed partial class BlockLayoutEngine
 
         ref MemoEntry e = ref _m[c.Index];
         MemoKey key = f.MemoKey;
-        if (e.Gen < _base || e.Gen == _gen || !e.Key.Equals(key))
+        if (e.Gen < _base || e.Gen == _gen || !e.Key.Equals(key) || e.FloatSig != f.MemoFloats)
         {
             return false;
         }
@@ -743,6 +789,7 @@ public sealed partial class BlockLayoutEngine
             ClearedRun = _clearedRun,
             FlagsAdded = (ushort)(t.Flags & (FrameFlags.HasContent | FrameFlags.AnyChild | FrameFlags.EndPaddingInOverflow)),
             PercentChild = t.PercentChild,
+            FloatSig = t.MemoFloats,
         };
         if ((t.Flags & FrameFlags.Bfc) != 0)
         {

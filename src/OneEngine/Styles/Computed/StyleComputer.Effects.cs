@@ -117,8 +117,8 @@ internal sealed partial class StyleComputer
 
                 if (Len(v, LengthAllow.Length | LengthAllow.NonNegative, out Length pl) && pl.Kind == LengthKind.Px)
                 {
-                    // Transforms 2 §10: a perspective of less than 1px is treated as 1px.
-                    _r.Perspective = Math.Max(_zoom, pl.Value);
+                    // Transforms 2 §7: a perspective below 1px is drawn as 1px, and computes to what was written. Zero is kept apart from none.
+                    _r.Perspective = pl.Value > 0 ? pl.Value : double.Epsilon;
                     return true;
                 }
 
