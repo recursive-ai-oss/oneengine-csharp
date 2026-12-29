@@ -534,7 +534,8 @@ public sealed partial class BlockLayoutEngine
             }
 
             // The content box of a fieldset is not one of the boxes a quirks-mode percentage passes through.
-            double basisH = v.IsFieldsetContent ? PercentBasisH(in f) : PercentBasisFor(in f, in v);
+            // Nor does a height that only a preferred ratio gives: the content still has to push the fieldset past it (Sizing 4 §4.1).
+            double basisH = !v.IsFieldsetContent ? PercentBasisFor(in f, in v) : double.IsNaN(f.SpecH) ? double.NaN : PercentBasisH(in f);
             if (v.IsFieldsetContent)
             {
                 // HTML §15.3.13: the legend's margin box that spills past the border comes out of the fieldset's block size.
@@ -546,7 +547,11 @@ public sealed partial class BlockLayoutEngine
             {
                 // A fieldset of automatic height still holds its content box to its own limits.
                 maxH = Math.Min(maxH, Math.Max(0, f.MaxH - f.Cursor));
-                minH = Math.Max(minH, f.MinH - f.Cursor);
+                // A column's items are not moved about by a minimum height the fieldset alone has (measured in Chrome).
+                if (!(c.Context == FormattingContext.Flex && v.FlexDirection is FlexDirectionKind.Column or FlexDirectionKind.ColumnReverse))
+                {
+                    minH = Math.Max(minH, f.MinH - f.Cursor);
+                }
             }
             if (c.Index == _contentBlockRoot)
             {

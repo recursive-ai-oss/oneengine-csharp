@@ -84,4 +84,23 @@ public class FlexStaticPositionAndOverflowTests
             new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
         Assert.Equal(50, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Height);
     }
+
+    // HTML section 15.3.13: the overflow, the minimum height and the padding of a fieldset are shared with its anonymous content box.
+    [Theory]
+    [InlineData("<div style='display:flex;flex-direction:column;height:100px;width:100px'><fieldset id=a style='margin:0;border:0;padding:0;overflow:hidden;flex-grow:1'><div style='height:200px'></div></fieldset></div>", 100, 100)]
+    [InlineData("<fieldset id=a style='margin:0;border:0;padding:10px;height:80px;width:fit-content'><div style='display:inline-block;height:100%;aspect-ratio:1'></div></fieldset>", 100, 100)]
+    [InlineData("<fieldset id=a style='margin:0;border:0;padding:0;width:200px;aspect-ratio:20/1'><div style='height:60px'></div></fieldset>", 200, 60)]
+    public void AFieldsetSharesItsSizesWithItsContentBox(string html, double width, double height)
+    {
+        InteractivePage p = Page(html);
+        var r = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal((width, height), (r.Width, r.Height));
+    }
+
+    [Fact]
+    public void AFieldsetMinimumHeightDoesNotCentreAColumn()
+    {
+        InteractivePage p = Page("<fieldset style='display:flex;flex-direction:column;justify-content:center;margin:0;border:0;padding:0;min-height:200px'><div id=a style='height:100px'></div></fieldset>");
+        Assert.Equal(0, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Y);
+    }
 }
