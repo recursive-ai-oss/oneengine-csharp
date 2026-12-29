@@ -147,6 +147,28 @@ public sealed class StyleTable
     /// <summary>True once a style with a <c>scroll-snap-type</c> other than none has been added: only then does a page look for snap containers.</summary>
     internal bool HasScrollSnap { get; private set; }
 
+    private bool _hasAutoVisibility;
+    private bool _rowsMutated;
+
+    /// <summary>True once a row has had <c>content-visibility: auto</c>: only then does a page judge which elements are relevant to the user.</summary>
+    internal bool HasAutoVisibility
+    {
+        get
+        {
+            // A row changed in place (an animation, or a variable it reads) says nothing about what it became, so it is looked at here.
+            if (!_hasAutoVisibility && _rowsMutated)
+            {
+                _rowsMutated = false;
+                for (int i = 1; i < _count; i++)
+                {
+                    _hasAutoVisibility |= _private[i] && _rows[i].Values.ContentVisibility == ContentVisibilityKind.Auto;
+                }
+            }
+
+            return _hasAutoVisibility;
+        }
+    }
+
     /// <summary>True once a style with a <c>scroll-initial-target</c> has been added: only then does a page look for targets.</summary>
     internal bool HasScrollInitialTarget { get; private set; }
 
@@ -723,6 +745,7 @@ public sealed class StyleTable
         HasVertical |= values.WritingMode != WritingModeKind.HorizontalTb;
         HasContainers |= values.Ext.ContainerType != 0 || values.Ext.ScrollStateContainer || values.Ext.AnchoredContainer;
         HasScrollSnap |= values.ScrollSnapType != ScrollSnapAxis.None;
+        _hasAutoVisibility |= values.ContentVisibility == ContentVisibilityKind.Auto;
         HasScrollInitialTarget |= values.ScrollInitialTarget;
         _sameHash[row] = 0;
         _private[row] = true;
@@ -790,6 +813,7 @@ public sealed class StyleTable
     internal ref ComputedValues MutableRow(StyleId id)
     {
         Generation = Interlocked.Increment(ref s_generations);
+        _rowsMutated = true;
         return ref _rows[id.Index].Values;
     }
 
@@ -805,6 +829,7 @@ public sealed class StyleTable
 
         _computer.CopyProperty(id, ref target, in source, false);
         HasScrollSnap |= id == PropertyId.ScrollSnapType && target.ScrollSnapType != ScrollSnapAxis.None;
+        _hasAutoVisibility |= id == PropertyId.ContentVisibility && target.ContentVisibility == ContentVisibilityKind.Auto;
         HasScrollInitialTarget |= id == PropertyId.ScrollInitialTarget && target.ScrollInitialTarget;
     }
 
@@ -907,6 +932,7 @@ public sealed class StyleTable
         _rows[slot].Values = values;
         HasContainers |= values.Ext.ContainerType != 0 || values.Ext.ScrollStateContainer || values.Ext.AnchoredContainer;
         HasScrollSnap |= values.ScrollSnapType != ScrollSnapAxis.None;
+        _hasAutoVisibility |= values.ContentVisibility == ContentVisibilityKind.Auto;
         HasScrollInitialTarget |= values.ScrollInitialTarget;
         if (values.WritingMode != WritingModeKind.HorizontalTb)
         {

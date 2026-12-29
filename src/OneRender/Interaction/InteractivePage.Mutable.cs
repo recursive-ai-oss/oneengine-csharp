@@ -592,7 +592,24 @@ public sealed partial class InteractivePage
     // Every node that stayed has the index it had.
     private static bool KeepsElementIndices(int[] oldToNew)
     {
-        for (int i = 0; i < oldToNew.Length; i++)
+        // Every index stays or goes (-1). Most changes keep them all, so the whole map is read, several entries at a time.
+        int i = 0;
+        if (System.Numerics.Vector.IsHardwareAccelerated)
+        {
+            var index = System.Numerics.Vector<int>.Indices;
+            var step = new System.Numerics.Vector<int>(System.Numerics.Vector<int>.Count);
+            for (; i <= oldToNew.Length - System.Numerics.Vector<int>.Count; i += System.Numerics.Vector<int>.Count, index += step)
+            {
+                var mapped = new System.Numerics.Vector<int>(oldToNew, i);
+                var kept = System.Numerics.Vector.Equals(mapped, index) | System.Numerics.Vector.LessThan(mapped, System.Numerics.Vector<int>.Zero);
+                if (!System.Numerics.Vector.EqualsAll(kept, System.Numerics.Vector<int>.AllBitsSet))
+                {
+                    return false;
+                }
+            }
+        }
+
+        for (; i < oldToNew.Length; i++)
         {
             if (oldToNew[i] != i && oldToNew[i] >= 0)
             {
