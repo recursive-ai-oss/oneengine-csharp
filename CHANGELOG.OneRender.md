@@ -4,8 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (timeline triggers)
+
+- CSS animations are played by timeline triggers: `timeline-trigger`, `animation-trigger` and `trigger-scope` (Animation Triggers 1).
+- Lengths in an attachment range of a scroll timeline are distances along the scroll range.
+
 ### Added
 
+- `ViewportMeta.Resolve` and `InteractivePage.MetaViewportDevice`: a host that shows a page as a mobile browser does gets the layout viewport `<meta name="viewport">` asks for, also when a script writes the element.
+- `InteractivePage.Scrollbars` changes the scrollbar mode of a live page.
+- `InteractivePage.ResetClickCount`, for a host whose input source starts over.
+- `dynamic-range-limit` and `dynamic-range-limit-mix()` are parsed, computed and interpolated.
 - `-webkit-text-stroke` on HTML text, ordered against the fill by `paint-order`. Display list format 1.8 adds `ItemKind.StrokeGlyphRun` and `DisplayList.DrawStrokeGlyphRun`.
 - `-webkit-linear-gradient()` and `-webkit-repeating-linear-gradient()` paint.
 - `InteractivePage.StyleImageAddresses` lists the `url()` images the page's styles name, and `RequestStyleImages()` asks the image source for them without painting.

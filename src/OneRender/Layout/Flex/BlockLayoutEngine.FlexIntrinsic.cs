@@ -244,7 +244,7 @@ public sealed partial class BlockLayoutEngine
                 parent.Min = Math.Max(parent.Min, minC);
                 parent.Max = Math.Max(parent.Max, maxC);
                 {
-                    double main = ItemMainOuter(in v, child.Kind == BoxKind.Container && child.FirstChild.IsNull && v.AspectRatio <= 0);
+                    double main = ItemMainOuter(in v, child.Kind == BoxKind.Container && child.FirstChild.IsNull && v.AspectRatio <= 0, maxC);
                     if (double.IsNaN(main))
                     {
                         parent.Unknown = true;
@@ -298,7 +298,7 @@ public sealed partial class BlockLayoutEngine
 
     // The outer main size (height) of a column item when its style gives one: a flex basis or height that is a length, plus the box
     // edges, held to a length min-height and max-height. NaN when it depends on the content.
-    private static double ItemMainOuter(in ComputedValues v, bool empty)
+    private static double ItemMainOuter(in ComputedValues v, bool empty, double cross)
     {
         double size;
         if (!v.FlexBasisContent && v.FlexBasis.IsPx)
@@ -308,6 +308,15 @@ public sealed partial class BlockLayoutEngine
         else if (v.Height.IsPx)
         {
             size = v.Height.Value;
+        }
+        else if (v.Height.IsAuto && v.AspectRatio > 0 && v.Width.Kind == LengthKind.Percent && v.MarginLeft.IsPx && v.MarginRight.IsPx)
+        {
+            // CSS Sizing 4 §5.1: a percentage width that cannot resolve while the container is measured leaves the item its content width,
+            // and the preferred ratio gives its height from that.
+            double width = Math.Max(0, cross - v.MarginLeft.Value - v.MarginRight.Value);
+            size = v.BoxSizing == BoxSizingKind.BorderBox && !v.AspectRatioAuto
+                ? width / v.AspectRatio
+                : (Math.Max(0, width - PlainPadding(in v)) / v.AspectRatio) + (v.BoxSizing == BoxSizingKind.BorderBox ? PlainPaddingV(in v) : 0);
         }
         else if (empty && v.Height.IsAuto)
         {

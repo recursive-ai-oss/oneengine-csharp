@@ -1,3 +1,4 @@
+using OneRender.Layout;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
@@ -779,6 +780,34 @@ public sealed partial class InteractivePage
     /// usual, and the page shows, hides and commands nothing for it. Default false.
     /// </summary>
     public bool HostRunsInvokers { get; set; }
+
+    /// <summary>
+    /// Whether scroll containers keep room for scrollbars and paint them. Starts as <see cref="HtmlPageOptions.Scrollbars"/>. Setting another
+    /// value lays the page out again in place, keeping focus, hover, form state, scroll positions and node identity, so paint again
+    /// afterwards. Frames of the page are not affected. Call on the thread that owns the page.
+    /// </summary>
+    public ScrollbarMode Scrollbars
+    {
+        get => _options.Scrollbars;
+        set
+        {
+            if (value == _options.Scrollbars)
+            {
+                return;
+            }
+
+            FlushPending();
+            FlushStates(default);
+            _options = _options.WithViewport(_options.ViewportWidth, _options.ViewportHeight, _options.DevicePixelRatio, scrollbars: value);
+            _page.Options = _options;
+            Rebuild(default);
+            SettleContainers(default);
+            ClampScrollPositions();
+            RefreshHover();
+            NoteFontFaces();
+            FlushStates(default);
+        }
+    }
 
     /// <summary>
     /// True when the host runs the page's scripts: <c>noscript</c> is then not rendered (HTML section 15.3.1). Starts as
