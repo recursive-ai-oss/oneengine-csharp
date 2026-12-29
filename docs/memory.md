@@ -18,6 +18,9 @@ follow it with `GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocki
 |---|---|
 | Working arrays of filters, masks, shadows and projections | up to 48 MiB for each of three element types |
 | Built glyph outlines | up to 24 MiB |
+| Coverage of drawn glyph runs | up to 8 MiB |
+| Masks of blurred shadows | up to 8 MiB |
+| Filtered layers, kept with what they were made from | up to 16 MiB |
 | The provider each thread shares through `FontProviders.ForCurrentThread()`, used by `HtmlRender` and `HtmlPdf` when no fonts are given | a copy of every packaged font file per thread, more with opt-in font packages |
 | Fonts parsed for the text of SVG pictures | the same files again |
 | Hyphenation patterns of the languages used | a few MiB at most |
