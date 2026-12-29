@@ -800,7 +800,7 @@ public sealed partial class MutableDocument
     internal MutableAttr AttrRecOf(int s, int index)
     {
         AttrRec r = AttrRecAt(_attrStart[s] + index);
-        return new MutableAttr(r.Ns, _names.NameOf(r.Name), new string(_pool, r.Off, r.Len))
+        return new MutableAttr(r.Ns, _names.NameOf(r.Name), SharedString(_pool.AsSpan(r.Off, r.Len)))
         {
             NamespaceUri = AttrUriOfRow(r, 0),
             Prefix = AttrPrefixOfRow(r),

@@ -103,4 +103,26 @@ public class FlexStaticPositionAndOverflowTests
         InteractivePage p = Page("<fieldset style='display:flex;flex-direction:column;justify-content:center;margin:0;border:0;padding:0;min-height:200px'><div id=a style='height:100px'></div></fieldset>");
         Assert.Equal(0, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Y);
     }
+
+    // CSSOM View section 6: an item's margin and the padding before it stay reachable past the start edge of a reversed column.
+    [Fact]
+    public void AReversedColumnReachesTheMarginAndPaddingBeforeItsItem()
+    {
+        InteractivePage p = Page("<div id=c style='display:flex;flex-direction:column-reverse;width:60px;height:60px;padding:10px;overflow:hidden'>"
+            + "<div style='flex:none;margin:20px;width:30px;height:30px'></div></div>");
+        Assert.Equal(90, p.Layout.ScrollHeight(Ix.Id(p, "c")));
+    }
+
+    // CSS Position 3 section 5.3: a table stretches between insets only when asked to, and never below its content.
+    [Theory]
+    [InlineData("align-self:stretch", 10, 30)]
+    [InlineData("justify-self:stretch", 30, 20)]
+    [InlineData("", 10, 20)]
+    public void AnAbsoluteTableStretchesWhenItSaysSo(string css, double width, double height)
+    {
+        InteractivePage p = Page("<div style='position:relative;width:40px;height:40px'><div id=a style='display:table;position:absolute;inset:5px;" + css
+            + "'><div style='width:10px;height:20px'></div></div></div>");
+        Layout.Rect r = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal((width, height), (r.Width, r.Height));
+    }
 }
