@@ -411,6 +411,10 @@ public sealed partial class BlockLayoutEngine
             {
                 it.Cross = it.HypoCross;
                 it.Flags &= ~StretchFlag;
+                if (!row && fx.Wrap && crossAuto)
+                {
+                    FitColumnItemToLine(ref it, lineC);
+                }
             }
 
             double outer = it.Cross + it.CS + it.CE;
@@ -454,6 +458,28 @@ public sealed partial class BlockLayoutEngine
 
             it.PosCross = line.CrossPos + off;
         }
+    }
+
+    // An item of a wrapping column was fitted into the container's width before the lines were known; its line may be wider, and its
+    // fit-content width is taken again there (Flexbox §9.4, as browsers do it). The main size stays as resolved.
+    private void FitColumnItemToLine(ref FlexItem it, double lineCross)
+    {
+        Box k = _boxes.Make(it.Box);
+        ref readonly ComputedValues iv = ref k.Values;
+        if (!iv.Width.IsAuto || k.Kind != BoxKind.Container || iv.AspectRatio > 0)
+        {
+            return;
+        }
+
+        double room = lineCross - it.CS - it.CE - it.PBCross;
+        if (room + it.PBCross <= it.Cross)
+        {
+            return;
+        }
+
+        GetIntrinsic(k, out double min, out double max);
+        double inner = Clamp(Math.Min(max, Math.Max(min, room)), it.MinC, it.MaxC);
+        it.Cross = it.HypoCross = Math.Max(it.Cross, inner + it.PBCross);
     }
 
     /// <summary>Turns flow positions into the physical position of each item's border box and the sizes the real layout is opened at.</summary>

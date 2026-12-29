@@ -454,5 +454,12 @@ public sealed partial class BlockLayoutEngine
                 f.Min += gaps;
             }
         }
+
+        // A wrapping row whose negative margins make its items add up to less than its widest one is still as wide as that one
+        // (Sizing 3 §3: a max-content size is never below the min-content size).
+        if (f.Flex is 2 or 4)
+        {
+            f.Max = Math.Max(f.Max, f.Min);
+        }
     }
 }
