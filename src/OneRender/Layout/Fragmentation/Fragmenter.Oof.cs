@@ -326,7 +326,8 @@ internal sealed partial class Fragmenter
                 Box b = _boxes.Make(_t.BoxOf(node));
                 ref readonly ComputedValues v = ref b.Values;
                 bool abs = IsAbsolute(b);
-                if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b)) && v.Position != PositionKind.Fixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY == OverflowKind.Visible)) && !ParentUnfolded(node))))
+                bool viewportFixed = v.Position == PositionKind.Fixed && !(_kind == FragmentationKind.Column && abs && HeldByAncestor(sp, b));
+                if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b)) && !viewportFixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY == OverflowKind.Visible)) && !ParentUnfolded(node))))
                 {
                     // In-flow boxes that overflow a fixed-height parent are printed on the pages after it, like abspos boxes (Break 3 §5.1).
                     double h = r.Height;
@@ -336,7 +337,7 @@ internal sealed partial class Fragmenter
                     }
 
                     _oofEnd = Math.Max(_oofEnd, nodeTop + h);
-                    if (abs && v.Position == PositionKind.Absolute)
+                    if (abs && !viewportFixed)
                     {
                         NoteAbsNode(node);
                     }
@@ -385,5 +386,30 @@ internal sealed partial class Fragmenter
                 node = _t.NextSiblingOf(node);
             }
         }
+    }
+
+    // Whether a box open above this one in the walk holds fixed boxes: it is transformed or filtered (CSS Transforms 1 section 3, Filter
+    // Effects 1 section 5). Only the nearest boxes are asked, which bounds the work in a deep tree.
+    private bool HeldByAncestor(int sp, Box box)
+    {
+        Box p = box.Parent;
+        for (int depth = 0; depth < 64 && !p.IsNull && p.Level == BoxLevel.Inline; depth++, p = p.Parent)
+        {
+            if (p.Values.CreatesFilterContainingBlockOnInline)
+            {
+                return true;
+            }
+        }
+
+        for (int i = sp - 1; i >= 0 && i >= sp - 64; i--)
+        {
+            if ((FragmentKind)_t.KindOf(_oofNode[i]) == FragmentKind.Box && _boxes.Make(_t.BoxOf(_oofNode[i])).Values is var a
+                && (a.CreatesTransformContext || a.CreatesFilterContainingBlock))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

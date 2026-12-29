@@ -162,6 +162,28 @@ public sealed partial class InteractivePage
         return true;
     }
 
+    // CSS Animations 2 getKeyframes(): the end the user agent's group animation leaves out is the pseudo-element's own value.
+    internal void CompleteViewTransitionKeyframes(TimedAnimation core, List<AnimationKeyframe> keyframes)
+    {
+        if (core.Key > -2 || AnimationKeys.IsPseudo(core.Key) || core is not AnimationInstance { CssKeyframes: { } css } a
+            || !a.Name.StartsWith("-ua-view-transition-group-", StringComparison.Ordinal) || OverlayOf(core) is not { } overlay
+            || keyframes.Count == 0 || keyframes[^1].Offset == 1)
+        {
+            return;
+        }
+
+        var end = new AnimationKeyframe { Offset = 1, ComputedOffset = 1, Easing = keyframes[^1].Easing };
+        foreach (ResolvedKeyframe frame in css.Keyframes)
+        {
+            foreach (KeyframeValue value in frame.Values)
+            {
+                end.Set(value.Property, overlay.Cascaded(-2 - core.Key, value.Property));
+            }
+        }
+
+        keyframes.Add(end);
+    }
+
     // The controller an animation belongs to: the page's, or a running transition's.
     private AnimationController? MotionOf(TimedAnimation core) => OverlayOf(core)?.Motion ?? _page.Motion;
 

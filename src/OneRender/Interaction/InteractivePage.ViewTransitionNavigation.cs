@@ -144,7 +144,7 @@ public sealed partial class InteractivePage
             }
 
             g.OldGeometry = GeometryOf(active, c, g.Old);
-            if (g.OldGeometry.IsDegenerate)
+            if (g.OldGeometry.IsDegenerate || Collapsed(c))
             {
                 g.Old.List.Clear();
             }

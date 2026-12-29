@@ -329,6 +329,26 @@ public sealed partial class BlockLayoutEngine
         return root.IsNull ? -1 : root.Index;
     }
 
+    // Whether the box that skips `anchor` holds `query` too.
+    private bool SkippedWith(int anchor, int query)
+    {
+        int root = _boxes.ParentOf(anchor);
+        while (root >= 0 && !_boxes.Make(root).Values.SkipsContents)
+        {
+            root = _boxes.ParentOf(root);
+        }
+
+        for (int x = query; x >= 0; x = _boxes.ParentOf(x))
+        {
+            if (x == root)
+            {
+                return true;
+            }
+        }
+
+        return root < 0;
+    }
+
     private bool AcceptableAnchor(int anchor, int query, string? name, int tree = 0)
     {
         if (anchor == query || _out.FirstFragmentOfBox(anchor) < 0)
@@ -337,6 +357,12 @@ public sealed partial class BlockLayoutEngine
         }
 
         if (name is not null && !NameVisibleFrom(anchor, query, tree))
+        {
+            return false;
+        }
+
+        // CSS Containment 2 §4: what content-visibility: hidden skips is an anchor only for boxes skipped with it.
+        if (_boxes.Make(anchor).Values.InSkippedSubtree && !SkippedWith(anchor, query))
         {
             return false;
         }
