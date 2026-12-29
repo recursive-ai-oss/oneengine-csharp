@@ -274,6 +274,7 @@ public sealed partial class MutableDocument
             MaxNestedSelectorLength = o.MaxNestedSelectorLength,
             ValueCacheCapacity = o.ValueCacheCapacity,
             DeclarationValidator = o.DeclarationValidator,
+            FontMetrics = o.FontMetrics,
             ElementSheets = elementSheets ?? (ownEver ? null : o.ElementSheets),
             DocumentAdoptedStyleSheets = document,
             ShadowAdoptedStyleSheets = shadow.Count > 0 ? shadow : null,
