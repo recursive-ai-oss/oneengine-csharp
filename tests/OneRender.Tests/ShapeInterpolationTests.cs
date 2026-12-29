@@ -47,4 +47,15 @@ public class ShapeInterpolationTests
         p.Advance(0);
         Assert.Equal("circle(130px at 62.5px 87.5%)", p.GetResolvedValue(Ix.Id(p, "a"), "clip-path"));
     }
+
+    [Fact]
+    public void ShapeOutsideCirclesInterpolateRadiusByRadius()
+    {
+        string css = "@keyframes k{from{shape-outside:circle(10px)}to{shape-outside:circle(30px)}}#a{float:left;width:100px;height:100px;animation:k 1s linear both}";
+        string html = Ix.Head.Replace("</style>", css + "</style>", StringComparison.Ordinal) + "<div id=a></div></body></html>";
+        InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        p.Advance(0);
+        p.Advance(500);
+        Assert.Equal("circle(20px)", p.GetResolvedValue(Ix.Id(p, "a"), "shape-outside"));
+    }
 }
