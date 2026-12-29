@@ -42,24 +42,7 @@ public sealed partial class InteractivePage
         ComputedStyle style = styles.GetStyle(element);
         StyledTree tree = _page.Styled;
         StyledNode own = tree.FindBySource(element.Index);
-        ComputedValues values;
-        if (!own.IsNull)
-        {
-            values = own.Values;
-        }
-        else
-        {
-            // Without a box the font properties are computed on the nearest ancestor that has a style.
-            StyledNode above = default;
-            for (Node n = element.Parent; above.IsNull && !n.IsNull && n.Kind == NodeKind.Element; n = n.Parent)
-            {
-                above = tree.FindBySource(n.Index);
-            }
-
-            var declarations = new OneHtmlSource();
-            declarations.Reset(style);
-            values = tree.Styles.ComputeDetached(declarations, above.IsNull ? default : tree.StyleOf(above.Index), !above.IsNull);
-        }
+        ComputedValues values = own.IsNull ? BoxlessValues(element) : own.Values;
 
         double size = style.FontSizePx;
         ComputeEnvironment units = tree.Styles.FontUnitsOf(in values);
@@ -68,5 +51,21 @@ public sealed partial class InteractivePage
             : units.RootLineHeight;
         sizes = new FontUnitSizes(units.RootExRatio * size, units.RootCapRatio * size, units.RootChRatio * size, units.RootIcRatio * size, line, tree.Styles.RootEnvironment.RootLineHeight);
         return true;
+    }
+
+    // The computed values of an element that has no box, computed on the nearest ancestor that has a style.
+    private ComputedValues BoxlessValues(Node element)
+    {
+        StyleSource styles = _live is not null ? new StyleSource(_live) : new StyleSource(_view);
+        StyledTree tree = _page.Styled;
+        StyledNode above = default;
+        for (Node n = element.Parent; above.IsNull && !n.IsNull && n.Kind == NodeKind.Element; n = n.Parent)
+        {
+            above = tree.FindBySource(n.Index);
+        }
+
+        var declarations = new OneHtmlSource();
+        declarations.Reset(styles.GetStyle(element));
+        return tree.Styles.ComputeDetached(declarations, above.IsNull ? default : tree.StyleOf(above.Index), !above.IsNull);
     }
 }

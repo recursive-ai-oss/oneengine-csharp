@@ -58,6 +58,9 @@ public class CanonicalValueTextTests
     [InlineData("color", "color(srgb 10% 10% 10% / 1)", "color(srgb 0.1 0.1 0.1)")]
     [InlineData("margin-top", "clamp(none, 2px, 3em)", "min(2px, 3em)")]
     [InlineData("width", "calc(10px - 0.5em)", "calc(-0.5em + 10px)")]
+    [InlineData("margin-trim", "block-end block-start", "block")]
+    [InlineData("clip-path", "inset(10px 10px 10px 10px round 5px / 5px)", "inset(10px round 5px)")]
+    [InlineData("clip-path", "inset(1px 2px 1px 2px round 0px)", "inset(1px 2px)")]
     [InlineData("width", "calc(sign(1em - 1px) * 5px)", "calc(5px * sign(1em - 1px))")]
     [InlineData("padding-block-start", "0", "0px")]
     [InlineData("border", "var(--a) solid", "var(--a) solid")]
@@ -68,6 +71,13 @@ public class CanonicalValueTextTests
     [InlineData("transition-delay", "calc(min(0.6s, 700ms) - 500ms)", "calc(0.1s)")]
     [InlineData("grid-template-columns", "subgrid [a] [b]", "subgrid [a] [b]")]
     [InlineData("color", "color-mix(in hsl, hsl(180 0% 50%), red)", "color-mix(in hsl, hsl(180 0% 50%), red)")]
+    [InlineData("color", "color-mix(in hsl, hsl(120deg 20% none), 70% red)", "color-mix(in hsl, hsl(120 20% none) 30%, red 70%)")]
+    [InlineData("color", "color-mix(in oklab, red 50%, blue)", "color-mix(red, blue)")]
+    [InlineData("color", "color-mix(in srgb, red calc(20%), blue)", "color-mix(in srgb, red calc(20%), blue)")]
+    [InlineData("color", "rgb(from rgb(20%, 40%, 60%, 80%) r g b / alpha)", "rgb(from rgba(51, 102, 153, 0.8) r g b / alpha)")]
+    [InlineData("color", "rgb(calc(infinity), 0, 0)", "rgb(255, 0, 0)")]
+    [InlineData("color", "color-mix(in hsl, hsl(none 50% 50%), red)", "color-mix(in hsl, hsl(none 50% 50%), red)")]
+    [InlineData("color", "hsl(from hsl(180 0 50%) h s l)", "hsl(from hsl(180 0 50%) h s l)")]
     public void Canonical(string property, string input, string expected) => Assert.Equal(expected, Text(property, input));
 
     private static readonly string[] s_properties =

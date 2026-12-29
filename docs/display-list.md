@@ -30,11 +30,11 @@ Types live in `RecursiveAI.OneRender`, namespace `OneRender.Painting`: `DisplayL
 
 ## Version
 
-The format has a major and a minor number (`DisplayList.FormatMajor`, `FormatMinor`; now 1.7).
+The format has a major and a minor number (`DisplayList.FormatMajor`, `FormatMinor`; now 1.9).
 
 - A reader of major *N* must refuse lists of any other major.
 - A minor release only **adds**: new item kinds (new numbers), new properties on existing kinds with defaults that mean "as before", new enum members. It never renumbers, repurposes or removes.
-- `DisplayList.RequiredMinor` is the lowest minor a reader needs to draw this particular list. A reader of minor *M* must refuse a list whose `RequiredMinor` is above *M*, because an item it does not know cannot be ignored: masks, filters and clip-path shapes change the pixels of everything inside them. A list that uses only items of version 1.0 has `RequiredMinor` 0 whatever library version made it. Format 1.1 (below) adds two properties; a list that uses either has `RequiredMinor` 1. Format 1.2 adds the effect items listed under [Effects](#effects-12); a list that uses any has `RequiredMinor` 2. Format 1.3 adds the host scope (`PushHostScope`/`PopHostScope`); a list that contains one has `RequiredMinor` 3, and every other list keeps the `RequiredMinor` it had, so a reader of 1.2 still reads it. Format 1.6 adds the picture entries of `SvgImage` items; a list with an item that has some has `RequiredMinor` 6, and every other list keeps the one it had. Format 1.7 adds the picture entries of `url()` filter steps and `url()` steps in a `BackdropFilter`; a list that uses either has `RequiredMinor` 7. The 1.3 reader properties `DisplayItem.SvgKey`, `GlyphRunView.FaceKey` and the image invalidation call add no item and change no list.
+- `DisplayList.RequiredMinor` is the lowest minor a reader needs to draw this particular list. A reader of minor *M* must refuse a list whose `RequiredMinor` is above *M*, because an item it does not know cannot be ignored: masks, filters and clip-path shapes change the pixels of everything inside them. A list that uses only items of version 1.0 has `RequiredMinor` 0 whatever library version made it. Format 1.1 (below) adds two properties; a list that uses either has `RequiredMinor` 1. Format 1.2 adds the effect items listed under [Effects](#effects-12); a list that uses any has `RequiredMinor` 2. Format 1.3 adds the host scope (`PushHostScope`/`PopHostScope`); a list that contains one has `RequiredMinor` 3, and every other list keeps the `RequiredMinor` it had, so a reader of 1.2 still reads it. Format 1.6 adds the picture entries of `SvgImage` items; a list with an item that has some has `RequiredMinor` 6, and every other list keeps the one it had. Format 1.7 adds the picture entries of `url()` filter steps and `url()` steps in a `BackdropFilter`; a list that uses either has `RequiredMinor` 7. Format 1.8 adds `StrokeGlyphRun`; a list with one has `RequiredMinor` 8. Format 1.9 adds the plane depth of a `PushGroup` (see [Plane depth](#plane-depth-19)); a list that uses it has `RequiredMinor` 9. The 1.3 reader properties `DisplayItem.SvgKey`, `GlyphRunView.FaceKey` and the image invalidation call add no item and change no list.
 - Kind numbers 32 to 63 are reserved for effects that need a minor bump. 1.2 uses 32 to 38 and 40 (see [Effects](#effects-12)) and 1.3 uses 41 and 42 (see [Host scopes](#host-scopes-13)); 39 and 43 to 63 stay reserved. They follow the same push/pop discipline as the existing pairs, and a reader that does not know them refuses the list rather than skipping them. `clip-path` needs no kind of its own: its shapes are `PushClipRect`, `PushClipRoundedRect` and `PushClipPath`.
 - Everything that is not a public member (storage layout, pool indices, hash values) is not part of the format. Reading goes through `DisplayList[i]` and `DisplayItem`.
 
@@ -94,13 +94,14 @@ All fields are in CSS pixels unless stated. "Rect" is the item's primary rectang
 | `Image` | 6 | image handle, source rect, destination rect, sampling | see [Images](#images) |
 | `SvgImage` | 8 | rect, `currentColor`, svg markup | 1.2, see [Effects](#effects-12) |
 | `GlyphRun` | 7 | face, size, origin, color, glyph ids, x, y, clusters, text, direction | see [Glyph runs](#glyph-runs) |
+| `StrokeGlyphRun` | 9 | as `GlyphRun`, with the stroke color as color, stroke width, carries-text | see [Glyph runs](#glyph-runs) (format 1.8) |
 | `PushClipRect` | 16 | rect | |
 | `PushClipRoundedRect` | 17 | rect, radii | |
 | `PushClipPath` | 18 | verbs, coordinates, fill rule | |
 | `PopClip` | 19 | | |
 | `PushTransform` | 20 | matrix | |
 | `PopTransform` | 21 | | |
-| `PushGroup` | 22 | opacity, blend mode | |
+| `PushGroup` | 22 | opacity, blend mode; optionally a plane depth | depth: 1.9, see [Plane depth](#plane-depth-19) |
 | `PopGroup` | 23 | | |
 | `BeginTag` | 24 | role, alt text, link target, language | |
 | `EndTag` | 25 | | |
@@ -184,6 +185,7 @@ A `GlyphRun` is one run of glyphs of one face, size and color.
 - `Text`: the source text of the run in **logical order** (UTF-16), and `Clusters[i]`: the index into `Text` of the first code unit of the cluster that produced glyph *i*. Glyphs of one cluster share a value; for a left-to-right run the values do not decrease along the glyphs, for a right-to-left run (`RightToLeft`) they do not increase. A cluster runs from its index to the next larger distinct index (or to the end). A PDF writer builds `/ToUnicode` from (glyph id → text of its cluster) and emits `/ActualText` when one cluster has several glyphs or a glyph stands for several characters (ligatures); a text extractor reads the clusters back in logical order.
 - `SyntheticBold` (1.5, default false, flag bit 1): the face has no bold and the style asks for one (CSS Fonts 4 §5.2). The backend thickens the outline by `BoldExtra` = size/24 at 9 px and below, falling linearly to size/32 at 36 px and above; advances and text are unchanged, and the run carries the text once. `.Image` draws the outline a second time shifted right by `BoldExtra`; `.Pdf` uses text render mode 2 (fill and stroke) with a line width of `BoldExtra`. Bounds grow by size/24. A list with such a run has `RequiredMinor` 5; a run without is the same item as before.
 - `Blur` (1.1, default 0, CSS px): the standard deviation of a Gaussian blur is `Blur / 2`, as for box shadows. A run with a blur is a `text-shadow`: the glyphs are drawn into a mask, blurred, and filled with `Color`. Bounds grow by `1.5 × Blur`. A list with a blurred run has `RequiredMinor` 1; a run without blur is the same item as in 1.0.
+- `StrokeGlyphRun` (1.8, `-webkit-text-stroke`): the outlines of the glyphs, as defined above (a synthetic bold one included), are stroked with a line `StrokeWidth` wide (CSS px, centered on the outline, miter joins with limit 4) in `Color`. It is an item of its own with its own id; a filled `GlyphRun` of the same glyphs is emitted beside it, after it when `paint-order` puts the stroke first and before it otherwise. `CarriesText` is true when the fill is transparent, so a backend that writes text takes it from the stroke; otherwise the stroke is decoration (`.Pdf` writes it with text render mode 1, as an artifact unless it carries the text). `.Image` strokes the run's outlines as one path. Color bitmap glyphs are not stroked, and the painter strokes no glyphs that have color layers, no text shadows and no selected or highlighted text. Bounds grow by twice the width.
 - Glyph-level details such as hinting are the backend's business; the list never contains hinted outlines.
 
 ## Clips, transforms, groups, tags
@@ -207,6 +209,16 @@ Every effect scope is a push and a pop on the shared stack; the 256-level nestin
 - **Scope order** the painter uses for one element: transform, then the opacity/blend group, then the mask, then the clip-path, then the filter, then the element (Filter Effects 1 §3, Masking 1 §5: filter, clip, mask, opacity).
 - **PDF.** `DisplayItem.PdfNative` says whether a PDF writer can express an item: opacity and blend groups, masks (soft masks) and an opacity-only filter chain are native; other filters, backdrop filters, projections and SVG images are drawn as rasterized islands with a diagnostic.
 - **Limits.** 32 filter operations, blur 4096 px, 16 mask layers, 8,388,608 SVG characters, 256 scopes; each is checked before the item is added. The painter stops opening scopes before the nesting limit and records `LimitExceeded`.
+
+### Plane depth (1.9)
+
+Planes of a 3D rendering context that cross each other, or overlap in a cycle, have no painting order as wholes (CSS Transforms 2 §4.1.2). The list keeps them in the order of the depth of their centres. When that order draws a farther plane over a nearer one somewhere two planes both cover, the painter puts each plane of the context in a group of its own that also carries its depth: `PushGroup(id, PlaneDepth)`, read by `DisplayItem.TryGetPlaneDepth`, closed by `PopGroup`. Its opacity is 1 and its blending normal. Otherwise the list has no such item.
+
+- **Depth** at the point (x, y) of the coordinates the group is pushed in is `A·x + B·y + C`; larger is nearer. For a plane whose accumulated matrix is `M` (row vectors), (A, B, C) solves `[M11 M12 M14; M21 M22 M24; M41 M42 M44] · (A, B, C) = (M13, M23, M43)`, which is exact under perspective too.
+- **Set** tells the planes of one context from those of another. **Rank** is the plane's place in painting order (tree order) in its set.
+- **Compositing.** The finished layers of one set are composited onto their parent pixel by pixel: at each pixel centre, the layers that cover it are ordered by depth rounded to a sixteenth, then by rank, and composited source over. A layer takes the clips around it as they are when its group ends. The set is composited before anything else is painted on the same parent, before the layer around it ends, and when the drawing ends. The edge along which two planes cross is therefore not antialiased.
+- A context is left in the order of its centres when it has more than 64 planes, when a corner of a plane is at or behind the viewer, or when a plane blends or has a backdrop filter. The crossing test uses border boxes, so planes that cross only where content overflows them are not found.
+- A backend that does not order by depth draws the groups as they stand, which is the order of the centres. The PDF writer does this.
 
 ### Host scopes (1.3)
 
@@ -374,6 +386,8 @@ What the backend builds around oneimage, because oneimage has no direct equivale
 ## Choices the specs leave open
 
 - **Pixel snapping (painter, checked against Chrome 156 output):** each edge of a background, border, outline, clip and decoration rectangle is placed at `round(x · dpr) / dpr`, half rounding up, and a rectangle's far edge is snapped on its own, so a 10.4 px box at 10.4 px covers device pixels 10 to 20 inclusive and two boxes that meet on a fractional edge share one pixel edge with no blended column. Border widths are floored to whole device pixels with a minimum of one (1.6 px paints 1 px at scale 1, 3 device pixels at scale 2 for 1.6 px; 0.4 px paints 1). Glyph positions are not snapped. Evidence: `tools/snap/probe.py`, results in the Paint section of `architecture.md`.
+- **Images drawn once:** on an axis where a background layer does not repeat, and for `object-fit` content, the size is rounded to whole device pixels first and the offset then, against the snapped box. A repeated axis keeps its exact size and phase.
+- **Under a rounded opaque border:** where all four borders are opaque and solid (or inset or outset) and the box is not broken across lines or columns, a background clipped to the border box stops one pixel inside it (half the thinnest border, if that is less), so its antialiased edge leaves no fringe around the border.
 
 These are choices of the reference rasterizer where CSS does not decide. None has been compared with Chrome's output yet; each is a proposal to revisit with differential evidence.
 
@@ -381,7 +395,7 @@ These are choices of the reference rasterizer where CSS does not decide. None ha
 - `double` borders thinner than 3 px draw solid.
 - "Dark" for groove, ridge, inset and outset is 2/3 of each channel; black is not treated specially.
 - A square corner stays square when a shadow spread grows or shrinks it.
-- 3D rendering contexts (Transforms 2 §4): each participant is pushed with its own accumulated matrix, flattened, beside its ancestors and not inside their scopes, and the planes of a context are ordered back to front by the depth of their centres, coplanar ones in painting order. Planes that cross each other are not split. While a list holds a context, changes to it are painted again and not patched. A scroll container with `perspective` also asks for a paint after a scroll.
+- 3D rendering contexts (Transforms 2 §4): each participant is pushed with its own accumulated matrix, flattened, beside its ancestors and not inside their scopes, and the planes of a context are ordered back to front by the depth of their centres, coplanar ones in painting order. Planes that cross are ordered point by point ([Plane depth](#plane-depth-19)). While a list holds a context, changes to it are painted again and not patched. A scroll container with `perspective` also asks for a paint after a scroll.
 - Backdrop filters are painted before the element's own group, so the element's `opacity` does not fade them.
 - Filter blur and color operations work on premultiplied sRGB floats; luminance masks use the sRGB coefficients 0.2126, 0.7152 and 0.0722.
 - A clip shape beyond ±33,554,432 device pixels leaves the previous clip in place.

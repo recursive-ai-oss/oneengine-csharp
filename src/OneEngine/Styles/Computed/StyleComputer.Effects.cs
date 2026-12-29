@@ -939,9 +939,11 @@ internal sealed partial class StyleComputer
             else if (count == 3)
             {
                 Span<double> x = [0, 0, 0];
+                // Reading a calculation splits it into parts of its own, over the ones being read here.
+                ComponentValue[] axis = [_parts[start], _parts[start + 1], _parts[start + 2]];
                 for (int i = 0; i < 3; i++)
                 {
-                    if (!MathNumberOf([_parts[start + i]], out x[i]))
+                    if (!MathNumberOf([axis[i]], out x[i]))
                     {
                         return false;
                     }
@@ -1079,7 +1081,7 @@ internal sealed partial class StyleComputer
         f = default;
         if (p.Kind == ComponentValueKind.Token && p.Token.Kind == CssTokenKind.Url)
         {
-            f = new FilterFunction(FilterKind.Url, 0, 0, 0, default, p.Token.Value);
+            f = new FilterFunction(FilterKind.Url, 0, 0, 0, default, ResolveUrl(p.Token.Value));
             return true;
         }
 
@@ -1095,7 +1097,7 @@ internal sealed partial class StyleComputer
             {
                 if (!c.IsWhitespace && c.Kind == ComponentValueKind.Token && c.Token.Kind == CssTokenKind.QuotedString)
                 {
-                    f = UrlFilter(c.Token.Value, UrlRequestModifiers.Of(p.Children));
+                    f = UrlFilter(ResolveUrl(c.Token.Value), UrlRequestModifiers.Of(p.Children));
                     return true;
                 }
             }

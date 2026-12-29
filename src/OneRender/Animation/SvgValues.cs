@@ -18,14 +18,14 @@ internal static class SvgValues
     ];
 
     // Properties kept as text in the same way, for elements outside a drawing only: nothing in a drawing's markup carries them.
-    public static readonly string[] TextNames = ["baseline-shift", "scrollbar-color", "text-size-adjust"];
+    public static readonly string[] TextNames = ["baseline-shift", "dynamic-range-limit", "scrollbar-color", "text-size-adjust"];
 
     // Longest list a repeated dash array may reach.
     private const int MaxList = 256;
 
     public static bool IsName(string name) => Array.IndexOf(Names, name) >= 0 || Array.IndexOf(TextNames, name) >= 0;
 
-    public static bool IsInherited(string name) => name is "clip-rule" or "color-interpolation" or "color-interpolation-filters" or "fill-rule" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "scrollbar-color" or "text-size-adjust";
+    public static bool IsInherited(string name) => name is "clip-rule" or "color-interpolation" or "color-interpolation-filters" or "fill-rule" or "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "scrollbar-color" or "text-size-adjust" or "dynamic-range-limit";
 
     public static bool IsGeometry(string name) => name is "cx" or "cy" or "r" or "rx" or "ry" or "x" or "y" or "width" or "height";
 
@@ -34,6 +34,7 @@ internal static class SvgValues
         "fill" => "rgb(0, 0, 0)",
         "stroke" or "stroke-dasharray" or "d" => "none",
         "baseline-shift" => "0",
+        "dynamic-range-limit" => DynamicRangeLimit.Initial,
         "clip-rule" or "fill-rule" => "nonzero",
         "color-interpolation" => "srgb",
         "color-interpolation-filters" => "linearrgb",
@@ -51,9 +52,17 @@ internal static class SvgValues
             return text;
         }
 
+        if (name is "dynamic-range-limit")
+        {
+            return DynamicRangeLimit.TryParse(text, out DynamicRangeLimit limit) ? limit.ToString() : text;
+        }
+
         if (name is "text-size-adjust")
         {
-            return text;
+            // The computed value is a percentage, so a calculation over percentages folds to one.
+            return text.Contains('(', StringComparison.Ordinal)
+                ? SpecifiedValueText.Serialize(CssTree.ParseComponentValueList(text).Values, computed: LengthContext.Default)
+                : text;
         }
 
         if (name == "d")
@@ -155,7 +164,7 @@ internal static class SvgValues
     /// <summary>The value as <c>getComputedStyle</c> writes it: lengths with their unit (CSSOM section 9).</summary>
     public static string Resolved(string name, string value)
     {
-        if (name is "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "d" or "scrollbar-color" or "text-size-adjust")
+        if (name is "fill" or "stroke" or "fill-opacity" or "stroke-opacity" or "d" or "scrollbar-color" or "text-size-adjust" or "dynamic-range-limit")
         {
             return value;
         }
@@ -197,6 +206,7 @@ internal static class SvgValues
         {
             "fill" or "stroke" => TryColor(from, false, out _) && TryColor(to, false, out _),
             "d" => PathData(from) is { } a && PathData(to) is { } b && PathInterpolation.Matches(a, b),
+            "dynamic-range-limit" => DynamicRangeLimit.TryParse(from, out _) && DynamicRangeLimit.TryParse(to, out _),
             "scrollbar-color" => TwoColors(from, false, out _, out _) && TwoColors(to, false, out _, out _),
             _ => TryPairs(name, from, to, out _, out _, out _, out _),
         };
@@ -209,6 +219,13 @@ internal static class SvgValues
             if (PathData(from) is { } p && PathData(to) is { } q && PathInterpolation.Matches(p, q))
             {
                 return "path(\"" + PathInterpolation.Mix(p, q, t) + "\")";
+            }
+        }
+        else if (name == "dynamic-range-limit")
+        {
+            if (DynamicRangeLimit.TryParse(from, out DynamicRangeLimit a) && DynamicRangeLimit.TryParse(to, out DynamicRangeLimit b))
+            {
+                return a.Mix(b, t).ToString();
             }
         }
         else if (name == "scrollbar-color")

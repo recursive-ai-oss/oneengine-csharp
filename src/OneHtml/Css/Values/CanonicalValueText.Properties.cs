@@ -73,6 +73,9 @@ internal static partial class CanonicalValueText
             case "font-variant-east-asian": return Ordered(items, s_eastAsian);
             case "font-synthesis": return Ordered(items, s_synthesis);
             case "contain": return Ordered(items, s_contain);
+            // CSS Box 4 section 3.2: both block sides are written as block.
+            case "margin-trim":
+                return items.Count == 2 && items.Exists(x => x.Word == "block-start") && items.Exists(x => x.Word == "block-end") ? "block" : null;
             case "container-type": return Ordered(items, s_containerType);
             case "position-try-fallbacks": return TryList(items, 0);
             case "position-try":
@@ -128,6 +131,12 @@ internal static partial class CanonicalValueText
             case "transition": return PerLayer(items, Transition);
             case "animation": return PerLayer(items, Animation);
             case "animation-range": return PerLayer(items, AnimationRange);
+            case "timeline-trigger-activation-range": return PerLayer(items, AnimationRange);
+            case "timeline-trigger-active-range": return PerLayer(items, l => Range(l, "auto"));
+            case "timeline-trigger-activation-range-start" or "timeline-trigger-active-range-start":
+                return PerLayer(items, l => l.Count == 2 && l[1].Text == "0%" ? l[0].Text : Join(l));
+            case "timeline-trigger-activation-range-end" or "timeline-trigger-active-range-end":
+                return PerLayer(items, l => l.Count == 2 && l[1].Text == "100%" ? l[0].Text : Join(l));
             case "animation-range-start": return PerLayer(items, l => l.Count == 2 && l[1].Text == "0%" ? l[0].Text : Join(l));
             case "animation-range-end": return PerLayer(items, l => l.Count == 2 && l[1].Text == "100%" ? l[0].Text : Join(l));
             case "transition-property" or "font-family" or "will-change" or "page": return PerLayer(items, l => LowerKeyword(property, l));
@@ -1031,7 +1040,10 @@ internal static partial class CanonicalValueText
     }
 
     // Scroll-driven Animations section 4: an end that the start already implies is left out.
-    private static string? AnimationRange(List<Item> l)
+    private static string? AnimationRange(List<Item> l) => Range(l, "normal");
+
+    // The same for any range shorthand; `open` is what an omitted end means after a start that names no range.
+    private static string? Range(List<Item> l, string open)
     {
         static (string? Name, string? Offset) Read(List<Item> l, ref int i)
         {
@@ -1065,8 +1077,8 @@ internal static partial class CanonicalValueText
         }
 
         string end = endName is null ? endOffset! : endOffset is null or "100%" ? endName : endName + " " + endOffset;
-        bool named = startName is not (null or "normal");
-        bool implied = named ? end == startName : end == "normal" || (startName is null && end == "100%");
+        bool named = startName is not (null or "normal" or "auto");
+        bool implied = named ? end == startName : end == open || (open == "normal" && startName is null && end == "100%");
         return implied ? start : start + " " + end;
     }
 

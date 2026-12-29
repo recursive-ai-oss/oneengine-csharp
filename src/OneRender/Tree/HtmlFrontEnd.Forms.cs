@@ -1222,10 +1222,14 @@ public sealed partial class HtmlFrontEnd
 
                 // CSS UI 4 §6.1: with resize: none the textarea has no resize handle. A textarea nobody declared resize for keeps its default handle.
                 v.ResizeNone |= !_current.IsNull && _current.GetStyle(element) is { } cs && cs.IsDeclared("resize") && string.Equals(cs.GetComputedValue("resize"), "none", StringComparison.Ordinal);
-                bool bar = v.OverflowY is OverflowKind.Auto or OverflowKind.Scroll;
+                // The bar that scrolls the lines takes room along them, whenever it may show; the other one takes room across them only when it
+                // always shows (HTML section 15.5.17: cols and rows size the text, and scrollbars are outside it).
+                bool vertical = IsVertical(in v);
+                bool bar = (vertical ? v.OverflowX : v.OverflowY) is OverflowKind.Auto or OverflowKind.Scroll;
+                double across = (vertical ? v.OverflowY : v.OverflowX) == OverflowKind.Scroll ? FormMetrics.ScrollbarWidth : 0;
                 IosFieldPadding(element, ref v);
                 SetContentWidth(ref v, FormMetrics.TextAreaWidth(fonts, in v, cols, bar, FormTheme == FormTheme.Ios), borderBox);
-                SetContentHeight(ref v, rows * FormMetrics.UsedLineHeight(fonts, in v), borderBox, stretchable: true);
+                SetContentHeight(ref v, (rows * FormMetrics.UsedLineHeight(fonts, in v)) + across, borderBox, stretchable: true);
                 break;
             }
 

@@ -118,6 +118,7 @@ internal sealed partial class StyleComputer
         r.WordSpacing = r.WordSpacing.Scaled(f);
         r.TabSize = r.TabSize.Scaled(f);
         r.TextUnderlineOffset = r.TextUnderlineOffset.Scaled(f);
+        r.Ext.StrokeWidth *= (float)f;
         r.BorderSpacingH *= f;
         r.BorderSpacingV *= f;
         r.TextShadow = r.TextShadow.Scaled(f);
@@ -133,7 +134,8 @@ internal sealed partial class StyleComputer
         switch (id)
         {
             case PropertyId.FontSize: d.FontSize *= f; break;
-            case PropertyId.AnimationTimeline or PropertyId.AnimationRangeStart or PropertyId.AnimationRangeEnd or PropertyId.ViewTimelineInset:
+            case PropertyId.AnimationTimeline or PropertyId.AnimationRangeStart or PropertyId.AnimationRangeEnd or PropertyId.ViewTimelineInset
+                or (>= PropertyId.TimelineTriggerSource and <= PropertyId.TimelineTriggerActiveRangeEnd):
                 d.Timelines = d.Timelines?.Scaled(id, f);
                 break;
             case PropertyId.Top: d.Top = d.Top.Scaled(f); break;
@@ -213,6 +215,7 @@ internal sealed partial class StyleComputer
             case PropertyId.TextDecorationThickness: d.TextDecorationThickness = d.TextDecorationThickness.Scaled(f); break;
             case PropertyId.TextDecorationInset: d.Ext.InsetStart = d.Ext.InsetStart.Scaled(f); d.Ext.InsetEnd = d.Ext.InsetEnd.Scaled(f); break;
             case PropertyId.ShapeOutside: d.Ext.ShapeOutline = d.Ext.ShapeOutline?.Scaled(f); d.Ext.ShapeImage = d.Ext.ShapeImage?.Scaled(f); break;
+            case PropertyId.TextStrokeWidth: d.Ext.StrokeWidth *= (float)f; break;
             case PropertyId.ShapeMargin: d.Ext.ShapeMargin = d.Ext.ShapeMargin.Scaled(f); break;
             case PropertyId.BorderShape: d.Ext.BorderShapeOuter = d.Ext.BorderShapeOuter?.Scaled(f); d.Ext.BorderShapeInner = d.Ext.BorderShapeInner?.Scaled(f); break;
             case PropertyId.BlockStepSize: d.Ext.BlockStepSize *= f; break;

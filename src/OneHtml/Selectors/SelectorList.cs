@@ -383,7 +383,7 @@ public sealed class SelectorList
                 IsRelative = s.IsRelative,
                 HasPseudoElement = s.HasPseudoElement,
                 HasHostForm = s.HasHostForm,
-                SubjectMentionsHost = s.SubjectMentionsHost,
+                SubjectMentionsHost = s.SubjectMentionsHost || (part.MentionsHost && Array.Exists(last.Parts, static p => (p.Deps & SelectorDependencies.Scope) != 0)),
                 Raw = s.Raw,
                 Specificity = s.Specificity,
                 Deps = s.Deps | part.Deps,

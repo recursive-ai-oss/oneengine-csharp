@@ -137,6 +137,10 @@ public class DomEvent
     // The event OneHtml dispatches; this object is its host-side view (its HostData points back here).
     internal readonly H.DomEvent Inner;
     internal EventBridge? Ctx;
+
+    // A scripting binding wraps the event it is given and takes over the HostData slot: a page's script may keep that wrapper, so this
+    // object is not filled again.
+    internal bool KeptByScript => !ReferenceEquals(Inner.HostData, this);
     private EventTarget[] _pathBuffer = [];
     private H.EventTargetRef[] _refBuffer = [];
 
@@ -282,6 +286,13 @@ public class DomEvent
         Inner.Reset(type, bubbles, cancelable, ComposedFor(type));
         Inner.IsTrusted = true;
         Inner.TimeStamp = timeStamp;
+
+        // Each dispatch is a new event to a host that kept the last one's object on it. A host that hears a composed event at the window
+        // sets that aside itself and may have to close what it kept; a non-composed one never gets there from inside a shadow tree.
+        if (!Inner.Composed)
+        {
+            Inner.HostData = this;
+        }
     }
 
     // Finishes what needs the page's node numbering, just before the dispatch.

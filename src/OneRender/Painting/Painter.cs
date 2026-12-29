@@ -340,6 +340,7 @@ public sealed partial class Painter : IBoxMatrixSource
         public bool Host;
         public bool ClipProp;
         public bool ClampClip;
+        public bool Plane;
         public byte FxOuter;
         public byte FxInner;
         public ulong PreMask;
@@ -547,6 +548,7 @@ public sealed partial class Painter : IBoxMatrixSource
             _sortCount = 0;
             _escapes.Clear();
             _has3D = false;
+            _planeSets = 0;
             _scrollingPerspective = false;
         }
         else
@@ -732,6 +734,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _deferOrder = new int[size];
         _planeRoot = new int[size];
         _planeDepth = new int[size];
+        _planeData = new PlaneDepth[size];
         _rMark = new int[size];
         _rDone = new int[size];
         _rList = new int[size];
@@ -919,6 +922,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _phaseOf[i] = 0;
         _deferOrder[i] = -1;
         _planeRoot[i] = 0;
+        _planeData[i] = default;
         if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Box && _boxes.Make(_tree.BoxOf(i)).Values is { Perspective: > 0, IsScrollContainer: true })
         {
             _scrollingPerspective = true;
@@ -1422,8 +1426,8 @@ public sealed partial class Painter : IBoxMatrixSource
         return ThreeDimensional.Depth(in m, _absX[f] + (bb.Width / 2), _absY[f] + (bb.Height / 2));
     }
 
-    // Transforms 2 §4.1.2: back to front, coplanar planes in painting order. Planes that cross each other are not split: each is placed by
-    // its centre.
+    // Transforms 2 §4.1.2: back to front, coplanar planes in painting order. The list is ordered by the planes' centres; where that is not
+    // their order at every point, OrderCrossingPlanes leaves the rest to the backend.
     private void SortPlanes()
     {
         for (int start = 0, end = 1; end <= _sortCount; end++)
@@ -1436,6 +1440,7 @@ public sealed partial class Painter : IBoxMatrixSource
                     _planeOrder.Depth = _planeDepth;
                     _comparePlanes ??= _planeOrder.Compare;
                     _sortFrags.AsSpan(start, end - start).Sort(_comparePlanes);
+                    OrderCrossingPlanes(_sortFrags.AsSpan(start, end - start));
                 }
 
                 start = end;
@@ -1948,6 +1953,14 @@ public sealed partial class Painter : IBoxMatrixSource
             _stack[top].Outer = true;
         }
 
+        // The depth of a plane is in the space its transform maps into, so its group goes on just before the transform.
+        if (_planeRoot[f] > 0 && _planeData[f].Set > 0 && f != _captureRoot && ScopeRoom())
+        {
+            _list.PushGroup(Id2(f, PartPlane, 0), in _planeData[f]);
+            _scopes++;
+            _stack[top].Plane = true;
+        }
+
         if ((v.CreatesEffectContext || v.BackfaceHidden) && f != _captureRoot && (_flags[f] & FlagStackingContext) != 0)
         {
             _stack[top].FxOuter = EnterTransform(f, in v);
@@ -2137,6 +2150,12 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         ExitTransform(_stack[top].FxOuter);
+
+        if (_stack[top].Plane)
+        {
+            _list.PopGroup();
+            _scopes--;
+        }
 
         if (_stack[top].Outer)
         {
@@ -3185,12 +3204,12 @@ public sealed partial class Painter : IBoxMatrixSource
         return false;
     }
 
-    // A transform, perspective or filter makes its box the containing block of fixed (and absolute) descendants; the root is excepted for filters.
+    // A transform, perspective or filter makes its box the containing block of fixed (and absolute) descendants; the root is excepted for filters, not for containment.
     private bool FormsFixedBlock(int a)
     {
         ref readonly ComputedValues av = ref _boxes.Make(_tree.BoxOf(a)).Values;
         // A fieldset that is one passes it on to its anonymous content box.
-        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0) || (av.IsFieldsetContent && FormsFixedBlock(_tree.ParentOf(a)));
+        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && (a != 0 || av.HasLayoutOrPaintContainment)) || (av.IsFieldsetContent && FormsFixedBlock(_tree.ParentOf(a)));
     }
 
     private int ContainingBlockOf(int f)

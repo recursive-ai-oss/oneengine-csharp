@@ -63,6 +63,8 @@ public sealed partial class ComputedStyle
                 return SerializeAnimation();
             case "transition":
                 return SerializeTransition();
+            case "timeline-trigger":
+                return SerializeTimelineTrigger();
             case "font":
                 return SerializeFont();
             case "background":
@@ -122,6 +124,55 @@ public sealed partial class ComputedStyle
         return parts.Count == 0 ? "none" : string.Join(' ', parts);
     }
 
+    // Animation Triggers 1 section 3.7: name, source and the ranges that differ from their initial values. Empty when the lists differ in length.
+    private string SerializeTimelineTrigger()
+    {
+        List<string> names = SplitLayers(ReadLonghand(PropertyIds.TimelineTriggerName, "none")), sources = SplitLayers(ReadLonghand(PropertyIds.TimelineTriggerSource, "auto")),
+            from = SplitLayers(ReadLonghand(PropertyIds.TimelineTriggerActivationRangeStart, "normal")), to = SplitLayers(ReadLonghand(PropertyIds.TimelineTriggerActivationRangeEnd, "normal")),
+            activeFrom = SplitLayers(ReadLonghand(PropertyIds.TimelineTriggerActiveRangeStart, "auto")), activeTo = SplitLayers(ReadLonghand(PropertyIds.TimelineTriggerActiveRangeEnd, "auto"));
+        int n = names.Count;
+        if (sources.Count != n || from.Count != n || to.Count != n || activeFrom.Count != n || activeTo.Count != n)
+        {
+            return string.Empty;
+        }
+
+        var items = new List<string>(n);
+        for (int i = 0; i < n; i++)
+        {
+            bool active = activeFrom[i] != "auto" || activeTo[i] != "auto";
+            bool activation = active || from[i] != "normal" || to[i] != "normal";
+            if (names[i] == "none" && !activation && sources[i] is "auto" or "none")
+            {
+                items.Add("none");
+                continue;
+            }
+
+            string item = names[i] + " " + sources[i];
+            if (activation)
+            {
+                item += " " + RangeText(from[i], to[i], "normal");
+            }
+
+            if (active)
+            {
+                item += " / " + RangeText(activeFrom[i], activeTo[i], "auto");
+            }
+
+            items.Add(item);
+        }
+
+        return string.Join(", ", items);
+    }
+
+    // An end that the start already implies is left out.
+    private static string RangeText(string start, string end, string open)
+    {
+        int space = start.IndexOf(' ');
+        string first = space < 0 ? start : start[..space];
+        bool named = first is "cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing";
+        return (named ? end == first : end == open) ? start : start + " " + end;
+    }
+
     // The list longhands of a shorthand with one item per name: a longhand with fewer values repeats, one with more is cut (CSS Animations 1 section 4.2,
     // CSS Transitions 1 section 2.1). Raw text, so `auto` and the other keywords stay visible.
     private List<string> ListOf(string longhand, string initial, int count)
@@ -136,7 +187,7 @@ public sealed partial class ComputedStyle
     private string SerializeAnimation()
     {
         if (ReadLonghand(PropertyIds.AnimationTimeline, "auto") != "auto" || ReadLonghand(PropertyIds.AnimationRangeStart, "normal") != "normal"
-            || ReadLonghand(PropertyIds.AnimationRangeEnd, "normal") != "normal")
+            || ReadLonghand(PropertyIds.AnimationRangeEnd, "normal") != "normal" || ReadLonghand(PropertyIds.AnimationTrigger, "none") != "none")
         {
             return string.Empty;
         }

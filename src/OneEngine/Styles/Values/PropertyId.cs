@@ -271,6 +271,9 @@ internal enum PropertyId : ushort
     ColumnWrap,
     OverflowAnchor,
     TextFillColor,
+    TextStrokeWidth,
+    TextStrokeColor,
+    PaintOrder,
     MaxLines,
     BlockEllipsis,
     Continue,
@@ -384,12 +387,45 @@ internal enum PropertyId : ushort
 
     /// <summary><c>interpolate-size</c> (CSS Values 5): whether sizing keywords animate with lengths.</summary>
     InterpolateSize,
+
+    /// <summary><c>alignment-baseline</c> (CSS Inline 3 section 4.2).</summary>
+    AlignmentBaseline,
+
+    /// <summary><c>dominant-baseline</c> (CSS Inline 3 section 4.1).</summary>
+    DominantBaseline,
+
+    /// <summary><c>baseline-source</c> (CSS Inline 3 section 5).</summary>
+    BaselineSource,
+
+    /// <summary><c>animation-trigger</c> (Animation Triggers 1).</summary>
+    AnimationTrigger,
+
+    /// <summary><c>timeline-trigger-name</c>.</summary>
+    TimelineTriggerName,
+
+    /// <summary><c>timeline-trigger-source</c>.</summary>
+    TimelineTriggerSource,
+
+    /// <summary><c>timeline-trigger-activation-range-start</c>.</summary>
+    TimelineTriggerActivationRangeStart,
+
+    /// <summary><c>timeline-trigger-activation-range-end</c>.</summary>
+    TimelineTriggerActivationRangeEnd,
+
+    /// <summary><c>timeline-trigger-active-range-start</c>.</summary>
+    TimelineTriggerActiveRangeStart,
+
+    /// <summary><c>timeline-trigger-active-range-end</c>.</summary>
+    TimelineTriggerActiveRangeEnd,
+
+    /// <summary><c>trigger-scope</c>.</summary>
+    TriggerScope,
 }
 
 /// <summary>Names and inheritance of <see cref="PropertyId"/> values.</summary>
 internal static class Properties
 {
-    public const int Count = (int)PropertyId.InterpolateSize + 1;
+    public const int Count = (int)PropertyId.TriggerScope + 1;
 
     private static readonly string[] Names =
     [
@@ -427,7 +463,7 @@ internal static class Properties
         "text-decoration-inset", "word-space-transform", "baseline-shift", "reading-flow", "reading-order", "frame-sizing",
         "text-emphasis-style", "text-emphasis-color", "text-emphasis-position", "touch-action",
         "block-step-size", "block-step-insert", "block-step-align", "block-step-round",
-        "column-height", "column-wrap", "overflow-anchor", "-webkit-text-fill-color",
+        "column-height", "column-wrap", "overflow-anchor", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color", "paint-order",
         "max-lines", "block-ellipsis", "continue", "-webkit-box-orient",
         "anchor-name", "anchor-scope", "position-anchor", "position-area", "position-try-fallbacks", "position-try-order", "position-visibility",
         "text-decoration-skip-ink", "ruby-align", "ruby-position", "ruby-overhang", "ruby-merge",
@@ -449,6 +485,8 @@ internal static class Properties
         "-webkit-box-pack", "-webkit-box-direction", "-webkit-box-flex", "-webkit-box-ordinal-group",
         "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars",
         "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "interpolate-size",
+        "alignment-baseline", "dominant-baseline", "baseline-source",
+        "animation-trigger", "timeline-trigger-name", "timeline-trigger-source", "timeline-trigger-activation-range-start", "timeline-trigger-activation-range-end", "timeline-trigger-active-range-start", "timeline-trigger-active-range-end", "trigger-scope",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();
@@ -468,14 +506,14 @@ internal static class Properties
             or PropertyId.Direction or PropertyId.Color or PropertyId.ListStyleType or PropertyId.ListStylePosition or PropertyId.Orphans or PropertyId.Widows
             or PropertyId.TextShadow or PropertyId.ImageRendering or PropertyId.ListStyleImage or PropertyId.ImageOrientation or PropertyId.ImageAnimation
             or PropertyId.TextUnderlineOffset or PropertyId.TextUnderlinePosition or PropertyId.WordSpaceTransform
-            or PropertyId.TextFillColor or PropertyId.TextEmphasisStyle or PropertyId.TextEmphasisColor or PropertyId.TextEmphasisPosition
+            or PropertyId.TextFillColor or PropertyId.TextStrokeWidth or PropertyId.TextStrokeColor or PropertyId.PaintOrder or PropertyId.TextEmphasisStyle or PropertyId.TextEmphasisColor or PropertyId.TextEmphasisPosition
             or PropertyId.FontVariantLigatures or PropertyId.FontVariantCaps or PropertyId.FontVariantNumeric or PropertyId.FontVariantEastAsian or PropertyId.FontVariantPosition or PropertyId.FontVariantAlternates or PropertyId.FontVariantEmoji or PropertyId.FontFeatureSettings or PropertyId.FontSynthesisPosition or PropertyId.TextWrapStyle or PropertyId.FontLanguageOverride or PropertyId.TextBoxEdge or PropertyId.HyphenateCharacter or PropertyId.TextAutospace or PropertyId.TextSpacingTrim or PropertyId.TextFit or PropertyId.HangingPunctuation
             or PropertyId.FontVariantLigatures or PropertyId.FontVariantCaps or PropertyId.FontVariantNumeric or PropertyId.FontVariantEastAsian or PropertyId.FontVariantPosition or PropertyId.FontVariantAlternates or PropertyId.FontVariantEmoji or PropertyId.FontFeatureSettings or PropertyId.FontPalette or PropertyId.MathDepth or PropertyId.MathStyle or PropertyId.FontSynthesisPosition or PropertyId.TextWrapStyle or PropertyId.FontLanguageOverride or PropertyId.TextBoxEdge or PropertyId.HyphenateCharacter
             or PropertyId.TextDecorationSkipInk or PropertyId.RubyAlign or PropertyId.RubyPosition or PropertyId.RubyOverhang or PropertyId.RubyMerge
             or PropertyId.WordBreak or PropertyId.OverflowWrap or PropertyId.LineBreak or PropertyId.Hyphens or PropertyId.TabSize
             or PropertyId.TextAlignLast or PropertyId.TextJustify or PropertyId.TextTransform
             or PropertyId.BorderCollapse or PropertyId.BorderSpacing or PropertyId.EmptyCells or PropertyId.CaptionSide or PropertyId.PointerEvents or PropertyId.AccentColor or PropertyId.CaretColor or PropertyId.ColorScheme or PropertyId.Cursor or PropertyId.ScrollbarColor or PropertyId.Page or PropertyId.FontVariationSettings or PropertyId.FontOpticalSizing or PropertyId.Quotes or PropertyId.FontSynthesisWeight or PropertyId.FontSynthesisStyle or PropertyId.FontSynthesisSmallCaps or PropertyId.FontKerning or PropertyId.FontSizeAdjust or PropertyId.WritingMode or PropertyId.TextOrientation or PropertyId.TextCombineUpright or PropertyId.BlockEllipsis or PropertyId.ForcedColorAdjust or PropertyId.Interactivity or PropertyId.HyphenateLimitChars
-            or PropertyId.InterpolateSize => true,
+            or PropertyId.InterpolateSize or PropertyId.DominantBaseline => true,
         _ => false,
     };
 

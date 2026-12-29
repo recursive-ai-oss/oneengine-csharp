@@ -91,6 +91,13 @@ internal static class PropertyIds
     public static readonly int AnimationRangeEnd = Get("animation-range-end");
     public static readonly int AnimationRangeStart = Get("animation-range-start");
     public static readonly int AnimationTimeline = Get("animation-timeline");
+    public static readonly int AnimationTrigger = Get("animation-trigger");
+    public static readonly int TimelineTriggerActivationRangeEnd = Get("timeline-trigger-activation-range-end");
+    public static readonly int TimelineTriggerActivationRangeStart = Get("timeline-trigger-activation-range-start");
+    public static readonly int TimelineTriggerActiveRangeEnd = Get("timeline-trigger-active-range-end");
+    public static readonly int TimelineTriggerActiveRangeStart = Get("timeline-trigger-active-range-start");
+    public static readonly int TimelineTriggerName = Get("timeline-trigger-name");
+    public static readonly int TimelineTriggerSource = Get("timeline-trigger-source");
     public static readonly int ColumnCount = Get("column-count");
     public static readonly int ColumnWidth = Get("column-width");
     public static readonly int ContainerName = Get("container-name");
@@ -682,7 +689,6 @@ internal sealed class StyleRule
     /// <summary>The rule was put into a sheet by itself: <see cref="RuleNode"/> is a node of its own parse, not of the sheet's tree.</summary>
     public bool Apart;
     public List<CssNode> DeclNodes = [];
-    public CssTree? DeclTree;
     public SelectorList? Selectors;
     /// <summary>The canonical text of <see cref="Selectors"/>, empty for a rule that has none.</summary>
     public string SelectorText => AuthoredSelectors ?? Selectors?.ToString() ?? string.Empty;
@@ -698,14 +704,43 @@ internal sealed class StyleRule
     /// <summary>The rule was parsed in quirks mode, so its values may be quirky (<see cref="QuirkyValues"/>).</summary>
     public bool Quirks;
 
+    // What few rules have is kept apart: a sheet adopted by many shadow trees gives a page a hundred thousand rules.
+    private Rare? _rare;
+
+    private sealed class Rare
+    {
+        public CssTree? DeclTree;
+        public ContainerCondition? Container;
+        public ScopeBlock? CssScope;
+        public string? AuthoredSelectors;
+    }
+
+    public CssTree? DeclTree
+    {
+        get => _rare?.DeclTree;
+        set { if (value is not null || _rare is not null) { (_rare ??= new()).DeclTree = value; } }
+    }
+
     /// <summary>The condition of the innermost <c>@container</c> rule around this rule, or null; the rule applies to an element only when every condition in the chain is true for it.</summary>
-    public ContainerCondition? Container;
+    public ContainerCondition? Container
+    {
+        get => _rare?.Container;
+        set { if (value is not null || _rare is not null) { (_rare ??= new()).Container = value; } }
+    }
 
     /// <summary>The innermost <c>@scope</c> rule around this rule, or null.</summary>
-    public ScopeBlock? CssScope;
+    public ScopeBlock? CssScope
+    {
+        get => _rare?.CssScope;
+        set { if (value is not null || _rare is not null) { (_rare ??= new()).CssScope = value; } }
+    }
 
     /// <summary>The selectors of a rule inside <c>@scope</c> as they read, without what restyling is told about them.</summary>
-    public string? AuthoredSelectors;
+    public string? AuthoredSelectors
+    {
+        get => _rare?.AuthoredSelectors;
+        set { if (value is not null || _rare is not null) { (_rare ??= new()).AuthoredSelectors = value; } }
+    }
 
     /// <summary>For <see cref="ScopeRoot"/>: the rule applies in every tree (user-agent and user sheets).</summary>
     public const int EveryTree = -2;

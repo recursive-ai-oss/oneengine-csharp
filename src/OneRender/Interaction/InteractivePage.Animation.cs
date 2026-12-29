@@ -47,9 +47,11 @@ public sealed partial class InteractivePage
     public double AnimationTime => _motionNow;
 
     // The layout and scroll position the progress timelines were last read from; a frame is wanted when the page has moved since.
-    private (FragmentTree? Tree, int Version, int Scrolled) _timelinesReadAt;
+    private (FragmentTree?, int, int, int) _timelinesReadAt;
 
-    private bool TimelinesStale => _page.Motion is { } m && (m.ProgressCount > 0 || m.ScriptTimelines.Count > 0) && _timelinesReadAt != (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
+    private (FragmentTree?, int, int, int) TimelinesReadFrom => (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version, _page.Styled.TimelineEpoch);
+
+    private bool TimelinesStale => _page.Motion is { } m && (m.ProgressCount > 0 || m.TriggeredCount > 0 || m.ScriptTimelines.Count > 0) && _timelinesReadAt != TimelinesReadFrom;
 
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
     public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
@@ -178,7 +180,7 @@ public sealed partial class InteractivePage
         _quietCount = 0;
         LookBeforeTick(motion, before);
         RefreshTimelineKeys();
-        _timelinesReadAt = (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
+        _timelinesReadAt = TimelinesReadFrom;
         MotionLevel level = motion.Tick(_motionNow);
         InputOutcome outcome = caret | ApplyMotionLevel(motion, level, cancellationToken) | _carryOutcome;
         if (level != MotionLevel.None)
@@ -423,6 +425,7 @@ public sealed partial class InteractivePage
         _hits.TrimMemory();
         _repaintPainter?.TrimMemory();
         _repaintList?.TrimMemory();
+        _frameList = null;
         _trimmed = true;
     }
 
@@ -722,8 +725,6 @@ public sealed partial class InteractivePage
                 TransitionEvent e = _transitionEvent is { IsDispatching: false } free ? free : new TransitionEvent(type);
                 _transitionEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
-                // Each dispatch is a new event to a host that kept the last one's object on it.
-                e.Inner.HostData = e;
                 e.PropertyName = p.Name;
                 (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
@@ -735,8 +736,6 @@ public sealed partial class InteractivePage
                 AnimationEvent e = _animationEvent is { IsDispatching: false } free ? free : new AnimationEvent(type);
                 _animationEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
-                // Each dispatch is a new event to a host that kept the last one's object on it.
-                e.Inner.HostData = e;
                 e.AnimationName = p.Name;
                 (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;

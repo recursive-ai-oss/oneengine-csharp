@@ -154,6 +154,18 @@ internal sealed partial class RuleGatherer
     private SelectorList? MarkScoped(Frame f, ScopeBlock block, string authored, SelectorList list)
     {
         var sb = new StringBuilder(":where(*");
+        // A shadow host can be the scoping root (section 3.5), and is featureless: only a part that names it matches it.
+        bool hostRoot = block.Start is null;
+        for (int i = 0; !hostRoot && i < block.Start!.Count; i++)
+        {
+            hostRoot = block.Start.Items[i].SubjectMentionsHost;
+        }
+
+        if (hostRoot)
+        {
+            sb.Append(", :host");
+        }
+
         for (ScopeBlock? b = block; b is not null; b = b.Outer)
         {
             foreach (SelectorList? part in (ReadOnlySpan<SelectorList?>)[b.Start, b.End])

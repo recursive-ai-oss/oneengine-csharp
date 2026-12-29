@@ -24,13 +24,14 @@ public sealed partial class DisplayList
     public const int FormatMajor = 1;
 
     /// <summary>Minor version of the format this library writes. Higher minors only add item kinds and fields.</summary>
-    public const int FormatMinor = 7;
+    public const int FormatMinor = 9;
 
     private const int FlagInset = 1;
     private const int FlagTiled = 2;
     private const int FlagEvenOdd = 1;
     private const int FlagRtl = 1;
     private const int FlagSyntheticBold = 2;
+    private const int FlagCarriesText = 4;
 
     internal PagedArray<ItemRecord, Blocks256> _items = new(64);
 
@@ -601,6 +602,77 @@ public sealed partial class DisplayList
         ReadOnlySpan<char> text,
         bool rightToLeft,
         float blur,
+        bool syntheticBold) =>
+        AddGlyphRun(ItemKind.GlyphRun, id, face, fontSize, originX, originY, in color, 0f, false, glyphIds, x, y, clusters, text, rightToLeft, blur, syntheticBold);
+
+    /// <summary>
+    /// Strokes the outlines of a run of glyphs of one face (format 1.8): a line <paramref name="strokeWidth"/> wide, centered on each
+    /// outline, with miter joins of limit 4. The glyph arguments are those of <c>DrawGlyphRun</c>; a filled run of the same glyphs is a
+    /// separate item, and the order of the two is the order they paint in. Color bitmap glyphs are not stroked.
+    /// </summary>
+    /// <param name="id">The item's stable id, its own and not the filled run's.</param>
+    /// <param name="face">The OneFont face.</param>
+    /// <param name="fontSize">Font size in CSS pixels, greater than 0.</param>
+    /// <param name="originX">X of the run's origin.</param>
+    /// <param name="originY">Y of the run's baseline origin.</param>
+    /// <param name="color">Stroke color.</param>
+    /// <param name="strokeWidth">Width of the line in CSS pixels, greater than 0 and at most 10000.</param>
+    /// <param name="glyphIds">Glyph ids in the face, in visual order.</param>
+    /// <param name="x">Per-glyph pen x relative to the origin.</param>
+    /// <param name="y">Per-glyph y offset from the baseline; empty or the same length as <paramref name="glyphIds"/>.</param>
+    /// <param name="clusters">Per-glyph index into <paramref name="text"/>.</param>
+    /// <param name="text">The source text of the run.</param>
+    /// <param name="rightToLeft">True when the run's text direction is right to left.</param>
+    /// <param name="syntheticBold">True when the outline is emboldened before it is stroked, as the filled run's is.</param>
+    /// <param name="carriesText">
+    /// True when no filled run of these glyphs is visible, so a backend that writes text takes it from this item. When false the
+    /// stroke is decoration and the text is the filled run's.
+    /// </param>
+    /// <exception cref="ArgumentException">The glyph arrays have different lengths.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number, cluster index or glyph id is out of range.</exception>
+    /// <exception cref="DisplayListLimitException">The list would exceed its limits.</exception>
+    public void DrawStrokeGlyphRun(
+        ItemId id,
+        FontFace face,
+        float fontSize,
+        float originX,
+        float originY,
+        in PaintColor color,
+        float strokeWidth,
+        ReadOnlySpan<int> glyphIds,
+        ReadOnlySpan<float> x,
+        ReadOnlySpan<float> y,
+        ReadOnlySpan<int> clusters,
+        ReadOnlySpan<char> text,
+        bool rightToLeft = false,
+        bool syntheticBold = false,
+        bool carriesText = false)
+    {
+        if (!(strokeWidth > 0f && strokeWidth <= 1e4f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(strokeWidth));
+        }
+
+        AddGlyphRun(ItemKind.StrokeGlyphRun, id, face, fontSize, originX, originY, in color, strokeWidth, carriesText, glyphIds, x, y, clusters, text, rightToLeft, 0f, syntheticBold);
+    }
+
+    private void AddGlyphRun(
+        ItemKind kind,
+        ItemId id,
+        FontFace face,
+        float fontSize,
+        float originX,
+        float originY,
+        in PaintColor color,
+        float strokeWidth,
+        bool carriesText,
+        ReadOnlySpan<int> glyphIds,
+        ReadOnlySpan<float> x,
+        ReadOnlySpan<float> y,
+        ReadOnlySpan<int> clusters,
+        ReadOnlySpan<char> text,
+        bool rightToLeft,
+        float blur,
         bool syntheticBold)
     {
         ArgumentNullException.ThrowIfNull(face);
@@ -658,7 +730,15 @@ public sealed partial class DisplayList
             _requiredMinor = Math.Max(_requiredMinor, 5);
         }
 
-        Begin(ItemKind.GlyphRun, id, bounds, (rightToLeft ? FlagRtl : 0) | (syntheticBold ? FlagSyntheticBold : 0), 8);
+        bool stroke = kind == ItemKind.StrokeGlyphRun;
+        if (stroke)
+        {
+            // A miter of limit 4 reaches at most twice the width from the outline.
+            bounds = bounds.Inflate(2f * strokeWidth);
+            _requiredMinor = Math.Max(_requiredMinor, 8);
+        }
+
+        Begin(kind, id, bounds, (rightToLeft ? FlagRtl : 0) | (syntheticBold ? FlagSyntheticBold : 0) | (carriesText ? FlagCarriesText : 0), stroke ? 9 : 8);
         int idx = _count - 1;
         PutF(originX);
         PutF(originY);
@@ -666,6 +746,13 @@ public sealed partial class DisplayList
         PutColor(ClampColor(color));
         PutF(blur);
         H(Bits(blur));
+        if (stroke)
+        {
+            PutF(strokeWidth);
+            H(Bits(strokeWidth));
+            H(carriesText ? 1UL : 0UL);
+        }
+
         ref ItemRecord rec = ref _items[idx];
         rec.A = faceIndex;
         rec.B = _glyphCount;
@@ -930,6 +1017,35 @@ public sealed partial class DisplayList
         PutF(opacity);
         _items[_count - 1].A = (int)blend;
         H((ulong)blend);
+        FinishPush(_count - 1);
+    }
+
+    /// <summary>
+    /// Starts the group of one plane of a set of crossing planes in a 3D rendering context (CSS Transforms 2 §4.1.2), format 1.9: opacity 1,
+    /// normal blending, closed by <see cref="PopGroup"/>. A backend that orders by depth keeps the planes of one set apart and composites
+    /// them per pixel, the nearer over the farther, once something else is painted over them, the scope around them ends or the drawing
+    /// ends. A backend that does not may draw each as a plain group, in list order.
+    /// </summary>
+    /// <param name="id">The item's stable id.</param>
+    /// <param name="plane">The plane's depth, in the coordinates the group is pushed in.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A coefficient is not finite, or the set or rank is negative or above 16,777,215.</exception>
+    public void PushGroup(ItemId id, in PlaneDepth plane)
+    {
+        if (!float.IsFinite(plane.A) || !float.IsFinite(plane.B) || !float.IsFinite(plane.C) || (uint)plane.Set > PlaneDepth.MaxIndex || (uint)plane.Rank > PlaneDepth.MaxIndex)
+        {
+            throw new ArgumentOutOfRangeException(nameof(plane));
+        }
+
+        Begin(ItemKind.PushGroup, id, RectF.Empty, 0, 6);
+        PutF(1f);
+        PutF(plane.A);
+        PutF(plane.B);
+        PutF(plane.C);
+        PutF(plane.Set);
+        PutF(plane.Rank);
+        _items[_count - 1].A = (int)BlendMode.Normal;
+        H((ulong)BlendMode.Normal);
+        _requiredMinor = Math.Max(_requiredMinor, 9);
         FinishPush(_count - 1);
     }
 

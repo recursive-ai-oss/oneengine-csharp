@@ -656,9 +656,17 @@ public sealed partial class DisplayList
         int d = newCount - oldCount;
         // An item that comes out as the one it replaces (same place in the range, same content, context and bounds) draws the same pixels: no damage.
         int same = Math.Min(oldCount, newCount);
-        for (int i = 0; i < oldCount; i++)
+        // Items added or removed in the middle move the ones after them: those that come out the same at the end of the range are not damaged either.
+        int tail = 0;
+        while (tail < same && IsSameItem(ref _items[oldEnd - 1 - tail], ref _items[newFirst + newCount - 1 - tail]))
         {
-            if (i < same && IsSameItem(ref _items[start + i], ref _items[newFirst + i]))
+            tail++;
+        }
+
+        int aligned = same - tail;
+        for (int i = 0; i < oldCount - tail; i++)
+        {
+            if (i < aligned && IsSameItem(ref _items[start + i], ref _items[newFirst + i]))
             {
                 continue;
             }
@@ -666,9 +674,9 @@ public sealed partial class DisplayList
             damage.Add(_items[start + i].Device);
         }
 
-        for (int i = 0; i < newCount; i++)
+        for (int i = 0; i < newCount - tail; i++)
         {
-            if (i < same && IsSameItem(ref _items[start + i], ref _items[newFirst + i]))
+            if (i < aligned && IsSameItem(ref _items[start + i], ref _items[newFirst + i]))
             {
                 continue;
             }
@@ -809,7 +817,7 @@ public sealed partial class DisplayList
             n.D = o.D;
         }
 
-        if (n.Kind == ItemKind.GlyphRun && n.C == o.C && n.E == o.E && n.B + n.C == _glyphCount && n.D + n.E == _textCount)
+        if (n.Kind is ItemKind.GlyphRun or ItemKind.StrokeGlyphRun && n.C == o.C && n.E == o.E && n.B + n.C == _glyphCount && n.D + n.E == _textCount)
         {
             Array.Copy(_glyphIds, n.B, _glyphIds, o.B, n.C);
             Array.Copy(_glyphX, n.B, _glyphX, o.B, n.C);
