@@ -56,11 +56,12 @@ public class ContentVisibilityRelevanceTests
     [Fact]
     public void TheContentsOfAHiddenBoxAreSkippedButNotTheBox()
     {
-        var md = MutableDocument.Parse(Ix.Head + "<div id=c style='content-visibility:hidden'><div id=a></div></div></body></html>");
+        var md = MutableDocument.Parse(Ix.Head + "<div id=c style='content-visibility:hidden'><div id=a></div></div><svg><circle id=s r=5></circle></svg></body></html>");
         InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
         MutableNode c = md.GetElementById("c"), a = md.GetElementById("a");
         Assert.True(p.Layout.IsContentSkipped(a));
         Assert.False(p.Layout.IsContentSkipped(c));
+        Assert.False(p.Layout.IsContentSkipped(md.GetElementById("s")));
         c.SetAttribute("style", "");
         Assert.False(p.Layout.IsContentSkipped(a));
     }

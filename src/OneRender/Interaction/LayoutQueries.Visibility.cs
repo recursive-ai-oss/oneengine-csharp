@@ -112,6 +112,22 @@ public sealed partial class LayoutQueries
         }
 
         q.Sync();
-        return InSkippedContents(q.StyledOf(n));
+        StyledNode styled = q.StyledOf(n);
+        if (!styled.IsNull)
+        {
+            return InSkippedContents(styled);
+        }
+
+        // An element without a style of its own here, an SVG shape say, is skipped where its nearest styled ancestor is, or skips.
+        for (Node up = n.Parent; !up.IsNull; up = up.Parent)
+        {
+            StyledNode owner = q.StyledOf(up);
+            if (!owner.IsNull)
+            {
+                return owner.Values.SkipsContents || owner.Values.AutoSkipped || InSkippedContents(owner);
+            }
+        }
+
+        return false;
     }
 }
