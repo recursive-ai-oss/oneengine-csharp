@@ -13,6 +13,8 @@ namespace RecursiveAI.OneHtml.Accessibility.Tree;
 /// </summary>
 internal static class ConstraintValidity
 {
+    private static readonly System.Buffers.SearchValues<char> AsciiDigits = System.Buffers.SearchValues.Create("0123456789");
+
     private const int MaxPatternLength = 256;
     private const int MaxValueLength = 4096;
 
@@ -336,7 +338,7 @@ internal static class ConstraintValidity
         }
 
         return v.Length >= 8 && v[5] == ':' && int.TryParse(v.AsSpan(6, 2), NumberStyles.None, CultureInfo.InvariantCulture, out int s) && s <= 59
-            && (v.Length == 8 || v[8] == '.' && v.Length > 9 && v.AsSpan(9).IndexOfAnyExceptInRange('0', '9') < 0);
+            && (v.Length == 8 || v[8] == '.' && v.Length > 9 && !v.AsSpan(9).ContainsAnyExcept(AsciiDigits));
     }
 
     /// <summary>A date or month below its <c>min</c> or above its <c>max</c>; the strings compare in order when both are valid and the years have the same length.</summary>

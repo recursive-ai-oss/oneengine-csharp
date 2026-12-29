@@ -326,7 +326,7 @@ public sealed class HtmlPageOptions
 
     // The same options for another viewport and device pixel ratio; every other setting is carried over.
     // With `replaceEnvironment`, `media` and `colors` (either may be null) replace the host's environment.
-    internal HtmlPageOptions WithViewport(double width, double height, double devicePixelRatio, MediaFeatures? media = null, SystemColorPalette? colors = null, bool replaceEnvironment = false, (string? Width, string? Height)? margins = null) => new(Fonts)
+    internal HtmlPageOptions WithViewport(double width, double height, double devicePixelRatio, MediaFeatures? media = null, SystemColorPalette? colors = null, bool replaceEnvironment = false, (string? Width, string? Height)? margins = null, ScrollbarMode? scrollbars = null) => new(Fonts)
     {
         ViewportWidth = width,
         ViewportHeight = height,
@@ -342,7 +342,7 @@ public sealed class HtmlPageOptions
         UserAgentStyles = UserAgentStyles,
         PrintMedia = PrintMedia,
         LockedIcb = LockedIcb,
-        Scrollbars = Scrollbars,
+        Scrollbars = scrollbars ?? Scrollbars,
         ScriptingEnabled = ScriptingEnabled,
         HostRunsScripts = HostRunsScripts,
         PrefersReducedMotion = PrefersReducedMotion,
