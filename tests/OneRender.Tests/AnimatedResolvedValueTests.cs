@@ -165,6 +165,57 @@ public class AnimatedResolvedValueTests
         Assert.Empty(low.ComputeCommitStyles());
     }
 
+    [Theory]
+    [InlineData("translateX(0px)", "translateX(50px)", "translateX(25px)", "translate(25px, 0px)")]
+    [InlineData("translateX(0%)", "translateX(50%)", "translateX(25%)", "translate(25%, 0px)")]
+    [InlineData("translateY(0%)", "translateX(50%)", "translate(25%)", "translate(25%, 0px)")]
+    [InlineData("translateX(50px)", "translateY(50px)", "translate(25px, 25px)", "translate(25px, 25px)")]
+    [InlineData("translateX(50px)", "translateZ(50px)", "translate3d(25px, 0px, 25px)", "translate3d(25px, 0px, 25px)")]
+    [InlineData("translateZ(50px)", "translateX(50px)", "translate3d(25px, 0px, 25px)", "translate3d(25px, 0px, 25px)")]
+    [InlineData("translateZ(-50px)", "translateZ(50px)", "translateZ(0px)", "translate3d(0px, 0px, 0px)")]
+    [InlineData("translate(0%)", "translate(50%)", "translate(25%)", "translate(25%, 0px)")]
+    [InlineData("translate(50%)", "translate(100%, 50%)", "translate(75%, 25%)", "translate(75%, 25%)")]
+    [InlineData("translate(0%, 50%)", "translate(50%, 100%)", "translate(25%, 75%)", "translate(25%, 75%)")]
+    [InlineData("translate3d(0,0,-50px)", "translateZ(50px)", "translate3d(0px, 0px, 0px)", "translate3d(0px, 0px, 0px)")]
+    [InlineData("translate(50px, 0px)", "translate(100px, 0px)", "translate(75px)", "translate(75px, 0px)")]
+    [InlineData("translate(50px, -50px)", "translate(100px, 50px)", "translate(75px)", "translate(75px, 0px)")]
+    [InlineData("rotate(30deg)", "rotate(90deg)", "rotate(60deg)", "rotate(60deg)")]
+    [InlineData("rotateZ(30deg)", "rotateZ(90deg)", "rotateZ(60deg)", "rotate3d(0, 0, 1, 60deg)")]
+    [InlineData("rotate(0deg)", "rotateZ(90deg)", "rotate3d(0, 0, 1, 45deg)", "rotate3d(0, 0, 1, 45deg)")]
+    [InlineData("rotateX(0deg)", "rotateX(90deg)", "rotateX(45deg)", "rotate3d(1, 0, 0, 45deg)")]
+    [InlineData("rotate(0deg)", "rotateX(90deg)", "rotate3d(1, 0, 0, 45deg)", "rotate3d(1, 0, 0, 45deg)")]
+    [InlineData("scale(1)", "scale(2)", "scale(1.5)", "scale(1.5, 1.5)")]
+    [InlineData("scale(1, 3)", "scale(2)", "scale(1.5, 2.5)", "scale(1.5, 2.5)")]
+    [InlineData("scaleX(1)", "scaleX(2)", "scaleX(1.5)", "scale(1.5, 1)")]
+    [InlineData("scaleY(1)", "scaleY(2)", "scaleY(1.5)", "scale(1, 1.5)")]
+    [InlineData("scaleZ(1)", "scaleZ(2)", "scaleZ(1.5)", "scale3d(1, 1, 1.5)")]
+    [InlineData("scaleX(2)", "scaleY(2)", "scale(1.5)", "scale(1.5, 1.5)")]
+    [InlineData("scaleX(2)", "scaleY(3)", "scale(1.5, 2)", "scale(1.5, 2)")]
+    [InlineData("scaleZ(1)", "scale(2)", "scale3d(1.5, 1.5, 1)", "scale3d(1.5, 1.5, 1)")]
+    [InlineData("scale(1, 2)", "scale(3, 4)", "scale(2, 3)", "scale(2, 3)")]
+    [InlineData("scale3d(1, 2, 3)", "scale3d(4, 5, 6)", "scale3d(2.5, 3.5, 4.5)", "scale3d(2.5, 3.5, 4.5)")]
+    [InlineData("scale3d(1, 2, 3)", "scale(4, 5)", "scale3d(2.5, 3.5, 2)", "scale3d(2.5, 3.5, 2)")]
+    [InlineData("scale(1, 2)", "scale3d(3, 4, 5)", "scale3d(2, 3, 3)", "scale3d(2, 3, 3)")]
+    [InlineData("skewX(0deg)", "skewX(60deg)", "skewX(30deg)", "skewX(30deg)")]
+    [InlineData("skewX(0deg)", "skewX(90deg)", "skewX(45deg)", "skewX(45deg)")]
+    [InlineData("skewX(0deg)", "skewX(180deg)", "skewX(90deg)", "skewX(90deg)")]
+    [InlineData("skew(0deg, 0deg)", "skew(60deg, 60deg)", "skew(30deg, 30deg)", "skew(30deg, 30deg)")]
+    [InlineData("skew(45deg, 0deg)", "skew(0deg, 45deg)", "skew(22.5deg, 22.5deg)", "skew(22.5deg, 22.5deg)")]
+    [InlineData("perspective(10px)", "perspective(2.5px)", "perspective(4px)", "perspective(4px)")]
+    [InlineData("perspective(10px)", "perspective(none)", "perspective(20px)", "perspective(20px)")]
+    [InlineData("perspective(none)", "perspective(none)", "perspective(none)", "perspective(none)")]
+    [InlineData("matrix(2, 0, 0, 2, 10, 30)", "matrix(4, 0, 0, 6, 14, 10)", "matrix(3, 0, 0, 4, 12, 20)", "matrix(3, 0, 0, 4, 12, 20)")]
+    [InlineData("matrix3d(1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 1, 0, 5, 10, 4, 1)", "matrix3d(3, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, -11, 2, 2, 1)", "matrix3d(2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 2, 0, -3, 6, 3, 1)", "matrix3d(2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 2, 0, -3, 6, 3, 1)")]
+    [InlineData("matrix3d(1, 0, 0, 3, 0, 1, 0, 2, 0, 0, 1, 8, 0, 0, 0, 1)", "matrix3d(1, 0, 0, 5, 0, 1, 0, 8, 0, 0, 1, 14, 0, 0, 0, 1)", "matrix3d(1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 11, 0, 0, 0, 1)", "matrix3d(1, 0, 0, 4, 0, 1, 0, 5, 0, 0, 1, 11, 0, 0, 0, 1)")]
+    public void AnAnimatedTransformKeepsTheFunctionNames(string from, string to, string committed, string computed)
+    {
+        InteractivePage p = Page("div{width:10px;height:10px}", "<div id=a></div>");
+        PageAnimation a = p.Animate(Ix.Id(p, "a"), [new AnimationKeyframe().Set("transform", from), new AnimationKeyframe().Set("transform", to)], new AnimationTiming { Duration = 1000 });
+        a.CurrentTime = 500;
+        Assert.Equal([new KeyValuePair<string, string>("transform", committed)], a.ComputeCommitStyles());
+        Assert.Equal(computed, p.GetAnimatedComputedValue(Ix.Id(p, "a"), "transform"));
+    }
+
     [Fact]
     public void CommitStylesRefusesATargetThatIsNotRendered()
     {

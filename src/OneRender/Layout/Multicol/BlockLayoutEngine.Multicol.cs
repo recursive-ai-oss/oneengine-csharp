@@ -394,7 +394,7 @@ public sealed partial class BlockLayoutEngine
     /// the same with the max-content width. Without a column count the container is one column wide at its narrowest, and without
     /// a column width a column is as wide as the content needs.
     /// </summary>
-    private static void MulticolIntrinsic(Box b, ref double min, ref double max, double spanMin = 0, double spanMax = 0)
+    private void MulticolIntrinsic(Box b, ref double min, ref double max, bool spanners = true)
     {
         ref readonly ComputedValues v = ref b.Values;
         if (!v.IsMulticol || !HoldsColumns(b.Context))
@@ -411,11 +411,88 @@ public sealed partial class BlockLayoutEngine
         gap = Math.Max(0, gap);
         double cw = v.ColumnWidth.Kind == LengthKind.Auto ? 0 : Math.Max(0, v.ColumnWidth.Value);
         int n = Math.Max(1, v.ColumnCount);
-        // A given column-width is what the columns are at their narrowest (the content is allowed to overflow them); the column-span: all
-        // children are outside the columns, so the widest of them is a floor for the whole container.
+        // A given column-width is the column's intrinsic size, whatever the content (it is allowed to overflow the columns); the
+        // column-span: all boxes are outside the columns, so the widest of them is a floor for the whole container.
         double colMin = v.ColumnWidth.Kind == LengthKind.Auto ? min : cw;
-        double colMax = Math.Max(max, cw);
+        double colMax = v.ColumnWidth.Kind == LengthKind.Auto ? max : cw;
+        double spanMin = 0, spanMax = 0;
+        if (spanners)
+        {
+            SpannerIntrinsic(b, out spanMin, out spanMax);
+        }
+
         min = Math.Max((n * colMin) + ((n - 1) * gap), spanMin);
         max = Math.Max((n * colMax) + ((n - 1) * gap), spanMax);
+    }
+
+    // Spanners further up than this are not looked for, so a deep tree of them cannot make sizing quadratic.
+    private const int MaxSpanDepth = 1_000;
+
+    private static bool IsSpanAll(Box b) => b.Kind == BoxKind.Container && b.Level == BoxLevel.Block && b.Values.ColumnSpan == ColumnSpanKind.All;
+
+    // Multicol 1 section 6.1: whether the box spans the columns of a container above it, directly or through blocks a spanner passes.
+    // It is then no part of the column content, and neither of the sizes of the blocks in between.
+    private static bool SpansColumns(Box b)
+    {
+        if (!IsSpanAll(b))
+        {
+            return false;
+        }
+
+        Box p = b.Parent;
+        for (int depth = 0; !p.IsNull && depth < MaxSpanDepth; depth++, p = p.Parent)
+        {
+            if (p.Values.IsMulticol)
+            {
+                return true;
+            }
+
+            if (!Fragmenter.SpanPasses(p))
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    // The widest of the spanners of a multi-column container, from the sizes already measured for them.
+    private void SpannerIntrinsic(Box root, out double min, out double max)
+    {
+        min = max = 0;
+        Box b = root.FirstChild;
+        int depth = 0;
+        while (!b.IsNull)
+        {
+            bool descend = false;
+            if (IsSpanAll(b) && (b.Flags & BoxTraits.OutOfFlow) == 0)
+            {
+                if (!double.IsNaN(_minContent[b.Index]))
+                {
+                    Contribution(b, out double a, out double z);
+                    min = Math.Max(min, a);
+                    max = Math.Max(max, z);
+                }
+            }
+            else
+            {
+                descend = depth < MaxSpanDepth && !b.FirstChild.IsNull && !b.Values.HasInlineSizeContainment && Fragmenter.SpanPasses(b);
+            }
+
+            if (descend)
+            {
+                b = b.FirstChild;
+                depth++;
+                continue;
+            }
+
+            while (b.NextSibling.IsNull && depth > 0)
+            {
+                b = b.Parent;
+                depth--;
+            }
+
+            b = b.NextSibling;
+        }
     }
 }

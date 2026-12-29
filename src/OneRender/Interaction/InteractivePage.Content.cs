@@ -662,6 +662,7 @@ public sealed partial class InteractivePage
             s.Editor.Select(0, 0);
             s.Initial = s.Editor.Text.ToString();
             s.CascadeEmpty = s.Editor.Length == 0;
+            s.CascadeRtl = s.TextIsRtl;
         }
 
         s.Placeholder = HtmlFrontEnd.PlaceholderOf(element, kind);

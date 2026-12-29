@@ -111,6 +111,17 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.InterpolateSize:
+            {
+                if (!Word(v, ["numeric-only", "allow-keywords"], out int mode))
+                {
+                    return false;
+                }
+
+                _r.Ext.InterpolateKeywords = mode == 1;
+                return true;
+            }
+
             case PropertyId.AppRegion:
             {
                 if (!Word(v, TextExt.AppRegionWords, out int region))
@@ -150,7 +161,7 @@ internal sealed partial class StyleComputer
             {
                 // CSS Conditional 5 section 5: normal | [ size | inline-size ] || scroll-state.
                 int type = 0, seen = 0;
-                bool normal = false, scrollState = false;
+                bool normal = false, scrollState = false, anchored = false;
                 foreach (ComponentValue c in v)
                 {
                     if (c.IsWhitespace)
@@ -158,7 +169,7 @@ internal sealed partial class StyleComputer
                         continue;
                     }
 
-                    if (!IsIdent(c) || ++seen > 2)
+                    if (!IsIdent(c) || ++seen > 3)
                     {
                         return false;
                     }
@@ -168,6 +179,7 @@ internal sealed partial class StyleComputer
                     else if (w.Equals("size", StringComparison.OrdinalIgnoreCase) && type == 0) { type = 2; }
                     else if (w.Equals("inline-size", StringComparison.OrdinalIgnoreCase) && type == 0) { type = 1; }
                     else if (w.Equals("scroll-state", StringComparison.OrdinalIgnoreCase) && !scrollState) { scrollState = true; }
+                    else if (w.Equals("anchored", StringComparison.OrdinalIgnoreCase) && !anchored) { anchored = true; }
                     else { return false; }
                 }
 
@@ -178,6 +190,7 @@ internal sealed partial class StyleComputer
 
                 _r.Ext.ContainerType = (byte)type;
                 _r.Ext.ScrollStateContainer = scrollState;
+                _r.Ext.AnchoredContainer = anchored;
                 return true;
             }
 
@@ -382,6 +395,50 @@ internal sealed partial class StyleComputer
                 }
 
                 _r.Ext.BoxAlign = (byte)ba;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxPack:
+            {
+                if (!Word(v, ["start", "center", "end", "justify"], out int bp))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxPack = (byte)bp;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxDirection:
+            {
+                if (!Word(v, ["normal", "reverse"], out int bd))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxReverse = bd == 1;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxFlex:
+            {
+                if (!ListNumber(v, out double boxFlex) || !double.IsFinite(boxFlex))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxFlex = boxFlex;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxOrdinalGroup:
+            {
+                if (!TryInteger(v, out int group) || group < 1)
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxOrdinalM1 = group - 1;
                 return true;
             }
 

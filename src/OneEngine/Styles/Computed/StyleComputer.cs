@@ -147,8 +147,8 @@ internal sealed partial class StyleComputer
         {
             ExRatio = m.XHeight > 0 ? m.XHeight / size : LengthContext.Default.ExRatio,
             // CSS Values 4 section 5.1.1: when the zero's advance cannot be measured, ch is 0.5em, or 1em where the zero would stand upright.
-            ChRatio = zero > 0 ? zero / size : vertical && font.TextOrientation == TextOrientationKind.Upright ? 1 : LengthContext.Default.ChRatio,
-            IcRatio = ideo > 0 ? ideo / size : LengthContext.Default.IcRatio,
+            ChRatio = zero > 0 || m.ZeroMeasured ? zero / size : vertical && font.TextOrientation == TextOrientationKind.Upright ? 1 : LengthContext.Default.ChRatio,
+            IcRatio = ideo > 0 || m.IdeographMeasured ? ideo / size : LengthContext.Default.IcRatio,
             CapRatio = m.CapHeight > 0 ? m.CapHeight / size : LengthContext.Default.CapRatio,
         };
     }
@@ -244,6 +244,10 @@ internal sealed partial class StyleComputer
         // font-size: math reads the element's math-depth, so the math properties are resolved first.
         Step(PropertyId.MathStyle, hasParent);
         Step(PropertyId.MathDepth, hasParent);
+        // lh and rlh in font-size are the parent's line height, and on the root the initial values' (CSS Values 4 section 6.1.1).
+        double inheritedLineHeight = UsedLineHeight(in _parent) / _parent.Zoom;
+        _parentCtx = _parentCtx with { LineHeight = inheritedLineHeight, RootLineHeight = isRoot ? inheritedLineHeight : _parentCtx.RootLineHeight };
+        _ctx = _parentCtx;
         Step(PropertyId.FontSize, hasParent);
         // Everything after font-size resolves em against the element's own size (CSS Values 4 §6.1.1).
         // The largest size that is used, as browsers cap it: beyond it a few words make tens of thousands of pages.
@@ -265,7 +269,7 @@ internal sealed partial class StyleComputer
         ApplyFontRelativeRatios();
         // line-height comes right after the font because the lh unit (CSS Values 4 §6.1.2) is the element's own computed line height
         // everywhere except in line-height itself, where it is the parent's.
-        _ctx = _ctx with { LineHeight = hasParent ? UsedLineHeight(in _parent) / _parent.Zoom : 0 };
+        _ctx = _ctx with { LineHeight = inheritedLineHeight, RootLineHeight = isRoot ? inheritedLineHeight : _ctx.RootLineHeight };
         Step(PropertyId.LineHeight, hasParent);
         double ownLineHeight = UsedLineHeight(in _r) / _zoom;
         _ctx = _ctx with { LineHeight = ownLineHeight, RootLineHeight = isRoot ? ownLineHeight : _ctx.RootLineHeight };
@@ -763,6 +767,12 @@ internal sealed partial class StyleComputer
             _r.Contain |= ContainParts.Style | (_r.Ext.ContainerType == 2 ? ContainParts.Size : ContainParts.InlineSize);
         }
 
+        // CSS Anchor Positioning 2 §2.1: an anchored container has style containment.
+        if (_r.Ext.AnchoredContainer)
+        {
+            _r.Contain |= ContainParts.Style;
+        }
+
         // CSS Backgrounds 3 §4.1: a border whose style is none or hidden has a computed width of 0.
         // The scalar column-rule values are the first item of each list; multi-column layout and its single rule read them.
         // CSS Backgrounds 4 §4.2 (line width snapping): a border width is a whole number of device pixels, rounded down, and a visible
@@ -864,11 +874,13 @@ internal sealed partial class StyleComputer
                 _r.AlignItemsOverflow = AlignOverflowKind.Default;
                 // The legacy box never wraps its children onto lines, whatever flex-wrap says (Compatibility Standard section 3.4).
                 _r.FlexWrap = FlexWrapKind.NoWrap;
-                // -webkit-box-orient is the legacy box's axis (Compatibility Standard section 3.4.4); only a legacy box reads it.
-                if (_r.Ext.BoxOrientVertical)
-                {
-                    _r.FlexDirection = FlexDirectionKind.Column;
-                }
+                // -webkit-box-orient and -webkit-box-direction are the legacy box's axis and -webkit-box-pack places its items on it
+                // (Compatibility Standard section 3.4.4); flex-direction and justify-content do not apply to it.
+                _r.FlexDirection = _r.Ext.BoxOrientVertical
+                    ? _r.Ext.BoxReverse ? FlexDirectionKind.ColumnReverse : FlexDirectionKind.Column
+                    : _r.Ext.BoxReverse ? FlexDirectionKind.RowReverse : FlexDirectionKind.Row;
+                _r.JustifyContent = _r.Ext.BoxPack switch { 1 => AlignKind.Center, 2 => AlignKind.FlexEnd, 3 => AlignKind.SpaceBetween, _ => AlignKind.FlexStart };
+                _r.JustifyContentOverflow = AlignOverflowKind.Default;
             }
             else if (_r.Display.Outside == OuterDisplay.Inline)
             {
