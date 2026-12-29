@@ -273,6 +273,11 @@ public sealed partial class LayoutQueries
             empty = !ApplyClips(fragment, hasRoot ? rootFragment : -1, in scrollMargin, ref rect, out reachedRoot);
         }
 
+        if (!empty && EffectClipOf(fragment, out Rect own))
+        {
+            empty = own.Width <= 0 || own.Height <= 0 || !IntersectRects(rect, own, out rect);
+        }
+
         if (!reachedRoot || empty || !IntersectRects(rect, rootBounds, out rect))
         {
             result = new IntersectionResult(reachedRoot ? targetRect : default, rootBounds, default, false, 0);
