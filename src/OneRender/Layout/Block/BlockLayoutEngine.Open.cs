@@ -615,6 +615,17 @@ public sealed partial class BlockLayoutEngine
                         double raw = v.BoxSizing == BoxSizingKind.BorderBox && !v.AspectRatioAuto ? borderW / v.AspectRatio - pv : cw0 / v.AspectRatio;
                         ratioH = Math.Max(0, raw);
                     }
+                    else if (v.HasSizeContainment && c.Kind == BoxKind.Container)
+                    {
+                        // The content of a size contained box is its contain-intrinsic size (CSS Sizing 4 §6), not nothing.
+                        double contained = ContainIntrinsic(c, in v, width: false);
+                        if (double.IsNaN(contained) && v.Frame == FlowFrame.HorizontalTb)
+                        {
+                            contained = ContainedGridExtent(c, columns: false);
+                        }
+
+                        specH = double.IsNaN(contained) ? 0 : contained + gutB;
+                    }
                 }
                 else
                 {

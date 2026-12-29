@@ -31,10 +31,9 @@ public sealed partial class LayoutQueries
     /// <c>Element.checkVisibility(options)</c> (CSSOM View §6, with Containment 2 §3 for <c>content-visibility</c>). False when the element has no box
     /// (<c>display: none</c> on it or an ancestor, <c>display: contents</c>, not attached, a node of another document) or when an ancestor has
     /// <c>content-visibility: hidden</c>; then, as the options ask, when it or an ancestor has <c>opacity: 0</c>, when its <c>visibility</c> is
-    /// <c>hidden</c> or <c>collapse</c>, and when an ancestor with <c>content-visibility: auto</c> is skipping its contents. The engine lays
-    /// out and paints <c>content-visibility</c> contents regardless; only this query reads the property. An <c>auto</c> ancestor counts as
-    /// skipping when its border box does not touch the viewport (the specification leaves the margin and the other relevance reasons to the
-    /// user agent; focus and selection inside are not considered). Allocates nothing.
+    /// <c>hidden</c> or <c>collapse</c>, and when an ancestor with <c>content-visibility: auto</c> is skipping its contents. An <c>auto</c> ancestor is
+    /// skipping when an interactive page found it not relevant to the user (CSS Contain 2 §4.3); a page that is only rendered skips none.
+    /// Allocates nothing.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <param name="options">The options; default asks only for the box and hidden content.</param>
@@ -89,24 +88,12 @@ public sealed partial class LayoutQueries
                 return false;
             }
 
-            if (options.ContentVisibilityAuto && v.ContentVisibility == ContentVisibilityKind.Auto && SkipsContents(a))
+            if (options.ContentVisibilityAuto && v.AutoSkipped)
             {
                 return false;
             }
         }
 
         return true;
-    }
-
-    // An auto element skips its contents while it is not relevant to the user; here, while it does not touch the viewport.
-    private bool SkipsContents(StyledNode a)
-    {
-        Fragment f = FirstFragment(a);
-        if (f.IsNull)
-        {
-            return false;
-        }
-
-        return !IntersectRects(GetBoundingClientRect(a), ViewportRect(), out _);
     }
 }

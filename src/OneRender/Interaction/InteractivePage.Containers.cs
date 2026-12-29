@@ -65,6 +65,7 @@ public sealed partial class InteractivePage
         }
 
         SettleAnchored(ct);
+        _carriedOutcome |= SettleRelevance(frame: false, ct);
         SnapshotNewScrollContainers(ct);
     }
 
