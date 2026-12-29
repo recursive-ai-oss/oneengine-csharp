@@ -1416,9 +1416,11 @@ public sealed partial class BlockLayoutEngine
             a = 0;
         }
 
-        if (v.MinWidth.IsPx)
+        // CSS Sizing 3 §5.2.1: a percentage in a minimum size resolves against zero in a contribution, so a calc() keeps its fixed part.
+        if (v.MinWidth.Kind is LengthKind.Px or LengthKind.Calc)
         {
-            double mn = Math.Max(-bar, borderBox ? v.MinWidth.Value - ph : v.MinWidth.Value - gutters);
+            double fixedMin = v.MinWidth.Resolve(0);
+            double mn = Math.Max(-bar, borderBox ? fixedMin - ph : fixedMin - gutters);
             a = Math.Max(a, mn);
             b = Math.Max(b, mn);
         }
