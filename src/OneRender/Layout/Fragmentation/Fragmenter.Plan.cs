@@ -268,6 +268,7 @@ internal sealed partial class Fragmenter
         _collectNested = inp.Nested;
         _repeatLimit = ExpectedColumnHeight(in inp) / 4;
         _floatsBreak = !inp.Balance;
+        _wrappedRows = wrap;
         _leadTop = double.NegativeInfinity;
         Collect(tree, inp.Frag, inp.ContentTop, FragmentationKind.Column, true, ct);
         Finish();
