@@ -32,6 +32,11 @@ public class OcclusionTests
     [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect width='10' height='10'/></svg>", true)]
     [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect x='-100' y='-100' width='10' height='10'/></svg>", false)]
     [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect width='10' height='10' style='filter:drop-shadow(-140px -140px red)'/></svg>", false)]
+    // Unused definitions and unfiltered content reach no further than the shapes, which here only touch the target's corner.
+    [InlineData(Target + "<svg style='position:absolute;left:100px;top:100px;width:100px;height:100px;overflow:visible'><defs><filter id='b'><feGaussianBlur stdDeviation='30'/></filter></defs><rect width='100' height='100'/></svg>", true)]
+    [InlineData(Target + "<svg style='position:absolute;left:100px;top:100px;width:100px;height:100px;overflow:visible'><defs><filter id='b'><feGaussianBlur stdDeviation='30'/></filter></defs><rect width='100' height='100' style='filter:url(#b)'/></svg>", false)]
+    [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><foreignObject width='10' height='10'><div style='width:10px;height:10px;background:blue'></div></foreignObject></svg>", true)]
+    [InlineData(Target + "<svg style='position:absolute;left:150px;top:150px;width:100px;height:100px;overflow:visible'><rect x='10' width='10' height='10' fill='none' stroke='red' stroke-width='100'/></svg>", false)]
     [InlineData("<style>body{transform-style:preserve-3d}div{position:absolute;width:100px;height:100px;background:red}</style><div style='transform:translateZ(-10px) rotateY(30deg)'></div><div id=t></div>", false)]
     [InlineData("<style>body{transform-style:preserve-3d}div{position:absolute;width:100px;height:100px;background:red}</style><div style='transform:translateZ(-10px) rotateY(10deg)'></div><div id=t></div>", true)]
     public void ElementIsUnobstructed(string body, bool expected)
