@@ -274,9 +274,15 @@ Edges of backgrounds, borders and clips snap to `round(x * dpr) / dpr` per edge 
 
 CSS Position 3 §3: the containing block of a fixed box is the viewport, so the overflow clip and scrolling of an ancestor that does not form it (no transform, perspective, filter, containment or will-change that implies one) do not apply to it. A fixed box inside a stacking context that lies under such a clipping or scrolling ancestor, and that has no effect of its own (opacity, filter, mask, clip-path, blend), is painted and hit-tested in the root stacking context at its own z-index, in tree order among equals. Boxes under an effect keep painting inside it, since the effect applies to them.
 
-## Run-in (CSS Display 3 section 7)
+## Run-in boxes (CSS Display 3 section 7)
 
-`display: run-in`, alone or with other keywords, is an invalid value and the declaration is dropped. Browsers do not implement it and reject it the same way.
+`display: run-in` computes to an inline-level box. When the box tree is built, a run-in sequence (consecutive run-in boxes with the white space and out-of-flow boxes between them) that is directly followed by a block-level box that does not start a new block formatting context is moved into that block, before its other content and after its marker, and again into the first such block inside it. Details the specification leaves open:
+
+- White space between the last run-in and the block collapses away, as it did between block-level siblings; white space between two run-ins stays.
+- A run-in that holds a block-level box (so the inline box is split around it) or another run-in does not run in. Out-of-flow boxes between the run-ins travel with them.
+- A block that establishes an independent formatting context (overflow other than visible, float, containment, multi-column, flex, grid, table, flow-root) is not run into. A block whose children are all block-level is run into only through its first child; when that child is itself such a formatting-context root, the sequence becomes an anonymous block at the start of the outer block.
+- A sequence that is not followed by a block stays inline content of its parent. Older drafts and CSS 2 turned it into a block; some WPT tests in `css-display/run-in` still expect that and are listed as exclusions.
+- A tree that has a run-in is regenerated whole when its structure changes, because the boxes of a run-in sit under another box than its element's parent.
 
 ## Synthesized small capitals (CSS Fonts 4 section 6.5)
 
@@ -296,7 +302,7 @@ CSS Text 3 section 5: a word is tested against the line together with the end ma
 
 ## Table parts in inline boxes
 
-CSS Tables 3 section 2.2.1 (generate missing parents): consecutive table parts whose parent is an inline box get an anonymous inline-table around them, so they do not split the inline box. A fieldset given a table-internal display value is a regular block-level box, not a table part.
+CSS Tables 3 section 2.2.1 (generate missing parents): consecutive table parts whose parent is an inline box (or a run-in) get an anonymous inline-table around them, so they do not split the inline box. A fieldset given a table-internal display value is a regular block-level box, not a table part.
 
 **`-webkit-line-clamp` keeps what it clamps.** CSS Overflow 4 section 5 suppresses the content after the clamp point. For `line-clamp` and `continue: collapse` that content is not laid out. For the legacy `-webkit-line-clamp` on a `-webkit-box`, Chrome 156 lays all of it out: every element keeps its client rectangles and offsets, and the box's scroll height reaches the last line. What the clamp changes is the height. A block that holds the clamp point ends there, without the margins of what it cuts off; each later block of the same formatting context ends after its own first line; lines go on past those heights. What comes after the clamp point is visually suppressed, as the specification says: it is neither painted nor hit, whatever `overflow` says. Chrome paints it where `overflow` does not clip it (with `overflow: visible`, and as a sliver inside bottom padding); the WPT tests expect it unseen. Where the ellipsis displaces words from the last shown line, the next line still begins where ordinary breaking puts it. Chrome instead cuts the last shown line between characters, so an element in that cut part can have a rectangle there and none here, and Chrome counts the ellipsis in the rectangle of the inline box that holds it, which is not done here.
 

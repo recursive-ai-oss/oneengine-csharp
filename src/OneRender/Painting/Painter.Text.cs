@@ -26,13 +26,16 @@ public sealed partial class Painter
             if (squeeze < 1)
             {
                 // CSS Writing Modes 4 §9.1.1: text wider than the one-em cell is compressed horizontally to fit it.
-                // The text's left edge lands on the cell's content edge, so text that overflows its start side (a right-to-left override) fits too.
+                // The run is moved to start on the cell's content edge before it is squeezed about that edge, so text that overflows the
+                // cell's start side (a right-to-left override) fits too, and draws the same pixels as text that does not.
                 double x0 = _absX[f];
-                _list.PushTransform(Id2(f, 42, 0), new System.Numerics.Matrix3x2((float)squeeze, 0, 0, 1, C(cellLeft - (x0 * squeeze)), 0));
+                _absX[f] = cellLeft;
+                _list.PushTransform(Id2(f, 42, 0), new System.Numerics.Matrix3x2((float)squeeze, 0, 0, 1, C(cellLeft - (cellLeft * squeeze)), 0));
                 _scopes++;
                 PaintTextHorizontal(f);
                 _list.PopTransform();
                 _scopes--;
+                _absX[f] = x0;
                 return;
             }
 
@@ -2079,7 +2082,7 @@ public sealed partial class Painter
 
         // A frame the host runs shows only what the frame host or a document supplies: its address is never looked up as a picture.
         if (box.Node.Replaced == ReplacedKind.Embedded && v.ContentImage.Kind == ImageSourceKind.None && box.Node.Tree is { HostRunsFrames: true }
-            && box.Node.TagName.Equals("iframe", StringComparison.Ordinal))
+            && box.Node.TagName is "iframe" or "frame")
         {
             return;
         }
@@ -2176,7 +2179,7 @@ public sealed partial class Painter
 
         double dw, dh;
         double sx = cr.Width / nw, sy = cr.Height / nh;
-        bool imageDocument = box.Node.Replaced == ReplacedKind.Embedded && box.Node.TagName.Equals("iframe", StringComparison.Ordinal);
+        bool imageDocument = box.Node.Replaced == ReplacedKind.Embedded && box.Node.TagName is "iframe" or "frame";
         // An image shown as a document (iframe) sits centered at its natural size, shrunk to fit; the HTML Standard leaves the rest
         // to the user agent and object-fit does not apply to a frame.
         switch (imageDocument ? ObjectFitKind.ScaleDown : v.ObjectFit)

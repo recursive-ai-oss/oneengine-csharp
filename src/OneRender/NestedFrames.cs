@@ -318,6 +318,11 @@ internal sealed class NestedFrames
         return null;
     }
 
+    /// <summary>True when the host says the element shows a document of another origin (<see cref="IFrameHost.ShowsCrossOriginContent"/>).</summary>
+    internal bool ShowsCrossOriginContent(StyledNode node) =>
+        _options().FrameHost is { } host && node.SourceIndex >= 0 && _document()?.GetNode(node.SourceIndex) is { IsNull: false } element
+        && element.LocalName is "iframe" or "object" or "embed" && host.ShowsCrossOriginContent(element);
+
     internal bool TryGet(StyledNode node, double width, double height, out HtmlPage? page) => Resolve(node, width, height, true, out page, out _, out _);
 
     /// <summary>The same, with the interactive page that holds the document when there is one.</summary>
@@ -345,7 +350,7 @@ internal sealed class NestedFrames
         int key = KeyOf(node, out int generation);
         if (source >= 0 && _document() is { } document && document.GetNode(source) is { IsNull: false } element)
         {
-            if (askHost && _depth < MaxHostDepth && element.LocalName is "iframe" or "object" or "embed" && _options().FrameHost is { } host
+            if (askHost && _depth < MaxHostDepth && element.LocalName is "iframe" or "frame" or "object" or "embed" && _options().FrameHost is { } host
                 && host.TryGetFrame(element, width, height, out Interaction.InteractivePage hosted) && hosted is not null
                 && !ReferenceEquals(hosted.Page.NestedFrames, this))
             {
@@ -361,9 +366,10 @@ internal sealed class NestedFrames
                 return true;
             }
 
-            if (element.LocalName.Equals("iframe", StringComparison.Ordinal))
+            if (element.LocalName is "iframe" or "frame")
             {
-                srcDoc = SrcDocOf(element, _entries.GetValueOrDefault(key)?.SrcDoc);
+                // A frame has no srcdoc (HTML §16.3); the rest is as for an iframe.
+                srcDoc = element.LocalName == "iframe" ? SrcDocOf(element, _entries.GetValueOrDefault(key)?.SrcDoc) : null;
                 // HTML §15.3.2: the frame element's margin attributes give the margins of the body it shows.
                 marginWidth = element.GetAttribute("marginwidth");
                 marginHeight = element.GetAttribute("marginheight");

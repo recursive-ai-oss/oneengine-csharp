@@ -30,4 +30,12 @@ public interface IFrameHost
     /// ones the embedding page's renderer resolves.</param>
     /// <returns>False to leave the element to <c>srcdoc</c> and <c>IResourceResolver.TryGetDocument</c>.</returns>
     bool TryGetFrame(Node element, double width, double height, out InteractivePage page);
+
+    /// <summary>
+    /// True when the element shows a document of another origin than the embedding one, directly or in a frame inside it. A
+    /// <c>filter: url()</c> is then not applied to the element, so that what the document shows cannot be read from how long the
+    /// filter takes. Called while the embedding page paints, under the same rules as <see cref="TryGetFrame"/>. False by default.
+    /// </summary>
+    /// <param name="element">The <c>iframe</c>, <c>object</c> or <c>embed</c> element.</param>
+    bool ShowsCrossOriginContent(Node element) => false;
 }

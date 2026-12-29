@@ -193,7 +193,7 @@ public sealed partial class BlockLayoutEngine
         double ph = pl + pr + bl + br, pv = pt + pb + bt + bb;
         // CSS Overflow 3 §3: the scrollbars of a scroll container take room from its content box, inside the border box.
         double gutL = 0, gutR = 0, gutB = 0;
-        if (_sbOn && tableLevel is null && !tableCell && c.Kind == BoxKind.Container && !island && c.Index != _vpSource && ScrollbarBits.Applies(in v))
+        if (_sbOn && tableLevel is null && c.Kind == BoxKind.Container && !island && c.Index != _vpSource && ScrollbarBits.Applies(in v))
         {
             ScrollbarBits.GuttersOf(_boxes, c.Index, in v, out gutL, out gutR, out gutB);
         }
@@ -540,6 +540,12 @@ public sealed partial class BlockLayoutEngine
             {
                 // HTML §15.3.13: the legend's margin box that spills past the border comes out of the fieldset's block size.
                 basisH = Math.Max(0, basisH - f.Cursor) + pv;
+            }
+
+            if (double.IsNaN(basisH) && v.Height.Kind == LengthKind.Percent && f.Box >= 0 && f.Box == _zeroPercentCell && ScrollbarBits.Applies(in v))
+            {
+                // CSS Tables 3 section 3.10: while rows are measured, a percentage-height scroll container in a cell is 0 tall.
+                basisH = 0;
             }
 
             ResolveHeights(in v, basisH, pv, smt, smb, borderW, gutterInWidth ? contentW : contentW + gutL + gutR, out specH, out minH, out maxH, out ratioH, cell: tableCell, quirks: _quirks);
@@ -1039,7 +1045,6 @@ public sealed partial class BlockLayoutEngine
             // The inline boxes still exist, as boxes of no size at the start of the content box.
             ref Frame pf = ref _frames[ni];
             var parent = new Fragment(_out, pf.Frag);
-            var empty = new Rect(pf.ContentLeft, pf.ContentTop, 0, 0);
             for (Box d = c.FirstChild; !d.IsNull; d = NextInSubtree(d, c))
             {
                 if (d.Kind == BoxKind.Inline)
@@ -1053,7 +1058,19 @@ public sealed partial class BlockLayoutEngine
 
                     if (up.Index == c.Index)
                     {
-                        _out.AddBox(parent, d, empty);
+                        // CSS2 §9.4.3: a box of no size still moves with the relatively positioned inline boxes it is and sits in.
+                        double dx = 0, dy = 0;
+                        for (Box a = d; a.Index != c.Index; a = a.Parent)
+                        {
+                            if (a.Values.Position == PositionKind.Relative)
+                            {
+                                RelativeOffset(in a.Values, pf.ContentWidth, PercentBasisH(in pf), (pf.Flags & FrameFlags.Rtl) != 0, out double rx, out double ry);
+                                dx += rx;
+                                dy += ry;
+                            }
+                        }
+
+                        _out.AddBox(parent, d, new Rect(pf.ContentLeft + dx, pf.ContentTop + dy, 0, 0));
                     }
                 }
             }

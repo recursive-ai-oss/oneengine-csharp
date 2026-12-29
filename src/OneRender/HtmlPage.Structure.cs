@@ -48,7 +48,7 @@ public sealed partial class HtmlPage
     // False for an attribute that names a resource, or says how to load it, on an element that has no such resource (HTML §4.8).
     private static bool ReadsResource(string element, string name) => name switch
     {
-        "src" => element is "img" or "input" or "iframe" or "embed" or "video" or "audio" or "source",
+        "src" => element is "img" or "input" or "iframe" or "frame" or "embed" or "video" or "audio" or "source",
         "srcset" or "sizes" => element is "img" or "source",
         "loading" => element is "img",
         "srcdoc" => element is "iframe",
@@ -131,6 +131,7 @@ public sealed partial class HtmlPage
             "video" => name is "controls" or "src" or "poster",
             "audio" => name is "controls" or "src",
             "iframe" => name is "src" or "srcdoc",
+            "frame" => name == "src",
             "embed" => name == "src",
             "object" => name == "data",
             _ => false,
@@ -235,6 +236,50 @@ public sealed partial class HtmlPage
     }
 
     private const int MaxMadeAgainOfManyChanges = 256;
+
+    private static bool ReachesFrameset(DocumentChanges changes)
+    {
+        static bool Frameset(MutableNode node) => !node.IsNull && !node.IsStale && node.Kind == NodeKind.Element && node.LocalName == "frameset";
+        foreach (InsertedNode n in changes.Inserted)
+        {
+            if (Frameset(n.Parent))
+            {
+                return true;
+            }
+        }
+
+        foreach (RemovedNode n in changes.Removed)
+        {
+            if (Frameset(n.OldParent))
+            {
+                return true;
+            }
+        }
+
+        foreach (MovedNode n in changes.Moved)
+        {
+            if (Frameset(n.OldParent) || Frameset(n.NewParent))
+            {
+                return true;
+            }
+        }
+
+        foreach (AttributeChange a in changes.Attributes)
+        {
+            if (Frameset(a.Element))
+            {
+                foreach (AttributeDelta d in a.Deltas)
+                {
+                    if (d.LocalName is "cols" or "rows" or "border" or "frameborder" or "bordercolor")
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
 
     private bool ApplyMutation(DocumentChanges changes, WorkingSnapshot from, WorkingSnapshot to, ReadOnlySpan<int> oldToNew, DocumentStyles oldView, StyleSource styles,
         ReadOnlySpan<int> restyled, IReadOnlyList<int>? pseudoMayDiffer, double now, bool fullRestyle, bool newRules, IReadOnlyList<int> customOnly, CancellationToken cancellationToken)
@@ -400,6 +445,12 @@ public sealed partial class HtmlPage
         if (root.IsNull || doc.DocumentElement.IsNull || st.SourceIndexOf(root.Index) != doc.DocumentElement.Index)
         {
             return Fail("root element");
+        }
+
+        // Which children of a frameset get a rectangle depends on its lists and on the children before each, none of them restyled by such a change.
+        if (ReachesFrameset(changes))
+        {
+            return Fail("frameset");
         }
 
         // Attributes the boxes read when they are made, not only the cascade, build the page again; an img is a box of its own, built again alone.

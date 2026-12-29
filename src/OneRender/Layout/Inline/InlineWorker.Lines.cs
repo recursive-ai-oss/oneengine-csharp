@@ -698,7 +698,19 @@ internal sealed partial class InlineWorker
                             Box ob = _boxes.Make(stackBox);
                             FontBox(in ob.Values, ob.Style, out double fa, out double fd, out _, out _);
                             double ctop = request.ContentTop + top + Math.Floor((strut - (fa + fd)) / 2);
-                            Fragment cf = _out.AddBox(_parent, ob, new Rect(request.ContentLeft + xOff, ctop, 0, fa + fd));
+                            // CSS2 §9.4.3: the box is drawn shifted with the relatively positioned inline boxes it is and sits in.
+                            double ox = 0, oy = 0;
+                            for (Box a = ob; !a.IsNull && a.Index != _container.Index; a = a.Parent)
+                            {
+                                if (a.Kind == BoxKind.Inline && a.Values.Position == PositionKind.Relative)
+                                {
+                                    BlockLayoutEngine.RelativeOffset(in a.Values, _availW, ContainerDefiniteHeight(), _container.Values.Direction == DirectionKind.Rtl, out double rx, out double ry);
+                                    ox += rx;
+                                    oy += ry;
+                                }
+                            }
+
+                            Fragment cf = _out.AddBox(_parent, ob, new Rect(request.ContentLeft + xOff + ox, ctop + oy, 0, fa + fd));
                             lastCb = stackBox;
                             lastCbFrag = cf.Index;
                         }
@@ -1549,8 +1561,8 @@ internal sealed partial class InlineWorker
         {
             ref Piece p = ref _pc[t];
             // A forced break ends the line, so the spaces before it are trailing too (CSS Text 3 §4.1.3: spaces at the end of a line are removed).
-            // An inline box that starts here with no border, padding or margin and holds nothing visible (a wbr) does not make the spaces before it count.
-            if (p.Kind is PK.Close or PK.Abs or PK.Br || (p.Kind == PK.Open && p.W == 0))
+            // Nor does an inline box that starts here and holds nothing visible, whatever its border, padding and margin.
+            if (p.Kind is PK.Open or PK.Close or PK.Abs or PK.Br)
             {
                 t--;
                 continue;

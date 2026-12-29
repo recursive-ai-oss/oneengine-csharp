@@ -114,7 +114,7 @@ public sealed partial class HtmlFrontEnd
         // width is fixed from the block's font (the reference sizes the tab at 8 spaces of the block text).
         if (l.TabSize.Kind == LengthKind.Number)
         {
-            double ls = o.LetterSpacing.Kind == LengthKind.Px ? o.LetterSpacing.Value : 0;
+            double ls = o.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? o.LetterSpacing.Resolve(o.FontSize) : 0;
             double ws = o.WordSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? o.WordSpacing.Resolve(o.FontSize) : 0;
             l.TabSize = Length.FromPx(Math.Max(0, l.TabSize.Value) * (fonts.Shape(" ", in o).Width + ls + ws));
         }

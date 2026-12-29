@@ -420,12 +420,15 @@ internal enum PropertyId : ushort
 
     /// <summary><c>trigger-scope</c>.</summary>
     TriggerScope,
+
+    /// <summary><c>field-sizing</c> (CSS Basic User Interface 4 section 7).</summary>
+    FieldSizing,
 }
 
 /// <summary>Names and inheritance of <see cref="PropertyId"/> values.</summary>
 internal static class Properties
 {
-    public const int Count = (int)PropertyId.TriggerScope + 1;
+    public const int Count = (int)PropertyId.FieldSizing + 1;
 
     private static readonly string[] Names =
     [
@@ -487,6 +490,7 @@ internal static class Properties
         "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "interpolate-size",
         "alignment-baseline", "dominant-baseline", "baseline-source",
         "animation-trigger", "timeline-trigger-name", "timeline-trigger-source", "timeline-trigger-activation-range-start", "timeline-trigger-activation-range-end", "timeline-trigger-active-range-start", "timeline-trigger-active-range-end", "trigger-scope",
+        "field-sizing",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();
@@ -530,6 +534,9 @@ internal static class Properties
 
         // CSS Compatibility §3: -webkit-user-select is a legacy alias of user-select.
         map["-webkit-user-select"] = PropertyId.UserSelect;
+
+        // CSS Fonts 4 §2.3: font-stretch is the legacy name of font-width.
+        map["font-width"] = PropertyId.FontStretch;
 
         return map;
     }

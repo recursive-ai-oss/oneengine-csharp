@@ -980,12 +980,13 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 int node = _boxes.NodeIndexOf(c.Index);
-                StyleDeclaration.Source src = rule.GetSource(v.Direction == DirectionKind.Rtl, rule.UsesVar && node >= 0 ? _boxes.Styled.CustomOf(node) : null);
+                bool framed = _boxes.ViewsOn;
+                ComputedValues own = framed ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : v;
+                StyleDeclaration.Source src = rule.GetSource(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar && node >= 0 ? _boxes.Styled.CustomOf(node) : null);
                 ComputedValues cv = _boxes.Styled.Styles.ComputeDetached(src, sid, true);
                 // The rule names physical sides, while layout reads the box through its flow frame; the rule is applied to the box's own
                 // style and the frame view is made again.
-                bool framed = _boxes.ViewsOn;
-                ComputedValues target = framed ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : v;
+                ComputedValues target = own;
                 for (int pi = 0; pi < TryProperties.Length; pi++)
                 {
                     PropertyId id = TryProperties[pi];

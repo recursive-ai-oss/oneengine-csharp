@@ -1644,10 +1644,11 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.IsFlowRoot && bv.Frame != FlowFrame.HorizontalTb && bv.OwnFrame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container
-            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot && !bv.IsScrollContainer && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, out double centreX, out bool nested, out _)) && nested)
+            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (!bv.IsScrollContainer || bv.Ext.BaselineSource != 0) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
         {
-            // A vertical-lr box among vertical-rl lines whose last line sits in a nested block: its last line box (the one on the right) holds the baseline, which is the
-            // middle of that line (CSS Inline 3 §3.2, central). The fragment's content is in page terms, so measure from the right edge.
+            // A vertical-lr box among vertical-rl lines: its last line box (the one on the right), or its first under baseline-source: first, holds
+            // the baseline, which is the middle of that line (CSS Inline 3 §3.2 and §5). The fragment's content is in page terms, so measure
+            // from the right edge.
             e.Base = m.Top + (bb.Height - centreX);
             return;
         }
@@ -1676,7 +1677,7 @@ internal sealed partial class InlineWorker
 
         if (bv.IsFlowRoot && bv.Frame == FlowFrame.VerticalRl && bv.OwnFrame == FlowFrame.VerticalLr && b.Kind == BoxKind.Container
             && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Grid && !bv.IsScrollContainer && !CentralBaseline(in _container.Values)
-            && !double.IsNaN(LastLineCentre(f, out _, out _, out double baseX)))
+            && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1, out _, out double baseX)))
         {
             // Sideways text in vertical-lr lines sits on the alphabetic baseline: the inline-block's is that of its last line box, whose
             // content was turned into the page's axes, so it is measured from the right edge.
@@ -2404,12 +2405,11 @@ internal sealed partial class InlineWorker
         return best;
     }
 
-    /// <summary>The page x of the baseline of the last in-flow line box in a flow root's mapped content, from the fragment's left edge; NaN when there is none.</summary>
-    private double LastLineCentre(Fragment root, out double centreX, out bool nested, out double baselineX)
+    /// <summary>The page x of the baseline of the last (or first) in-flow line box in a flow root's mapped content, from the fragment's left edge; NaN when there is none.</summary>
+    private double LastLineCentre(Fragment root, bool first, out double centreX, out double baselineX)
     {
         centreX = double.NaN;
         baselineX = double.NaN;
-        nested = false;
         Fragment cur = root.FirstChild;
         double offX = 0;
         int guard = 0;
@@ -2427,7 +2427,10 @@ internal sealed partial class InlineWorker
                 centreX = offX + r.X + (r.Width / 2);
                 // The line's over side is its right edge in vertical-lr (Writing Modes 4 §7.5), and its baseline is measured from there.
                 baselineX = offX + r.X + r.Width - cur.Baseline;
-                nested = cur.Parent.Index != root.Index;
+                if (first)
+                {
+                    return centreX;
+                }
             }
             else if (cur.Kind == FragmentKind.Box)
             {

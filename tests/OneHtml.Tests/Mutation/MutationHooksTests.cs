@@ -121,8 +121,9 @@ public class MutationHooksTests
         MutableDocument d = Doc("<div id=p><i id=i1></i><i id=i2></i></div>");
         var log = new Log();
         d.AddMutationHooks(log);
+        // The parsed nodes leave a fragment no one has seen: nothing is removed from it.
         Find(d, "p").SetInnerHtml("<b id=nb></b>");
-        Assert.Equal(["remove i1 from p", "children p", "remove i2 from p", "children p", "remove nb from #documentfragment", "children #documentfragment", "insert nb", "children p", "post nb"], log.Lines.Where(l => !l.StartsWith("attr", StringComparison.Ordinal)).ToList());
+        Assert.Equal(["remove i1 from p", "children p", "remove i2 from p", "children p", "insert nb", "children p", "post nb"], log.Lines.Where(l => !l.StartsWith("attr", StringComparison.Ordinal)).ToList());
     }
 
     [Fact]

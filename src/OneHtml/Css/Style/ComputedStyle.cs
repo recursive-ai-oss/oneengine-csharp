@@ -248,6 +248,9 @@ public sealed partial class ComputedStyle
 
     internal StyleBasis Basis { get; }
 
+    /// <summary>The ids of the properties the cascade decided for this element, those <see cref="IsDeclared(int)"/> answers true for.</summary>
+    internal ReadOnlySpan<int> DeclaredIds => _keyIds;
+
     internal void SetKey(int[] ids, StyleValue[] vals, string[] cNames, StyleValue[] cVals)
     {
         _keyIds = ids;

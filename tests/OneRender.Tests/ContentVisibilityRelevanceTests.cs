@@ -1,7 +1,9 @@
+using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Painting;
 using OneRender.TestSupport;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -49,6 +51,19 @@ public class ContentVisibilityRelevanceTests
         Assert.Equal(40, Height(p, "a"));
         Assert.Equal(40, Height(p, "b"));
         Assert.False(p.Layout.CheckVisibility(Ix.Id(p, "kid"), new CheckVisibilityOptions { ContentVisibilityAuto = true }));
+    }
+
+    [Fact]
+    public void TheContentsOfAHiddenBoxAreSkippedButNotTheBox()
+    {
+        var md = MutableDocument.Parse(Ix.Head + "<div id=c style='content-visibility:hidden'><div id=a></div></div><svg><circle id=s r=5></circle></svg></body></html>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        MutableNode c = md.GetElementById("c"), a = md.GetElementById("a");
+        Assert.True(p.Layout.IsContentSkipped(a));
+        Assert.False(p.Layout.IsContentSkipped(c));
+        Assert.False(p.Layout.IsContentSkipped(md.GetElementById("s")));
+        c.SetAttribute("style", "");
+        Assert.False(p.Layout.IsContentSkipped(a));
     }
 
     [Fact]

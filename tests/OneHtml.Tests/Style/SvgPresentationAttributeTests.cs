@@ -27,6 +27,33 @@ public class SvgPresentationAttributeTests
 
     private static string Default(string tag, string property) => Prop($"<svg><{tag} id=x></{tag}></svg>", "x", property);
 
+    // Numbers already in their serialized form are copied; the result is the same as parsing and formatting them.
+    [Fact]
+    public void Path_data_numbers_are_written_with_six_significant_digits_however_they_were_spelled()
+    {
+        var random = new System.Random(1);
+        var numbers = new System.Collections.Generic.List<string>
+        {
+            "0", "-0", "-0.0", "00", "007", "+5", "5.", ".5", "-.5", "0.5", "-0.5", "0.50", "1.0", "100", "123456", "1234567", "1000000", "0.0001", "0.00012345",
+            "0.000012", "0.000001", "0.0000001", "-0.0000001", "1.234567", "12.34567", "123456.5", "1e3", "1E-7", "999999.95", "0.1234565",
+        };
+        for (int i = 0; i < 2000; i++)
+        {
+            double value = (random.NextDouble() - 0.5) * System.Math.Pow(10, random.Next(-8, 9));
+            numbers.Add(System.Math.Round(value, random.Next(0, 9)).ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture));
+            numbers.Add(value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        foreach (string number in numbers)
+        {
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            double parsed = double.Parse(number, System.Globalization.NumberStyles.Float, invariant);
+            double rounded = double.Parse(parsed.ToString("G6", invariant), System.Globalization.NumberStyles.Float, invariant);
+            string expected = "M " + (rounded + 0.0).ToString("0.######", invariant) + " 1";
+            Assert.Equal(expected, SvgPresentationAttributes.CanonicalPath("M " + number + " 1"));
+        }
+    }
+
     [Fact]
     public void Fill_attribute_computes_like_the_property()
     {

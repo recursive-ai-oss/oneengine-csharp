@@ -132,6 +132,44 @@ public class MotionPageTests
     }
 
     [Fact]
+    public void ASkippedSubtreeHearsItsAnimationEventsOnceItShows()
+    {
+        InteractivePage p = Page("<div id=c><div id=a style='animation:fade 1s linear 2 both'>x</div></div>", "@keyframes fade{from{opacity:0}to{opacity:1}}");
+        var log = new List<string>();
+        Log(p, log, "a", "animationstart", "animationiteration", "animationend", "animationcancel");
+        p.Advance(0);
+        p.Advance(100);
+        p.SetAttribute(Ix.Id(p, "c"), "style", "content-visibility:hidden");
+        p.Advance(1500);
+        p.Advance(1600);
+        Assert.Equal(["animationstart:fade"], log);
+        p.SetAttribute(Ix.Id(p, "c"), "style", "");
+        p.Advance(1700);
+        Assert.Equal(["animationstart:fade", "animationiteration:fade"], log);
+    }
+
+    [Fact]
+    public void AnAutoSkippedSubtreeHearsWhatIsDueOnceItIsRelevantAgain()
+    {
+        InteractivePage p = Page("<div id=s></div><div style='content-visibility:auto'><div id=a style='height:100px;animation:fade 1s linear 2 alternate'>x</div></div>", "@keyframes fade{from{opacity:0}to{opacity:1}}");
+        var log = new List<string>();
+        Log(p, log, "a", "animationiteration");
+        double time = 0;
+        p.Advance(time += 16);
+        p.Advance(time += 16);
+        p.SetAttribute(Ix.Id(p, "s"), "style", "height:5000px");
+        p.Advance(time += 16);
+        p.GetAnimations(Ix.Id(p, "a"))[0].CurrentTime = 1500;
+        p.Advance(time += 16);
+        p.Advance(time += 16);
+        Assert.Empty(log);
+        p.SetAttribute(Ix.Id(p, "s"), "style", "height:0");
+        p.Advance(time += 16);
+        p.Advance(time += 16);
+        Assert.Equal(["animationiteration:fade"], log);
+    }
+
+    [Fact]
     public void DelayHoldsTheFirstFrame()
     {
         InteractivePage p = Page("<div id=a style='animation:fade 1s linear 500ms both'>x</div>", "@keyframes fade{from{opacity:0.2}to{opacity:1}}");
