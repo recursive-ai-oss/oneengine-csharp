@@ -56,6 +56,24 @@ public class AnchorScrollTests
         Assert.Equal(new Rect(0, 250, 100, 150), Box(p, "flip"));
     }
 
+    // §6.6: a box hidden because its anchor scrolled out of sight shows again when the anchor is scrolled back.
+    [Fact]
+    public void ABoxHiddenByScrollingShowsAgainWhenScrolledBack()
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}#s{overflow:hidden;width:300px;height:100px}#a{anchor-name:--a;width:100px;height:100px}"
+            + "#t{position:absolute;position-anchor:--a;position-area:bottom;width:100px;height:50px}</style><div id=s><div id=a></div><div style=height:100px></div></div><div id=t></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 700 });
+        bool Shown() => Ix.Id(p, "t") == p.ElementFromPoint(50, 125);
+        p.Advance(0);
+        Assert.True(Shown());
+        Assert.True(p.ScrollElementTo(Ix.Id(p, "s"), 0, 100));
+        p.Advance(16);
+        Assert.True(p.ScrollElementTo(Ix.Id(p, "s"), 0, 0));
+        p.Advance(32);
+        Assert.True(Shown());
+    }
+
     [Fact]
     public void ABoxFollowsAStickyAnchorToWhereItSticks()
     {

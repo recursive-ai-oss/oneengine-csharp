@@ -110,6 +110,31 @@ public class ThreeDimensionalTests
         Assert.NotEqual("turned", page.ElementFromPoint(20, 60).GetAttribute("id"));
     }
 
+    [Theory]
+    [InlineData(10, 20, "flat")]
+    [InlineData(30, 20, "turned")]
+    public void HitTestingPlanesThatCrossTakesTheOneInFrontAtThePoint(int x, int y, string expected)
+    {
+        // The turned plane goes through the flat one half way across: behind it on the left, in front on the right.
+        MutableDocument doc = MutableDocument.Parse(Head + "<div style='transform-style:preserve-3d;width:40px;height:40px'>"
+            + "<div id=flat style='" + Box + "'></div><div id=turned style='" + Box + "transform:rotateY(-45deg)'></div></div></body></html>");
+        InteractivePage page = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 100, ViewportHeight = 100 });
+        Assert.Equal(expected, page.ElementFromPoint(x, y).GetAttribute("id"));
+    }
+
+    [Fact]
+    public void HitTestingNestedTurnedBoxesUsesTheDepthAtThePoint()
+    {
+        MutableDocument doc = MutableDocument.Parse("<!DOCTYPE html><html><head><style>html, body { margin: 0; padding: 0; } #scene { width: 400px; height: 400px; position: absolute; border: 1px solid black; perspective: 600px; cursor: crosshair; top: 50px; left: 50px; transform: scale(1.0); } #box1 { width: 400px; height: 400px; position: absolute; top: 0; left: 0; pointer-events: auto; background: lightgreen; transform: translateZ(-40px) rotate3d(0, 1, 0, 40deg); transform-style: preserve-3d; } #box5 { width: 400px; height: 400px; position: absolute; top: 0; left: 0; pointer-events: auto; background: darkviolet; opacity: 0.7; transform: translateZ(0px) rotate3d(0, 1, 0, 100deg); } #box2 { background: green; width: 330px; height: 330px; position: absolute; left: 30px; top: 30px; } #box3 { background: lightyellow; width: 250px; height: 250px; position: absolute; left: 30px; top: 30px; } #box4 { background: blue; width: 180px; height: 180px; position: absolute; left: 40px; top: 40px; }</style></head><body><div id=\"scene\"><div id=\"box1\"><div id=\"box2\"><div id=\"box3\"><div id=\"box4\"></div></div></div><div id=\"box5\"></div></div></div></body></html>");
+        InteractivePage page = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        (int X, int Y, string Id)[] points = [(90, 30, "box1"), (200, 430, "box1"), (110, 80, "box2"), (245, 390, "box2"), (140, 110, "box3"), (245, 340, "box3"),
+            (180, 160, "box4"), (248, 250, "box4"), (255, 170, "box5"), (255, 337, "box5")];
+        foreach ((int x, int y, string id) in points)
+        {
+            Assert.Equal((x, y, id), (x, y, page.ElementFromPoint(x, y).GetAttribute("id")));
+        }
+    }
+
     [Fact]
     public void AnAnimatedContextRepaintsLikeAFreshPaint()
     {

@@ -31,8 +31,18 @@ internal static partial class ComputedValueText
         return sb.Append(')').ToString();
     }
 
+    internal static bool Is3D(TransformName name) => name is TransformName.TranslateZ or TransformName.Translate3d or TransformName.ScaleZ
+        or TransformName.Scale3d or TransformName.RotateX or TransformName.RotateY or TransformName.RotateZ or TransformName.Rotate3d
+        or TransformName.Matrix3d;
+
     // Transforms 2 section 12: the computed value is the list of functions, not their matrix; lengths and percentages stay as they are.
-    internal static string TransformListText(TransformSpec spec)
+    // It is written as Typed OM reifies it, each function as its primitive with every argument.
+    internal static string TransformListText(TransformSpec spec) => FunctionListText(spec, asWritten: false);
+
+    // The same list as commitStyles() writes it: under the names the functions were written with, without the arguments that say nothing.
+    internal static string TransformCommitText(TransformSpec spec) => FunctionListText(spec, asWritten: true);
+
+    private static string FunctionListText(TransformSpec spec, bool asWritten)
     {
         if (spec.IsNone)
         {
@@ -47,33 +57,116 @@ internal static partial class ComputedValueText
                 sb.Append(' ');
             }
 
-            switch (f.Kind)
-            {
-                case TransformKind.Translate when f.Z == 0:
-                    sb.Append("translate(").Append(f.X.ToCss()).Append(", ").Append(f.Y.ToCss()).Append(')');
-                    break;
-                case TransformKind.Scale when f.C == 1:
-                    sb.Append("scale(").Append(SerializedText.Num(f.A)).Append(", ").Append(SerializedText.Num(f.B)).Append(')');
-                    break;
-                case TransformKind.Rotate when f.A == 0 && f.B == 0 && f.C == 1:
-                    sb.Append("rotate(").Append(Degrees(f.Angle)).Append(')');
-                    break;
-                case TransformKind.Rotate:
-                    sb.Append("rotate3d(").Append(SerializedText.Num(f.A)).Append(", ").Append(SerializedText.Num(f.B)).Append(", ").Append(SerializedText.Num(f.C)).Append(", ").Append(Degrees(f.Angle)).Append(')');
-                    break;
-                case TransformKind.Skew when f.B == 0:
-                    sb.Append("skewX(").Append(Degrees(f.A)).Append(')');
-                    break;
-                case TransformKind.Skew:
-                    sb.Append("skew(").Append(Degrees(f.A)).Append(", ").Append(Degrees(f.B)).Append(')');
-                    break;
-                default:
-                    TransformSpec.DescribeTransform(f, sb);
-                    break;
-            }
+            AppendFunction(sb, f, asWritten);
         }
 
         return sb.ToString();
+    }
+
+    private static void AppendFunction(StringBuilder sb, TransformFunction f, bool asWritten)
+    {
+        TransformName name = f.Name;
+        switch (f.Kind)
+        {
+            case TransformKind.Translate:
+                if (asWritten && name == TransformName.TranslateX)
+                {
+                    sb.Append("translateX(").Append(f.X.ToCss());
+                }
+                else if (asWritten && name == TransformName.TranslateY)
+                {
+                    sb.Append("translateY(").Append(f.Y.ToCss());
+                }
+                else if (asWritten && name == TransformName.TranslateZ)
+                {
+                    sb.Append("translateZ(").Append(SerializedText.Num(f.Z)).Append("px");
+                }
+                else if (Is3D(name) || f.Z != 0)
+                {
+                    sb.Append("translate3d(").Append(f.X.ToCss()).Append(", ").Append(f.Y.ToCss()).Append(", ").Append(SerializedText.Num(f.Z)).Append("px");
+                }
+                else
+                {
+                    sb.Append("translate(").Append(f.X.ToCss());
+                    if (!asWritten || f.Y.Kind is not (LengthKind.Px or LengthKind.Percent) || f.Y.Value != 0)
+                    {
+                        sb.Append(", ").Append(f.Y.ToCss());
+                    }
+                }
+
+                break;
+            case TransformKind.Scale:
+                if (asWritten && name is TransformName.ScaleX or TransformName.ScaleY or TransformName.ScaleZ)
+                {
+                    sb.Append(name == TransformName.ScaleX ? "scaleX(" : name == TransformName.ScaleY ? "scaleY(" : "scaleZ(")
+                        .Append(SerializedText.Num(name == TransformName.ScaleX ? f.A : name == TransformName.ScaleY ? f.B : f.C));
+                }
+                else if (Is3D(name) || f.C != 1)
+                {
+                    sb.Append("scale3d(").Append(SerializedText.Num(f.A)).Append(", ").Append(SerializedText.Num(f.B)).Append(", ").Append(SerializedText.Num(f.C));
+                }
+                else
+                {
+                    sb.Append("scale(").Append(SerializedText.Num(f.A));
+                    if (!asWritten || f.A != f.B)
+                    {
+                        sb.Append(", ").Append(SerializedText.Num(f.B));
+                    }
+                }
+
+                break;
+            case TransformKind.Rotate:
+                if (asWritten && name is TransformName.RotateX or TransformName.RotateY or TransformName.RotateZ)
+                {
+                    sb.Append(name == TransformName.RotateX ? "rotateX(" : name == TransformName.RotateY ? "rotateY(" : "rotateZ(").Append(Degrees(f.Angle));
+                }
+                else if (!Is3D(name) && f.A == 0 && f.B == 0 && f.C == 1)
+                {
+                    sb.Append("rotate(").Append(Degrees(f.Angle));
+                }
+                else
+                {
+                    sb.Append("rotate3d(").Append(SerializedText.Num(f.A)).Append(", ").Append(SerializedText.Num(f.B)).Append(", ").Append(SerializedText.Num(f.C)).Append(", ").Append(Degrees(f.Angle));
+                }
+
+                break;
+            case TransformKind.Skew:
+                if (f.C == 1 || (f.C == 0 && name == TransformName.Unnamed && f.B == 0))
+                {
+                    sb.Append("skewX(").Append(Degrees(f.A));
+                }
+                else if (f.C == 2)
+                {
+                    sb.Append("skewY(").Append(Degrees(f.B));
+                }
+                else
+                {
+                    sb.Append("skew(").Append(Degrees(f.A)).Append(", ").Append(Degrees(f.B));
+                }
+
+                break;
+            case TransformKind.Perspective:
+                sb.Append("perspective(").Append(f.Z > 0 ? SerializedText.Num(f.Z) + "px" : "none");
+                break;
+            default:
+                Matrix4x4 m = f.M;
+                bool flat = name != TransformName.Matrix3d && m.M13 == 0 && m.M14 == 0 && m.M23 == 0 && m.M24 == 0 && m.M31 == 0 && m.M32 == 0
+                    && m.M34 == 0 && m.M43 == 0 && m.M33 == 1 && m.M44 == 1;
+                if (flat)
+                {
+                    sb.Append("matrix(");
+                    AppendNumbers(sb, [m.M11, m.M12, m.M21, m.M22, m.M41, m.M42]);
+                }
+                else
+                {
+                    sb.Append("matrix3d(");
+                    AppendNumbers(sb, [m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24, m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44]);
+                }
+
+                break;
+        }
+
+        sb.Append(')');
     }
 
     private static string Degrees(double radians) => SerializedText.Num(radians * 180 / Math.PI) + "deg";

@@ -204,8 +204,8 @@ internal sealed partial class InlineWorker
             {
                 GlyphCluster cl = cls[rtlRun ? k - 1 - c : c];
                 byte fl = _cf[el.Start + cl.TextStart];
-                // The ideographic spaces around a ruby base are what ruby-overhang spaces lets annotations overhang, so they stay in the base.
-                if ((fl & CfPreserved) == 0 || (fl & CfBreakSpace) != 0 || ((_container.Flags & BoxTraits.RubyPart) != 0 && _t[el.Start + cl.TextStart] == '　'))
+                // The fixed-width spaces around a ruby base are what ruby-overhang spaces lets annotations overhang, so they stay in the base.
+                if ((fl & CfPreserved) == 0 || (fl & CfBreakSpace) != 0 || ((_container.Flags & BoxTraits.RubyPart) != 0 && char.GetUnicodeCategory(_t[el.Start + cl.TextStart]) == System.Globalization.UnicodeCategory.SpaceSeparator))
                 {
                     done = true;
                     break;

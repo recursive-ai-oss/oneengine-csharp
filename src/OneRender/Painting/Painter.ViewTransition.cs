@@ -145,6 +145,7 @@ public sealed partial class Painter
         }
 
         _tree = fragments;
+        _undecoratedStamp++;
         _list = list;
         _boxes = fragments.Boxes;
         EnsureCapacity(n);
