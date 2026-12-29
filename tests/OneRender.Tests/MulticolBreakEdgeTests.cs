@@ -11,6 +11,18 @@ public class MulticolBreakEdgeTests
     private const string Columns = "<div style='columns:2;gap:0;column-fill:auto;width:100px;";
 
     [Fact]
+    public void AMulticolInAPositionedBoxHasTheColumnsAroundItAsItsOuterFragmentainers()
+    {
+        var p = Page(Columns + "height:100px'><div style='position:relative'><div style='position:absolute'>"
+            + "<div style='columns:2;gap:0;column-fill:auto;width:50px'><div id=a style='width:25px;height:400px'></div></div></div></div></div>");
+
+        var at = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(0, at.X);
+        Assert.Equal(100, at.Width);
+        Assert.Equal(100, at.Height);
+    }
+
+    [Fact]
     public void NoBreakBetweenTheEmptyBoxBeforeABlockInAnInlineAndTheBlock()
     {
         var l = MulticolTests.Run(Columns + "height:200px'><div style='height:110px;break-inside:avoid'></div>"
