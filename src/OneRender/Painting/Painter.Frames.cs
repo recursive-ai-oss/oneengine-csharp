@@ -75,6 +75,9 @@ public sealed partial class Painter
     // The entry of _painted whose frame RepaintFrames is at.
     private int _repaintingAt;
 
+    // Paints every frame from scratch instead of keeping a list per frame page: what tests compare the kept lists against.
+    internal bool PaintsFramesAfresh { get; set; }
+
     /// <summary>How many times a patch left a frame's items as they were (a diagnostic for tests).</summary>
     internal int FramesKept { get; private set; }
 
@@ -113,7 +116,7 @@ public sealed partial class Painter
     }
 
     // Records what a frame was just painted from. A frame with frames of its own is not recorded: it is painted every time.
-    private void Stamp(int slot, int element, InteractivePage? live, in BoxGeometry g)
+    private void Stamp(int slot, int element, Painter child, InteractivePage? live, in BoxGeometry g)
     {
         while (_stamps.Count <= slot)
         {
@@ -121,7 +124,6 @@ public sealed partial class Painter
         }
 
         FrameStamp stamp = _stamps[slot];
-        Painter child = _childPainter!;
         stamp.Element = element;
         stamp.Images.Clear();
         stamp.Holds = live is not null && g.Shape == 0 && child._painted.Count == 0 && !child._askedOverflow;
@@ -395,7 +397,6 @@ public sealed partial class Painter
         _list.PushTransform(Id2(f, PartFrameOrigin, 0), Matrix3x2.CreateTranslation(cr.X, cr.Y));
         _scopes += 2;
 
-        _childPainter ??= new Painter();
         var options = new PaintOptions(cr.Width, cr.Height)
         {
             Form = child.Form,
@@ -426,9 +427,25 @@ public sealed partial class Painter
         int slot = _running ? mine : _repaintingAt;
         ulong serial = (ulong)++_list.FrameSerial;
         ulong salt = _list.IdSalt ^ (serial * 0x9E3779B97F4A7C15UL);
-        _childPainter.PaintNested(child.Fragments, _list, in options, salt, _token);
-        Stamp(slot, box.Node.Index, ReferenceEquals(live?.Page, child) ? live : null, in g);
-        _childPainter.LetGoOfDocument();
+
+        // A frame with a page of its own is painted into a list that page keeps, where a change is patched like one of a top-level page,
+        // and the items are copied here. Ids come out the same either way.
+        InteractivePage? own = ReferenceEquals(live?.Page, child) ? live : null;
+        Painter? painted = null;
+        if (own is not null && !PaintsFramesAfresh && !options.Tags && Observer is null)
+        {
+            painted = own.PaintAsFrame(_list, salt, in options, _token);
+        }
+
+        if (painted is null)
+        {
+            painted = _childPainter ??= new Painter();
+            painted.PaintsFramesAfresh = PaintsFramesAfresh;
+            painted.PaintNested(child.Fragments, _list, in options, salt, _token);
+        }
+
+        Stamp(slot, box.Node.Index, painted, own, in g);
+        _childPainter?.LetGoOfDocument();
 
         if (mine >= 0)
         {

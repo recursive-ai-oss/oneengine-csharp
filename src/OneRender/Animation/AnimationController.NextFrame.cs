@@ -106,6 +106,12 @@ internal sealed partial class AnimationController
 
     private double NextOf(AnimationInstance a, double now, ref bool moving)
     {
+        // A progress timeline moves with the page, which asks for its frame itself.
+        if (a.Progress is not null)
+        {
+            return double.PositiveInfinity;
+        }
+
         if (!Runs(a, out double local))
         {
             return double.PositiveInfinity;

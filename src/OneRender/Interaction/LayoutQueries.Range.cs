@@ -1,3 +1,4 @@
+using OneRender.Painting;
 using OneRender.Layout;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
@@ -125,6 +126,65 @@ public sealed partial class LayoutQueries
 
     // ------------------------------------------------------------------ text
 
+    // The characters [a, b) of text inside an inline svg are not laid out by the page: they are where the svg's text layout puts them,
+    // one rectangle around their cells.
+    private bool SvgTextRect(Node text, int a, int b, out Rect rect)
+    {
+        rect = default;
+        Node parent = text.Parent;
+        if (parent.IsNull || parent.Namespace != ElementNamespace.Svg || parent.LocalName is not ("text" or "tspan" or "textPath")
+            || !TrySvgScene(parent, out _, out Fragment first, out SvgHitScene? scene, out double ox, out double oy)
+            || !scene.TryTextMatrix(parent, out SvgHitScene.M matrix))
+        {
+            return false;
+        }
+
+        var characters = new List<SvgCharacterGeometry>();
+        if (!TryMeasureSvgText(parent, characters))
+        {
+            return false;
+        }
+
+        // The measurer counts from the start of the element's text, and this node may follow other text in it.
+        int before = 0, visited = 0;
+        for (Node n = NextInTreeOrder(parent); !n.IsNull && !n.Equals(text) && visited++ < MaxRangeNodes; n = NextInTreeOrder(n))
+        {
+            if (n.Kind == NodeKind.Text)
+            {
+                before += n.Data.Length;
+            }
+        }
+
+        Rect box = _hits.AbsoluteBox(first.Index);
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        for (int i = before + a; i < before + b && i < characters.Count; i++)
+        {
+            SvgCharacterGeometry c = characters[i];
+            if (!c.Rendered)
+            {
+                continue;
+            }
+
+            double sin = Math.Sin(c.Rotation * Math.PI / 180), cos = Math.Cos(c.Rotation * Math.PI / 180);
+            for (int corner = 0; corner < 4; corner++)
+            {
+                double rise = (corner & 2) == 0 ? c.Ascent : -c.Descent;
+                double x = ((corner & 1) == 0 ? c.StartX : c.EndX) + (sin * rise), y = ((corner & 1) == 0 ? c.StartY : c.EndY) - (cos * rise);
+                matrix.Apply(x, y, out double cx, out double cy);
+                Rect at = _hits.ToViewport(first, new Rect(box.X + ox + cx, box.Y + oy + cy, 0, 0));
+                (minX, minY, maxX, maxY) = (Math.Min(minX, at.X), Math.Min(minY, at.Y), Math.Max(maxX, at.X), Math.Max(maxY, at.Y));
+            }
+        }
+
+        if (minX > maxX)
+        {
+            return false;
+        }
+
+        rect = new Rect(minX, minY, maxX - minX, maxY - minY);
+        return true;
+    }
+
     // The rectangles of the characters [a, b) of a text node: one per text fragment the interval touches.
     private int TextRects(Node text, int a, int b, Span<Rect> rects)
     {
@@ -134,6 +194,17 @@ public sealed partial class LayoutQueries
         b = Math.Clamp(b, 0, len);
         if (b <= a)
         {
+            return 0;
+        }
+
+        if (SvgTextRect(text, a, b, out Rect drawn))
+        {
+            if (rects.Length > 0)
+            {
+                rects[0] = drawn;
+                return 1;
+            }
+
             return 0;
         }
 

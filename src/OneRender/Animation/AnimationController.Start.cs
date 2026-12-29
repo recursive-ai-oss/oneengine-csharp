@@ -79,7 +79,7 @@ internal sealed partial class AnimationController
                     Recount(tree, node, inst);
                 }
 
-                ResolveKeyframes(tree, e, node, inst, resolved, cascade!, in after, Cancellation);
+                ResolveKeyframes(tree, e, node, inst, resolved, cascade!, RevertedFor(tree, node, resolved), in after, Cancellation);
                 ResolveCustomKeyframes(tree, node, inst, resolved);
                 ResolveSvgKeyframes(tree, e, inst, resolved);
                 if (inst.Tracks.Length == 0 && !HasTimingEffect(inst))
@@ -87,6 +87,8 @@ internal sealed partial class AnimationController
                     // A rule with no animatable declarations still runs (its events fire), just without values.
                 }
 
+                inst.AwaitFrame(PendingKind.Play);
+                inst.Home = e;
                 e.Animations.Add(inst);
             }
             else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)
@@ -99,7 +101,7 @@ internal sealed partial class AnimationController
                 _keyframeBlocks += changed;
                 inst.KeyframeBlocks += changed;
                 inst.CssKeyframes = substituted;
-                ResolveKeyframes(tree, e, node, inst, substituted, current, in after, Cancellation);
+                ResolveKeyframes(tree, e, node, inst, substituted, current, RevertedFor(tree, node, substituted), in after, Cancellation);
                 ResolveCustomKeyframes(tree, node, inst, substituted);
                 ResolveSvgKeyframes(tree, e, inst, substituted);
             }
@@ -107,6 +109,7 @@ internal sealed partial class AnimationController
             inst.Seen = true;
             inst.ListIndex = i;
             TimingMembers set = inst.TimingOverridden;
+            LeaveTimelineTiming(inst, after.Timelines, i);
             inst.Delay = (set & TimingMembers.Delay) != 0 ? inst.Delay : delayMs;
             inst.Duration = (set & TimingMembers.Duration) != 0 ? inst.Duration : durationMs;
             inst.Iterations = (set & TimingMembers.Iterations) != 0 ? inst.Iterations : iterations;
@@ -118,6 +121,9 @@ internal sealed partial class AnimationController
                 inst.Easing = easing;
             }
 
+            // The animation shorthand writes an omitted duration as 0s, so on a progress timeline that means auto.
+            bool durationAuto = (set & TimingMembers.Duration) != 0 ? inst.DurationAuto : double.IsNaN(duration) || duration == 0;
+            BindTimeline(inst, after.Timelines, i, durationAuto);
             if (inst.PlayStateOverridden)
             {
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.
@@ -127,6 +133,12 @@ internal sealed partial class AnimationController
             {
                 // CSS Animations 2 §4.5: the procedures to play or pause run when the resolved value is newly running or paused.
                 inst.CssRunning = running;
+                // A finished or cancelled animation has nothing to wait for, and a task would bring a cancelled one back.
+                if (inst.Pending != PendingKind.None || inst.PlayState is not (PlayStateKind.Finished or PlayStateKind.Idle))
+                {
+                    inst.AwaitFrame(running ? PendingKind.Play : PendingKind.Pause);
+                }
+
                 if (!running)
                 {
                     double current = inst.CurrentTimeAt(now);
@@ -135,10 +147,17 @@ internal sealed partial class AnimationController
                         inst.HoldTime = current;
                         inst.StartTime = double.NaN;
                     }
+                    else if (inst.Progress is not null)
+                    {
+                        // Its timeline has not been read yet: it is held where its range begins.
+                        inst.HoldTime = 0;
+                        inst.StartTime = double.NaN;
+                    }
                 }
                 else if (!double.IsNaN(inst.HoldTime))
                 {
-                    inst.StartTime = inst.Rate == 0 ? now : now - (inst.HoldTime / inst.Rate);
+                    double time = inst.Progress is { } p ? p.Time : now;
+                    inst.StartTime = inst.Rate == 0 ? time : time - (inst.HoldTime / inst.Rate);
                     inst.HoldTime = double.NaN;
                 }
             }
@@ -255,7 +274,39 @@ internal sealed partial class AnimationController
         : text.Equals("accumulate", StringComparison.OrdinalIgnoreCase) ? AnimationComposite.Accumulate
         : AnimationComposite.Replace;
 
-    private static void ResolveKeyframes(StyledTree tree, ElementEffects e, int node, AnimationInstance inst, ResolvedKeyframes resolved, ComputedStyle cascade, in ComputedValues after, CancellationToken cancellationToken)
+    // CSS Cascade 5 section 7.3.4: in a keyframe, revert gives what the element would have without author styles. Cascaded only for
+    // keyframes that say it, and not for pseudo-elements, which keep their own value.
+    private ComputedStyle? RevertedFor(StyledTree tree, int node, ResolvedKeyframes resolved)
+    {
+        if (_styles.IsNull || PseudoCascade is not null || tree.PseudoTargetOf(node) != Interaction.PseudoElementTarget.None || !Says(resolved, "revert"))
+        {
+            return null;
+        }
+
+        int source = tree.SourceIndexOf(node);
+        RecursiveAI.OneHtml.Node element = source < 0 ? default : _styles.Document.GetNode(source);
+        return element.IsNull ? null : _styles.GetRevertedStyle(element);
+    }
+
+    private static bool Says(ResolvedKeyframes resolved, string keyword)
+    {
+        foreach (ResolvedKeyframe frame in resolved.Keyframes)
+        {
+            foreach (KeyframeValue v in frame.Values)
+            {
+                if (IsKeyword(v.Value, keyword))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsKeyword(string value, string keyword) => value.AsSpan().Trim().Equals(keyword, StringComparison.OrdinalIgnoreCase);
+
+    private static void ResolveKeyframes(StyledTree tree, ElementEffects e, int node, AnimationInstance inst, ResolvedKeyframes resolved, ComputedStyle cascade, ComputedStyle? reverted, in ComputedValues after, CancellationToken cancellationToken)
     {
         StyleTable table = tree.Styles;
         inst.ContainerW = after.ContainerW;
@@ -320,9 +371,15 @@ internal sealed partial class AnimationController
                 }
 
                 string text = Counted(v.Value, inst);
+                if (reverted is not null && IsKeyword(text, "revert"))
+                {
+                    text = reverted.GetComputedValue(name);
+                }
+
                 inst.ContextBound |= !frame.IsImplicit && DependsOnContext(name, v.Value);
                 // An added or accumulated value equal to the element's own still changes what it is combined with.
-                if (frame.IsImplicit || (frameComposite[b] == AnimationComposite.Replace && !v.InvalidAtComputedValueTime && text.Equals(cascade.GetComputedValue(name), StringComparison.Ordinal)))
+                // revert-layer and revert-rule roll back the animation's own declaration, which leaves the element's value.
+                if (frame.IsImplicit || IsKeyword(text, "revert-layer") || IsKeyword(text, "revert-rule") || (frameComposite[b] == AnimationComposite.Replace && !v.InvalidAtComputedValueTime && text.Equals(cascade.GetComputedValue(name), StringComparison.Ordinal)))
                 {
                     // The element's own value: read from the base style when sampled.
                     if (PropertyAnimator.IsAnimatable(pid))
@@ -850,6 +907,7 @@ internal sealed partial class AnimationController
             AllowDiscrete = allowDiscrete,
             Order = _order++,
         };
+        t.AwaitFrame(PendingKind.Play);
         e.Transitions.Add(t);
     }
 }

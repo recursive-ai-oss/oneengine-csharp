@@ -767,14 +767,22 @@ public sealed partial class Painter
                 PaintBorderIntoMask(f, in v, in g);
                 _list.PopMaskLayer();
             }
-            else if (ring)
+            // A shaped border area is filled as its own path: a fill of the background under a clip of the same edge would anti-alias
+            // that edge twice.
+            bool ringFill = ring && !ringMask && g.Shape != 0 && !localColor && colorClip == BackgroundBoxKind.BorderArea
+                && CollectTableLayerCells(f, in v, in crad, in cr) < 0;
+            if (ring && !ringMask && !ringFill)
             {
                 PushBorderRingClip(f, Id2(f, 4, 0x7fff), in g);
             }
 
             if (!cr.IsEmpty)
             {
-                if (PaintTableLayerColor(f, in v, in crad, c, cr))
+                if (ringFill)
+                {
+                    FillShapedRing(f, in v, in g, c);
+                }
+                else if (PaintTableLayerColor(f, in v, in crad, c, cr))
                 {
                     // painted cell by cell
                 }
@@ -813,7 +821,7 @@ public sealed partial class Painter
                 _list.PopMask();
                 _scopes--;
             }
-            else if (ring)
+            else if (ring && !ringFill)
             {
                 _list.PopClip();
                 _scopes--;
@@ -1324,7 +1332,9 @@ public sealed partial class Painter
         // A border shape may draw its border outside the border box, and the border area is wherever the border is.
         if (ringClip && g.Shape == 2)
         {
-            clipRect = RectF.Union(clipRect, ShapedRingBounds(f, in v, in g));
+            // A pixel more: a rectangle whose edge touched the ring's curve would anti-alias that edge a second time.
+            RectF ring = ShapedRingBounds(f, in v, in g);
+            clipRect = RectF.Union(clipRect, new RectF(ring.X - 1, ring.Y - 1, ring.Width + 2, ring.Height + 2));
         }
 
         if (!_cellClip.IsEmpty)

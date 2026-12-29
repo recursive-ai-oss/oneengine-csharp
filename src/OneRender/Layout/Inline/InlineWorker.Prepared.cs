@@ -35,7 +35,7 @@ internal sealed partial class InlineWorker
             return LayoutLines(in request);
         }
 
-        if (p.Copy >= 0 && p.Width == request.AvailableWidth && p.Left == request.ContentLeft && p.Top == request.ContentTop)
+        if (p.Copy >= 0 && p.Width == request.AvailableWidth && p.DefiniteHeight.Equals(ContainerDefiniteHeight()) && p.Left == request.ContentLeft && p.Top == request.ContentTop)
         {
             _out.CopyDescendantsAnew(Lines, p.Copy, _parent.Index);
             return p.Result;
@@ -50,6 +50,7 @@ internal sealed partial class InlineWorker
             p.Copy = Lines.AddBox(root, _container, default).Index;
             Lines.CopyDescendants(_out, _parent.Index, p.Copy);
             p.Width = request.AvailableWidth;
+            p.DefiniteHeight = ContainerDefiniteHeight();
             p.Left = request.ContentLeft;
             p.Top = request.ContentTop;
             p.Result = result;
@@ -185,6 +186,7 @@ internal sealed partial class InlineWorker
         // The lines of one request and what it returned.
         public int Copy = -1, Copies;
         public double Width, Left, Top;
+        public double DefiniteHeight; // relative offsets in percent are part of the copied lines
         public InlineLayoutResult Result;
         public char[] T = [];
         public int[] Src = [], Boxes = [], Depths = [];

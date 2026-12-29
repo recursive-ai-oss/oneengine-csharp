@@ -302,6 +302,49 @@ public sealed partial class Painter
         }
     }
 
+    // CSS View Transitions 1 section 7.9 and CSS Transforms 2 section 4: the map from a fragment's border box, its corner at the origin,
+    // to where the transforms and perspective of its ancestors show it, flattened where the 3D rendering context ends. False when the
+    // chain stays in the plane. The tree is the one this painter last painted.
+    internal bool SpatialMapOf(FragmentTree fragments, int fragment, out Matrix4x4 map)
+    {
+        (_tree, _boxes) = (fragments, fragments.Boxes);
+        Matrix4x4 m = Matrix4x4.Identity;
+        bool spatial = false;
+        for (int f = fragment, guard = 0; f >= 0 && guard < 512; guard++)
+        {
+            if ((FragmentKind)_tree.KindOf(f) == FragmentKind.Box && _tree.BoxOf(f) >= 0 && ((IBoxMatrixSource)this).OwnMatrix(f, out Matrix4x4 own))
+            {
+                m *= own;
+                spatial |= own.M13 != 0 || own.M23 != 0 || own.M31 != 0 || own.M32 != 0 || own.M14 != 0 || own.M24 != 0 || own.M43 != 0;
+            }
+
+            int parent = ThreeDimensional.ParentOf(this, f);
+            if (parent < 0)
+            {
+                m = ThreeDimensional.Flatten(in m);
+                f = _tree.ParentOf(f);
+                continue;
+            }
+
+            if (((IBoxMatrixSource)this).ChildPerspective(parent, out Matrix4x4 perspective))
+            {
+                m *= perspective;
+                spatial = true;
+            }
+
+            Box box = _boxes.Make(_tree.BoxOf(parent));
+            if (!box.IsTransformable || !box.Values.UsesPreserve3D)
+            {
+                m = ThreeDimensional.Flatten(in m);
+            }
+
+            f = parent;
+        }
+
+        map = Matrix4x4.CreateTranslation((float)_absX[fragment], (float)_absY[fragment], 0) * ThreeDimensional.Flatten(in m);
+        return spatial;
+    }
+
     // How far the transforms of a fragment and its ancestors move it, or null when they do more than move it.
     private Vector2? TranslationOf(int f)
     {
@@ -323,7 +366,7 @@ public sealed partial class Painter
     }
 
     // The picture's border box fills the destination; its ink overflow comes along.
-    private void PaintPicture(int f, Picture picture, in RectF destination)
+    private void PaintPicture(int f, Picture picture, in RectF destination, bool snapEdges = false)
     {
         if (!ScopeRoom())
         {
@@ -339,6 +382,15 @@ public sealed partial class Painter
             map = Matrix3x2.CreateTranslation(
                 (float)(Snap(destination.X + moved.X) - moved.X - Snap(picture.Box.X)),
                 (float)(Snap(destination.Y + moved.Y) - moved.Y - Snap(picture.Box.Y)));
+        }
+
+        else if (snapEdges && picture.Snaps && TranslationOf(f) is { } at)
+        {
+            // A view box's part of a picture is fitted like an image, whose edges land on whole device pixels.
+            float x = (float)(Snap(destination.X + at.X) - at.X), y = (float)(Snap(destination.Y + at.Y) - at.Y);
+            sx = (float)(Snap(destination.Right + at.X) - at.X - x) / picture.Box.Width;
+            sy = (float)(Snap(destination.Bottom + at.Y) - at.Y - y) / picture.Box.Height;
+            map = new Matrix3x2(sx, 0, 0, sy, x - (picture.Box.X * sx), y - (picture.Box.Y * sy));
         }
 
         _list.PushTransform(id, map);

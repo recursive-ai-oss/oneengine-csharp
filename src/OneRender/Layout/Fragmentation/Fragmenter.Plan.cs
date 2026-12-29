@@ -267,12 +267,14 @@ internal sealed partial class Fragmenter
         _heightDefinite = definite;
         _collectNested = inp.Nested;
         _repeatLimit = ExpectedColumnHeight(in inp) / 4;
-        _floatsBreak = !inp.Balance;
+        _floatsBreak = true;
+        _balancingFloats = inp.Balance;
+        _wrappedRows = wrap;
         _leadTop = double.NegativeInfinity;
         Collect(tree, inp.Frag, inp.ContentTop, FragmentationKind.Column, true, ct);
         Finish();
         int spans = SpannerCount;
-        if (inp.Nested && spans == 0 && inp.Columns > 0 && RowHasChildren(0))
+        if (inp.Nested && spans == 0 && inp.Columns > 0 && (RowHasChildren(0) || inp.NestSpecH > inp.NestFirstH))
         {
             return PlanNested(in inp);
         }
@@ -317,6 +319,10 @@ internal sealed partial class Fragmenter
                     ce = Math.Max(cs, SpannerAt(r).Top - above);
                     overflowEnd = ce;
                 }
+
+                // What overflows a block before the spanner is a flow beside the row's own (CSS Break 3 section 5.1): once the row's own
+                // content has ended, a column is cut at its full height through the overflow.
+                _inEnd = double.IsNaN(overflowEnd) ? double.PositiveInfinity : RowLast(r);
 
                 // The first row's columns start at the container's content edge, so the first child's leading margin is inside the first
                 // column (it is a block formatting context root: Multicol 1 section 2; the margin is not truncated at the container's
@@ -589,6 +595,7 @@ internal sealed partial class Fragmenter
             cursor += Math.Max(0, inp.StripH - Math.Max(stripPos, stripReach));
         }
 
+        _inEnd = double.PositiveInfinity;
         plan.OutH = cursor;
         plan.Columns = colBase;
         if (inp.Nested && spans > 0 && !wrap || inp.CutRows && wrap && spans == 0)

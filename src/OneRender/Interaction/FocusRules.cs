@@ -457,7 +457,7 @@ internal static class FocusRules
 
         // CSS Overflow 5 section 3.2: a scroll container with a scroll marker group is itself a keyboard focusable area, so its markers can be used.
         StyledNode sn = styled.FindBySource(n.Index);
-        if (!sn.IsNull && sn.Values.IsScrollContainer && (sn.Values.Ext.ScrollMarkerGroup != 0 || styled.HasScrollPartHost(n.Index)))
+        if (!sn.IsNull && styled.ScrollBox(sn).Values.IsScrollContainer && (sn.Values.Ext.ScrollMarkerGroup != 0 || styled.HasScrollPartHost(n.Index)))
         {
             return true;
         }
