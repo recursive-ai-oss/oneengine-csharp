@@ -1276,9 +1276,34 @@ internal sealed class RuleDatabase
             KeyframeWinners[kv.Key] = new KeyframesRule(this, kv.Value);
         }
 
+        // A tree that reads sheets from scopes of their own has their names beside its own.
+        if (Borrowed.Count > 0 && scoped.Count > 0)
+        {
+            ILookup<int, KeyframeEntry> filed = scoped.Values.ToLookup(e => e.ScopeRoot);
+            foreach ((int scope, int[] from) in Borrowed)
+            {
+                foreach (int other in from)
+                {
+                    foreach (KeyframeEntry e in filed[other])
+                    {
+                        if (!scoped.TryGetValue((scope, e.Name), out KeyframeEntry? had) || Beats(e, had))
+                        {
+                            scoped[(scope, e.Name)] = e;
+                        }
+                    }
+                }
+            }
+        }
+
+        var made = new Dictionary<KeyframeEntry, KeyframesRule>();
         foreach (KeyValuePair<(int, string), KeyframeEntry> kv in scoped)
         {
-            ScopedKeyframeWinners[kv.Key] = new KeyframesRule(this, kv.Value);
+            if (!made.TryGetValue(kv.Value, out KeyframesRule? rule))
+            {
+                made[kv.Value] = rule = new KeyframesRule(this, kv.Value);
+            }
+
+            ScopedKeyframeWinners[kv.Key] = rule;
         }
 
         HasScopedKeyframes = scoped.Count > 0;

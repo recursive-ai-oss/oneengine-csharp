@@ -23,6 +23,7 @@ public class SharedShadowSheetTests
         ":host, div{order:1}", ":host::part(q){order:2}", ":host(.a) div{order:3}", "@layer one{div{width:1px}} @layer two{div{width:2px}}",
         "@keyframes k{to{opacity:0}} span{animation-name:k}", ":host::before{content:'h'}", "::slotted(p)::before{content:'s'}",
         ":host{--v:1px} div{margin-top:var(--v)}", "div{--v:2px}", "div:has(> span){order:4}",
+        "@keyframes k{to{opacity:.5}} p{animation-name:k}",
     ];
 
     private static readonly string[] Properties = ["color", "margin-left", "margin-top", "width", "order", "animation-name"];
@@ -39,7 +40,7 @@ public class SharedShadowSheetTests
             // A few component kinds, each with its own sheet, used many times and inside one another.
             string[] kinds = [.. Enumerable.Range(0, 3).Select(_ => string.Concat(Enumerable.Range(0, 7).Select(_ => Rules[random.Next(Rules.Length)] + " ")))];
             _unique = 0;
-            string[] apart = [.. Rules.Where(r => !r.Contains('@'))];
+            string[] apart = [.. Rules.Where(r => !r.Contains("@layer"))];
             var other = new Random(seed * 7919);
             _common = mixed ? string.Concat(Enumerable.Range(0, 6).Select(_ => apart[other.Next(apart.Length)] + " ")) : null;
             var html = new StringBuilder("<!DOCTYPE html><style>div{color:black} x-c::part(q){width:11px}</style><body>");
@@ -125,7 +126,8 @@ public class SharedShadowSheetTests
         .. Elements(styles.Document).Where(e => e.LocalName != "style").Select((e, i) =>
         {
             ComputedStyle style = styles.GetStyle(e);
-            string frames = style.GetPropertyValue("animation-name") == "k" ? styles.ResolveKeyframes(style, "k")?.ToString() is null ? "-" : "k" : "";
+            string frames = style.GetPropertyValue("animation-name") == "k"
+                ? styles.ResolveKeyframes(style, "k")?.Keyframes[^1].Values is [var last, ..] ? last.Value : "-" : "";
             return $"{i} {e.LocalName} {string.Join('|', Properties.Select(style.GetPropertyValue))} {styles.GetPseudoStyle(e, PseudoElementKind.Before)?.GetPropertyValue("content")} {frames}";
         }),
     ];

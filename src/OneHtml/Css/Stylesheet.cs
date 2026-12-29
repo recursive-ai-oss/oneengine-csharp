@@ -99,8 +99,8 @@ public sealed partial class Stylesheet
     // Whether the sheet declares or may declare a cascade layer (@layer, or @import, which can name one).
     internal bool MayLayer => (Apartness() & 2) != 0;
 
-    // Whether the sheet's rules read the same whichever sheets stand beside it: it has style rules and conditions only, nothing that
-    // names something for its tree (@keyframes and the like), orders layers or is rooted by its owner.
+    // Whether the sheet's rules read the same whichever sheets stand beside it: it has style rules, conditions and @keyframes only,
+    // nothing else that names something for its tree, orders layers or is rooted by its owner.
     internal bool CanStandApart => (Apartness() & 4) == 0;
 
     // 1 once looked, 2 layers, 4 something that keeps the sheet with its neighbours.
@@ -125,7 +125,7 @@ public sealed partial class Stylesheet
                     {
                         case AtRuleKind.Media or AtRuleKind.Supports or AtRuleKind.Container or AtRuleKind.Namespace or AtRuleKind.Charset:
                             break;
-                        case AtRuleKind.FontFace:
+                        case AtRuleKind.FontFace or AtRuleKind.Keyframes:
                             continue;
                         case AtRuleKind.Layer or AtRuleKind.Import:
                             known |= 6;
