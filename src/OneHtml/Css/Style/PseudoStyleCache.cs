@@ -82,6 +82,18 @@ internal sealed class PseudoStyleCache
             dropped[w] |= 1L << (element & 63);
         }
 
+        // The old indices outside [first, end) are where they were.
+        int first = 0, end = oldToNew?.Length ?? 0;
+        while (first < end && oldToNew![first] == first)
+        {
+            first++;
+        }
+
+        while (end > first && oldToNew![end - 1] == end - 1)
+        {
+            end--;
+        }
+
         bool Stays(ref long element)
         {
             if (oldToNew is not null)
@@ -115,9 +127,30 @@ internal sealed class PseudoStyleCache
                     continue;
                 }
 
-                if (oldToNew is null && keep is null)
+                if (keep is null)
                 {
+                    // Bits of elements that stand where they stood are copied a word at a time; only the others move one by one.
                     long[] copy = (long[])words.Clone();
+                    if (oldToNew is not null)
+                    {
+                        long size = (long)copy.Length << 6;
+                        Clear(copy, first, Math.Min(end, size));
+                        Clear(copy, oldToNew.Length, size);
+                        for (long element = first; element < end && element < size; element++)
+                        {
+                            long moved = oldToNew[element];
+                            if (moved >= 0 && (words[element >> 6] & (1L << (int)(element & 63))) != 0)
+                            {
+                                if ((moved >> 6) >= copy.Length)
+                                {
+                                    Array.Resize(ref copy, Math.Max((int)(moved >> 6) + 1, copy.Length * 2));
+                                }
+
+                                copy[moved >> 6] |= 1L << (int)(moved & 63);
+                            }
+                        }
+                    }
+
                     for (int w = Math.Min(copy.Length, dropped.Length) - 1; w >= 0; w--)
                     {
                         copy[w] &= ~dropped[w];
@@ -149,6 +182,17 @@ internal sealed class PseudoStyleCache
 
                 to[kind] = target;
             }
+        }
+    }
+
+    private static void Clear(long[] bits, long from, long to)
+    {
+        for (long i = from; i < to;)
+        {
+            int at = (int)(i & 63);
+            int count = (int)Math.Min(64 - at, to - i);
+            bits[i >> 6] &= ~((count == 64 ? -1L : (1L << count) - 1) << at);
+            i += count;
         }
     }
 
