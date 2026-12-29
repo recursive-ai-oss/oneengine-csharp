@@ -974,6 +974,12 @@ public sealed partial class BlockLayoutEngine
                     sizeW = Math.Min(Math.Max(sizeW, minW), maxW);
                 }
             }
+            else if (c.Kind == BoxKind.Container && c.Context == FormattingContext.Table)
+            {
+                // CSS Tables 3 section 3.9.1: a table is never narrower than its columns can be, whatever width it is given.
+                GetIntrinsic(c, out double columns, out _);
+                sizeW = Math.Max(sizeW, columns);
+            }
         }
 
         SolveAbsoluteAxis(
