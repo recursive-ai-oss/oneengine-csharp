@@ -12,6 +12,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
+- A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
+- `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
+- A capture asked for in a `lostpointercapture` listener waits for the next event and a removed element gets none; an element removed under the pointer and put back is entered again.
+- After `blur()`, keys scroll from the last press again, not from the element that lost the focus.
+- Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
+- Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
+- `flex-flow` takes `balance`, `flex-wrap` serializes as `wrap-reverse balance`, and `flex-line-count` takes math functions.
+- Resolved line names of subgrids (orthogonal ones too), math functions in grid lines, and `subgrid` without a parent grid resolving to `none`.
+- Fieldsets lay their content out in an anonymous content box under the legend; legacy table, rule and background attributes apply.
+- Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
+- List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
+- Floats of no width or height take their place.
 - `getComputedStyle()` resolves `transform` and `transform-origin` of elements inside an inline svg against their reference box.
 - `shape()` accepts `from start`, `from end` and `from origin` on curve control points; filter, `rotate`, `clip-path` and `shape()` values serialize as the specifications write them.
 - `scale` accepts a percentage inside a calculation that needs the element, such as with `sign()`.

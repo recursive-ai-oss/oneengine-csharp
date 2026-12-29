@@ -411,8 +411,8 @@ public sealed partial class InteractivePage
             or InnerDisplay.TableColumn or InnerDisplay.TableColumnGroup);
     }
 
-    // A contact that has moved past the touch slop in a direction its touch-action allows is taken over
-    // by the browser: the page gets a pointercancel and the content scrolls with the finger from then on.
+    // A contact that has moved past the touch slop in a direction its touch-action allows, over something that can scroll that way, is taken
+    // over by the browser: the page gets a pointercancel and the content scrolls with the finger from then on.
     private bool TryStartTouchPan(PointerSlot slot, Node target, in PointerInput input, ref InputOutcome outcome)
     {
         double dx = input.X - slot.DownX, dy = input.Y - slot.DownY;
@@ -447,9 +447,7 @@ public sealed partial class InteractivePage
         DeferScrollEvents = true;
         bool moved = ScrollChain(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0, snap: SnapKind.None);
         DeferScrollEvents = wasDeferred;
-        // The gesture is the browser's even when there is nothing to scroll (Pointer Events 3, touch-action); in a frame, a page around it
-        // may have something.
-        if (!moved && _framed)
+        if (!moved)
         {
             return false;
         }
@@ -469,7 +467,7 @@ public sealed partial class InteractivePage
             DispatchPendingScrollEvents();
         }
 
-        outcome |= moved ? InputOutcome.Scrolled : InputOutcome.None;
+        outcome |= InputOutcome.Scrolled;
         return true;
     }
 
@@ -716,6 +714,12 @@ public sealed partial class InteractivePage
         }
 
         Node target = _hits.HitTest(_lastX, _lastY, out HitResult hit) ? hit.Node : default;
+        // A captured mouse stays over the capturing element until its next event releases it (Pointer Events 3 section 4.1.3.2).
+        if (!_lastPointerTouch && FindSlot(1) is { HasTarget: true } captured && Renode(captured.Target) is { IsNull: false } holder)
+        {
+            target = holder;
+        }
+
         var p = new PointerInput { Action = PointerAction.Move, X = _lastX, Y = _lastY, Buttons = _lastButtons, Modifiers = _lastModifiers, Time = _lastTime };
         return SetHovered(target, in p, HoverEvents.Both, false, boundaryOnly);
     }
@@ -857,6 +861,9 @@ public sealed partial class InteractivePage
         return outcome;
     }
 
+    // A script set the selection of a text field during this press.
+    private bool _fieldSelectionSet;
+
     // Default action of mousedown (HTML §6.6): focus the nearest focusable ancestor or take focus away, then place the caret.
     private InputOutcome PressDefault(ref Node target, in PointerInput p)
     {
@@ -869,8 +876,10 @@ public sealed partial class InteractivePage
         target = Renode(target);
         bool markerFocus = onMarker && IsTabsMode(markerContainer);
         Node focusable = !onMarker ? FocusableAncestorOrSelf(target) : markerFocus ? markerContainer : default;
-        _navigationStart = onMarker ? markerOwner : target;
+        _navigationStart = _scrollStart = onMarker ? markerOwner : target;
         _pressMayBeCancelled = !mayDrag && BeforeSelectionStart is not null;
+        _fieldSelectionSet = false;
+        Node had = _editElement;
         outcome |= SetFocus(focusable, FocusReason.PointingDevice, scroll: false);
         _pressMayBeCancelled = false;
         if (markerFocus)
@@ -880,6 +889,7 @@ public sealed partial class InteractivePage
 
         target = Renode(target);
         _navigationStart = Renode(_navigationStart);
+        _scrollStart = Renode(_scrollStart);
         focusable = Renode(focusable);
         outcome |= TemporalPointerDown(focusable.IsNull ? target : focusable, in p, default);
         if (!touch)
@@ -894,7 +904,12 @@ public sealed partial class InteractivePage
         }
         else if (!mayDrag)
         {
-            outcome |= EditPointerDown(target, in p, default);
+            // A field that a focus listener selected in (select() in onfocus) keeps that selection.
+            if (!_fieldSelectionSet || _editElement.Equals(had))
+            {
+                outcome |= EditPointerDown(target, in p, default);
+            }
+
             outcome |= HostPointerDown(target, in p);
             outcome |= PagePointerDown(target, in p);
         }

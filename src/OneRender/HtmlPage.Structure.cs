@@ -607,7 +607,7 @@ public sealed partial class HtmlPage
             }
         }
 
-        ops.Sort(static (a, b) => b.NewIndex.CompareTo(a.NewIndex));
+        ops.Sort((a, b) => doc.PlaceOf(b.NewIndex).CompareTo(doc.PlaceOf(a.NewIndex)));
         DocumentStyles view = styles.ToSnapshot();
         foreach ((int newIndex, int existing) in ops)
         {
@@ -1667,9 +1667,10 @@ public sealed partial class HtmlPage
         // Text put in the place of text leaves the shape of the tree as it was.
         if (everyStyle || (st.HasLineSplit && changes.ChildListChanged.Count > 0 && !onlyText))
         {
-            for (int i = 0; i < styles.Document.NodeCount; i++)
+            var all = styles.Document.InTreeOrder;
+            for (int i = 0; i < all.Count; i++)
             {
-                if (AsksAnew(st, styles, styles.Document.GetNode(i), inserted, roots))
+                if (AsksAnew(st, styles, all[i], inserted, roots))
                 {
                     return false;
                 }

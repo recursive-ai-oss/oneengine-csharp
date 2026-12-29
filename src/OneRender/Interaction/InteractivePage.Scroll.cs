@@ -122,7 +122,7 @@ public sealed partial class InteractivePage
 
     private int FragmentIndexOf(Node element)
     {
-        StyledNode s = _page.Styled.FindBySource(element.Index);
+        StyledNode s = _page.Styled.ScrollBox(_page.Styled.FindBySource(element.Index));
         if (s.IsNull)
         {
             return -1;
