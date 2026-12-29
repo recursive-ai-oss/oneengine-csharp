@@ -7,7 +7,8 @@ namespace RecursiveAI.OneHtml.Mutation;
 // Moving and copying nodes between documents (DOM 4.5 adopt and clone, 4.9 importNode).
 //
 // Every document has its own arena, so a node cannot change documents in place. Adopting copies the subtree into the target's arena as a detached
-// subtree and frees the original; the copy gets the new handle, and the hooks (NodeAdopted, AdoptingSteps) say which new handle replaced which old one.
+// subtree; the copy gets the new handle, the hooks (NodeAdopted, AdoptingSteps) say which new handle replaced which old one, and then the original is
+// freed.
 public sealed partial class MutableDocument
 {
     private MutableDocument? _templateOwner;
@@ -358,7 +359,6 @@ public sealed partial class MutableDocument
         }
 
         TellParsersOfAdoption(src, pairs);
-        src.Release(src.Make(srcRoot));
         for (int i = 0; i < pairs.Count; i++)
         {
             int n = pairs[i].New;
@@ -382,6 +382,9 @@ public sealed partial class MutableDocument
                 }
             }
         }
+
+        // Freed after the hooks: a runtime finds what it keeps in a column of the old slot, which releasing clears.
+        src.Release(src.Make(srcRoot));
 
         for (int i = 0; i < attrPairs.Count; i++)
         {
@@ -622,13 +625,6 @@ public sealed partial class MutableDocument
         }
 
         TellParsersOfAdoption(src, pairs);
-        foreach ((int old, _) in roots)
-        {
-            if (src._parent[old] < 0)
-            {
-                src.Release(src.Make(old));
-            }
-        }
 
         for (int i = 0; i < pairs.Count; i++)
         {
@@ -651,6 +647,15 @@ public sealed partial class MutableDocument
                     r.Hooks.NodeAdopted(oldHandles[i], Make(n));
                     r.Hooks.AdoptingSteps(Make(n), src);
                 }
+            }
+        }
+
+        // Freed after the hooks: a runtime finds what it keeps in a column of the old slot, which releasing clears.
+        foreach ((int old, _) in roots)
+        {
+            if (src._parent[old] < 0)
+            {
+                src.Release(src.Make(old));
             }
         }
 

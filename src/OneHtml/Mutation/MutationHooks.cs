@@ -111,10 +111,13 @@ public class MutationHooks
     }
 
     /// <summary>
-    /// A node moved to another document: <paramref name="oldNode"/> was freed and <paramref name="newNode"/> is the same node in this document. A
-    /// runtime that keeps an object per node replaces its key here. Run for every adopted node, in tree order, just before <see cref="AdoptingSteps"/>.
+    /// A node moved to another document: <paramref name="newNode"/> is the node <paramref name="oldNode"/> was, now in this document. A
+    /// runtime that keeps an object per node moves it here. Run for every adopted node, in tree order, just before <see cref="AdoptingSteps"/>.
     /// </summary>
-    /// <param name="oldNode">The handle in the old document; stale, but its <see cref="MutableNode.Key"/> still names what the runtime stored.</param>
+    /// <param name="oldNode">
+    /// The handle in the old document. It is released only after these calls for all the adopted nodes, so what the runtime keeps in a column of
+    /// that document's store can still be read; it is stale afterwards, and its <see cref="MutableNode.Key"/> still names what was stored by key.
+    /// </param>
     /// <param name="newNode">The handle in this document.</param>
     public virtual void NodeAdopted(MutableNode oldNode, MutableNode newNode)
     {
