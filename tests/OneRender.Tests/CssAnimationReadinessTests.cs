@@ -66,4 +66,15 @@ public class CssAnimationReadinessTests
         p.Advance(2000);
         Assert.Empty(p.GetAnimations());
     }
+
+    [Fact]
+    public void APauseFromStyleLeavesACancelledAnimationIdle()
+    {
+        InteractivePage p = Page("#a{animation:f 100s}#a:focus{animation-play-state:paused}");
+        PageAnimation a = Assert.Single(p.GetAnimations());
+        a.Cancel();
+        p.Focus(p.Page.Document.GetElementById("a"));
+        p.Advance(100);
+        Assert.Equal("Idle", a.PlayState.ToString());
+    }
 }
