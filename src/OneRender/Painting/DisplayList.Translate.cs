@@ -41,6 +41,7 @@ public sealed partial class DisplayList
                 case ItemKind.Border:
                 case ItemKind.BoxShadow:
                 case ItemKind.GlyphRun:
+                case ItemKind.StrokeGlyphRun:
                 case ItemKind.PushClipRect:
                 case ItemKind.PushClipRoundedRect:
                 case ItemKind.PopClip:
@@ -124,6 +125,7 @@ public sealed partial class DisplayList
                     HashNums(n, 12);
                     break;
                 case ItemKind.GlyphRun:
+                case ItemKind.StrokeGlyphRun:
                     MoveGlyphRun(ref r, dx, dy);
                     break;
                 case ItemKind.PushTransform:
@@ -133,7 +135,7 @@ public sealed partial class DisplayList
             }
 
             r.ContentHash = _hash;
-            if (r.Kind != ItemKind.GlyphRun && r.Kind != ItemKind.PushTransform && !(r.Kind == ItemKind.BoxShadow && r.Local.IsEmpty))
+            if (r.Kind is not (ItemKind.GlyphRun or ItemKind.StrokeGlyphRun) && r.Kind != ItemKind.PushTransform && !(r.Kind == ItemKind.BoxShadow && r.Local.IsEmpty))
             {
                 r.Local = new RectF(r.Local.X + dx, r.Local.Y + dy, r.Local.Width, r.Local.Height);
             }
