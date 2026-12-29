@@ -197,6 +197,12 @@ public readonly partial struct MutableNode : IEquatable<MutableNode>
     /// <summary>On a shadow host, its shadow root in either mode; otherwise the null node.</summary>
     public MutableNode ShadowRoot => D.Make(D.RootOfHost(S));
 
+    /// <summary>
+    /// True for an element the parser made from a start tag that named an attribute twice (the <c>duplicate-attribute</c> parse error).
+    /// Content Security Policy 3 "is element nonceable" refuses the nonce of such an element.
+    /// </summary>
+    public bool HadDuplicateAttributes => D.HadDuplicateAttributes(S);
+
     /// <summary>True for an element that has a shadow root.</summary>
     public bool IsShadowHost => D.RootOfHost(S) >= 0;
 
@@ -1013,6 +1019,11 @@ public readonly struct MutableAttributes : IEnumerable<MutableAttr>
     /// <param name="index">0 up to <see cref="Count"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">The index is out of range.</exception>
     public MutableAttr this[int index] => _doc.AttrAt(_slot, index);
+
+    /// <summary>The local name of the attribute at an index, without reading its value: no string is made.</summary>
+    /// <param name="index">0 up to <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The index is out of range.</exception>
+    public string NameAt(int index) => _doc.AttrLocalNameAt(_slot, index);
 
     /// <summary>The enumerator.</summary>
     public IEnumerator<MutableAttr> GetEnumerator()

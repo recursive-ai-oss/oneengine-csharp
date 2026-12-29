@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.
+- `InteractivePage.CreateScrollTimeline` and `CreateViewTimeline`; `PageTimeline` reports whether it is a progress timeline, its source, subject, axis, offsets and `SourceKey`; `PageAnimation` has `HasTimeline`, `ClearTimeline`, `RangeStart` and `RangeEnd`.
+- `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.
 - `container-type: anchored` and `@container anchored(fallback)` queries (CSS Anchor Positioning 2).
 - `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
@@ -16,6 +19,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- An animated geometry attribute of an SVG shape is drawn, and `animateMotion` follows the path a style rule gives an `mpath` target.
+- Animations: a CSS animation or transition is pending, with no start time, until the next frame; a pause from `animation-play-state` replaces a pending play; a finished CSS animation that does not fill is no longer listed by `getAnimations()`.
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
 - A value a script or the user gives a `dir=auto` text control turns its direction.
 - Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
@@ -41,9 +46,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
-- A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
+- With nothing focused, typing edits at the selection when the root element is editable.
+- A mouse event after a pointer listener removed the slot of its target goes to the slot's parent.
+- A finger that drags content fires `scrollend` once, when it lifts.
+- As in Chrome, a touch drag `touch-action` allows is the browser's also when nothing can scroll, two fingers are taken only where pinch-zoom is allowed, and `touchmove` and `touchend` go on after the `pointercancel`.
+- A relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
 - `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
 - A capture asked for in a `lostpointercapture` listener waits for the next event and a removed element gets none; an element removed under the pointer and put back is entered again.
+- Tab from a lost starting point with nothing after it, such as inside a closed dialog, goes to the first stop instead of doing nothing.
+- Copying page or editing host text puts it on the clipboard with white space collapsed as shown, and a tab between table cells.
 - After `blur()`, keys scroll from the last press again, not from the element that lost the focus.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.
 - Between two insets, `justify-self` and `align-self` decide which of an absolutely positioned box's sizes fill, also with `aspect-ratio`; `stretch` fills a replaced box.
@@ -527,6 +538,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An inherited `color` written with `currentcolor` inside a function (such as `color-mix`) is no longer applied again by each descendant.
 - A select with base appearance moves focus to its options: arrows, Home, End, Page Up and Down and type-ahead move it, Enter and Space choose, Escape and Tab close; the button of a select is inert.
 - `appearance: base-select` (customizable select): the select is an ordinary box holding its button or the selected option and `::picker-icon`, `::picker(select)` is a popover anchored to it that shows the options with `::checkmark`, and whether it is open is the document's form state, which `:open` reads and a script runtime may set.
+- Responsively sized iframes (CSS Sizing 4 §5.3): all `frame-sizing` values, `InteractivePage.SetFrameContentSize` and `LockInitialContainingBlock` for hosts that run frames; documents the engine shows must now opt in with an `allow-origins=` list.
+- `backdrop-filter: url()` runs the SVG filter it names, and the `feImage` elements of a filter show pictures with any image source (display list 1.7: `FilterReference.Pictures`, `DisplayItem.GetFilterImageCount` and `GetFilterImage`, a `BackdropFilter` overload with references).
+- `InteractivePage.SetTargetText` paints the text a text fragment points at with its `::target-text` style.
+- A `url()` with request modifiers (`cross-origin()`, `integrity()`, `referrer-policy()`): `IImageSource`, `IResourceResolver` and `IFontResourceResolver` are asked for the host's own key for it (`AddressWithModifiers`, `UrlRequestModifiers`), and computed values keep the modifiers.
 - `paint()` images (CSS Painting API 1): the engine asks the host for a bitmap through `IImageSource.TryGetPaintImage`, with the size, zoom, arguments and computed properties of the box, and paints again when a property it read changes.
 - Pages fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`) when the boxes a scroll container is snapped to change.
 - Custom highlights (CSS Custom Highlight API): `InteractivePage.SetCustomHighlights` paints `::highlight(name)` styles over the given ranges, below the selection.

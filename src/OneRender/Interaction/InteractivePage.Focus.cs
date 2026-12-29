@@ -209,6 +209,19 @@ public sealed partial class InteractivePage
             return SetFocus(default, FocusReason.Keyboard, scroll: false) | FlushStates(cancellationToken);
         }
 
+        // A starting point the focus was lost at, with no stop after it (before it, going backwards): from a place that is not a stop, such as
+        // inside a closed dialog, navigation goes to the first stop at once; from the last stop itself this Tab leaves and the next one starts
+        // over (Chrome: both).
+        if (next.IsNull && exited.IsNull && _focused.IsNull && !from.IsNull && !_inFrameTab)
+        {
+            if (!_order.AsSpan(0, _orderCount).Contains(from))
+            {
+                next = NextTabStop(default, forward);
+            }
+
+            _navigationStart = _scrollStart = default;
+        }
+
         Node current = exited.IsNull ? _focused : exited;
         if (next.IsNull && !current.IsNull && _orderCount > 0 && !_io.WrapTabNavigation)
         {

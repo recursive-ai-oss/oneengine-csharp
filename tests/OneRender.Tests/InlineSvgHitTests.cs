@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Layout;
 using OneRender.Text;
 using RecursiveAI.OneHtml;
 using Xunit;
@@ -222,6 +223,23 @@ public class InlineSvgHitTests
         RgbaImage drawn = HtmlRender.ToImage("<body style='margin:0'><svg width=40 height=40 style='display:block'><rect width=40 height=40 fill=lime clip-path='url(#missing)'/></svg>", new HtmlRenderOptions { Width = 40, Height = 40 });
         Assert.Equal(255, drawn.Pixels[(((20 * drawn.Width) + 20) * 4) + 1]);
         Assert.Equal(0, drawn.Pixels[((20 * drawn.Width) + 20) * 4]);
+    }
+
+    // CSSOM View: a range over the text of an inline svg is where its characters are drawn, and the content box of the svg maps to the
+    // viewport through CSS transforms.
+    [Fact]
+    public void TextRangesAndContentPointsInsideAnSvgFollowItsLayoutAndTransforms()
+    {
+        var fonts = FontProviders.CreateDefault();
+        string html = Ix.Head + "<svg id=s width=400 height=100 style='display:block;padding-left:10px;transform-origin:0 0;transform:scale(2)'>" +
+            "<text id=t x=0 y=50 font-size=20 transform='scale(3 1)'>mmmm</text></svg></body></html>";
+        InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(fonts) { ViewportWidth = 900, ViewportHeight = 300, SvgGeometry = new SvgElementGeometry(fonts.Catalog) }, null);
+        Node text = Ix.Id(p, "t").FirstChild;
+        Rect one = p.Layout.GetRangeBoundingClientRect(text, 0, text, 1);
+        Rect two = p.Layout.GetRangeBoundingClientRect(text, 1, text, 2);
+        Assert.Equal(20, one.X, 1);
+        Assert.InRange(one.Width, 80, 120); // an m of 20px is about 17px, three times as wide in the svg and twice that on screen
+        Assert.Equal(one.Right, two.X, 1);
     }
 
     // SVG 2 section 15.6: the bounding box of a text element takes the gaps between its characters, and stays turned with a turned text.
