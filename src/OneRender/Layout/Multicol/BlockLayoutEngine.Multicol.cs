@@ -192,6 +192,19 @@ public sealed partial class BlockLayoutEngine
             input.NestOof = HasPositionedDescendant(_boxes.Make(_frames[ti].Box));
             input.NestFirstH = firstH;
             input.NestH = outerH;
+            if (v.BoxDecorationBreak == BoxDecorationBreakKind.Clone)
+            {
+                // Break 3 section 5.4: every fragment has its own border and padding, which its columns leave room for.
+                Fragment own = FragmentAt(in t);
+                if (!own.IsNull)
+                {
+                    Insets border = _out.BorderOf(own.Index), padding = _out.PaddingOf(own.Index);
+                    double top = border.Top + padding.Top, bottom = border.Bottom + padding.Bottom;
+                    input.NestFirstH = Math.Max(1, firstH - bottom);
+                    input.NestH = Math.Max(1, outerH - top - bottom);
+                }
+            }
+
             input.NestMinH = t.MinH;
             input.NestSpecH = t.SpecH;
             input.NestAvoidBefore = v.BreakBefore is BreakKind.Avoid or BreakKind.AvoidColumn;
