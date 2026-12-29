@@ -393,6 +393,20 @@ public sealed partial class InteractivePage
             }
         }
 
+        while (_endedMotions.Count > 0)
+        {
+            while (_endedMotions[0].TryDequeueNotification(out PlaybackNotification n))
+            {
+                if (n.Animation.Handle is { } h)
+                {
+                    animationEvent = new AnimationPlaybackEvent((AnimationPlaybackEventKind)(byte)n.Kind, h, n.CurrentTime, n.TimelineTime, n.ScheduledTime);
+                    return true;
+                }
+            }
+
+            _endedMotions.RemoveAt(0);
+        }
+
         animationEvent = default;
         return false;
     }

@@ -18,6 +18,7 @@ public sealed partial class InteractivePage
     private const int MaxViewTransitionNames = 1024;
 
     private readonly Queue<ViewTransitionEvent> _transitionEvents = new();
+    private readonly List<AnimationController> _endedMotions = [];
     // The document's transition, and those of single elements (CSS View Transitions 2 section 4), which run beside it.
     private ActiveTransition? _transition;
     private readonly List<ActiveTransition> _scoped = [];
@@ -385,6 +386,18 @@ public sealed partial class InteractivePage
         }
 
         ReleaseScopeSize(active);
+        if (active.Overlay is { } overlay)
+        {
+            overlay.Motion.CancelEverything();
+            // Script hears of the cancel from TryDequeueAnimationEvent; a host that never asks keeps only the latest few.
+            if (_endedMotions.Count == 4)
+            {
+                _endedMotions.RemoveAt(0);
+            }
+
+            _endedMotions.Add(overlay.Motion);
+        }
+
         _generation++;
         _visualEvents++;
         if (active == _transition)

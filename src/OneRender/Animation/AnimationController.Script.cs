@@ -769,6 +769,15 @@ internal sealed partial class AnimationController
         a.Cancel();
     }
 
+    // The pseudo-elements of a view transition are gone with it, and their animations with them (CSS Animations 1 section 3).
+    internal void CancelEverything()
+    {
+        foreach (ElementEffects e in _effects.Values)
+        {
+            CancelAll(e, Clock);
+        }
+    }
+
     /// <summary>
     /// Collects the animations that have a target in <paramref name="keys"/> (every one when null) that are relevant, in composite order:
     /// transitions, then CSS animations, then script animations (Web Animations 1 §5.4.1).
