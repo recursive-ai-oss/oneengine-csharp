@@ -1514,6 +1514,16 @@ internal sealed partial class InlineWorker
         {
             // The bullet and the gap after it, sized from the font like the outside marker's box (see the painter).
             ref readonly ComputedValues mv = ref V(e.Box);
+            StyledNode marker = _boxes.Make(e.Box).Node;
+            if (mv.ListStyleImage.Kind == ImageSourceKind.Url && marker.NaturalWidth > 0 && marker.NaturalHeight > 0)
+            {
+                // Chrome 156: an inside image marker stands on the baseline with 7 px after it.
+                e.W = e.W2 = marker.NaturalWidth + (7 * mv.Zoom);
+                e.H = e.Base = marker.NaturalHeight;
+                e.Frag = -1;
+                return;
+            }
+
             // Chrome 156, measured at 10 to 48 px in Liberation Sans (inside disc, circle and square give 14, 17, 19, 22, 27, 32, 43, 63 px at
             // 10, 12, 14, 16, 20, 24, 32, 48 px): the bullet is a third of the ascent rounded, and the gap after it is the font size plus 1.
             if (!mv.ListStyleTypeIsString && CounterStyles.IsDisclosure(mv.ListStyleType) && _boxes.Styled.AuthorCounterStyles?.Map.ContainsKey(mv.ListStyleType) != true)

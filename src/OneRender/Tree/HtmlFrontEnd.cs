@@ -473,6 +473,11 @@ public sealed partial class HtmlFrontEnd
     internal int ChildPlacement(int styledIdx, LayoutNode element, bool splitAllowed = false)
     {
         ControlKind control = element.Namespace == ElementNamespace.Html ? Classify(element) : ControlKind.None;
+        if (IsHtmlTag(element, "option") && element.GetAttribute("label") is { Length: > 0 })
+        {
+            return 0;
+        }
+
         if ((_tree.HasSplitText && !splitAllowed && !CascadedDisplayIsNone(styledIdx)) || element.Namespace != ElementNamespace.Html || (control != ControlKind.None && !HoldsOrdinaryContent(element, control)) || _tree.ReplacedOf(styledIdx) != ReplacedKind.None || FieldsetOrig.ContainsKey(styledIdx))
         {
             return -1;
@@ -1047,6 +1052,15 @@ public sealed partial class HtmlFrontEnd
                 CreatePseudoNode(StyledNodeKind.Marker, marker, idx, element, depth + 1);
             }
 
+            for (int c = _tree.FirstChildOf(idx); c >= 0; c = _tree.NextSiblingOf(c))
+            {
+                if ((StyledNodeKind)_tree.KindOf(c) == StyledNodeKind.Marker)
+                {
+                    SizeImageMarker(c, _tree.StyleOf(c));
+                    break;
+                }
+            }
+
             NoteCounted(idx, uses, outer);
         }
 
@@ -1072,9 +1086,9 @@ public sealed partial class HtmlFrontEnd
         {
             AddOptgroupLabel(element, idx);
         }
-        else if (inBaseSelect && element.GetAttribute("label") is { Length: > 0 } label)
+        else if ((inBaseSelect || (tag.Equals("option", StringComparison.Ordinal) && !SelectAbove(element).IsNull)) && element.GetAttribute("label") is { Length: > 0 } label)
         {
-            // HTML: an option with a label shows the label and not its children.
+            // HTML §4.10.10: an option with a label shows the label and not its children, in a list box as in a drop-down.
             _tree.AppendText(idx, label, -1);
             _noDescend = true;
         }
@@ -1175,6 +1189,21 @@ public sealed partial class HtmlFrontEnd
         {
             _tree.SetText(t, "Details");
         }
+    }
+
+    // A marker that draws an image is as large as the image, so the line it sits in makes room for it (CSS Lists 3 section 3.1).
+    private void SizeImageMarker(int marker, StyleId style)
+    {
+        ref readonly ComputedValues v = ref _tree.Styles[style];
+        ImageSpec image = v.ListStyleImage;
+        double width = double.NaN, height = double.NaN;
+        if (image.Kind == ImageSourceKind.Url && Images is not null && Images.TryGetImage(image.Url!, out Painting.ImageInfo info) && info.Width > 0 && info.Height > 0)
+        {
+            width = info.Width * v.Zoom / image.Resolution;
+            height = info.Height * v.Zoom / image.Resolution;
+        }
+
+        _tree.SetNatural(marker, width, height);
     }
 
     // The ordinal of a list item among its parent's items: the start attribute of an ol gives the first, an li's value attribute sets its own

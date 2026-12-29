@@ -10,6 +10,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Fieldsets lay their content out in an anonymous content box under the legend; legacy table, rule and background attributes apply.
+- Frames pass their margin attributes to the body they show; videos and frames with a preferred ratio have no default natural size.
+- List boxes show option labels; inside image markers take their place in the line; button labels keep line breaks.
+- Floats of no width or height take their place.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 

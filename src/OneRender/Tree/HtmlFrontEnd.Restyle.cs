@@ -270,6 +270,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
                 StyleId ms = marker is null ? tree.Styles.GetAnonymous(parentStyle, DisplayType.Inline) : Resolve(marker, parentStyle, true, false);
                 if (tree.TextOf(node).IsEmpty)
                 {
+                    SizeImageMarker(node, ms);
                     return ms;
                 }
 
