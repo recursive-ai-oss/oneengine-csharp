@@ -374,6 +374,12 @@ public static class DeclarationSupport
             return false;
         }
 
+        // CSS Values 5, tree-counting functions: they take no argument and are integers, so the value is judged with each written as one.
+        if (AttrFunction.TreeCountingProbe(r) is { } counted)
+        {
+            return counted.Length > 0 && Check(property, CssTree.ParseComponentValueList(counted).Values, strict);
+        }
+
         if (r.IsFunction(r.From, "calc-size") && r.Next(r.From) == r.To && !VarSubstitution.ContainsSubstitution(value)
             && CalcSizeText.IsSizingProperty(PropertyTable.ResolveAlias(info).Name, out bool maximum, out bool flexBasis))
         {
