@@ -624,6 +624,11 @@ internal sealed partial class AnimationController
                 continue;
             }
 
+            if (!IsTransitioning(e, id) && AnimationHolds(e, id, now, script: true))
+            {
+                continue;
+            }
+
             double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, ti) * 1000);
             double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, ti) * 1000);
             EasingFunction easing = Pick(after.TransitionTimingFunction, ti);
@@ -727,12 +732,14 @@ internal sealed partial class AnimationController
     }
 
     /// <summary>True when a CSS animation on the element sets <paramref name="id"/> at <paramref name="now"/> (active, or filling).</summary>
-    private static bool AnimationHolds(ElementEffects e, PropertyId id, double now)
+    // A script animation in effect is part of the before-change and the after-change style alike, so nothing new starts under it; a
+    // transition already running goes on, as it does in browsers.
+    private static bool AnimationHolds(ElementEffects e, PropertyId id, double now, bool script = false)
     {
         for (int i = 0; i < e.Animations.Count; i++)
         {
             AnimationInstance a = e.Animations[i];
-            if (a.IsScript)
+            if (a.IsScript != script)
             {
                 continue;
             }

@@ -156,6 +156,35 @@ public sealed partial class InteractivePage
         return inst.Handle;
     }
 
+    // An animation made for an element the page already shows takes its place before the coming style change, so that what it sets is in the
+    // styles on both sides of the change and starts no transition (CSS Transitions 1 section 3). The others wait for their element.
+    private void AttachWaitingBeforeStyleChange()
+    {
+        if (_waiting.Count == 0 || _page.Motion is not { } motion)
+        {
+            return;
+        }
+
+        motion.AdvanceClock(_motionNow);
+        int kept = 0;
+        for (int i = 0; i < _waiting.Count; i++)
+        {
+            AnimationInstance a = _waiting[i];
+            if (a.WaitingNode.IsNull || a.WaitingNode.IsStale || !a.WaitingNode.IsConnected || _snap!.ToNode(a.WaitingNode).IsNull || !PlaceAnimation(a))
+            {
+                _waiting[kept++] = a;
+                continue;
+            }
+
+            a.Waiting = false;
+            motion.Reconcile(a);
+            a.ShowDeferred = true;
+            _changedPending.Add(a);
+        }
+
+        _waiting.RemoveRange(kept, _waiting.Count - kept);
+    }
+
     // Gives the animations made since the last update to their elements, now that these have their styles and boxes, and those whose element
     // was not in the document to the elements that have arrived since.
     private void StartWaitingAnimations()

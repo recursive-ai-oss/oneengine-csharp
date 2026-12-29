@@ -20,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- No transition starts for a property a script animation holds, including one played together with the style change.
 - A transition of `display` no longer cancels the other transitions of the element it keeps shown.
 - An animation of `display` takes the element’s box away and brings it back.
 - Animations: a finished CSS transition that script plays again shows its effect again.
