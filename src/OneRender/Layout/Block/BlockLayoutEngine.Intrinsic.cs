@@ -1287,6 +1287,12 @@ public sealed partial class BlockLayoutEngine
             return ReplacedBasisHeight(b);
         }
 
+        // An auto-repeat grid whose width bounds are percentages depends on the width around it.
+        if (b.Context == FormattingContext.Grid && HasPercentWidthBounds(in b.Values) && b.Values.GridTemplateColumns.HasAutoRepeat)
+        {
+            return ParentContentWidth(b, out double width) ? width : double.NaN;
+        }
+
         return DefiniteContentHeight(b, 0, out double height, HasPercentHeights(in b.Values) ? new Length(LengthKind.Percent, 100) : null) ? height : double.NaN;
     }
 
