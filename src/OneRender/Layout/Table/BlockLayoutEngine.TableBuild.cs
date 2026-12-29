@@ -20,6 +20,10 @@ public sealed partial class BlockLayoutEngine
 
     // The cell currently being laid out: its borders override the style's, and its margins are zero (CSS2 §17.5: cells have no margins).
     private bool _tcActive;
+
+    // Set while a cell with percentage content is measured with those percentages unresolved; the cell whose scroll containers count as 0 then.
+    private bool _inPercentPass;
+    private int _zeroBasisCell = -1;
     private double _tcT, _tcR, _tcB, _tcL;
 
     private TableLevel? AcquireTable()

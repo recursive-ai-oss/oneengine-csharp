@@ -810,6 +810,12 @@ public sealed partial class BlockLayoutEngine
             flags |= FrameFlags.PercentHeightIndefinite;
         }
 
+        if (c.Index == _zeroBasisCell)
+        {
+            // The first pass of a cell with percentage content: its own height is no basis yet (CSS Tables 3 section 3.10.1).
+            flags |= FrameFlags.PercentHeightIndefinite;
+        }
+
         if (pending)
         {
             flags |= FrameFlags.TopPending;
@@ -1115,7 +1121,8 @@ public sealed partial class BlockLayoutEngine
 
             // CSS2 §10.5: the percentage height of an inline-block resolves against the height of the block container it sits in.
             double savedAtomicCb = _atomicCbHeight, savedAtomicStretch = _atomicStretchBasis;
-            _atomicCbHeight = double.IsNaN(t.SpecH) && t.Box >= 0 && _boxes.Make(t.Box).IsAnonymous ? PercentBasisThroughAnonymous(in t) : t.SpecH;
+            _atomicCbHeight = double.IsNaN(t.SpecH) && t.Box >= 0 && _boxes.Make(t.Box).IsAnonymous ? PercentBasisThroughAnonymous(in t)
+                : t.Box >= 0 && t.Box == _zeroBasisCell ? double.NaN : t.SpecH;
             // CSS Sizing 4 section 4.2: a stretch block size looks through the anonymous block that wraps inline content to the block it belongs to.
             int stretchFrame = ni;
             while (stretchFrame > 0 && _frames[stretchFrame].Box >= 0 && _boxes.Make(_frames[stretchFrame].Box).IsAnonymous)
@@ -1785,7 +1792,11 @@ public sealed partial class BlockLayoutEngine
     /// initial containing block at the top, skipping the auto-height ones in between.
     /// </summary>
     private double PercentBasisFor(in Frame f, in ComputedValues childValues) =>
-        _quirks && f.QuirkPass && (childValues.Height.Kind == LengthKind.Percent || childValues.Height.Kind == LengthKind.Stretch && FillsInQuirks(f.Box)) && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
+        // CSS Tables 3 section 3.10.1: while the row heights are not known, a scroll container with a percentage height in a cell counts as 0,
+        // so that what it scrolls does not size the row.
+        f.Box == _zeroBasisCell && f.Box >= 0 && childValues.Height.Kind == LengthKind.Percent && childValues.OverflowY is OverflowKind.Scroll or OverflowKind.Auto
+            ? 0
+        : _quirks && f.QuirkPass && (childValues.Height.Kind == LengthKind.Percent || childValues.Height.Kind == LengthKind.Stretch && FillsInQuirks(f.Box)) && (childValues.Position is PositionKind.Static or PositionKind.Relative or PositionKind.Sticky)
             ? f.QuirkH
             : PercentBasisThroughAnonymous(in f);
 
