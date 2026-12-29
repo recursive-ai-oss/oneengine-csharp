@@ -790,6 +790,9 @@ internal sealed class RuleDatabase
     /// </summary>
     public RuleDatabase? Shared;
 
+    // The simple selectors the sheets parsed into this database share.
+    public readonly SelectorInterner SelectorInterner = new();
+
     /// <summary>The work the gather that made this database did: rules whose selectors were parsed, filed in the indexes and read for the invalidation map.</summary>
     public int RulesParsed, RulesIndexed, RulesMapped;
 
@@ -2968,10 +2971,7 @@ internal sealed partial class RuleGatherer
             }
         }
 
-        if (ns is not null || origin == StyleOrigin.UserAgent)
-        {
-            sc.Selectors = new SelectorParseOptions { Namespaces = ns, UserAgent = origin == StyleOrigin.UserAgent };
-        }
+        sc.Selectors = new SelectorParseOptions { Namespaces = ns, UserAgent = origin == StyleOrigin.UserAgent, Interner = _db.SelectorInterner };
 
         Frame frame = TakeFrame();
         frame.Kind = FrameKind.Sheet;

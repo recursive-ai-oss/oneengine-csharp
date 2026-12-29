@@ -1,4 +1,7 @@
 using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Layout;
+using RecursiveAI.OneHtml;
 
 namespace OneRender.FontPackageTests;
 
@@ -51,5 +54,22 @@ public class TextSpacingTrimTests
         const string text = "\u56FD\u56FD\u56FD\uFF09";
         Assert.Equal(RightEdge(text, "space-all"), RightEdge(text, "normal", width: 141));
         Assert.True(RightEdge(text, "space-all", width: 141) < 120);
+    }
+
+    // A range over one character is as wide as its advance: the mark that lost its blank half is the narrow one, not its neighbour.
+    [Theory]
+    [InlineData("\u300A\u300A", 40, 20)]
+    [InlineData("\u300B\u300A", 40, 20)]
+    [InlineData("\u30FB\u300A", 40, 20)]
+    public void TheBoxOfATrimmedOpeningMarkStartsAtItsPenPosition(string text, int first, int second)
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<html lang=ja><body style='margin:0;font:40px sans-serif'><p id=t style='margin:0'>" + text + "</p></body></html>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 200 });
+        Node node = p.Page.Document.GetElementById("t").FirstChild;
+        Assert.Equal(first, p.Layout.GetRangeBoundingClientRect(node, 0, node, 1).Width, 0.5);
+        Rect after = p.Layout.GetRangeBoundingClientRect(node, 1, node, 2);
+        Assert.Equal(first, after.X, 0.5);
+        Assert.Equal(second, after.Width, 0.5);
     }
 }

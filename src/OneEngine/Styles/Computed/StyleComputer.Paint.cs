@@ -626,6 +626,13 @@ internal sealed partial class StyleComputer
         }
 
         string name = p.Token.Value;
+        ComponentValueList arguments = p.Children;
+        if (name.StartsWith("-webkit-", StringComparison.OrdinalIgnoreCase) && name.EndsWith("linear-gradient", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name.Substring(8);
+            arguments = StandardDirection(arguments);
+        }
+
         GradientKind kind;
         bool repeating = name.StartsWith("repeating-", StringComparison.OrdinalIgnoreCase);
         string baseName = repeating ? name.Substring(10) : name;
@@ -646,13 +653,64 @@ internal sealed partial class StyleComputer
             return false;
         }
 
-        if (!ParseGradient(p.Children, kind, repeating, out GradientSpec? g))
+        if (!ParseGradient(arguments, kind, repeating, out GradientSpec? g))
         {
             return false;
         }
 
         image = ImageSpec.FromGradient(g!);
         return true;
+    }
+
+    // Compatibility Standard, -webkit-linear-gradient(): its direction names the side the line starts from, and its angles run
+    // counterclockwise from a line pointing right. Both are written here as CSS Images 3 has them.
+    private static ComponentValueList StandardDirection(ComponentValueList arguments)
+    {
+        var first = new System.Text.StringBuilder();
+        var rest = new System.Text.StringBuilder();
+        bool past = false, sides = true;
+        int words = 0;
+        string turned = "to";
+        foreach (ComponentValue c in arguments)
+        {
+            past |= c.Kind == ComponentValueKind.Token && c.Token.Kind == CssTokenKind.Comma;
+            if (past)
+            {
+                rest.Append(c.Raw);
+                continue;
+            }
+
+            first.Append(c.Raw);
+            if (!c.IsWhitespace)
+            {
+                string? far = c.Kind != ComponentValueKind.Token || c.Token.Kind != CssTokenKind.Ident ? null
+                    : c.Token.Value.Equals("top", StringComparison.OrdinalIgnoreCase) ? " bottom"
+                    : c.Token.Value.Equals("bottom", StringComparison.OrdinalIgnoreCase) ? " top"
+                    : c.Token.Value.Equals("left", StringComparison.OrdinalIgnoreCase) ? " right"
+                    : c.Token.Value.Equals("right", StringComparison.OrdinalIgnoreCase) ? " left"
+                    : null;
+                // A line starts from at most one side of each axis; counting also keeps a long list of words from being joined up.
+                sides &= far is not null && ++words <= 2;
+                turned += sides ? far : null;
+            }
+        }
+
+        string head = first.ToString().Trim();
+        if (head.StartsWith("to ", StringComparison.OrdinalIgnoreCase))
+        {
+            head = "to to"; // "to <side>" is the unprefixed form and is invalid here.
+        }
+        else if (sides && turned.Length > 2)
+        {
+            head = turned;
+        }
+        else if (head == "0" || head.StartsWith("calc(", StringComparison.OrdinalIgnoreCase)
+            || (head.Length > 0 && (char.IsAsciiDigit(head[0]) || head[0] is '-' or '+' or '.')))
+        {
+            head = "calc(90deg - " + (head == "0" ? "0deg" : "(" + head + ")") + ")";
+        }
+
+        return CssTree.ParseComponentValueList(head + rest).Values;
     }
 
     private const int MaxCrossFadeItems = 64;

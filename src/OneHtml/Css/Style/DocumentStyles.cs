@@ -638,9 +638,13 @@ public sealed partial class DocumentStyles
             return GetStyle(element);
         }
 
-        DocumentStyles pass = _visitedPass ??= Create(_doc, _context with { VisitedPass = true }, _options);
-        return pass.GetStyle(element);
+        return VisitedPass.GetStyle(element);
     }
+
+    private DocumentStyles VisitedPass => _visitedPass ??= Create(_doc, _context with { VisitedPass = true }, _options);
+
+    // A highlight pseudo-element's style where links the host accepts match :visited. It paints only: nothing script can read comes from it.
+    internal ComputedStyle GetVisitedHighlightStyle(Node element, string name) => VisitedPass.GetHighlightStyle(element, name);
 
     /// <summary>
     /// The computed style of an element when the caller supplies values for some custom properties (see <see cref="CustomPropertyOverrides"/>):
