@@ -124,6 +124,14 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
                 {
                     Release(handle);
                 }
+
+                foreach (int handle in animation.Stills)
+                {
+                    if (handle >= 0)
+                    {
+                        Release(handle);
+                    }
+                }
             }
             else
             {
@@ -438,7 +446,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         svg = null;
         ArgumentNullException.ThrowIfNull(address);
         byte[]? bytes = _resources(address);
-        if (bytes is null || bytes.Length == 0 || !SvgMarkup.LooksLikeSvg(bytes))
+        if (bytes is null || bytes.Length == 0 || !(SvgMarkup.LooksLikeSvg(bytes) || HoldsSvg(bytes)))
         {
             return false;
         }
@@ -446,6 +454,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         int start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
         svg = System.Text.Encoding.UTF8.GetString(bytes, start, bytes.Length - start);
         return true;
+    }
+
+    // A use may name an element of an XML file whose root is some other element (SVG 2 section 5.5): markup that declares the namespace.
+    private static bool HoldsSvg(byte[] bytes)
+    {
+        ReadOnlySpan<byte> text = bytes.AsSpan().TrimStart(" \t\r\n"u8);
+        return !text.IsEmpty && text[0] == (byte)'<' && text.IndexOf("http://www.w3.org/2000/svg"u8) >= 0;
     }
 
     // Not one of the image formats the store decodes, and no NUL bytes.
@@ -486,7 +501,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
 
             if (file is null)
             {
-                bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
+                // A data: address has no entry of its own with the fragment on: a host that decodes it would take the fragment for content.
+                bytes = (bare.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : _resources(ResourceAddress.Resolve(_baseUrl, address)))
+                    ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
             }
         }
         else
@@ -521,7 +538,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             try
             {
                 bool asStored = storedOrientation || HasLateOrientation(bytes);
-                OneImage.Image img = asStored ? OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false }) : OneImage.Image.Load(bytes);
+                OneImage.Image img = InSrgb(asStored ? OneImage.Image.Load(bytes, new OneImage.LoadOptions { AutoOrient = false }) : OneImage.Image.Load(bytes));
                 if (img.FrameCount > 1)
                 {
                     animation = new Animation(img);
@@ -580,6 +597,36 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     }
 
     /// <inheritdoc/>
+    public bool TryGetStillImage(ImageHandle shown, bool first, out ImageHandle still)
+    {
+        still = shown;
+        lock (_gate)
+        {
+            int index = shown.Value;
+            if ((uint)index >= (uint)_owner.Count || _owner[index] is not { } animation)
+            {
+                return false;
+            }
+
+            int frame = first ? 0 : animation.FrameOf(index);
+            int handle = animation.Stills[frame];
+            if (handle < 0)
+            {
+                handle = _images.Count;
+                _images.Add(null);
+                _svg.Add(null);
+                _owner.Add(animation);
+                bool refused = (long)animation.Width * animation.Height > MaxWholePixels;
+                _sources[handle] = new Source(handle, animation.Width, animation.Height) { Frame = animation.Frames[frame], Owner = animation, Refused = refused };
+                animation.Stills[frame] = handle;
+            }
+
+            still = new ImageHandle(handle);
+            return true;
+        }
+    }
+
+    /// <inheritdoc/>
     public bool AdvanceAnimatedImages(double nowMs, bool paused, out double nextMs)
     {
         nextMs = double.PositiveInfinity;
@@ -617,7 +664,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         DropUndrawn(drawn);
         foreach (Animation a in _animations)
         {
-            bool isDrawn = false, visible = false;
+            bool isDrawn = false, visible = false, drawnStill = false;
             foreach (int h in a.Handles)
             {
                 isDrawn |= drawn.Contains(h);
@@ -625,7 +672,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             }
 
             // An image no list draws (display: none, a hidden ancestor, another document) keeps its place too; only one drawn outside the view waits.
-            a.Visible = isDrawn ? visible : a.Visible;
+            foreach (int h in a.Stills)
+            {
+                drawnStill |= h >= 0 && drawn.Contains(h);
+            }
+
+            // One drawn only as still frames has nothing to play to.
+            a.Visible = isDrawn ? visible : !drawnStill && a.Visible;
         }
     }
 
@@ -645,6 +698,8 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         {
             Frames = [.. image.Frames];
             Handles = new int[Frames.Length];
+            Stills = new int[Frames.Length];
+            Array.Fill(Stills, -1);
             Width = image.Width;
             Height = image.Height;
             _loops = image.LoopCount;
@@ -661,6 +716,12 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         public OneImage.ImageFrame[] Frames { get; }
 
         public int[] Handles { get; }
+
+        // The handle each frame is drawn under where it must stay; -1 until asked for.
+        public int[] Stills { get; }
+
+        // The frame a handle of this animation shows, one of either kind.
+        public int FrameOf(int handle) => Math.Max(0, Math.Max(Array.IndexOf(Handles, handle), Array.IndexOf(Stills, handle)));
 
         public int Width { get; }
 

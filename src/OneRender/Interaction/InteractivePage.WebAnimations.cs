@@ -793,7 +793,7 @@ public sealed partial class InteractivePage
         _ => AnimationPhase.Idle,
     };
 
-    internal static IReadOnlyList<AnimationKeyframe> KeyframesOf(TimedAnimation core)
+    internal static List<AnimationKeyframe> KeyframesOf(TimedAnimation core)
     {
         var result = new List<AnimationKeyframe>();
         switch (core)

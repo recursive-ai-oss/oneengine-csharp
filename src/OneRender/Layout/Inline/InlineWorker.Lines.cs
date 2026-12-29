@@ -286,48 +286,68 @@ internal sealed partial class InlineWorker
 
     private const int MaxBalancedLines = 6;
 
+    // How far the line being built starts from the block's starting content edge (a float beside it).
+    private double _tabOrigin;
+
+    // The room each of the next lines has between the floats, for balancing. Lines past the last entry take the last one.
+    private readonly double[] _balanceRoom = new double[MaxBalancedLines + 2];
+
     // CSS Text 4 section 5.2 (text-wrap-style: balance): the lines of a block are made as even as the line count allows. The count is that of
-    // ordinary breaking; the width is the narrowest one that keeps it. A paragraph of more lines than the limit is broken as usual, which the
+    // ordinary breaking; every line, beside a float or not, gives up the same amount of room, as much as keeps that count. A paragraph of more lines than the limit is broken as usual, which the
     // specification allows, and so is a box under a line clamp.
-    private double BalancedWidth(double indentBase, in ComputedValues cv, double full, int limit, int startE, int startC)
+    private double BalanceInset(in InlineLayoutRequest request, IExclusionSpace ex, double top, double strut, double indentBase,
+        in ComputedValues cv, double full, int limit, int startE, int startC)
     {
         if (!(full > 0) || double.IsInfinity(full))
         {
-            return double.PositiveInfinity;
+            return 0;
+        }
+
+        for (int i = 0; i < _balanceRoom.Length; i++)
+        {
+            ex.Query(request.BfcTop + top + i * strut, strut, request.BfcLeft, request.BfcLeft + full, out double start, out double end, out _);
+            _balanceRoom[i] = Math.Max(0, end - start);
         }
 
         // Under a line clamp only the lines before the clamp point are balanced (CSS Overflow 4 section 5.3): the content they hold is what the
         // narrower width has to fit in the same number of lines.
-        int n = CountLines(full, indentBase, in cv, Math.Min(limit, MaxBalancedLines + 1), out _, int.MaxValue, 0, startE, startC);
+        int n = CountLines(0, indentBase, in cv, Math.Min(limit, MaxBalancedLines + 1), out _, int.MaxValue, 0, startE, startC, _balanceRoom);
         if (n < 2 || n > MaxBalancedLines)
         {
-            return double.PositiveInfinity;
+            return 0;
         }
 
         int endE = _clE, endC = _clC;
 
         // No line is made narrower than the longest unbreakable piece: balancing never breaks inside a word.
         CountLines(0, indentBase, in cv, int.MaxValue, out double widest, endE, endC, startE, startC);
-        double lo = Math.Min(widest, full), hi = full;
+        double narrowest = _balanceRoom[0];
+        for (int i = 1; i < n; i++)
+        {
+            narrowest = Math.Min(narrowest, _balanceRoom[i]);
+        }
+
+        double lo = 0, hi = Math.Max(0, narrowest - widest);
         for (int i = 0; i < 24; i++)
         {
             double mid = (lo + hi) / 2;
-            if (CountLines(mid, indentBase, in cv, n + 1, out _, endE, endC, startE, startC) <= n)
-            {
-                hi = mid;
-            }
-            else
+            if (CountLines(mid, indentBase, in cv, n + 1, out _, endE, endC, startE, startC, _balanceRoom) <= n)
             {
                 lo = mid;
             }
+            else
+            {
+                hi = mid;
+            }
         }
 
-        return hi;
+        return lo;
     }
 
     private int _clE, _clC;
 
-    private int CountLines(double width, double indentBase, in ComputedValues cv, int cap, out double widest, int stopE, int stopC, int startE = 0, int startC = 0)
+    // With room per line given, the first argument is the inset taken from each line's room.
+    private int CountLines(double width, double indentBase, in ComputedValues cv, int cap, out double widest, int stopE, int stopC, int startE = 0, int startC = 0, double[]? room = null)
     {
         widest = 0;
         _ellNarrow = true;
@@ -340,7 +360,8 @@ internal sealed partial class InlineWorker
         while (e < _elN && count < cap && (e < stopE || (e == stopE && c < stopC)))
         {
             _ct.ThrowIfCancellationRequested();
-            ScanLine(e, c, width, IndentFor(in cv, first && !laterBlock, first || _lastForced, indentBase));
+            double lineWidth = room is null ? width : Math.Max(0, room[Math.Min(count, room.Length - 1)] - width);
+            ScanLine(e, c, lineWidth, IndentFor(in cv, first && !laterBlock, first || _lastForced, indentBase));
             widest = Math.Max(widest, _lineW);
             _lastForced = _endForced;
             first = false;
@@ -431,7 +452,8 @@ internal sealed partial class InlineWorker
         int clampLines = 0;
         int clampLast = request.PastClampPoint ? _out.LastChildOf(_parent.Index) : -1; // the last fragment before the clamp point
         bool balancing = cv.Ext.TextWrapStyle == 1 && cv.TextWrapMode == TextWrapModeKind.Wrap && !request.NoBalance && !(request.HasLineLimit && request.LineLimit <= 0);
-        double balanceW = double.PositiveInfinity;
+        double balanceInset = 0;
+        _tabOrigin = 0;
         if (request.HasLineLimit && request.LineLimit <= 0)
         {
             // The clamp point is before the first line: all of this container's lines are visually suppressed.
@@ -447,13 +469,8 @@ internal sealed partial class InlineWorker
             }
 
             // CSS Overflow 4 section 4.2 and 5.3.1: the last line before the clamp point makes room for the block overflow ellipsis.
-            if (balancing && afterForced)
-            {
-                // Each group of lines between forced breaks gets the narrowest width that keeps its own line count.
-                int budget = request.BalanceLines > 0 ? request.BalanceLines : request.HasLineLimit ? request.LineLimit - lines : int.MaxValue;
-                balanceW = budget > 0 ? BalancedWidth(indentBase, in cv, _availW, budget, e, c) : double.PositiveInfinity;
-            }
-
+            // Each group of lines between forced breaks is balanced on its own. It is measured again when a float joins the group's first line.
+            bool measureBalance = balancing && afterForced;
             bool limitLine = request.HasLineLimit && double.IsNaN(clampY) && lines + 1 >= request.LineLimit;
             _lastBeforeClamp = limitLine;
             bool ellipsize = false;
@@ -478,10 +495,19 @@ internal sealed partial class InlineWorker
                     continue;
                 }
 
+                if (measureBalance)
+                {
+                    measureBalance = false;
+                    int budget = request.BalanceLines > 0 ? request.BalanceLines : request.HasLineLimit ? request.LineLimit - lines : int.MaxValue;
+                    balanceInset = budget > 0 ? BalanceInset(in request, ex, top, strut, indentBase, in cv, _availW, budget, e, c) : 0;
+                }
+
+                // CSS Text 3 section 4.1.1: tab stops count from the block's starting content edge, not from where a float leaves the line to start.
+                _tabOrigin = cv.Direction == DirectionKind.Rtl ? Math.Max(0, _availW - xOff - avail) : xOff;
                 _ellW = 0;
                 _ellAnywhere = false;
                 _ellAll = false;
-                ScanLine(e, c, Math.Min(avail, balanceW), indent);
+                ScanLine(e, c, balanceInset > 0 ? Math.Max(0, avail - balanceInset) : avail, indent);
                 ee = _endE;
                 ec = _endC;
                 // Out-of-flow boxes right after the line's last item stay with it: they take no room and have no break of their own.
@@ -548,6 +574,7 @@ internal sealed partial class InlineWorker
                 _letterPush = 0;
                 if (PlaceLineFloats(in request, ex, e, c, ee, ec, avail, top))
                 {
+                    measureBalance = balancing && afterForced;
                     top += _letterPush;
                     continue; // a float joined this line: it is narrower now
                 }
@@ -673,7 +700,20 @@ internal sealed partial class InlineWorker
 
                         // That line has its indent too (after a forced break with each-line or hanging).
                         double dx = !_boxes.Make(_el[k].Box).Values.DisplayWasInlineLevel ? 0 : _container.Values.Direction == DirectionKind.Rtl ? -indent : indent;
-                        QueueAbs(in request, k, request.ContentLeft + xOff, request.ContentTop + top, cbBox >= 0 ? lastCbFrag : -1, dx: dx);
+
+                        // CSS2 §9.4.3: the empty line's point moves with the relatively positioned inline boxes around the box.
+                        double dy = 0;
+                        for (Box a = _boxes.Make(_el[k].Box).Parent; !a.IsNull && a.Index != _container.Index; a = a.Parent)
+                        {
+                            if (a.Kind == BoxKind.Inline && a.Values.Position == PositionKind.Relative)
+                            {
+                                BlockLayoutEngine.RelativeOffset(in a.Values, _availW, ContainerDefiniteHeight(), _container.Values.Direction == DirectionKind.Rtl, out double rdx, out double rdy);
+                                dx += rdx;
+                                dy += _container.Values.OwnFrame == FlowFrame.VerticalLr ? -rdy : rdy;
+                            }
+                        }
+
+                        QueueAbs(in request, k, request.ContentLeft + xOff, request.ContentTop + top, cbBox >= 0 ? lastCbFrag : -1, dx: dx, dy: dy);
                     }
                 }
             }
@@ -732,6 +772,7 @@ internal sealed partial class InlineWorker
             DiscardAfterClamp(in request, e, _elN, y);
         }
 
+        _tabOrigin = 0;
         return new InlineLayoutResult(height, lines, _firstBaseline, _lastBaseline, _ovL, _ovT, _ovR, _ovB, _host is not null) { ClampReached = clamped, FullHeight = y, ClampLastFragment = clampLast };
     }
 
@@ -1186,7 +1227,7 @@ internal sealed partial class InlineWorker
             if (_deferredN == 0 && (el.W2 <= Eps || el.W2 + fw <= avail + Eps))
             {
                 Box fb = _boxes.Make(el.Box);
-                Fragment f = ex.PlaceFloat(in request, _parent, fb, request.BfcTop + top, out Rect margin);
+                Fragment f = PlaceFloatContained(in request, ex, fb, request.BfcTop + top, out Rect margin);
                 el.Frag = f.IsNull ? int.MaxValue : f.Index;
                 placed = true;
                 if (!f.IsNull && fb.Values.Ext.InitialLetterSize >= 1 && margin.Y > request.BfcTop + top + Eps)
@@ -1259,11 +1300,24 @@ internal sealed partial class InlineWorker
                 continue;
             }
 
-            Fragment f = ex.PlaceFloat(in request, _parent, _boxes.Make(el.Box), request.BfcTop + lineBottom, out _);
+            Fragment f = PlaceFloatContained(in request, ex, _boxes.Make(el.Box), request.BfcTop + lineBottom, out _);
             el.Frag = f.IsNull ? int.MaxValue : f.Index;
         }
 
         _deferredN = 0;
+    }
+
+    // CSS2 §10.1 item 4: a box inside a float that sits in a positioned inline box is contained by that inline box, as one inside an atomic inline is.
+    private Fragment PlaceFloatContained(in InlineLayoutRequest request, IExclusionSpace ex, Box floatBox, double minBfcTop, out Rect marginBox)
+    {
+        int absBefore = _host?.AbsoluteCount ?? 0;
+        Fragment f = ex.PlaceFloat(in request, _parent, floatBox, minBfcTop, out marginBox);
+        if (!f.IsNull && _host is not null && _host.AbsoluteCount > absBefore && PositionedInlineAncestor(floatBox.Index) is var cbBox && cbBox >= 0)
+        {
+            _host.SetAbsoluteContainingBox(absBefore, cbBox, f.Index);
+        }
+
+        return f;
     }
 
     private double TextWidth(int e, int ca, int cb, out int seps)
@@ -1358,7 +1412,7 @@ internal sealed partial class InlineWorker
         _lineParaEnd = e1 >= _elN;
         bool ink = false;
         double x = indent;
-        double tabBase = 0;
+        double tabBase = -_tabOrigin;
         int tabBox = -1;
         for (int e = e0; e < _elN && (e < e1 || (e == e1 && c1 > 0)); e++)
         {
@@ -1380,7 +1434,7 @@ internal sealed partial class InlineWorker
                     x += el.W;
                     if (el.Box == tabBox)
                     {
-                        tabBase = 0;
+                        tabBase = -_tabOrigin;
                     }
 
                     break;

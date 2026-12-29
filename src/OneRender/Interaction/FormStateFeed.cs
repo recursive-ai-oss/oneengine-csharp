@@ -46,7 +46,8 @@ internal sealed class FormStateFeed
         internal bool HasPending(MutableDocument doc, WorkingSnapshot snapshot) => feed.HasPending(this, doc, snapshot);
 
         /// <summary>Takes the waiting changes as changes of <paramref name="snapshot"/>; see <see cref="FormStateFeed.Drain"/>.</summary>
-        internal int Drain(MutableDocument doc, WorkingSnapshot snapshot, List<FormStateChange> into) => feed.Drain(this, doc, snapshot, into);
+        internal int Drain(MutableDocument doc, WorkingSnapshot snapshot, List<FormStateChange> into) =>
+            Inbox.Count == 0 && !doc.HasFormChangesToTake ? 0 : feed.Drain(this, doc, snapshot, into);
 
         /// <summary>Moves the elements removals took out of the top layer since the last call into <paramref name="into"/>.</summary>
         internal void TakeLeft(List<MutableNode> into)

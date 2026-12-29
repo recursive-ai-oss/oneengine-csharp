@@ -91,6 +91,8 @@ internal sealed class NestedFrames
         public string? Src;
         public string? SrcDoc;
         public bool NoScroll;
+        public string? MarginWidth;
+        public string? MarginHeight;
         public bool Dark;
         public double Width;
         public double Height;
@@ -338,6 +340,7 @@ internal sealed class NestedFrames
         string? src = node.ReplacedSource;
         string? srcDoc = null;
         bool noScroll = false;
+        string? marginWidth = null, marginHeight = null;
         int source = node.SourceIndex;
         int key = KeyOf(node, out int generation);
         if (source >= 0 && _document() is { } document && document.GetNode(source) is { IsNull: false } element)
@@ -361,6 +364,9 @@ internal sealed class NestedFrames
             if (element.LocalName.Equals("iframe", StringComparison.Ordinal))
             {
                 srcDoc = SrcDocOf(element, _entries.GetValueOrDefault(key)?.SrcDoc);
+                // HTML §15.3.2: the frame element's margin attributes give the margins of the body it shows.
+                marginWidth = element.GetAttribute("marginwidth");
+                marginHeight = element.GetAttribute("marginheight");
                 // HTML Standard §15.4.1: scrolling="no" (the legacy attribute) turns the frame's scrolling mechanism off.
                 noScroll = string.Equals(element.GetAttribute("scrolling")?.Trim(), "no", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(element.GetAttribute("scrolling")?.Trim(), "noscroll", StringComparison.OrdinalIgnoreCase);
@@ -389,7 +395,7 @@ internal sealed class NestedFrames
         }
 
         if (_entries.TryGetValue(key, out Entry? e) && e.Generation == generation && e.Width == width && e.Height == height
-            && e.NoScroll == noScroll && e.Dark == dark && string.Equals(e.Src, src, StringComparison.Ordinal) && string.Equals(e.SrcDoc, srcDoc, StringComparison.Ordinal))
+            && e.NoScroll == noScroll && e.Dark == dark && string.Equals(e.MarginWidth, marginWidth, StringComparison.Ordinal) && string.Equals(e.MarginHeight, marginHeight, StringComparison.Ordinal) && string.Equals(e.Src, src, StringComparison.Ordinal) && string.Equals(e.SrcDoc, srcDoc, StringComparison.Ordinal))
         {
             live = e.Live;
             entry = e;
@@ -412,11 +418,13 @@ internal sealed class NestedFrames
         e.Src = src;
         e.SrcDoc = srcDoc;
         e.NoScroll = noScroll;
+        e.MarginWidth = marginWidth;
+        e.MarginHeight = marginHeight;
         e.Dark = dark;
         e.Width = width;
         e.Height = height;
         e.Live?.Dispose(); // the document shown before is over
-        e.Page = Make(src, srcDoc, noScroll, dark, width, height, out e.Live);
+        e.Page = Make(src, srcDoc, noScroll, dark, width, height, marginWidth, marginHeight, out e.Live);
         e.Hits = null;
         live = e.Live;
         entry = e;
@@ -607,7 +615,7 @@ internal sealed class NestedFrames
         return outcome;
     }
 
-    private HtmlPage? Make(string? src, string? srcDoc, bool noScroll, bool dark, double width, double height, out Interaction.InteractivePage? live)
+    private HtmlPage? Make(string? src, string? srcDoc, bool noScroll, bool dark, double width, double height, string? marginWidth, string? marginHeight, out Interaction.InteractivePage? live)
     {
         live = null;
         HtmlPageOptions parent = _options();
@@ -689,6 +697,8 @@ internal sealed class NestedFrames
             SvgGeometry = parent.SvgGeometry,
             FrameDepth = _depth + 1,
             HostRunsFrames = parent.HostRunsFrames,
+            ContainerMarginWidth = marginWidth,
+            ContainerMarginHeight = marginHeight,
         };
         if (!string.IsNullOrEmpty(fragment))
         {

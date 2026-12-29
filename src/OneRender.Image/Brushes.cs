@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using OneRender.Painting;
 using Brush = OneImage.Drawing.Brush;
 using Canvas = OneImage.Canvas;
@@ -334,11 +336,7 @@ internal sealed class ImageSamplerBrush : Brush
                 int ix = Math.Clamp((int)Math.Floor(u - 1e-6), _sx, _sx + _sw - 1);
                 int iy = Math.Clamp((int)Math.Floor(v - 1e-6), _sy, _sy + _sh - 1);
                 int p = ((iy * _image.Width) + ix) * 4;
-                byte[] d = _image.Pixels;
-                o[0] = d[p] / 255f;
-                o[1] = d[p + 1] / 255f;
-                o[2] = d[p + 2] / 255f;
-                o[3] = d[p + 3] / 255f;
+                (Texel(p) / Vector128.Create(255f)).CopyTo(o);
             }
         }
     }
@@ -353,35 +351,45 @@ internal sealed class ImageSamplerBrush : Brush
         int u1 = Math.Min(u0 + 1, _sx + _sw - 1), v1 = Math.Min(v0 + 1, _sy + _sh - 1);
         u0 = Math.Max(u0, _sx);
         v0 = Math.Max(v0, _sy);
-        float r = 0, g = 0, b = 0, a = 0;
-        Tap(u0, v0, (1 - fu) * (1 - fv), ref r, ref g, ref b, ref a);
-        Tap(u1, v0, fu * (1 - fv), ref r, ref g, ref b, ref a);
-        Tap(u0, v1, (1 - fu) * fv, ref r, ref g, ref b, ref a);
-        Tap(u1, v1, fu * fv, ref r, ref g, ref b, ref a);
+        // A tap of no weight adds nothing, and an image shown at its own size on whole pixels has three of them.
+        Vector128<float> sum = Tap(u0, v0, (1 - fu) * (1 - fv));
+        if (fu != 0f)
+        {
+            sum += Tap(u1, v0, fu * (1 - fv));
+        }
+
+        if (fv != 0f)
+        {
+            sum += Tap(u0, v1, (1 - fu) * fv);
+            if (fu != 0f)
+            {
+                sum += Tap(u1, v1, fu * fv);
+            }
+        }
+
+        float a = sum.GetElement(3);
         if (a <= 0f)
         {
-            o[0] = 0f;
-            o[1] = 0f;
-            o[2] = 0f;
-            o[3] = 0f;
+            o.Clear();
             return;
         }
 
-        o[0] = Math.Min(r / a, 1f);
-        o[1] = Math.Min(g / a, 1f);
-        o[2] = Math.Min(b / a, 1f);
-        o[3] = Math.Min(a, 1f);
+        Vector128.Min(sum / Vector128.Create(a), Vector128<float>.One).WithElement(3, Math.Min(a, 1f)).CopyTo(o);
     }
 
-    private void Tap(int px, int py, float w, ref float r, ref float g, ref float b, ref float a)
+    // The four bytes of a pixel as floats, 0 to 255.
+    private Vector128<float> Texel(int p)
     {
-        int p = ((py * _image.Width) + px) * 4;
-        byte[] d = _image.Pixels;
-        float al = d[p + 3] / 255f * w;
-        r += d[p] / 255f * al;
-        g += d[p + 1] / 255f * al;
-        b += d[p + 2] / 255f * al;
-        a += al;
+        Vector128<byte> packed = Vector128.CreateScalarUnsafe(MemoryMarshal.Read<uint>(_image.Pixels.AsSpan(p, 4))).AsByte();
+        return Vector128.ConvertToSingle(Vector128.WidenLower(Vector128.WidenLower(packed)).AsInt32());
+    }
+
+    // One source pixel premultiplied and weighted; the alpha lane holds its weighted alpha.
+    private Vector128<float> Tap(int px, int py, float w)
+    {
+        Vector128<float> t = Texel(((py * _image.Width) + px) * 4);
+        float al = t.GetElement(3) / 255f * w;
+        return (t / Vector128.Create(255f)).WithElement(3, 1f) * al;
     }
 }
 
@@ -429,9 +437,11 @@ internal sealed class MaskBrush : Brush
 {
     private readonly PaintColor _color;
     private readonly byte[] _mask;
-    private readonly int _mx, _my, _mw, _mh;
+    private readonly int _mx, _my, _mw, _mh, _stride;
+    private readonly Stretch _across, _down;
 
-    public MaskBrush(PaintColor color, byte[] mask, int x, int y, int width, int height)
+    // width and height are those of the drawn rectangle; the mask holds it without the lines the stretches stand for.
+    public MaskBrush(PaintColor color, byte[] mask, int x, int y, int width, int height, Stretch across = default, Stretch down = default)
     {
         _color = color;
         _mask = mask;
@@ -439,21 +449,49 @@ internal sealed class MaskBrush : Brush
         _my = y;
         _mw = width;
         _mh = height;
+        _stride = width - across.Count;
+        _across = across;
+        _down = down;
     }
 
     public override void FillRow(int x, int y, Span<float> rgba)
     {
-        int count = rgba.Length / 4;
+        Span<Vector4> into = MemoryMarshal.Cast<float, Vector4>(rgba);
+        var color = new Vector4(_color.R, _color.G, _color.B, 0f);
+        into.Fill(color);
         int row = y - _my;
-        for (int i = 0; i < count; i++)
+        if ((uint)row >= (uint)_mh)
         {
-            int col = x + i - _mx;
-            float cov = (uint)row < (uint)_mh && (uint)col < (uint)_mw ? _mask[(row * _mw) + col] / 255f : 0f;
-            int p = i * 4;
-            rgba[p] = _color.R;
-            rgba[p + 1] = _color.G;
-            rgba[p + 2] = _color.B;
-            rgba[p + 3] = _color.A * cov;
+            return;
+        }
+
+        if (row > _down.At)
+        {
+            row = Math.Max(_down.At, row - _down.Count);
+        }
+
+        ReadOnlySpan<byte> line = _mask.AsSpan(row * _stride, _stride);
+        float alpha = _color.A;
+        int col = x - _mx;
+        int i = Math.Max(0, -col), end = Math.Min(into.Length, _mw - col);
+
+        // Up to the stretch, the stretch, which is one value, and what follows it.
+        int before = _across.Count == 0 ? end : Math.Min(end, _across.At - col);
+        for (; i < before; i++)
+        {
+            into[i].W = alpha * (line[col + i] / 255f);
+        }
+
+        int within = Math.Min(end, _across.At + _across.Count + 1 - col);
+        if (_across.Count > 0 && i < within)
+        {
+            into[i..within].Fill(color with { W = alpha * (line[_across.At] / 255f) });
+            i = within;
+        }
+
+        for (; i < end; i++)
+        {
+            into[i].W = alpha * (line[col + i - _across.Count] / 255f);
         }
     }
 }

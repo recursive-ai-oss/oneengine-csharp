@@ -191,6 +191,11 @@ public sealed partial class InteractivePage
         if (level != MotionLevel.None)
         {
             _motionMoved |= level == MotionLevel.Layout || motion.MovedBoxes;
+            if (level == MotionLevel.Layout || motion.MovedBoxes)
+            {
+                _motionGeometry++;
+            }
+
             _visualEvents++;
         }
 
