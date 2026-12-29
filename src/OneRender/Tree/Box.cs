@@ -203,6 +203,12 @@ public readonly struct Box : IEquatable<Box>
     /// <summary>The styled node the box was made from; the null handle for anonymous boxes.</summary>
     public StyledNode Node => Tree!.NodeOf(Index);
 
+    /// <summary>
+    /// The index in the source document of the node the box comes from: its element or text node; the nearest element for an anonymous box; the
+    /// originating element for the box of a pseudo-element. -1 for a tree made by the builder.
+    /// </summary>
+    public int Source => Tree!.SourceOf(Index);
+
     /// <summary>The text of a <see cref="BoxKind.Text"/> box, unprocessed (white space is collapsed by inline layout). Empty for other kinds.</summary>
     public ReadOnlySpan<char> Text => Kind == BoxKind.Text ? Node.Text : default;
 

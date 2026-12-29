@@ -395,6 +395,8 @@ internal sealed partial class StyleEngine
             int rules = engine.Db.NextRuleId;
             if (s.RuleStamp.Length < rules)
             {
+                // With room to grow: sheets arrive one by one, and each brings an engine with a few rules more.
+                rules = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)rules);
                 s.RuleStamp = new int[rules];
                 s.RankLo = new int[rules];
                 s.RankHi = new int[rules];
@@ -923,25 +925,78 @@ internal sealed partial class StyleEngine
 
     private static readonly string[] NoNames = [];
 
-    // The whitespace-separated tokens of the part attribute (CSS Shadow Parts 1 §3: the element's part name list).
+    // The part and exportparts attributes are read for every element of every shadow tree that is cascaded, and a page repeats few
+    // values: each thread keeps what it has parsed, up to a bound.
+    private const int ParsedValues = 512;
+
+    [ThreadStatic]
+    private static Dictionary<string, string[]>? t_partNames;
+
+    [ThreadStatic]
+    private static Dictionary<string, (string Inner, string Outer)[]>? t_exports;
+
+    // The whitespace-separated tokens of the part attribute (CSS Shadow Parts 1 §3: the element's part name list). The array is shared.
     private static string[] PartNames(Node el)
     {
-        string? v = el.GetAttribute("part");
-        return string.IsNullOrWhiteSpace(v) ? NoNames : v.Split([' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries);
+        if (!el.TryGetAttributeValue("part", out ReadOnlySpan<char> v) || v.IsWhiteSpace())
+        {
+            return NoNames;
+        }
+
+        Dictionary<string, string[]> parsed = t_partNames ??= new(StringComparer.Ordinal);
+        if (parsed.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(v, out string[]? names))
+        {
+            return names;
+        }
+
+        string value = v.ToString();
+        names = value.Split([' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries);
+        if (parsed.Count == ParsedValues)
+        {
+            parsed.Clear();
+        }
+
+        return parsed[value] = names;
     }
 
     // CSS Shadow Parts 1 §4 "exportparts": a comma-separated list of <ident> or <ident>:<ident>. A name the host forwards is visible outside
     // under the second ident (or the same one).
     private static string[] ForwardNames(string[] names, Node host)
     {
-        string? v = host.GetAttribute("exportparts");
-        if (string.IsNullOrWhiteSpace(v))
+        if (!host.TryGetAttributeValue("exportparts", out ReadOnlySpan<char> v) || v.IsWhiteSpace())
         {
             return NoNames;
         }
 
-        var result = new List<string>();
-        foreach (string item in v.Split(','))
+        Dictionary<string, (string Inner, string Outer)[]> parsed = t_exports ??= new(StringComparer.Ordinal);
+        if (!parsed.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(v, out (string Inner, string Outer)[]? exports))
+        {
+            string value = v.ToString();
+            exports = ParseExports(value);
+            if (parsed.Count == ParsedValues)
+            {
+                parsed.Clear();
+            }
+
+            parsed[value] = exports;
+        }
+
+        List<string>? result = null;
+        foreach ((string inner, string outer) in exports)
+        {
+            if (Array.IndexOf(names, inner) >= 0 && result?.Contains(outer) != true)
+            {
+                (result ??= []).Add(outer);
+            }
+        }
+
+        return result is null ? NoNames : [.. result];
+    }
+
+    private static (string Inner, string Outer)[] ParseExports(string value)
+    {
+        var result = new List<(string, string)>();
+        foreach (string item in value.Split(','))
         {
             string t = item.Trim();
             if (t.Length == 0)
@@ -952,10 +1007,9 @@ internal sealed partial class StyleEngine
             int colon = t.IndexOf(':', StringComparison.Ordinal);
             string inner = (colon < 0 ? t : t[..colon]).Trim();
             string outer = (colon < 0 ? t : t[(colon + 1)..]).Trim();
-            if (inner.Length > 0 && outer.Length > 0 && !inner.Contains(' ', StringComparison.Ordinal) && !outer.Contains(' ', StringComparison.Ordinal)
-                && Array.IndexOf(names, inner) >= 0 && !result.Contains(outer))
+            if (inner.Length > 0 && outer.Length > 0 && !inner.Contains(' ', StringComparison.Ordinal) && !outer.Contains(' ', StringComparison.Ordinal))
             {
-                result.Add(outer);
+                result.Add((inner, outer));
             }
         }
 

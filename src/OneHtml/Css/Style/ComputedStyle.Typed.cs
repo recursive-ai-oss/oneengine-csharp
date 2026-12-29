@@ -530,7 +530,7 @@ public sealed partial class ComputedStyle
             // CSS Values 4 section 10.9: a math function for an integer rounds to the nearest one, halves towards positive infinity.
             "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
                 && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
-            _ when HoldsColors(pname) => NormalizeColors(text),
+            _ when HoldsColors(pname) => GradientCentres(NormalizeColors(text)),
             _ => text,
         };
         return ComputedNumbers.Round(text);

@@ -25,6 +25,11 @@ public sealed partial class Painter
             return false;
         }
 
+        if (isUrl)
+        {
+            info = info with { Handle = Played(v.ImageAnimation, _boxes.Make(_tree.BoxOf(f)).Node.Index, image.Url!, info.Handle) };
+        }
+
         if (_scopes + 4 >= MaxScopes)
         {
             return false;

@@ -212,14 +212,7 @@ internal sealed partial class Rasterizer : IDisposable
                 _root.CopyTo<Rgba32>(band.AsSpan(0, width * count), new ImageRect(left, top + y, width, count));
                 for (int row = 0; row < count; row++)
                 {
-                    int o = offset + ((y + row) * stride);
-                    foreach (Rgba32 p in band.AsSpan(row * width, width))
-                    {
-                        into[o++] = p.R;
-                        into[o++] = p.G;
-                        into[o++] = p.B;
-                        into[o++] = p.A;
-                    }
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes(band.AsSpan(row * width, width)).CopyTo(into.AsSpan(offset + ((y + row) * stride)));
                 }
             }
         }
@@ -644,7 +637,27 @@ internal sealed partial class Rasterizer : IDisposable
             return;
         }
 
-        _target.Fill(brush, local, true, rule, opacity, blend, comp, false, _ctm, _clip.Path, IntersectionRule.NonZero);
+        _target.Fill(brush, local, true, rule, opacity, blend, comp, false, _ctm, ClipFor(local), IntersectionRule.NonZero);
+    }
+
+    // Every filled path has its clip rasterized and multiplied in tile by tile. A rectangle that holds all of what is drawn changes
+    // nothing and is left out. The bounds are those of the outline flattened before it is transformed, so a curve can reach past
+    // them by the flattening tolerance at the transform's scale.
+    private Path? ClipFor(Path local)
+    {
+        if (_clip.Path is null || !_clip.IsRect)
+        {
+            return _clip.Path;
+        }
+
+        var b = local.Bounds;
+        RectF d = new RectF(b.X, b.Y, b.Width, b.Height).Transform(_ctm);
+        RectF c = _clip.Rect;
+        float past = 0.5f + (Path.DefaultTolerance * 2f * (MathF.Abs(_ctm.M11) + MathF.Abs(_ctm.M12) + MathF.Abs(_ctm.M21) + MathF.Abs(_ctm.M22)));
+        return d.X - past >= MathF.Ceiling(c.X) && d.Y - past >= MathF.Ceiling(c.Y)
+            && d.Right + past <= MathF.Floor(c.Right) && d.Bottom + past <= MathF.Floor(c.Bottom)
+            ? null
+            : _clip.Path;
     }
 
     // ---------------------------------------------------------------- state stack
@@ -768,6 +781,27 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         float scale = ScaleOf(_ctm);
+        double wide = dst.Width * (double)scale, high = dst.Height * (double)scale;
+        if (!it.IsTiledImage && (wide > DisplayListRasterizer.MaxDimension || high > DisplayListRasterizer.MaxDimension || wide * high > (1L << 24)) && ShownPart(dst) is { } shown)
+        {
+            // Sized far past the surface (background-size: cover of a very long ratio): only what the surface shows is made.
+            if (store is not null ? OverDecodeWork(store, 0) : _decodedBytes > MaxCarriedSvgWork)
+            {
+                return;
+            }
+
+            RgbaImage? part = SvgRaster.Render(vector.Markup, dst.Width, dst.Height, PaintColor.Black, scale, _svgWork, _diagnostics, _ct, store,
+                _list.SystemFonts ?? _options.SvgFontCatalog?.SystemFonts, new RectF(shown.X - dst.X, shown.Y - dst.Y, shown.Width, shown.Height));
+            if (part is not null)
+            {
+                _decodedBytes += part.Pixels.Length;
+                var place = new Matrix3x2(shown.Width / part.Width, 0, 0, shown.Height / part.Height, shown.X, shown.Y);
+                DrawPath(new ImageSamplerBrush(part, default, ToSurface(place * _ctm), true, _off), Shapes.Rect(shown), IntersectionRule.NonZero);
+            }
+
+            return;
+        }
+
         long key = ((long)h.Value << 40) ^ ((long)Math.Ceiling((dst.Width * scale) - 1e-3) << 20) ^ (long)Math.Ceiling((dst.Height * scale) - 1e-3);
         if (!_svgTiles.TryGetValue(key, out RgbaImage? tile))
         {
@@ -1085,15 +1119,12 @@ internal sealed partial class Rasterizer : IDisposable
                     return;
                 }
 
-                Path clip = _clip.Path ?? RectPaths.Get(region.X, region.Y, region.Width, region.Height);
                 if (!PayForBlurredShape(region))
                 {
                     return;
                 }
 
-                byte[] mask = BlurredMask(region, sigma, white: false, path, _ctm);
-                FillMask(run.Color, mask, region, clip);
-                EffectArrays<byte>.Give(mask);
+                DrawTextShadow(run.Color, path, region, it.LocalBounds.Transform(_ctm), sigma, margin, keep);
                 return;
             }
 
