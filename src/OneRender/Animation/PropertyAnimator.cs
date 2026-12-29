@@ -68,6 +68,8 @@ internal static partial class PropertyAnimator
         RuleInset,
         Components,
         ColorPair,
+        CornerShape,
+        BorderShape,
     }
 
     private static readonly Kind[] Kinds = BuildKinds();
@@ -110,6 +112,7 @@ internal static partial class PropertyAnimator
         Set(Kind.Number, PropertyId.Opacity, PropertyId.FlexGrow, PropertyId.FlexShrink, PropertyId.FontWeight, PropertyId.FontStretch, PropertyId.FontSizeAdjust);
         Set(Kind.Integer, PropertyId.Order, PropertyId.ColumnCount, PropertyId.Orphans, PropertyId.Widows);
         Set(Kind.ZIndex, PropertyId.ZIndex);
+        Set(Kind.CornerShape, PropertyId.CornerTopLeftShape, PropertyId.CornerTopRightShape, PropertyId.CornerBottomRightShape, PropertyId.CornerBottomLeftShape);
         Set(Kind.Length, PropertyId.Top, PropertyId.Right, PropertyId.Bottom, PropertyId.Left, PropertyId.Width, PropertyId.Height,
             PropertyId.MinWidth, PropertyId.MinHeight, PropertyId.MaxWidth, PropertyId.MaxHeight,
             PropertyId.MarginTop, PropertyId.MarginRight, PropertyId.MarginBottom, PropertyId.MarginLeft,
@@ -138,6 +141,7 @@ internal static partial class PropertyAnimator
         Set(Kind.Shadow, PropertyId.BoxShadow, PropertyId.TextShadow);
         Set(Kind.Filter, PropertyId.Filter, PropertyId.BackdropFilter);
         Set(Kind.ClipPath, PropertyId.ClipPath);
+        Set(Kind.BorderShape, PropertyId.BorderShape);
         Set(Kind.Transform, PropertyId.Transform, PropertyId.Translate, PropertyId.Rotate, PropertyId.Scale);
         Set(Kind.Visibility, PropertyId.Visibility);
         Set(Kind.LineHeight, PropertyId.LineHeight);
@@ -307,6 +311,50 @@ internal static partial class PropertyAnimator
         }
     }
 
+    private static double GetCornerK1(in ComputedValues v, PropertyId id) => id switch
+    {
+        PropertyId.CornerTopLeftShape => v.Ext.CornerTopLeftK1,
+        PropertyId.CornerTopRightShape => v.Ext.CornerTopRightK1,
+        PropertyId.CornerBottomRightShape => v.Ext.CornerBottomRightK1,
+        _ => v.Ext.CornerBottomLeftK1,
+    };
+
+    private static void SetCornerK1(ref ComputedValues v, PropertyId id, double k1)
+    {
+        switch (id)
+        {
+            case PropertyId.CornerTopLeftShape: v.Ext.CornerTopLeftK1 = k1; break;
+            case PropertyId.CornerTopRightShape: v.Ext.CornerTopRightK1 = k1; break;
+            case PropertyId.CornerBottomRightShape: v.Ext.CornerBottomRightK1 = k1; break;
+            default: v.Ext.CornerBottomLeftK1 = k1; break;
+        }
+    }
+
+    // CSS Borders 4, "Interpolating corner shapes": the parameter K (stored here as K - 1) is interpolated through the position of its
+    // curve's midpoint, so that bevel, round and square are evenly spread.
+    private static double LerpCornerK1(double from, double to, double progress)
+    {
+        // The round trip through the half corner is not exact, and a corner that does not move must stay the shape it is.
+        if (from.Equals(to) || progress == 0)
+        {
+            return from;
+        }
+
+        double v = Math.Clamp(Lerp(HalfCorner(1 + from), HalfCorner(1 + to), progress), 0, 1);
+        double convex = v < 0.5 ? 1 - v : v;
+        double k = v <= 0 ? double.NegativeInfinity
+            : v >= 1 ? double.PositiveInfinity
+            : v == 0.5 ? 0
+            : Math.Log2(Math.Log(0.5) / Math.Log(convex)) * (v < 0.5 ? -1 : 1);
+        return k - 1;
+
+        static double HalfCorner(double k)
+        {
+            double half = Math.Pow(0.5, 1 / Math.Pow(2, Math.Abs(k)));
+            return k < 0 ? 1 - half : half;
+        }
+    }
+
     // Web Animations 1 §5.3.? "integer": round to the nearest integer, ties toward positive infinity.
     private static int ToInt(double value)
     {
@@ -411,6 +459,10 @@ internal static partial class PropertyAnimator
             case Kind.Number:
             case Kind.Integer:
                 return GetNumber(in a, id).Equals(GetNumber(in b, id));
+            case Kind.CornerShape:
+                return GetCornerK1(in a, id).Equals(GetCornerK1(in b, id));
+            case Kind.BorderShape:
+                return Equals(a.Ext.BorderShapeOuter, b.Ext.BorderShapeOuter) && Equals(a.Ext.BorderShapeInner, b.Ext.BorderShapeInner);
             case Kind.Px:
                 return GetPx(in a, id).Equals(GetPx(in b, id));
             case Kind.Length:
@@ -460,6 +512,8 @@ internal static partial class PropertyAnimator
             case Kind.Integer:
                 // column-count: auto (0) is a keyword.
                 return id != PropertyId.ColumnCount || (a.ColumnCount > 0 && b.ColumnCount > 0);
+            case Kind.CornerShape:
+                return true;
             case Kind.ZIndex:
                 return !a.ZIndexAuto && !b.ZIndexAuto;
             case Kind.Px:
@@ -534,6 +588,8 @@ internal static partial class PropertyAnimator
                 return FiltersInterpolable(id == PropertyId.Filter ? a.Filter : a.BackdropFilter, id == PropertyId.Filter ? b.Filter : b.BackdropFilter);
             case Kind.ClipPath:
                 return ClipPathsInterpolable(a.ClipPath, b.ClipPath);
+            case Kind.BorderShape:
+                return BorderShapesInterpolable(in a, in b);
             case Kind.Transform:
                 return TransformsInterpolable(TransformOf(in a, id), TransformOf(in b, id), default);
             case Kind.Offset:
@@ -603,6 +659,9 @@ internal static partial class PropertyAnimator
                 return true;
             case Kind.Integer:
                 SetNumber(ref result, id, Lerp(GetNumber(in from, id), GetNumber(in to, id), progress));
+                return true;
+            case Kind.CornerShape:
+                SetCornerK1(ref result, id, LerpCornerK1(GetCornerK1(in from, id), GetCornerK1(in to, id), progress));
                 return true;
             case Kind.ZIndex:
                 result.ZIndexAuto = false;
@@ -734,6 +793,10 @@ internal static partial class PropertyAnimator
                 }
 
                 return true;
+            case Kind.BorderShape:
+                result.Ext.BorderShapeOuter = LerpBorderShape(from.Ext.BorderShapeOuter!, to.Ext.BorderShapeOuter!, progress);
+                result.Ext.BorderShapeInner = from.Ext.BorderShapeInner is null ? null : LerpBorderShape(from.Ext.BorderShapeInner, to.Ext.BorderShapeInner!, progress);
+                return true;
             case Kind.ClipPath:
                 result.ClipPath = LerpClipPaths(from.ClipPath, to.ClipPath, progress);
                 return true;
@@ -824,10 +887,25 @@ internal static partial class PropertyAnimator
     /// <summary>Linear interpolation of two lengths; a px and a percentage mix becomes a <c>calc()</c> (CSS Values 4 §10.? addition of lengths).</summary>
     internal static Length LerpLength(Length a, Length b, double t, bool nonNegative)
     {
-        // At the end of the range the result is the end value itself, not a calc() that adds up to it. (Chrome keeps the sum at the
-        // start of the range, e.g. calc(0% + 40px), and the WPT interpolation tests expect both.)
-        if (t == 1 && b.Kind != LengthKind.Calc)
+        // A percentage beside a length (CSS Values 4, addition of percentages and lengths): a sum without a length is a plain percentage,
+        // and one whose percentage is zero still says so, at either end of the range: calc(0% + 40px).
+        if ((a.Kind == LengthKind.Percent && b.Kind == LengthKind.Px) || (a.Kind == LengthKind.Px && b.Kind == LengthKind.Percent))
         {
+            double percent = a.Kind == LengthKind.Percent ? a.Value * (1 - t) : b.Value * t;
+            double px = a.Kind == LengthKind.Px ? a.Value * (1 - t) : b.Value * t;
+            if (px == 0)
+            {
+                return Length.FromPercent(nonNegative ? Math.Max(0, percent) : percent);
+            }
+
+            if (percent == 0)
+            {
+                return Length.PxWithZeroPercent(nonNegative ? Math.Max(0, px) : px);
+            }
+        }
+        else if (t == 1 && b.Kind != LengthKind.Calc)
+        {
+            // At the end of the range the result is the end value itself, not a calc() that adds up to it.
             return b;
         }
 
@@ -846,31 +924,6 @@ internal static partial class PropertyAnimator
         if (a.Kind == LengthKind.Number && b.Kind == LengthKind.Number)
         {
             return new Length(LengthKind.Number, Lerp(a.Value, b.Value, t));
-        }
-
-        // A zero length beside a percentage: calc(0px * (1 - t) + p% * t) is a plain percentage, and the other way round a plain length.
-        if (a.Kind == LengthKind.Px && a.Value == 0 && b.Kind == LengthKind.Percent)
-        {
-            double v = Lerp(0, b.Value, t);
-            return Length.FromPercent(nonNegative ? Math.Max(0, v) : v);
-        }
-
-        if (a.Kind == LengthKind.Percent && a.Value == 0 && b.Kind == LengthKind.Px)
-        {
-            double v = Lerp(0, b.Value, t);
-            return Length.FromPx(nonNegative ? Math.Max(0, v) : v);
-        }
-
-        if (b.Kind == LengthKind.Px && b.Value == 0 && a.Kind == LengthKind.Percent)
-        {
-            double v = Lerp(a.Value, 0, t);
-            return Length.FromPercent(nonNegative ? Math.Max(0, v) : v);
-        }
-
-        if (b.Kind == LengthKind.Percent && b.Value == 0 && a.Kind == LengthKind.Px)
-        {
-            double v = Lerp(a.Value, 0, t);
-            return Length.FromPx(nonNegative ? Math.Max(0, v) : v);
         }
 
         string text = "calc(" + UnzoomedCss(a) + " * " + CssText.Number(1 - t) + " + " + UnzoomedCss(b) + " * " + CssText.Number(t) + ")";

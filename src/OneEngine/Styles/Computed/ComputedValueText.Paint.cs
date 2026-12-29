@@ -123,7 +123,8 @@ internal static partial class ComputedValueText
             return a.Offset.ToCss();
         }
 
-        return a.Offset.Kind == LengthKind.Percent ? CssText.Number(100 - a.Offset.Value) + "%" : "calc(100% - " + a.Offset.ToCss() + ")";
+        return a.Offset.Kind == LengthKind.Percent ? CssText.Number(100 - a.Offset.Value) + "%"
+            : a.Offset.Kind == LengthKind.Px && a.Offset.Value < 0 ? "calc(100% + " + CssText.Px(-a.Offset.Value) + ")" : "calc(100% - " + a.Offset.ToCss() + ")";
     }
 
     private static string PositionText(PositionSpec p) => AxisText(p.X) + " " + AxisText(p.Y);

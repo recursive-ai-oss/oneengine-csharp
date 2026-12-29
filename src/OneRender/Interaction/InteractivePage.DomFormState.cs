@@ -361,7 +361,7 @@ public sealed partial class InteractivePage
             if (_feed is null)
             {
                 _feed = FormStateFeed.For(_bridge.Doc).Join(_bridge.Doc, _bridge.Snap);
-                _feed.NotesRemovals = () => _page.Scroll.Used || _page.Styled.Frames is not null || _page.Motion is { HasEffects: true };
+                _feed.NotesRemovals = () => _page.Scroll.Used || _page.Styled.Frames is not null || !_hovered.IsNull || _page.Motion is { HasEffects: true };
             }
 
             return _feed;

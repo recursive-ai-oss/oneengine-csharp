@@ -245,12 +245,139 @@ internal static partial class CanonicalValueText
                     changed |= GradientPosition(items);
                 }
 
+                if (name.EndsWith("-gradient", StringComparison.Ordinal))
+                {
+                    changed |= Gradient(name, items);
+                }
+
                 return changed ? name + "(" + Join(items) + ")" : null;
             }
 
             default:
                 return null;
         }
+    }
+
+    // CSS Images 4 section 3 and CSSOM: the arguments of a gradient in their shortest form. Defaults are left out, the interpolation
+    // method follows the shape, and legacy colours are written as rgb(). The prefixed gradients have their own grammar and are left alone.
+    private static bool Gradient(string name, List<Item> items)
+    {
+        if (name.StartsWith('-'))
+        {
+            return false;
+        }
+
+        bool changed = false;
+        List<List<Item>> layers = Layers(items);
+        bool config = layers[0].Count > 0 && IsGradientConfig(layers[0][0]);
+        bool legacy = true;
+        for (int l = config ? 1 : 0; l < layers.Count; l++)
+        {
+            for (int k = 0; k < layers[l].Count; k++)
+            {
+                Item item = layers[l][k];
+                if (item.Kind == CssTokenKind.Function && item.Word is "lab" or "lch" or "oklab" or "oklch" or "color" or "color-mix")
+                {
+                    legacy = false;
+                }
+                else if ((item.Kind == CssTokenKind.Hash || item.Word is "rgb" or "rgba" or "hsl" or "hsla" or "hwb")
+                    && !item.Text.Contains("var(", StringComparison.OrdinalIgnoreCase) && !item.Text.Contains("calc(", StringComparison.OrdinalIgnoreCase)
+                    && !item.Text.Contains("from ", StringComparison.OrdinalIgnoreCase) && CssColor.TryParse(item.Text, out CssColor color)
+                    && color.ToCss() is { } text && text != item.Text)
+                {
+                    layers[l][k] = new Item(text, CssTokenKind.Function, "rgb");
+                    changed = true;
+                }
+            }
+        }
+
+        if (config)
+        {
+            string before = Join(layers[0]);
+            List<Item> head = GradientHead(name, layers[0], legacy);
+            changed |= Join(head) != before;
+            layers[0] = head;
+            if (head.Count == 0)
+            {
+                layers.RemoveAt(0);
+            }
+        }
+
+        if (changed)
+        {
+            items.Clear();
+            for (int l = 0; l < layers.Count; l++)
+            {
+                if (l > 0)
+                {
+                    items.Add(new Item(",", CssTokenKind.Comma, ""));
+                }
+
+                items.AddRange(layers[l]);
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool IsGradientConfig(Item first) =>
+        first.Kind is CssTokenKind.Dimension or CssTokenKind.Percentage or CssTokenKind.Number
+        || first.Word is "to" or "at" or "from" or "in" or "circle" or "ellipse" or "closest-side" or "closest-corner" or "farthest-side" or "farthest-corner" or "calc" or "min" or "max" or "clamp";
+
+    private static List<Item> GradientHead(string name, List<Item> items, bool legacy)
+    {
+        var head = new List<Item>(items);
+        var method = new List<Item>();
+        int at = head.FindIndex(x => x.Word == "in");
+        if (at >= 0 && at + 1 < head.Count)
+        {
+            int length = at + 3 < head.Count && head[at + 3].Word == "hue" ? 4 : 2;
+            string space = head[at + 1].Word == "xyz" ? "xyz-d65" : head[at + 1].Word;
+            string? hue = length == 4 && head[at + 2].Word != "shorter" ? head[at + 2].Word : null;
+            head.RemoveRange(at, length);
+            if (hue is not null || space != (legacy ? "srgb" : "oklab"))
+            {
+                method.Add(new Item("in", CssTokenKind.Ident, "in"));
+                method.Add(new Item(space, CssTokenKind.Ident, space));
+                if (hue is not null)
+                {
+                    method.Add(new Item(hue, CssTokenKind.Ident, hue));
+                    method.Add(new Item("hue", CssTokenKind.Ident, "hue"));
+                }
+            }
+        }
+
+        if (name.EndsWith("linear-gradient", StringComparison.Ordinal))
+        {
+            if (head.Count == 2 && head[0].Word == "to" && head[1].Word == "bottom")
+            {
+                head.Clear();
+            }
+        }
+        else
+        {
+            int position = head.FindIndex(x => x.Word == "at");
+            if (position >= 0 && Join(head, position + 1, head.Count) is "center" or "center center" or "50% 50%")
+            {
+                head.RemoveRange(position, head.Count - position);
+            }
+
+            if (name.EndsWith("radial-gradient", StringComparison.Ordinal))
+            {
+                // ellipse and farthest-corner are the defaults, and a single length already says circle.
+                head.RemoveAll(x => x.Word is "ellipse" or "farthest-corner");
+                // Only what stands before the position is a size.
+                int size = head.FindIndex(x => x.Word == "at");
+                if (head.FindIndex(0, size < 0 ? head.Count : size, x => x.Kind is CssTokenKind.Dimension or CssTokenKind.Function) >= 0
+                    && head.FindIndex(x => x.Word == "circle") is >= 0 and int circle)
+                {
+                    head.RemoveAt(circle);
+                }
+            }
+        }
+
+        head.AddRange(method);
+        return head;
     }
 
     // CSS Color 4 section 15: a colour with only constant arguments is written in its serialized form. Relative colours and arguments that
