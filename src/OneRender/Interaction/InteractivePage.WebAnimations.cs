@@ -825,7 +825,7 @@ public sealed partial class InteractivePage
                     Easing = a.EffectEasingText,
                 };
             case TransitionInstance t:
-                return new AnimationTiming { Delay = t.Delay, Fill = AnimationFill.Backwards, Duration = t.Duration, Easing = t.Easing.Text };
+                return new AnimationTiming { Delay = t.Delay, Fill = t.FillsForwards ? AnimationFill.Both : AnimationFill.Backwards, Duration = t.Duration, Easing = t.Easing.Text };
             default:
                 return new AnimationTiming();
         }
@@ -866,6 +866,7 @@ public sealed partial class InteractivePage
                 t.Delay = EffectTiming.ClampTime(timing.Delay);
                 t.Duration = double.IsNaN(timing.Duration) ? 0 : EffectTiming.ClampTime(timing.Duration);
                 t.Easing = easing;
+                t.FillsForwards = timing.Fill is AnimationFill.Forwards or AnimationFill.Both;
                 break;
         }
 
@@ -891,7 +892,7 @@ public sealed partial class InteractivePage
             {
                 EffectSample s = EffectTiming.Sample(local, tr.Delay, tr.Duration, 1, AnimationDirectionKind.Normal, AnimationFillKind.Both, 0, 0, tr.Rate < 0);
                 double progress = s.InEffect ? tr.Easing.Evaluate(s.Progress, s.BeforeFlag) : double.NaN;
-                return new ComputedAnimationTiming(tr.Delay, 0, AnimationFill.Backwards, 0, 1, tr.Duration, AnimationPlaybackDirection.Normal, tr.Easing.Text, tr.EffectEnd,
+                return new ComputedAnimationTiming(tr.Delay, 0, tr.FillsForwards ? AnimationFill.Both : AnimationFill.Backwards, 0, 1, tr.Duration, AnimationPlaybackDirection.Normal, tr.Easing.Text, tr.EffectEnd,
                     tr.Duration, local, progress, s.InEffect ? s.Iteration : double.NaN, PhaseOf(s.Phase));
             }
 

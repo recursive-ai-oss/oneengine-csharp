@@ -219,7 +219,20 @@ public sealed partial class StyledTree
     /// Set by a restyle on a page with no transition or animation: a node whose custom properties moved and whose style did not is then
     /// not recorded as changed (nothing reads the old values), though its descendants are still computed again.
     /// </summary>
-    internal bool CustomOnlyIsQuiet { get; set; }
+    internal bool CustomOnlyIsQuiet => _customQuietCheck is not null && (_customOnlyIsQuiet ??= _customQuietCheck());
+
+    private Func<bool>? _customQuietCheck;
+    private bool? _customOnlyIsQuiet;
+
+    /// <summary>
+    /// Says how <see cref="CustomOnlyIsQuiet"/> is found out, or null for no. It is asked at most once, and only when custom properties moved:
+    /// the answer can take a walk of the whole tree.
+    /// </summary>
+    internal void JudgeCustomQuiet(Func<bool>? check)
+    {
+        _customQuietCheck = check;
+        _customOnlyIsQuiet = null;
+    }
 
     /// <summary>
     /// Set by a restyle on a page with transitions or animations: a node none of them reads custom properties from is quiet all the same.
