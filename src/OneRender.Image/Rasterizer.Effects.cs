@@ -70,6 +70,8 @@ internal sealed partial class Rasterizer
             return LayerStart.TooMuchWork;
         }
 
+        // Planes waiting to be ordered lie under what this layer adds, unless it is another of them.
+        FlushPlanes(_target, kind == ItemKind.PushGroup && it.TryGetPlaneDepth(out PlaneDepth plane) ? plane.Set : -1);
         Save(kind);
         ref Frame f = ref _stack[_sp - 1];
         f.Region = region;
@@ -214,6 +216,7 @@ internal sealed partial class Rasterizer
     // Closes the innermost layer frame and returns it with its canvas; the target is the parent's again.
     private Frame EndLayer(out Canvas layer)
     {
+        FlushPlanes(_target);
         Frame f = _stack[--_sp];
         layer = _target;
         _target = f.Target;
@@ -267,6 +270,7 @@ internal sealed partial class Rasterizer
         ref Frame f = ref _stack[_sp - 1];
         f.Opacity = it.Opacity;
         (f.Blend, f.Plus) = MapBlend(it.Blend);
+        f.IsPlane = it.TryGetPlaneDepth(out f.Depth);
     }
 
     private void PopGroup()
@@ -277,6 +281,12 @@ internal sealed partial class Rasterizer
         }
 
         Frame f = EndLayer(out Canvas layer);
+        if (f.IsPlane)
+        {
+            KeepPlane(layer, in f);
+            return;
+        }
+
         try
         {
             Composite(layer, f.Region, f.Opacity, f.Blend, f.Plus);
@@ -664,6 +674,7 @@ internal sealed partial class Rasterizer
             return;
         }
 
+        FlushPlanes(_target);
         Save(ItemKind.PushMaskLayer);
         ref Frame f = ref _stack[_sp - 1];
         f.Region = new RectI(0, 0, _width, _height);
@@ -676,6 +687,7 @@ internal sealed partial class Rasterizer
 
     private void PopMaskLayer()
     {
+        FlushPlanes(_target);
         Frame f = _stack[--_sp];
         Canvas layer = _target;
         _target = f.Target;

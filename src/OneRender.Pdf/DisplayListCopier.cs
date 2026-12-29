@@ -86,7 +86,15 @@ internal static class DisplayListCopier
                     target.PopTransform();
                     break;
                 case ItemKind.PushGroup:
-                    target.PushGroup(it.Id, it.Opacity, it.Blend);
+                    if (it.TryGetPlaneDepth(out PlaneDepth plane))
+                    {
+                        target.PushGroup(it.Id, in plane);
+                    }
+                    else
+                    {
+                        target.PushGroup(it.Id, it.Opacity, it.Blend);
+                    }
+
                     break;
                 case ItemKind.PopGroup:
                     target.PopGroup();

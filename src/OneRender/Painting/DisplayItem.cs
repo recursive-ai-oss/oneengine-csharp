@@ -325,6 +325,22 @@ public readonly partial struct DisplayItem
     /// <summary>The blend mode of a <see cref="ItemKind.PushGroup"/>.</summary>
     public BlendMode Blend => Rec.Kind == ItemKind.PushGroup ? (BlendMode)Rec.A : BlendMode.Normal;
 
+    /// <summary>The depth of a <see cref="ItemKind.PushGroup"/> that holds one of a set of crossing planes (format 1.8).</summary>
+    /// <param name="plane">The depth, when the item has one.</param>
+    /// <returns>False for any other item.</returns>
+    public bool TryGetPlaneDepth(out PlaneDepth plane)
+    {
+        if (Rec.Kind != ItemKind.PushGroup || Rec.NumN < 6)
+        {
+            plane = default;
+            return false;
+        }
+
+        ReadOnlySpan<float> n = Num;
+        plane = new PlaneDepth(n[1], n[2], n[3], (int)n[4], (int)n[5]);
+        return true;
+    }
+
     /// <summary>The role of a <see cref="ItemKind.BeginTag"/>.</summary>
     public TagRole Role => Rec.Kind == ItemKind.BeginTag ? (TagRole)Rec.A : TagRole.Artifact;
 

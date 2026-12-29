@@ -24,7 +24,7 @@ public sealed partial class DisplayList
     public const int FormatMajor = 1;
 
     /// <summary>Minor version of the format this library writes. Higher minors only add item kinds and fields.</summary>
-    public const int FormatMinor = 7;
+    public const int FormatMinor = 8;
 
     private const int FlagInset = 1;
     private const int FlagTiled = 2;
@@ -930,6 +930,35 @@ public sealed partial class DisplayList
         PutF(opacity);
         _items[_count - 1].A = (int)blend;
         H((ulong)blend);
+        FinishPush(_count - 1);
+    }
+
+    /// <summary>
+    /// Starts the group of one plane of a set of crossing planes in a 3D rendering context (CSS Transforms 2 §4.1.2), format 1.8: opacity 1,
+    /// normal blending, closed by <see cref="PopGroup"/>. A backend that orders by depth keeps the planes of one set apart and composites
+    /// them per pixel, the nearer over the farther, once something else is painted over them, the scope around them ends or the drawing
+    /// ends. A backend that does not may draw each as a plain group, in list order.
+    /// </summary>
+    /// <param name="id">The item's stable id.</param>
+    /// <param name="plane">The plane's depth, in the coordinates the group is pushed in.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A coefficient is not finite, or the set or rank is negative or above 16,777,215.</exception>
+    public void PushGroup(ItemId id, in PlaneDepth plane)
+    {
+        if (!float.IsFinite(plane.A) || !float.IsFinite(plane.B) || !float.IsFinite(plane.C) || (uint)plane.Set > PlaneDepth.MaxIndex || (uint)plane.Rank > PlaneDepth.MaxIndex)
+        {
+            throw new ArgumentOutOfRangeException(nameof(plane));
+        }
+
+        Begin(ItemKind.PushGroup, id, RectF.Empty, 0, 6);
+        PutF(1f);
+        PutF(plane.A);
+        PutF(plane.B);
+        PutF(plane.C);
+        PutF(plane.Set);
+        PutF(plane.Rank);
+        _items[_count - 1].A = (int)BlendMode.Normal;
+        H((ulong)BlendMode.Normal);
+        _requiredMinor = Math.Max(_requiredMinor, 8);
         FinishPush(_count - 1);
     }
 
