@@ -952,9 +952,11 @@ public sealed partial class BlockLayoutEngine
         {
             int i = _pctOrder[k];
             Box b = _boxes.Make(i);
-            if (b.Kind is BoxKind.Container or BoxKind.Replaced)
+            // An inline box reads it through a relative offset only.
+            if (b.Kind is BoxKind.Container or BoxKind.Replaced
+                || b.Kind == BoxKind.Inline && b.Values.Position != PositionKind.Static && (b.Values.Top.IsPercentage || b.Values.Bottom.IsPercentage))
             {
-                if (ReadsBlockPercent(in b.Values))
+                if (b.Kind == BoxKind.Inline || ReadsBlockPercent(in b.Values))
                 {
                     _pctBlock[i] = true;
                 }

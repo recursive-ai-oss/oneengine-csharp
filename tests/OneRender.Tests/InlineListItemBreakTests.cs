@@ -37,4 +37,13 @@ public class InlineListItemBreakTests
         RgbaImage b = HtmlRenderSeam.Render("<!DOCTYPE html><style>ul{float:left;width:50px;margin:0;padding:0;list-style-position:inside}</style><ul><li style='list-style:none'>2.</li></ul>", "", 100, 60);
         Assert.Equal(b.Pixels, a.Pixels);
     }
+
+    [Fact]
+    public void TheSpaceAtTheEndOfAnIsolatedItemBreaksBeforeANowrapWordInTheNextOne()
+    {
+        // A list item is bidi-isolated; the control that closes the isolate sits between the space and the next item's word.
+        const string style = "<!DOCTYPE html><style>body{margin:0;font:16px/20px monospace} ul{margin:0;padding:0;width:100px} li{display:inline} li::after{content:'. '} a{white-space:nowrap}</style>";
+        string dump = Dump(style + "<ul><li><a>aaaaaaaa</a></li><li><a>bbbbbbbb</a></li></ul>");
+        Assert.Contains("box ul [0, 0, 100 x 40]", dump);
+    }
 }

@@ -1469,6 +1469,9 @@ internal sealed class RuleDatabase
     /// <summary>True when a dynamic selector reads an interaction state inside a logical argument that has a combinator, which the anchors cannot reach; a state change then tests every element.</summary>
     public bool StateNestedReach;
 
+    /// <summary>The same for a selector of a pseudo-element rule: a state change then cannot name the elements whose pseudo-elements it reaches.</summary>
+    public bool PseudoNestedReach;
+
     /// <summary>Just the selectors behind <see cref="StateNestedReach"/>, so a state change tests every element against those alone, not against every dynamic rule.</summary>
     public RuleIndex NestedReachIndex = null!;
 
@@ -4322,6 +4325,7 @@ internal sealed partial class RuleGatherer
     private struct RuleFacts
     {
         public bool NestedReach;
+        public bool PseudoNestedReach;
         public bool PseudoDynamic;
         public bool Sideways;
     }
@@ -4368,7 +4372,7 @@ internal sealed partial class RuleGatherer
         }
 
         return new SegmentFacts(
-            StyleEngine.Summarize(rules, 0, new StyleEngine.RuleSummary()), facts.NestedReach, facts.PseudoDynamic, facts.PseudoDynamic, facts.Sideways,
+            StyleEngine.Summarize(rules, 0, new StyleEngine.RuleSummary()), facts.NestedReach, facts.PseudoNestedReach, facts.PseudoDynamic, facts.PseudoDynamic, facts.Sideways,
             scopedRules is null ? [] : [.. scopedRules]);
     }
 
@@ -4419,7 +4423,7 @@ internal sealed partial class RuleGatherer
                     if (dynamicRule && (pseudo.Deps & StateDeps) != 0)
                     {
                         // An anchor tests the selector alone, without the @scope around the rule.
-                        facts.NestedReach |= r.CssScope is not null || NestedStateReach(pseudo);
+                        facts.PseudoNestedReach |= r.CssScope is not null || NestedStateReach(pseudo);
                         AddAnchors(r, pseudo, true, ref facts);
                     }
                 }
@@ -4596,6 +4600,7 @@ internal sealed partial class RuleGatherer
             }
 
             _db.StateNestedReach = facts.NestedReach;
+            _db.PseudoNestedReach = facts.PseudoNestedReach;
             _db.PseudoElementDynamic = _db.PseudoAnyDynamic = facts.PseudoDynamic;
             _db.HasSidewaysFocus = facts.Sideways;
         }
@@ -4749,7 +4754,7 @@ internal sealed partial class RuleGatherer
         // The scoped lists are read in cascade order.
         scoped.Sort(static (a, b) => a.Order.CompareTo(b.Order));
         return new SegmentFacts(
-            StyleEngine.Summarize(rules, 0, new StyleEngine.RuleSummary()), before.StateNestedReach || added.StateNestedReach,
+            StyleEngine.Summarize(rules, 0, new StyleEngine.RuleSummary()), before.StateNestedReach || added.StateNestedReach, before.PseudoNestedReach || added.PseudoNestedReach,
             before.PseudoElementDynamic || added.PseudoElementDynamic, before.PseudoAnyDynamic || added.PseudoAnyDynamic,
             before.SidewaysFocus || added.SidewaysFocus, [.. scoped]);
     }
@@ -4760,6 +4765,7 @@ internal sealed partial class RuleGatherer
         RuleDatabase? sh = _db.Shared;
         StyleEngine.RuleSummary summary = sh?.Summary?.Clone() ?? new StyleEngine.RuleSummary();
         _db.StateNestedReach = sh?.StateNestedReach ?? false;
+        _db.PseudoNestedReach = sh?.PseudoNestedReach ?? false;
         _db.PseudoElementDynamic = sh?.PseudoElementDynamic ?? false;
         _db.PseudoAnyDynamic = sh?.PseudoAnyDynamic ?? false;
         _db.HasSidewaysFocus = sh?.HasSidewaysFocus ?? false;
@@ -4768,6 +4774,7 @@ internal sealed partial class RuleGatherer
             SegmentFacts facts = s.Facts;
             summary.Add(facts.Summary);
             _db.StateNestedReach |= facts.StateNestedReach;
+            _db.PseudoNestedReach |= facts.PseudoNestedReach;
             _db.PseudoElementDynamic |= facts.PseudoElementDynamic;
             _db.PseudoAnyDynamic |= facts.PseudoAnyDynamic;
             _db.HasSidewaysFocus |= facts.SidewaysFocus;
