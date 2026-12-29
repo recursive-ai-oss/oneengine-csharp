@@ -3538,6 +3538,7 @@ internal sealed partial class StyleEngine
             AttrScope? scope = winners.TryGetValue(name, out StyleValue? w) ? w.NewAttrScope() : null;
             if (scope is not null && (registry is null || !registry.TryGet(name, out _)))
             {
+                scope.ConditionCounts = (scope.SiblingIndex, scope.SiblingCount);
                 scope.SiblingIndex = 0;
                 scope.Property = null;
             }
