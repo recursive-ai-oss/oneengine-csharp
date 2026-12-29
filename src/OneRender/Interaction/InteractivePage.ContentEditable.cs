@@ -653,7 +653,7 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        string text = GetDocumentSelectionText();
+        string text = SelectionText(rendered: true);
         Clipboard?.SetText(text);
         return cut ? HostEdit("deleteByCut", null, time, (d, s, e) => d.DeleteRange(s, e), ct) : InputOutcome.None;
     }
@@ -683,7 +683,7 @@ public sealed partial class InteractivePage
         {
             outcome = InputOutcome.DefaultPrevented;
         }
-        else if (GetDocumentSelectionText() is { Length: > 0 } text)
+        else if (SelectionText(rendered: true) is { Length: > 0 } text)
         {
             Clipboard?.SetText(text);
         }
