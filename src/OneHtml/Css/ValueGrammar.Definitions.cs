@@ -76,7 +76,7 @@ internal static partial class ValueGrammar
         ["amount"] = "<number [0,\u221E]> | <percentage [0,\u221E]>",
         // CSS Shapes 1 section 3, CSS Masking 1 section 5.1, CSS Shapes 2 for shape().
         ["border-radius-value"] = LpNn + "{1,4} [ / " + LpNn + "{1,4} ]?",
-        ["shape-radius"] = LpNn + " | closest-side | farthest-side",
+        ["shape-radius"] = LpNn + " | closest-side | closest-corner | farthest-side | farthest-corner",
         ["fill-rule"] = "nonzero | evenodd",
         ["basic-shape-base"] = "inset(<length-percentage>{1,4} [ round <border-radius-value> ]?) | circle([ <shape-radius>? [ at <position> ]? ]?) | ellipse([ [ <shape-radius>{2} ]? [ at <position> ]? ]?) | polygon([ [ <fill-rule> [ round <length [0,∞]> ]? | round <length [0,∞]> ] , ]? [ <length-percentage> <length-percentage> ]#) | rect([ <length-percentage> | auto ]{4} [ round <border-radius-value> ]?) | xywh(<length-percentage>{2} " + LpNn + "{2} [ round <border-radius-value> ]?) | shape([ <fill-rule> ]? from [ <coordinate-pair> | <position> ] , <shape-command>#)",
         ["basic-shape"] = "<basic-shape-base> | path([ <fill-rule> , ]? <svg-path>)",
@@ -260,6 +260,8 @@ internal static partial class ValueGrammar
         ["outline-offset"] = "<length> | inset",
         ["clip-path"] = "none | <url> | [ <basic-shape> || <geometry-box> ]",
         ["shape-outside"] = "none | [ <basic-shape> || <shape-box> ] | <image>",
+        // CSS Borders 4 section 7: each shape's reference box, half-border-box among them.
+        ["border-shape"] = "none | [ <basic-shape> [ <geometry-box> | half-border-box ]? ]{1,2}",
         ["shape-image-threshold"] = "<number> | <percentage>",
         // CSS Containment 3 section 3.1: the names `none`, `and`, `not` and `or` are not container names (they are reserved for @container conditions).
         ["container-name"] = "none | <ident-not:none,and,not,or>+",
