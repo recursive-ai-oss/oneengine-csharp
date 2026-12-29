@@ -183,7 +183,6 @@ public sealed partial class BlockLayoutEngine
         // CSS2 §17.5.3 and CSS Tables 3 §3.6: in a table of one row with a specified height, a cell's percentage height has that row's height
         // for a basis, so the cell's own percentage-sized content can resolve against it.
         L.RowBasisH = R == 1 && !double.IsNaN(specH) ? Math.Max(0, specH - (L.SpacingV * 2)) : double.NaN;
-        L.HeightSpecified = !double.IsNaN(specH) || !table.Values.Height.IsAuto;
 
         // Rows, cells: lay each cell out at its column width to learn its height.
         FragmentMark rowsMark = _out.Mark(tableFragment);
@@ -420,7 +419,7 @@ public sealed partial class BlockLayoutEngine
             for (int i = 0; i < L.CellCount; i++)
             {
                 ref TableCell cell = ref L.Cells[i];
-                if (cell.Skip || cell.Frag < 0 || !cell.PercentContent && !IsOrthogonalCell(L, in _boxes.Make(cell.Box).Values))
+                if (cell.Skip || cell.Frag < 0 || !IsOrthogonalCell(L, in _boxes.Make(cell.Box).Values))
                 {
                     continue;
                 }
@@ -437,10 +436,9 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 spanH += L.SpacingV * Math.Max(0, spanN - 1);
-                if (cell.PercentContent || spanH > cell.Height + 0.001)
+                if (spanH > cell.Height + 0.001)
                 {
-                    // A row of no height still is a basis: percentages of it are 0, not auto.
-                    cell.ForceH = Math.Max(spanH, 1e-9);
+                    cell.ForceH = spanH;
                     again = true;
                 }
             }
@@ -834,27 +832,7 @@ public sealed partial class BlockLayoutEngine
             _tfOverride = rowTransformed ? rowFrag.Index : rowFrag.Parent.Index;
         }
 
-        // CSS Tables 3 section 3.10.1: percentage heights in a cell are laid out as auto first and resolved once the rows have their heights.
-        // A table inside such a first pass does not resolve its own: the pass is thrown away, and doing it at every depth would cost 2^depth.
-        bool percentPass = false;
-        if (cell.ForceH <= 0)
-        {
-            cell.PercentContent = !_inPercentPass && !inCollapsed
-                && (!cb.Values.Height.IsAuto || L.HeightSpecified) && HasPercentHeightContent(cb);
-            percentPass = cell.PercentContent;
-        }
-
-        bool wasInPercentPass = _inPercentPass;
-        int wasZeroBasis = _zeroBasisCell;
-        if (percentPass)
-        {
-            _inPercentPass = true;
-            _zeroBasisCell = cb.Index;
-        }
-
         Fragment f = RunIndependent(cb, rowFrag, tableContentW, double.NaN, out _);
-        _inPercentPass = wasInPercentPass;
-        _zeroBasisCell = wasZeroBasis;
         _absForce = false;
         _tcActive = false;
         if (f.IsNull)
@@ -865,8 +843,7 @@ public sealed partial class BlockLayoutEngine
 
         cell.Frag = f.Index;
         Rect r = _out.BorderBoxOf(f.Index);
-        // The second pass for percentage content does not change the row's height.
-        cell.Height = cell.PercentContent && cell.ForceH > 0 ? Math.Min(r.Height, cell.ForceH) : r.Height;
+        cell.Height = r.Height;
         double bl = _out.BaselineOf(f.Index);
         if (double.IsNaN(bl))
         {
@@ -890,31 +867,6 @@ public sealed partial class BlockLayoutEngine
             _absCount = Math.Min(_absCount, savedAbs);
             cell.Frag = _out.AddBox(rowFrag, cb, new Rect(0, 0, 0, 0)).Index;
         }
-    }
-
-    // Whether a percentage height of the cell's own content (directly, or through the anonymous and inline boxes around it) asks for the
-    // cell's height.
-    private static bool HasPercentHeightContent(Box box)
-    {
-        for (Box c = box.FirstChild; !c.IsNull; c = c.NextSibling)
-        {
-            if (c.Kind == BoxKind.Text || (c.Flags & BoxTraits.OutOfFlow) != 0)
-            {
-                continue;
-            }
-
-            if (!c.IsAnonymous && c.Values.Height.Kind == LengthKind.Percent)
-            {
-                return true;
-            }
-
-            if ((c.IsAnonymous || c.Kind == BoxKind.Inline) && HasPercentHeightContent(c))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static double SpecifiedPx(in ComputedValues v) => v.Height.Kind == LengthKind.Px ? v.Height.Resolve(0) : double.NaN;
@@ -1041,7 +993,7 @@ public sealed partial class BlockLayoutEngine
             PlanRecord plan = _frag.PlanAt(columns);
             used = Math.Min(used, plan.ContentTop + plan.OutH + cell.Bb + BlockPad(cv.PaddingBottom, cell.Width));
         }
-        else if (va is VerticalAlignKind.Bottom or VerticalAlignKind.Middle && (!cv.Height.IsAuto || cell.PercentContent && cell.ForceH > 0))
+        else if (va is VerticalAlignKind.Bottom or VerticalAlignKind.Middle && !cv.Height.IsAuto)
         {
             // A cell's own height is a minimum (CSS2 §17.5.3): the content to align is what its children fill, plus the bottom padding and border.
             double inner = 0;

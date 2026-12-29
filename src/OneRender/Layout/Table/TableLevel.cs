@@ -44,14 +44,8 @@ internal struct TableCell
     public int Frag;
     public bool Skip;
 
-    /// <summary>
-    /// The border-box height the cell is laid out at again once its row's height is known: the line length of an orthogonal cell's content, or the
-    /// basis of its content's percentage heights. 0 when it takes its own.
-    /// </summary>
+    /// <summary>The border-box height an orthogonal cell must fill, which is the line length of its content; 0 when it takes its own.</summary>
     public double ForceH;
-
-    /// <summary>Set when the cell has content with a percentage height that resolves against the height of its row.</summary>
-    public bool PercentContent;
     public TableEdge Et, Er, Eb, El;
 }
 
@@ -126,9 +120,6 @@ internal sealed class TableLevel
 
     /// <summary>The height a one-row table gives its row when its own height is specified, which a percentage height on a cell resolves against; NaN otherwise.</summary>
     public double RowBasisH = double.NaN;
-
-    /// <summary>The table has a height of its own, so percentage heights in its cells resolve against the rows.</summary>
-    public bool HeightSpecified;
     public int CellCount;
     public int RowCount;
     public int GroupCount;
