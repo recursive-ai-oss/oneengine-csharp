@@ -49,9 +49,10 @@ public sealed partial class HtmlPage
     // The picker and the check mark are parts of a select (CSS Forms 1): without one their rules make no box.
     private static bool HasSelect(Document document)
     {
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            Node node = document.GetNode(i);
+            Node node = all[i];
             if (node.IsElement && node.LocalName == "select")
             {
                 return true;
@@ -63,9 +64,10 @@ public sealed partial class HtmlPage
 
     private static bool HasFieldWithParts(Document document)
     {
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            Node node = document.GetNode(i);
+            Node node = all[i];
             if (node.IsElement && node.LocalName == "input" && node.GetAttribute("type") is { } type)
             {
                 foreach (string name in s_fieldsWithParts)
@@ -99,9 +101,10 @@ public sealed partial class HtmlPage
         }
 
         Document document = styles.Document;
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            Node node = document.GetNode(i);
+            Node node = all[i];
             if (!node.IsElement)
             {
                 continue;
