@@ -365,6 +365,41 @@ internal sealed partial class StyleComputer
                 return false;
             case PropertyId.TextEmphasisPosition:
                 return ParseEmphasisPosition(v);
+            case PropertyId.TextStrokeWidth:
+            {
+                // <line-width>: thin, medium, thick or a non-negative length.
+                float width = -1;
+                if (SinglePart(v, out ComponentValue part) && IsIdent(part))
+                {
+                    width = part.Raw.Equals("thin", StringComparison.OrdinalIgnoreCase) ? 1
+                        : part.Raw.Equals("medium", StringComparison.OrdinalIgnoreCase) ? 3
+                        : part.Raw.Equals("thick", StringComparison.OrdinalIgnoreCase) ? 5 : -1;
+                }
+
+                if (width < 0)
+                {
+                    if (!Len(v, LengthAllow.NonNegative, out Length stroke))
+                    {
+                        return false;
+                    }
+
+                    width = (float)Math.Min(stroke.Value, 1e4);
+                }
+
+                _r.Ext.StrokeWidth = width;
+                return true;
+            }
+
+            case PropertyId.TextStrokeColor:
+                if (TryColorList(v, out ColorValue sc))
+                {
+                    _r.Ext.StrokeColor = sc;
+                    return true;
+                }
+
+                return false;
+            case PropertyId.PaintOrder:
+                return ParsePaintOrder(v);
             case PropertyId.FontSizeAdjust:
                 return ParseFontSizeAdjust(v);
             case PropertyId.FontVariantLigatures:
@@ -1467,6 +1502,57 @@ internal sealed partial class StyleComputer
 
     // Text Decoration 3 §3.3: [ over | under ] && [ right | left ]?; at least over or under is needed in the grammar of the level 3 draft,
     // but Chrome also takes a side alone, which keeps the default over.
+    // SVG 2 §13.8: normal, or fill, stroke and markers in any order, those left out following in that order.
+    private bool ParsePaintOrder(ComponentValueList v)
+    {
+        int fill = int.MaxValue, stroke = int.MaxValue, markers = int.MaxValue, n = 0;
+        bool normal = false;
+        foreach (ComponentValue c in v)
+        {
+            if (c.IsWhitespace)
+            {
+                continue;
+            }
+
+            if (normal || !IsIdent(c))
+            {
+                return false;
+            }
+
+            if (n == 0 && c.Raw.Equals("normal", StringComparison.OrdinalIgnoreCase))
+            {
+                normal = true;
+            }
+            else if (fill == int.MaxValue && c.Raw.Equals("fill", StringComparison.OrdinalIgnoreCase))
+            {
+                fill = n;
+            }
+            else if (stroke == int.MaxValue && c.Raw.Equals("stroke", StringComparison.OrdinalIgnoreCase))
+            {
+                stroke = n;
+            }
+            else if (markers == int.MaxValue && c.Raw.Equals("markers", StringComparison.OrdinalIgnoreCase))
+            {
+                markers = n;
+            }
+            else
+            {
+                return false;
+            }
+
+            n++;
+        }
+
+        if (!normal && n == 0)
+        {
+            return false;
+        }
+
+        // Fill comes first unless stroke is written before it, or is written and fill is not.
+        _r.Ext.StrokeBeforeFill = stroke < fill;
+        return true;
+    }
+
     private bool ParseEmphasisPosition(ComponentValueList v)
     {
         int n = SplitParts(v);

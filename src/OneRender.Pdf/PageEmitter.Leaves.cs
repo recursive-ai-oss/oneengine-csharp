@@ -515,6 +515,13 @@ internal sealed partial class PageEmitter
             return;
         }
 
+        bool stroke = it.Kind == ItemKind.StrokeGlyphRun;
+        // A color bitmap font has no outlines to stroke; its text is carried by the bitmaps' own run.
+        if (stroke && !run.CarriesText && ColorBitmapGlyphs.HasBitmaps(run.Face))
+        {
+            return;
+        }
+
         if (run.Blur > 0)
         {
             Island(index, index, "text shadow", report: false);
@@ -569,10 +576,20 @@ internal sealed partial class PageEmitter
             return;
         }
 
-        BeginLeaf(true, it.RootBounds, text);
+        // A stroke over text a filled run shows is decoration: that run carries the text.
+        BeginLeaf(!stroke || run.CarriesText, it.RootBounds, text);
         bool saved = BeginAlpha(color.A);
         _b.Save();
-        Geo.SetFill(_b, color);
+        if (stroke)
+        {
+            Geo.SetStroke(_b, color);
+            _b.SetLineWidth(run.StrokeWidth);
+            _b.SetMiterLimit(4);
+        }
+        else
+        {
+            Geo.SetFill(_b, color);
+        }
         // The page space is y down; text is drawn upright in a locally flipped space with its origin on the baseline.
         _b.Translate(run.OriginX + xs[0], run.OriginY + baseY);
         _b.Scale(1, -1);
@@ -583,20 +600,23 @@ internal sealed partial class PageEmitter
         // bitmap run restores Fill below. A color bitmap font has no outlines to paint: its text is written invisibly so it stays
         // selectable and extractable, and each glyph's bitmap is drawn over it.
         // A synthetic bold strokes the outline in the fill color (text render mode 2), as wide as the raster's emboldening.
-        bool bold = run.SyntheticBold && !bitmaps;
+        bool bold = run.SyntheticBold && !bitmaps && !stroke;
         if (bold)
         {
             Geo.SetStroke(_b, color);
             _b.SetLineWidth(run.BoldExtra);
         }
 
-        _b.SetTextRenderMode(bitmaps ? PdfTextRenderMode.Invisible : bold ? PdfTextRenderMode.FillStroke : PdfTextRenderMode.Fill);
+        _b.SetTextRenderMode(bitmaps ? PdfTextRenderMode.Invisible : stroke ? PdfTextRenderMode.Stroke : bold ? PdfTextRenderMode.FillStroke : PdfTextRenderMode.Fill);
         _b.DrawGlyphRun(0, 0, glyphs, source);
         _b.Restore();
         if (bitmaps)
         {
             _b.SetTextRenderMode(PdfTextRenderMode.Fill);
-            ColorBitmapGlyphItems(in run, ids);
+            if (!stroke)
+            {
+                ColorBitmapGlyphItems(in run, ids);
+            }
         }
 
         EndAlpha(saved);

@@ -221,6 +221,7 @@ public sealed partial class InteractivePage
             if (box >= 0)
             {
                 ref readonly ComputedValues cv = ref _page.Boxes.Make(box).Values;
+                v.SpinButtons = s.Numeric && !s.ReadOnly && !s.Disabled && cv.Appearance == AppearanceKind.Auto;
                 v.LineHeight = Forms.FormMetrics.LineSpacing(_page.Options.Fonts, in cv, withGap: false);
                 ColorValue r = cv.CaretColor.Resolve(cv.Color);
                 v.CaretColor = cv.CaretColorAuto ? default : new Painting.PaintColor(r.R, r.G, r.B, r.A);
@@ -261,7 +262,8 @@ public sealed partial class InteractivePage
 
     private TextEditSession? Active()
     {
-        if (_edit is null || _focused.IsNull || !_focused.Equals(_editElement))
+        // A field whose type changed to a button or a checkbox while it had the focus edits no more.
+        if (_edit is null || _focused.IsNull || !_focused.Equals(_editElement) || IsButtonInput(_focused) || IsCheckable(_focused))
         {
             return null;
         }

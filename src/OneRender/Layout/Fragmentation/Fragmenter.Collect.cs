@@ -1038,7 +1038,7 @@ internal sealed partial class Fragmenter
 
                 // A float with a legal break before it that does not fit is moved to the next fragmentainer whole; one with none (the
                 // first thing in its block, or after lines only) is cut where its column ends (Fragmentation 3 section 5.1).
-                AddMonoFiller(wi, cTop, cBot, in v, true, !breakBefore && (!_balancingFloats || (_t.FirstChildOf(c) < 0 && !v.HasSizeContainment)));
+                AddMonoFiller(wi, cTop, cBot, in v, true, !breakBefore && (!_balancingFloats || (_t.FirstChildOf(c) < 0 && !v.HasSizeContainment && BlockMargin(v.MarginTop, 0) == 0 && BlockMargin(v.MarginBottom, 0) == 0)));
                 if (_flN == _floats.Length)
                 {
                     Array.Resize(ref _floats, _floats.Length * 2);
