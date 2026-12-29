@@ -175,6 +175,12 @@ public sealed partial class InteractivePage
             return true;
         }
 
+        // With nothing focused, keys are the body's: an editable body or root element takes them (Chrome).
+        if (_focused.IsNull && (host.Equals(_page.Document.DocumentElement) || FocusRules.IsHtml(host, "body")))
+        {
+            return true;
+        }
+
         // A command acts on the selection whether or not its host has focus (execCommand draft, "active range"),
         // unless the focus is in a text control, which the command is then about.
         return _scriptCommand > 0 && (_focused.IsNull || !FocusRules.IsTextEntry(_focused));
