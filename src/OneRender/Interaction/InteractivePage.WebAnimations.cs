@@ -535,11 +535,11 @@ public sealed partial class InteractivePage
         AnimationChanged(core);
     }
 
-    // Only the element and its ::before and ::after boxes animate; another pseudo-element must not quietly land on ::before.
+    // Only the element and its pseudo-element boxes animate; another pseudo-element must not quietly land on ::before.
     private static void AddPseudoKeys(HashSet<int> keys, int index)
     {
         foreach (PseudoElementTarget pseudo in (ReadOnlySpan<PseudoElementTarget>)[PseudoElementTarget.Before, PseudoElementTarget.After,
-            PseudoElementTarget.Picker, PseudoElementTarget.PickerIcon, PseudoElementTarget.Checkmark])
+            PseudoElementTarget.Picker, PseudoElementTarget.PickerIcon, PseudoElementTarget.Checkmark, PseudoElementTarget.Marker, PseudoElementTarget.Backdrop])
         {
             keys.Add(AnimationKeys.PseudoKey(index, pseudo));
         }
@@ -555,7 +555,7 @@ public sealed partial class InteractivePage
     {
         if (pseudo != PseudoElementTarget.None && !AnimationKeys.HasBox(pseudo))
         {
-            throw new ArgumentException("Only the element itself, ::before and ::after can be animated.", nameof(pseudo));
+            throw new ArgumentException("Only the element itself and a pseudo-element with a box can be animated.", nameof(pseudo));
         }
     }
 

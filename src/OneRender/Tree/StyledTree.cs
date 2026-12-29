@@ -194,6 +194,7 @@ public sealed partial class StyledTree : IStyleHolder
         _lineOwners.Clear();
         _lang.Clear();
         _partOwner.Clear();
+        _backdropElements.Clear();
         _partHosts.Clear();
         _columnIndex.Clear();
         _columnHosts.Clear();
@@ -650,11 +651,13 @@ public sealed partial class StyledTree : IStyleHolder
     {
         StyledNodeKind.Before => Interaction.PseudoElementTarget.Before,
         StyledNodeKind.After => Interaction.PseudoElementTarget.After,
+        StyledNodeKind.Marker => Interaction.PseudoElementTarget.Marker,
         StyledNodeKind.Element when SourceIndexOf(i) < 0 => PseudoOf(i) switch
         {
             RecursiveAI.OneHtml.Css.PseudoElementKind.Picker => Interaction.PseudoElementTarget.Picker,
             RecursiveAI.OneHtml.Css.PseudoElementKind.PickerIcon => Interaction.PseudoElementTarget.PickerIcon,
             RecursiveAI.OneHtml.Css.PseudoElementKind.Checkmark => Interaction.PseudoElementTarget.Checkmark,
+            RecursiveAI.OneHtml.Css.PseudoElementKind.Backdrop => Interaction.PseudoElementTarget.Backdrop,
             _ => Interaction.PseudoElementTarget.None,
         },
         _ => Interaction.PseudoElementTarget.None,
@@ -663,8 +666,10 @@ public sealed partial class StyledTree : IStyleHolder
     // The box of an element's pseudo-element; the null node when it has none.
     internal StyledNode FindPseudoBox(StyledNode owner, Interaction.PseudoElementTarget pseudo)
     {
-        StyledNode c = owner.FirstChild;
-        while (!c.IsNull && PseudoTargetOf(c.Index) != pseudo)
+        // A ::backdrop is not inside its element: it is a sibling after it.
+        bool behind = pseudo == Interaction.PseudoElementTarget.Backdrop;
+        StyledNode c = behind ? owner.NextSibling : owner.FirstChild;
+        while (!c.IsNull && (PseudoTargetOf(c.Index) != pseudo || (behind && BackdropOwnerOf(c.Index) != owner.Index)))
         {
             c = c.NextSibling;
         }
@@ -687,6 +692,17 @@ public sealed partial class StyledTree : IStyleHolder
 
     // The elements that have buttons or a marker group of their own: the ones a keyboard user steps through.
     private readonly HashSet<int> _partHosts = [];
+
+    // The element each ::backdrop box stands behind: the box is its sibling, not its child.
+    private readonly Dictionary<int, int> _backdropElements = [];
+
+    internal void SetBackdropOwner(int box, int owner)
+    {
+        SetPseudo(box, RecursiveAI.OneHtml.Css.PseudoElementKind.Backdrop);
+        _backdropElements[box] = owner;
+    }
+
+    internal int BackdropOwnerOf(int box) => _backdropElements.TryGetValue(box, out int owner) ? owner : -1;
 
     internal void SetPartOwner(int node, int sourceIndex) => _partOwner[node] = sourceIndex;
 

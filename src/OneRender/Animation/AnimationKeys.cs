@@ -3,7 +3,7 @@ using OneRender.Interaction;
 namespace OneRender.Animation;
 
 // An animation's target is named by a key that survives rebuilds: the source node index of an element, or -1 for none, or -2 - i for a
-// node of a builder tree. A pseudo-element's box (::before, ::after, the parts of a select) is named by its originating element's index
+// node of a builder tree. A pseudo-element's box (::before, ::after, ::marker, ::backdrop, the parts of a select) is named by its originating element's index
 // and which box it is, below PseudoBase, where no builder index can reach (a tree holds at most Limits.MaxNodes nodes).
 internal static class AnimationKeys
 {
@@ -22,7 +22,9 @@ internal static class AnimationKeys
         1 => PseudoElementTarget.After,
         2 => PseudoElementTarget.Picker,
         3 => PseudoElementTarget.PickerIcon,
-        _ => PseudoElementTarget.Checkmark,
+        4 => PseudoElementTarget.Checkmark,
+        5 => PseudoElementTarget.Marker,
+        _ => PseudoElementTarget.Backdrop,
     };
 
     private static int Code(PseudoElementTarget pseudo) => pseudo switch
@@ -31,7 +33,9 @@ internal static class AnimationKeys
         PseudoElementTarget.After => 1,
         PseudoElementTarget.Picker => 2,
         PseudoElementTarget.PickerIcon => 3,
-        _ => 4,
+        PseudoElementTarget.Checkmark => 4,
+        PseudoElementTarget.Marker => 5,
+        _ => 6,
     };
 
     /// <summary>The selector of the box, as animation events name it.</summary>
@@ -41,12 +45,15 @@ internal static class AnimationKeys
         PseudoElementTarget.After => "::after",
         PseudoElementTarget.Picker => "::picker(select)",
         PseudoElementTarget.PickerIcon => "::picker-icon",
+        PseudoElementTarget.Marker => "::marker",
+        PseudoElementTarget.Backdrop => "::backdrop",
         _ => "::checkmark",
     };
 
     /// <summary>Whether the pseudo-element is one that has a box, which an animation can apply to.</summary>
     public static bool HasBox(PseudoElementTarget pseudo) =>
-        pseudo is PseudoElementTarget.Before or PseudoElementTarget.After or PseudoElementTarget.Picker or PseudoElementTarget.PickerIcon or PseudoElementTarget.Checkmark;
+        pseudo is PseudoElementTarget.Before or PseudoElementTarget.After or PseudoElementTarget.Picker or PseudoElementTarget.PickerIcon or PseudoElementTarget.Checkmark
+            or PseudoElementTarget.Marker or PseudoElementTarget.Backdrop;
 
     /// <summary>The key with the element's place in tree order in place of its index, for sorting.</summary>
     public static int Placed(int key, RecursiveAI.OneHtml.Document? document) =>

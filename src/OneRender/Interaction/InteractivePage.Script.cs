@@ -36,6 +36,9 @@ public enum PseudoElementTarget : byte
 
     /// <summary><c>::checkmark</c>: the mark of a selected <c>option</c> in a <c>select</c> with its base appearance (CSS Forms 1; CSS Pseudo-Elements 4 lists it among the tree-abiding pseudo-elements). Its box exists while the option's does.</summary>
     Checkmark,
+
+    /// <summary><c>::backdrop</c>: the box painted under an element in the top layer (CSS Position 4). Its box exists while the element is in the top layer.</summary>
+    Backdrop,
 }
 
 /// <summary>The viewport a page is laid out in: what <c>innerWidth</c>, <c>innerHeight</c> and <c>devicePixelRatio</c> report.</summary>
@@ -144,19 +147,25 @@ public sealed partial class InteractivePage
         }
 
         StyledNode s = _page.Styled.FindBySource(element.Index);
-        if (!s.IsNull && AnimationKeys.HasBox(pseudo))
+        // A marker or backdrop answers with its cascaded value unless something animates its box.
+        bool boxed = AnimationKeys.HasBox(pseudo);
+        if (!s.IsNull && boxed)
         {
             s = _page.Styled.FindPseudoBox(s, pseudo);
+            if (pseudo is PseudoElementTarget.Marker or PseudoElementTarget.Backdrop && (s.IsNull || _page.Motion?.Animates(_page.Styled, s.Index) != true))
+            {
+                (s, boxed) = (default, false);
+            }
         }
 
-        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && property.StartsWith("--", StringComparison.Ordinal)
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || boxed) && property.StartsWith("--", StringComparison.Ordinal)
             && _page.Motion is { } motion && motion.TryGetCustomValue(_page.Styled, s.Index, property, out string animated))
         {
             // CSS Transitions 1 §3: a running transition of a custom property shows its current value.
             return animated;
         }
 
-        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && _queries.GetResolvedValue(s, property) is { } used)
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || boxed) && _queries.GetResolvedValue(s, property) is { } used)
         {
             return used;
         }
@@ -182,6 +191,7 @@ public sealed partial class InteractivePage
                 PseudoElementTarget.PickerIcon => PseudoElementKind.PickerIcon,
                 PseudoElementTarget.Checkmark => PseudoElementKind.Checkmark,
                 PseudoElementTarget.Marker => PseudoElementKind.Marker,
+                PseudoElementTarget.Backdrop => PseudoElementKind.Backdrop,
                 _ => throw new ArgumentOutOfRangeException(nameof(pseudo)),
             });
         if (computed is null && pseudo is PseudoElementTarget.Placeholder or PseudoElementTarget.Selection)

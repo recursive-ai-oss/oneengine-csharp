@@ -15,10 +15,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
 - Animations, transitions and `Animate` on `::picker(select)`, `::picker-icon` and `::checkmark`; `PseudoElementTarget` has `Picker`, `PickerIcon` and `Checkmark`.
+- Animations and transitions on `::marker` and `::backdrop`; `PseudoElementTarget` has `Backdrop`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- A transition of `display` no longer cancels the other transitions of the element it keeps shown.
+- An animation of `display` takes the element’s box away and brings it back.
 - Animations: a finished CSS transition that script plays again shows its effect again.
 - Animations: a CSS animation or transition is pending, with no start time, until the next frame; a pause from `animation-play-state` replaces a pending play; a finished CSS animation that does not fill is no longer listed by `getAnimations()`.
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.

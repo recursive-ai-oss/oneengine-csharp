@@ -246,13 +246,14 @@ internal sealed partial class AnimationController
         if (tree.PseudoTargetOf(node) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
             // A pseudo-element's box takes the cascade of the pseudo-element of the element it belongs to.
-            int owner = tree.ParentOf(node);
+            int owner = pseudo == Interaction.PseudoElementTarget.Backdrop ? tree.BackdropOwnerOf(node) : tree.ParentOf(node);
             int os = owner < 0 ? -1 : tree.SourceIndexOf(owner);
             RecursiveAI.OneHtml.Node on = os < 0 ? default : _styles.Document.GetNode(os);
             return on.IsNull ? null : _styles.GetPseudoStyle(on, pseudo switch
             {
                 Interaction.PseudoElementTarget.Before => PseudoElementKind.Before,
                 Interaction.PseudoElementTarget.After => PseudoElementKind.After,
+                Interaction.PseudoElementTarget.Marker => PseudoElementKind.Marker,
                 _ => tree.PseudoOf(node),
             });
         }
