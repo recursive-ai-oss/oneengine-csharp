@@ -495,7 +495,7 @@ internal static partial class CanonicalValueText
         {
             switch (x.Word)
             {
-                case "block" or "inline" when outside is null: outside = x.Word; break;
+                case "block" or "inline" or "run-in" when outside is null: outside = x.Word; break;
                 case "flow" or "flow-root" or "table" or "flex" or "grid" or "grid-lanes" or "ruby" or "math" when inside is null: inside = x.Word; break;
                 case "list-item": listItem = true; break;
                 default: return null;
@@ -527,12 +527,14 @@ internal static partial class CanonicalValueText
             ("block", "flow-root") => "flow-root",
             ("inline", "flow") => "inline",
             ("inline", "flow-root") => "inline-block",
+            ("run-in", "flow") => "run-in",
             ("inline", "ruby") => "ruby",
             ("inline", "math") => "math",
             ("inline", "grid-lanes") => "inline grid-lanes",
             ("block", "ruby" or "math") => "block " + inside,
             ("block", _) => inside,
-            _ => "inline-" + inside,
+            ("inline", _) => "inline-" + inside,
+            _ => outside + " " + inside,
         };
     }
 
@@ -1208,7 +1210,8 @@ internal static partial class CanonicalValueText
                 return null;
             }
 
-            bool numbered = i + 1 < items.Count && (items[i + 1].IsNumber || (items[i + 1].Kind == CssTokenKind.Function && items[i + 1].IsDimension));
+            // A function after a name is its number, a math function that stays one, unless it is the next counter, reversed().
+            bool numbered = i + 1 < items.Count && (items[i + 1].IsNumber || (items[i + 1].Kind == CssTokenKind.Function && !items[i + 1].IsFunction("reversed")));
             parts.Add(x.Text);
             if (numbered)
             {

@@ -1747,7 +1747,7 @@ public sealed partial class HtmlFrontEnd
         return other is null ? !string.Equals(value, none, StringComparison.Ordinal) : string.Equals(value, none, StringComparison.Ordinal) || string.Equals(value, other, StringComparison.Ordinal);
     }
 
-    // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset that is neither floated nor absolutely positioned. A
+    // HTML section 15.3.13: the rendered legend is the first legend child of the fieldset that is rendered and neither floated nor absolutely positioned. A
     // display: contents element generates no box, so its children count as the fieldset's own: a display: contents legend is skipped and the
     // first legend that has a box is the rendered one, whether it sits directly in the fieldset or inside display: contents elements.
     private static bool IsRenderedLegend(StyleSource styles, LayoutNode element)
@@ -1775,7 +1775,7 @@ public sealed partial class HtmlFrontEnd
             if (n.Kind == NodeKind.Element)
             {
                 bool contents = IsContents(styles, n);
-                if (IsHtmlTag(n, "legend") && !contents && IsInFlow(styles, n))
+                if (IsHtmlTag(n, "legend") && !contents && IsInFlow(styles, n) && styles.GetStyle(n).GetComputedValue("display") != "none")
                 {
                     return n.Equals(element);
                 }
@@ -1828,7 +1828,7 @@ public sealed partial class HtmlFrontEnd
                     // Probe: an option inside an optgroup is indented 15 px in the list, and the select is as wide as the list.
                     double indent = !o.Parent.Equals(select) && IsHtmlTag(o.Parent, "optgroup") ? 15 : 0;
                     // The letter spacing of the theme's small text is part of the width Safari on iOS gives the drop-down; the shaper leaves it out.
-                    double spacing = FormTheme == FormTheme.Ios && v.LetterSpacing.Kind == LengthKind.Px ? v.LetterSpacing.Value * label.Length : 0;
+                    double spacing = FormTheme == FormTheme.Ios && v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) * label.Length : 0;
                     widest = Math.Max(widest, fonts.Shape(label, in v).Width + indent + spacing);
                 }
             }

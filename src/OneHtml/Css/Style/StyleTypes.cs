@@ -637,7 +637,7 @@ public sealed class StyleValue
 
     /// <summary>The attribute reader for substitution, or null when the value has no <c>attr()</c> or is not yet made for an element.</summary>
     internal AttrScope? NewAttrScope() =>
-        NeedsAttrs && !AttrElement.IsNull
+        (NeedsAttrs || SiblingIndex > 0) && !AttrElement.IsNull
             ? new AttrScope(AttrElement.GetAttribute)
             {
                 TreeScope = TreeScope,
@@ -653,6 +653,10 @@ public sealed class StyleValue
     /// <summary>This value made for an element, so substitution can read its attributes. Styles are shared by value, so the caller interns the result per attribute signature.</summary>
     internal StyleValue ForElement(Node element, int siblingIndex = 0, int siblingCount = 0, int treeScope = -1, System.Collections.Generic.HashSet<ContainerCondition>? containers = null) =>
         new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { NeedsAttrs = NeedsAttrs, TreeScope = treeScope, ContainersHeld = containers, AttrElement = element, SiblingIndex = siblingIndex, SiblingCount = siblingCount, RolledBackFrom = RolledBackFrom };
+
+    /// <summary>This var() value made for an element, so that a tree-counting function its custom property kept counts there.</summary>
+    internal StyleValue ForCounting(Node element, int siblingIndex, int siblingCount) =>
+        new(PropertyId, CustomName, Tokens, Keyword, Declaration, Pending, _text) { AttrElement = element, SiblingIndex = siblingIndex, SiblingCount = siblingCount, RolledBackFrom = RolledBackFrom };
 
     /// <summary>This var() value made for an element, so that a random() its custom property kept is drawn there.</summary>
     internal StyleValue ForDraws(Node element) =>
