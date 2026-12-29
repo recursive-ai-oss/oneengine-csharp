@@ -99,7 +99,7 @@ internal sealed class FormStateFeed
 
             if (_noting.Count > 0)
             {
-                feed.NoteRemoved(removed, _noting);
+                NoteRemoved(removed, _noting);
             }
 
             bool raised = feed.Forget(removed);
@@ -151,14 +151,13 @@ internal sealed class FormStateFeed
         }
     }
 
-    private void NoteRemoved(MutableNode element, List<List<MutableNode>> into)
+    // Without the lock, which would be taken for every element removed: this runs in the middle of an edit, on the editing thread, and no
+    // page reads a document, or takes what was noted about it, while it is edited.
+    private static void NoteRemoved(MutableNode element, List<List<MutableNode>> into)
     {
-        lock (_gate)
+        for (int i = 0; i < into.Count; i++)
         {
-            foreach (List<MutableNode> removed in into)
-            {
-                removed.Add(element);
-            }
+            into[i].Add(element);
         }
     }
 
