@@ -3404,7 +3404,8 @@ internal sealed partial class StyleEngine
         }
 
         SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
-        if (!r.IsValid || UrlTaint.Violates(r) || (custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains)))
+        if (!r.IsValid || UrlTaint.Violates(r) || (custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains))
+            || (v.NeedsAttrs && slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)))
         {
             return null;
         }
@@ -3431,6 +3432,26 @@ internal sealed partial class StyleEngine
         }
 
         return new StyleValue(slot, null, value, CssWideKeyword.None, d, false, rewritten ? null : r.Text);
+    }
+
+    // A font-size whose attr() leads to a registered property written in font-relative units of this element is a cycle too, though its
+    // tokens do not name that property (CSS Values 5 section 8.7, CSS Properties and Values API 1 section 2.4).
+    private bool ReadsFontRelativeProperty(SubstitutionResult r, CustomProps custom)
+    {
+        if (Registry is null || r.Used is null || custom.Winners is null)
+        {
+            return false;
+        }
+
+        foreach (string name in r.Used)
+        {
+            if (Registry.TryGet(name, out RegisteredProperty? rp) && !rp!.IsUniversal && custom.Winners.TryGetValue(name, out StyleValue? w) && UsesUnitOf(w.Tokens, true, false))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The set that records which custom properties hold attr()-tainted text, for an element that declares properties: a copy of what it inherits, and null when
