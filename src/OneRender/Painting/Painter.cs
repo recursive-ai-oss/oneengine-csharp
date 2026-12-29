@@ -383,6 +383,7 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         _tree = fragments;
+        _undecoratedStamp++;
         _list = list;
         _boxes = fragments.Boxes;
         _lastTree = fragments;

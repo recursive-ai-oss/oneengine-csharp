@@ -384,6 +384,41 @@ public sealed class StyleValue
 
     private string? _text;
     private int _usesContainerUnits;
+    private int _substitutesKeyword;
+
+    /// <summary>
+    /// True when the value holds a substitution function and writes a CSS-wide keyword somewhere, such as in a fallback or a branch of
+    /// <c>if()</c>, so that substituting it may give that keyword. Found on first use.
+    /// </summary>
+    internal bool MaySubstituteKeyword => SubstitutedKeywords() >= 2;
+
+    /// <summary>As <see cref="MaySubstituteKeyword"/>, for <c>revert</c>, <c>revert-layer</c> and <c>revert-rule</c>, which only the cascade can act on.</summary>
+    internal bool MaySubstituteRollback => SubstitutedKeywords() == 3;
+
+    // 1 none, 2 initial, inherit or unset, 3 a rollback keyword.
+    private int SubstitutedKeywords()
+    {
+        int u = System.Threading.Volatile.Read(ref _substitutesKeyword);
+        if (u == 0)
+        {
+            u = 1;
+            if (VarSubstitution.ContainsSubstitution(Tokens))
+            {
+                TokenRange r = TokenRange.Of(Tokens);
+                for (int i = r.From; i < r.To && u < 3; i++)
+                {
+                    if (r.Kind(i) == CssTokenKind.Ident && CssWideKeywords.FromName(r.Name(i, out _)) is var keyword and not CssWideKeyword.None)
+                    {
+                        u = keyword is CssWideKeyword.Revert or CssWideKeyword.RevertLayer or CssWideKeyword.RevertRule ? 3 : 2;
+                    }
+                }
+            }
+
+            System.Threading.Volatile.Write(ref _substitutesKeyword, u);
+        }
+
+        return u;
+    }
 
     // The parsed form the typed style computes from, kept so that a declaration is parsed once; InvalidTyped for an
     // invalid value. One reference, so documents on other threads that share a sheet may race to set it harmlessly.

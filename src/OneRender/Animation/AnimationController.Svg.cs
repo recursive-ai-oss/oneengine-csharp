@@ -180,7 +180,7 @@ internal sealed partial class AnimationController
         bool dark = style.DarkScheme;
         double fontSize = style.Zoom > 0 ? style.FontSize / style.Zoom : style.FontSize;
         List<CustomTrack>? tracks = null;
-        foreach (string name in SvgValues.Names)
+        foreach (string name in state is null ? [.. SvgValues.Names, .. SvgValues.TextNames] : SvgValues.Names)
         {
             if (state is null && Properties.TryGet(name, out _))
             {
