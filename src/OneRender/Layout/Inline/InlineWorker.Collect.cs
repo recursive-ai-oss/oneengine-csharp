@@ -596,9 +596,10 @@ internal sealed partial class InlineWorker
         e.W = margin + inner;
         e.OutMarker = (b.Flags & BoxTraits.OutsideRichMarker) != 0;
         _widthBound |= e.OutMarker || DependsOnRoom(in v);
-        if ((b.Flags & BoxTraits.Continuation) != 0)
+        if ((b.Flags & BoxTraits.Continuation) != 0 && v.BoxDecorationBreak != BoxDecorationBreakKind.Clone)
         {
-            // A later piece of an inline box split around a block continues the box: no start edge (CSS2 §9.2.1.1, slice).
+            // A later piece of an inline box split around a block continues the box: no start edge (CSS2 §9.2.1.1, slice). Under
+            // box-decoration-break: clone every piece has both edges (CSS Break 3 section 5.4).
             e.Outer = 0;
             e.W = 0;
             e.Flags |= EF.NoEdge;
@@ -631,7 +632,7 @@ internal sealed partial class InlineWorker
         ref Elem e = ref AddRaw(EK.Close, b.Index, b.Index, _n, 0);
         e.Outer = margin;
         e.W = margin + inner;
-        if (!b.NextPiece.IsNull)
+        if (!b.NextPiece.IsNull && v.BoxDecorationBreak != BoxDecorationBreakKind.Clone)
         {
             e.Outer = 0;
             e.W = 0;
