@@ -87,11 +87,11 @@ internal sealed class FloatShape
             return false;
         }
 
-        // A basic shape grown by shape-margin takes whole pixels, outward, as browsers place those lines.
+        // A basic shape grown by shape-margin takes the nearest whole pixel: browsers put the glyphs of such a line on whole pixels.
         if (WholePixels)
         {
-            lo = Math.Floor(lo + 1e-6);
-            hi = Math.Ceiling(hi - 1e-6);
+            lo = Math.Floor(lo + 0.5);
+            hi = Math.Floor(hi + 0.5);
         }
 
         lo = Math.Max(lo, 0);
@@ -414,7 +414,7 @@ internal sealed class FloatShapeBuilder
         }
 
         // The number of vertices keeps the chord's distance from the arc under about 0.02 px, in multiples of four so the four extreme points are vertices.
-        int n = (int)Math.Min(2048, Math.Ceiling(Math.Sqrt(Math.Max(rx, ry)) * 12 / 4) * 4);
+        int n = (int)Math.Min(2048, Math.Ceiling(Math.Sqrt(Math.Max(rx, ry)) * 36 / 4) * 4);
         n = Math.Max(32, n);
         for (int i = 0; i < n; i++)
         {
@@ -621,7 +621,7 @@ internal sealed class FloatShapeBuilder
 
     private static double Dist(double x0, double y0, double x1, double y1) => Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((y1 - y0) * (y1 - y0)));
 
-    private static int Pieces(double length) => (int)Math.Clamp(Math.Ceiling(length / 4), 4, 64);
+    private static int Pieces(double length) => (int)Math.Clamp(Math.Ceiling(length / 1.5), 4, 128);
 
     // ------------------------------------------------------------------ rows
 

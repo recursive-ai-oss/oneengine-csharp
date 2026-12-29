@@ -16,8 +16,24 @@ internal static partial class ComputedValueText
         PropertyId.ScrollTimelineAxis => Join(t.ScrollAxes, static a => TimelineAxisTexts[(int)a]),
         PropertyId.ViewTimelineAxis => Join(t.ViewAxes, static a => TimelineAxisTexts[(int)a]),
         PropertyId.ViewTimelineInset => Join(t.ViewInsets, static i => InsetPairText(i.Start, i.End)),
-        _ => t.ScopeAll ? "all" : t.Scope.Length == 0 ? "none" : Join(t.Scope, static n => StyleComputer.AnimationNameText(n)),
+        PropertyId.TimelineScope => ScopeText(t.Scope, t.ScopeAll),
+        PropertyId.AnimationTrigger => Join(t.AnimationTriggers, static u => TriggerUseText(u)),
+        PropertyId.TimelineTriggerName => NameList(t.TriggerNames),
+        PropertyId.TimelineTriggerSource => Join(t.TriggerSources, static r => TimelineRefText(r)),
+        PropertyId.TimelineTriggerActivationRangeStart => Join(t.ActivationStart, static e => RangeEdgeText(e, 0)),
+        PropertyId.TimelineTriggerActivationRangeEnd => Join(t.ActivationEnd, static e => RangeEdgeText(e, 100)),
+        PropertyId.TimelineTriggerActiveRangeStart => Join(t.ActiveStart, static e => RangeEdgeText(e, 0)),
+        PropertyId.TimelineTriggerActiveRangeEnd => Join(t.ActiveEnd, static e => RangeEdgeText(e, 100)),
+        _ => ScopeText(t.TriggerScope, t.TriggerScopeAll),
     };
+
+    private static string ScopeText(string[] scope, bool all) =>
+        all ? "all" : scope.Length == 0 ? "none" : Join(scope, static n => StyleComputer.AnimationNameText(n));
+
+    private static readonly string[] TriggerActionTexts = ["none", "play", "play-once", "play-forwards", "play-backwards", "pause", "reset", "replay"];
+
+    private static string TriggerUseText(TriggerUse u) => u.Name is null ? "none"
+        : StyleComputer.AnimationNameText(u.Name) + " " + TriggerActionTexts[(int)u.Enter] + (u.Exit == TriggerAction.None ? string.Empty : " " + TriggerActionTexts[(int)u.Exit]);
 
     private static string NameList(string?[] names) =>
         names.Length == 0 ? "none" : Join(names, static n => n is null ? "none" : StyleComputer.AnimationNameText(n));
@@ -26,6 +42,11 @@ internal static partial class ComputedValueText
 
     internal static string RangeEdgeText(TimelineRangeEdge e, double omitted)
     {
+        if (e.Range == TimelineRangeName.Auto)
+        {
+            return "auto";
+        }
+
         if (e.Range is TimelineRangeName.Normal or TimelineRangeName.Whole)
         {
             return e.Range == TimelineRangeName.Normal ? "normal" : e.Offset.ToCss();

@@ -81,4 +81,19 @@ public class FieldsetContentBoxTests
         Assert.Equal((0, 30), (Of(p, "a").Y, Of(p, "a").Height));
         Assert.Equal(30, Of(p, "b").Y);
     }
+
+    // CSS Sizing 3 §5.2.1: the content box's percentage basis is the fieldset's content height, whatever its percentage padding resolves
+    // to and whichever physical axis is the block axis.
+    [Theory]
+    [InlineData("horizontal-tb", "min-content")]
+    [InlineData("horizontal-tb", "fit-content")]
+    [InlineData("vertical-rl", "min-content")]
+    [InlineData("vertical-lr", "max-content")]
+    public void AnIntrinsicFieldsetSizesItsContentFromItsDefiniteBlockSize(string mode, string inline)
+    {
+        InteractivePage p = Page("<div style='writing-mode:" + mode + ";inline-size:300px'><fieldset id=f style='border:0;block-size:100px;padding-block:10%;inline-size:" + inline
+            + "'><div id=a style='block-size:100%;aspect-ratio:1'></div></fieldset></div>");
+        Assert.Equal((100.0, 100.0), (Of(p, "a").Width, Of(p, "a").Height));
+        Assert.Equal(100, mode == "horizontal-tb" ? Of(p, "f").Width : Of(p, "f").Height);
+    }
 }

@@ -962,10 +962,13 @@ public sealed partial class BlockLayoutEngine
                 fitMax += gutter;
                 if (c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && (!double.IsNaN(left) || !double.IsNaN(right)))
                 {
-                    // CSS Tables 3 §3.4: an auto-width table is shrink-to-fit even when both insets are given; it does not stretch like a block.
+                    // CSS Tables 3 §3.4: an auto-width table is shrink-to-fit even when both insets are given; it stretches only when asked to
+                    // (CSS Position 3 §5.3), and never below its content.
                     // Negative insets give it no more room than the containing block has, as browsers size it.
                     double room = cbw - Math.Max(0, (double.IsNaN(left) ? 0 : left) + (double.IsNaN(right) ? 0 : right)) - (double.IsNaN(mlv) ? 0 : mlv) - (double.IsNaN(mrv) ? 0 : mrv) - ph;
-                    sizeW = Math.Min(fitMax, Math.Max(fitMin, Math.Max(0, room)));
+                    sizeW = v.JustifySelf == AlignKind.Stretch && !double.IsNaN(left) && !double.IsNaN(right)
+                        ? Math.Max(fitMin, room)
+                        : Math.Min(fitMax, Math.Max(fitMin, Math.Max(0, room)));
                 }
                 else if ((anchored ? _anShrinkX : AlignsAwayFromStretch(v.JustifySelf)) && !double.IsNaN(left) && !double.IsNaN(right))
                 {
@@ -1035,7 +1038,8 @@ public sealed partial class BlockLayoutEngine
         bool heightKeyword = !replaced && (v.Height.Kind is LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent or LengthKind.FitContentPx or LengthKind.FitContentPercent
             || (v.Height.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.Height)));
         // CSS Tables 3 §3.4: an auto-height table is as tall as its rows even between two insets; auto margins center it.
-        bool tableAutoH = c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && v.Height.Kind == LengthKind.Auto && double.IsNaN(sizeH);
+        bool tableAutoH = c.Kind == BoxKind.Container && c.Context == FormattingContext.Table && v.Height.Kind == LengthKind.Auto && double.IsNaN(sizeH)
+            && !(v.AlignSelf == AlignKind.Stretch && !double.IsNaN(top) && !double.IsNaN(bottom));
         bool shrinkH = ((anchored ? _anShrinkY : AlignsAwayFromStretch(v.AlignSelf)) && double.IsNaN(sizeH) && !replaced) || tableAutoH;
         bool heightKnown = !double.IsNaN(sizeH) || (!double.IsNaN(top) && !double.IsNaN(bottom) && !heightKeyword && !shrinkH);
         if (heightKnown)

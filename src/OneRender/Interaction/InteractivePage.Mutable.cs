@@ -122,6 +122,7 @@ public sealed partial class InteractivePage
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     public InputOutcome Flush(CancellationToken cancellationToken = default)
     {
+        ApplyMetaViewport(cancellationToken);
         InputOutcome outcome = _carriedOutcome;
         _carriedOutcome = InputOutcome.None;
         outcome |= HasPendingChanges ? FlushMutation(cancellationToken) : InputOutcome.None;
@@ -150,6 +151,7 @@ public sealed partial class InteractivePage
         }
 
         ApplyHostStates();
+        ApplyMetaViewport(default);
 
         // What a query shows first is still news to the host: the next Flush reports it, so a host that repaints on a non-None result sees it.
         if (_mutable is not null && HasPendingChanges)
