@@ -475,7 +475,14 @@ internal sealed partial class Rasterizer
         float[] px;
         Span<int> frames = stackalloc int[8];
         int found = 0;
-        for (int k = _sp - 1; k >= 0 && found < through && found < frames.Length; k--)
+        // Inside a projected plane the walk stops at the plane: what is behind it is read through the projection afterwards.
+        int projection = _sp - 1;
+        while (projection >= 0 && _stack[projection].Kind != ItemKind.PushTransform3D)
+        {
+            projection--;
+        }
+
+        for (int k = _sp - 1; k > projection && found < through && found < frames.Length; k--)
         {
             if (_stack[k].Kind is ItemKind.PushGroup or ItemKind.PushFilter or ItemKind.PushMask)
             {
@@ -515,6 +522,11 @@ internal sealed partial class Rasterizer
             }
         }
 
+        if (projection >= 0)
+        {
+            SlideProjectedBackdropUnder(px, region, in _stack[projection]);
+        }
+
         for (int i = 0; i < n; i++)
         {
             FilterOp op = it.GetFilterOp(i);
@@ -529,6 +541,52 @@ internal sealed partial class Rasterizer
         Brush brush = Brush.FromImage(tmp.AsImage(), OneImage.Drawing.ImageSampling.Nearest, null, region.X, region.Y, null, false);
         Path shape = Shapes.RoundedRect(it.Rect, it.Radii);
         _target.Fill(brush, shape, true, IntersectionRule.NonZero, 1f, OBlend.Normal, AlphaComposition.Src, false, _ctm, _clip.Path, IntersectionRule.NonZero);
+    }
+
+    // Filter Effects 2 §2 in a transformed element's own plane: its backdrop is what the surface outside the plane holds where each
+    // pixel of the plane lands. Puts that under the premultiplied pixels of the region (of the current target).
+    private void SlideProjectedBackdropUnder(float[] px, in RectI region, in Frame plane)
+    {
+        Matrix4x4 m = plane.Proj;
+        Matrix3x2 parent = plane.Ctm;
+        int w = plane.W, h = plane.H;
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        Rgba32[] under = EffectArrays<Rgba32>.Take(w * h);
+        plane.Target.CopyTo<Rgba32>(under, new ImageRect(0, 0, w, h));
+        for (int y = 0; y < region.Height; y++)
+        {
+            for (int x = 0; x < region.Width; x++)
+            {
+                float u = (region.X + x + _off.X + 0.5f) / _dpr, v = (region.Y + y + _off.Y + 0.5f) / _dpr;
+                float cw = (u * m.M14) + (v * m.M24) + m.M44;
+                int i = ((y * region.Width) + x) * 4;
+                float room = 1f - px[i + 3];
+                if (cw <= 1e-6f || room <= 0f)
+                {
+                    continue;
+                }
+
+                Vector2 at = Vector2.Transform(new Vector2(((u * m.M11) + (v * m.M21) + m.M41) / cw, ((u * m.M12) + (v * m.M22) + m.M42) / cw), parent);
+                if (!(at.X >= 0f && at.Y >= 0f && at.X < w && at.Y < h))
+                {
+                    continue;
+                }
+
+                // The nearest pixel: an edge of the backdrop stays as sharp as it was drawn.
+                Rgba32 c = under[((int)at.Y * w) + (int)at.X];
+                float a = room * (c.A / 255f);
+                px[i] += c.R / 255f * a;
+                px[i + 1] += c.G / 255f * a;
+                px[i + 2] += c.B / 255f * a;
+                px[i + 3] += a;
+            }
+        }
+
+        EffectArrays<Rgba32>.Give(under);
     }
 
     // Reading and writing the region, flattening the layers under it, and the chain; a blur runs over the region padded by its reach.
