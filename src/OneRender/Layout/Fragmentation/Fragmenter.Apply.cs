@@ -574,17 +574,19 @@ internal sealed partial class Fragmenter
 
         int last = _rFk + _rCount - 1;
         double limit = _pYs[last] + (plan.Nested ? NestedColumnHeight(in plan, (_rCount - 1) / plan.PerRow) : h) - _pT[last];
-        if (_oofEnd <= limit + Eps)
+        double planned = limit;
+        limit = ColumnEndPastMonoliths(_pYs[last] - _pT[last], limit);
+        if (_oofEnd <= planned + Eps && limit <= planned + Eps)
         {
             return;
         }
 
-        int extra = (int)Math.Min(1000, Math.Ceiling((_oofEnd - limit - Eps) / h));
+        int extra = (int)Math.Min(1000, Math.Ceiling(Math.Max(0, _oofEnd - limit - Eps) / h));
         if (plan.Balanced && !plan.Nested)
         {
             // Balancing made the columns tall enough for what it was told of; it opens columns up to the count, none beyond it.
-            extra = Math.Min(extra, plan.PerRow - _rCount);
-            if (extra <= 0)
+            extra = Math.Max(0, Math.Min(extra, plan.PerRow - _rCount));
+            if (extra <= 0 && limit <= planned + Eps)
             {
                 return;
             }
@@ -613,18 +615,20 @@ internal sealed partial class Fragmenter
 
         _pYe[baseIdx + _rCount - 1] = limit;
         double ys = limit;
-        for (int i = 0; i < extra; i++)
+        int added = 0;
+        for (; added < extra && (added == 0 || ys < _oofEnd - Eps); added++)
         {
-            int at = baseIdx + _rCount + i;
+            int at = baseIdx + _rCount + added;
+            double ye = ColumnEndPastMonoliths(ys, ys + h);
             _pYs[at] = ys;
-            _pYe[at] = ys + h;
+            _pYe[at] = ye;
             _pT[at] = 0;
             _pB[at] = 0;
-            ys += h;
+            ys = ye;
         }
 
         _rFk = baseIdx;
-        _rCount = n;
+        _rCount += added;
     }
 
     private void PlaceTop(int c, in PlanRecord plan)
