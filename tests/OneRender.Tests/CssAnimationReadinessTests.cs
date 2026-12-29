@@ -77,4 +77,18 @@ public class CssAnimationReadinessTests
         p.Advance(100);
         Assert.Equal("Idle", a.PlayState.ToString());
     }
+
+    [Fact]
+    public void AFinishedTransitionPlayedAgainStartsOver()
+    {
+        InteractivePage p = Page("#a{opacity:1;transition:opacity 100s linear}#a:focus{opacity:0}");
+        p.Advance(0);
+        p.Focus(p.Page.Document.GetElementById("a"));
+        PageAnimation a = Assert.Single(p.GetAnimations());
+        a.Finish();
+        p.Advance(100);
+        a.Play();
+        Assert.Equal("1", p.GetResolvedValue(Ix.Id(p, "a"), "opacity"));
+        Assert.Single(p.GetAnimations());
+    }
 }
