@@ -123,6 +123,20 @@ public sealed partial class BlockLayoutEngine
 
     private static double Clamp(double v, double min, double max) => Math.Max(min, Math.Min(max, v));
 
+    // HTML §15.3.13: a fieldset's overflow is that of its content box, and it takes the automatic minimum size down with it.
+    private static bool HasScrollingContentBox(Box fieldset)
+    {
+        for (Box c = fieldset.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (c.Values.IsFieldsetContent)
+            {
+                return c.Values.IsScrollContainer;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Flexbox §9.1 to §9.2: collects the items and settles everything about them that needs no layout.</summary>
     private void FlexInit(int fi)
     {
@@ -468,7 +482,7 @@ public sealed partial class BlockLayoutEngine
 
         // An element whose content is an image (CSS Content 3 §2) is drawn by browsers as a block container around the image, so a scroll
         // value of overflow does not take its automatic minimum size down to 0 (Flexbox 1 §4.5); svg and img items still do.
-        bool scroll = iv.IsScrollContainer && !(replaced && iv.ContentImage.Kind != ImageSourceKind.None);
+        bool scroll = (iv.IsScrollContainer || iv.Control == Forms.ControlKind.Fieldset && HasScrollingContentBox(k)) && !(replaced && iv.ContentImage.Kind != ImageSourceKind.None);
         if (scroll)
         {
             it.Flags |= ScrollFlag;
