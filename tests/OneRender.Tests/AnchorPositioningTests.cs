@@ -120,6 +120,16 @@ public class AnchorPositioningTests
         Assert.Equal(x, l["t"].X, 3);
     }
 
+    [Theory]
+    [InlineData("width:anchor-size(width)", 60, 60)]
+    [InlineData("min-height:anchor-size(width)", 60, 60)]
+    [InlineData("max-width:anchor-size(height)", 16, 16)]
+    public void AnchorSizeSizesAReplacedBox(string style, double width, double height)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(Anchor + "<img id=t src=i.png style='position:absolute;position-anchor:--a;left:0;top:0;" + style + "'>", images: new PositioningTests.FixedImages(16, 16));
+        Assert.Equal(new Rect(0, 0, width, height), l["t"]);
+    }
+
     [Fact]
     public void AnchorSizeSizesTheBoxFromTheAnchor()
     {

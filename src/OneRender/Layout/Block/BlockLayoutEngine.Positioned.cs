@@ -662,6 +662,10 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    private static bool SizesDiffer(in ComputedValues a, in ComputedValues b) =>
+        !a.Width.Equals(b.Width) || !a.Height.Equals(b.Height) || !a.MinWidth.Equals(b.MinWidth) || !a.MinHeight.Equals(b.MinHeight)
+        || !a.MaxWidth.Equals(b.MaxWidth) || !a.MaxHeight.Equals(b.MaxHeight);
+
     private void ResolveCore(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
     {
         AbsEntry a = _abs[e];
@@ -1074,9 +1078,11 @@ public sealed partial class BlockLayoutEngine
             }
 
         }
-        else if (v.Width.Kind == LengthKind.Stretch || v.Height.Kind == LengthKind.Stretch || v.JustifySelf == AlignKind.Stretch || v.AlignSelf == AlignKind.Stretch)
+        else if (v.Width.Kind == LengthKind.Stretch || v.Height.Kind == LengthKind.Stretch || v.JustifySelf == AlignKind.Stretch || v.AlignSelf == AlignKind.Stretch
+            || (anchored && SizesDiffer(in v, c.Values)))
         {
-            // A stretched replaced box is sized from the insets here; the box layout takes the size as given.
+            // A stretched replaced box is sized from the insets here, and one sized by anchor-size() from the anchor, which the box's
+            // own style does not say; the box layout takes the size as given.
             _gridReplacedForce = true;
             _absRepW = usedW;
             _absRepH = double.IsNaN(usedH) ? replacedH : usedH;
