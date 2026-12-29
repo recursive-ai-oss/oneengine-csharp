@@ -323,7 +323,7 @@ internal sealed partial class Fragmenter
                     }
                 }
 
-                if (cut < 0 && !filler && _inEnd <= limit + Eps)
+                if (!filler && _inEnd <= limit + Eps && (cut < 0 || (!_c[cut].Forced && _oofEnd > limit + Eps && _blockEnd <= limit + Eps)))
                 {
                     // The flow's own content ends in this fragmentainer; what follows is overflow or absolutely positioned content that
                     // reaches further (CSS Break 3 §5.1), so the next fragmentainer starts where this one ends.
