@@ -2,6 +2,7 @@ using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Interaction;
 
@@ -46,6 +47,32 @@ public sealed partial class InteractivePage
 
         StyledNode node = _page.Styled.FindBySource(element.Index);
         return !node.IsNull && ((_options.FrameHost is not null && TryLiveFrameOf(node, out page)) || frames.TryFindLive(node, out page));
+    }
+
+    /// <summary>
+    /// The color scheme preferred by the document shown in an <c>iframe</c>, <c>object</c> or <c>embed</c> element: the one the element uses, or,
+    /// when its <c>color-scheme</c> is <c>normal</c>, the one this page's root element uses (CSS Color Adjust 1 section 2.2). A host that runs
+    /// frames of its own gives it to the frame's page as <see cref="MediaFeatures.ColorScheme"/>.
+    /// </summary>
+    /// <param name="element">The element in this page's document.</param>
+    /// <returns>The scheme; the root element's for a node that is not an element of this document.</returns>
+    public PrefersColorScheme GetFrameColorScheme(Node element)
+    {
+        FlushPending();
+        StyledTree tree = _page.Styled;
+        StyledNode root = tree.FindBySource(_page.Document.DocumentElement.Index);
+        bool dark = !root.IsNull && tree.Styles[tree.StyleOf(root.Index)].DarkScheme;
+        if (!element.IsNull && ReferenceEquals(element.Document, _page.Document) && element.Kind == NodeKind.Element)
+        {
+            StyledNode own = tree.FindBySource(element.Index);
+            ComputedValues values = own.IsNull ? BoxlessValues(element) : own.Values;
+            if (values.ColorScheme != ColorSchemes.Normal)
+            {
+                dark = values.DarkScheme;
+            }
+        }
+
+        return dark ? PrefersColorScheme.Dark : PrefersColorScheme.Light;
     }
 
     /// <summary>
@@ -400,7 +427,7 @@ public sealed partial class InteractivePage
             _pointerFrame = null;
         }
 
-        bool inside = input.Action != PointerAction.Leave && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
+        bool inside = input.Action != PointerAction.Leave && !HeldByThisDocument(in input) && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
         // The release has no button down any more, and is the frame's all the same.
         if (!inside && _pointerFrame is not null && (input.Action is PointerAction.Up or PointerAction.Cancel && _pressInFrame
             || input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel))
@@ -437,6 +464,7 @@ public sealed partial class InteractivePage
 
         _frameOriginX = ox;
         _frameOriginY = oy;
+        frame!._shownBy = (this, holder.IsNull ? _pointerHolder : holder);
         _lastX = input.X;
         _lastY = input.Y;
         _lastButtons = input.Buttons;
@@ -487,6 +515,13 @@ public sealed partial class InteractivePage
         ReleaseDefaultPrevented = frame.ReleaseDefaultPrevented;
         return true;
     }
+
+    // Pointer Events §9: a pointer an element of this document captured (a finger is captured where it lands), or a mouse whose press
+    // began here, stays with this document while it moves over a frame.
+    private bool HeldByThisDocument(in PointerInput input) =>
+        FindSlot(EffectivePointerId(in input)) is { } slot && (slot.HasTarget || slot.HasPending)
+        || input.Action != PointerAction.Down && !_pressInFrame && _drag is null && !_hostDrag
+        && input.Buttons != MouseButtons.None && !_downTarget[0].IsNull && !IsTouch(in input);
 
     // The page that routed a press here, until this page (or a frame inside it) knows whether the press is cancelled.
     private InteractivePage? _pressEmbedder;
@@ -638,7 +673,7 @@ public sealed partial class InteractivePage
     {
         double dx = input.X - _framePan.DownX, dy = input.Y - _framePan.DownY;
         if ((dx * dx) + (dy * dy) <= _io.TouchSlop * _io.TouchSlop
-            || frame.PannableSlot(_framePan.Id) is not { Active: true, Panning: false, PanBlocked: false } slot || slot.Buttons == MouseButtons.None)
+            || frame.PannableSlot(_framePan.Id) is not { Active: true, PanBlocked: false } slot || slot.Panning || slot.Buttons == MouseButtons.None)
         {
             return InputOutcome.None;
         }

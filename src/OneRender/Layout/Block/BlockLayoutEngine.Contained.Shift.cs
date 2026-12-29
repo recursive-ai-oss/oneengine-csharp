@@ -575,7 +575,7 @@ public sealed partial class BlockLayoutEngine
         // The allowed edit: a block of plain flow (no float, positioned or out-of-flow box, column or table inside it) whose box, and every box above it up to the
         // root, has no scrollable overflow beyond its own border box. Then the figures of the boxes above follow from the block's size alone (a height that
         // moves what lies below it), and nothing that sticks out can be what a figure was made from. Anything else is laid out whole.
-        if (!BoxTree.SelfContained(boxes.HazardOf(b.Index)) || !OverflowIsBox(output, dst))
+        if (!BoxTree.SelfContained(boxes.HazardOf(b.Index)) || !OverflowIsBox(output, ClipsBothAxes(b) ? output.ParentOf(dst) : dst))
         {
             return ShiftRefuse("outer size: something sticks out of the block or the boxes above it, or floats or is positioned inside");
         }
@@ -629,7 +629,8 @@ public sealed partial class BlockLayoutEngine
 
         Rect newBox = mini.BorderBoxOf(0);
         Rect newOv = mini.OverflowOf(0);
-        if (newOv.X != 0 || newOv.Y != 0 || newOv.Width != newBox.Width || newOv.Height != newBox.Height)
+        // What a box that clips can scroll to is its own affair.
+        if (!ClipsBothAxes(b) && (newOv.X != 0 || newOv.Y != 0 || newOv.Width != newBox.Width || newOv.Height != newBox.Height))
         {
             ForgetWantedBars();
             return ShiftRefuse("outer size: the block's own overflow reaches beyond its box");

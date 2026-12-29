@@ -221,6 +221,12 @@ public sealed partial class LayoutQueries
         Fragment tf = target.IsNull ? default : FirstFragment(target);
         if (tf.IsNull && rootHasBox && !element.IsNull && TrySvgRect(element, out Rect shape, out StyledNode svg))
         {
+            // Browsers observe the stroke box of a drawn element, though getBoundingClientRect reports the fill box.
+            if (TrySvgRect(element, out Rect stroked, out _, stroke: true))
+            {
+                shape = stroked;
+            }
+
             return IntersectShape(shape, svg, hasRoot, rootFragment, rootBounds, in scrollMargin, out result);
         }
 
@@ -241,6 +247,12 @@ public sealed partial class LayoutQueries
             // Step 8 of the update: the target is not a descendant of the root in the containing block chain.
             result = new IntersectionResult(default, rootBounds, default, false, 0);
             return false;
+        }
+
+        // Browsers also cut the target by its own clip-path, which the steps of Intersection Observer (section 3.2.10) leave out.
+        if (!empty && EffectClipOf(tf.Index, out Rect own))
+        {
+            empty = own.Width <= 0 || own.Height <= 0 || !IntersectRects(rect, own, out rect);
         }
 
         if (!empty)

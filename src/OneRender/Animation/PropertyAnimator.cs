@@ -151,6 +151,7 @@ internal static partial class PropertyAnimator
         Set(Kind.VerticalAlign, PropertyId.VerticalAlign);
         k[(int)PropertyId.BaselineShift] = Kind.None; // shares vertical-align's computed fields, which animate through vertical-align
         Set(Kind.Inset, PropertyId.TextDecorationInset);
+        Set(Kind.Discrete, PropertyId.AlignmentBaseline, PropertyId.DominantBaseline, PropertyId.BaselineSource, PropertyId.InitialLetter);
 
         // Row and column gap are keywords or lengths; `normal` is not interpolable, so the pair rule below decides.
         Set(Kind.Length, PropertyId.RowGap, PropertyId.ColumnGap);
