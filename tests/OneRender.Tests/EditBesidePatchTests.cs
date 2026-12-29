@@ -133,4 +133,32 @@ public class EditBesidePatchTests
         s.Paint("typing afterwards");
         Assert.True(s.Painter.PatchedPaints > patched, $"typing afterwards: declined {s.Painter.LastPatchDecline}");
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" placeholder=Search")]
+    public void AChangeBesideAFocusedEmptyFieldIsPatched(string placeholder)
+    {
+        var s = new Surface("<input id=f style='width:160px'" + placeholder + "><p id=a>after<p id=b>next" + Filler);
+        s.Focus("f");
+        for (int step = 0; step < 6; step++)
+        {
+            int patched = s.Painter.PatchedPaints;
+            s.Node("a").SetAttribute("style", step % 2 == 0 ? "color:red" : "color:blue");
+            s.Paint($"step {step}");
+            Assert.True(s.Painter.PatchedPaints > patched, $"step {step}: declined {s.Painter.LastPatchDecline}");
+            s.BlinkTo(s.Page.NextCaretBlinkTime(s.Tick()));
+            s.Paint($"blink {step}");
+        }
+
+        // What changes the field itself, or what it holds, still shows.
+        s.Node("f").SetAttribute("style", "width:200px;color:green");
+        s.Paint("field restyled");
+        s.Node("b").SetAttribute("style", "color:red");
+        s.Paint("beside it again");
+        s.Page.InsertText("q", s.Tick());
+        s.Paint("typed");
+        s.Node("b").SetAttribute("style", "color:blue");
+        s.Paint("beside the text");
+    }
 }
