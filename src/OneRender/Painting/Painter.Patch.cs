@@ -116,7 +116,8 @@ public sealed partial class Painter
             f |= JOutline;
         }
 
-        if (v.Control != Forms.ControlKind.None)
+        // A text area's frame and resize handle are written on entering it, like any box's decoration, so painting it again as a unit brings them up to date.
+        if (v.Control != Forms.ControlKind.None && !(ownScopes && v.Control == Forms.ControlKind.TextArea))
         {
             if (v.Control is Forms.ControlKind.TextField or Forms.ControlKind.Password or Forms.ControlKind.TextArea or Forms.ControlKind.Button or Forms.ControlKind.ButtonInput
                 or Forms.ControlKind.Checkbox or Forms.ControlKind.Radio or Forms.ControlKind.Progress or Forms.ControlKind.Meter)
@@ -327,6 +328,7 @@ public sealed partial class Painter
 
         _shiftBroken = false;
         _tree = fragments;
+        _undecoratedStamp++;
         _boxes = boxes;
         _list = list;
         _list.RemapClashes = true;
@@ -354,7 +356,12 @@ public sealed partial class Painter
                 MappedPaints++;
             }
 
-            if (_journalEditView is not null)
+            if (_journalEditView is not null && mapped)
+            {
+                // Items before the control's may have come or gone: the caret's record is made again from what was just painted.
+                RecordCaret(fragments, retained, in options);
+            }
+            else if (_journalEditView is not null)
             {
                 // The items are where they were, so the caret's record stands, now for this tree version.
                 _caretVersion = fragments.Version;
@@ -449,6 +456,8 @@ public sealed partial class Painter
         _ordBoxCount = 0;
         if (mapped && !MapFragments(delta!, in options))
         {
+            // The records may be partly at their new places: nothing else may build on them.
+            _shiftBroken = true;
             return false;
         }
 
@@ -461,6 +470,7 @@ public sealed partial class Painter
 
         if (mapped && !MapItems(delta!, retained))
         {
+            _shiftBroken = true;
             return false;
         }
 
@@ -964,6 +974,11 @@ public sealed partial class Painter
             else if (scoped)
             {
                 was &= ~(JUnpatchable | JScroller | JSpecial);
+            }
+
+            if (scoped && b.Values.Control == Forms.ControlKind.TextArea)
+            {
+                was &= ~JSpecial;
             }
 
             if (((was | now) & (JUnpatchable | JDecoration | JSpecial | JBelow | JWhole)) != 0 || ((was | now) & JOutline) != 0 && _olStart[x] < 0

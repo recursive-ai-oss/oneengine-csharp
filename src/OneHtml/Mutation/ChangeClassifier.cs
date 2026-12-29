@@ -407,6 +407,11 @@ public sealed partial class MutableDocument
             return true;
         }
 
+        if (_kind[s] == (byte)NodeKind.ProcessingInstruction)
+        {
+            return OwnSheetOf(s) is not null;
+        }
+
         if (_kind[s] != (byte)NodeKind.Element)
         {
             return false;
