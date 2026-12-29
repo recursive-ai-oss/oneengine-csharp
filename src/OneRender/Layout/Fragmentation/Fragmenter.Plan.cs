@@ -1,3 +1,5 @@
+using OneRender.Style;
+
 namespace OneRender.Layout;
 
 /// <summary>What the planner needs to know about a multi-column container whose content has been laid out as one strip.</summary>
@@ -322,12 +324,12 @@ internal sealed partial class Fragmenter
                 double rs = r == 0 ? stripPos : cs;
                 // The columns after a spanner start where its own margin ends, so the leading margin of what follows it is inside the first
                 // column too.
-                if (r > 0 && !wrap && _boxes.Make(_t.BoxOf(SpannerAt(r - 1).Frag)) is var before)
+                if (r > 0 && !wrap && _boxes.Make(_t.BoxOf(SpannerAt(r - 1).Frag)) is var before && before.Values.ColumnSpan == ColumnSpanKind.All)
                 {
                     rs = Math.Min(cs, SpannerAt(r - 1).Bottom + Math.Max(0, MarginPxOf(before.Values.MarginBottom, inp.ContentW)));
                 }
 
-                _leadTop = !inp.Nested && !wrap ? cs : double.NegativeInfinity;
+                _leadTop = !inp.Nested && !wrap && (r == 0 || rs < cs) ? cs : double.NegativeInfinity;
                 if (!wrap)
                 {
                     cursor += rs - stripPos;

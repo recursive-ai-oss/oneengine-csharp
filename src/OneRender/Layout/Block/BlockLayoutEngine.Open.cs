@@ -124,8 +124,8 @@ public sealed partial class BlockLayoutEngine
             clampLimit = ProbeFittingLines(c, FragmentAt(in f), shrink || outOfFlow, w, PercentBasisFor(in f, in v), true);
             f = ref _frames[pi];
         }
-        // Multicol 1 section 6.1: a spanner's margins do not collapse with those of the column content beside it.
-        if (_mcOpen > 0 && !outOfFlow && (v.ColumnSpan == ColumnSpanKind.All) != FollowsSpanner(c))
+        // Multicol 1 section 6.1: the margin after a spanner does not collapse with that of the column content following it.
+        if (_mcOpen > 0 && !outOfFlow && v.ColumnSpan != ColumnSpanKind.All && FollowsSpanner(c))
         {
             double beside = ResolveStrut();
             f = ref _frames[pi];

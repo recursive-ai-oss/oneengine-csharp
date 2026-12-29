@@ -45,7 +45,7 @@ public sealed partial class BlockLayoutEngine
         || (c.Kind == BoxKind.Container && !c.Parent.IsNull && c.Parent.Values.WritingMode != v.WritingMode)
         || (v.IsMulticol && HoldsColumns(c.Context))
         // Multicol 1 section 6.1: a spanner establishes a formatting context of its own.
-        || (_mcOpen > 0 && v.ColumnSpan == ColumnSpanKind.All)
+        || (_mcOpen > 0 && v.ColumnSpan == ColumnSpanKind.All && !c.FirstChild.IsNull)
         || v.Position is PositionKind.Absolute or PositionKind.Fixed
         // CSS Containment 2 §3.2 and §3.3: layout and paint containment make the box an independent formatting context.
         || ((v.HasLayoutOrPaintContainment || v.IsQueryContainer) && c.Kind == BoxKind.Container && c.Index != _vpSource)
