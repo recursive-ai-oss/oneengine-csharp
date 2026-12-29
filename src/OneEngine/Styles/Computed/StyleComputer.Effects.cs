@@ -296,6 +296,13 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange:
                 return ParseWillChange(v);
             case PropertyId.WritingMode:
+                // CSS Writing Modes 4 section 3.2.1: the SVG 1.1 spellings map to the current values.
+                if (Word(v, LegacyWritingModeWords, out int legacy))
+                {
+                    _r.WritingMode = legacy >= 4 ? WritingModeKind.VerticalRl : WritingModeKind.HorizontalTb;
+                    return true;
+                }
+
                 if (Word(v, WritingModeWords, out int wmk))
                 {
                     _r.WritingMode = (WritingModeKind)wmk;

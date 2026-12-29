@@ -37,6 +37,7 @@ internal static class LogicalMap
             "vertical-lr" => 2,
             "sideways-rl" => 3,
             "sideways-lr" => 4,
+            "tb" or "tb-rl" => 1,
             _ => 0,
         };
         return (wm * 2) + (rtl ? 1 : 0);
