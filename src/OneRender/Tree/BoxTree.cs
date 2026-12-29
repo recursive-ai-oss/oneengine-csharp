@@ -107,6 +107,35 @@ public sealed partial class BoxTree : IStyleHolder
         return node.Index < _nodeBox.Length ? Make(_nodeBox[node.Index]) : default;
     }
 
+    /// <summary>
+    /// The principal box of a node of the source document: of an element, or of a text node. The null handle for a node that generates no box.
+    /// </summary>
+    /// <param name="source">The node's index in <see cref="StyledTree.SourceDocument"/>.</param>
+    public Box PrincipalBoxOf(int source) => PrincipalBox(Styled.FindBySource(source));
+
+    // Box.Source.
+    internal int SourceOf(int box)
+    {
+        for (int b = box; b >= 0; b = ParentOf(b))
+        {
+            for (int n = _node[b]; n >= 0; n = Styled.ParentOf(n))
+            {
+                int source = Styled.PartOwnerOf(n);
+                if (source < 0)
+                {
+                    source = (StyledNodeKind)Styled.KindOf(n) is StyledNodeKind.Text or StyledNodeKind.FirstLetter ? Styled.TextOriginOf(n).Source : Styled.SourceIndexOf(n);
+                }
+
+                if (source >= 0)
+                {
+                    return source;
+                }
+            }
+        }
+
+        return -1;
+    }
+
     internal Box Make(int index) => index < 0 ? default : new Box(this, index);
 
     internal byte KindOf(int i) => _kind[i];
