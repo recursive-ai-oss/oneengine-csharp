@@ -725,6 +725,17 @@ internal static class SvgSerializer
             }
 
             string text = v.Text.Trim();
+            if (name == "d")
+            {
+                // SVG 2 section 9.3.1: a style rule's path replaces the attribute's.
+                if (PathAttribute(text) is { } data)
+                {
+                    (found ??= []).Add((name, data));
+                }
+
+                continue;
+            }
+
             // SVG 2 section 7.8: the size of an image set to auto, or to a keyword that sizes it by its contents, is the picture's own,
             // whatever its attribute says.
             if (tag == "image" && name is "width" or "height" && (text.ToLowerInvariantAscii() is "auto" or "min-content" or "max-content" or "fit-content"))
@@ -752,7 +763,7 @@ internal static class SvgSerializer
             {
                 declared ??= [];
                 declared.RemoveAll(d => d.Name == name);
-                declared.Add((name, value));
+                declared.Add((name, name == "d" ? PathAttribute(value) ?? value : value));
             }
         }
 
@@ -766,10 +777,23 @@ internal static class SvgSerializer
         "width" or "height" => tag is "rect" or "image" or "foreignObject",
         "rx" or "ry" => tag is "rect" or "ellipse",
         "cx" or "cy" => tag is "circle" or "ellipse",
+        "d" => tag == "path",
         _ => tag == "circle", // r
     };
 
-    private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"];
+    // The path data a d value draws: what path() holds, or nothing for none. Null for a value that is not one of these.
+    private static string? PathAttribute(string value)
+    {
+        value = value.Trim();
+        if (value.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        return value.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && value.EndsWith(')') ? value[5..^1].Trim().Trim('\"', '\'') : null;
+    }
+
+    private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "d"];
 
     // True when the element is transformed and the matrix or its origin is more than the attribute and two pixel values can say: a
     // transform-box other than the view box, translate, rotate or scale, or an origin or a transform that depends on a size.

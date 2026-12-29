@@ -304,6 +304,15 @@ public sealed partial class InteractivePage
         }
 
         string name = property.ToLowerInvariant();
+        if (name == "d")
+        {
+            // SVG 2 section 9.3.1: the attribute an animation element changes is the d property's presentational hint.
+            SmilOverride? own = motion.Smil.Of(element);
+            string? data = own?.Attributes?.GetValueOrDefault(name) ?? own?.Properties?.GetValueOrDefault(name);
+            return data is null || CascadeOf(element).IsDeclared(name) && !element.HasAttribute(name) ? null
+                : data.Length == 0 || data == "none" ? "none" : "path(\"" + RecursiveAI.OneHtml.Css.SvgPathCommands.Canonical(data) + "\")";
+        }
+
         if (!SmilController.IsProperty(name))
         {
             return null;
