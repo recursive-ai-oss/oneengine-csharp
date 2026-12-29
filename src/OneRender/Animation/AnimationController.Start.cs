@@ -89,6 +89,7 @@ internal sealed partial class AnimationController
                     // A rule with no animatable declarations still runs (its events fire), just without values.
                 }
 
+                inst.AwaitFrame(PendingKind.Play);
                 inst.Home = e;
                 e.Animations.Add(inst);
             }
@@ -135,6 +136,12 @@ internal sealed partial class AnimationController
             {
                 // CSS Animations 2 §4.5: the procedures to play or pause run when the resolved value is newly running or paused.
                 inst.CssRunning = running;
+                // A finished or cancelled animation has nothing to wait for, and a task would bring a cancelled one back.
+                if (inst.Pending != PendingKind.None || inst.PlayState is not (PlayStateKind.Finished or PlayStateKind.Idle))
+                {
+                    inst.AwaitFrame(running ? PendingKind.Play : PendingKind.Pause);
+                }
+
                 if (!running)
                 {
                     double current = inst.CurrentTimeAt(now);
@@ -865,6 +872,7 @@ internal sealed partial class AnimationController
             AllowDiscrete = allowDiscrete,
             Order = _order++,
         };
+        t.AwaitFrame(PendingKind.Play);
         e.Transitions.Add(t);
     }
 }
