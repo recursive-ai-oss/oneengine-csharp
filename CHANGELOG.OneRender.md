@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: an `svg` directly in a `foreignObject` can be positioned; a document that is an `svg` lays out its `foreignObject` content; an SVG used as an image draws the HTML of its `foreignObject` elements; a paint server's `transform` property moves it; `transform()` in an `svgView` fragment applies; an image size written a hair under a whole pixel is that pixel.
 - Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
 - `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.

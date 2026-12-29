@@ -797,12 +797,15 @@ internal sealed record SvgImage(string Document, double Width, double Height)
     // Made when the picture is drawn and not kept: a page may show many parts of one large file.
     public string Markup => Fragment is null ? Document : SvgFragment.Apply(Document, Fragment);
 
+    // Sizes are held to the layout grid of 1/64 px, so a width written a hair under a whole pixel is that pixel. A side too small
+    // for the grid keeps its value: it still gives the image a ratio.
+    private static double OnGrid(double size) => Math.Round(size * 64) is > 0 and var units ? units / 64 : size;
+
     public static SvgImage? Of(string document, string? fragment = null)
     {
         string shown = fragment is null ? document : SvgFragment.Apply(document, fragment);
         return SvgMarkup.Intrinsic(shown, out double width, out double height, out bool ratioOnly)
-            // Sizes are held to the layout grid of 1/64 px, so a width written a hair under a whole pixel is that pixel.
-            ? new SvgImage(document, ratioOnly ? width : Math.Round(width * 64) / 64, ratioOnly ? height : Math.Round(height * 64) / 64) { RatioOnly = ratioOnly, Fragment = ReferenceEquals(shown, document) ? null : fragment }
+            ? new SvgImage(document, ratioOnly ? width : OnGrid(width), ratioOnly ? height : OnGrid(height)) { RatioOnly = ratioOnly, Fragment = ReferenceEquals(shown, document) ? null : fragment }
             : null;
     }
 }
