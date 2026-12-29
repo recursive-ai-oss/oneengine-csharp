@@ -26,6 +26,11 @@ public static class SpecifiedValueText
     public static string Serialize(string property, ComponentValueList value)
     {
         ArgumentNullException.ThrowIfNull(property);
+        if (Closed(value) is { } closed)
+        {
+            value = CssTree.ParseComponentValueList(closed).Values;
+        }
+
         if (UrlModifiers.Reorder(TokenRange.Of(value).Trim()) is { } ordered)
         {
             value = CssTree.ParseComponentValueList(ordered).Values;
@@ -45,6 +50,34 @@ public static class SpecifiedValueText
         }
 
         return CanonicalValueText.Apply(property, text);
+    }
+
+    // The end of the value closes what is still open (CSS Syntax 3 section 5.4), so its math functions simplify as closed ones do. Null when nothing is open.
+    private static string? Closed(ComponentValueList value)
+    {
+        TokenRange r = TokenRange.Of(value).Trim();
+        StringBuilder? closers = null;
+        for (int i = r.From; i < r.To; i++)
+        {
+            CssTokenKind kind = r.Kind(i);
+            char close = kind is CssTokenKind.Function or CssTokenKind.LeftParen ? ')' : kind == CssTokenKind.LeftBracket ? ']' : kind == CssTokenKind.LeftBrace ? '}' : '\0';
+            if (close != '\0' && r.Close(i) >= r.To)
+            {
+                (closers ??= new StringBuilder()).Append(close);
+            }
+        }
+
+        // A string, URL or comment the end cut short would swallow the closers, so only a value ending outside one is closed.
+        return closers is null || r.Kind(r.To - 1) is CssTokenKind.QuotedString or CssTokenKind.Url or CssTokenKind.BadUrl or CssTokenKind.BadString ? null
+            : r.RawText() + Reversed(closers);
+    }
+
+    // The last block opened is the first closed.
+    private static string Reversed(StringBuilder closers)
+    {
+        char[] chars = closers.ToString().ToCharArray();
+        Array.Reverse(chars);
+        return new string(chars);
     }
 
     // A computed value is asked for with the element's length context, so its relative lengths are written in px. It also writes a math function that folded

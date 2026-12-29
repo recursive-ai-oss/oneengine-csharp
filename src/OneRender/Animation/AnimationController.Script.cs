@@ -353,14 +353,8 @@ internal sealed partial class AnimationController
                 return -1;
             }
 
-            StyledNodeKind want = AnimationKeys.IsAfter(key) ? StyledNodeKind.After : StyledNodeKind.Before;
-            StyledNode c = owner.FirstChild;
-            while (!c.IsNull && c.Kind != want)
-            {
-                c = c.NextSibling;
-            }
-
-            return c.IsNull ? -1 : c.Index;
+            StyledNode box = tree.FindPseudoBox(owner, AnimationKeys.PseudoOf(key));
+            return box.IsNull ? -1 : box.Index;
         }
 
         if (key >= 0)

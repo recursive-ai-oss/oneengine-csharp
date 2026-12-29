@@ -459,7 +459,8 @@ public sealed partial class InteractivePage
         // A mouse or a pen gives the frame the focus with its press, a finger with the release that makes a tap. The frame's page takes it after
         // its mousedown listeners ran, unless one of them cancelled the press.
         bool takesFocus = IsTouch(in input) ? input.Action == PointerAction.Up && frame!.TapPending(in inner) : input.Action == PointerAction.Down;
-        frame!._pressEmbedder = takesFocus ? this : null;
+        frame!._framed = true;
+        frame._pressEmbedder = takesFocus ? this : null;
         try
         {
             outcome |= FromFrame(frame.HandlePointer(in inner, ct));
@@ -489,6 +490,9 @@ public sealed partial class InteractivePage
 
     // The page that routed a press here, until this page (or a frame inside it) knows whether the press is cancelled.
     private InteractivePage? _pressEmbedder;
+
+    // A page around this one has routed input here: what this one cannot scroll may scroll that one.
+    private bool _framed;
     private InputOutcome _enterOutcome;
 
     // The press was not cancelled: the documents around this one, outermost first, give it the focus.
@@ -649,7 +653,7 @@ public sealed partial class InteractivePage
         _framePan.LastX = _framePan.DownX;
         _framePan.LastY = _framePan.DownY;
         InputOutcome outcome = ContinueFramePan(in input);
-        if ((outcome & InputOutcome.Scrolled) == 0)
+        if ((outcome & InputOutcome.Scrolled) == 0 && (_framed || !(x || y)))
         {
             return outcome;
         }
@@ -663,6 +667,7 @@ public sealed partial class InteractivePage
     {
         if (input.Action != PointerAction.Move)
         {
+            EndDragScroll();
             _framePan = default;
             return InputOutcome.None;
         }
@@ -673,7 +678,7 @@ public sealed partial class InteractivePage
         _framePan.LastY = input.Y;
         StyledNode holder = _page.Styled.FindBySource(_pointerHolder.IsNull ? -1 : Renode(_pointerHolder).Index);
         int fragment = holder.IsNull ? -1 : FragmentIndexOf(Renode(_pointerHolder));
-        return fragment >= 0 && (dx != 0 || dy != 0) && ScrollChain(fragment, dx, dy, snap: SnapKind.None) ? InputOutcome.Scrolled : InputOutcome.None;
+        return fragment >= 0 && (dx != 0 || dy != 0) && DragScroll(fragment, dx, dy) ? InputOutcome.Scrolled : InputOutcome.None;
     }
 
     // Keys go to the frame that has focus.

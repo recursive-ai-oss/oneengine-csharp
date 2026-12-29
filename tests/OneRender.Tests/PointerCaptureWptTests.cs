@@ -47,6 +47,22 @@ public class PointerCaptureWptTests
         Assert.Equal(["pointerup@b", "mouseup@b", "click@b"], log);
     }
 
+    // A listener that removes the slot leaves the target in the document but not on screen: the mouse event goes to the slot's parent.
+    [Fact]
+    public void AMouseEventAfterItsSlotIsRemovedGoesToTheSlotsParent()
+    {
+        InteractivePage p = Make("<div id=host><div id=child style=height:100px></div></div>");
+        MutableDocument doc = p.MutableDocument!;
+        MutableNode root = doc.GetElementById("host").AttachShadow(new ShadowRootInit(ShadowRootMode.Open));
+        root.SetInnerHtml("<div id=wrap><slot></slot></div>");
+        MutableNode child = doc.GetElementById("child"), wrap = root.FirstChild, slot = wrap.FirstChild;
+        var log = new List<string>();
+        On(p, wrap, "wrap", log, "mousedown");
+        p.Events.AddEventListener(EventTarget.Of(p.NodeOf(child)), "pointerdown", _ => slot.Remove());
+        p.HandlePointer(Ix.Down(10, 10));
+        Assert.Equal(["mousedown@wrap"], log);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

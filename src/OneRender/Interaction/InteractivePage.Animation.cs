@@ -685,7 +685,7 @@ public sealed partial class InteractivePage
             if (viewTransition is null)
             {
                 target = p.Target.IsNull ? doc.GetNode(pseudo ? AnimationKeys.ElementOf(p.Key) : p.Key) : p.Target;
-                pseudoName = !pseudo ? string.Empty : AnimationKeys.IsAfter(p.Key) ? "::after" : "::before";
+                pseudoName = !pseudo ? string.Empty : AnimationKeys.NameOf(p.Key);
             }
             else
             {
