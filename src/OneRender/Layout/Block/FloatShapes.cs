@@ -1,5 +1,6 @@
 using OneRender.Painting;
 using OneRender.Style;
+using RecursiveAI.OneHtml;
 
 namespace OneRender.Layout;
 
@@ -85,8 +86,9 @@ internal sealed class FloatShape
             return false;
         }
 
-        lo = Math.Max(lo, 0);
-        hi = Math.Min(hi, Width);
+        // Whole pixels, outward: browsers place the lines beside a shape on them, and a curve and the chords that follow it then agree.
+        lo = Math.Max(Math.Floor(lo + 1e-6), 0);
+        hi = Math.Min(Math.Ceiling(hi - 1e-6), Width);
         return lo <= hi;
     }
 
@@ -113,6 +115,11 @@ internal struct ShapeFrame
     public double PadTop, PadRight, PadBottom, PadLeft;
     public double MarginTop, MarginRight, MarginBottom, MarginLeft;
     public Corners Radii;
+
+    // Set when corner-shape bends a corner: the border box's radii and shapes, which the box values then follow (CSS Borders 4 §3.9).
+    public bool Shaped;
+    public CornerRadii ShapedRadii;
+    public CornerKs Ks;
 }
 
 /// <summary>Eight corner radii: the horizontal and vertical radius of each corner, clockwise from the top left.</summary>
@@ -192,7 +199,13 @@ internal sealed class FloatShapeBuilder
         _pw = f.Mw;
         _ph = f.Mh;
         ReferenceBox(outline.Box, in f, out double x, out double y, out double w, out double h, out Corners c);
-        if (outline.Kind == ClipPathKind.Box)
+        if (outline.Kind == ClipPathKind.Box && f.Shaped)
+        {
+            _path.Clear();
+            CornerContour.Append(_path, f.Bx, f.By, f.Bw, f.Bh, in f.ShapedRadii, in f.Ks, y - f.By, f.Bx + f.Bw - (x + w), f.By + f.Bh - (y + h), x - f.Bx);
+            FlattenPath();
+        }
+        else if (outline.Kind == ClipPathKind.Box)
         {
             AddRoundedRect(x, y, w, h, in c);
         }
