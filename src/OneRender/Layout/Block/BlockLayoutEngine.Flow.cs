@@ -536,7 +536,7 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 RecordTop(pi, fragment, t.MarginTop, t.MarginRight, t.MarginBottom, t.MarginLeft);
-                if (t.W > 0)
+                if (t.W > 0 && !_boxes.Make(t.Box).IsAnonymous)
                 {
                     // CSS Overflow 3 §2.2: an empty block with a width still reaches across its containing block's scrollable area.
                     double left = t.X + t.RelDx, top = y + t.RelDy;
@@ -732,6 +732,14 @@ public sealed partial class BlockLayoutEngine
         if (t.Asked)
         {
             NoteAnswer(in t, bh);
+        }
+
+        // CSS Overflow 3 §2.2: a scroll container with no height, holding nothing with a height, has nothing to scroll to; a box that is flat
+        // along its top edge does not give it a horizontal range.
+        if ((t.Flags & FrameFlags.ScrollContainer) != 0 && t.Box >= 0 && bh - _out.BorderOf(t.Frag).Vertical - t.GutB <= 0 && t.OvB <= _out.BorderOf(t.Frag).Top)
+        {
+            t.OvL = 0;
+            t.OvR = t.W;
         }
 
         double ovB, ovR = t.OvR;

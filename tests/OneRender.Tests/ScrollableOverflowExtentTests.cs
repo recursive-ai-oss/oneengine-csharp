@@ -109,4 +109,23 @@ public class ScrollableOverflowExtentTests
         var c = md.Root.QuerySelector("#c");
         Assert.Equal((width, height), (p.Layout.ScrollWidth(c), p.Layout.ScrollHeight(c)));
     }
+
+    [Fact]
+    public void ARightToLeftScrollerWithNoHeightHasNothingToScroll()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><div id=c style='direction:rtl;overflow:auto;width:300px;height:0'><div style='width:500px;height:0'></div></div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        var c = md.Root.QuerySelector("#c");
+        Assert.Equal((300, 0, 0), (p.Layout.ScrollWidth(c), p.Layout.ScrollHeight(c), p.Layout.OffsetHeight(c)));
+    }
+
+    [Fact]
+    public void ABlockInAnInlineExtendsTheAreaAsABlockSiblingDoes()
+    {
+        const string Shifted = "<div style='width:10px;height:500px;position:relative;bottom:300px'></div>";
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>.c{width:10px;height:10px}img{width:10px;height:200px}</style>"
+            + "<div class=c id=a><img><span>" + Shifted + "</span></div><div class=c id=b><img>" + Shifted + "</div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Assert.Equal(p.Layout.ScrollHeight(md.Root.QuerySelector("#b")), p.Layout.ScrollHeight(md.Root.QuerySelector("#a")));
+    }
 }
