@@ -1506,7 +1506,16 @@ public sealed partial class HtmlFrontEnd
         StyleId anon = table.GetAnonymous(fieldsetStyle, new DisplayType(OuterDisplay.Block, inside));
         ComputedValues v = table[anon];
         v.IsFieldsetContent = true;
-        v.Height = new Length(LengthKind.Percent, 100);
+        // The content box fills the fieldset's block size, which is the physical width in a vertical writing mode (CSS Writing Modes 4 §7.3).
+        if (ComputedValues.FrameOf(o.WritingMode) == FlowFrame.HorizontalTb)
+        {
+            v.Height = new Length(LengthKind.Percent, 100);
+        }
+        else
+        {
+            v.Width = new Length(LengthKind.Percent, 100);
+        }
+
         v.BoxSizing = BoxSizingKind.BorderBox;
         v.PaddingTop = o.PaddingTop;
         v.PaddingRight = o.PaddingRight;

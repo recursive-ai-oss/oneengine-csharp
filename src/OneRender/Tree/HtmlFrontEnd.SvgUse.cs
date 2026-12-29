@@ -170,8 +170,14 @@ public sealed partial class HtmlFrontEnd
             (_tree.Styles.Fonts as Text.TextFontProvider)?.Catalog.LoadFacesNamedIn(markup);
         }
 
-        return markup is null || !markup.Contains(Interaction.SvgHitScene.TransformMarker, StringComparison.Ordinal)
-            ? markup : Interaction.SvgHitScene.ResolveTransforms(markup, _tree.Styles);
+        if (markup is null || !markup.Contains(Interaction.SvgHitScene.TransformMarker, StringComparison.Ordinal))
+        {
+            return markup;
+        }
+
+        // The markup of an inline svg has no size where only CSS gives it one; the rasterizer writes it later.
+        SvgSerializer.TransformReference(svg, styles.IsNull ? null : styles.GetStyle(svg), out double width, out double height);
+        return Interaction.SvgHitScene.ResolveTransforms(markup, _tree.Styles, width, height);
     }
 
     private string? WithSvgCopies(LayoutNode svg, int idx, string? markup, StyleSource styles, bool dark)
