@@ -563,6 +563,11 @@ internal static class SvgRaster
             string sized = SvgNonScalingStroke.Rewrite(window is { } w
                 ? SvgMarkup.Window(SvgMarkup.WithSize(fitted, width, height, color), -w.X, -w.Y, (float)(pw / (double)scale), (float)(ph / (double)scale))
                 : SvgMarkup.WithSize(fitted, (float)(pw / (double)scale), (float)(ph / (double)scale), color, width, height, 1f / scale));
+            if (window is null && SvgForeignImage.Applies(sized))
+            {
+                return SvgForeignImage.Render(sized, (float)(pw / (double)scale), (float)(ph / (double)scale), (int)pw, (int)ph, ct);
+            }
+
             byte[] bytes = Encoding.UTF8.GetBytes(sized);
             OneImage.Image image = OneImage.Image.Load(bytes, Rasterizer.LoadOptionsFor(bytes, markup, systemFonts ?? store?.SystemFonts), ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
             int count = (int)(pw * ph);

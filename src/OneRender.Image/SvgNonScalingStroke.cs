@@ -363,6 +363,7 @@ internal static class SvgNonScalingStroke
             if (m.IsSimilarity(out double scale))
             {
                 ScaleStroke(shape, 1 / scale, viewport);
+                Handled(shape);
                 return true;
             }
 
@@ -380,8 +381,12 @@ internal static class SvgNonScalingStroke
             }
 
             ScaleStroke(shape, 1 / Math.Sqrt(det), viewport);
+            Handled(shape);
             return true;
         }
+
+        // The stroke written is the one to draw: the renderer, which knows the property too, must not apply it a second time.
+        private static void Handled(XElement shape) => RemoveProperty(shape, "vector-effect");
 
         private Dictionary<string, XElement> Ids()
         {
@@ -513,6 +518,7 @@ internal static class SvgNonScalingStroke
             }
 
             path.SetAttributeValue("d", d.ToString());
+            Handled(path);
             if (paints[0] is { } fill)
             {
                 SetProperty(path, "fill", fill);

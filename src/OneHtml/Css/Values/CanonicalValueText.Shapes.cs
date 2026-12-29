@@ -133,8 +133,22 @@ internal static partial class CanonicalValueText
         }
     }
 
-    private static string? Rectangle(string name, TokenRange inner, string property, int depth) =>
-        name + "(" + Join(ShapeItems(inner, property, depth)) + ")";
+    // CSS Shapes 1 section 8: offsets and radii are written as short as margin and border-radius are. Only inset() takes its offsets so.
+    private static string? Rectangle(string name, TokenRange inner, string property, int depth)
+    {
+        List<Item> items = ShapeItems(inner, property, depth);
+        int round = items.FindIndex(x => x.Word == "round");
+        int end = round < 0 ? items.Count : round;
+        string offsets = (name == "inset" ? Sides(items, 0, end) : null) ?? Join(items.GetRange(0, end));
+        if (round < 0)
+        {
+            return name + "(" + offsets + ")";
+        }
+
+        List<Item> radii = items.GetRange(round + 1, items.Count - round - 1);
+        string text = BorderRadius(radii) ?? Join(radii);
+        return name + "(" + offsets + (text == "0px" ? "" : " round " + text) + ")";
+    }
 
     private static string? Shape(TokenRange inner, string property, int depth)
     {

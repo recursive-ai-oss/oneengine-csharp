@@ -195,6 +195,9 @@ internal sealed class CustomProps
 
     /// <summary>The declarations that won for this element's own custom properties, or null when it has none.</summary>
     public Dictionary<string, StyleValue>? Winners { get; }
+
+    /// <summary>The names in a cycle with this element's own font-size or line-height through relative units, or null when none are.</summary>
+    public HashSet<string>? Cyclic { get; init; }
 }
 
 /// <summary>
