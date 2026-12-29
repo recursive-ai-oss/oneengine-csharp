@@ -13,6 +13,7 @@ internal sealed partial class AnimationController
 
     private Dictionary<string, CustomRegistration>? _customRegistry;
     private int _customRegistryStamp = -1;
+    private object? _customRegistrySheets, _customRegistryProperties;
 
     // The registrations of the page, read once per recalculation: @property rules (a later rule of a name wins), then registrations the host made.
     private Dictionary<string, CustomRegistration> Registry()
@@ -23,6 +24,17 @@ internal sealed partial class AnimationController
         }
 
         _customRegistryStamp = _stamp;
+
+        // Reading the rules walks every sheet: once for a set of sheets and registered properties, not once for every restyle.
+        object? sheets = _styles.IsNull ? null : _styles.Sheets;
+        object? registered = _styles.IsNull ? null : _styles.RegisteredProperties;
+        if (_customRegistry is not null && ReferenceEquals(_customRegistrySheets, sheets) && ReferenceEquals(_customRegistryProperties, registered))
+        {
+            return _customRegistry;
+        }
+
+        _customRegistrySheets = sheets;
+        _customRegistryProperties = registered;
         var map = new Dictionary<string, CustomRegistration>(StringComparer.Ordinal);
         _customRegistry = map;
         if (_styles.IsNull)

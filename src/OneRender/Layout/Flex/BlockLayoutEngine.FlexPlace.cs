@@ -411,6 +411,10 @@ public sealed partial class BlockLayoutEngine
             {
                 it.Cross = it.HypoCross;
                 it.Flags &= ~StretchFlag;
+                if (!row && fx.Wrap && crossAuto)
+                {
+                    FitColumnItemToLine(ref it, lineC);
+                }
             }
 
             double outer = it.Cross + it.CS + it.CE;
@@ -454,6 +458,28 @@ public sealed partial class BlockLayoutEngine
 
             it.PosCross = line.CrossPos + off;
         }
+    }
+
+    // An item of a wrapping column was fitted into the container's width before the lines were known; its line may be wider, and its
+    // fit-content width is taken again there (Flexbox §9.4, as browsers do it). The main size stays as resolved.
+    private void FitColumnItemToLine(ref FlexItem it, double lineCross)
+    {
+        Box k = _boxes.Make(it.Box);
+        ref readonly ComputedValues iv = ref k.Values;
+        if (!iv.Width.IsAuto || k.Kind != BoxKind.Container || iv.AspectRatio > 0)
+        {
+            return;
+        }
+
+        double room = lineCross - it.CS - it.CE - it.PBCross;
+        if (room + it.PBCross <= it.Cross)
+        {
+            return;
+        }
+
+        GetIntrinsic(k, out double min, out double max);
+        double inner = Clamp(Math.Min(max, Math.Max(min, room)), it.MinC, it.MaxC);
+        it.Cross = it.HypoCross = Math.Max(it.Cross, inner + it.PBCross);
     }
 
     /// <summary>Turns flow positions into the physical position of each item's border box and the sizes the real layout is opened at.</summary>
@@ -665,6 +691,9 @@ public sealed partial class BlockLayoutEngine
             AlignKind cross = kv.AlignSelf == AlignKind.Auto ? c.Values.AlignItems : kv.AlignSelf;
             AlignOverflowKind crossOv = kv.AlignSelf == AlignKind.Auto ? c.Values.AlignItemsOverflow : kv.AlignSelfOverflow;
             Distribute(c.Values.JustifyContent, c.Values.JustifyContentOverflow, 1, 1, fx.DirRev, fx.Row, !fx.MainRev, out double mf, out _);
+            // The static position has no baseline to share: baseline falls back to the writing mode's start edge and last baseline to its end
+            // edge (Box Alignment 3 §9.1), whichever way the lines wrap.
+            cross = cross switch { AlignKind.Baseline => AlignKind.Start, AlignKind.LastBaseline => AlignKind.End, _ => cross };
             Distribute(cross, crossOv, 1, 1, fx.WrapRev, !fx.Row, !fx.CrossRev, out double cf, out _);
             mf = Math.Clamp(mf, 0, 1);
             cf = Math.Clamp(cf, 0, 1);
@@ -676,6 +705,12 @@ public sealed partial class BlockLayoutEngine
             if (fx.CrossRev)
             {
                 cf = 1 - cf;
+            }
+
+            // self-start and self-end follow the item's own writing mode, not the container's (Box Alignment 3 §4.1).
+            if (cross is AlignKind.SelfStart or AlignKind.SelfEnd)
+            {
+                cf = SelfFraction(cross, in kv, c.Values.OwnFrame, c.Values.Direction == DirectionKind.Rtl, inlineAxis: !fx.Row);
             }
 
             e.HasArea = true;
