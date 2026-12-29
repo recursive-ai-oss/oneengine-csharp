@@ -196,8 +196,73 @@ public sealed partial class HtmlPage : ITimelineGeometry
         double startInset = Inset(insetStart, along.Horizontal ? (along.Reversed ? v.ScrollPaddingRight : v.ScrollPaddingLeft) : (along.Reversed ? v.ScrollPaddingBottom : v.ScrollPaddingTop), along.Port);
         double endInset = Inset(insetEnd, along.Horizontal ? (along.Reversed ? v.ScrollPaddingLeft : v.ScrollPaddingRight) : (along.Reversed ? v.ScrollPaddingTop : v.ScrollPaddingBottom), along.Port);
         double viewStart = startInset, viewEnd = along.Port - endInset;
-        measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart);
+        int sticky = StickyAround(f, scroller);
+        if (sticky < 0)
+        {
+            measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart);
+            return true;
+        }
+
+        // Scroll-driven Animations 1 §3.2: a sticky box moves as the container scrolls, so each end of a range is the distance at which the
+        // moved subject gets there. Its place on screen only falls as the distance grows, which makes each one a search.
+        var moved = new StickySubject(sticky, source, along, scroller.IsNull ? ScrollState.GetViewportRange(Fragments, Options.ViewportWidth, Options.ViewportHeight) : ScrollState.GetRange(Fragments, scroller.Box), position);
+        measure = new ViewMeasure(
+            along.Distance,
+            DistanceAt(in moved, viewEnd, last: true),
+            DistanceAt(in moved, viewStart - size, last: false),
+            DistanceAt(in moved, viewEnd - size, last: false),
+            DistanceAt(in moved, viewStart, last: true));
         return true;
+    }
+
+    // The sticky box, the subject or one around it inside its scroll container, that moves the subject.
+    private static int StickyAround(Fragment subject, Fragment scroller)
+    {
+        for (Fragment up = subject; !up.IsNull && up.Index != 0 && (scroller.IsNull || up.Index != scroller.Index); up = up.Parent)
+        {
+            if (up.Kind == FragmentKind.Box && up.Box.Values.Position == PositionKind.Sticky)
+            {
+                return up.Index;
+            }
+        }
+
+        return -1;
+    }
+
+    private readonly record struct StickySubject(int Fragment, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);
+
+    // Where the subject's start edge is in the scrollport after scrolling a distance from the scroll origin.
+    private double PlaceAt(in StickySubject subject, double distance)
+    {
+        ScrollAlong along = subject.Along;
+        double min = along.Horizontal ? subject.Range.MinX : subject.Range.MinY, max = along.Horizontal ? subject.Range.MaxX : subject.Range.MaxY;
+        double offset = along.Reversed ? max - distance : min + distance;
+        AnchorScroll.StickyOffsetAt(Fragments, Scroll, subject.Fragment, subject.ViewportSource, Options.ViewportWidth, Options.ViewportHeight,
+            along.Horizontal ? offset : double.NaN, along.Horizontal ? double.NaN : offset, out double dx, out double dy);
+        double shift = along.Horizontal ? dx : dy;
+        return subject.Position + (along.Reversed ? -shift : shift) - distance;
+    }
+
+    // The first distance at which the subject's start edge is at or before a place, or the last at which it is still at or after it.
+    private double DistanceAt(in StickySubject subject, double place, bool last)
+    {
+        const double Far = 1e7, Slack = 1e-6;
+        double low = subject.Position - place - Far, high = subject.Position - place + Far;
+        for (int i = 0; i < 48; i++)
+        {
+            double middle = (low + high) / 2;
+            double at = PlaceAt(in subject, middle);
+            if (last ? at >= place - Slack : at > place + Slack)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return Math.Round((low + high) / 2, 4);
     }
 
     private static double Inset(Length inset, Length padding, double port)

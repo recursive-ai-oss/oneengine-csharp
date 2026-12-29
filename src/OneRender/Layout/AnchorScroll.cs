@@ -216,9 +216,18 @@ internal static class AnchorScroll
         }
     }
 
+    // What a sticky box would be moved by with its scroll containers at the offsets given (NaN leaves an axis where it is).
+    internal static void StickyOffsetAt(FragmentTree tree, ScrollState scroll, int f, int vpSource, double vw, double vh,
+        double atX, double atY, out double dx, out double dy)
+    {
+        dx = dy = 0;
+        Sticky(tree, scroll, f, vpSource, vw, vh, default, default, default, ref dx, ref dy, atX, atY);
+    }
+
     // The sticky offset of fragment f (CSS Position 3 §3.4), added to what the sticky boxes around it have moved (bx, by).
     private static void Sticky(FragmentTree tree, ScrollState scroll, int f, int vpSource, double vw, double vh,
-        ReadOnlySpan<int> outer, ReadOnlySpan<double> outerX, ReadOnlySpan<double> outerY, ref double bx, ref double by)
+        ReadOnlySpan<int> outer, ReadOnlySpan<double> outerX, ReadOnlySpan<double> outerY, ref double bx, ref double by,
+        double atX = double.NaN, double atY = double.NaN)
     {
         int p = StickyPositioning.ContainingBlockOf(tree, f);
         if (p < 0)
@@ -236,6 +245,8 @@ internal static class AnchorScroll
             port = new Rect(port.X, other.Y, port.Width, other.Height);
         }
 
+        sx = double.IsNaN(atX) ? sx : atX;
+        sy = double.IsNaN(atY) ? sy : atY;
         Rect pb = tree.BorderBoxOf(p);
         Insets pBorder = tree.BorderOf(p), pPad = tree.PaddingOf(p);
         double cbW = Math.Max(0, pb.Width - pBorder.Horizontal - pPad.Horizontal);

@@ -139,6 +139,26 @@ public class ScrollTimelineTests
         Assert.Equal(0, allocated);
     }
 
+    [Theory]
+    // Scroll-driven Animations 1 §3.2: the subject sits 50px into a box that sticks 400px down a 500px port. Without sticking it would be in
+    // view from 250 to 850; the box falls behind by up to 200px.
+    [InlineData("cover", 250, 1050)]
+    [InlineData("contain", 550, 950)]
+    [InlineData("entry", 250, 550)]
+    [InlineData("exit", 950, 1050)]
+    public void AViewRangeFollowsAStickySubject(string range, double start, double end)
+    {
+        using var page = Page("#s{height:500px;overflow:auto}.g{height:550px}#k{position:sticky;top:400px;height:200px}#t{position:relative;top:50px;height:100px;width:50px;" +
+            $"animation:grow linear both;animation-timeline:view();animation-range:{range}}}",
+            "<div id=s><div class=g></div><div class=g><div style='height:150px'></div><div id=k><div id=t></div></div></div><div class=g></div></div>");
+        Scroll(page, start);
+        Assert.Equal("100px", Width(page));
+        Scroll(page, (start + end) / 2);
+        Assert.Equal("150px", Width(page));
+        Scroll(page, end);
+        Assert.Equal("200px", Width(page));
+    }
+
     [Fact]
     public void AChangedRangeMovesTheAnimationOnTheNextFrame()
     {
