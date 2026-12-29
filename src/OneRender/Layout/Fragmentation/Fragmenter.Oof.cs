@@ -459,6 +459,11 @@ internal sealed partial class Fragmenter
             }
         }
 
+        if (BlockLayoutEngine.SplitFilterInline(_boxes, box) >= 0)
+        {
+            return true;
+        }
+
         for (int i = sp - 1; i >= 0 && i >= sp - 64; i--)
         {
             if ((FragmentKind)_t.KindOf(_oofNode[i]) == FragmentKind.Box && _boxes.Make(_t.BoxOf(_oofNode[i])).Values is var a

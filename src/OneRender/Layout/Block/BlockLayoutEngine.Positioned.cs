@@ -365,6 +365,13 @@ public sealed partial class BlockLayoutEngine
         // CSS Position 4, top layer: nothing above an element in it is its containing block.
         bool topLayer = c.Values.TopLayerOrder > 0;
         bool fixedBox = c.Values.Position == PositionKind.Fixed && (f.TfFrag < 0 || topLayer);
+        // A filter on an inline box that a block split still holds the fixed boxes in the blocks (Filter Effects 1 section 5).
+        int filtered = 0;
+        if (fixedBox && !topLayer && (filtered = SplitFilterInline(_boxes, c) + 1) > 0)
+        {
+            fixedBox = false;
+        }
+
         _abs[_absCount++] = new AbsEntry
         {
             Box = c.Index,
@@ -373,12 +380,30 @@ public sealed partial class BlockLayoutEngine
             Cb = fixedBox || topLayer ? -1 : (c.Values.Position == PositionKind.Fixed ? f.TfFrag : f.CbFrag),
             Fixed = fixedBox,
             Tf = topLayer ? -1 : f.TfFrag,
-            CbBoxPlus1 = fixedBox || topLayer || c.Values.Position == PositionKind.Fixed ? 0 : f.CbInlinePlus1,
+            CbBoxPlus1 = fixedBox || topLayer || c.Values.Position == PositionKind.Fixed ? filtered : f.CbInlinePlus1,
             ParentRtl = (f.Flags & FrameFlags.Rtl) != 0,
             StaticStart = staticStart,
             StaticEnd = staticEnd,
             StaticTop = staticTop,
         };
+    }
+
+    // The split inline box with a filter around a block that holds c, or -1; the nearest 64 ancestors are asked.
+    internal static int SplitFilterInline(BoxTree boxes, Box c)
+    {
+        Box p = c;
+        for (int up = 0; !p.IsNull && up < 64; up++, p = p.Parent)
+        {
+            for (int io = boxes.SplitOriginOf(p.Index), n = 0; io >= 0 && n < 64 && boxes.Make(io).Kind == BoxKind.Inline; io = boxes.ParentOf(io), n++)
+            {
+                if (boxes.Make(io).Values.CreatesFilterContainingBlockOnInline)
+                {
+                    return io;
+                }
+            }
+        }
+
+        return -1;
     }
 
     // ---- resolving ----
