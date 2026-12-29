@@ -77,6 +77,15 @@ internal sealed record TimelineStyle
 
     public static readonly TimelineStyle Initial = new();
 
+    /// <summary>A copy with the lengths of one property scaled, for a value taken over from an element with another zoom.</summary>
+    public TimelineStyle Scaled(PropertyId id, double f) => id switch
+    {
+        PropertyId.AnimationTimeline => this with { Timelines = Array.ConvertAll(Timelines, r => r with { InsetStart = r.InsetStart.Scaled(f), InsetEnd = r.InsetEnd.Scaled(f) }) },
+        PropertyId.AnimationRangeStart => this with { RangeStart = Array.ConvertAll(RangeStart, e => e with { Offset = e.Offset.Scaled(f) }) },
+        PropertyId.AnimationRangeEnd => this with { RangeEnd = Array.ConvertAll(RangeEnd, e => e with { Offset = e.Offset.Scaled(f) }) },
+        _ => this with { ViewInsets = Array.ConvertAll(ViewInsets, i => (i.Start.Scaled(f), i.End.Scaled(f))) },
+    };
+
     public bool Scopes(string name) => ScopeAll || Array.IndexOf(Scope, name) >= 0;
 
     /// <summary>Whether the element attaches its animations to something other than the document's time.</summary>
