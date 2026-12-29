@@ -310,7 +310,14 @@ public sealed partial class CascadeStyleEngine : IStyleEngine, IStyleHolder, IDi
 
         for (int i = _chain.Count - 1; i >= 0; i--)
         {
-            above = WithOwnContainer(Convert(_chain[i].Style, above, root && i == _chain.Count - 1), _chain[i].Element);
+            above = Convert(_chain[i].Style, above, root && i == _chain.Count - 1);
+            Node at = _chain[i].Element;
+            if (at.Namespace == ElementNamespace.Html && StyleComputer.IsPermissionElement(at.LocalName))
+            {
+                above = StyleComputer.BoundPermissionElement(Store.Styles, above);
+            }
+
+            above = WithOwnContainer(above, at);
         }
 
         return above;

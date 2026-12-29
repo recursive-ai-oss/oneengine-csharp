@@ -15,6 +15,9 @@ public readonly record struct ContainerSize(double Width, double Height)
     /// took a snapshot, at a rendering update. <see cref="ContainerScroll.None"/> by default.
     /// </summary>
     public ContainerScroll Scroll { get; init; }
+
+    /// <summary>For <c>anchored()</c> queries: the position option a <c>container-type: anchored</c> element uses.</summary>
+    internal OneRender.Style.AppliedFallback? Anchored { get; init; }
 }
 
 /// <summary>The physical scroll states of a <c>container-type: scroll-state</c> container (CSS Conditional 5 §6.3).</summary>

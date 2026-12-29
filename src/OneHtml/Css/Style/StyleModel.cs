@@ -95,6 +95,8 @@ internal static class PropertyIds
     public static readonly int ColumnWidth = Get("column-width");
     public static readonly int ContainerName = Get("container-name");
     public static readonly int ContainerType = Get("container-type");
+    public static readonly int PositionTryOrder = Get("position-try-order");
+    public static readonly int PositionTryFallbacks = Get("position-try-fallbacks");
     public static readonly int ListStyleType = Get("list-style-type");
     public static readonly int ListStyleImage = Get("list-style-image");
     public static readonly int ListStylePosition = Get("list-style-position");

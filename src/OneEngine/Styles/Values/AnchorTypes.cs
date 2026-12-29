@@ -321,6 +321,36 @@ internal readonly record struct AreaKeyword(byte Axis, bool Physical, bool Self,
     public const byte SpanAll = 3;
     public const byte SpanStart = 4;
     public const byte SpanEnd = 5;
+
+    /// <summary>Either side of the axis: only in a container query (Anchor Positioning 2 §2.3.2).</summary>
+    public const byte Any = 6;
+}
+
+/// <summary>The value of an <c>anchored(fallback)</c> container query (Anchor Positioning 2 §2.3.1).</summary>
+internal sealed class AnchoredQuery
+{
+    /// <summary><c>fallback</c> alone: true when any option is applied.</summary>
+    public bool Boolean;
+
+    /// <summary><c>fallback: none</c>: no option is applied.</summary>
+    public bool None;
+
+    public string? Name;
+
+    /// <summary>The try tactics in the order written, packed by <see cref="TryOption.Pack"/>.</summary>
+    public int Tactics;
+
+    /// <summary>A position area, when <see cref="PositionAreaSpec.IsSet"/>.</summary>
+    public PositionAreaSpec Area;
+}
+
+/// <summary>
+/// The position option an anchor positioned box uses, as layout tells it to the container queries of its subtree. Equal when queries
+/// answer alike.
+/// </summary>
+internal abstract record AppliedFallback
+{
+    public abstract bool Matches(AnchoredQuery query);
 }
 
 /// <summary>A <c>position-area</c> value: none, or two keywords that select a region of the 3×3 grid around the anchor.</summary>
@@ -338,6 +368,18 @@ internal sealed class TryOption
     public PositionAreaSpec Area;
 
     public const byte FlipBlock = 1, FlipInline = 2, FlipStart = 3, FlipX = 4, FlipY = 5;
+
+    /// <summary>A list of up to five tactics as one number, keeping their order.</summary>
+    public static int Pack(ReadOnlySpan<byte> tactics)
+    {
+        int packed = 0;
+        foreach (byte t in tactics)
+        {
+            packed = (packed << 3) | t;
+        }
+
+        return packed;
+    }
 
     public string Text
     {

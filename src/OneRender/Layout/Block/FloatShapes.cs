@@ -1,5 +1,6 @@
 using OneRender.Painting;
 using OneRender.Style;
+using RecursiveAI.OneHtml;
 
 namespace OneRender.Layout;
 
@@ -20,6 +21,7 @@ internal sealed class FloatShape
     internal double RowHeight = 1;
     internal double Width;
     internal double Height;
+    internal bool WholePixels;
 
     /// <summary>
     /// The extent of the float area over the band [<paramref name="y0"/>, <paramref name="y1"/>) in margin-box coordinates; a band of height 0
@@ -85,6 +87,13 @@ internal sealed class FloatShape
             return false;
         }
 
+        // A basic shape grown by shape-margin takes whole pixels, outward, as browsers place those lines.
+        if (WholePixels)
+        {
+            lo = Math.Floor(lo + 1e-6);
+            hi = Math.Ceiling(hi - 1e-6);
+        }
+
         lo = Math.Max(lo, 0);
         hi = Math.Min(hi, Width);
         return lo <= hi;
@@ -113,6 +122,11 @@ internal struct ShapeFrame
     public double PadTop, PadRight, PadBottom, PadLeft;
     public double MarginTop, MarginRight, MarginBottom, MarginLeft;
     public Corners Radii;
+
+    // Set when corner-shape bends a corner: the border box's radii and shapes, which the box values then follow (CSS Borders 4 §3.9).
+    public bool Shaped;
+    public CornerRadii ShapedRadii;
+    public CornerKs Ks;
 }
 
 /// <summary>Eight corner radii: the horizontal and vertical radius of each corner, clockwise from the top left.</summary>
@@ -185,6 +199,7 @@ internal sealed class FloatShapeBuilder
     /// </summary>
     public bool Build(FloatShape dst, ClipPathSpec outline, in ShapeFrame f, double shapeMargin, FlowFrame frame)
     {
+        dst.WholePixels = shapeMargin > 0;
         _edges = 0;
         _over = false;
         _vn = 0;
@@ -192,7 +207,13 @@ internal sealed class FloatShapeBuilder
         _pw = f.Mw;
         _ph = f.Mh;
         ReferenceBox(outline.Box, in f, out double x, out double y, out double w, out double h, out Corners c);
-        if (outline.Kind == ClipPathKind.Box)
+        if (outline.Kind == ClipPathKind.Box && f.Shaped)
+        {
+            _path.Clear();
+            CornerContour.Append(_path, f.Bx, f.By, f.Bw, f.Bh, in f.ShapedRadii, in f.Ks, y - f.By, f.Bx + f.Bw - (x + w), f.By + f.Bh - (y + h), x - f.Bx);
+            FlattenPath();
+        }
+        else if (outline.Kind == ClipPathKind.Box)
         {
             AddRoundedRect(x, y, w, h, in c);
         }
@@ -931,6 +952,7 @@ internal sealed class FloatShapeBuilder
     /// </summary>
     public bool BuildImage(FloatShape dst, ReadOnlySpan<byte> alpha, int aw, int ah, double threshold, double cx, double cy, double cw, double ch, double mw, double mh, double margin)
     {
+        dst.WholePixels = false;
         dst.Rows = 0;
         dst.Width = mw;
         dst.Height = mh;

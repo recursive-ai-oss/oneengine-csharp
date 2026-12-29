@@ -200,6 +200,7 @@ internal sealed class GeneratedContent
     private static readonly CascadeProperty ContentProperty = new("content");
     private static readonly CascadeProperty PositionProperty = new("position");
     private static readonly CascadeProperty ContainProperty = new("contain");
+    private static readonly CascadeProperty ContentVisibilityProperty = new("content-visibility");
     private static readonly CascadeProperty ContainerTypeProperty = new("container-type");
     private static readonly CascadeProperty DisplayProperty = new("display");
 
@@ -633,12 +634,49 @@ internal sealed class GeneratedContent
         return t.Length == 0 || t.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : t;
     }
 
+    // The list with each math function that stands for an integer written as that integer (CSS Values 4 section 10.9).
+    private static string ResolveMath(string list)
+    {
+        int open = list.IndexOf('(', StringComparison.Ordinal);
+        if (open < 0)
+        {
+            return list;
+        }
+
+        TokenRange r = TokenRange.Of(CssTree.ParseComponentValueList(list).Values);
+        var words = new System.Text.StringBuilder(list.Length);
+        for (int k = r.From; k < r.To; k = r.Next(k))
+        {
+            if (r.Kind(k) == CssTokenKind.Whitespace)
+            {
+                continue;
+            }
+
+            if (words.Length > 0)
+            {
+                words.Append(' ');
+            }
+
+            if (CssQuantity.TryParse(r, k, QuantityKinds.Number | QuantityKinds.IntegerOnly, null, out CssQuantity q, out _) && q.Calc is not null)
+            {
+                double n = q.Calc.Resolve(LengthContext.Default, 0);
+                words.Append((double.IsNaN(n) ? 0 : (long)Math.Clamp(Math.Floor(n + 0.5), -MaxCounter, MaxCounter)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                words.Append(r.Sub(k, r.Next(k)).RawText());
+            }
+        }
+
+        return words.ToString();
+    }
+
     // counter-reset / counter-increment / counter-set: [ <name> <integer>? ]+ . mode 0 reset, 1 increment, 2 set.
     private void ForEachCounter(string list, int defaultValue, int depth, int mode, Node owner)
     {
         Uses++;
         int i = 0;
-        string[] words = list.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] words = ResolveMath(list).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         while (i < words.Length)
         {
             string name = words[i++];
@@ -889,10 +927,14 @@ internal sealed class GeneratedContent
         StyleValue? v = ContainProperty.ValueIn(cs);
         bool contain = v is not null && !v.IsInitial;
 
+        // CSS Containment 2 section 4: content-visibility other than visible turns style containment on.
+        StyleValue? visibility = ContentVisibilityProperty.ValueIn(cs);
+        bool skippable = visibility is not null && !visibility.IsInitial && (visibility.Text.Equals("hidden", StringComparison.OrdinalIgnoreCase) || visibility.Text.Equals("auto", StringComparison.OrdinalIgnoreCase));
+
         // CSS Conditional 5 section 4: a size query container has style containment too.
         StyleValue? type = ContainerTypeProperty.ValueIn(cs);
         bool container = type is not null && !type.IsInitial && type.Text.Contains("size", StringComparison.OrdinalIgnoreCase);
-        if (!contain && !container)
+        if (!contain && !container && !skippable)
         {
             return false;
         }
@@ -904,7 +946,7 @@ internal sealed class GeneratedContent
             return false;
         }
 
-        if (container)
+        if (container || skippable)
         {
             return true;
         }

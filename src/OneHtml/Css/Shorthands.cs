@@ -145,6 +145,7 @@ public static partial class Shorthands
             Kind.BorderPair => BorderPair(r, info, slots),
             Kind.WhiteSpace => WhiteSpace(r, slots),
             Kind.TextWrap => TextWrap(r, slots),
+            Kind.TextEmphasis => TextEmphasis(r, slots),
             Kind.Caret => Caret(r, slots),
             Kind.GridLanes => GridLanes(r, slots),
             Kind.Place => Place(r, info, slots),
@@ -154,6 +155,7 @@ public static partial class Shorthands
             Kind.FontSynthesis => FontSynthesis(r, slots),
             Kind.Flex => Flex(r, slots),
             Kind.FlexFlow => FlexFlow(r, slots),
+            Kind.PositionTry => PositionTry(r, slots),
             Kind.WidthColor => Unordered(r, [(info.Longhands[0], ValueKinds.LineWidth), (info.Longhands[1], ValueKinds.Color)], slots),
             Kind.Size => Size(r, slots),
             Kind.Container => ContainerShorthand(r, slots),
@@ -206,9 +208,11 @@ public static partial class Shorthands
     private enum Kind : byte
     {
         None,
+        TextEmphasis,
         PageBreak,
         Sides,
         Container,
+        PositionTry,
         LineLike,
         TextDecoration,
         ListStyle,
@@ -272,6 +276,7 @@ public static partial class Shorthands
             case "border-block" or "border-inline": return Kind.BorderPair;
             case "white-space": return Kind.WhiteSpace;
             case "text-wrap": return Kind.TextWrap;
+            case "text-emphasis": return Kind.TextEmphasis;
             case "caret": return Kind.Caret;
             case "grid-lanes": return Kind.GridLanes;
             case "place-content" or "place-items" or "place-self": return Kind.Place;
@@ -281,6 +286,7 @@ public static partial class Shorthands
             case "font-synthesis": return Kind.FontSynthesis;
             case "flex": return Kind.Flex;
             case "flex-flow": return Kind.FlexFlow;
+            case "position-try": return Kind.PositionTry;
             case "size": return Kind.Size;
             case "container": return Kind.Container;
             case "animation-range": return Kind.AnimationRange;
@@ -715,6 +721,44 @@ public static partial class Shorthands
 
     // <'caret-color'> || <'caret-animation'> || <'caret-shape'>. Each of the three takes "auto", its initial value, so an "auto"
     // only has to have a longhand left to stand for. caret-color takes a second, adjacent color for the text under a block caret.
+    // Text Decoration 3 section 3.3: <'text-emphasis-style'> || <'text-emphasis-color'>. The style is one or two keywords, or a string.
+    private static bool TextEmphasis(TokenRange r, Dictionary<string, Slot> slots)
+    {
+        int from = -1, to = -1;
+        for (int i = r.SkipWs(r.From); i < r.To;)
+        {
+            int end = ValueKinds.Color(r, i);
+            if (end > i)
+            {
+                if (!slots.TryAdd("text-emphasis-color", new Slot { From = i, To = end }))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                // The style's words stand together: a color between them splits it.
+                if (from >= 0 && slots.TryGetValue("text-emphasis-color", out Slot color) && color.From >= to)
+                {
+                    return false;
+                }
+
+                end = r.Next(i);
+                from = from < 0 ? i : from;
+                to = end;
+            }
+
+            i = r.SkipWs(end);
+        }
+
+        if (from >= 0)
+        {
+            slots["text-emphasis-style"] = new Slot { From = from, To = to };
+        }
+
+        return slots.Count > 0;
+    }
+
     private static bool Caret(TokenRange r, Dictionary<string, Slot> slots)
     {
         int colors = 0, autos = 0, total = 0;

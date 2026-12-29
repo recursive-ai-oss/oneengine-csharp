@@ -27,6 +27,8 @@ public sealed partial class ComputedStyle
 
         foreach (string name in new[]
         {
+            "tab-size", "letter-spacing", "text-justify", "text-orientation", "writing-mode", "text-fit", "text-underline-offset",
+            "text-decoration-thickness", "text-emphasis-style", "hyphenate-limit-chars", "text-box-edge",
             "color", "background-color", "outline-color", "font-size", "font-weight", "font-style", "font-family", "display", "-webkit-box-orient",
             "visibility", "opacity", "zoom", "position", "top", "right", "bottom", "left", "overflow-x", "overflow-y", "overflow", "position-visibility",
             "outline-style", "outline-width", "outline-offset", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
@@ -42,7 +44,7 @@ public sealed partial class ComputedStyle
             "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end", "math-depth",
 
             // Written out from their longhands although the table does not file them as shorthands.
-            "border-spacing", "background-position", "container", "columns",
+            "border-spacing", "background-position", "container", "columns", "container-type", "position-try-fallbacks",
         })
         {
             int id = PropertyIds.Get(name);
