@@ -51,3 +51,31 @@ public class MarginBoxLogicalPropertyTests
         Assert.Equal((240, 259), (left, right));
     }
 }
+
+/// <summary>CSS Break 3 section 5.1: positioned content that reaches past the flow adds pages without moving the flow.</summary>
+public class PositionedContentPastTheFlowTests
+{
+    private static PagedDocument Doc(string html) =>
+        PagedDocument.Create("<!DOCTYPE html><style>body{margin:0;font:16px/20px monospace}" + html, new PagedOptions(FontProviders.CreateDefault()) { DefaultPage = new(480, 288, 48, 48, 48, 48) });
+
+    [Fact]
+    public void TheLinesBeforeATallPositionedBoxStayOnTheFirstPage()
+    {
+        PagedDocument d = Doc("p{margin:20px 0}</style><p>aaaa<br>bbbb</p><div style='position:absolute;top:0;width:10px;height:300px'></div>");
+        Assert.Equal(2, d.PageCount);
+        var list = new DisplayList();
+        RectF second = d.GetPage(1).ContentRegion;
+        d.PaintContent(list, second.X, second.Y);
+        RgbaImage image = DisplayListRasterizer.Render(list, 384, 192);
+        for (int q = 0; q < image.Pixels.Length; q += 4)
+        {
+            Assert.False(image.Pixels[q] < 128 && image.Pixels[q + 3] > 128, "text on the second page");
+        }
+    }
+
+    [Theory]
+    [InlineData("visible")]
+    [InlineData("clip")]
+    public void AContainedPositionedBoxTallerThanThePageTakesThePagesItReaches(string overflow) =>
+        Assert.Equal(4, Doc("</style><div style='position:absolute;width:100%;contain:size;height:768px;overflow-y:" + overflow + "'></div>").PageCount);
+}
