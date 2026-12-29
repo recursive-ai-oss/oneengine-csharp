@@ -37,6 +37,52 @@ public sealed partial class HtmlFrontEnd
     private readonly HashSet<string> _spriteMissing = new(StringComparer.Ordinal);
     private readonly HashSet<int> _spriteWaiters = [];
 
+    // The svg image elements whose size is their picture's and whose picture had not arrived, with the svg that waits.
+    private readonly Dictionary<int, (int Waiter, Node Image)> _pictureWaiters = [];
+
+    private Func<Node, (double Width, double Height)?>? PictureSizes(int waiter, bool storedOrientation) =>
+        Images is null ? null : image =>
+        {
+            if (TryPictureSize(image, storedOrientation, out (double Width, double Height) size))
+            {
+                return size;
+            }
+
+            if (_pictureWaiters.Count < MaxSpriteFiles)
+            {
+                _pictureWaiters[image.Index] = (waiter, image);
+            }
+
+            return null;
+        };
+
+    // The natural size of the picture an svg image element shows: the host's choice for the element, as for an img, else its href. False while
+    // there is none to tell; true with a size of 0 for one that has no size of its own.
+    private bool TryPictureSize(Node image, bool storedOrientation, out (double Width, double Height) size)
+    {
+        size = default;
+        if (!Images!.TryGetElementSource(image, out string address))
+        {
+            address = (image.GetAttribute("href") ?? image.GetAttribute("xlink:href"))?.Trim() ?? string.Empty;
+            if (address.StartsWith('#'))
+            {
+                return true;
+            }
+        }
+
+        if (address.Length == 0 || !Images.TryGetImage(address, storedOrientation, out Painting.ImageInfo picture))
+        {
+            return false;
+        }
+
+        if (!Images.TryGetImageRatio(address, out _))
+        {
+            size = (picture.Width, picture.Height);
+        }
+
+        return true;
+    }
+
     /// <summary>True when <paramref name="element"/> or an ancestor of it is something an svg copies from outside itself.</summary>
     internal bool IsCopiedIntoSvg(LayoutNode element)
     {
@@ -567,18 +613,35 @@ public sealed partial class HtmlFrontEnd
     /// </summary>
     internal bool SpriteFilesArrived(IResourceResolver resolver)
     {
+        bool arrived = false;
+        if (_pictureWaiters.Count > 0 && Images is not null)
+        {
+            foreach ((int key, (int waiter, Node image)) in _pictureWaiters)
+            {
+                if (TryPictureSize(image, storedOrientation: false, out _))
+                {
+                    _pictureWaiters.Remove(key);
+                    if (waiter < _tree.Capacity && !_tree.IsFreeSlot(waiter) && _tree.ReplacedOf(waiter) == ReplacedKind.Svg)
+                    {
+                        _tree.MarkStyleDirty(waiter);
+                        arrived = true;
+                    }
+                }
+            }
+        }
+
         if (_spriteMissing.Count == 0)
         {
-            return false;
+            return arrived;
         }
 
-        bool arrived = false;
+        bool files = false;
         foreach (string address in _spriteMissing)
         {
-            arrived |= resolver.TryGetSvg(address, out string? source) && source is not null;
+            files |= resolver.TryGetSvg(address, out string? source) && source is not null;
         }
 
-        if (arrived)
+        if (files)
         {
             foreach (int i in _spriteWaiters)
             {
@@ -595,6 +658,6 @@ public sealed partial class HtmlFrontEnd
             _spriteWaiters.Clear();
         }
 
-        return arrived;
+        return arrived || files;
     }
 }

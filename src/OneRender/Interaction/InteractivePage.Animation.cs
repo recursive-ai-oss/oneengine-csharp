@@ -47,7 +47,7 @@ public sealed partial class InteractivePage
     public double AnimationTime => _motionNow;
 
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || (_page.Motion?.Smil.IsRunning() ?? false);
+    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || (_page.Motion?.Smil.IsRunning() ?? false);
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -81,6 +81,13 @@ public sealed partial class InteractivePage
         {
             _hoverPending = false;
             hover = RefreshHover(boundaryOnly: true);
+        }
+
+        if (_scrollHoverPending)
+        {
+            _scrollHoverPending = false;
+            _scrollHoverTime = nowMs;
+            hover |= RefreshHover() | FlushStates(cancellationToken);
         }
 
         InputOutcome own = hover | AdvanceSelf(nowMs, cancellationToken) | (_drag is null ? InputOutcome.None : DragTick(nowMs)) | DispatchQueuedEvents();
@@ -654,7 +661,7 @@ public sealed partial class InteractivePage
 
             // An event of a generated box goes to the element it belongs to, with the box named in pseudoElement (CSS Animations 1 §4.2).
             Node target = p.Target.IsNull ? doc.GetNode(pseudo ? AnimationKeys.ElementOf(p.Key) : p.Key) : p.Target;
-            string pseudoName = !pseudo ? string.Empty : AnimationKeys.IsAfter(p.Key) ? "::after" : "::before";
+            string pseudoName = !pseudo ? string.Empty : AnimationKeys.NameOf(p.Key);
             if (target.IsNull)
             {
                 continue;
@@ -677,7 +684,10 @@ public sealed partial class InteractivePage
                 TransitionEvent e = _transitionEvent is { IsDispatching: false } free ? free : new TransitionEvent(type);
                 _transitionEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
+                // Each dispatch is a new event to a host that kept the last one's object on it.
+                e.Inner.HostData = e;
                 e.PropertyName = p.Name;
+                (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
                 e.ElapsedTime = p.ElapsedSeconds;
                 _events.Dispatch(e, TargetOf(target));
@@ -687,7 +697,10 @@ public sealed partial class InteractivePage
                 AnimationEvent e = _animationEvent is { IsDispatching: false } free ? free : new AnimationEvent(type);
                 _animationEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
+                // Each dispatch is a new event to a host that kept the last one's object on it.
+                e.Inner.HostData = e;
                 e.AnimationName = p.Name;
+                (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
                 e.ElapsedTime = p.ElapsedSeconds;
                 _events.Dispatch(e, TargetOf(target));

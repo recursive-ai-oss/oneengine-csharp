@@ -62,6 +62,36 @@ public class SvgAnimationTests
         Assert.Equal(expected, At(p, time, attribute: "d"));
     }
 
+    [Theory]
+    [InlineData("<set xlink:href=#r systemLanguage=x-xl attributeName=width to=20 />", null)]
+    [InlineData("<set xlink:href=#r systemLanguage='x-xl, en' attributeName=width to=20 />", "20")]
+    [InlineData("<set xlink:href=#r requiredExtensions=x attributeName=width to=20 />", null)]
+    [InlineData("<switch><set systemLanguage=x-xl attributeName=width to=20 xlink:href=#r /><set attributeName=width to=30 xlink:href=#r /></switch>", "30")]
+    [InlineData("<switch><g><set attributeName=width to=20 xlink:href=#r /></g><g><set attributeName=width to=30 xlink:href=#r /></g></switch>", "20")]
+    public void ConditionalProcessingDecidesWhichAnimationsRun(string animation, string? expected) =>
+        Assert.Equal(expected, At(Page("<rect id=r width=10 height=10 />" + animation), 1));
+
+    [Fact]
+    public void AnElementThatJoinsARunningTimelineIsNotToldOfEarlierRepeats()
+    {
+        MutableDocument md = MutableDocument.Parse(Ix.Head + "<svg id=s><rect id=r width=10 height=10><set attributeName=height to=5 begin=100s /></rect></svg></body></html>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()));
+        p.Advance(3500);
+        MutableNode added = md.CreateElementNS("http://www.w3.org/2000/svg", "animate");
+        added.SetAttribute("attributeName", "width");
+        added.SetAttribute("to", "20");
+        added.SetAttribute("dur", "2s");
+        added.SetAttribute("repeatCount", "4");
+        var seen = new List<long>();
+        md.GetElementById("r").AppendChild(added);
+        p.Flush();
+        p.Events.AddEventListener(p.NodeOf(added), "repeatEvent", e => seen.Add(((SvgTimeEvent)e).Detail));
+        p.Advance(3600);
+        Assert.Empty(seen);
+        p.Advance(4100);
+        Assert.Equal([2L], seen);
+    }
+
     [Fact]
     public void SeekingSendsNoEventsForWhatItPassesOver()
     {

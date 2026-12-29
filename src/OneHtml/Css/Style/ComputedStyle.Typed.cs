@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 
@@ -14,12 +15,13 @@ public sealed partial class ComputedStyle
         KContent = 16, KClip = 17, KOutlineStyle = 18, KOutlineWidth = 19, KOutlineOffset = 20, KClipPath = 21, KBackgroundImage = 22,
         KSpeakAs = 23, KRunningName = 24, KZoom = 25, KOutlineOffsetInset = 26, KOutlineColorAuto = 27, KForcedColorAdjust = 28, KAppRegion = 29, KCount = 30;
 
-    internal const int DeclColor = 1, DeclFontSize = 2, DeclFontWeight = 4;
+    internal const int DeclColor = 1, DeclFontSize = 2, DeclFontWeight = 4, DeclMathDepth = 8;
 
     private object?[]? _typed;
     private object? _color;
     private double _fontSize = double.NaN;
     private double _fontWeight = double.NaN;
+    private int _mathDepth = int.MinValue;
 
     /// <summary>The style of the root element this style belongs to the tree of.</summary>
     // Kept, not walked to: font-relative units ask on every read, and a tree may be thousands of elements deep.
@@ -299,6 +301,12 @@ public sealed partial class ComputedStyle
                 {
                     px = parentPx;
                 }
+                else if (IsMathSize(v))
+                {
+                    // CSS Fonts 4 section 2.5: math scales the parent's size by 0.71 for each step of math-depth down from it. A font's own
+                    // MATH table scale factors are not known here.
+                    px = parentPx * Math.Pow(0.71, (double)st.MathDepth - (st.Parent?.MathDepth ?? 0));
+                }
                 else
                 {
                     FontSizeValue? fs;
@@ -328,6 +336,73 @@ public sealed partial class ComputedStyle
             }
 
             return _fontSize;
+        }
+    }
+
+    private static ComponentValue? SoleAdd(ComponentValueList tokens)
+    {
+        ComponentValue? add = null;
+        foreach (ComponentValue v in tokens)
+        {
+            if (v.IsFunctionNamed("add") && add is null)
+            {
+                add = v;
+            }
+        }
+
+        return add;
+    }
+
+    private static bool IsMathSize(StyleValue v) => v.Text.AsSpan().Trim().Equals("math", StringComparison.OrdinalIgnoreCase);
+
+    // math-depth (MathML Core section 4.6): an integer, add(n) on the inherited depth, or auto-add, one deeper under math-style: compact.
+    private int MathDepth
+    {
+        get
+        {
+            const int Limit = 1 << 20;
+            var pending = new List<ComputedStyle>();
+            ComputedStyle? s = this;
+            while (s is not null && Volatile.Read(ref s._mathDepth) == int.MinValue)
+            {
+                pending.Add(s);
+                s = s.Parent;
+            }
+
+            int depth = s is null ? 0 : s._mathDepth;
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                ComputedStyle st = pending[i];
+                if ((st._declared & DeclMathDepth) != 0)
+                {
+                    ComponentValueList tokens = st.Get(PropertyIds.MathDepth).Tokens;
+                    ReadOnlySpan<char> text = st.Get(PropertyIds.MathDepth).Text.AsSpan().Trim();
+                    double next = depth;
+                    if (text.Equals("auto-add", StringComparison.OrdinalIgnoreCase))
+                    {
+                        next = depth + (st.Parent?.GetComputedValue(PropertyIds.MathStyle) == "compact" ? 1 : 0);
+                    }
+                    else if (SoleAdd(tokens) is { } only)
+                    {
+                        if (CssQuantity.TryParse(only.Children, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity added))
+                        {
+                            next = depth + Math.Round(Resolved(st, added));
+                        }
+                    }
+                    else if (CssQuantity.TryParse(tokens, QuantityKinds.Number | QuantityKinds.IntegerOnly, out CssQuantity q))
+                    {
+                        next = Math.Round(Resolved(st, q));
+                    }
+
+                    depth = double.IsNaN(next) ? depth : (int)Math.Clamp(next, -Limit, Limit);
+                }
+
+                Volatile.Write(ref st._mathDepth, depth);
+            }
+
+            return _mathDepth;
+
+            double Resolved(ComputedStyle st, CssQuantity q) => q.Calc is null ? q.Value : q.Calc.Resolve(st.Basis.BaseLength, 0);
         }
     }
 
@@ -503,12 +578,30 @@ public sealed partial class ComputedStyle
         return value;
     }
 
+    // SVG 2 section 9.3: the computed d is none, or path() with its commands made absolute.
+    private static string ComputedPath(string text)
+    {
+        int open = text.IndexOf('(');
+        if (open < 0 || !text.EndsWith(')') || !text.StartsWith("path(", StringComparison.OrdinalIgnoreCase))
+        {
+            return text;
+        }
+
+        string data = text.Substring(open + 1, text.Length - open - 2).Trim().Trim('\"', '\'');
+        return "path(\"" + SvgPathCommands.Canonical(data) + "\")";
+    }
+
     internal string WriteComputedValue(int pid, string property, bool concreteColors)
     {
         RestyleWork.ValuesWritten++;
         if (pid < 0)
         {
             return property.StartsWith("--", StringComparison.Ordinal) && TryGetCustomProperty(property, out string cv) ? cv : string.Empty;
+        }
+
+        if (property == "d")
+        {
+            return ComputedPath(Get(pid).Text);
         }
 
         // Colors and numbers in a computed value are written as Chrome writes them (the used color forms, six significant digits); a keyframe keeps the
@@ -526,6 +619,9 @@ public sealed partial class ComputedStyle
             "text-shadow" => ShadowText(text, false),
             "aspect-ratio" => AspectRatioText(text),
             "text-decoration-line" => DecorationLineText(text),
+            // CSS Values 4 section 10.9: a math function for an integer rounds to the nearest one, halves towards positive infinity.
+            "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
+                && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
             _ when HoldsColors(pname) => GradientCentres(NormalizeColors(text)),
             _ => TextValue(pid, pname, text),
         };
@@ -559,6 +655,8 @@ public sealed partial class ComputedStyle
                 return concreteColors ? Concrete(BackgroundColor).ToCss() : BackgroundColor.ToCss();
             case "outline-color":
                 return concreteColors ? Concrete(OutlineColor).ToCss() : OutlineColor.ToCss();
+            case "math-depth":
+                return MathDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case "font-size":
                 return CssUnits.FormatNumber(Math.Max(0, FontSizePx)) + "px";
             case "font-weight":
@@ -637,8 +735,10 @@ public sealed partial class ComputedStyle
                 return SpacingText(Get(id));
             case "font-stretch" or "font-width" when concreteColors:
                 return StretchText(Get(id).Text.Trim());
-            case "column-width" when concreteColors:
-                return Get(id).Text.Trim() is { Length: > 0 } cw && cw != "auto" ? LengthOrPercentageText(cw) : "auto";
+            case "column-width" or "column-height" when concreteColors:
+                // Multicol 1 section 3: neither may be negative, so a calc() below zero computes to zero.
+                return Get(id).Text.Trim() is { Length: > 0 } cw && !cw.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                    ? (LengthOrPercentageText(cw) is var cl && cl.StartsWith('-') ? "0px" : cl) : "auto";
             case "column-count" when concreteColors && Get(id).Text.Trim().Length == 0:
                 return "auto";
             case "background-repeat" or "background-attachment" or "background-origin" or "background-clip" or "background-size" or "background-position-x"

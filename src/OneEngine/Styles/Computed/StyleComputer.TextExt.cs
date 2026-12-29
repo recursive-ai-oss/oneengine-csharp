@@ -111,6 +111,17 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.InterpolateSize:
+            {
+                if (!Word(v, ["numeric-only", "allow-keywords"], out int mode))
+                {
+                    return false;
+                }
+
+                _r.Ext.InterpolateKeywords = mode == 1;
+                return true;
+            }
+
             case PropertyId.AppRegion:
             {
                 if (!Word(v, TextExt.AppRegionWords, out int region))
@@ -384,6 +395,50 @@ internal sealed partial class StyleComputer
                 }
 
                 _r.Ext.BoxAlign = (byte)ba;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxPack:
+            {
+                if (!Word(v, ["start", "center", "end", "justify"], out int bp))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxPack = (byte)bp;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxDirection:
+            {
+                if (!Word(v, ["normal", "reverse"], out int bd))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxReverse = bd == 1;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxFlex:
+            {
+                if (!ListNumber(v, out double boxFlex) || !double.IsFinite(boxFlex))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxFlex = boxFlex;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxOrdinalGroup:
+            {
+                if (!TryInteger(v, out int group) || group < 1)
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxOrdinalM1 = group - 1;
                 return true;
             }
 
@@ -752,7 +807,7 @@ internal sealed partial class StyleComputer
         return true;
     }
 
-    // CSS Overflow 5 section 3.2: scroll-marker-group: none | [ [ before | after ] || [ links | tabs ] ].
+    // CSS Overflow 5 section 3.2: scroll-marker-group: none | [ before | after ] [ links | tabs ]?.
     private bool ParseScrollMarkerGroup(ComponentValueList v)
     {
         int place = 0, mode = -1, seen = 0;
@@ -771,8 +826,8 @@ internal sealed partial class StyleComputer
 
             ReadOnlySpan<char> w = c.Raw;
             if (w.Equals("none", StringComparison.OrdinalIgnoreCase)) { none = true; }
-            else if (w.Equals("before", StringComparison.OrdinalIgnoreCase) && place == 0) { place = 1; }
-            else if (w.Equals("after", StringComparison.OrdinalIgnoreCase) && place == 0) { place = 2; }
+            else if (w.Equals("before", StringComparison.OrdinalIgnoreCase) && place == 0 && mode < 0) { place = 1; }
+            else if (w.Equals("after", StringComparison.OrdinalIgnoreCase) && place == 0 && mode < 0) { place = 2; }
             else if (w.Equals("links", StringComparison.OrdinalIgnoreCase) && mode < 0) { mode = 0; }
             else if (w.Equals("tabs", StringComparison.OrdinalIgnoreCase) && mode < 0) { mode = 1; }
             else { return false; }

@@ -34,7 +34,7 @@ public class RuleIndexKeyTests
         Assert.Equal("3px", Value(s, "a", "margin-top"));
         Assert.NotEqual("red", Value(s, "b", "color"));
         Assert.NotEqual("3px", Value(s, "b", "margin-top"));
-        Assert.NotEqual("red", Value(s, "j", "color"));
+        Assert.Equal("red", Value(s, "j", "color")); // an SVG anchor with an href is a link (SVG 2 section 16)
         Assert.Equal("4px", Value(s, "c", "padding-top"));
         Assert.Equal("5px", Value(s, "c", "padding-left"));
         Assert.Equal("4px", Value(s, "d", "padding-top"));

@@ -870,7 +870,7 @@ public sealed partial class BoxTree
         for (int c = from; c < to; c++)
         {
             RubyEntry? n = columns[c].Notes[level.Index];
-            if (n is { } hidden && columns[c].Base is { } own && BoxText(hidden.Box) is { Length: > 0 } t && t == BoxText(own.Box))
+            if (n is { } hidden && columns[c].Base is { } own && BoxText(hidden.Box) is { } t && !string.IsNullOrWhiteSpace(t) && t == BoxText(own.Box))
             {
                 // CSS Ruby 1 section 2.4: an annotation with the exact text of its base is hidden, and takes no room.
                 if (_parent[hidden.Box] >= 0)

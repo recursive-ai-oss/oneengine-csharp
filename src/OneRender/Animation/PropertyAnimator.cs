@@ -67,6 +67,7 @@ internal static partial class PropertyAnimator
         RuleColors,
         RuleInset,
         Components,
+        ColorPair,
         CornerShape,
         BorderShape,
     }
@@ -97,6 +98,7 @@ internal static partial class PropertyAnimator
         k[(int)PropertyId.BlockStepSize] = k[(int)PropertyId.BlockStepInsert] = k[(int)PropertyId.BlockStepAlign] = k[(int)PropertyId.BlockStepRound] = Kind.None;
         k[(int)PropertyId.MarginTrim] = Kind.None; // discrete in the spec
         k[(int)PropertyId.ContainerType] = Kind.None; // discrete in the spec; it only adds containment
+        k[(int)PropertyId.InterpolateSize] = Kind.None; // discrete in the spec
         k[(int)PropertyId.ScrollMarkerGroup] = Kind.None; // discrete in the spec; it only decides whether a scroller is keyboard focusable here
         k[(int)PropertyId.ReadingOrder] = Kind.None; // animatable by computed value in the spec; it only orders focus navigation, so the engine does not interpolate it
 
@@ -131,6 +133,7 @@ internal static partial class PropertyAnimator
         Set(Kind.Components, PropertyId.BorderSpacing, PropertyId.BorderImageSlice, PropertyId.BorderImageWidth, PropertyId.BorderImageOutset,
             PropertyId.ShapeMargin, PropertyId.ShapeImageThreshold, PropertyId.Clip, PropertyId.ContainIntrinsicWidth, PropertyId.ContainIntrinsicHeight,
             PropertyId.ObjectViewBox, PropertyId.FontStyle);
+        Set(Kind.ColorPair, PropertyId.ScrollbarColor);
         Set(Kind.AspectRatio, PropertyId.AspectRatio);
         Set(Kind.Grid, PropertyId.GridTemplateColumns, PropertyId.GridTemplateRows);
         Set(Kind.Layered, PropertyId.BackgroundPositionX, PropertyId.BackgroundPositionY, PropertyId.BackgroundSize, PropertyId.MaskPosition, PropertyId.MaskSize);
@@ -421,11 +424,11 @@ internal static partial class PropertyAnimator
             PropertyId.PerspectiveOrigin => v.PerspectiveOrigin,
             _ => v.ObjectPosition,
         };
-        return new PositionSpec(FromStart(p.X), FromStart(p.Y));
+        return new PositionSpec(PercentFromStart(p.X), PercentFromStart(p.Y));
     }
 
     // A percentage measured from the far edge is the rest of 100% from the near one, so two positions add and interpolate alike.
-    private static PositionAxis FromStart(PositionAxis a) =>
+    private static PositionAxis PercentFromStart(PositionAxis a) =>
         a.FromEnd && a.Offset.Kind == LengthKind.Percent ? new PositionAxis(Length.FromPercent(100 - a.Offset.Value), false) : a;
 
     private static void SetPosition(ref ComputedValues v, PropertyId id, PositionSpec p)
@@ -487,7 +490,10 @@ internal static partial class PropertyAnimator
     /// Whether the two values of a property can be interpolated (CSS Values 4 §"Interpolation", Web Animations 1 §5.3). A pair that cannot, such as
     /// <c>auto</c> and a length, is animated discretely.
     /// </summary>
-    public static bool CanInterpolate(PropertyId id, in ComputedValues a, in ComputedValues b)
+    public static bool CanInterpolate(PropertyId id, in ComputedValues a, in ComputedValues b) => CanInterpolate(id, in a, in b, b.Ext.InterpolateKeywords);
+
+    // Keyframe values know nothing of the element they animate, so whether its sizing keywords interpolate is asked of the element.
+    private static bool CanInterpolate(PropertyId id, in ComputedValues a, in ComputedValues b, bool allowKeywords)
     {
         switch (Kinds[(int)id])
         {
@@ -529,6 +535,11 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in a, id), lb = GetLength(in b, id);
+                if (IsSizingProperty(id) && (SideOf(la) != SizeSide.Length || SideOf(lb) != SizeSide.Length))
+                {
+                    return CalcSizePair(la, lb, allowKeywords);
+                }
+
                 AnchorExpr? ea = AnchorExprOf(in a, id), eb = AnchorExprOf(in b, id);
                 if (ea is not null || eb is not null)
                 {
@@ -556,6 +567,9 @@ internal static partial class PropertyAnimator
             case Kind.Color:
                 // caret-color and accent-color: `auto` is a keyword and does not interpolate with a color (CSS UI 4).
                 return !ColorAuto(in a, id) && !ColorAuto(in b, id);
+            case Kind.ColorPair:
+                // CSS Scrollbars 1 §2: the thumb and track colors interpolate; `auto` does not.
+                return !a.ScrollbarColorAuto && !b.ScrollbarColorAuto;
             case Kind.Components:
                 return ComponentsInterpolable(id, in a, in b);
             case Kind.AspectRatio:
@@ -628,7 +642,8 @@ internal static partial class PropertyAnimator
             return CanInterpolate(id, in from, in to);
         }
 
-        if (!CanInterpolate(id, in from, in to))
+        bool keywords = result.Ext.InterpolateKeywords;
+        if (!CanInterpolate(id, in from, in to, keywords))
         {
             CopyDiscrete(table, id, in from, in to, progress, ref result);
             return false;
@@ -678,7 +693,9 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in from, id), lb = GetLength(in to, id);
-                SetLength(ref result, id, LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
+                SetLength(ref result, id, IsSizingProperty(id) && progress != 1 && CalcSizePair(la, lb, keywords)
+                    ? CombineCalcSize(la, 1 - progress, lb, progress)
+                    : LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
                 if (id == PropertyId.FlexBasis)
                 {
                     result.FlexBasisContent = false;
@@ -717,6 +734,11 @@ internal static partial class PropertyAnimator
                 return true;
             }
 
+            case Kind.ColorPair:
+                result.ScrollbarColorAuto = false;
+                result.ScrollbarThumbColor = LerpColor(from.ScrollbarThumbColor.Resolve(context.CurrentColor), to.ScrollbarThumbColor.Resolve(context.CurrentColor), progress);
+                result.ScrollbarTrackColor = LerpColor(from.ScrollbarTrackColor.Resolve(context.CurrentColor), to.ScrollbarTrackColor.Resolve(context.CurrentColor), progress);
+                return true;
             case Kind.AspectRatio:
                 InterpolateAspectRatio(in from, in to, progress, ref result);
                 return true;

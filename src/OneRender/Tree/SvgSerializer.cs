@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height)?>? pictureSize = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -155,6 +155,11 @@ internal static class SvgSerializer
                 if (overrides is not null && n.Index != rootIndex)
                 {
                     geometry = WithAnimatedGeometry(geometry, overrides, n.LocalName);
+                }
+
+                if (pictureSize is not null && n.Index != rootIndex && n.Namespace == ElementNamespace.Svg && n.LocalName == "image")
+                {
+                    geometry = WithPictureSize(n, geometry, pictureSize);
                 }
 
                 // A transform about the element's own bounds (or with a part the renderer does not read) is worked out from the finished
@@ -766,6 +771,17 @@ internal static class SvgSerializer
             }
 
             string text = v.Text.Trim();
+            if (name == "d")
+            {
+                // SVG 2 section 9.3.1: a style rule's path replaces the attribute's.
+                if (PathAttribute(text) is { } data)
+                {
+                    (found ??= []).Add((name, data));
+                }
+
+                continue;
+            }
+
             // SVG 2 section 7.8: the size of an image set to auto, or to a keyword that sizes it by its contents, is the picture's own,
             // whatever its attribute says.
             if (tag == "image" && name is "width" or "height" && (text.ToLowerInvariantAscii() is "auto" or "min-content" or "max-content" or "fit-content"))
@@ -785,6 +801,68 @@ internal static class SvgSerializer
         return found;
     }
 
+    // SVG 2 section 7.8: an image's width or height that is auto is the picture's natural one, density corrected as an img's is (HTML,
+    // "preferred density-corrected dimensions"). The renderer of the markup only knows the pixels of the file, so the size is written out.
+    private static List<(string Name, string Value)>? WithPictureSize(Node image, List<(string Name, string Value)>? geometry, Func<Node, (double Width, double Height)?> pictureSize)
+    {
+        string? width = Declared("width"), height = Declared("height");
+        bool autoWidth = IsAuto(width), autoHeight = IsAuto(height);
+        if ((!autoWidth && !autoHeight) || pictureSize(image) is not { Width: > 0, Height: > 0 } natural)
+        {
+            return geometry;
+        }
+
+        double w = natural.Width, h = natural.Height;
+        if (!autoWidth)
+        {
+            if (!TryPx(width!.Trim(), out w))
+            {
+                return geometry;
+            }
+
+            h = w * natural.Height / natural.Width;
+        }
+        else if (!autoHeight)
+        {
+            if (!TryPx(height!.Trim(), out h))
+            {
+                return geometry;
+            }
+
+            w = h * natural.Width / natural.Height;
+        }
+
+        geometry ??= [];
+        geometry.RemoveAll(static g => g.Name is "width" or "height");
+        geometry.Add(("width", w.ToString(CultureInfo.InvariantCulture)));
+        geometry.Add(("height", h.ToString(CultureInfo.InvariantCulture)));
+        // The natural ratio may differ from the pixels' (the resolutions of the two axes may), and the picture fills its natural box.
+        if (!image.HasAttribute("preserveAspectRatio"))
+        {
+            geometry.Add(("preserveAspectRatio", "none"));
+        }
+
+        return geometry;
+
+        string? Declared(string name)
+        {
+            if (geometry is not null)
+            {
+                foreach ((string n, string value) in geometry)
+                {
+                    if (n == name)
+                    {
+                        return value;
+                    }
+                }
+            }
+
+            return image.GetAttribute(name);
+        }
+
+        static bool IsAuto(string? value) => value is null || value.AsSpan().Trim().Equals("auto", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static List<(string Name, string Value)>? WithAnimatedGeometry(List<(string Name, string Value)>? declared, Dictionary<string, string> animated, string tag)
     {
         foreach (string name in GeometryProperties)
@@ -793,7 +871,7 @@ internal static class SvgSerializer
             {
                 declared ??= [];
                 declared.RemoveAll(d => d.Name == name);
-                declared.Add((name, value));
+                declared.Add((name, name == "d" ? PathAttribute(value) ?? value : value));
             }
         }
 
@@ -807,10 +885,23 @@ internal static class SvgSerializer
         "width" or "height" => tag is "rect" or "image" or "foreignObject",
         "rx" or "ry" => tag is "rect" or "ellipse",
         "cx" or "cy" => tag is "circle" or "ellipse",
+        "d" => tag == "path",
         _ => tag == "circle", // r
     };
 
-    private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"];
+    // The path data a d value draws: what path() holds, or nothing for none. Null for a value that is not one of these.
+    private static string? PathAttribute(string value)
+    {
+        value = value.Trim();
+        if (value.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        return value.StartsWith("path(", StringComparison.OrdinalIgnoreCase) && value.EndsWith(')') ? value[5..^1].Trim().Trim('\"', '\'') : null;
+    }
+
+    private static readonly string[] GeometryProperties = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "d"];
 
     // True when the element is transformed and the matrix or its origin is more than the attribute and two pixel values can say: a
     // transform-box other than the view box, translate, rotate or scale, or an origin or a transform that depends on a size.
@@ -985,19 +1076,19 @@ internal static class SvgSerializer
     [
         "clip-path", "clip-rule", "color", "cursor", "mask-type", "color-interpolation", "color-rendering", "direction", "display", "dominant-baseline", "fill", "fill-opacity",
         "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size", "font-stretch", "font-style", "font-variant", "font-weight",
-        "image-rendering", "letter-spacing", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask", "opacity", "paint-order",
+        "image-rendering", "isolation", "letter-spacing", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask", "mix-blend-mode", "opacity", "paint-order",
         "pointer-events", "shape-rendering", "stop-color", "stop-opacity", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
         "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-rendering",
         "vector-effect", "visibility", "word-spacing", "writing-mode",
     ];
 
     // What the painter does to the box of an outermost svg as a whole. None of them is inherited.
-    private static readonly string[] BoxEffects = ["clip-path", "filter", "mask", "opacity"];
+    private static readonly string[] BoxEffects = ["clip-path", "filter", "isolation", "mask", "mix-blend-mode", "opacity"];
 
     // The cascaded properties above that are not inherited.
     private static readonly string[] NotInherited =
     [
-        "clip-path", "mask-type", "display", "filter", "flood-color", "flood-opacity", "lighting-color", "mask", "opacity", "stop-color",
+        "clip-path", "mask-type", "display", "filter", "flood-color", "flood-opacity", "isolation", "lighting-color", "mask", "mix-blend-mode", "opacity", "stop-color",
         "stop-opacity", "text-decoration", "vector-effect",
     ];
 

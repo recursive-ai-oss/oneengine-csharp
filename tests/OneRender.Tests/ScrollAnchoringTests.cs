@@ -220,4 +220,17 @@ public class ScrollAnchoringTests
         page.Advance(1000);
         Assert.Equal(300, ViewportTop(page, doc));
     }
+
+    [Fact]
+    public void ABoxBesideTheViewingRegionIsNotAnAnchor()
+    {
+        // The first box is out of view to the left, so the block to its right is what the viewport follows.
+        InteractivePage page = Open("<div style=width:1000px><div id=changer style=height:100px></div><div id=a style='width:100px;height:100px'></div>"
+            + "<div style='margin-left:400px;width:100px;height:400px'></div></div>", out MutableDocument doc);
+        page.ScrollViewportTo(200, 150);
+        Find(doc.Root, "a").SetAttribute("style", "width:110px;height:100px");
+        Find(doc.Root, "changer").SetAttribute("style", "height:80px");
+        page.Flush();
+        Assert.Equal(130, page.Layout.ScrollTop(Find(doc.Root, "changer").Parent.Parent.Parent));
+    }
 }

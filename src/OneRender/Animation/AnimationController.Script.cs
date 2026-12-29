@@ -353,14 +353,8 @@ internal sealed partial class AnimationController
                 return -1;
             }
 
-            StyledNodeKind want = AnimationKeys.IsAfter(key) ? StyledNodeKind.After : StyledNodeKind.Before;
-            StyledNode c = owner.FirstChild;
-            while (!c.IsNull && c.Kind != want)
-            {
-                c = c.NextSibling;
-            }
-
-            return c.IsNull ? -1 : c.Index;
+            StyledNode box = tree.FindPseudoBox(owner, AnimationKeys.PseudoOf(key));
+            return box.IsNull ? -1 : box.Index;
         }
 
         if (key >= 0)
@@ -490,6 +484,42 @@ internal sealed partial class AnimationController
         EffectsMayChange();
         int node = NodeOfKey(a.Key);
         if (a.Attached && node >= 0 && _tree is not null && _effects.TryGetValue(a.Key, out ElementEffects? e))
+        {
+            ResolveScriptTracks(_tree, e, node, a);
+            RefreshElement(e, node);
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="frames"/> in place of an animation's keyframes. A CSS animation then no longer follows its @keyframes rule, and a
+    /// transition keeps its times while it shows the new keyframes (CSS Animations 2 section 2, CSS Transitions 2 section 3).
+    /// </summary>
+    internal void ReplaceKeyframes(TimedAnimation t, ScriptKeyframe[] frames, AnimationKeyframe[] clones)
+    {
+        AnimationInstance a;
+        if (t is TransitionInstance transition)
+        {
+            a = transition.Override ??= new AnimationInstance { IsScript = true, Owner = this, Key = t.Key, Easing = EasingFunction.Linear };
+        }
+        else
+        {
+            a = (AnimationInstance)t;
+        }
+
+        a.ScriptFrames = frames;
+        a.Keyframes = clones;
+        if (t is AnimationInstance { IsScript: true })
+        {
+            RebuildScript(a);
+            return;
+        }
+
+        a.KeyframesOverridden = true;
+        a.CssKeyframes = null;
+        a.Easing = EasingFunction.Linear;
+        EffectsMayChange();
+        int node = NodeOfKey(t.Key);
+        if (node >= 0 && _tree is not null && _effects.TryGetValue(t.Key, out ElementEffects? e) && e.HasRow)
         {
             ResolveScriptTracks(_tree, e, node, a);
             RefreshElement(e, node);
@@ -767,6 +797,45 @@ internal sealed partial class AnimationController
         }
 
         a.Cancel();
+    }
+
+    /// <summary>
+    /// Cancels the CSS transitions, and with <paramref name="animations"/> the CSS animations, of elements that were taken out of the
+    /// document and put back before the page was styled again: removal ends them all the same (CSS Transitions 1 section 3, CSS Animations 1
+    /// section 3). <c>moveBefore</c> takes nothing out. Keys are those of the styled tree as it is now.
+    /// </summary>
+    internal void CancelReinserted(HashSet<int> removed, bool animations)
+    {
+        foreach (ElementEffects e in _effects.Values)
+        {
+            if (!removed.Contains(AnimationKeys.IsPseudo(e.Key) ? AnimationKeys.ElementOf(e.Key) : e.Key))
+            {
+                continue;
+            }
+
+            bool changed = e.Transitions.Count > 0;
+            foreach (TransitionInstance t in e.Transitions)
+            {
+                CancelTransition(e, t, Clock);
+            }
+
+            e.Transitions.Clear();
+            for (int i = e.Animations.Count - 1; animations && i >= 0; i--)
+            {
+                if (!e.Animations[i].IsScript)
+                {
+                    changed = true;
+                    CancelAnimation(e, e.Animations[i], Clock);
+                    e.Animations.RemoveAt(i);
+                }
+            }
+
+            if (changed && e.HasRow)
+            {
+                EffectsMayChange();
+                RefreshElement(e, e.NodeIndex);
+            }
+        }
     }
 
     /// <summary>

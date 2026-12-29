@@ -18,11 +18,15 @@ internal sealed class TreeSheets : IEquatable<TreeSheets>
 {
     private readonly (Stylesheet Sheet, string? Url, bool Constructed)[] _sheets;
     private readonly int _hash;
+    private readonly int _alone;
 
-    public TreeSheets((Stylesheet Sheet, string? Url, bool Constructed)[] sheets)
+    // alone is the tree's id when its rules cannot stand for another tree's, else 0.
+    public TreeSheets((Stylesheet Sheet, string? Url, bool Constructed)[] sheets, int alone)
     {
         _sheets = sheets;
+        _alone = alone;
         var hash = new HashCode();
+        hash.Add(alone);
         foreach ((Stylesheet Sheet, string? Url, bool Constructed) s in sheets)
         {
             hash.Add(s);
@@ -31,7 +35,7 @@ internal sealed class TreeSheets : IEquatable<TreeSheets>
         _hash = hash.ToHashCode();
     }
 
-    public bool Equals(TreeSheets? other) => other is not null && _hash == other._hash && _sheets.AsSpan().SequenceEqual(other._sheets);
+    public bool Equals(TreeSheets? other) => other is not null && _hash == other._hash && _alone == other._alone && _sheets.AsSpan().SequenceEqual(other._sheets);
 
     public override bool Equals(object? obj) => Equals(obj as TreeSheets);
 
@@ -81,7 +85,7 @@ internal sealed class GatherSegment
     public readonly List<StyleDiagnostic> Diagnostics = [];
     public readonly List<KeyframeEntry> Keyframes = [];
     public readonly List<CounterStyleEntry> CounterStyles = [];
-    public readonly List<(string Name, RegisteredProperty Property)> Properties = [];
+    public readonly List<(string Name, RegisteredProperty Property, StyleOrigin Origin, int Layer)> Properties = [];
     public readonly List<(CssNode Node, ParsedPrelude Parsed)> Unlisted = [];
 
     /// <summary>See <see cref="RuleDatabase.ScopedPreludes"/>.</summary>

@@ -99,4 +99,15 @@ public class KeyframesCustomPropertyTests
         Assert.Equal(["--len=10px"], Custom(k.Keyframes[0]));
         Assert.Same(ds.GetAnimationKeyframes(ds.GetStyle(el)), ds.GetAnimationKeyframes(ds.GetStyle(el)));
     }
+
+    [Fact]
+    public void A_keyframes_own_custom_property_is_what_its_var_reads()
+    {
+        ResolvedKeyframes frames = Resolve(
+            "@keyframes k { from { color: blue } to { --end: var(--none, green); color: var(--end); margin: var(--gap); --gap: 2px } }",
+            "animation-name: k; --end: red; --gap: 9px", out _, out _);
+        ResolvedKeyframe to = frames.Keyframes[^1];
+        Assert.Equal("green", to.Values.Single(v => v.Property == "color").Value);
+        Assert.Equal("2px", to.Values.Single(v => v.Property == "margin-top").Value);
+    }
 }

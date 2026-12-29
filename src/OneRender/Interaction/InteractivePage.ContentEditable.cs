@@ -485,7 +485,8 @@ public sealed partial class InteractivePage
         }
 
         string type = (forward ? "deleteContent" : "deleteContent") + (forward ? "Forward" : "Backward");
-        if (word)
+        // A selection is what is deleted, whatever the key would reach from a caret.
+        if (word && c.Collapsed)
         {
             type = forward ? "deleteWordForward" : "deleteWordBackward";
         }
@@ -1615,6 +1616,7 @@ public sealed partial class InteractivePage
         RefreshHighlightsAfterEdit();
         RefreshHostView(_lastTime, restart: false);
         SpellAfterFlush();
+        CloseStaleSelectPicker();
     }
 
     // Focusing a host that holds no selection puts the caret at its start (HTML §6.6.3 focusing steps, as browsers do).

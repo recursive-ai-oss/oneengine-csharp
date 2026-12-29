@@ -6,12 +6,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `XmlDocumentParser` reads an XML document in steps that end after each `script` element, so that scripts run against the document as far as it has been read and mutation observers see the rest arrive.
+- `MutableNode.OwnSheet` can be set on an `xml-stylesheet` processing instruction; the sheet applies, ahead of element sheets, while the instruction is in the prolog.
+- `adoptNode` of a template's contents gives the fragment and its nodes the new node document.
+- `createElement` follows the current valid element local name rule (`":\u0001"` and the like are refused).
+- `CSS.supports` and the cascade refuse negative radii in `-webkit-radial-gradient()`.
 - `adoptNode` visits shadow trees before light children.
 - A scoped custom element registry can be used by other documents: `Initialize`, `CreateElement`, `AttachShadow` and `ImportNode` take it, and `Define` upgrades the elements of every document that uses it.
 - `MutableDocument.ShareCustomElementReactions`: the documents of one agent share a reactions stack; pending reactions move with an adopted element, and the adopting document hears connected and disconnected.
 
 ### Fixed
 
+- The user-agent sheet computes `interactivity` for `inert` subtrees and modal dialogs.
+- Selectors follow the specifications in more places: a default namespace applies to compounds without a type selector, `|E` matches elements without a namespace, SVG links match `:link`, an empty `placeholder` is shown, `:dir()` takes any identifier, An+B values clamp to the integer range, and highlight and picker pseudo-elements parse as specified.
+- An omitted duration of the `animation` shorthand is `auto`, the shorthand resets the timeline and range longhands to their initial values, and a name that reads as another keyword of the shorthand serializes so that it parses back.
 - Computed values of the text properties: legacy spellings of `writing-mode`, `text-orientation` and `text-justify`, `text-emphasis` as a shorthand, and the short or absolute forms of `tab-size`, `letter-spacing`, `text-fit`, `text-emphasis-style`, `text-box-edge` and others.
 - A `style` element whose `type` has spaces around `text/css` does not apply.
 - `meta name=color-scheme` gives the page its color schemes: elements whose `color-scheme` is `normal` use them, and adding, changing or removing the `meta` restyles the document.
@@ -36,7 +44,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `LiveDocumentStyles.TryGetPseudoElementReach` names the elements whose pseudo-elements a change of state can have moved; state inside `:is()`, `:where()` and `:not()` arguments with combinators no longer tests every element.
 - The `marker` shorthand sets `marker-start`, `marker-mid` and `marker-end`; `paint-order` serializes in its shortest form.
 - `dir=auto` on a slot reads what is assigned to it, a slot in the text stands for its host, and password, hidden and button inputs read their value.
-- `adoptNode` leaves a template's contents where they are.
+- `adoptNode` leaves a template's contents in the template.
 - A form inside a table owns the controls the parser associates with it; radio groups follow changes of name, type and form; `input`, `change`, `submit` and `reset` events are trusted.
 - Value rules of the HTML Standard for color (any CSS colour), range, date and textarea; `:optional` on any field; a readonly control is barred from validation; a radio button clicked again fires nothing; `:-webkit-autofill` parses.
 - A click on an `a` or `area` without `href` acts on what is around it.
@@ -172,6 +180,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A MathML `annotation-xml` element with an HTML `encoding` that `innerHTML` or a script made parses its own `innerHTML` as HTML.
 - A document whose styles a thread computed last, and a snapshot that a live page's styles read last, are no longer kept in memory by the
   style caches.
+
+### Deprecated
+
+- `display: run-in` is an invalid value, as in browsers. `DisplayOutside.RunIn` is obsolete and no parsed value has it.
 
 ## [1.15.0] - 2026-12-26
 

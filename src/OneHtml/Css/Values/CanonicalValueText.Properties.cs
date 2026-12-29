@@ -486,7 +486,7 @@ internal static partial class CanonicalValueText
         {
             switch (x.Word)
             {
-                case "block" or "inline" or "run-in" when outside is null: outside = x.Word; break;
+                case "block" or "inline" when outside is null: outside = x.Word; break;
                 case "flow" or "flow-root" or "table" or "flex" or "grid" or "grid-lanes" or "ruby" or "math" when inside is null: inside = x.Word; break;
                 case "list-item": listItem = true; break;
                 default: return null;
@@ -518,14 +518,12 @@ internal static partial class CanonicalValueText
             ("block", "flow-root") => "flow-root",
             ("inline", "flow") => "inline",
             ("inline", "flow-root") => "inline-block",
-            ("run-in", "flow") => "run-in",
             ("inline", "ruby") => "ruby",
             ("inline", "math") => "math",
             ("inline", "grid-lanes") => "inline grid-lanes",
             ("block", "ruby" or "math") => "block " + inside,
             ("block", _) => inside,
-            ("inline", _) => "inline-" + inside,
-            _ => outside + " " + inside,
+            _ => "inline-" + inside,
         };
     }
 
@@ -981,6 +979,12 @@ internal static partial class CanonicalValueText
 
         // A name that reads as one of the other keywords keeps every keyword, so that it parses back as the name.
         bool all = name is "normal" or "reverse" or "alternate" or "alternate-reverse" or "forwards" or "backwards" or "both" or "running" or "paused";
+        // So does one that reads as a timing function or an iteration count, for those components.
+        if (name is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end")
+        {
+            timing ??= "ease";
+        }
+
         var parts = new List<string>();
         bool delayed = delay is not (null or "0s");
         if (duration is not null and not "auto" && (duration != "0s" || delayed))
@@ -988,7 +992,7 @@ internal static partial class CanonicalValueText
             parts.Add(duration);
         }
 
-        if (timing is not (null or "ease"))
+        if (timing is not (null or "ease") || (timing is not null && name is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end"))
         {
             parts.Add(timing);
         }

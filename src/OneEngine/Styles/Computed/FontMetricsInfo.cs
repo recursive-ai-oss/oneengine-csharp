@@ -36,6 +36,20 @@ public readonly struct FontMetricsInfo
         IdeographicAdvance = ideographicAdvance;
     }
 
+    // Whether the face has the zero and the water ideograph at all: an advance of 0 is a measure, a missing glyph is not (CSS Values 4 section 6.1.1).
+    internal bool ZeroMeasured { get; init; }
+
+    internal bool IdeographMeasured { get; init; }
+
+    // These metrics with the zero's advances from one face and the ideograph's from another: each is measured in the face that draws it.
+    internal FontMetricsInfo WithAdvances(in FontMetricsInfo zero, in FontMetricsInfo ideograph) => new(
+        Size, Ascent, Descent, LineGap, XHeight, CapHeight, UnderlinePosition, UnderlineThickness, StrikeoutPosition, StrikeoutThickness,
+        zero.ZeroAdvance, ideograph.IdeographicAdvance, zero.VerticalZeroAdvance, ideograph.VerticalIdeographicAdvance)
+    {
+        ZeroMeasured = zero.ZeroMeasured,
+        IdeographMeasured = ideograph.IdeographMeasured,
+    };
+
     /// <summary>The font size the values are scaled to.</summary>
     public float Size { get; }
 

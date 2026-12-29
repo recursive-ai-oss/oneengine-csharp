@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using OneFont;
 
 namespace OneRender.Painting;
@@ -119,6 +120,18 @@ public sealed partial class DisplayList
     /// </summary>
     internal static ulong SvgKeyOf(string markup, in PaintColor color)
     {
+        // A drawing that stays is keyed again by every paint: the hash of its markup is kept with the string.
+        ulong h = MarkupHashes.GetValue(markup, static m => new StrongBox<ulong>(MarkupHash(m))).Value;
+        h = Fnv32(h, BitConverter.SingleToUInt32Bits(color.R));
+        h = Fnv32(h, BitConverter.SingleToUInt32Bits(color.G));
+        h = Fnv32(h, BitConverter.SingleToUInt32Bits(color.B));
+        return Fnv32(h, BitConverter.SingleToUInt32Bits(color.A));
+    }
+
+    private static readonly ConditionalWeakTable<string, StrongBox<ulong>> MarkupHashes = new();
+
+    private static ulong MarkupHash(string markup)
+    {
         const ulong Prime = 0x100000001B3UL;
         ulong h = 0xCBF29CE484222325UL;
         foreach (char c in markup)
@@ -127,10 +140,7 @@ public sealed partial class DisplayList
             h = (h ^ (byte)(c >> 8)) * Prime;
         }
 
-        h = Fnv32(h, BitConverter.SingleToUInt32Bits(color.R));
-        h = Fnv32(h, BitConverter.SingleToUInt32Bits(color.G));
-        h = Fnv32(h, BitConverter.SingleToUInt32Bits(color.B));
-        return Fnv32(h, BitConverter.SingleToUInt32Bits(color.A));
+        return h;
     }
 
     private static ulong Fnv32(ulong h, uint v)

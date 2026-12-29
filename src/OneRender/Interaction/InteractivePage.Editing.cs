@@ -48,6 +48,8 @@ public sealed partial class InteractivePage
             {
                 // A value a listener set is shown first, so the edit goes into it, at the caret the script left.
                 page._carriedOutcome |= page.DrainDomFormState(page._editToken);
+                // A listener that hid the field takes the edit with it.
+                proceed = composing || page.EditedFieldShows();
             }
 
             return proceed;
@@ -143,16 +145,19 @@ public sealed partial class InteractivePage
         return k is ControlKind.TextField or ControlKind.Password or ControlKind.TextArea;
     }
 
-    // :placeholder-shown follows what the control holds (HTML §4.16.3), so the cascade is told when it becomes empty or stops being so.
+    // :placeholder-shown follows what the control holds (HTML §4.16.3), so the cascade is told when it becomes empty or stops being so;
+    // with dir=auto the value also decides the direction (HTML §3.2.6.4), so it is told when that turns as well.
     private void ShowEmptiness(Node control, TextEditSession s)
     {
         bool empty = s.Editor.Length == 0;
-        if (empty == s.CascadeEmpty || !IsEditableText(control))
+        bool turned = s.TextIsRtl != s.CascadeRtl && "auto".Equals(control.GetAttribute("dir"), StringComparison.OrdinalIgnoreCase);
+        if (!IsEditableText(control) || (empty == s.CascadeEmpty && !turned))
         {
             return;
         }
 
         s.CascadeEmpty = empty;
+        s.CascadeRtl = s.TextIsRtl;
         s.FedCascade = true;
         LiveDocumentStyles live = EnsureLive();
         live.ApplyFormState([FormStateChange.InputValue(InSnapshot(control), s.Editor.Text.ToString())]);
@@ -187,6 +192,7 @@ public sealed partial class InteractivePage
         s.Editor.SetValue(HtmlFrontEnd.InitialValue(element, kind));
         s.Initial = s.Editor.Text.ToString();
         s.CascadeEmpty = s.Editor.Length == 0;
+        s.CascadeRtl = s.TextIsRtl;
         s.Editor.Select(0, 0);
         s.Placeholder = HtmlFrontEnd.PlaceholderOf(element, kind);
         s.RebuildDisplay();
@@ -744,10 +750,17 @@ public sealed partial class InteractivePage
     /// <returns>False for any other node.</returns>
     public bool IsComposingIn(Node control) => SessionFor(control, create: false)?.Composing ?? false;
 
+    // False once a script has hidden the field being edited: typing and editing commands leave such a field alone.
+    private bool EditedFieldShows()
+    {
+        FlushPending(autofocus: false);
+        return !_editElement.IsNull && FocusRules.IsRendered(_editElement, _page.Styled);
+    }
+
     private InputOutcome RunEdit(Func<TextEditSession, bool> action, double time, CancellationToken ct)
     {
         TextEditSession? s = Active();
-        if (s is null)
+        if (s is null || !EditedFieldShows())
         {
             return InputOutcome.None;
         }

@@ -86,6 +86,12 @@ internal static class PseudoNames
 
     public static int ScrollButtonKindOf(string indexName)
     {
+        // Asked for every pseudo-element cascade: most names are ruled out by their first letter.
+        if (!indexName.StartsWith('s'))
+        {
+            return -1;
+        }
+
         int i = Array.IndexOf(ScrollButtonNames, indexName);
         return i < 0 ? -1 : (int)PseudoElementKind.ScrollButtonUp + i;
     }
@@ -112,6 +118,12 @@ internal static class PseudoNames
             {
                 return [];
             }
+        }
+
+        // A pseudo-element of a picker has no box of its own.
+        if (parts.Length >= 2 && parts[^1].Kind == SimpleKind.PseudoElement && parts[^2] is { Kind: SimpleKind.PseudoElement, Name: "picker" })
+        {
+            return [];
         }
 
         // ::before::marker and ::after::marker are the markers of generated boxes, a style of their own (CSS Pseudo-Elements 4 section 4.2).

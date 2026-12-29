@@ -436,9 +436,11 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        // An axis touch-action does not allow stays put, and a gesture that starts well along one axis stays on it.
-        bool horizontal = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(dy) <= 2 * Math.Abs(dx);
-        bool vertical = (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(dx) <= 2 * Math.Abs(dy);
+        // An axis touch-action does not allow stays put, and a gesture that starts well along one axis stays on it, unless the scroll
+        // container it starts in turns that off (CSS Overflow 5, scroll-axis-lock).
+        bool locks = LocksScrollAxis(down.Fragment.Index);
+        bool horizontal = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && (!locks || Math.Abs(dy) <= 2 * Math.Abs(dx));
+        bool vertical = (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && (!locks || Math.Abs(dx) <= 2 * Math.Abs(dy));
         slot.PanX = horizontal;
         slot.PanY = vertical;
 
@@ -679,6 +681,25 @@ public sealed partial class InteractivePage
     private bool _hoverPending;
     private int _keyDepth;
     private bool _keyHoverPending;
+
+    private const double FrameMs = 16;
+    private double _scrollHoverTime = double.NegativeInfinity;
+    private bool _scrollHoverPending;
+
+    // Pointer Events 3 lets the boundary events a layout change causes wait, for performance. Scrolls that come faster than frames
+    // look under the pointer once more at the next frame, not once each. An input without a later time than the last is not held back.
+    private InputOutcome RefreshHoverAfterScroll(double time)
+    {
+        if (_havePointer && time > _scrollHoverTime && time - _scrollHoverTime < FrameMs)
+        {
+            _scrollHoverPending = true;
+            return InputOutcome.None;
+        }
+
+        _scrollHoverTime = time;
+        _scrollHoverPending = false;
+        return RefreshHover();
+    }
 
     // Re-checks what is under the pointer after the content moved under it (scrolling, relayout), firing boundary events only.
     private InputOutcome RefreshHover(bool boundaryOnly = false)
