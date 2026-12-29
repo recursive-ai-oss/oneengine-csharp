@@ -46,6 +46,12 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
+        // A drag over a canvas is the page's to read: it selects nothing.
+        if (target.IsElement && target.Namespace == ElementNamespace.Html && target.LocalName == "canvas")
+        {
+            return RemoveSelection() ? InputOutcome.EditChanged : InputOutcome.None;
+        }
+
         bool atText = CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) && HostOf(tn).IsNull && !InFormControl(tn);
         bool excluded = atText && _queries.GetUsedUserSelect(tn.Parent) == UserSelectKind.None;
         // Off the content, a press puts the caret at the nearest position, as browsers do.
@@ -118,7 +124,8 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        if (_pageDragAnchor.IsNull || !IsInDocument(_pageDragAnchor) || !CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) || !HostOf(tn).IsNull)
+        if (_pageDragAnchor.IsNull || !IsInDocument(_pageDragAnchor) || IsOverUnselectable(p.X, p.Y)
+            || !CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) || !HostOf(tn).IsNull)
         {
             return InputOutcome.None;
         }
@@ -142,6 +149,10 @@ public sealed partial class InteractivePage
 
         return SetBaseAndExtent(_pageDragAnchor, ao, tn, off) ? InputOutcome.EditChanged : InputOutcome.None;
     }
+
+    // A drag over what user-select: none covers leaves the selection where it was (CSS UI 4 section 6.1).
+    private bool IsOverUnselectable(double x, double y) => _hits.HitTest(x, y, out HitResult hit) && !hit.Node.IsNull
+        && _queries.GetUsedUserSelect(hit.Node.IsElement ? hit.Node : hit.Node.Parent) == UserSelectKind.None;
 
     // The word of UAX #29 that holds the character at the offset, or before it at the end of the text.
     private static void WordAround(string text, int offset, out int start, out int end)

@@ -1215,17 +1215,28 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        if (!CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) || _hostDragAnchor.IsNull || !_snap!.Contains(_hostDragAnchor))
+        if (_hostDragAnchor.IsNull || !_snap!.Contains(_hostDragAnchor))
+        {
+            return InputOutcome.None;
+        }
+
+        Node anchorNode = _snap.ToNode(_hostDragAnchor);
+        Node host = HostOf(anchorNode);
+        bool found = CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) && HostOf(tn).Equals(host) && !IsOverUnselectable(p.X, p.Y);
+        if (!found && !host.IsNull)
+        {
+            // Outside the host the selection goes on to the host's edge nearest the pointer.
+            Rect hb = _queries.GetBoundingClientRect(_snap.ToMutable(host));
+            double x = Math.Clamp(p.X, hb.X + 1, Math.Max(hb.X + 1, hb.Right - 1)), y = Math.Clamp(p.Y, hb.Y + 1, Math.Max(hb.Y + 1, hb.Bottom - 1));
+            found = CaretPositionFromPoint(x, y, out tn, out off) && HostOf(tn).Equals(host);
+        }
+
+        if (!found)
         {
             return InputOutcome.None;
         }
 
         MutableNode mt = _snap.ToMutable(tn);
-        Node anchorNode = _snap.ToNode(_hostDragAnchor);
-        if (!HostOf(tn).Equals(HostOf(anchorNode)))
-        {
-            return InputOutcome.None;
-        }
 
         int ao = _hostDragAnchorOffset;
         if (_hostDragUnit == 2 && HostDom.IsText(mt))

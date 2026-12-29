@@ -1,0 +1,160 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Layout;
+using OneRender.Painting;
+using OneRender.Text;
+using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+// Copy and paste carry markup as well as text, pasted markup loses what could run, and a selection across shadow trees is painted.
+public class ClipboardMarkupTests
+{
+    private sealed class MarkupClipboard : IDataClipboard
+    {
+        public string? Text;
+        public string? Html;
+
+        public string? GetText() => Text;
+
+        public void SetText(string text) => (Text, Html) = (text, null);
+
+        public void Read(DataTransfer data)
+        {
+            if (Html is not null)
+            {
+                data.SetData("text/html", Html);
+            }
+        }
+
+        public void Write(DataTransfer data) => (Text, Html) = (data.GetData("text/plain"), data.GetData("text/html"));
+    }
+
+    private static (MutableDocument Md, InteractivePage Page, MarkupClipboard Clip) Open(string body)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html>" + body);
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, Scrollbars = ScrollbarMode.Hidden });
+        var clip = new MarkupClipboard();
+        p.Clipboard = clip;
+        return (md, p, clip);
+    }
+
+    private static void Paste(InteractivePage p, MutableNode into)
+    {
+        p.Focus(into, FocusReason.Script);
+        p.CollapseSelection(into, 0);
+        p.HandleKey(Ix.Key("v", m: KeyModifiers.Control));
+    }
+
+    [Theory]
+    [InlineData("<span id=copy style='font-weight:bold'>copy this</span>", "<span style=\"font-weight: 700;\">copy this</span>")]
+    [InlineData("<b id=copy>rich</b>", "<b>rich</b>")]
+    [InlineData("<div id=copy>\n  <a href='#x' onclick='go()'>link</a>\n</div>", "<a href=\"#x\">link</a>")]
+    [InlineData("<p id=copy>plain</p>", "plain")]
+    public void ACopiedSelectionTravelsAsMarkup(string body, string html)
+    {
+        var (md, p, clip) = Open(body);
+        p.SelectAllChildren(md.GetElementById("copy"));
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.Equal(html, clip.Html);
+    }
+
+    [Theory]
+    [InlineData("<img src=x.png onerror=alert(1)><script>alert(1)</script>", "<img src=\"x.png\">")]
+    [InlineData("<a href=' JaVa\tScript:alert(1)'>a</a>", "<a>a</a>")]
+    [InlineData("<a href='data:text/html,x' ping=/p>a</a>", "<a>a</a>")]
+    [InlineData("<form action=/steal><x-run onfocus=f()><b>b</b></x-run></form><iframe srcdoc='<script></script>'></iframe><meta http-equiv=refresh>", "<b>b</b>")]
+    [InlineData("<svg><a xlink:href='javascript:x'><set attributeName=href to=javascript:x></set><text>t</text></a></svg>", "<svg><a><text>t</text></a></svg>")]
+    public void PastedMarkupLosesWhatCouldRun(string clipboard, string expected)
+    {
+        var (md, p, clip) = Open("<div id=into contenteditable></div>");
+        (clip.Text, clip.Html) = ("t", clipboard);
+        MutableNode into = md.GetElementById("into");
+        Paste(p, into);
+        Assert.Equal(expected, into.GetHtml());
+    }
+
+    [Fact]
+    public void PastedBlocksSplitAParagraphAndAPlaintextHostTakesTheText()
+    {
+        var (md, p, clip) = Open("<div contenteditable><p id=into>ab</p></div><div id=plain contenteditable=plaintext-only></div>");
+        (clip.Text, clip.Html) = ("one", "<p>one</p>");
+        MutableNode para = md.GetElementById("into");
+        MutableNode host = para.Parent;
+        p.Focus(host, FocusReason.Script);
+        p.CollapseSelection(para.FirstChild, 1);
+        p.HandleKey(Ix.Key("v", m: KeyModifiers.Control));
+        Assert.Equal("a|one|b", string.Join("|", Texts(host)));
+
+        MutableNode plain = md.GetElementById("plain");
+        Paste(p, plain);
+        Assert.Equal("one", plain.GetHtml());
+    }
+
+    private static System.Collections.Generic.IEnumerable<string> Texts(MutableNode parent)
+    {
+        for (MutableNode c = parent.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            Assert.Equal("p", c.LocalName);
+            yield return c.TextContent;
+        }
+    }
+
+    [Fact]
+    public void ADragFromACanvasSelectsNothing()
+    {
+        var (_, p, _) = Open("<style>body{margin:0}canvas{display:block}</style><p>text</p><canvas width=100 height=100></canvas><p>more</p>");
+        p.PointerSelectsText = true;
+        p.HandlePointer(Ix.Move(2, 80));
+        p.HandlePointer(Ix.Down(2, 80, 10));
+        p.HandlePointer(Ix.Move(98, 80));
+        p.HandlePointer(Ix.Up(98, 80, 30));
+        p.Flush();
+        Assert.Equal(string.Empty, p.GetDocumentSelectionText());
+    }
+
+    [Theory]
+    [InlineData("\uD76C\uC9C4DJ", 2)]
+    [InlineData("DJ\uD76C\uC9C4", 2)]
+    public void AWordStopsBetweenHangulAndLatin(string text, int stop)
+    {
+        var (md, p, _) = Open("<div id=t contenteditable>" + text + "</div>");
+        MutableNode node = md.GetElementById("t").FirstChild;
+        p.CollapseSelection(node, 0);
+        p.ModifySelection(SelectionAlteration.Move, SelectionModifyDirection.Forward, SelectionGranularity.Word);
+        Assert.Equal(stop, p.DocumentSelection.FocusOffset);
+    }
+
+    [Fact]
+    public void ASelectionAcrossShadowTreesIsPaintedLikeTheSameSelectionWithoutThem()
+    {
+        RgbaImage expected = Draw("<div>before</div><div id=a>inner one</div><div>between</div><div id=b>inner two</div>", shadow: false);
+        RgbaImage actual = Draw("<div>before</div><div id=a></div><div>between</div><div id=b></div>", shadow: true);
+        Assert.Equal(expected.Pixels, actual.Pixels);
+
+        static RgbaImage Draw(string body, bool shadow)
+        {
+            var (md, p, _) = Open(body);
+            MutableNode a = md.GetElementById("a"), b = md.GetElementById("b");
+            if (shadow)
+            {
+                (a, b) = (Attach(md, a, "inner one"), Attach(md, b, "inner two"));
+                p.Flush();
+            }
+
+            Assert.True(p.SetBaseAndExtent(a.FirstChild, 3, b.FirstChild, 5));
+            var retained = new RetainedDisplayList();
+            p.Repaint(new Painter(), retained, new PaintOptions(400, 300) { Fonts = FontProviders.CreateDefault(), Scroll = p.Page.Scroll });
+            return DisplayListRasterizer.Render(retained.Current, 400, 300, new RasterOptions { Background = PaintColor.White });
+        }
+
+        static MutableNode Attach(MutableDocument md, MutableNode host, string text)
+        {
+            MutableNode root = host.AttachShadow(new ShadowRootInit(ShadowRootMode.Open));
+            root.AppendChild(md.CreateTextNode(text));
+            return root;
+        }
+    }
+}
