@@ -30,9 +30,9 @@ internal static partial class ValueGrammar
         ["mask-layer"] = "[ none | <image> ] || <position> [ / <bg-size> ]? || <repeat-style> || <coord-box> || [ <coord-box> | no-clip ] || <compositing-operator> || <masking-mode>",
         // CSS Images 4 sections 2 and 3: <image> and the functions it lists. A prefixed legacy function takes any arguments.
         ["image"] = "<url> | <image-function>",
-        ["image-function"] = "<gradient> | image(<color>) | <image-set-fn> | cross-fade(<cf-image>#) | light-dark(<image> , <image>) | -webkit-cross-fade() | element() | -moz-element() | paint() | src()",
+        ["image-function"] = "<gradient> | image(<color>) | <image-set-fn> | cross-fade(<cf-image>#) | light-dark([ <image> | none ] , [ <image> | none ]) | -webkit-cross-fade() | element() | -moz-element() | paint() | src()",
         ["image-set-fn"] = "image-set(<image-set-option>#) | -webkit-image-set(<image-set-option>#)",
-        ["image-set-option"] = "[ <image> | <string> ] [ <resolution> || type(<string>) ]?",
+        ["image-set-option"] = "[ <image> | <string> ] [ <resolution [0,∞]> || type(<string>) ]?",
         ["cursor-image"] = "<url> | <image-set-fn> | light-dark(<cursor-leaf> , <cursor-leaf>)",
         ["cursor-leaf"] = "<url> | <image-set-fn>",
         ["cf-image"] = "[ <image> | <color> ] && <percentage [0,100]>?",
@@ -294,7 +294,7 @@ internal static partial class ValueGrammar
         ["text-box"] = "normal | [ none | trim-start | trim-end | trim-both ] || [ auto | <text-edge> ]",
         ["text-autospace"] = "<text-autospace-value>",
         ["text-spacing-trim"] = "<text-spacing-trim-value>",
-        ["text-spacing"] = "none | auto | <text-spacing-trim-value> || <text-autospace-value>",
+        ["text-spacing"] = "none | auto | [ normal | space-all | space-first | trim-start | trim-both | trim-all ] || [ normal | no-autospace | [ ideograph-alpha || ideograph-numeric || punctuation ] || [ insert | replace ] ]",
         ["counter-increment"] = "[ <ident-not:none> <integer>? ]+ | none",
         ["counter-set"] = "[ <ident-not:none> <integer>? ]+ | none",
         ["counter-reset"] = "[ <ident-not:none> <integer>? | reversed(<ident-not:none>) <integer>? ]+ | none",
@@ -317,6 +317,10 @@ internal static partial class ValueGrammar
 
     private static readonly Dictionary<string, string> ParseTime = new(StringComparer.Ordinal)
     {
+        // Legacy spellings: CSS Text 3 section 7.3, CSS Writing Modes 4 sections 3.2.1 and 5.1.
+        ["text-justify"] = "[ auto | none | inter-word | inter-character | ruby ] || no-compress | distribute",
+        ["text-orientation"] = "mixed | upright | sideways | sideways-right",
+        ["writing-mode"] = "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr | lr | lr-tb | rl | rl-tb | tb | tb-rl",
         // The properties with a unitless length quirk (CSS Values 4 appendix C): a number without a unit that the quirk has not
         // rewritten is invalid, so these are judged in full. The legacy sizing keywords are those Chrome 156 takes.
         ["width"] = "auto | " + SizeValue,

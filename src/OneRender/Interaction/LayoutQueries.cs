@@ -847,7 +847,7 @@ public sealed partial class LayoutQueries
     public int ScrollWidth(Node element)
     {
         StyledNode s = StyledOf(element);
-        Fragment f = FirstFragment(s);
+        Fragment f = FirstFragment(_styled.ScrollBox(s));
         // CSSOM View: an inline box has no scrolling area, whatever it holds.
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
@@ -921,7 +921,7 @@ public sealed partial class LayoutQueries
     public int ScrollHeight(Node element)
     {
         StyledNode s = StyledOf(element);
-        Fragment f = FirstFragment(s);
+        Fragment f = FirstFragment(_styled.ScrollBox(s));
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
             return 0;
@@ -1055,6 +1055,7 @@ public sealed partial class LayoutQueries
             return (r.ClampX(_scroll.ViewportX), r.ClampY(_scroll.ViewportY));
         }
 
+        s = _styled.ScrollBox(s);
         if (_owner is not null && !element.IsNull)
         {
             // A single-line field being edited scrolls its text inside itself (HTML §15.5.1); that offset is its scrollLeft.

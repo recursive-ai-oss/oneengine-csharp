@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Numerics;
 
@@ -15,14 +14,9 @@ namespace RecursiveAI.OneHtml.Css;
 internal sealed class PseudoStyleCache
 {
     private const int KindCount = 64;
-    private readonly ConcurrentDictionary<long, ComputedStyle> _present;
+    private readonly PresentStyles _present = new();
     private readonly long[]?[] _absent = new long[]?[KindCount];
     private readonly long[]?[] _boxless = new long[]?[KindCount];
-
-    public PseudoStyleCache() => _present = new();
-
-    // Made at its size: growing a concurrent dictionary takes all its locks and files every entry again.
-    private PseudoStyleCache(int styles) => _present = new(-1, styles);
 
     /// <summary>Whether the key was recorded as generating no box, its style not computed.</summary>
     public bool IsBoxless(long key) => IsSet(_boxless, key);
@@ -69,7 +63,7 @@ internal sealed class PseudoStyleCache
     /// <param name="keep">A further test of a new index, or null.</param>
     public PseudoStyleCache Carry(int[]? oldToNew, IEnumerable<int> distrust, Func<int, bool>? keep)
     {
-        var carried = new PseudoStyleCache(_present.Count);
+        var carried = new PseudoStyleCache();
         long[] dropped = [];
         foreach (int element in distrust)
         {
@@ -82,6 +76,18 @@ internal sealed class PseudoStyleCache
             dropped[w] |= 1L << (element & 63);
         }
 
+        // The old indices outside [first, end) are where they were.
+        int first = 0, end = oldToNew?.Length ?? 0;
+        while (first < end && oldToNew![first] == first)
+        {
+            first++;
+        }
+
+        while (end > first && oldToNew![end - 1] == end - 1)
+        {
+            end--;
+        }
+
         bool Stays(ref long element)
         {
             if (oldToNew is not null)
@@ -92,12 +98,31 @@ internal sealed class PseudoStyleCache
             return element >= 0 && ((element >> 6) >= dropped.Length || (dropped[element >> 6] & (1L << (int)(element & 63))) == 0) && (keep is null || keep((int)element));
         }
 
-        foreach ((long key, ComputedStyle style) in _present)
+        // A commit that changes nothing a held style belongs to (most do) takes the styles over without copying them.
+        bool all = true;
+        foreach ((long key, ComputedStyle _) in _present)
         {
             long element = key >> 6;
-            if (Stays(ref element))
+            if (!Stays(ref element) || element != key >> 6)
             {
-                carried._present[(element << 6) | (key & (KindCount - 1))] = style;
+                all = false;
+                break;
+            }
+        }
+
+        if (all)
+        {
+            carried._present.ShareFrom(_present);
+        }
+        else
+        {
+            foreach ((long key, ComputedStyle style) in _present)
+            {
+                long element = key >> 6;
+                if (Stays(ref element))
+                {
+                    carried._present.GetOrAdd((element << 6) | (key & (KindCount - 1)), style);
+                }
             }
         }
 
@@ -115,9 +140,30 @@ internal sealed class PseudoStyleCache
                     continue;
                 }
 
-                if (oldToNew is null && keep is null)
+                if (keep is null)
                 {
+                    // Bits of elements that stand where they stood are copied a word at a time; only the others move one by one.
                     long[] copy = (long[])words.Clone();
+                    if (oldToNew is not null)
+                    {
+                        long size = (long)copy.Length << 6;
+                        Clear(copy, first, Math.Min(end, size));
+                        Clear(copy, oldToNew.Length, size);
+                        for (long element = first; element < end && element < size; element++)
+                        {
+                            long moved = oldToNew[element];
+                            if (moved >= 0 && (words[element >> 6] & (1L << (int)(element & 63))) != 0)
+                            {
+                                if ((moved >> 6) >= copy.Length)
+                                {
+                                    Array.Resize(ref copy, Math.Max((int)(moved >> 6) + 1, copy.Length * 2));
+                                }
+
+                                copy[moved >> 6] |= 1L << (int)(moved & 63);
+                            }
+                        }
+                    }
+
                     for (int w = Math.Min(copy.Length, dropped.Length) - 1; w >= 0; w--)
                     {
                         copy[w] &= ~dropped[w];
@@ -149,6 +195,17 @@ internal sealed class PseudoStyleCache
 
                 to[kind] = target;
             }
+        }
+    }
+
+    private static void Clear(long[] bits, long from, long to)
+    {
+        for (long i = from; i < to;)
+        {
+            int at = (int)(i & 63);
+            int count = (int)Math.Min(64 - at, to - i);
+            bits[i >> 6] &= ~((count == 64 ? -1L : (1L << count) - 1) << at);
+            i += count;
         }
     }
 

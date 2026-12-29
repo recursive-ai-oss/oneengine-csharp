@@ -487,26 +487,75 @@ internal static class SvgPresentationAttributes
     /// SVG 2 §9.3 path data as the string the <c>d</c> property takes (<c>none | &lt;string&gt;</c> in the property table). Path data with a grammar
     /// error makes the declaration invalid (the property takes no partial path), so it is checked here against the grammar of §9.3.9.
     /// </summary>
-    private static string? PathData(string raw)
+    private static string? PathData(string raw) => CanonicalPath(raw) is { } path ? "\"" + path + "\"" : null;
+
+    /// <summary>
+    /// Path data as the computed value of <c>d</c> writes it, <c>M 0 0 l 1 1 Z</c>: one command letter before every set of
+    /// arguments, relative commands kept relative (SVG 2 section 9.3). Null when the data is not a valid path.
+    /// </summary>
+    internal static string? CanonicalPath(string d)
     {
-        if (!IsValidPath(raw))
+        if (!IsValidPath(d))
         {
             return null;
         }
 
-        var sb = new StringBuilder(raw.Length + 8);
-        sb.Append('"');
-        foreach (char c in raw)
+        var sb = new StringBuilder(d.Length + 16);
+        int i = 0;
+        char command = 'M';
+        bool written = false;
+        while (true)
         {
-            if (c is '"' or '\\')
+            SkipPathSeparators(d, ref i);
+            if (i >= d.Length)
             {
-                sb.Append('\\');
+                return sb.ToString();
             }
 
-            sb.Append(c == '\n' || c == '\r' || c == '\f' ? ' ' : c);
-        }
+            if (PathArity(d[i]) >= 0 && d[i] is not ('e' or 'E'))
+            {
+                command = d[i++];
+            }
+            else if (command is 'M' or 'm')
+            {
+                command = command == 'M' ? 'L' : 'l';
+            }
 
-        return sb.Append('"').ToString();
+            if (written)
+            {
+                sb.Append(' ');
+            }
+
+            written = true;
+            sb.Append(command == 'z' ? 'Z' : command);
+            int arity = PathArity(command);
+            for (int k = 0; k < arity; k++)
+            {
+                SkipPathSeparators(d, ref i);
+                if ((command | 0x20) == 'a' && k is 3 or 4)
+                {
+                    sb.Append(' ').Append(d[i++]);
+                    continue;
+                }
+
+                int start = i;
+                SkipNumber(d, ref i);
+                double value = double.Parse(d.AsSpan(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture);
+                // Six significant digits, as CSS serializes a number; adding zero turns -0 into 0.
+                double rounded = double.Parse(value.ToString("G6", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+                sb.Append(' ').Append((rounded + 0.0).ToString("0.######", CultureInfo.InvariantCulture));
+            }
+        }
+    }
+
+    private static void SkipPathSeparators(string s, ref int i)
+    {
+        SkipPathSpace(s, ref i);
+        if (i < s.Length && s[i] == ',')
+        {
+            i++;
+            SkipPathSpace(s, ref i);
+        }
     }
 
     private static int PathArity(char command) => (command is >= 'A' and <= 'Z' ? (char)(command | 0x20) : command) switch
