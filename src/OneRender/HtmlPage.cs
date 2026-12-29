@@ -798,7 +798,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         table.DevicePixelRatio = options.DevicePixelRatio;
         table.Fonts = options.Fonts;
         var styled = new StyledTree(table) { Resolver = options.Replaced, DocumentBaseUrl = DocumentBase(document, options.BaseUrl), DocumentAddress = options.BaseUrl, HostRunsFrames = options.HostRunsFrames, PositionTryRules = PositionTryRules.Scan(styles, styles.Context.Media, cancellationToken) };
-        var front = new HtmlFrontEnd(styled) { Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme, ContainerMarginWidth = options.ContainerMarginWidth, ContainerMarginHeight = options.ContainerMarginHeight };
+        var front = new HtmlFrontEnd(styled) { Relevance = scroll?.Remembered, Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme, ContainerMarginWidth = options.ContainerMarginWidth, ContainerMarginHeight = options.ContainerMarginHeight };
         front.Smil = motion?.Smil;
         front.BuildFor(styles, document, cancellationToken);
 

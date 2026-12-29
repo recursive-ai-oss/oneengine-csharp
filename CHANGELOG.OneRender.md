@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `container-type: anchored` and `@container anchored(fallback)` queries (CSS Anchor Positioning 2).
 - `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
 - `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
@@ -20,6 +21,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `:user-valid` and `:user-invalid` match once the user commits a change or submits the form, and no longer after a reset.
 - The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.
 - A `textarea` whose text does not fit gets scrollbars.
+- Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
+- `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
 - A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
 - `getKeyframes()` of a view transition group animation gives its end keyframe.
@@ -110,6 +113,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - SVG: the geometry and paint properties (`cx`, `r`, `fill`, …) animate from `element.animate()` as from CSS, also on elements outside an `svg`, and compose with `add` and `accumulate`.
 
+- `content-visibility: auto`: an interactive page skips elements that are not relevant to the user, sizes them by `contain-intrinsic-size` and fires `contentvisibilityautostatechange`; `content-visibility: hidden` draws no replaced content and is not scrolled into.
+- Fixed: box `shape-outside` values follow `corner-shape`; percentage parts of `calc()` minimums count as zero in intrinsic sizes; a size-contained item of a column flex container starts from its `contain-intrinsic-size`; an image with a content-keyword minimum or maximum is laid out again when its file arrives.
 - Paged output: a safe printable inset is applied as at most a quarter of the sheet's shorter side, so a very large one no longer shrinks the page area to 1px.
 - The rendered legend of a multi-column fieldset stays in the border, above the columns.
 - Multi-column: an absolutely positioned box whose containing block is a positioned inline box, or a nested multi-column container, is cut by the columns that fragment it.

@@ -32,6 +32,9 @@ internal sealed class PositionChoices
         public int Last;
         public FallbackSensitive LastStyle;
         public PositionTryRules? LastRules;
+
+        /// <summary>What anchored() queries are told of the option in use; kept only for a container-type: anchored box.</summary>
+        public AppliedFallback? Applied;
     }
 
     private readonly Dictionary<(int Node, int Generation), Choice> _choices = new();
@@ -47,6 +50,8 @@ internal sealed class PositionChoices
 
         return c;
     }
+
+    public Choice? Find(int node, int generation) => _choices.GetValueOrDefault((node, generation));
 
     /// <summary>A frame is shown: what each box uses becomes its last successful option. A box that is no longer generated forgets.</summary>
     public void Record(BoxTree boxes)
