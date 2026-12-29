@@ -294,6 +294,13 @@ internal sealed class HostDom
     public DomPoint Step(DomPoint p, bool forward)
     {
         MutableNode cur, container;
+        // A host holding only the white space of its markup shows nothing to step over (CSS Text 3 section 4.1: it collapses away).
+        if (IsText(p.Node) && p.Node.Parent.Equals(Host) && p.Node.PreviousSibling.IsNull && p.Node.NextSibling.IsNull
+            && p.Node.Data.AsSpan().Trim(" \t\r\n\f").IsEmpty && IsBlock(Host) && !PreservesSpaces(Host))
+        {
+            return p;
+        }
+
         if (IsText(p.Node))
         {
             string d = p.Node.Data;

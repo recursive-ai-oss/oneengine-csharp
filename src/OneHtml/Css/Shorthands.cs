@@ -368,6 +368,12 @@ public static partial class Shorthands
     private static void AddLeaf(string name, Slot s, CssTree tree, List<ExpandedLonghand> output, int depth)
     {
         bool isShorthand = PropertyTable.TryGet(name, out PropertyInfo? p) && p.IsShorthand && depth < 4;
+        if (p is not null && !isShorthand)
+        {
+            // A legacy name (font's list says font-stretch) sets the property it stands for (CSS Cascade 5 section 3.1).
+            name = PropertyTable.ResolveAlias(p).Name;
+        }
+
         if (!s.IsSet)
         {
             if (isShorthand)
@@ -400,13 +406,14 @@ public static partial class Shorthands
     {
         foreach (string l in info.Longhands.Concat2(info.ResetLonghands).Concat2(ExtraLonghands(info)))
         {
-            if (depth < 4 && PropertyTable.TryGet(l, out PropertyInfo? p) && p.IsShorthand)
+            if (PropertyTable.TryGet(l, out PropertyInfo? p) && p.IsShorthand && depth < 4)
             {
                 Leaves(p, keyword, output, depth + 1);
             }
             else
             {
-                output.Add(new ExpandedLonghand(l, keyword, default));
+                // The standard name of a legacy one, as AddLeaf writes it.
+                output.Add(new ExpandedLonghand(p is null ? l : PropertyTable.ResolveAlias(p).Name, keyword, default));
             }
         }
     }

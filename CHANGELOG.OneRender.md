@@ -16,11 +16,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
+- The permission elements (`geolocation`, `usermedia`, `camera`, `microphone`, `install`) have bounded computed values: font, spacing, sizes, padding, radius, inset shadows and outline offset (Page Embedded Permission Control).
+- Typing and editing commands leave a text field that a script has hidden unchanged.
+- Ctrl+Backspace or Ctrl+Delete over a selection in an editing host reports `deleteContentBackward` or `deleteContentForward`.
+- Backspace in an editing host that holds only its markup's white space leaves it alone.
+- Faster layout and paint: printable ASCII text is matched to its fonts once per character of a run; a preserved-white-space paragraph with few line breaks is prepared once per layout; an inline SVG drawing is hashed once, not at every paint.
 - Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
 - `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
 - A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
 - `getKeyframes()` of a view transition group animation gives its end keyframe.
+- An SVG `image` whose width or height is `auto` takes its picture's natural size, corrected for the EXIF resolution as an `img` is; `IImageSource.TryGetElementSource` is asked for the element.
 - SVG: `use` reads a file without a fragment, an XML file with another root and the references the copy makes to further files; `text-transform` applies to SVG text; a printed drawing shows its animations at time zero; a `data:` image keeps its fragment out of the drawing, an invalid `viewBox` on a `view` is ignored, a zero `viewBox` shows nothing rather than a broken image, and an overflowing zoomed drawing keeps its zoom and paints no background in its margin.
 - Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.

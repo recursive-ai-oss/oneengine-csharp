@@ -44,6 +44,8 @@ internal static class PropertyIds
     public static readonly int FontSize = Get("font-size");
     public static readonly int LineHeight = Get("line-height");
     public static readonly int FontWeight = Get("font-weight");
+    public static readonly int MathDepth = Get("math-depth");
+    public static readonly int MathStyle = Get("math-style");
     public static readonly int Display = Get("display");
     public static readonly int Visibility = Get("visibility");
     public static readonly int Opacity = Get("opacity");

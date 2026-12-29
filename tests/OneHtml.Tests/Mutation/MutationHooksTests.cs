@@ -549,4 +549,27 @@ public class MutationHooksTests
         Assert.Equal(DomExceptionKind.HierarchyRequest, Assert.Throws<DomException>(() => d.Release(Find(d, "a"))).Kind);
         Assert.Equal(DomExceptionKind.HierarchyRequest, Assert.Throws<DomException>(() => d.Release(d.Root)).Kind);
     }
+
+    private sealed class Stepped(List<string> lines, string name, MutationSteps steps) : MutationHooks
+    {
+        public override MutationSteps Steps => steps;
+        public override void InsertionSteps(MutableNode inserted) => lines.Add(name + " insert " + Name(inserted));
+        public override void AttributeChangeSteps(MutableNode element, string localName, AttributeNamespace ns, string? oldValue, string? value) =>
+            lines.Add(name + " attr " + Name(element) + " " + localName);
+    }
+
+    [Fact]
+    public void Each_step_reaches_only_the_registrations_that_ask_for_it_in_registration_order()
+    {
+        MutableDocument d = Doc("<div id=p></div>");
+        var lines = new List<string>();
+        d.AddMutationHooks(new Stepped(lines, "named", MutationSteps.AttributeChange | MutationSteps.Insertion), "i");
+        d.AddMutationHooks(new Stepped(lines, "attrs", MutationSteps.AttributeChange));
+        d.AddMutationHooks(new Stepped(lines, "inserts", MutationSteps.Insertion));
+        Find(d, "p").SetInnerHtml("<i id=a></i><b id=c></b>");
+
+        Assert.Equal(
+            ["named attr a id", "attrs attr a id", "attrs attr c id", "named insert a", "inserts insert a", "inserts insert c"],
+            lines);
+    }
 }

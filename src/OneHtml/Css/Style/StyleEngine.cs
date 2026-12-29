@@ -72,6 +72,9 @@ internal sealed class CascadeScratch
     public bool SawStarting;
     public readonly List<int> Touched = [];
 
+    /// <summary>The element's custom properties as a substitution that looks for a CSS-wide keyword reads them; null until one does.</summary>
+    public IReadOnlyDictionary<string, string>? KeywordCustom;
+
     /// <summary>The custom properties declared for the element being cascaded; empty it with <see cref="ClearCustom"/>.</summary>
     public Dictionary<string, Cand> Custom = new(StringComparer.Ordinal);
 
@@ -294,6 +297,7 @@ internal sealed class CascadeScratch
 internal sealed class Exclusions
 {
     public int OriginClasses;
+    public int AttachedClasses;
     public readonly List<(int Tier, int LayerKey)> Layers = [];
     public readonly List<(int Class, int NormalRank)> LayerCuts = [];
     public LayerTree? Tree;
@@ -302,6 +306,7 @@ internal sealed class Exclusions
     public void Reset()
     {
         OriginClasses = 0;
+        AttachedClasses = 0;
         Layers.Clear();
         LayerCuts.Clear();
         Tree = null;
@@ -319,7 +324,7 @@ internal sealed class Exclusions
 
     public bool Excludes(in Cand c)
     {
-        if ((OriginClasses & (1 << ClassOf(c.Tier))) != 0)
+        if (((OriginClasses | (c.IsElementAttached ? AttachedClasses : 0)) & (1 << ClassOf(c.Tier))) != 0)
         {
             return true;
         }
@@ -1566,14 +1571,14 @@ internal sealed partial class StyleEngine
         }
 
         // 2. Writing mode and direction decide how logical properties map to physical ones.
-        int mode = knownMode >= 0 ? knownMode : ComputeMode(s, parent);
+        int mode = knownMode >= 0 ? knownMode : ComputeMode(el, s, parent);
 
         // 3. A logical declaration and its physical partner compete as one property (Cascade 5 §6.4).
         MergeLogical(s, mode);
 
         // 4. Roll back where a winner is revert, revert-layer or revert-rule.
-        AttrKeywords(el, s);
-        ResolveRollbacks(s, mode);
+        SubstitutedKeywords(el, s, parent);
+        ResolveRollbacks(el, s, parent, mode);
 
         if (overrides is not null)
         {
@@ -2010,10 +2015,10 @@ internal sealed partial class StyleEngine
             }
         }
 
-        int mode = knownMode >= 0 ? knownMode : ComputeMode(s, elementStyle);
+        int mode = knownMode >= 0 ? knownMode : ComputeMode(el, s, elementStyle);
         MergeLogical(s, mode);
-        AttrKeywords(el, s);
-        ResolveRollbacks(s, mode);
+        SubstitutedKeywords(el, s, elementStyle);
+        ResolveRollbacks(el, s, elementStyle, mode);
         s.Touched.Sort();
         if (knownMode < 0 && SubstitutedMode(el, s, elementStyle, mode) is var substituted && substituted != mode)
         {
@@ -2258,7 +2263,7 @@ internal sealed partial class StyleEngine
         }
     }
 
-    private int ComputeMode(CascadeScratch s, ComputedStyle? parent)
+    private int ComputeMode(Node el, CascadeScratch s, ComputedStyle? parent)
     {
         if (!s.Has(PropertyIds.WritingMode) && !s.Has(PropertyIds.Direction) && !s.Has(PropertyIds.TextOrientation))
         {
@@ -2267,9 +2272,9 @@ internal sealed partial class StyleEngine
             return parent?.Mode ?? 0;
         }
 
-        string wm = ModeKeyword(s, PropertyIds.WritingMode, parent);
-        string dir = ModeKeyword(s, PropertyIds.Direction, parent);
-        return LogicalMap.ModeIndex(wm, dir == "rtl", ModeKeyword(s, PropertyIds.TextOrientation, parent));
+        string wm = ModeKeyword(el, s, PropertyIds.WritingMode, parent);
+        string dir = ModeKeyword(el, s, PropertyIds.Direction, parent);
+        return LogicalMap.ModeIndex(wm, dir == "rtl", ModeKeyword(el, s, PropertyIds.TextOrientation, parent));
     }
 
     // The writing mode of an element that writes writing-mode, direction or text-orientation with var(). The custom properties they read do
@@ -2322,12 +2327,12 @@ internal sealed partial class StyleEngine
     private static bool IsPending(CascadeScratch s, int id) => s.Has(id) && s.Best[id].V!.Pending;
 
     /// <summary>The keyword of a small keyword property (inherited) at this point of the cascade, with inheritance applied.</summary>
-    private string ModeKeyword(CascadeScratch s, int id, ComputedStyle? parent)
+    private string ModeKeyword(Node el, CascadeScratch s, int id, ComputedStyle? parent)
     {
         Cand? best = s.Has(id) ? s.Best[id] : null;
         if (best is { } b && IsRollback(b.V!.Keyword))
         {
-            best = Rescan(s, id, id, null, 0, b);
+            best = Rescan(el, s, parent, id, null, 0, b);
         }
 
         string fallback = parent is null ? ComputedStyle.InitialOf(id).Text : parent.Get(id).Text;
@@ -2399,7 +2404,7 @@ internal sealed partial class StyleEngine
         s.Touched.RemoveRange(w, s.Touched.Count - w);
     }
 
-    private void ResolveRollbacks(CascadeScratch s, int mode)
+    private void ResolveRollbacks(Node el, CascadeScratch s, ComputedStyle? parent, int mode)
     {
         for (int i = 0; i < s.Touched.Count; i++)
         {
@@ -2407,7 +2412,7 @@ internal sealed partial class StyleEngine
             Cand c = s.Best[id];
             if (IsRollback(c.V!.Keyword))
             {
-                Cand? r = Rescan(s, id, id, null, mode, c);
+                Cand? r = Rescan(el, s, parent, id, null, mode, c);
                 if (r is { } rc)
                 {
                     // The winner is the declaration the rollback fell back to; the value remembers the keyword for ComputedStyle.GetSpecified.
@@ -2433,7 +2438,7 @@ internal sealed partial class StyleEngine
         {
             if (IsRollback(kv.Value.V!.Keyword))
             {
-                Cand? r = Rescan(s, -1, -1, kv.Key, mode, kv.Value);
+                Cand? r = Rescan(el, s, parent, -1, kv.Key, mode, kv.Value);
                 if (r is { } rc)
                 {
                     replace.Add(new KeyValuePair<string, Cand>(kv.Key, rc));
@@ -2454,15 +2459,16 @@ internal sealed partial class StyleEngine
         {
             s.Custom[kv.Key] = kv.Value;
         }
+
+        s.KeywordCustom = null;
     }
 
     /// <summary>
     /// Evaluates the cascade for one property again with the declarations a rollback sets aside left out, repeating while
     /// the new winner is a rollback too. Null means nothing is left: the property then takes its default.
     /// </summary>
-    private Cand? Rescan(CascadeScratch s, int slot, int idForSlot, string? custom, int mode, Cand first)
+    private Cand? Rescan(Node el, CascadeScratch s, ComputedStyle? parent, int slot, string? custom, int mode, Cand first)
     {
-        _ = idForSlot;
         Exclusions ex = s.Ex;
         ex.Reset();
         Cand cur = first;
@@ -2480,7 +2486,12 @@ internal sealed partial class StyleEngine
                     ex.OriginClasses |= 1 << Exclusions.ClassOf(cur.Tier);
                     break;
                 case CssWideKeyword.RevertLayer:
-                    if (cur.IsElementAttached || cur.Tier == 2)
+                    // Element-attached declarations (a style attribute) are a layer of their own (CSS Cascade 5 section 6.4).
+                    if (cur.IsElementAttached)
+                    {
+                        ex.AttachedClasses |= 1 << Exclusions.ClassOf(cur.Tier);
+                    }
+                    else if (cur.Tier == 2)
                     {
                         ex.Layers.Add((cur.Tier, cur.LayerKey));
                     }
@@ -2505,7 +2516,7 @@ internal sealed partial class StyleEngine
                 Cand c = bucket[pos++];
                 if (!ex.Excludes(c))
                 {
-                    best = c;
+                    best = Keyworded(el, s, parent, c);
                     found = true;
                     break;
                 }
@@ -2787,49 +2798,6 @@ internal sealed partial class StyleEngine
     private static Node AttrOwner(Node el, CascadeScratch s, StyleRule? rule) =>
         rule is not null && s.AttrHost.Count > 0 && s.AttrHost.TryGetValue(rule.Id, out int host) ? new Node(el.Document!, host) : el;
 
-    private static readonly IReadOnlyDictionary<string, string> NoCustom = new Dictionary<string, string>(0);
-
-    // A winning value that is one attr() and substitutes to a CSS-wide keyword stands for that keyword (CSS Values 5 section 8.7.1 substitutes tokens, and a
-    // keyword in a declaration's place is the keyword), so it takes part in the cascade as one: revert and revert-layer roll back to the declarations below it.
-    // Only values that need nothing but attributes are read here; one that needs a custom property is substituted when the style is built.
-    private void AttrKeywords(Node el, CascadeScratch s)
-    {
-        for (int i = 0; i < s.Touched.Count; i++)
-        {
-            int id = s.Touched[i];
-            Cand c = s.Best[id];
-            if (c.V!.NeedsAttrs && AttrKeyword(AttrOwner(el, s, c.Rule), c.V) is { } keyword)
-            {
-                c.V = WithKeyword(c.V, keyword);
-                s.Best[id] = c;
-            }
-        }
-
-        List<string>? names = null;
-        foreach (KeyValuePair<string, Cand> kv in s.Custom)
-        {
-            if (kv.Value.V!.NeedsAttrs)
-            {
-                (names ??= []).Add(kv.Key);
-            }
-        }
-
-        if (names is null)
-        {
-            return;
-        }
-
-        foreach (string name in names)
-        {
-            Cand c = s.Custom[name];
-            if (AttrKeyword(AttrOwner(el, s, c.Rule), c.V!) is { } keyword)
-            {
-                c.V = WithKeyword(c.V!, keyword);
-                s.Custom[name] = c;
-            }
-        }
-    }
-
     // One copy of a declared value for each keyword its attr() has given, since a style is shared by the values it was built from. Weak in the
     // declared value: the copies go with the declaration.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<StyleValue, StyleValue?[]> _keyworded = [];
@@ -2839,29 +2807,6 @@ internal sealed partial class StyleEngine
         StyleValue?[] copies = _keyworded.GetValue(v, static _ => new StyleValue?[(int)CssWideKeyword.RevertRule + 1]);
         ref StyleValue? copy = ref copies[(int)keyword];
         return Volatile.Read(ref copy) ?? Interlocked.CompareExchange(ref copy, v.WithKeyword(keyword), null) ?? copy!;
-    }
-
-    private static CssWideKeyword? AttrKeyword(Node el, StyleValue v)
-    {
-        if (v.Keyword != CssWideKeyword.None || v.Declaration?.ShorthandName is not null)
-        {
-            return null;
-        }
-
-        TokenRange r = TokenRange.Of(v.Tokens).Trim();
-        if (r.IsEmpty || !r.IsFunction(r.From, "attr") || r.Next(r.From) != r.To)
-        {
-            return null;
-        }
-
-        SubstitutionResult sub = VarSubstitution.Substitute(v.Tokens, NoCustom, null, new AttrScope(el.GetAttribute));
-        if (!sub.IsValid)
-        {
-            return null;
-        }
-
-        CssWideKeyword k = CssWideKeywords.Detect(sub.Value);
-        return k == CssWideKeyword.None ? null : k;
     }
 
     // ---- building the style ----
@@ -3257,6 +3202,10 @@ internal sealed partial class StyleEngine
                 else if (slot == PropertyIds.FontWeight)
                 {
                     declared |= ComputedStyle.DeclFontWeight;
+                }
+                else if (slot == PropertyIds.MathDepth)
+                {
+                    declared |= ComputedStyle.DeclMathDepth;
                 }
             }
 

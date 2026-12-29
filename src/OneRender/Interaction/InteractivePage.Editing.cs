@@ -48,6 +48,8 @@ public sealed partial class InteractivePage
             {
                 // A value a listener set is shown first, so the edit goes into it, at the caret the script left.
                 page._carriedOutcome |= page.DrainDomFormState(page._editToken);
+                // A listener that hid the field takes the edit with it.
+                proceed = composing || page.EditedFieldShows();
             }
 
             return proceed;
@@ -744,10 +746,17 @@ public sealed partial class InteractivePage
     /// <returns>False for any other node.</returns>
     public bool IsComposingIn(Node control) => SessionFor(control, create: false)?.Composing ?? false;
 
+    // False once a script has hidden the field being edited: typing and editing commands leave such a field alone.
+    private bool EditedFieldShows()
+    {
+        FlushPending(autofocus: false);
+        return !_editElement.IsNull && FocusRules.IsRendered(_editElement, _page.Styled);
+    }
+
     private InputOutcome RunEdit(Func<TextEditSession, bool> action, double time, CancellationToken ct)
     {
         TextEditSession? s = Active();
-        if (s is null)
+        if (s is null || !EditedFieldShows())
         {
             return InputOutcome.None;
         }
