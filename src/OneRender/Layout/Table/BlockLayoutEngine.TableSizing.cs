@@ -22,6 +22,13 @@ public sealed partial class BlockLayoutEngine
             L.Collapse = false;
         }
 
+        if (collapsing && L.ColumnCount == 0 && L.RowCount > 0)
+        {
+            // Rows without a single cell give the collapsing model no grid line to draw the table's border on.
+            L.Bt = L.Br = L.Bb = L.Bl = L.Pt = L.Pr = L.Pb = L.Pl = L.SpacingH = L.SpacingV = 0;
+            return;
+        }
+
         if (!L.Collapse)
         {
             BorderOf(in tv, 0, out _, out L.Bt);

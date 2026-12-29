@@ -223,6 +223,7 @@ public sealed partial class BlockLayoutEngine
         g.FirstRow = L.RowCount;
         g.Collapsed = group.Values.Visibility == VisibilityKind.Collapse;
         g.Spec = group.Values.Height.Kind == LengthKind.Px ? group.Values.Height.Value : double.NaN;
+        g.Percent = group.Values.Height.Kind == LengthKind.Percent ? group.Values.Height.Value : double.NaN;
         int end = L.RowCount + rows;
         for (Box ch = group.FirstChild; !ch.IsNull; ch = ch.NextSibling)
         {

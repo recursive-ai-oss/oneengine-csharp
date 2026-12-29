@@ -57,6 +57,12 @@ internal struct TableRow
     public int CellCount;
     public double Spec;
     public bool SpecifiedHeight;
+
+    /// <summary>The percentage height of the row or of a cell of its own (NaN when none).</summary>
+    public double Percent;
+
+    /// <summary>Set while heights are shared out when <see cref="Percent"/> resolved against a definite height.</summary>
+    public bool PercentResolved;
     public bool Collapsed;
 
     /// <summary>The row's collapsed state while heights are worked out as if no row were collapsed.</summary>
@@ -77,6 +83,9 @@ internal struct TableGroup
 
     /// <summary>The group's specified <c>height</c> in px (NaN when it has none): a minimum for the rows it holds.</summary>
     public double Spec;
+
+    /// <summary>The group's percentage <c>height</c> (NaN when it has none).</summary>
+    public double Percent;
 }
 
 internal struct TableColumn
@@ -133,6 +142,9 @@ internal sealed class TableLevel
     public TableColumn[] Columns = new TableColumn[8];
     public TableUnit[] Units = new TableUnit[8];
     public int[] Captions = new int[2];
+
+    /// <summary>Scratch for the cells that span rows, in the order their heights are shared out.</summary>
+    public (int End, int Start, double Height, int Cell)[] Spans = new (int, int, double, int)[4];
     public int[] Busy = new int[1000];
     public TableEdge[] Horizontal = [];
     public TableEdge[] Vertical = [];
