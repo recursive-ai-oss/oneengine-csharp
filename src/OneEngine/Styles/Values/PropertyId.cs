@@ -503,6 +503,9 @@ internal static class Properties
         // CSS Compatibility §3: -webkit-user-select is a legacy alias of user-select.
         map["-webkit-user-select"] = PropertyId.UserSelect;
 
+        // CSS Fonts 4 §2.3: font-stretch is the legacy name of font-width.
+        map["font-width"] = PropertyId.FontStretch;
+
         return map;
     }
 }
