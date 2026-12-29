@@ -48,6 +48,8 @@ public sealed partial class InteractivePage
 
         BoundaryPoint(sn, so, out v.RangeStartSource, out v.RangeStartOffset);
         BoundaryPoint(en, eo, out v.RangeEndSource, out v.RangeEndOffset);
+        v.RangeStartSource = sn.Document!.PlaceOf(v.RangeStartSource);
+        v.RangeEndSource = en.Document!.PlaceOf(v.RangeEndSource);
         if (v.RangeStartSource == v.RangeEndSource && v.RangeStartOffset >= v.RangeEndOffset)
         {
             return false;

@@ -39,9 +39,10 @@ public sealed partial class InteractivePage
         Document doc = _page.Document;
         DocumentStyles view = CurrentView();
         var styles = new StyleSource(view);
-        for (int i = 0; i < doc.NodeCount; i++)
+        var all = doc.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            Node a = doc.GetNode(i);
+            Node a = all[i];
             if (!a.IsElement || (!a.TagName.Equals("a", StringComparison.OrdinalIgnoreCase) && !a.TagName.Equals("area", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;

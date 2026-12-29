@@ -154,10 +154,10 @@ public sealed partial class FragmentTree
     /// </summary>
     internal void DiffAgainst(FragmentTree old, LayoutDelta delta)
     {
-        if (_count != old._count || _copyShifted || old.SlotsOutOfTreeOrder || !ReferenceEquals(Boxes, old.Boxes) || _tbCount != 0 || old._tbCount != 0)
+        if (_count != old._count || _copyShifted || old.SlotsOutOfTreeOrder || !ReferenceEquals(Boxes, old.Boxes))
         {
             delta.Reset(false);
-            delta.SetUnaligned(_count != old._count ? 1 : _copyShifted ? 2 : !ReferenceEquals(Boxes, old.Boxes) ? 3 : old.SlotsOutOfTreeOrder ? 7 : 4);
+            delta.SetUnaligned(_count != old._count ? 1 : _copyShifted ? 2 : !ReferenceEquals(Boxes, old.Boxes) ? 3 : 7);
             if (ReferenceEquals(Boxes, old.Boxes))
             {
                 // Fragments came and went or stand at other indices: say which is which where the two trees can be paired.
@@ -168,10 +168,18 @@ public sealed partial class FragmentTree
         }
 
         delta.Reset(true);
+        // Collapsed borders are resolved over a whole table, so those of a fragment that was taken over can be new too.
+        bool borders = _tbCount != 0 || old._tbCount != 0;
         for (int i = 0; i < _count; i++)
         {
+            bool bordersDiffer = borders && !SameTableBorders(old, i);
             if (_src[i] >= 0)
             {
+                if (bordersDiffer)
+                {
+                    delta.Add(i, LayoutDelta.Changed);
+                }
+
                 continue;
             }
 
@@ -199,6 +207,12 @@ public sealed partial class FragmentTree
             else if (!SameValues(old, i, out bool overflowOnly))
             {
                 flags = overflowOnly ? LayoutDelta.OverflowOnly : LayoutDelta.Changed;
+            }
+
+            if (bordersDiffer)
+            {
+                // Not the overflow alone, whatever else is.
+                flags |= LayoutDelta.Changed;
             }
 
             if (flags != 0)

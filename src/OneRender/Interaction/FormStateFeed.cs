@@ -192,9 +192,10 @@ internal sealed class FormStateFeed
             }
 
             Document d = snapshot.Document;
-            for (int i = 0; i < d.NodeCount; i++)
+            var all = d.InTreeOrder;
+            for (int i = 0; i < all.Count; i++)
             {
-                Node n = d.GetNode(i);
+                Node n = all[i];
                 if (!n.IsElement)
                 {
                     continue;
