@@ -30,11 +30,11 @@ Types live in `RecursiveAI.OneRender`, namespace `OneRender.Painting`: `DisplayL
 
 ## Version
 
-The format has a major and a minor number (`DisplayList.FormatMajor`, `FormatMinor`; now 1.8).
+The format has a major and a minor number (`DisplayList.FormatMajor`, `FormatMinor`; now 1.9).
 
 - A reader of major *N* must refuse lists of any other major.
 - A minor release only **adds**: new item kinds (new numbers), new properties on existing kinds with defaults that mean "as before", new enum members. It never renumbers, repurposes or removes.
-- `DisplayList.RequiredMinor` is the lowest minor a reader needs to draw this particular list. A reader of minor *M* must refuse a list whose `RequiredMinor` is above *M*, because an item it does not know cannot be ignored: masks, filters and clip-path shapes change the pixels of everything inside them. A list that uses only items of version 1.0 has `RequiredMinor` 0 whatever library version made it. Format 1.1 (below) adds two properties; a list that uses either has `RequiredMinor` 1. Format 1.2 adds the effect items listed under [Effects](#effects-12); a list that uses any has `RequiredMinor` 2. Format 1.3 adds the host scope (`PushHostScope`/`PopHostScope`); a list that contains one has `RequiredMinor` 3, and every other list keeps the `RequiredMinor` it had, so a reader of 1.2 still reads it. Format 1.6 adds the picture entries of `SvgImage` items; a list with an item that has some has `RequiredMinor` 6, and every other list keeps the one it had. Format 1.7 adds the picture entries of `url()` filter steps and `url()` steps in a `BackdropFilter`; a list that uses either has `RequiredMinor` 7. Format 1.8 adds the plane depth of a `PushGroup` (see [Plane depth](#plane-depth-18)); a list that uses it has `RequiredMinor` 8. The 1.3 reader properties `DisplayItem.SvgKey`, `GlyphRunView.FaceKey` and the image invalidation call add no item and change no list.
+- `DisplayList.RequiredMinor` is the lowest minor a reader needs to draw this particular list. A reader of minor *M* must refuse a list whose `RequiredMinor` is above *M*, because an item it does not know cannot be ignored: masks, filters and clip-path shapes change the pixels of everything inside them. A list that uses only items of version 1.0 has `RequiredMinor` 0 whatever library version made it. Format 1.1 (below) adds two properties; a list that uses either has `RequiredMinor` 1. Format 1.2 adds the effect items listed under [Effects](#effects-12); a list that uses any has `RequiredMinor` 2. Format 1.3 adds the host scope (`PushHostScope`/`PopHostScope`); a list that contains one has `RequiredMinor` 3, and every other list keeps the `RequiredMinor` it had, so a reader of 1.2 still reads it. Format 1.6 adds the picture entries of `SvgImage` items; a list with an item that has some has `RequiredMinor` 6, and every other list keeps the one it had. Format 1.7 adds the picture entries of `url()` filter steps and `url()` steps in a `BackdropFilter`; a list that uses either has `RequiredMinor` 7. Format 1.9 adds the plane depth of a `PushGroup` (see [Plane depth](#plane-depth-19)); a list that uses it has `RequiredMinor` 9. The 1.3 reader properties `DisplayItem.SvgKey`, `GlyphRunView.FaceKey` and the image invalidation call add no item and change no list.
 - Kind numbers 32 to 63 are reserved for effects that need a minor bump. 1.2 uses 32 to 38 and 40 (see [Effects](#effects-12)) and 1.3 uses 41 and 42 (see [Host scopes](#host-scopes-13)); 39 and 43 to 63 stay reserved. They follow the same push/pop discipline as the existing pairs, and a reader that does not know them refuses the list rather than skipping them. `clip-path` needs no kind of its own: its shapes are `PushClipRect`, `PushClipRoundedRect` and `PushClipPath`.
 - Everything that is not a public member (storage layout, pool indices, hash values) is not part of the format. Reading goes through `DisplayList[i]` and `DisplayItem`.
 
@@ -100,7 +100,7 @@ All fields are in CSS pixels unless stated. "Rect" is the item's primary rectang
 | `PopClip` | 19 | | |
 | `PushTransform` | 20 | matrix | |
 | `PopTransform` | 21 | | |
-| `PushGroup` | 22 | opacity, blend mode | |
+| `PushGroup` | 22 | opacity, blend mode; optionally a plane depth | depth: 1.9, see [Plane depth](#plane-depth-19) |
 | `PopGroup` | 23 | | |
 | `BeginTag` | 24 | role, alt text, link target, language | |
 | `EndTag` | 25 | | |
@@ -208,7 +208,7 @@ Every effect scope is a push and a pop on the shared stack; the 256-level nestin
 - **PDF.** `DisplayItem.PdfNative` says whether a PDF writer can express an item: opacity and blend groups, masks (soft masks) and an opacity-only filter chain are native; other filters, backdrop filters, projections and SVG images are drawn as rasterized islands with a diagnostic.
 - **Limits.** 32 filter operations, blur 4096 px, 16 mask layers, 8,388,608 SVG characters, 256 scopes; each is checked before the item is added. The painter stops opening scopes before the nesting limit and records `LimitExceeded`.
 
-### Plane depth (1.8)
+### Plane depth (1.9)
 
 Planes of a 3D rendering context that cross each other, or overlap in a cycle, have no painting order as wholes (CSS Transforms 2 §4.1.2). The list keeps them in the order of the depth of their centres. When that order draws a farther plane over a nearer one somewhere two planes both cover, the painter puts each plane of the context in a group of its own that also carries its depth: `PushGroup(id, PlaneDepth)`, read by `DisplayItem.TryGetPlaneDepth`, closed by `PopGroup`. Its opacity is 1 and its blending normal. Otherwise the list has no such item.
 
@@ -391,7 +391,7 @@ These are choices of the reference rasterizer where CSS does not decide. None ha
 - `double` borders thinner than 3 px draw solid.
 - "Dark" for groove, ridge, inset and outset is 2/3 of each channel; black is not treated specially.
 - A square corner stays square when a shadow spread grows or shrinks it.
-- 3D rendering contexts (Transforms 2 §4): each participant is pushed with its own accumulated matrix, flattened, beside its ancestors and not inside their scopes, and the planes of a context are ordered back to front by the depth of their centres, coplanar ones in painting order. Planes that cross are ordered point by point ([Plane depth](#plane-depth-18)). While a list holds a context, changes to it are painted again and not patched. A scroll container with `perspective` also asks for a paint after a scroll.
+- 3D rendering contexts (Transforms 2 §4): each participant is pushed with its own accumulated matrix, flattened, beside its ancestors and not inside their scopes, and the planes of a context are ordered back to front by the depth of their centres, coplanar ones in painting order. Planes that cross are ordered point by point ([Plane depth](#plane-depth-19)). While a list holds a context, changes to it are painted again and not patched. A scroll container with `perspective` also asks for a paint after a scroll.
 - Backdrop filters are painted before the element's own group, so the element's `opacity` does not fade them.
 - Filter blur and color operations work on premultiplied sRGB floats; luminance masks use the sRGB coefficients 0.2126, 0.7152 and 0.0722.
 - A clip shape beyond ±33,554,432 device pixels leaves the previous clip in place.

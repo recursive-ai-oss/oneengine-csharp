@@ -57,7 +57,7 @@ public class CrossingPlanesTests
     {
         DisplayList list = Paint(Page(Crossing("rotateY(-45deg)")));
         Assert.NotEmpty(Planes(list));
-        Assert.Equal(8, list.RequiredMinor);
+        Assert.Equal(9, list.RequiredMinor);
         RgbaImage img = Render(list);
         Assert.Equal(Blue, Px(img, 12, 20));
         Assert.Equal(Red, Px(img, 28, 20));
@@ -71,7 +71,7 @@ public class CrossingPlanesTests
     {
         DisplayList list = Paint(Page(Crossing(turn)));
         Assert.Empty(Planes(list));
-        Assert.True(list.RequiredMinor < 8);
+        Assert.True(list.RequiredMinor < 9);
     }
 
     [Fact]

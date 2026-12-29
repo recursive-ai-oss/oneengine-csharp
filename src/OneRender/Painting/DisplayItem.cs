@@ -325,7 +325,7 @@ public readonly partial struct DisplayItem
     /// <summary>The blend mode of a <see cref="ItemKind.PushGroup"/>.</summary>
     public BlendMode Blend => Rec.Kind == ItemKind.PushGroup ? (BlendMode)Rec.A : BlendMode.Normal;
 
-    /// <summary>The depth of a <see cref="ItemKind.PushGroup"/> that holds one of a set of crossing planes (format 1.8).</summary>
+    /// <summary>The depth of a <see cref="ItemKind.PushGroup"/> that holds one of a set of crossing planes (format 1.9).</summary>
     /// <param name="plane">The depth, when the item has one.</param>
     /// <returns>False for any other item.</returns>
     public bool TryGetPlaneDepth(out PlaneDepth plane)

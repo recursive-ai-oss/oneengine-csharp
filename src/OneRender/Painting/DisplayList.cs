@@ -24,7 +24,7 @@ public sealed partial class DisplayList
     public const int FormatMajor = 1;
 
     /// <summary>Minor version of the format this library writes. Higher minors only add item kinds and fields.</summary>
-    public const int FormatMinor = 8;
+    public const int FormatMinor = 9;
 
     private const int FlagInset = 1;
     private const int FlagTiled = 2;
@@ -934,7 +934,7 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
-    /// Starts the group of one plane of a set of crossing planes in a 3D rendering context (CSS Transforms 2 §4.1.2), format 1.8: opacity 1,
+    /// Starts the group of one plane of a set of crossing planes in a 3D rendering context (CSS Transforms 2 §4.1.2), format 1.9: opacity 1,
     /// normal blending, closed by <see cref="PopGroup"/>. A backend that orders by depth keeps the planes of one set apart and composites
     /// them per pixel, the nearer over the farther, once something else is painted over them, the scope around them ends or the drawing
     /// ends. A backend that does not may draw each as a plain group, in list order.
@@ -958,7 +958,7 @@ public sealed partial class DisplayList
         PutF(plane.Rank);
         _items[_count - 1].A = (int)BlendMode.Normal;
         H((ulong)BlendMode.Normal);
-        _requiredMinor = Math.Max(_requiredMinor, 8);
+        _requiredMinor = Math.Max(_requiredMinor, 9);
         FinishPush(_count - 1);
     }
 
