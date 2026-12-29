@@ -72,7 +72,9 @@ public sealed partial class ComputedStyle
             case "columns":
             {
                 string w = GetComputedValue(PropertyIds.ColumnWidth), c = GetComputedValue(PropertyIds.ColumnCount);
-                return w == "auto" && c == "auto" ? "auto" : string.Join(' ', new[] { w, c }.Where(v => v != "auto"));
+                string h = GetComputedValue(PropertyIds.ColumnHeight);
+                string columns = w == "auto" && c == "auto" ? "auto" : string.Join(' ', new[] { w, c }.Where(v => v != "auto"));
+                return h is "auto" or "" ? columns : columns + " / " + h;
             }
 
             default:

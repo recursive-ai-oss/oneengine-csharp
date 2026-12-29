@@ -115,7 +115,7 @@ public sealed partial class HtmlFrontEnd
         ComputedValues ov = _tree.Styles[_tree.StyleOf(ownerIdx)];
         int parent = _tree.ParentOf(ownerIdx);
 
-        for (int slot = 0; slot < 4; slot++)
+        for (int slot = 0; slot < 4 && styles.MayHaveScrollButtons; slot++)
         {
             PseudoElementKind physical = PhysicalButton(in ov, slot);
             PseudoElementKind logical = s_logicalButtons[slot];

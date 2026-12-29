@@ -773,6 +773,8 @@ public sealed partial class DocumentStyles
             _ => _engine.ComputePseudo(element, PseudoNames.Of(kind), StyleOf(element.Index)!, _match, false, null, true, out bool _)!);
     }
 
+    internal bool MayHaveScrollButtons => _engine.MayHaveScrollButtons;
+
     private PseudoStyleCache LocalPseudo() => LazyInitializer.EnsureInitialized(ref _pseudoLocal)!;
 
     /// <summary>

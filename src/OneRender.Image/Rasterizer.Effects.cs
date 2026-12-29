@@ -339,6 +339,16 @@ internal sealed partial class Rasterizer
         {
             DisplayItem push = _list[f.Item];
             int n = push.FilterOpCount;
+            var area = new ImageRect(0, 0, f.Region.Width, f.Region.Height);
+            FilterInput? input = FilterResults.Read(layer, area, in push, f.Scale);
+            if (input is { Result: { } made })
+            {
+                layer.CopyFrom<Rgba32>(made, area);
+                input.Value.Done();
+                Composite(layer, f.Region, 1f, OBlend.Normal, false);
+                return;
+            }
+
             float[] px = Read(layer, f.Region.Width, f.Region.Height);
             if (!ApplyCropped(ref px, f.Region.Width, f.Region.Height, in push, n, f.Scale))
             {
@@ -354,6 +364,7 @@ internal sealed partial class Rasterizer
 
             Write(layer, px, f.Region.Width, f.Region.Height);
             EffectArrays<float>.Give(px);
+            input?.Keep(layer, area);
             Composite(layer, f.Region, 1f, OBlend.Normal, false);
         }
         finally
