@@ -1081,6 +1081,11 @@ internal sealed partial class TreeBuilder
         if (!t.NoAttrs && t.Kind == HtmlTokenKind.StartTag)
         {
             CopyAttributes(e, adjust);
+            if (_tz.DuplicateAttributes.Count > 0)
+            {
+                _a.Flags[e] |= F.DuplicateAttribute;
+            }
+
             if (ns == MathMl && name == N.AnnotationXml)
             {
                 AttributeViewList attrs = _tz.Attributes;
@@ -1206,7 +1211,7 @@ internal sealed partial class TreeBuilder
         int e = _a.AddNode(NodeKind.Element, _a.Ns[old], _a.Name[old]);
         _a.SrcStart[e] = _a.SrcStart[old];
         _a.SrcEnd[e] = _a.SrcEnd[old];
-        _a.Flags[e] = (ushort)(F.Cloned | (_a.Flags[old] & F.ImpliedStart));
+        _a.Flags[e] = (ushort)(F.Cloned | (_a.Flags[old] & (F.ImpliedStart | F.DuplicateAttribute)));
         int n = _a.AttrCount[old];
         _a.AttrStart[e] = _a.AttrTotal;
         _a.AttrCount[e] = n;

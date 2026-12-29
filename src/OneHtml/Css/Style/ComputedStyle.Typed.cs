@@ -578,12 +578,30 @@ public sealed partial class ComputedStyle
         return value;
     }
 
+    // SVG 2 section 9.3: the computed d is none, or path() with its commands made absolute.
+    private static string ComputedPath(string text)
+    {
+        int open = text.IndexOf('(');
+        if (open < 0 || !text.EndsWith(')') || !text.StartsWith("path(", StringComparison.OrdinalIgnoreCase))
+        {
+            return text;
+        }
+
+        string data = text.Substring(open + 1, text.Length - open - 2).Trim().Trim('\"', '\'');
+        return "path(\"" + SvgPathCommands.Canonical(data) + "\")";
+    }
+
     internal string WriteComputedValue(int pid, string property, bool concreteColors)
     {
         RestyleWork.ValuesWritten++;
         if (pid < 0)
         {
             return property.StartsWith("--", StringComparison.Ordinal) && TryGetCustomProperty(property, out string cv) ? cv : string.Empty;
+        }
+
+        if (property == "d")
+        {
+            return ComputedPath(Get(pid).Text);
         }
 
         // Colors and numbers in a computed value are written as Chrome writes them (the used color forms, six significant digits); a keyframe keeps the

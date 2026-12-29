@@ -19,7 +19,7 @@ public sealed class TransitionEvent : DomEvent
     /// <summary>The time the transition has been running, in seconds, not counting its delay (CSS Transitions 1 §6.1).</summary>
     public double ElapsedTime { get; internal set; }
 
-    /// <summary>The pseudo-element the transition runs on, <c>::before</c> or <c>::after</c>, or empty for the element itself.</summary>
+    /// <summary>The pseudo-element the transition runs on, such as <c>::before</c>, <c>::after</c> or <c>::picker(select)</c>, or empty for the element itself.</summary>
     public string PseudoElement { get; internal set; } = string.Empty;
 
     internal Animation.TimedAnimation? Source;
@@ -49,7 +49,7 @@ public sealed class AnimationEvent : DomEvent
     /// <summary>The time the animation has been running, in seconds, not counting its delay (CSS Animations 1 §4.2).</summary>
     public double ElapsedTime { get; internal set; }
 
-    /// <summary>The pseudo-element the animation runs on, <c>::before</c> or <c>::after</c>, or empty for the element itself.</summary>
+    /// <summary>The pseudo-element the animation runs on, such as <c>::before</c>, <c>::after</c> or <c>::picker(select)</c>, or empty for the element itself.</summary>
     public string PseudoElement { get; internal set; } = string.Empty;
 
     internal Animation.TimedAnimation? Source;

@@ -106,6 +106,12 @@ LONGHAND_PATCHES = {
 }
 
 
+# SVG 2 section 9.3 as browsers implement it: the d property takes a path() function, where the extract still has a bare string.
+SYNTAX_PATCHES = {
+    "d": "none | path(<svg-path>)",
+}
+
+
 # The legacy flexible box properties the Compatibility Standard (https://compat.spec.whatwg.org/) keeps for `display: -webkit-box`. The extract
 # lists their names with no definition, so each gets the grammar, initial value and inheritance browsers implement (none inherits).
 # `-webkit-box-direction` has no row in the extract at all and is added to OVERRIDES.
@@ -185,6 +191,8 @@ def main():
         assert o["name"] not in have, o["name"]
         props.append(o)
     for p in props:
+        if p["name"] in SYNTAX_PATCHES:
+            p["syntax"] = SYNTAX_PATCHES[p["name"]]
         if p["name"] in LONGHAND_PATCHES:
             assert not p.get("longhands"), p["name"]
             p["longhands"] = LONGHAND_PATCHES[p["name"]]

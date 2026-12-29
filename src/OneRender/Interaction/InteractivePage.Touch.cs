@@ -133,7 +133,8 @@ public sealed partial class InteractivePage
         }
 
         _touchChanged[0] = RecordOf(slot, target);
-        bool cancelable = type != "touchcancel";
+        // The events of a contact the browser scrolls with cannot be canceled (Touch Events §5.4).
+        bool cancelable = type != "touchcancel" && !slot.Panning;
         var e = new TouchEvent(type, true, cancelable);
         e.Reset(type, true, cancelable, p.Time);
         e.Fill(_bridge, _touchAll, all, _touchOnTarget, onTarget, _touchChanged, 1, p.Modifiers);

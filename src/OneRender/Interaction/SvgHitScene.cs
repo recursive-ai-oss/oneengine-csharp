@@ -203,6 +203,13 @@ internal sealed partial class SvgHitScene
 
     internal bool TryHit(double x, double y, out Node target, out string? cursor, out bool isText)
     {
+        int from = int.MaxValue;
+        return TryHitBelow(ref from, x, y, out target, out cursor, out isText);
+    }
+
+    // The topmost shape at the point among those painted before item `below`, which becomes that shape's index.
+    internal bool TryHitBelow(ref int below, double x, double y, out Node target, out string? cursor, out bool isText)
+    {
         target = default;
         cursor = null;
         isText = false;
@@ -211,7 +218,7 @@ internal sealed partial class SvgHitScene
             return false;
         }
 
-        for (int i = _items.Count - 1; i >= 0; i--)
+        for (int i = Math.Min(below, _items.Count) - 1; i >= 0; i--)
         {
             Item it = _items[i];
             if (it.Events == Pe.None)
@@ -225,6 +232,7 @@ internal sealed partial class SvgHitScene
                 target = it.Target;
                 cursor = it.Cursor;
                 isText = it.Shape == ShapeText;
+                below = i;
                 return true;
             }
         }

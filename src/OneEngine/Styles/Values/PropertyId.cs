@@ -327,6 +327,10 @@ internal enum PropertyId : ushort
     Resize,
     FlexLineCount,
     WebkitBoxAlign,
+    WebkitBoxPack,
+    WebkitBoxDirection,
+    WebkitBoxFlex,
+    WebkitBoxOrdinalGroup,
     TextSpacingTrim,
     TextFit,
     ObjectViewBox,
@@ -351,6 +355,32 @@ internal enum PropertyId : ushort
     /// <summary><c>image-animation</c> (CSS Image Animation 1 §2).</summary>
     ImageAnimation,
     HyphenateLimitChars,
+    /// <summary><c>animation-timeline</c> (CSS Animations 2).</summary>
+    AnimationTimeline,
+
+    /// <summary><c>animation-range-start</c> (Scroll-driven Animations 1).</summary>
+    AnimationRangeStart,
+
+    /// <summary><c>animation-range-end</c>.</summary>
+    AnimationRangeEnd,
+
+    /// <summary><c>scroll-timeline-name</c> (Scroll-driven Animations 1 §2.3).</summary>
+    ScrollTimelineName,
+
+    /// <summary><c>scroll-timeline-axis</c>.</summary>
+    ScrollTimelineAxis,
+
+    /// <summary><c>view-timeline-name</c> (Scroll-driven Animations 1 §3.4).</summary>
+    ViewTimelineName,
+
+    /// <summary><c>view-timeline-axis</c>.</summary>
+    ViewTimelineAxis,
+
+    /// <summary><c>view-timeline-inset</c>.</summary>
+    ViewTimelineInset,
+
+    /// <summary><c>timeline-scope</c> (Scroll-driven Animations 1 §4).</summary>
+    TimelineScope,
 
     /// <summary><c>interpolate-size</c> (CSS Values 5): whether sizing keywords animate with lengths.</summary>
     InterpolateSize,
@@ -416,7 +446,9 @@ internal static class Properties
         "user-select", "forced-color-adjust", "app-region", "resize",
         "flex-line-count",
         "-webkit-box-align",
-        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars", "interpolate-size",
+        "-webkit-box-pack", "-webkit-box-direction", "-webkit-box-flex", "-webkit-box-ordinal-group",
+        "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars",
+        "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "interpolate-size",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

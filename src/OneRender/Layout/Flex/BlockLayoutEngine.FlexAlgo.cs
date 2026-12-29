@@ -252,6 +252,15 @@ public sealed partial class BlockLayoutEngine
         fx.Cursor = 0;
     }
 
+    // What a child is ordered, grows and shrinks by. In a -webkit-box these are -webkit-box-ordinal-group and -webkit-box-flex alone
+    // (Compatibility Standard section 3.4.4, and browsers ignore order, flex-grow and flex-shrink there).
+    private static void FlexFactors(in ComputedValues v, bool legacy, out int order, out double grow, out double shrink)
+    {
+        order = legacy ? v.Ext.BoxOrdinalM1 : v.Order;
+        grow = legacy ? Math.Max(0, v.Ext.BoxFlex) : v.FlexGrow;
+        shrink = legacy ? Math.Max(0, v.Ext.BoxFlex) : v.FlexShrink;
+    }
+
     /// <summary>Flexbox §5.4: a stable sort of the items by <c>order</c>; already-sorted input (the common case) is left alone.</summary>
     private void FlexSortByOrder(int start, int n)
     {
@@ -319,9 +328,8 @@ public sealed partial class BlockLayoutEngine
         double cw = fx.CW;
         bool row = fx.Row;
         it.Box = k.Index;
-        it.Order = iv.Order;
-        it.Grow = iv.FlexGrow;
-        it.Shrink = iv.FlexShrink;
+        bool legacy = cv.Ext.LegacyBox;
+        FlexFactors(in iv, legacy, out it.Order, out it.Grow, out it.Shrink);
         bool borderBox = iv.BoxSizing == BoxSizingKind.BorderBox;
         double pl = Pad(iv.PaddingLeft, cw), pr = Pad(iv.PaddingRight, cw), pt = BlockPad(iv.PaddingTop, cw), pb = BlockPad(iv.PaddingBottom, cw);
         double gutter = GutterWidth(k.Index, in iv);
@@ -512,6 +520,8 @@ public sealed partial class BlockLayoutEngine
         bool minAuto = row ? iv.MinWidth.Kind == LengthKind.Auto : iv.MinHeight.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent or LengthKind.FitContentPx or LengthKind.FitContentPercent;
         // CSS Values 5: min-width: calc-size(auto, ...) works on the automatic minimum size, so that is computed first and the calculation applied to it.
         minAuto |= AutoBasedCalcMin(row ? iv.MinWidth : iv.MinHeight);
+        // A child of a -webkit-box has no automatic minimum: its flex factor alone lets it shrink (browsers, and WPT compat).
+        minAuto &= !legacy || (row ? iv.MinWidth : iv.MinHeight).Kind != LengthKind.Auto;
         if (!row && iv.MinHeight.Kind is LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent or LengthKind.FitContentPx or LengthKind.FitContentPercent)
         {
             // An explicit intrinsic minimum is the content size, which a smaller max-height does not hold down (CSS Sizing 3 §5.1: it is not the

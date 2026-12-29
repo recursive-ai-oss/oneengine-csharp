@@ -332,6 +332,8 @@ public sealed partial class InteractivePage
 
     private void RecordAnchor(int scrollerFragment, bool viewport, BlockAxis axis, double origin, double ox, double oy, Rect port, StyledNode scrollerNode = default)
     {
+        _anchorInlineStart = port.X;
+        _anchorInlineEnd = port.Right;
         int anchor = SelectFocusedAnchor(scrollerFragment, axis, port.Y, port.Bottom);
         if (anchor < 0)
         {
@@ -727,6 +729,9 @@ public sealed partial class InteractivePage
         depth++;
     }
 
+    // The viewing region of the scroller being examined across its block axis.
+    private double _anchorInlineStart, _anchorInlineEnd;
+
     // 0 fully visible, 1 partially visible, 2 fully clipped, 3 of no height, in the scroller's optimal viewing region [top, bottom] (layout space).
     private int AnchorVisibility(int f, BlockAxis axis, double top, double bottom)
     {
@@ -738,7 +743,8 @@ public sealed partial class InteractivePage
             return !box.IsNull && ClipsAnchorContent(f, in box.Values) ? 2 : 3;
         }
 
-        if (b <= top || t >= bottom)
+        // The region is a rectangle: a box wholly beside it is not in view either.
+        if (b <= top || t >= bottom || bounds.Width > 0 && (bounds.Right <= _anchorInlineStart || bounds.X >= _anchorInlineEnd))
         {
             return 2;
         }
