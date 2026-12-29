@@ -26,6 +26,7 @@ public sealed partial class InteractivePage
         public double DownX, DownY, LastX, LastY;
         public TouchActionKinds Allowed;
         public bool Panning;
+        public bool TouchFollows;
         public bool PanX, PanY;
 
         // Touch events: where the contact started, where it is, and whether a touch listener has taken the gesture (touchstart or touchmove canceled).
@@ -229,6 +230,12 @@ public sealed partial class InteractivePage
     {
         PointerSlot? slot = FindSlot(pointerId);
         return slot is not null && slot.HasPending && slot.Pending.Equals(Renode(element));
+    }
+
+    private bool IsConnectedNow(Node node)
+    {
+        Node now = Renode(node);
+        return !now.IsNull && (_mutable is null || _bridge.ToMutable(now).IsConnected);
     }
 
     private static void SetPendingCapture(PointerSlot slot, Node element)

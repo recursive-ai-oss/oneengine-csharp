@@ -261,7 +261,8 @@ public sealed partial class InteractivePage
 
     private TextEditSession? Active()
     {
-        if (_edit is null || _focused.IsNull || !_focused.Equals(_editElement))
+        // A field whose type changed to a button or a checkbox while it had the focus edits no more.
+        if (_edit is null || _focused.IsNull || !_focused.Equals(_editElement) || IsButtonInput(_focused) || IsCheckable(_focused))
         {
             return null;
         }

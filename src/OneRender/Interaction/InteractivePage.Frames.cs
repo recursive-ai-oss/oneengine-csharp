@@ -400,7 +400,7 @@ public sealed partial class InteractivePage
             _pointerFrame = null;
         }
 
-        bool inside = input.Action != PointerAction.Leave && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
+        bool inside = input.Action != PointerAction.Leave && !HeldByThisDocument(in input) && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
         // The release has no button down any more, and is the frame's all the same.
         if (!inside && _pointerFrame is not null && (input.Action is PointerAction.Up or PointerAction.Cancel && _pressInFrame
             || input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel))
@@ -486,6 +486,13 @@ public sealed partial class InteractivePage
         ReleaseDefaultPrevented = frame.ReleaseDefaultPrevented;
         return true;
     }
+
+    // Pointer Events §9: a pointer an element of this document captured (a finger is captured where it lands), or a mouse whose press
+    // began here, stays with this document while it moves over a frame.
+    private bool HeldByThisDocument(in PointerInput input) =>
+        FindSlot(EffectivePointerId(in input)) is { } slot && (slot.HasTarget || slot.HasPending)
+        || input.Action != PointerAction.Down && !_pressInFrame && _drag is null && !_hostDrag
+        && input.Buttons != MouseButtons.None && !_downTarget[0].IsNull && !IsTouch(in input);
 
     // The page that routed a press here, until this page (or a frame inside it) knows whether the press is cancelled.
     private InteractivePage? _pressEmbedder;
@@ -634,7 +641,7 @@ public sealed partial class InteractivePage
     {
         double dx = input.X - _framePan.DownX, dy = input.Y - _framePan.DownY;
         if ((dx * dx) + (dy * dy) <= _io.TouchSlop * _io.TouchSlop
-            || frame.PannableSlot(_framePan.Id) is not { Active: true, Panning: false, PanBlocked: false } slot || slot.Buttons == MouseButtons.None)
+            || frame.PannableSlot(_framePan.Id) is not { Active: true, PanBlocked: false } slot || (slot.Panning && !slot.TouchFollows) || slot.Buttons == MouseButtons.None)
         {
             return InputOutcome.None;
         }
