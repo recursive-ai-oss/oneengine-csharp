@@ -208,7 +208,7 @@ internal static partial class ShorthandFallbacks
 
         if (name.Equals("columns", StringComparison.OrdinalIgnoreCase))
         {
-            return new[] { PropertyId.ColumnWidth, PropertyId.ColumnCount };
+            return new[] { PropertyId.ColumnWidth, PropertyId.ColumnCount, PropertyId.ColumnHeight };
         }
 
         if (IsGapShorthand(name))
@@ -475,12 +475,32 @@ internal static partial class ShorthandFallbacks
     // Multicol 1 §3.1: columns: [ <'column-width'> || <'column-count'> ]; "auto" stands for whichever the other part did not set.
     private static bool ExpandColumns(ComponentValueList value, List<(PropertyId, ComponentValueList)> output)
     {
-        string? width = null, count = null;
+        string? width = null, count = null, height = null;
         int autos = 0, parts = 0;
+        bool slash = false;
         foreach (ComponentValue part in value)
         {
             if (part.IsWhitespace)
             {
+                continue;
+            }
+
+            // Multicol 2 section 4.5: / <column-height> may follow.
+            if (!slash && part.Kind == ComponentValueKind.Token && part.Raw.Equals("/", StringComparison.Ordinal) && parts > 0)
+            {
+                slash = true;
+                continue;
+            }
+
+            if (slash)
+            {
+                if (height is not null || part.Kind != ComponentValueKind.Token || (part.Token.Kind is not (CssTokenKind.Dimension or CssTokenKind.Number)
+                    && !(part.Token.Kind == CssTokenKind.Ident && part.Raw.Equals("auto", StringComparison.OrdinalIgnoreCase))))
+                {
+                    return false;
+                }
+
+                height = part.Raw.ToString();
                 continue;
             }
 
@@ -517,13 +537,14 @@ internal static partial class ShorthandFallbacks
             }
         }
 
-        if (parts == 0 || (parts - autos) > 2 || (width is not null ? 1 : 0) + (count is not null ? 1 : 0) + autos != parts)
+        if (parts == 0 || (slash && height is null) || (parts - autos) > 2 || (width is not null ? 1 : 0) + (count is not null ? 1 : 0) + autos != parts)
         {
             return false;
         }
 
         output.Add((PropertyId.ColumnWidth, Text(width ?? "auto")));
         output.Add((PropertyId.ColumnCount, Text(count ?? "auto")));
+        output.Add((PropertyId.ColumnHeight, Text(height ?? "auto")));
         return true;
     }
 
@@ -714,12 +735,8 @@ internal static partial class ShorthandFallbacks
             }
             else
             {
-                if (wrap is not null)
-                {
-                    return false;
-                }
-
-                wrap = word;
+                // flex-wrap takes up to two words; its own parser judges the pair.
+                wrap = wrap is null ? word : wrap + " " + word;
             }
         }
 

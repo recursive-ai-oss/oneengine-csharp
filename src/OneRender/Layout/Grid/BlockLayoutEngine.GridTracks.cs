@@ -18,8 +18,11 @@ public sealed partial class BlockLayoutEngine
                 continue;
             }
 
-            GridAxis cols = L.AxisOf(k, 0), rows = L.AxisOf(k, 1);
-            bool hasCols = !cx.Sub0, hasRows = !cx.Sub1;
+            // The record is in the box's own columns and rows, which an orthogonal subgrid runs across the level's axes.
+            int colAxis = cx.Swap ? 1 : 0, rowAxis = 1 - colAxis;
+            GridAxis cols = L.AxisOf(k, colAxis), rows = L.AxisOf(k, rowAxis);
+            bool hasCols = !(cx.Swap ? cx.Sub1 : cx.Sub0), hasRows = !(cx.Swap ? cx.Sub0 : cx.Sub1);
+            int colSpan = cx.Swap ? cx.Span1 : cx.Span0, rowSpan = cx.Swap ? cx.Span0 : cx.Span1;
             int nc = hasCols ? cols.Count : 0, nr = hasRows ? rows.Count : 0;
             if (_trackSizes.Length < nc + nr)
             {
@@ -36,7 +39,7 @@ public sealed partial class BlockLayoutEngine
                 _trackSizes[nc + i] = rows.Collapsed[i] ? 0 : Math.Max(0, rows.End[i] - rows.Start[i]);
             }
 
-            _out.SetGridTracks(cx.Frag, hasCols, cols.Before, cols.Explicit, _trackSizes.AsSpan(0, nc), hasRows, rows.Before, rows.Explicit, _trackSizes.AsSpan(nc, nr));
+            _out.SetGridTracks(cx.Frag, hasCols, cols.Before, hasCols ? cols.Explicit : colSpan, _trackSizes.AsSpan(0, nc), hasRows, rows.Before, hasRows ? rows.Explicit : rowSpan, _trackSizes.AsSpan(nc, nr));
         }
 
         // Only items with a percentage margin are asked for their area's size.

@@ -146,9 +146,10 @@ internal sealed partial class SmilController
         // their timelines. A drawing's timeline is then made when it is asked for.
         int first = -1;
         bool animates = false;
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            Node n = document.GetNode(i);
+            Node n = all[i];
             if (IsSvg(n))
             {
                 first = first < 0 ? i : first;
@@ -183,9 +184,9 @@ internal sealed partial class SmilController
         var fresh = new List<SmilElement>();
         var order = new Dictionary<SmilTimeline, List<SmilElement>>();
         var containers = new Dictionary<ulong, SmilTimeline>();
-        for (int i = first; i < document.NodeCount && found.Count < MaxAnimations; i++)
+        for (int i = first; i < all.Count && found.Count < MaxAnimations; i++)
         {
-            Node n = document.GetNode(i);
+            Node n = all[i];
             if (!IsSvg(n))
             {
                 continue;

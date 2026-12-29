@@ -791,6 +791,7 @@ internal sealed partial class AnimationController
     internal void CollectAnimations(HashSet<int>? keys, List<TimedAnimation> into)
     {
         var found = new List<(int Class, int Key, int ListIndex, int Order, TimedAnimation Animation)>();
+        RecursiveAI.OneHtml.Document? ordered = _styles.IsNull ? null : _styles.Document;
         foreach (KeyValuePair<int, ElementEffects> kv in _effects)
         {
             if (keys is not null && !keys.Contains(kv.Key))
@@ -798,9 +799,10 @@ internal sealed partial class AnimationController
                 continue;
             }
 
+            int place = AnimationKeys.Placed(kv.Key, ordered);
             foreach (TransitionInstance t in kv.Value.Transitions)
             {
-                found.Add((0, kv.Key, 0, t.Order, t));
+                found.Add((0, place, 0, t.Order, t));
             }
 
             foreach (AnimationInstance a in kv.Value.Animations)
@@ -810,7 +812,7 @@ internal sealed partial class AnimationController
                     continue;
                 }
 
-                found.Add((a.IsScript ? 2 : 1, kv.Key, a.ListIndex, a.Order, a));
+                found.Add((a.IsScript ? 2 : 1, place, a.ListIndex, a.Order, a));
             }
         }
 
@@ -818,7 +820,7 @@ internal sealed partial class AnimationController
         {
             if (t is AnimationInstance { IsScript: true, Attached: false, WaitingNode.IsNull: true } a && (keys is null || keys.Contains(a.Key)) && IsRelevant(a))
             {
-                found.Add((2, a.Key, a.ListIndex, a.Order, a));
+                found.Add((2, AnimationKeys.Placed(a.Key, ordered), a.ListIndex, a.Order, a));
             }
         }
 
