@@ -33,8 +33,10 @@ public sealed partial class BlockLayoutEngine
         public double FracX;
         public double FracY;
         // Box Alignment 3 section 4.4: whether alignment on a physical axis is safe, and whether the start edge it falls back to is the far one.
-        public bool SafeX;
+        public bool SafeX; // safe on the box's own alignment (align-self, justify-self)
         public bool SafeY;
+        public bool ContentSafeX; // safe on a flex container's justify-content, along the main axis
+        public bool ContentSafeY;
         public bool StartRight;
         public bool StartBottom;
 
@@ -1243,7 +1245,11 @@ public sealed partial class BlockLayoutEngine
                 double freeX = aw - bb.Width - ml - mr;
                 // CSS Align 3 §4.4: `safe` falls back to start alignment when the box would overflow the alignment container.
                 x = ax + (freeX * a.FracX) + ml;
-                if (freeX < 0 && a.SafeX && Leaves(x - ml, bb.Width + ml + mr, cbx - px, cbw))
+                if (a.SafeX)
+                {
+                    x = SafeFromStatic(x - ml, bb.Width + ml + mr, ax, aw, a.FracX, cbx - px, cbw, a.StartRight) + ml;
+                }
+                else if (freeX < 0 && a.ContentSafeX && Leaves(x - ml, bb.Width + ml + mr, cbx - px, cbw))
                 {
                     x = ax + (a.StartRight ? freeX : 0) + ml;
                 }
@@ -1253,7 +1259,11 @@ public sealed partial class BlockLayoutEngine
             {
                 double freeY = ah - bb.Height - mt - (double.IsNaN(mbv) ? 0 : mbv);
                 y = ay + (freeY * a.FracY) + mt;
-                if (freeY < 0 && a.SafeY && Leaves(y - mt, ah - freeY, cby - py, cbh))
+                if (a.SafeY)
+                {
+                    y = SafeFromStatic(y - mt, ah - freeY, ay, ah, a.FracY, cby - py, cbh, a.StartBottom) + mt;
+                }
+                else if (freeY < 0 && a.ContentSafeY && Leaves(y - mt, ah - freeY, cby - py, cbh))
                 {
                     y = ay + (a.StartBottom ? freeY : 0) + mt;
                 }
@@ -1295,8 +1305,31 @@ public sealed partial class BlockLayoutEngine
         MoveToEffectInline(a, frag);
     }
 
-    // Safe alignment of a box at its static position gives way only when the aligned box would leave its containing block (Box Alignment 3
-    // section 4.4; an alignment that merely overflows the static-position rectangle stays).
+    // Position 3 section 3.5.1: with both insets auto, the inset-modified containing block runs from the static position to the far edge of the
+    // containing block for start alignment and from the near edge to it for end alignment; for centring it is centred on the static position
+    // and reaches the closer edge. Box Alignment 3 section 4.4: a safely aligned box that does not fit that rectangle is start aligned in it,
+    // whether or not it overflows the static-position rectangle itself.
+    private static double SafeFromStatic(double wanted, double size, double area, double areaSize, double fraction, double cb, double cbSize, bool startAtEnd)
+    {
+        double low, high;
+        if (fraction <= 0)
+        {
+            (low, high) = (area, Math.Max(area, cb + cbSize));
+        }
+        else if (fraction >= 1)
+        {
+            (low, high) = (Math.Min(cb, area + areaSize), area + areaSize);
+        }
+        else
+        {
+            double centre = area + (areaSize / 2), reach = Math.Max(0, Math.Min(centre - cb, cb + cbSize - centre));
+            (low, high) = (centre - reach, centre + reach);
+        }
+
+        return size <= high - low + 0.01 ? wanted : startAtEnd ? high - size : low;
+    }
+
+    // A flex container's safe justify-content gives way only when the aligned box would leave its containing block.
     private static bool Leaves(double start, double size, double cbStart, double cbSize) => start < cbStart - 0.01 || start + size > cbStart + cbSize + 0.01;
 
     // CSS2 Appendix E and CSS Will Change 1 section 3: an inline box that makes a stacking context (will-change: opacity, say) paints what is
