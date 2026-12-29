@@ -287,7 +287,7 @@ public static partial class Shorthands
         if (r.Kind(from) == CssTokenKind.Ident)
         {
             string w = r.IdentString(from).AsciiLower();
-            if (w is not ("normal" or "cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing"))
+            if (w is not ("normal" or "cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing" or "scroll"))
             {
                 return false;
             }

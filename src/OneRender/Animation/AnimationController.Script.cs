@@ -236,7 +236,7 @@ internal sealed partial class AnimationController
     // ------------------------------------------------------------------------------------------------------------ relevance and replace
 
     private static EffectSample SampleOf(AnimationInstance a) =>
-        EffectTiming.Sample(a.CurrentTime, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
+        EffectTiming.Sample(a.CurrentTime, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.AtTimelineBoundary);
 
     /// <summary>Web Animations 1 §4.5.6: the effect is current or in effect, and the animation was not replaced.</summary>
     internal static bool IsRelevant(AnimationInstance a)

@@ -583,7 +583,7 @@ internal sealed partial class AnimationController
             local = Math.Min(local, a.Delay) - 1;
         }
 
-        EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
+        EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.AtTimelineBoundary);
         if (!a.IsScript)
         {
             // A triggered animation can be played both ways, so its events follow the phase as on a progress timeline.

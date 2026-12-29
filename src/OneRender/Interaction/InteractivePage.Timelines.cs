@@ -104,6 +104,12 @@ public sealed partial class InteractivePage
 
     internal long? SourceKeyOf(PageTimeline timeline)
     {
+        // The source is what holds the box now, with pending style and layout changes applied.
+        if (timeline.Progress is not null)
+        {
+            PrepareAnimationOperation();
+        }
+
         if (timeline.Progress is not { } p || _page.Motion is not { } motion)
         {
             return null;
@@ -125,6 +131,9 @@ public sealed partial class InteractivePage
             return default;
         }
 
+        PrepareAnimationOperation();
+        RefreshTimelineKeys();
+
         int key = p.Kind == ProgressTimelineKind.View ? _page.Motion?.ScrollerKeyOfElement(p.Key) ?? ProgressTimeline.NoKey : p.Key;
         return key == ProgressTimeline.ViewportKey ? _page.Document.DocumentElement : NodeOfElementKey(key);
     }
@@ -135,12 +144,7 @@ public sealed partial class InteractivePage
         AnimationController.KeepTiming(a, binding);
         binding.ScriptStart = a.ScriptRangeStart;
         binding.ScriptEnd = a.ScriptRangeEnd;
-        if (timeline is not null)
-        {
-            binding.RangeStart = timeline.Resolve(default, start: true);
-            binding.RangeEnd = timeline.Resolve(default, start: false);
-        }
-
+        AnimationController.ResolveRange(binding);
         AnimationController.Normalize(a, binding);
         return binding;
     }
@@ -151,22 +155,51 @@ public sealed partial class InteractivePage
     {
         AnimationController motion = _page.Motion ?? throw new AnimationStateException("The page does not animate.");
         PlayStateKind state = a.PlayState;
-        double fraction = a.CurrentTime / a.EffectEnd;
-        fraction = double.IsFinite(fraction) ? fraction : 0;
+        double through = a.EffectEnd == 0 && !double.IsNaN(a.CurrentTime) ? 0 : a.CurrentTime / a.EffectEnd;
+        through = double.IsFinite(through) ? through : double.NaN;
         if (timeline is { IsProgressBased: false })
         {
+            bool held = double.IsNaN(a.StartTime);
             motion.Unbind(a, a.Progress!, false);
             a.TimelineObject = ReferenceEquals(timeline, DocumentTimeline) ? null : timeline;
             a.TimelineOrigin = timeline.OriginTime;
+            a.StartTime = a.HoldTime = double.NaN;
+            if (!double.IsNaN(through))
+            {
+                double current = through * a.EffectEnd;
+                if (!held)
+                {
+                    a.StartTime = a.TimelineTime - (a.Rate == 0 ? 0 : current / a.Rate);
+                }
+
+                if (held || a.Rate == 0)
+                {
+                    a.HoldTime = current;
+                }
+            }
+            else if (a.Pending != PendingKind.None)
+            {
+                a.HoldTime = 0;
+            }
+            else if (state != PlayStateKind.Idle)
+            {
+                a.StartTime = a.TimelineTime;
+            }
         }
         else
         {
             ProgressTimeline? progress = timeline is null || ReferenceEquals(timeline, _noTimeline) ? null : timeline.Progress;
+            if (!double.IsNaN(a.PendingRate))
+            {
+                a.Rate = a.PendingRate;
+                a.PendingRate = double.NaN;
+            }
+
             if (a.Progress is { } binding)
             {
                 binding.Timeline = progress;
                 binding.TimelineFromScript = true;
-                binding.AutoAlign = true;
+                AnimationController.ResolveRange(binding);
                 AnimationController.Normalize(a, binding);
             }
             else
@@ -176,15 +209,15 @@ public sealed partial class InteractivePage
                 a.Progress = NewBinding(a, progress);
             }
 
-            if (state == PlayStateKind.Paused)
+            a.Progress.AutoAlign = true;
+            a.StartTime = a.HoldTime = double.NaN;
+            if (timeline is not null && state is PlayStateKind.Running or PlayStateKind.Finished)
             {
-                a.HoldTime = fraction * a.EffectEnd;
-                a.StartTime = double.NaN;
+                a.SchedulePlay();
             }
-            else if (state != PlayStateKind.Idle)
+            else if (!double.IsNaN(through) && (timeline is null || state == PlayStateKind.Paused))
             {
-                a.StartTime = a.Rate >= 0 ? a.Progress.RangeStart : a.Progress.RangeEnd;
-                a.HoldTime = double.NaN;
+                a.HoldTime = through * a.EffectEnd;
             }
         }
 

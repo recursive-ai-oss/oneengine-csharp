@@ -178,6 +178,13 @@ internal abstract class TimedAnimation
     /// <summary>The current time now.</summary>
     public double CurrentTime => CurrentTimeAt(Owner.Clock);
 
+    /// <summary>
+    /// Web Animations 2, "at timeline boundary": the scroll position is at an end of its range and the current time is what the timeline
+    /// gives there, not a time held short of it.
+    /// </summary>
+    public bool AtTimelineBoundary => Progress is { AtLimit: true } p
+        && (double.IsNaN(StartTime) || Math.Abs(((p.Time - StartTime) * Rate) - CurrentTime) < 1e-5);
+
     /// <summary>The play state (§4.4.17).</summary>
     public PlayStateKind PlayState
     {
@@ -218,6 +225,7 @@ internal abstract class TimedAnimation
     // §4.4.4 "silently set the current time".
     private void SilentSetCurrentTime(double seek)
     {
+        // Web Animations 2: a seek ends the alignment with a progress timeline's range.
         if (double.IsNaN(seek))
         {
             if (!double.IsNaN(CurrentTime))
@@ -228,7 +236,13 @@ internal abstract class TimedAnimation
             return;
         }
 
-        if (!double.IsNaN(HoldTime) || double.IsNaN(StartTime) || Rate == 0)
+        if (Progress is { } p)
+        {
+            p.AutoAlign = false;
+        }
+
+        bool inactive = double.IsNaN(TimelineTime);
+        if (!double.IsNaN(HoldTime) || double.IsNaN(StartTime) || Rate == 0 || inactive)
         {
             HoldTime = seek;
         }
@@ -237,17 +251,18 @@ internal abstract class TimedAnimation
             StartTime = TimelineTime - (seek / Rate);
         }
 
+        // Without an active timeline only one of the start time and the current time can be set.
+        if (inactive)
+        {
+            StartTime = double.NaN;
+        }
+
         PreviousCurrentTime = double.NaN;
     }
 
     /// <summary>§4.4.4 "set the current time of an animation".</summary>
     public void SetCurrentTime(double seek)
     {
-        if (Progress is { } p)
-        {
-            p.AutoAlign = false;
-        }
-
         SilentSetCurrentTime(seek);
         if (Pending == PendingKind.Pause)
         {
@@ -267,6 +282,11 @@ internal abstract class TimedAnimation
         if (Progress is { } p)
         {
             p.AutoAlign = false;
+        }
+
+        if (double.IsNaN(TimelineTime) && !double.IsNaN(newStart))
+        {
+            HoldTime = double.NaN;
         }
 
         double previous = CurrentTime;
@@ -306,7 +326,23 @@ internal abstract class TimedAnimation
         double rate = EffectiveRate;
         double cur = CurrentTime;
         double end = EffectEnd;
-        if (autoRewind)
+        ProgressBinding? finite = Progress;
+        if (finite is not null)
+        {
+            // Web Animations 2: on a progress timeline there is nothing to rewind to. The start time is aligned with the range once the
+            // animation is ready, and until then the current time stays where it was.
+            if (autoRewind)
+            {
+                finite.AutoAlign = true;
+                HoldTime = cur;
+                StartTime = double.NaN;
+            }
+            else if (double.IsNaN(StartTime) && double.IsNaN(cur))
+            {
+                finite.AutoAlign = true;
+            }
+        }
+        else if (autoRewind)
         {
             if (rate >= 0 && (double.IsNaN(cur) || cur < 0 || cur >= end))
             {
@@ -323,7 +359,7 @@ internal abstract class TimedAnimation
             }
         }
 
-        if (double.IsNaN(seek) && double.IsNaN(StartTime) && double.IsNaN(cur))
+        if (finite is null && double.IsNaN(seek) && double.IsNaN(StartTime) && double.IsNaN(cur))
         {
             seek = 0;
         }
@@ -344,7 +380,8 @@ internal abstract class TimedAnimation
             hadReady = true;
         }
 
-        if (double.IsNaN(HoldTime) && double.IsNaN(seek) && !abortedPause && double.IsNaN(PendingRate))
+        bool aligning = finite is { AutoAlign: true } && double.IsNaN(StartTime);
+        if (double.IsNaN(HoldTime) && double.IsNaN(seek) && !abortedPause && double.IsNaN(PendingRate) && !aligning)
         {
             if (hadReady)
             {
@@ -374,7 +411,11 @@ internal abstract class TimedAnimation
         }
 
         double seek = double.NaN;
-        if (double.IsNaN(CurrentTime))
+        if (double.IsNaN(CurrentTime) && Progress is { } finite)
+        {
+            finite.AutoAlign = true;
+        }
+        else if (double.IsNaN(CurrentTime))
         {
             if (Rate >= 0)
             {
@@ -471,8 +512,14 @@ internal abstract class TimedAnimation
     }
 
     /// <summary>§4.4.16 "reverse an animation".</summary>
+    /// <exception cref="AnimationStateException">The timeline is inactive, or the animation cannot be played backwards.</exception>
     public void Reverse()
     {
+        if (double.IsNaN(TimelineTime))
+        {
+            throw new AnimationStateException("An animation cannot be reversed while its timeline is inactive.");
+        }
+
         double original = PendingRate;
         PendingRate = -EffectiveRate;
         try
@@ -491,8 +538,28 @@ internal abstract class TimedAnimation
     {
         PendingRate = double.NaN;
         double previous = CurrentTime;
+        bool turns = (Rate < 0) != (newRate < 0);
         Rate = newRate;
-        if (!double.IsNaN(previous))
+        if (Progress is { } p)
+        {
+            // Web Animations 1 §4.5.15.1: on a progress timeline the start time stays, mirrored in the range when the direction turns.
+            if (!double.IsNaN(StartTime))
+            {
+                if (turns && double.IsFinite(EffectEnd))
+                {
+                    StartTime = p.RangeStart + p.RangeEnd - StartTime;
+                }
+
+                if (newRate != 0)
+                {
+                    HoldTime = double.NaN;
+                    PreviousCurrentTime = double.NaN;
+                }
+            }
+
+            UpdateFinishedState(true, false);
+        }
+        else if (!double.IsNaN(previous))
         {
             SetCurrentTime(previous);
         }
@@ -535,6 +602,17 @@ internal abstract class TimedAnimation
         Owner.AddPending(this);
     }
 
+    /// <summary>Schedules the pending play task, unless one of the pending tasks already waits.</summary>
+    public void SchedulePlay()
+    {
+        if (Pending == PendingKind.None)
+        {
+            ReadyGeneration++;
+            Pending = PendingKind.Play;
+            Owner.AddPending(this);
+        }
+    }
+
     /// <summary>
     /// Runs the task that was waiting for the animation to be ready; the animation is ready at the first frame after the call (§4.4.8, §4.4.9).
     /// </summary>
@@ -548,14 +626,20 @@ internal abstract class TimedAnimation
         }
 
         Pending = PendingKind.None;
-        if (kind == PendingKind.Play && Progress is { AutoAlign: true } aligned)
+        // Web Animations 2, "calculating an auto-aligned start time": a pause that holds no time yet takes it from the aligned start.
+        if (Progress is { AutoAlign: true } aligned && (kind == PendingKind.Play || double.IsNaN(HoldTime)))
         {
-            ApplyPendingRate();
-            StartTime = Rate >= 0 ? aligned.RangeStart : aligned.RangeEnd;
-            if (Rate != 0)
+            double rate = EffectiveRate;
+            StartTime = rate >= 0 ? aligned.RangeStart : aligned.RangeEnd;
+            if (rate != 0)
             {
                 HoldTime = double.NaN;
             }
+        }
+
+        if (kind == PendingKind.Play && Progress is { AutoAlign: true })
+        {
+            ApplyPendingRate();
         }
         else if (kind == PendingKind.Play)
         {
