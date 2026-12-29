@@ -95,6 +95,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- A style sheet that shadow trees with otherwise different sheets all apply is flattened and filed once, so such a page holds its rules once.
 - Serializing a large subtree (`SerializeChildren`, `SerializeNode`) is faster and allocates little more than the result, also in documents with custom elements.
 - `:visited` rules can set `row-rule-color`.
 - A text change, or a change away from the focused, hovered or active element, no longer makes a `:has()` with such a state inside compare

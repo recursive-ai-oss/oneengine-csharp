@@ -22,4 +22,18 @@ public sealed class SvgOverflowClipTests
         Assert.False(Green(width, 0));
         Assert.False(Green(0, height));
     }
+
+    // SVG 2 section 8.2: the width and height attributes only hint at the box CSS gives the element; without a viewBox nothing scales.
+    [Theory]
+    [InlineData("")]
+    [InlineData(";overflow:visible")]
+    public void SizeAttributesThatCssOverridesDoNotScaleTheDrawing(string style)
+    {
+        RgbaImage image = HtmlRender.ToImage("<body style='margin:0'><svg width='400' height='400' style='display:block;width:200px;height:200px" + style
+            + "'><rect width='100' height='100' fill='#008000'/></svg>", new HtmlRenderOptions { Width = 200, Height = 200 });
+        bool Green(int x, int y) => image.Pixels[((y * 200) + x) * 4] < 80;
+        Assert.True(Green(99, 99));
+        Assert.False(Green(100, 0));
+        Assert.False(Green(0, 100));
+    }
 }

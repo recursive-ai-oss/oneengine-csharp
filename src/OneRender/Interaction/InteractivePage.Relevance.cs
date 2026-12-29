@@ -15,7 +15,15 @@ public sealed partial class InteractivePage
     private const double ProximityMargin = 0.5;
 
     private readonly record struct RelevanceStamp(
-        FragmentTree? Fragments, int Layout, int Scrolled, Node Focus, Node Anchor, int AnchorOffset, Node Extent, int ExtentOffset);
+        FragmentTree? Fragments, int Layout, int Scrolled, Node Focus, Node Anchor, int AnchorOffset, Node Extent, int ExtentOffset)
+    {
+        // Compared before every query, so written out: the generated one goes through a comparer for each field.
+        public bool Equals(RelevanceStamp o) =>
+            Layout == o.Layout && Scrolled == o.Scrolled && ReferenceEquals(Fragments, o.Fragments) && AnchorOffset == o.AnchorOffset
+                && ExtentOffset == o.ExtentOffset && Focus == o.Focus && Anchor == o.Anchor && Extent == o.Extent;
+
+        public override int GetHashCode() => System.HashCode.Combine(Layout, Scrolled, AnchorOffset, ExtentOffset);
+    }
 
     private RelevanceStamp _relevanceSeen, _proximitySeen;
     private bool _settlingRelevance;
@@ -34,7 +42,8 @@ public sealed partial class InteractivePage
     // the last time, or no such element on the page, it allocates nothing.
     private InputOutcome SettleRelevance(bool frame, CancellationToken ct)
     {
-        if (_disposed || _settlingRelevance)
+        // No style has ever been content-visibility: auto and nothing is remembered of one: there is nothing to judge.
+        if (_disposed || _settlingRelevance || (!_page.Styled.Styles.HasAutoVisibility && !_page.Scroll.Remembered.HasRelevance))
         {
             return InputOutcome.None;
         }
