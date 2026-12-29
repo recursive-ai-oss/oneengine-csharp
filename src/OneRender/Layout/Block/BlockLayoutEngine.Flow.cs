@@ -705,26 +705,22 @@ public sealed partial class BlockLayoutEngine
 
             ovB = Math.Max(bh - border.Bottom - t.GutB, ovB);
             Box sb = _boxes.Make(t.Box);
-            if (sb.Context == FormattingContext.Flex && sb.Values.WritingMode == WritingModeKind.HorizontalTb)
+            // Overflow 3 §2.2 with Flexbox 1 §5.1: where the content starts at the far end of an axis (a right-to-left direction, a reversed main
+            // axis, wrap-reverse), the end of the scrollable area is the near edge, and the padding there follows the in-flow content. This is
+            // the frame's own axes: a vertical box is laid out as a horizontal one and turned afterwards.
+            bool flex = sb.Context == FormattingContext.Flex;
+            bool row = sb.Values.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+            bool wrapReversed = flex && sb.Values.FlexWrap == FlexWrapKind.WrapReverse;
+            bool startsBottom = flex && sb.Values.FlexDirection == FlexDirectionKind.ColumnReverse || wrapReversed && row;
+            bool startsRight = ScrollRange.RightToLeftOrigin(in sb.Values) ^ (flex && sb.Values.FlexDirection == FlexDirectionKind.RowReverse || wrapReversed && !row);
+            if (startsBottom && t.InflowStartY < t.ContentTop)
             {
-                // Overflow 3 §2.2 with Flexbox 1 §5.1: in a reversed flex container the start edge is the end of the main axis, so items that
-                // overflow past the content box's start edge get that side's padding added too, as items overflowing the end edge do elsewhere.
-                if (sb.Values.FlexDirection == FlexDirectionKind.ColumnReverse && t.InflowStartY < t.ContentTop)
-                {
-                    t.OvT = Math.Min(t.OvT, t.InflowStartY - padding.Top);
-                }
+                t.OvT = Math.Min(t.OvT, t.InflowStartY - padding.Top);
             }
 
-            if (sb.Values.WritingMode == WritingModeKind.HorizontalTb)
+            if (startsRight && t.OvL < t.ContentLeft && t.InflowStartX < double.PositiveInfinity)
             {
-                ScrollRange.Origin(in sb.Values, sb.Context == FormattingContext.Flex, out bool startsRight, out _);
-                if (startsRight && t.OvL < t.ContentLeft && t.InflowStartX < double.PositiveInfinity)
-                {
-                    // Overflow 3 §2.2 and CSSOM View §6: where the content starts at the right edge (a right-to-left direction, or a reversed row)
-                    // the end of the scrollable area is its left edge, and the padding there follows the in-flow content as the right padding
-                    // does for a left-to-right box.
-                    t.OvL = t.OvL >= t.InflowStartX ? t.OvL - padding.Left : Math.Min(t.OvL, t.InflowStartX - padding.Left);
-                }
+                t.OvL = t.OvL >= t.InflowStartX ? t.OvL - padding.Left : Math.Min(t.OvL, t.InflowStartX - padding.Left);
             }
         }
         else

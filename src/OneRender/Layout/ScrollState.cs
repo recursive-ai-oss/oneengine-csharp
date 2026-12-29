@@ -106,16 +106,15 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         bool rtl = v.Direction == DirectionKind.Rtl;
         flowsLeft = vertical ? v.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl : RightToLeftOrigin(in v);
         flowsUp = vertical && (rtl != (v.WritingMode == WritingModeKind.SidewaysLr));
-        if (flexContainer && !vertical)
+        if (flexContainer)
         {
-            if (v.FlexDirection == FlexDirectionKind.RowReverse)
-            {
-                flowsLeft = !flowsLeft;
-            }
-            else if (v.FlexDirection == FlexDirectionKind.ColumnReverse)
-            {
-                flowsUp = true;
-            }
+            // The main axis is the inline axis of a row, the block axis of a column; wrap-reverse turns the cross axis around.
+            bool row = v.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+            bool mainReversed = v.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
+            bool crossReversed = v.FlexWrap == FlexWrapKind.WrapReverse;
+            bool xIsMain = row != vertical;
+            flowsLeft ^= xIsMain ? mainReversed : crossReversed;
+            flowsUp ^= xIsMain ? crossReversed : mainReversed;
         }
     }
 

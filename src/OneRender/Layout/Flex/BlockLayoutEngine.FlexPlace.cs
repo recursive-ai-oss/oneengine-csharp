@@ -665,6 +665,9 @@ public sealed partial class BlockLayoutEngine
             AlignKind cross = kv.AlignSelf == AlignKind.Auto ? c.Values.AlignItems : kv.AlignSelf;
             AlignOverflowKind crossOv = kv.AlignSelf == AlignKind.Auto ? c.Values.AlignItemsOverflow : kv.AlignSelfOverflow;
             Distribute(c.Values.JustifyContent, c.Values.JustifyContentOverflow, 1, 1, fx.DirRev, fx.Row, !fx.MainRev, out double mf, out _);
+            // The static position has no baseline to share: baseline falls back to the writing mode's start edge and last baseline to its end
+            // edge (Box Alignment 3 §9.1), whichever way the lines wrap.
+            cross = cross switch { AlignKind.Baseline => AlignKind.Start, AlignKind.LastBaseline => AlignKind.End, _ => cross };
             Distribute(cross, crossOv, 1, 1, fx.WrapRev, !fx.Row, !fx.CrossRev, out double cf, out _);
             mf = Math.Clamp(mf, 0, 1);
             cf = Math.Clamp(cf, 0, 1);
@@ -676,6 +679,12 @@ public sealed partial class BlockLayoutEngine
             if (fx.CrossRev)
             {
                 cf = 1 - cf;
+            }
+
+            // self-start and self-end follow the item's own writing mode, not the container's (Box Alignment 3 §4.1).
+            if (cross is AlignKind.SelfStart or AlignKind.SelfEnd)
+            {
+                cf = SelfFraction(cross, in kv, c.Values.OwnFrame, c.Values.Direction == DirectionKind.Rtl, inlineAxis: !fx.Row);
             }
 
             e.HasArea = true;
