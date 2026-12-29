@@ -2183,7 +2183,9 @@ internal sealed partial class RuleGatherer
                 continue;
             }
 
-            var key = new TreeSheets([.. at.ConvertAll(i => (found[i].Sheet, found[i].Url, found[i].Constructed))]);
+            // An implicit @scope is rooted by its own tree's owner node, so such a tree shares its rules with no other.
+            var key = new TreeSheets([.. at.ConvertAll(i => (found[i].Sheet, found[i].Url, found[i].Constructed))],
+                at.Exists(i => found[i].Sheet.MayScopeByOwner) ? _db.TreeIds[root] : 0);
             if (!groups.TryGetValue(key, out List<int>? roots))
             {
                 groups[key] = roots = [];
