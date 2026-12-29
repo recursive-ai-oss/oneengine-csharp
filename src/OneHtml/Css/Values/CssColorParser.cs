@@ -7,7 +7,7 @@ using System.Globalization;
 namespace RecursiveAI.OneHtml.Css;
 
 /// <summary>Parses CSS Color 4 <c>&lt;color&gt;</c> values on a token range, with explicit argument handling and a depth counter for nested color functions.</summary>
-internal static class CssColorParser
+internal static partial class CssColorParser
 {
     // Color functions nest only through color-mix(), light-dark() and relative colors; a hostile input could nest
     // them as deep as the tree allows, so the nesting of color arguments is bounded.
@@ -106,36 +106,7 @@ internal static class CssColorParser
             case CssTokenKind.Ident:
             {
                 string name = r.IdentString(i);
-                if (name.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
-                {
-                    color = CssColor.CurrentColor;
-                    return true;
-                }
-
-                if (name.Equals("transparent", StringComparison.OrdinalIgnoreCase))
-                {
-                    color = CssColor.Transparent;
-                    return true;
-                }
-
-                if (Named.TryGetValue(name, out int rgb))
-                {
-                    color = FromRgb24(rgb);
-                    return true;
-                }
-
-                if (System.TryGetValue(name, out rgb))
-                {
-                    if (opt.DarkScheme && DarkSystem.TryGetValue(name, out int darkRgb))
-                    {
-                        rgb = darkRgb;
-                    }
-
-                    color = FromRgb24(rgb, name.AsciiLower());
-                    return true;
-                }
-
-                return false;
+                return TryKeyword(name, opt, out color);
             }
 
             case CssTokenKind.Function:
@@ -143,6 +114,41 @@ internal static class CssColorParser
             default:
                 return false;
         }
+    }
+
+    private static bool TryKeyword(string name, ColorParseOptions opt, out CssColor color)
+    {
+        color = default;
+        if (name.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+        {
+            color = CssColor.CurrentColor;
+            return true;
+        }
+
+        if (name.Equals("transparent", StringComparison.OrdinalIgnoreCase))
+        {
+            color = CssColor.Transparent;
+            return true;
+        }
+
+        if (Named.TryGetValue(name, out int rgb))
+        {
+            color = FromRgb24(rgb);
+            return true;
+        }
+
+        if (System.TryGetValue(name, out rgb))
+        {
+            if (opt.DarkScheme && DarkSystem.TryGetValue(name, out int darkRgb))
+            {
+                rgb = darkRgb;
+            }
+
+            color = FromRgb24(rgb, name.AsciiLower());
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryHex(ReadOnlySpan<char> h, out CssColor color)
@@ -153,7 +159,7 @@ internal static class CssColorParser
             return false;
         }
 
-        int[] d = new int[8];
+        Span<int> d = stackalloc int[8];
         for (int k = 0; k < h.Length; k++)
         {
             int v = HexValue(h[k]);
