@@ -168,6 +168,7 @@ public sealed partial class MutableDocument
 
         var ns = (ElementNamespace)a.Ns[n];
         int s = CreateElementAtom(ns, AtomOf(p.Names, a.Name[n]));
+        _flags[s] |= (ushort)(a.Flags[n] & F.DuplicateAttribute);
         bool nullMarker = false;
         int isRow = -1;
         try

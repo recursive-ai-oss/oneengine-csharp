@@ -50,7 +50,20 @@ public sealed partial class LayoutQueries
             {
                 int a = node.Equals(startNode) ? startOffset : 0;
                 int b = node.Equals(endNode) ? endOffset : node.Data.Length;
-                n += TextRects(node, a, b, rects.Slice(n));
+                // A boundary between the two halves of a surrogate pair takes the whole character.
+                ReadOnlySpan<char> data = node.Data;
+                a = a > 0 && a < data.Length && char.IsSurrogatePair(data[a - 1], data[a]) ? a - 1 : a;
+                b = b > 0 && b < data.Length && char.IsSurrogatePair(data[b - 1], data[b]) ? b + 1 : b;
+                int added = TextRects(node, a, b, rects.Slice(n));
+
+                // Text of an inline svg has no fragments: it is measured by the element that holds it.
+                if (added == 0 && b > a && TrySvgRect(node.Parent, out Rect svgText, out _))
+                {
+                    rects[n] = svgText;
+                    added = 1;
+                }
+
+                n += added;
             }
             else if (node.IsElement && !IsInclusiveAncestor(node, endNode) && ParentNotSelected(node, startNode, endNode))
             {

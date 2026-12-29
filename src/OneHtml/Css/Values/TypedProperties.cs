@@ -450,6 +450,13 @@ public static class TypedProperties
     public static bool TryParseZoom(ComponentValueList value, out double zoom)
     {
         zoom = 1;
+        // CSS Viewport 1: the legacy keyword normal is 1.
+        TokenRange word = TokenRange.Of(value).Trim();
+        if (!word.IsEmpty && word.Next(word.From) == word.To && word.IsIdent(word.From, "normal"))
+        {
+            return true;
+        }
+
         if (!CssQuantity.TryParse(value, QuantityKinds.Number | QuantityKinds.Percentage, out CssQuantity q))
         {
             return false;
