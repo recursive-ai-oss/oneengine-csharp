@@ -196,7 +196,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
         double startInset = Inset(insetStart, along.Horizontal ? (along.Reversed ? v.ScrollPaddingRight : v.ScrollPaddingLeft) : (along.Reversed ? v.ScrollPaddingBottom : v.ScrollPaddingTop), along.Port);
         double endInset = Inset(insetEnd, along.Horizontal ? (along.Reversed ? v.ScrollPaddingLeft : v.ScrollPaddingRight) : (along.Reversed ? v.ScrollPaddingTop : v.ScrollPaddingBottom), along.Port);
         double viewStart = startInset, viewEnd = along.Port - endInset;
-        int sticky = StickyAround(f, scroller);
+        (int sticky, int insetsOf) = StickyAround(f, scroller);
         if (sticky < 0)
         {
             measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart);
@@ -205,7 +205,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
 
         // Scroll-driven Animations 1 §3.2: a sticky box moves as the container scrolls, so each end of a range is the distance at which the
         // moved subject gets there. Its place on screen only falls as the distance grows, which makes each one a search.
-        var moved = new StickySubject(sticky, source, along, scroller.IsNull ? ScrollState.GetViewportRange(Fragments, Options.ViewportWidth, Options.ViewportHeight) : ScrollState.GetRange(Fragments, scroller.Box), position);
+        var moved = new StickySubject(sticky, insetsOf, source, along, scroller.IsNull ? ScrollState.GetViewportRange(Fragments, Options.ViewportWidth, Options.ViewportHeight) : ScrollState.GetRange(Fragments, scroller.Box), position);
         measure = new ViewMeasure(
             along.Distance,
             DistanceAt(in moved, viewEnd, last: true),
@@ -215,21 +215,36 @@ public sealed partial class HtmlPage : ITimelineGeometry
         return true;
     }
 
-    // The sticky box, the subject or one around it inside its scroll container, that moves the subject.
-    private static int StickyAround(Fragment subject, Fragment scroller)
+    // The sticky box that moves the subject: the subject or a box around it inside its scroll container. For a block inside a sticky inline
+    // box it is that block, moved by the inline box's insets.
+    private (int Fragment, int InsetsOf) StickyAround(Fragment subject, Fragment scroller)
     {
         for (Fragment up = subject; !up.IsNull && up.Index != 0 && (scroller.IsNull || up.Index != scroller.Index); up = up.Parent)
         {
-            if (up.Kind == FragmentKind.Box && up.Box.Values.Position == PositionKind.Sticky)
+            if (up.Kind != FragmentKind.Box)
             {
-                return up.Index;
+                continue;
+            }
+
+            if (up.Box.Values.Position == PositionKind.Sticky)
+            {
+                return (up.Index, -1);
+            }
+
+            int node = Boxes.NodeIndexOf(up.Box.Index);
+            for (int around = node < 0 ? -1 : Styled.ParentOf(node); around >= 0 && Styled.Styles[Styled.StyleOf(around)].Display == DisplayType.Inline; around = Styled.ParentOf(around))
+            {
+                if (Styled.Styles[Styled.StyleOf(around)].Position == PositionKind.Sticky)
+                {
+                    return (up.Index, around);
+                }
             }
         }
 
-        return -1;
+        return (-1, -1);
     }
 
-    private readonly record struct StickySubject(int Fragment, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);
+    private readonly record struct StickySubject(int Fragment, int InsetsOf, int ViewportSource, ScrollAlong Along, ScrollRange Range, double Position);
 
     // Where the subject's start edge is in the scrollport after scrolling a distance from the scroll origin.
     private double PlaceAt(in StickySubject subject, double distance)
@@ -238,7 +253,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
         double min = along.Horizontal ? subject.Range.MinX : subject.Range.MinY, max = along.Horizontal ? subject.Range.MaxX : subject.Range.MaxY;
         double offset = along.Reversed ? max - distance : min + distance;
         AnchorScroll.StickyOffsetAt(Fragments, Scroll, subject.Fragment, subject.ViewportSource, Options.ViewportWidth, Options.ViewportHeight,
-            along.Horizontal ? offset : double.NaN, along.Horizontal ? double.NaN : offset, out double dx, out double dy);
+            along.Horizontal ? offset : double.NaN, along.Horizontal ? double.NaN : offset, subject.InsetsOf, out double dx, out double dy);
         double shift = along.Horizontal ? dx : dy;
         return subject.Position + (along.Reversed ? -shift : shift) - distance;
     }

@@ -218,16 +218,16 @@ internal static class AnchorScroll
 
     // What a sticky box would be moved by with its scroll containers at the offsets given (NaN leaves an axis where it is).
     internal static void StickyOffsetAt(FragmentTree tree, ScrollState scroll, int f, int vpSource, double vw, double vh,
-        double atX, double atY, out double dx, out double dy)
+        double atX, double atY, int insetsOf, out double dx, out double dy)
     {
         dx = dy = 0;
-        Sticky(tree, scroll, f, vpSource, vw, vh, default, default, default, ref dx, ref dy, atX, atY);
+        Sticky(tree, scroll, f, vpSource, vw, vh, default, default, default, ref dx, ref dy, atX, atY, insetsOf);
     }
 
     // The sticky offset of fragment f (CSS Position 3 §3.4), added to what the sticky boxes around it have moved (bx, by).
     private static void Sticky(FragmentTree tree, ScrollState scroll, int f, int vpSource, double vw, double vh,
         ReadOnlySpan<int> outer, ReadOnlySpan<double> outerX, ReadOnlySpan<double> outerY, ref double bx, ref double by,
-        double atX = double.NaN, double atY = double.NaN)
+        double atX = double.NaN, double atY = double.NaN, int insetsOf = -1)
     {
         int p = StickyPositioning.ContainingBlockOf(tree, f);
         if (p < 0)
@@ -236,7 +236,8 @@ internal static class AnchorScroll
         }
 
         BoxTree boxes = tree.Boxes;
-        ref readonly ComputedValues v = ref boxes.Make(tree.BoxOf(f)).Values;
+        // An inline box that sticks has no fragment around the blocks inside it, so its insets move theirs.
+        ref readonly ComputedValues v = ref (insetsOf < 0 ? ref boxes.Make(tree.BoxOf(f)).Values : ref boxes.Styled.Styles[boxes.Styled.StyleOf(insetsOf)]);
         int across = StickyScrollerOf(tree, p, vpSource, vertical: false), down = StickyScrollerOf(tree, p, vpSource, vertical: true);
         StickyPortOf(tree, scroll, across, vw, vh, out Rect port, out double sx, out double sy);
         if (down != across)

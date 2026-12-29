@@ -159,6 +159,23 @@ public class ScrollTimelineTests
         Assert.Equal("200px", Width(page));
     }
 
+    [Theory]
+    [InlineData(280)]
+    [InlineData(300)]
+    [InlineData(320)]
+    public void AStickyInlineBoxMovesTheTimelineAsAStickyBlockDoes(double offset)
+    {
+        string Progress(string wrapper)
+        {
+            using var page = Page("#s{height:100px}.sp{height:300px}.w{position:sticky;top:40px}#t{height:50px;animation:grow linear both;animation-timeline:view()}",
+                $"<div id=s><div class=sp></div><{wrapper} class=w><div id=t></div></{wrapper}><div class=sp></div></div>");
+            Scroll(page, offset);
+            return Width(page);
+        }
+
+        Assert.Equal(Progress("div"), Progress("span"));
+    }
+
     [Fact]
     public void AChangedRangeMovesTheAnimationOnTheNextFrame()
     {
