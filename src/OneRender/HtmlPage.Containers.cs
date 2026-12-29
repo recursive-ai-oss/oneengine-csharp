@@ -360,7 +360,7 @@ public sealed partial class HtmlPage
     internal List<Fragment> ColumnFragmentsOf(int source)
     {
         var list = new List<Fragment>();
-        StyledNode sn = Styled.FindBySource(source);
+        StyledNode sn = Styled.ScrollBox(Styled.FindBySource(source));
         if (sn.IsNull)
         {
             return list;
