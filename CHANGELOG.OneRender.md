@@ -32,10 +32,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: a `transform-origin` given as keywords on an element inside an inline `svg` is read, also when only CSS sizes the `svg`.
 - No transition starts for a property a script animation holds, including one played together with the style change.
 - A transition of `display` no longer cancels the other transitions of the element it keeps shown.
 - An animation of `display` takes the element’s box away and brings it back.
 - Animations: a finished CSS transition that script plays again shows its effect again.
+- SVG: pictures nest three deep inside an SVG used as an image, a DOCTYPE no longer stops the font and non-scaling stroke handling of one, and `text-shadow` reaches inline `svg` text.
 - A CSS animation on an inactive scroll or view timeline no longer asks for frame after frame while it waits.
 - SVG: an `svg` directly in a `foreignObject` can be positioned; a document that is an `svg` lays out its `foreignObject` content; an SVG used as an image draws the HTML of its `foreignObject` elements; a paint server's `transform` property moves it; `transform()` in an `svgView` fragment applies; an image size written a hair under a whole pixel is that pixel.
 - A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
