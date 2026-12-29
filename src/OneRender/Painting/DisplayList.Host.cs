@@ -72,7 +72,8 @@ public sealed partial class DisplayList
         for (int i = 0; i < _count; i++)
         {
             ref ItemRecord r = ref _items[i];
-            if (!NamesImage(i))
+            // Most items are no picture, and this runs over the whole list on every scroll step and patch: their kind is looked at here.
+            if (r.Kind is not (ItemKind.Image or ItemKind.SvgImage or ItemKind.PushFilter or ItemKind.BackdropFilter) || !NamesImage(i))
             {
                 continue;
             }
