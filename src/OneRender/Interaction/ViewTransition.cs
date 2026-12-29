@@ -199,7 +199,8 @@ internal readonly record struct ViewTransitionGeometry(float Width, float Height
             ReadOnlySpan<float> entries = [s.M11, s.M12, s.M13, s.M14, s.M21, s.M22, s.M23, s.M24, s.M31, s.M32, s.M33, s.M34, s.M41, s.M42, s.M43, s.M44];
             for (int i = 0; i < entries.Length; i++)
             {
-                text.Append(i == 0 ? "" : ", ").Append(Number(entries[i]));
+                // The perspective entries are small and move the far edge by pixels, so they keep more digits.
+                text.Append(i == 0 ? "" : ", ").Append(entries[i].ToString("0.#########", CultureInfo.InvariantCulture));
             }
 
             return text.Append("); ").Append(Properties).ToString();

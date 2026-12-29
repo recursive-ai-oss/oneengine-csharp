@@ -628,4 +628,19 @@ public class ViewTransitionTests
         Assert.Contains("::view-transition-group(box)", seen);
         Assert.Contains("::view-transition-new(box)", seen);
     }
+
+    // CSS Transforms 2 section 11: at progress 0 a decomposed matrix is the first one again, its perspective row included.
+    [Fact]
+    public void APerspectiveMatrixSurvivesDecomposition()
+    {
+        double[] from = [0.9, 0.1, 0, 0.001, -0.2, 0.8, 0, -0.003, 0, 0, 1, 0, 200, 30, 0, 1];
+        double[] to = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 20, 100, 0, 1];
+        var result = new double[16];
+
+        Assert.True(OneRender.Animation.TransformMath.InterpolateMatrices(from, to, 0, result));
+        for (int i = 0; i < 16; i++)
+        {
+            Assert.Equal(from[i], result[i], 9);
+        }
+    }
 }
