@@ -558,27 +558,31 @@ public class MutationHooksTests
             lines.Add(name + " attr " + Name(element) + " " + localName);
     }
 
-    private sealed class Elements(List<string> lines) : MutationHooks
+    private sealed class Heard(bool elementsOnly) : MutationHooks
     {
-        public override bool ElementsOnly => true;
-        public override void InsertionSteps(MutableNode inserted) => lines.Add("insert " + Name(inserted));
-        public override void RemovingSteps(MutableNode removed, MutableNode oldParent) =>
-            lines.Add("remove " + Name(removed) + " from " + Name(oldParent));
-        public override void ChildrenChangedSteps(MutableNode parent) => lines.Add("children " + Name(parent));
+        public List<(bool Element, string Line)> Lines { get; } = [];
+        public override bool ElementsOnly => elementsOnly;
+        public override void InsertionSteps(MutableNode inserted) => Add(inserted, "insert " + Name(inserted));
+        public override void RemovingSteps(MutableNode removed, MutableNode oldParent) => Add(removed, "remove " + Name(removed) + " from " + Name(oldParent));
+        public override void ChildrenChangedSteps(MutableNode parent) => Add(parent, "children " + Name(parent));
+        private void Add(MutableNode node, string line) => Lines.Add((node.Kind == NodeKind.Element, line));
     }
 
     [Fact]
-    public void A_registration_for_elements_only_hears_nothing_of_other_nodes()
+    public void A_registration_for_elements_only_hears_the_same_of_elements_and_nothing_else()
     {
         MutableDocument d = Doc("<div id=p></div>");
-        var lines = new List<string>();
-        d.AddMutationHooks(new Elements(lines));
+        Heard all = new(false), elements = new(true);
+        d.AddMutationHooks(all);
+        d.AddMutationHooks(elements);
         MutableNode p = Find(d, "p");
         p.SetInnerHtml("x<i id=a>y<!--z--></i>");
         p.SetInnerHtml(string.Empty);
         d.CreateDocumentFragment().AppendChild(d.CreateTextNode("t"));
 
-        Assert.Equal(["insert a", "children p", "remove a from p", "children p"], lines);
+        Assert.Contains(all.Lines, l => !l.Element);
+        Assert.Contains(elements.Lines, l => l.Line == "insert a");
+        Assert.Equal(all.Lines.Where(l => l.Element), elements.Lines);
     }
 
     [Fact]
