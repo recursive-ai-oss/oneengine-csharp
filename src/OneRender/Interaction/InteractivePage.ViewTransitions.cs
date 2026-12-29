@@ -417,6 +417,7 @@ public sealed partial class InteractivePage
         TakeOldState(active, named, in options, ref bytes, cancellationToken);
 
         active.Paint.Frozen = frozen;
+        _visualEvents++;
         active.Transition.Phase = ViewTransitionPhase.UpdateCallbackCalled;
         HoldScopeSize(active, cancellationToken);
         _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.CallUpdateCallback));
@@ -522,6 +523,8 @@ public sealed partial class InteractivePage
         active.Overlay.CollectPictures(active.Paint.Pictures);
         active.Paint.Overlay = active.Overlay.Fragments;
         active.Transition.Phase = ViewTransitionPhase.Animating;
+        _generation++;
+        _visualEvents++;
         _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.Ready));
     }
 
@@ -536,7 +539,7 @@ public sealed partial class InteractivePage
         }
 
         ViewTransitionOverlay overlay = active.Overlay!;
-        if (!overlay.HasUnfinished)
+        if (!overlay.HasUnfinished && !active.Transition.KeepsAlive)
         {
             active.Transition.Phase = ViewTransitionPhase.Done;
             _transitionEvents.Enqueue(new(active.Transition, ViewTransitionEventKind.Finished));
@@ -617,7 +620,7 @@ public sealed partial class InteractivePage
             picture.List.Clear();
             Take(active, c, picture, paint.Hidden, in options, cancellationToken);
             c.Group.NewGeometry = GeometryOf(active, c, picture);
-            if (c.Group.NewGeometry.IsDegenerate)
+            if (c.Group.NewGeometry.IsDegenerate || Collapsed(c))
             {
                 picture.List.Clear();
             }
@@ -650,6 +653,10 @@ public sealed partial class InteractivePage
         return fragmented;
     }
 
+    // An element its transforms collapse shows nothing, so its picture is empty; that goes for a scope's own transforms too, which
+    // its geometry leaves to the pseudo-elements.
+    private bool Collapsed(Captured c) => !c.Root && LinearTransforms(c.Fragment, -1, out _).GetDeterminant() == 0;
+
     private void Take(ActiveTransition active, Captured c, Picture picture, HashSet<int> others, in PaintOptions options, CancellationToken cancellationToken) =>
         active.Paint.CapturePainter.Capture(_page.Fragments, c.Root ? -1 : c.Fragment, picture, others, in options, cancellationToken);
 
@@ -662,7 +669,11 @@ public sealed partial class InteractivePage
         Frames = _page.NestedFrames,
         Form = _page.Form,
         FormTheme = _options.FormTheme,
+        InFrame = ShownInFrame,
     };
+
+    // Set once the page was painted as a frame of another.
+    internal bool ShownInFrame { get; set; }
 
     // Section 7.9: the transform maps the border box, placed at the viewport's origin and turned about its middle, to where it is.
     private ViewTransitionGeometry GeometryOf(ActiveTransition active, Captured c, Picture picture)

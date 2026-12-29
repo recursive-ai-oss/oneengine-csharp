@@ -1388,7 +1388,7 @@ public sealed partial class InteractivePage
     // element that is gone.
     private void SettleDetachedHover()
     {
-        if (!_hoverDetached)
+        if (!_hoverDetached || _keyDepth > 0)
         {
             return;
         }

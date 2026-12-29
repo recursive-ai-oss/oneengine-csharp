@@ -169,6 +169,13 @@ public sealed class ViewTransition
     /// </summary>
     /// <param name="fulfilled">Whether the promise fulfilled.</param>
     public void UpdateCallbackSettled(bool fulfilled) => _page.ViewTransitionUpdateSettled(this, fulfilled);
+
+    /// <summary>
+    /// While true the transition does not finish when its animations end: its pseudo-elements stay, as <c>waitUntil()</c> asks (CSS
+    /// View Transitions 2). The default is false. Once false again, the next <see cref="InteractivePage.RunViewTransitionSteps"/> finishes
+    /// a transition whose animations are over. <see cref="Skip"/> ends it either way.
+    /// </summary>
+    public bool KeepsAlive { get; set; }
 }
 
 // The border box of a captured element as its group takes it over (section 7.9), with the properties copied from the element.

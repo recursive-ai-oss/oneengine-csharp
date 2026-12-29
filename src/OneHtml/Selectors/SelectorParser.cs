@@ -1423,8 +1423,14 @@ internal static class SelectorParser
                     // CSS Overflow 5 section 3.4: a scroll button is a button-like box that matches :enabled or :disabled by whether its container can scroll that way.
                     || (lastPe == "scroll-button" && lower is "enabled" or "disabled")
                     || (lastPe == "selection" && lower == "window-inactive")
-                    // CSS View Transitions 1 section 3.1: :only-child asks whether the pseudo-element has siblings in its tree.
-                    || (lower == "only-child" && lastPe is not null && (lastPe == "view-transition" || Css.PseudoNames.IsNamedViewTransition(lastPe))));
+                    );
+
+                // CSS View Transitions 1 section 3.1: a named part takes :only-child, which asks whether it has siblings in its tree; the
+                // pseudo-elements of a transition take no other pseudo-class.
+                if (lastPe == "view-transition" || Css.PseudoNames.IsNamedViewTransition(lastPe))
+                {
+                    ok = lower == "only-child" && lastPe != "view-transition";
+                }
 
                 // Chrome takes no :target after the parts of a form control.
                 ok &= !(lower is "target" or "target-within" && lastPe is "-webkit-color-swatch-wrapper" or "-webkit-color-swatch"
@@ -2203,6 +2209,12 @@ internal static class SelectorParser
         }
         else if (i < b && IsIdent(v[i]))
         {
+            // The name is a <custom-ident> (CSS Values 4 section 4.2), which the CSS-wide keywords and "default" are not.
+            if (v[i].Token.Value.ToLowerInvariant() is "initial" or "inherit" or "unset" or "revert" or "revert-layer" or "default")
+            {
+                return false;
+            }
+
             names[0] = v[i].Token.Value;
             text.Append(CssText.Ident(names[0]));
             i++;
