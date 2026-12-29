@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using RecursiveAI.OneEngine;
 using OneRender.Layout;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
@@ -199,9 +201,21 @@ public sealed partial class InteractivePage
     private ViewportInfo? _viewportBefore;
 
     private DeviceViewport? _metaViewportDevice;
-    private LiveElementCollection? _metas;
     private long _metaVersion = -1;
     private bool _applyingMetaViewport;
+
+    // The document's meta elements in tree order, and the last of them that says something about the viewport (or -1): no later one
+    // does. Kept up to date from the change record, so that an edit costs what it touches and not a walk of every meta element.
+    private LiveElementCollection? _metas;
+    private readonly List<MutableNode> _metaList = [];
+    private readonly Dictionary<ulong, int> _metaIndex = [];
+    private readonly Stack<MutableNode> _metaSearch = new();
+    private int _metaWinner = -1;
+    private long _metaCursor;
+    private bool _metaListStale;
+    private string? _metaContent;
+    private DeviceViewport _metaResolvedFor;
+    private DeviceViewport? _metaResolved;
 
     /// <summary>
     /// Set by a host that shows the page as a mobile browser does, to the screen area the page gets: the layout viewport then follows the
@@ -220,6 +234,8 @@ public sealed partial class InteractivePage
                 return;
             }
 
+            // Changes were not followed while there was no device.
+            _metaListStale |= _metaViewportDevice is null;
             _metaViewportDevice = value;
             _metaVersion = -1;
             FlushPending();
@@ -235,11 +251,32 @@ public sealed partial class InteractivePage
         }
 
         _applyingMetaViewport = true;
+        long version = _mutable.Version;
         try
         {
-            DeviceViewport layout = ViewportMeta.Resolve(device, MetaViewportContent());
+            string? content = MetaViewportContent();
+            if (_metaResolved is null || device != _metaResolvedFor || !string.Equals(content, _metaContent, StringComparison.Ordinal))
+            {
+                _metaResolved = ViewportMeta.Resolve(device, content);
+                _metaResolvedFor = device;
+                _metaContent = content;
+            }
+
+            DeviceViewport layout = _metaResolved.Value;
+            _metaVersion = version;
             _carriedOutcome |= SetViewport(layout.Width, layout.Height, layout.DevicePixelRatio, cancellationToken);
-            _metaVersion = _mutable.Version;
+        }
+        catch (OperationCanceledException)
+        {
+            _metaVersion = -1;
+            throw;
+        }
+#pragma warning disable CA1031 // The element is the page's: it must not make every later flush and query of the page throw.
+        catch (Exception e) when (e is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            // Not tried again until the document changes.
+            _metaVersion = version;
         }
         finally
         {
@@ -250,17 +287,96 @@ public sealed partial class InteractivePage
     // The last meta viewport element with something to say wins.
     private string? MetaViewportContent()
     {
-        _metas ??= _mutable!.Root.GetElementsByTagName("meta");
-        for (int i = _metas.Count - 1; i >= 0; i--)
+        if (!_metaListStale && _metas is not null)
         {
-            MutableNode meta = _metas[i];
-            if (string.Equals(meta.GetAttribute("name"), "viewport", StringComparison.OrdinalIgnoreCase) && meta.GetAttribute("content") is { } content)
+            ReadMetaChanges();
+        }
+
+        if (_metaListStale || _metas is null)
+        {
+            _metaCursor = _mutable!.Store.Changes.Version;
+            _metas ??= _mutable.Root.GetElementsByTagName("meta");
+            _metaList.Clear();
+            _metaIndex.Clear();
+            foreach (MutableNode meta in _metas)
             {
-                return content;
+                _metaIndex[meta.Key] = _metaList.Count;
+                _metaList.Add(meta);
+            }
+
+            _metaWinner = LastViewportMeta(_metaList.Count - 1);
+            _metaListStale = false;
+        }
+
+        return _metaWinner < 0 ? null : _metaList[_metaWinner].GetAttribute("content");
+    }
+
+    private void ReadMetaChanges()
+    {
+        ChangeRecord record = _mutable!.Store.Changes;
+        while (!_metaListStale)
+        {
+            ChangeRead read = record.Read(ref _metaCursor, out Change change);
+            if (read != ChangeRead.Entry)
+            {
+                _metaListStale = read == ChangeRead.Lost;
+                return;
+            }
+
+            if (change.Kind == ChangeKind.Attribute)
+            {
+                if (_metaIndex.TryGetValue(change.Node.Key, out int index) && !_metaList[index].IsStale)
+                {
+                    if (SaysViewport(_metaList[index]))
+                    {
+                        _metaWinner = Math.Max(_metaWinner, index);
+                    }
+                    else if (index == _metaWinner)
+                    {
+                        _metaWinner = LastViewportMeta(index - 1);
+                    }
+                }
+            }
+            else if (change.Kind is ChangeKind.Inserted or ChangeKind.Removed)
+            {
+                MutableNode node = _mutable.NodeAt(change.Node);
+                _metaListStale = node.IsNull || HoldsMeta(node);
+            }
+        }
+    }
+
+    private int LastViewportMeta(int from)
+    {
+        while (from >= 0 && !SaysViewport(_metaList[from]))
+        {
+            from--;
+        }
+
+        return from;
+    }
+
+    private static bool SaysViewport(MutableNode meta) =>
+        !meta.IsStale && string.Equals(meta.GetAttribute("name"), "viewport", StringComparison.OrdinalIgnoreCase) && meta.GetAttribute("content") is not null;
+
+    // Without recursion: a tree is as deep as its author likes.
+    private bool HoldsMeta(MutableNode node)
+    {
+        _metaSearch.Clear();
+        _metaSearch.Push(node);
+        while (_metaSearch.TryPop(out MutableNode next))
+        {
+            if (next.Kind == NodeKind.Element && next.LocalName == "meta")
+            {
+                return true;
+            }
+
+            foreach (MutableNode child in next.Children)
+            {
+                _metaSearch.Push(child);
             }
         }
 
-        return null;
+        return false;
     }
 
     // CSSOM View: a scroll position outside the new scrolling area moves to the nearest position inside it, and that is a scroll.
