@@ -60,7 +60,7 @@ public sealed partial class BlockLayoutEngine
     private static double TableLastBaseline(Fragment table)
     {
         Box box = table.Box;
-        if (box.IsNull || box.Context != FormattingContext.Table || box.Values.OwnFrame != FlowFrame.HorizontalTb || box.Values.Frame != FlowFrame.HorizontalTb)
+        if (box.IsNull || box.Context != FormattingContext.Table || box.Values.OwnFrame != box.Values.Frame)
         {
             return double.NaN;
         }
