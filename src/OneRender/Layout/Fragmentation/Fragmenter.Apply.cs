@@ -1126,7 +1126,9 @@ internal sealed partial class Fragmenter
 
         // CSS Fragmentation 3 section 5.1: positioned content reaches columns that the box holding it does not. A box that draws its content
         // as a group (opacity, transform, filter) has an empty fragment in each of them, so that the content there is still part of it.
-        int kBox = kE;
+        // A box whose floats or clipped overflow reach further than the box itself has a fragment there to hold them, but the box ends where
+        // its own height does (CSS 2 section 10.6.3: floats do not count towards a block's height).
+        int kBox = reachBot > cBot && !staticFits ? Math.Min(kE, Math.Max(kS, FindKEnd(cBot, rs, re, in rangeFrame))) : kE;
         if (_kind == FragmentationKind.Column && !box.IsNull && (box.Values.Opacity < 1 || box.Values.CreatesTransformContext || box.Values.CreatesFilterContainingBlock)
             && Math.Max(PositionedReach(c), _t.OverflowOf(c).Bottom) is var reach && reach > r.Height + Eps)
         {
