@@ -2558,7 +2558,7 @@ public sealed partial class HitTester
             }
 
             double zoom = svg.Values.Zoom > 0 ? svg.Values.Zoom : 1;
-            scene = SvgHitScene.Build(OneRender.Tree.SvgSerializer.ResolvePercentTransforms(markup, cw / zoom, ch / zoom), doc.GetNode(src), cw, ch, Fonts, SvgGeometry);
+            scene = SvgHitScene.Build(OneRender.Tree.SvgPercentTransforms.Resolve(markup, cw / zoom, ch / zoom), doc.GetNode(src), cw, ch, Fonts, SvgGeometry);
             scene.Source = markup;
             _svgScenes[svg.Index] = scene;
         }

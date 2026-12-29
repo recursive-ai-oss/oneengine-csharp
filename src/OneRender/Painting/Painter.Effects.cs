@@ -1067,17 +1067,17 @@ public sealed partial class Painter
         return zoomed;
     }
 
-    private readonly Dictionary<(string Markup, float Width, float Height, double Zoom), string> _svgPercentCache = new();
+    private readonly Dictionary<(string Markup, Tree.SvgPercentTransform[] Transforms, float Width, float Height, double Zoom), string> _svgPercentCache = new();
 
     // CSS Transforms 1 section 6: percentages in a transform on an svg child are of its viewport, which is the box divided by the zoom.
     private string SizedPercentTransforms(string markup, float width, float height, double zoom)
     {
-        if (!markup.Contains("data-onerender-percent", StringComparison.Ordinal))
+        if (Tree.SvgPercentTransforms.Of(markup) is not { } transforms)
         {
             return markup;
         }
 
-        var key = (markup, width, height, zoom);
+        var key = (markup, transforms, width, height, zoom);
         if (!_svgPercentCache.TryGetValue(key, out string? sized))
         {
             if (_svgPercentCache.Count >= 64)
@@ -1085,7 +1085,7 @@ public sealed partial class Painter
                 _svgPercentCache.Clear();
             }
 
-            sized = Tree.SvgSerializer.ResolvePercentTransforms(markup, width / zoom, height / zoom);
+            sized = Tree.SvgPercentTransforms.Resolve(markup, transforms, width / zoom, height / zoom);
             _svgPercentCache[key] = sized;
         }
 
@@ -1100,6 +1100,12 @@ public sealed partial class Painter
     private void PaintSvg(int f, Box box, in ComputedValues v, in BoxGeometry g)
     {
         string? markup = box.Node.PaintSource ?? box.Node.ReplacedSource;
+        // Filled in first: what follows may add elements, and the transforms are held by element count.
+        if (markup is not null)
+        {
+            markup = SizedPercentTransforms(markup, g.Content.Width, g.Content.Height, v.Zoom);
+        }
+
         if (markup is not null && _fonts is TextFontProvider { Catalog.HasBlocked: true } text)
         {
             markup = text.Catalog.HideBlockedSvgText(markup);
@@ -1122,7 +1128,6 @@ public sealed partial class Painter
             return;
         }
 
-        markup = SizedPercentTransforms(markup, cr.Width, cr.Height, v.Zoom);
         if (v.Zoom != 1)
         {
             markup = ZoomedViewport(markup, cr.Width, cr.Height, v.Zoom);
@@ -1256,6 +1261,11 @@ public sealed partial class Painter
     {
         Box box = _boxes.Make(e.Box);
         string? markup = box.Node.PaintSource ?? box.Node.ReplacedSource;
+        if (markup is not null)
+        {
+            markup = SizedPercentTransforms(markup, (float)e.MarginLeft, (float)e.MarginTop, box.Values.Zoom);
+        }
+
         if (markup is not null && _fonts is TextFontProvider { Catalog.HasBlocked: true } text)
         {
             markup = text.Catalog.HideBlockedSvgText(markup);
@@ -1267,7 +1277,6 @@ public sealed partial class Painter
         }
 
         double zoom = box.Values.Zoom;
-        markup = SizedPercentTransforms(markup, (float)e.MarginLeft, (float)e.MarginTop, zoom);
         if (zoom != 1)
         {
             markup = ZoomedViewport(markup, (float)e.MarginLeft, (float)e.MarginTop, zoom);

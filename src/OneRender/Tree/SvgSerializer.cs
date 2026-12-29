@@ -19,11 +19,12 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
         sb.Clear();
+        int percentFrom = percent?.Count ?? 0;
         int nodes = 0, clips = 0, masks = 0;
         int taintedFilter = -1;
         HashSet<int>? passThrough = null;
@@ -147,15 +148,12 @@ internal static class SvgSerializer
                 // A clipPath serialized as a definition of its own has no box the painter could transform, so its CSS transform goes in the markup.
                 bool cssCarried = n.Index != rootIndex || n.LocalName == "clipPath";
                 bool originApplied = false;
-                string? percent = null;
+                bool ofViewport = false;
                 List<(string Name, string Value)>? geometry = null;
                 if (cascaded is not null && cssCarried)
                 {
                     cssTransformDeclared = CssTransform(cascaded, n.GetAttribute("transform"), refW, refH, out cssTransform, out originApplied);
-                    if (unsized && cssTransform is not null && n.Index != rootIndex)
-                    {
-                        percent = PercentTerms(cascaded, n.GetAttribute("transform"));
-                    }
+                    ofViewport = unsized && cssTransform is not null && n.Index != rootIndex;
                     geometry = CssGeometry(cascaded, n.LocalName, timed?.Attributes);
                 }
 
@@ -388,9 +386,10 @@ internal static class SvgSerializer
                     if (offsetTransform is null)
                     {
                         // SVG 2 section 13: the transform property of a paint server is what its own transform attribute states.
-                        if (percent is not null && PaintServerTransform(n.LocalName) is null)
+                        // Held beside the markup under where its element is being written; counted into elements at the end.
+                        if (ofViewport && percent is not null && PaintServerTransform(n.LocalName) is null && PercentTerms(cascaded!, sb.Length) is { } terms)
                         {
-                            sb.Append(PercentMarker).Append(percent).Append('"');
+                            percent.Add(terms);
                         }
 
                         sb.Append(' ').Append(PaintServerTransform(n.LocalName) ?? "transform").Append("=\"");
@@ -465,7 +464,7 @@ internal static class SvgSerializer
             {
                 if (n.Index == root.Index)
                 {
-                    return sb.ToString();
+                    return Finish(sb, percent, percentFrom);
                 }
 
                 Node next = n.NextSibling;
@@ -479,7 +478,7 @@ internal static class SvgSerializer
                 sb.Append("</").Append(n.Index != rootIndex && IsContents(n, styles) ? HoistedName(n) : n.LocalName).Append('>');
                 if (n.Index == root.Index)
                 {
-                    return sb.ToString();
+                    return Finish(sb, percent, percentFrom);
                 }
             }
         }
@@ -1037,7 +1036,7 @@ internal static class SvgSerializer
 
     // Percentages only move a transform, and in proportion to the box: the matrix at no size and what a unit of width and of height add to
     // its translation give the matrix at any size. Null when the size changes nothing.
-    private static string? PercentTerms(ComputedStyle style, string? attribute)
+    private static SvgPercentTransform? PercentTerms(ComputedStyle style, int offset)
     {
         string text = style.GetValue("transform") is { IsInitial: false } v ? v.Text.Trim() : "";
         if (!text.Contains('%'))
@@ -1046,55 +1045,18 @@ internal static class SvgSerializer
         }
 
         Interaction.SvgHitScene.M m = AboutOrigin(style, text, 0, 0, out _), w = AboutOrigin(style, text, 1, 0, out _), h = AboutOrigin(style, text, 0, 1, out _);
-        return string.Create(CultureInfo.InvariantCulture, $"{m.A:R} {m.B:R} {m.C:R} {m.D:R} {m.E:R} {w.E - m.E:R} {h.E - m.E:R} {m.F:R} {w.F - m.F:R} {h.F - m.F:R}");
+        return new SvgPercentTransform(offset, m, w.E - m.E, h.E - m.E, w.F - m.F, h.F - m.F);
     }
 
-    private const string PercentMarker = " data-onerender-percent=\"";
-
-    /// <summary>Writes the transforms that wait for the size of the viewport; the markup itself when it has none.</summary>
-    internal static string ResolvePercentTransforms(string markup, double width, double height)
+    private static string Finish(StringBuilder sb, List<SvgPercentTransform>? percent, int from)
     {
-        int at = markup.IndexOf(PercentMarker, StringComparison.Ordinal);
-        if (at < 0)
+        string markup = sb.ToString();
+        if (percent is not null)
         {
-            return markup;
+            SvgPercentTransforms.CountElements(markup, percent, from);
         }
 
-        var sb = new StringBuilder(markup.Length);
-        int copied = 0;
-        Span<double> t = stackalloc double[10];
-        Span<Range> parts = stackalloc Range[11];
-        while (at >= 0)
-        {
-            // The marker is followed by the attribute it replaces: transform="matrix(...)".
-            int terms = at + PercentMarker.Length;
-            int end = markup.IndexOf('"', terms);
-            int open = end < 0 ? -1 : markup.IndexOf('"', end + 1);
-            int close = open < 0 ? -1 : markup.IndexOf('"', open + 1);
-            if (close < 0 || markup.AsSpan(terms, end - terms).Split(parts, ' ') != 10)
-            {
-                break;
-            }
-
-            // A page can write the attribute itself, so nothing about it is taken on trust.
-            bool numbers = markup.AsSpan(end + 1, open - end - 1).SequenceEqual(" transform=");
-            for (int i = 0; i < 10 && numbers; i++)
-            {
-                numbers = double.TryParse(markup.AsSpan(terms, end - terms)[parts[i]], NumberStyles.Float, CultureInfo.InvariantCulture, out t[i]);
-            }
-
-            if (!numbers)
-            {
-                break;
-            }
-
-            var m = new Interaction.SvgHitScene.M(t[0], t[1], t[2], t[3], t[4] + (t[5] * width) + (t[6] * height), t[7] + (t[8] * width) + (t[9] * height));
-            sb.Append(markup, copied, at - copied).Append(" transform=\"").Append(Matrix(m)).Append('"');
-            copied = close + 1;
-            at = markup.IndexOf(PercentMarker, copied, StringComparison.Ordinal);
-        }
-
-        return sb.Append(markup, copied, markup.Length - copied).ToString();
+        return markup;
     }
 
     // The reference box of percentages in a CSS transform on an SVG element without a CSS box: the nearest viewport's view box
