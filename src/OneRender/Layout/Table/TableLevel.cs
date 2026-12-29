@@ -63,9 +63,6 @@ internal struct TableRow
     public int CellCount;
     public double Spec;
     public bool SpecifiedHeight;
-
-    /// <summary>The row is in a group with a percentage height, which takes its share before rows of any other kind grow.</summary>
-    public bool PercentGroup;
     public bool Collapsed;
 
     /// <summary>The row's collapsed state while heights are worked out as if no row were collapsed.</summary>
