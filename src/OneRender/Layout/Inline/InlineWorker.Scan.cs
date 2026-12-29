@@ -138,9 +138,11 @@ internal sealed partial class InlineWorker
         double wTrim = indent; // w without the trailing hanging spaces
         bool ink = false;
         int placed = 0;
-        double tabBase = 0;
+        double tabBase = -_tabOrigin;
         int tabBox = -1;
         int candE = -1, candC = 0, candPos = -1;
+        int boxE = -1;
+        double boxW = 0;
         double candW = 0;
         bool candHy = false;
         int softE = -1, softC = 0, softPos = -1;
@@ -216,7 +218,7 @@ internal sealed partial class InlineWorker
                 case EK.Close:
                     if (el.Box == tabBox)
                     {
-                        tabBase = 0;
+                        tabBase = -_tabOrigin;
                     }
 
                     w += el.W;
@@ -356,6 +358,12 @@ internal sealed partial class InlineWorker
                             }
                         }
 
+                        // A break between two boxes is one either box allows (CSS Text 3 section 5.1), used when nothing better is found.
+                        if (i == 0 && placed > 0 && !_ellNarrow && AllowsEmergencyBefore(e))
+                        {
+                            (boxE, boxW) = (e, wTrim - trailAuto);
+                        }
+
                         if (_hasTrim && placed == 0)
                         {
                             StartTrimLine(e, pos);
@@ -468,6 +476,12 @@ internal sealed partial class InlineWorker
                                 SetEnd(e, i, false, false, wTrim - trailAuto);
                                 return;
                             }
+
+                            if (boxE >= 0)
+                            {
+                                SetEnd(boxE, 0, false, false, boxW);
+                                return;
+                            }
                         }
 
                         w += adv;
@@ -483,6 +497,25 @@ internal sealed partial class InlineWorker
                 }
             }
         }
+    }
+
+    private bool AllowsEmergencyBefore(int e)
+    {
+        int looked = 0;
+        for (int k = e - 1; k >= 0 && looked++ < 32; k--)
+        {
+            if (_el[k].Kind == EK.Text)
+            {
+                return (_el[k].Flags & (_measureMin ? EF.EmergencyMeasure : EF.Emergency)) != 0 && _el[k].Start + _el[k].Len == _el[e].Start;
+            }
+
+            if (_el[k].Kind is not (EK.Open or EK.Close))
+            {
+                break;
+            }
+        }
+
+        return false;
     }
 
     // Whether a text box is the text of a list marker: its own node, or its parent's, is the ::marker.

@@ -78,6 +78,7 @@ internal sealed partial class SmilController
         foreach (SmilTimeline t in _timelines.Values)
         {
             t.Origin = host;
+            t.Restart();
         }
     }
 
@@ -104,7 +105,7 @@ internal sealed partial class SmilController
     {
         foreach (SmilTimeline t in _timelines.Values)
         {
-            if (t.Events.Count > 0 || t.IsRunning())
+            if (t.Events.Count > 0 || t.Sought || t.IsRunning())
             {
                 return true;
             }
@@ -440,12 +441,15 @@ internal sealed partial class SmilController
     }
 
     /// <summary>An event reached <paramref name="target"/>: the conditions that wait for it get an instance time.</summary>
-    public void OnEvent(string type, Node target, bool bubbles, string? key, double host)
+    /// <returns>True when an element was waiting for it.</returns>
+    public bool OnEvent(string type, Node target, bool bubbles, string? key, double host)
     {
         if (_document is null || target.IsNull || !ReferenceEquals(target.Document, _document))
         {
-            return;
+            return false;
         }
+
+        bool heard = false;
 
         foreach (SmilElement e in _elements.Values)
         {
@@ -463,10 +467,13 @@ internal sealed partial class SmilController
                         double now = timeline.DocumentTime(host);
                         timeline.AdvanceTo(now);
                         timeline.AddInstance(e, list == 0, now + c.Offset);
+                        heard = true;
                     }
                 }
             }
         }
+
+        return heard;
     }
 
     // True when a listener on `at` hears an event aimed at `target`.
