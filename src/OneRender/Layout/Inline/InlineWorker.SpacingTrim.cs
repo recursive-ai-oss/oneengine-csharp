@@ -116,6 +116,9 @@ internal sealed partial class InlineWorker
     private const int ByLanguageColon = 4, ByLanguageDot = 5;
 
     // CSS Text 4 section 8.6.3: the character classes. Colons and stops depend on where the language's fonts draw them.
+    /// <summary>Whether the character is one whose blank half, before its ink, text-spacing-trim can take.</summary>
+    internal static bool IsOpeningMark(char c) => TrimClass(c) == TrOpen;
+
     private static int TrimClass(char c) => c switch
     {
         '\u2018' or '\u201C' or '\u3008' or '\u300A' or '\u300C' or '\u300E' or '\u3010' or '\u3014' or '\u3016' or '\u3018' or '\u301A' or '\u301D'

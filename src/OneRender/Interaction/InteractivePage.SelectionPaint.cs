@@ -118,7 +118,7 @@ public sealed partial class InteractivePage
         Node element = _page.Document.GetNode(styled.SourceIndex);
         bool selectable = _queries.GetUsedUserSelect(element) != UserSelectKind.None;
         Node inSnapshot = InSnapshot(element);
-        ComputedStyle selection = _live is not null ? _live.GetHighlightStyle(inSnapshot, "::selection") : _view.GetHighlightStyle(inSnapshot, "::selection");
+        ComputedStyle selection = HighlightStyle(inSnapshot, "::selection");
         HighlightPaint? paint = HighlightPaintOf(styled, "::selection");
 
         // CSS Pseudo-Elements 4 section 3.5: the browser's two highlight colors go together, and apply unless a rule gives either of them.

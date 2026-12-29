@@ -56,4 +56,18 @@ public class ColumnsMonolithicOverflowTests
         Assert.Equal(b.Y, c.Y, 2);
         Assert.Equal(b.X + 50, c.X, 2);
     }
+
+    [Fact]
+    public void ABoxPulledUpOverASpannerStillStartsItsColumnsBelowIt()
+    {
+        // The 130px box is pulled 70px up: the 60px of it below the spanner are shared by the two columns, the rest lies above them.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;width:100px'><div style='height:60px'></div><div><div id=s style='column-span:all;height:40px'></div></div>"
+            + "<div id=b style='margin-top:-70px;height:130px'></div></div>");
+        Rect s = Assert.Single(l.Pieces("s"));
+        Rect[] b = l.Pieces("b");
+        Assert.Equal(2, b.Length);
+        Assert.Equal(s.Bottom + 30, b[0].Bottom, 2);
+        Assert.Equal(s.Bottom, b[1].Y, 2);
+    }
 }

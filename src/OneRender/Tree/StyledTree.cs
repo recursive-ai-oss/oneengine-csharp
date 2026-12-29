@@ -583,7 +583,11 @@ public sealed partial class StyledTree : IStyleHolder
         _span[i] = c | (r << 11);
     }
 
-    internal void ReplaceStyle(int i, StyleId style) => _style[i] = style.Index;
+    internal void ReplaceStyle(int i, StyleId style)
+    {
+        _style[i] = style.Index;
+        NoteImages(style);
+    }
 
     // The same as a change of the node's style that a restyle found, so the boxes are patched from it.
     internal void ReplaceStyleRecorded(int i, StyleId style)
@@ -595,6 +599,7 @@ public sealed partial class StyledTree : IStyleHolder
         }
 
         _style[i] = style.Index;
+        NoteImages(style);
         Note(i, (byte)NodeChanges.Style);
     }
 
@@ -943,6 +948,11 @@ public sealed partial class StyledTree : IStyleHolder
         _style[i] = style.Index;
         _custom[i] = null;
         bool isText = kind == StyledNodeKind.Text;
+        if (!isText)
+        {
+            NoteImages(style);
+        }
+
         _source[i] = isText ? -1 : sourceIndex;
         _computed[i] = null;
         _pseudo[i] = 0;

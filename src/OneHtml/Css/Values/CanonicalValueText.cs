@@ -248,6 +248,11 @@ internal static partial class CanonicalValueText
                     changed |= GradientPosition(items);
                 }
 
+                if (name == "color-mix")
+                {
+                    changed |= ColorMix(items);
+                }
+
                 if (name.EndsWith("-gradient", StringComparison.Ordinal))
                 {
                     changed |= Gradient(name, items);
@@ -383,6 +388,178 @@ internal static partial class CanonicalValueText
         return head;
     }
 
+    // CSS Color 5 section 3, as web-platform-tests has the specified value: each colour before its percentage, legacy colours as rgb(),
+    // equal halves left out and, where only one percentage was written, both.
+    private static bool ColorMix(List<Item> items)
+    {
+        List<List<Item>> parts = Layers(items);
+        // The interpolation method may be left out.
+        int colorsAt = parts[0].Count > 0 && parts[0][0].Word == "in" ? 1 : 0;
+        if (parts.Count != colorsAt + 2 || parts[colorsAt].Count is < 1 or > 2 || parts[colorsAt + 1].Count is < 1 or > 2)
+        {
+            return false;
+        }
+
+        string before = Join(items);
+        // "shorter hue" is what a polar space does anyway.
+        int shorter = parts[0].FindIndex(x => x.Word == "shorter");
+        if (shorter >= 0 && shorter + 1 < parts[0].Count && parts[0][shorter + 1].Word == "hue")
+        {
+            items.RemoveRange(shorter, 2);
+            parts = Layers(items);
+        }
+
+        var colors = new Item[2];
+        var written = new string?[2];
+        var percentages = new double?[2];
+        bool plain = true;
+        for (int c = 0; c < 2; c++)
+        {
+            List<Item> part = parts[parts.Count - 2 + c];
+            int at = part.FindIndex(x => x.Kind == CssTokenKind.Percentage || (x.Kind == CssTokenKind.Function && x.Word is "calc" or "min" or "max" or "clamp"));
+            if (part.Count == 2 && at < 0)
+            {
+                return false;
+            }
+
+            if (at >= 0 && part.Count == 2)
+            {
+                written[c] = part[at].Text;
+                if (part[at].Kind == CssTokenKind.Percentage
+                    && double.TryParse(part[at].Text.AsSpan(0, part[at].Text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double p))
+                {
+                    percentages[c] = p;
+                }
+                else
+                {
+                    plain = false;
+                }
+
+                colors[c] = part[1 - at];
+            }
+            else
+            {
+                colors[c] = part[0];
+            }
+
+            if (Legacy(colors[c]) is { } rgb)
+            {
+                colors[c] = new Item(rgb, CssTokenKind.Function, "rgb");
+            }
+        }
+
+        if (plain && (written[0] is not null || written[1] is not null))
+        {
+            double first = percentages[0] ?? (100 - percentages[1]!.Value), second = percentages[1] ?? (100 - percentages[0]!.Value);
+            bool halves = first == 50 && second == 50;
+            for (int c = 0; c < 2; c++)
+            {
+                double p = c == 0 ? first : second;
+                written[c] = halves || p < 0 ? null : written[c] ?? p.ToString("0.######", CultureInfo.InvariantCulture) + "%";
+            }
+        }
+
+        // oklab is what a mix without a method uses.
+        if (colorsAt == 1 && parts[0].Count == 2 && parts[0][1].Word == "oklab")
+        {
+            colorsAt = 0;
+        }
+
+        items.RemoveRange(colorsAt * parts[0].Count, items.Count - (colorsAt * parts[0].Count));
+        for (int c = 0; c < 2; c++)
+        {
+            if (items.Count > 0)
+            {
+                items.Add(new Item(",", CssTokenKind.Comma, string.Empty));
+            }
+
+            items.Add(colors[c]);
+            if (written[c] is { } percentage)
+            {
+                items.Add(new Item(percentage, CssTokenKind.Percentage, string.Empty));
+            }
+        }
+
+        return Join(items) != before;
+    }
+
+    // The specified form (CSS Color 4 section 15) of a hex colour or a colour function whose arguments are all constants; null for
+    // anything else.
+    private static string? Legacy(Item item) =>
+        (item.Kind == CssTokenKind.Hash || item.Word is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color")
+        && !item.Text.Contains("var(", StringComparison.OrdinalIgnoreCase) && !item.Text.Contains("calc(", StringComparison.OrdinalIgnoreCase)
+        && !item.Text.Contains("from ", StringComparison.OrdinalIgnoreCase) && CssColor.TryParse(item.Text, out CssColor color) ? ReadBack(color) : null;
+
+    // The serialized form of a colour that is read again to compute a mix or a relative colour: null where reading it back would lose a
+    // "none" (rgb() has no hue to leave out) or round a channel.
+    private static string? ReadBack(in CssColor color)
+    {
+        string text = color.ToCss();
+        if (!CssColor.TryParse(text, out CssColor read) || read.MissingMask != color.MissingMask)
+        {
+            return null;
+        }
+
+        (double r, double g, double b, double a) = color.ToSrgb();
+        (double r2, double g2, double b2, double a2) = read.ToSrgb();
+        return Math.Abs(r - r2) < 1e-5 && Math.Abs(g - g2) < 1e-5 && Math.Abs(b - b2) < 1e-5 && Math.Abs(a - a2) < 1e-5 ? text : null;
+    }
+
+    // CSS Color 5 section 4: a relative colour keeps what was written, but an origin that is a colour of constants takes its specified form.
+    // rgb(), hsl() and hwb() whose math functions are constants are written as the colour they come to.
+    private static string? RelativeOrCalculated(TokenRange r, int i)
+    {
+        TokenRange inner = r.Inner(i);
+        int first = inner.SkipWs(inner.From);
+        if (first < inner.To && inner.IsIdent(first, "from"))
+        {
+            int at = inner.SkipWs(inner.Next(first));
+            if (at >= inner.To || inner.Kind(at) is not (CssTokenKind.Hash or CssTokenKind.Function or CssTokenKind.Ident))
+            {
+                return null;
+            }
+
+            string origin = inner.Sub(at, inner.Next(at)).RawText();
+            string word = inner.Kind(at) == CssTokenKind.Function ? inner.IdentOfFunction(at).AsciiLower() : string.Empty;
+            // Keywords are written in lower case.
+            string? form = inner.Kind(at) == CssTokenKind.Ident ? origin.AsciiLower() : Legacy(new Item(origin, inner.Kind(at), word));
+            if (form is null || form == origin)
+            {
+                return null;
+            }
+
+            string all = r.Sub(i, r.Next(i)).RawText();
+            int where = all.IndexOf(origin, StringComparison.Ordinal);
+            return where < 0 ? null : string.Concat(all.AsSpan(0, where), form, all.AsSpan(where + origin.Length));
+        }
+
+        if (r.IdentOfFunction(i).AsciiLower() is not ("rgb" or "rgba" or "hsl" or "hsla" or "hwb"))
+        {
+            return null;
+        }
+
+        bool calculated = false;
+        for (int k = inner.From; k < inner.To; k++)
+        {
+            CssTokenKind kind = inner.Kind(k);
+            if (kind == CssTokenKind.Function)
+            {
+                if (inner.IdentOfFunction(k).AsciiLower() is not ("calc" or "min" or "max" or "clamp"))
+                {
+                    return null;
+                }
+
+                calculated = true;
+            }
+            else if (kind == CssTokenKind.Dimension)
+            {
+                return null;
+            }
+        }
+
+        return calculated && CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color) ? ReadBack(color) : null;
+    }
+
     // CSS Color 4 section 15: a colour with only constant arguments is written in its serialized form. Relative colours and arguments that
     // still need computing are left as written.
     private static string? Color(TokenRange r, int i)
@@ -392,7 +569,7 @@ internal static partial class CanonicalValueText
         {
             if (inner.Kind(k) == CssTokenKind.Function || inner.IsIdent(k, "from"))
             {
-                return null;
+                return RelativeOrCalculated(r, i);
             }
         }
 
