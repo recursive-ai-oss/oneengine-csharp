@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `ViewportMeta.Resolve` and `InteractivePage.MetaViewportDevice`: a host that shows a page as a mobile browser does gets the layout viewport `<meta name="viewport">` asks for, also when a script writes the element.
+- `InteractivePage.Scrollbars` changes the scrollbar mode of a live page.
+- `InteractivePage.ResetClickCount`, for a host whose input source starts over.
 - Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.
 - `InteractivePage.CreateScrollTimeline` and `CreateViewTimeline`; `PageTimeline` reports whether it is a progress timeline, its source, subject, axis, offsets and `SourceKey`; `PageAnimation` has `HasTimeline`, `ClearTimeline`, `RangeStart` and `RangeEnd`.
 - `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.

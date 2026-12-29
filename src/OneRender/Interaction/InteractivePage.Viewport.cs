@@ -2,6 +2,7 @@ using OneRender.Layout;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Interaction;
 
@@ -196,6 +197,71 @@ public sealed partial class InteractivePage
 
     private bool _viewportPending;
     private ViewportInfo? _viewportBefore;
+
+    private DeviceViewport? _metaViewportDevice;
+    private LiveElementCollection? _metas;
+    private long _metaVersion = -1;
+    private bool _applyingMetaViewport;
+
+    /// <summary>
+    /// Set by a host that shows the page as a mobile browser does, to the screen area the page gets: the layout viewport then follows the
+    /// document's <c>&lt;meta name="viewport"&gt;</c> as <see cref="ViewportMeta.Resolve"/> reads it. It is brought up to date before anything
+    /// that reads the page, so a script that writes the element sees the new size at once. Null, the default, ignores the element; setting
+    /// null leaves the viewport as it is, for the host to set with <see cref="SetViewport"/>. Only a page that follows a mutable document
+    /// reads the element.
+    /// </summary>
+    public DeviceViewport? MetaViewportDevice
+    {
+        get => _metaViewportDevice;
+        set
+        {
+            if (value == _metaViewportDevice)
+            {
+                return;
+            }
+
+            _metaViewportDevice = value;
+            _metaVersion = -1;
+            FlushPending();
+        }
+    }
+
+    private void ApplyMetaViewport(CancellationToken cancellationToken)
+    {
+        if (_metaViewportDevice is not { } device || _mutable is null || _applyingMetaViewport || _flushing || _disposed
+            || (_mutable.Version == _metaVersion && !_mutable.HasPendingChanges))
+        {
+            return;
+        }
+
+        _applyingMetaViewport = true;
+        try
+        {
+            DeviceViewport layout = ViewportMeta.Resolve(device, MetaViewportContent());
+            _carriedOutcome |= SetViewport(layout.Width, layout.Height, layout.DevicePixelRatio, cancellationToken);
+            _metaVersion = _mutable.Version;
+        }
+        finally
+        {
+            _applyingMetaViewport = false;
+        }
+    }
+
+    // The last meta viewport element with something to say wins.
+    private string? MetaViewportContent()
+    {
+        _metas ??= _mutable!.Root.GetElementsByTagName("meta");
+        for (int i = _metas.Count - 1; i >= 0; i--)
+        {
+            MutableNode meta = _metas[i];
+            if (string.Equals(meta.GetAttribute("name"), "viewport", StringComparison.OrdinalIgnoreCase) && meta.GetAttribute("content") is { } content)
+            {
+                return content;
+            }
+        }
+
+        return null;
+    }
 
     // CSSOM View: a scroll position outside the new scrolling area moves to the nearest position inside it, and that is a scroll.
     private InputOutcome ClampScrollPositions()
