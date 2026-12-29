@@ -21,6 +21,20 @@ public class CalcSizeSerializationTests
     [InlineData("calc(sibling-count() * 1px + 2px)", "calc(2px + (1px * sibling-count()))")]
     public void SpecifiedValuesAreSimplified(string css, string expected) => Assert.Equal(expected, Specified("width", css));
 
+    [Theory]
+    [InlineData("max-height", "calc-size(auto, size)", false)]
+    [InlineData("width", "calc-size(any, size)", false)]
+    [InlineData("width", "calc-size(none, size)", false)]
+    [InlineData("width", "calc-size(content, size)", false)]
+    [InlineData("width", "calc-size(0, 0px)", false)]
+    [InlineData("flex-basis", "calc-size(content, size)", true)]
+    [InlineData("min-width", "calc-size(auto, size)", true)]
+    [InlineData("width", "calc-size(0px, 0px)", true)]
+    [InlineData("width", "calc-size(calc-size(2in, 30px), 25em)", true)]
+    [InlineData("width", "calc-size(50px + 30%, size)", true)]
+    public void SupportsKnowsWhatIsValid(string property, string value, bool valid) =>
+        Assert.Equal(valid, DeclarationSupport.IsSupported(property, CssTree.ParseComponentValueList(value).Values));
+
     private static InteractivePage Page(string css) => InteractivePage.Create(
         Ix.Head.Replace("</style>", css + "</style>", StringComparison.Ordinal) + "<div id=box></div></body></html>",
         new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });

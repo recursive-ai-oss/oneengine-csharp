@@ -694,7 +694,7 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in from, id), lb = GetLength(in to, id);
-                SetLength(ref result, id, IsSizingProperty(id) && progress != 1 && CalcSizePair(la, lb, keywords)
+                SetLength(ref result, id, IsSizingProperty(id) && CalcSizePair(la, lb, keywords)
                     ? CombineCalcSize(la, 1 - progress, lb, progress)
                     : LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
                 if (id == PropertyId.FlexBasis)

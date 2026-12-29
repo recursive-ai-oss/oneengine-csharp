@@ -28,6 +28,44 @@ internal static class CalcSizeText
         return text.StartsWith("calc(", StringComparison.Ordinal) && text.EndsWith(')') ? text[5..^1] : text;
     }
 
+    /// <summary>Whether a property takes <c>calc-size()</c> as a sizing property does (CSS Sizing 4 section 7).</summary>
+    public static bool IsSizingProperty(string name, out bool maximum, out bool flexBasis)
+    {
+        maximum = name is "max-width" or "max-height" or "max-inline-size" or "max-block-size";
+        flexBasis = name == "flex-basis";
+        return maximum || flexBasis || name is "width" or "height" or "inline-size" or "block-size" or "min-width" or "min-height" or "min-inline-size" or "min-block-size";
+    }
+
+    /// <summary>Whether the <c>calc-size()</c> at the start of <paramref name="r"/> is valid for a sizing property.</summary>
+    public static bool IsValid(TokenRange r, bool maximum, bool flexBasis)
+    {
+        if (!TrySpecified(r, r.From, out string? text))
+        {
+            return false;
+        }
+
+        // The innermost basis follows the last "calc-size(" of the canonical text that opens a basis.
+        int from = 0;
+        while (string.CompareOrdinal(text, from, "calc-size(", 0, 10) == 0)
+        {
+            from += 10;
+        }
+
+        string basis = text![from..text!.IndexOf(", ", from, StringComparison.Ordinal)];
+        if (basis.Length == 0 || char.IsAsciiDigit(basis[0]) || basis[0] is '-' or '+' or '.' || basis.Contains('('))
+        {
+            return basis != "0" && basis.Length > 0;
+        }
+
+        return basis switch
+        {
+            "any" or "min-content" or "max-content" or "fit-content" or "stretch" or "-webkit-fill-available" => true,
+            "auto" => !maximum,
+            "content" => flexBasis,
+            _ => false,
+        };
+    }
+
     /// <summary>
     /// The canonical text of the <c>calc-size()</c> function at token <paramref name="i"/> of a specified value: its basis and calculation
     /// simplified. A basis that is itself a <c>calc-size()</c> is taken apart without recursion, however deep it nests.
