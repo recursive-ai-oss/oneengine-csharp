@@ -377,12 +377,15 @@ internal enum PropertyId : ushort
 
     /// <summary><c>timeline-scope</c> (Scroll-driven Animations 1 §4).</summary>
     TimelineScope,
+
+    /// <summary><c>interpolate-size</c> (CSS Values 5): whether sizing keywords animate with lengths.</summary>
+    InterpolateSize,
 }
 
 /// <summary>Names and inheritance of <see cref="PropertyId"/> values.</summary>
 internal static class Properties
 {
-    public const int Count = (int)PropertyId.TimelineScope + 1;
+    public const int Count = (int)PropertyId.InterpolateSize + 1;
 
     private static readonly string[] Names =
     [
@@ -440,7 +443,7 @@ internal static class Properties
         "flex-line-count",
         "-webkit-box-align",
         "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars",
-        "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope",
+        "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "interpolate-size",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();
@@ -466,7 +469,8 @@ internal static class Properties
             or PropertyId.TextDecorationSkipInk or PropertyId.RubyAlign or PropertyId.RubyPosition or PropertyId.RubyOverhang or PropertyId.RubyMerge
             or PropertyId.WordBreak or PropertyId.OverflowWrap or PropertyId.LineBreak or PropertyId.Hyphens or PropertyId.TabSize
             or PropertyId.TextAlignLast or PropertyId.TextJustify or PropertyId.TextTransform
-            or PropertyId.BorderCollapse or PropertyId.BorderSpacing or PropertyId.EmptyCells or PropertyId.CaptionSide or PropertyId.PointerEvents or PropertyId.AccentColor or PropertyId.CaretColor or PropertyId.ColorScheme or PropertyId.Cursor or PropertyId.ScrollbarColor or PropertyId.Page or PropertyId.FontVariationSettings or PropertyId.FontOpticalSizing or PropertyId.Quotes or PropertyId.FontSynthesisWeight or PropertyId.FontSynthesisStyle or PropertyId.FontSynthesisSmallCaps or PropertyId.FontKerning or PropertyId.FontSizeAdjust or PropertyId.WritingMode or PropertyId.TextOrientation or PropertyId.TextCombineUpright or PropertyId.BlockEllipsis or PropertyId.ForcedColorAdjust or PropertyId.Interactivity or PropertyId.HyphenateLimitChars => true,
+            or PropertyId.BorderCollapse or PropertyId.BorderSpacing or PropertyId.EmptyCells or PropertyId.CaptionSide or PropertyId.PointerEvents or PropertyId.AccentColor or PropertyId.CaretColor or PropertyId.ColorScheme or PropertyId.Cursor or PropertyId.ScrollbarColor or PropertyId.Page or PropertyId.FontVariationSettings or PropertyId.FontOpticalSizing or PropertyId.Quotes or PropertyId.FontSynthesisWeight or PropertyId.FontSynthesisStyle or PropertyId.FontSynthesisSmallCaps or PropertyId.FontKerning or PropertyId.FontSizeAdjust or PropertyId.WritingMode or PropertyId.TextOrientation or PropertyId.TextCombineUpright or PropertyId.BlockEllipsis or PropertyId.ForcedColorAdjust or PropertyId.Interactivity or PropertyId.HyphenateLimitChars
+            or PropertyId.InterpolateSize => true,
         _ => false,
     };
 

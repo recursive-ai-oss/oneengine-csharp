@@ -61,6 +61,17 @@ public class ShapingTests
     }
 
     [Fact]
+    public void RepeatedLettersAndOneWithACombiningMarkMatchOneFont()
+    {
+        // A letter's face is looked up once however often it stands in a run, except where a mark follows it.
+        var shaper = new TextShaper(TestFonts.Defaults());
+        const string text = "aaa\u0301 banana 1#";
+        ShapedText run = shaper.Shape(text, TestFonts.Request("Liberation Sans", 16));
+        Assert.Equal(1, run.Segments.Length);
+        AssertMatchesOneFont(run, text, FontFace.Load(SansBytes), 16);
+    }
+
+    [Fact]
     public void LatinMatchesOneFontIncludingKerning()
     {
         var shaper = new TextShaper(TestFonts.Defaults());

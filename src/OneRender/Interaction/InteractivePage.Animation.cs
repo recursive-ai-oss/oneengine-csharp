@@ -52,7 +52,7 @@ public sealed partial class InteractivePage
     private bool TimelinesStale => _page.Motion is { } m && (m.ProgressCount > 0 || m.ScriptTimelines.Count > 0) && _timelinesReadAt != (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
 
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
+    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -86,6 +86,13 @@ public sealed partial class InteractivePage
         {
             _hoverPending = false;
             hover = RefreshHover(boundaryOnly: true);
+        }
+
+        if (_scrollHoverPending)
+        {
+            _scrollHoverPending = false;
+            _scrollHoverTime = nowMs;
+            hover |= RefreshHover() | FlushStates(cancellationToken);
         }
 
         InputOutcome own = hover | AdvanceSelf(nowMs, cancellationToken) | (_drag is null ? InputOutcome.None : DragTick(nowMs)) | DispatchQueuedEvents();

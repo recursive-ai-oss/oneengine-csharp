@@ -258,11 +258,13 @@ public sealed partial class HtmlPage
     // every tree that holds its sheet, so most comparisons end without looking at the text.
     private readonly record struct RuleText(string Url, string Media, string Conditions, CssNode Rule)
     {
-        public string Text => string.Concat(Url + "\n" + Media + "\n", Conditions, Rule.Raw.ToString());
+        // Of a layer block only the name counts: its rules are listed on their own.
+        public string Text => string.Concat(Url + "\n" + Media + "\n", Conditions, Rule.AtRuleKind == AtRuleKind.Layer ? "@layer " + Rule.PreludeText.ToString() : Rule.Raw.ToString());
 
         public bool Same(in RuleText other) => Url.Equals(other.Url, StringComparison.Ordinal) && Media.Equals(other.Media, StringComparison.Ordinal)
             && Conditions.Equals(other.Conditions, StringComparison.Ordinal)
-            && ((ReferenceEquals(Rule.Tree, other.Rule.Tree) && Rule.Index == other.Rule.Index) || Rule.Raw.SequenceEqual(other.Rule.Raw));
+            && ((ReferenceEquals(Rule.Tree, other.Rule.Tree) && Rule.Index == other.Rule.Index)
+                || (Rule.AtRuleKind == AtRuleKind.Layer ? other.Rule.AtRuleKind == AtRuleKind.Layer && Rule.PreludeText.SequenceEqual(other.Rule.PreludeText) : Rule.Raw.SequenceEqual(other.Rule.Raw)));
     }
 
     private enum SheetRuleKind
@@ -280,7 +282,7 @@ public sealed partial class HtmlPage
 
     private readonly record struct SheetRules(List<RuleText> Fonts, Dictionary<string, List<RuleText>> CounterStyles, Dictionary<string, List<RuleText>> Keyframes)
     {
-        private static readonly string[] s_words = ["@font-", "@counter-style", "keyframes"];
+        private static readonly string[] s_words = ["@font-", "@counter-style", "keyframes", "@layer"];
 
         public static SheetRules Read(DocumentStyles styles, ref int walks, CancellationToken cancellationToken)
         {
@@ -324,6 +326,12 @@ public sealed partial class HtmlPage
                 }
             }
 
+            // Layer names rank the font rules, so they count as part of them, where there are any.
+            if (!fonts.Exists(static f => f.Rule.AtRuleKind != AtRuleKind.Layer))
+            {
+                fonts.Clear();
+            }
+
             return new SheetRules(fonts, counters, keyframes);
         }
 
@@ -350,6 +358,11 @@ public sealed partial class HtmlPage
                 }
 
                 AtRuleKind kind = node.AtRuleKind;
+                if (kind == AtRuleKind.Layer)
+                {
+                    found.Add(new SheetRule(SheetRuleKind.Font, string.Empty, conditions, node));
+                }
+
                 if (kind == AtRuleKind.Keyframes)
                 {
                     string name = node.PreludeText.Trim().ToString().Trim('"', '\'');

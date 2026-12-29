@@ -341,6 +341,9 @@ public sealed class StyleTable
     /// <summary>The root font facts that <c>rem</c>, <c>rex</c>, <c>rcap</c>, <c>rch</c> and <c>ric</c> resolve against; it changes with the root's font size, family, weight or style.</summary>
     internal ComputeEnvironment RootEnvironment => _rootEnv;
 
+    // The font ratios and line height a style would give if it were the root's: what the units of its own font resolve to.
+    internal ComputeEnvironment FontUnitsOf(in ComputedValues values) => _computer.WithRootFont(_rootEnv, in values);
+
     internal void NoteRoot(StyleId root)
     {
         _rootFontSize = _rows[root.Index].Values.FontSize;
