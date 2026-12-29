@@ -55,7 +55,7 @@ internal static class SvgFilterDefs
                     string? markup = SvgSerializer.Serialize(n, sb, styles, color, dark, skipFilterRegion: true);
                     if (markup is not null)
                     {
-                        markup = WithInheritedInterpolation(n, markup);
+                        markup = WithInheritedInterpolation(n, markup, root, styles);
                         markup = WithImagedElements(root, n, markup, sb, styles, color, dark);
                         defs[id] = new FilterDef(markup, Attribute(n, "x"), Attribute(n, "y"), Attribute(n, "width"), Attribute(n, "height"),
                             string.Equals(Attribute(n, "filterUnits"), "userSpaceOnUse", StringComparison.Ordinal), FontSizeOf(n));
@@ -155,7 +155,7 @@ internal static class SvgFilterDefs
 
     // The filter is drawn apart from the elements around it, so the color space it inherits from them is written on it (Filter Effects 1
     // section 10).
-    private static string WithInheritedInterpolation(Node filter, string markup)
+    private static string WithInheritedInterpolation(Node filter, string markup, Node root, StyleSource styles)
     {
         for (Node e = filter; !e.IsNull && e.Kind == NodeKind.Element; e = e.Parent)
         {
@@ -176,6 +176,16 @@ internal static class SvgFilterDefs
             return e.Index != filter.Index && value.Equals("sRGB", StringComparison.OrdinalIgnoreCase)
                 ? string.Concat("<filter " + Interpolation + "=\"sRGB\"", markup.AsSpan(7))
                 : markup;
+        }
+
+        // A filter in an svg that is not rendered at all (display: none on it or around it) has no computed value to inherit, and
+        // browsers then mix its colors in sRGB; pages that keep their filters in a hidden svg rely on that.
+        for (Node e = root; !e.IsNull && e.Kind == NodeKind.Element; e = e.Parent)
+        {
+            if (styles.GetStyle(e)?.GetValue("display") is { } display && display.Text.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Concat("<filter " + Interpolation + "=\"sRGB\"", markup.AsSpan(7));
+            }
         }
 
         return markup;
