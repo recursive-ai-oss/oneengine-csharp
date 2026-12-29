@@ -618,6 +618,7 @@ public sealed partial class ComputedStyle
             "box-shadow" => ShadowText(text, true),
             "text-shadow" => ShadowText(text, false),
             "aspect-ratio" => AspectRatioText(text),
+            "dynamic-range-limit" => DynamicRangeLimit.TryParse(text, out DynamicRangeLimit range) ? range.ToString() : text,
             "text-decoration-line" => DecorationLineText(text),
             // CSS Values 4 section 10.9: a math function for an integer rounds to the nearest one, halves towards positive infinity.
             "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)

@@ -44,6 +44,8 @@ internal sealed partial class AnimationController
             Interaction.PseudoElementTarget.After => PseudoElementKind.After,
             Interaction.PseudoElementTarget.Picker => PseudoElementKind.Picker,
             Interaction.PseudoElementTarget.PickerIcon => PseudoElementKind.PickerIcon,
+            Interaction.PseudoElementTarget.Marker => PseudoElementKind.Marker,
+            Interaction.PseudoElementTarget.Backdrop => PseudoElementKind.Backdrop,
             _ => PseudoElementKind.Checkmark,
         };
         if (element.Kind != NodeKind.Element || _styles.GetStartingStyle(element, pseudo) is not { } starting)

@@ -380,8 +380,8 @@ internal sealed partial class AnimationController : IStyleHolder
     {
         if (tree.PseudoTargetOf(i) is var pseudo and not Interaction.PseudoElementTarget.None)
         {
-            int parent = tree.ParentOf(i);
-            int ps = parent >= 0 ? tree.SourceIndexOf(parent) : -1;
+            int owner = pseudo == Interaction.PseudoElementTarget.Backdrop ? tree.BackdropOwnerOf(i) : tree.ParentOf(i);
+            int ps = owner >= 0 ? tree.SourceIndexOf(owner) : -1;
             if (ps >= 0)
             {
                 return AnimationKeys.PseudoKey(ps, pseudo);
@@ -392,7 +392,7 @@ internal sealed partial class AnimationController : IStyleHolder
         return s >= 0 ? s : -2 - i;
     }
 
-    private static bool IsAnimatable(byte kind) => kind is (byte)StyledNodeKind.Element or (byte)StyledNodeKind.Before or (byte)StyledNodeKind.After or StyledTree.SvgMotionKind;
+    private static bool IsAnimatable(byte kind) => kind is (byte)StyledNodeKind.Element or (byte)StyledNodeKind.Before or (byte)StyledNodeKind.After or (byte)StyledNodeKind.Marker or StyledTree.SvgMotionKind;
 
     // Whether showing or hiding this element takes more than building it again where it stands: a transition of display (CSS Transitions 2
     // section 3) holds or starts its box, or a CSS animation on it or under it is to start where it is shown. Only a restyle of the whole
@@ -519,6 +519,20 @@ internal sealed partial class AnimationController : IStyleHolder
         }
 
         return false;
+    }
+
+    // CSS Transitions 2 section 3: while display is in transition the element stays shown, so what else runs on it goes on.
+    private static bool ShownByDisplayTransition(ElementEffects e, in ComputedValues before, bool hasBefore, in ComputedValues after, bool wantsTransitions)
+    {
+        foreach (TransitionInstance t in e.Transitions)
+        {
+            if (t.CustomName is null && t.Property == PropertyId.Display && t.PlayState != PlayStateKind.Finished)
+            {
+                return true;
+            }
+        }
+
+        return hasBefore && wantsTransitions && !before.Display.IsNone && TransitionsDisplay(in after);
     }
 
     private static bool TransitionsDisplay(in ComputedValues v)
@@ -962,7 +976,7 @@ internal sealed partial class AnimationController : IStyleHolder
 
         InheritAnimated(tree, i, ref baseValues, ref before, hasBefore);
         e.Base = baseValues;
-        if (after.Display.IsNone)
+        if (after.Display.IsNone && !ShownByDisplayTransition(e, in before, hasBefore, in after, wantsTransitions))
         {
             // CSS Transitions 2 §3.1 / CSS Display 4 §2.7: an element with display: none runs no animations and no transitions, except
             // a transition of display itself, which keeps the element shown until it ends.
