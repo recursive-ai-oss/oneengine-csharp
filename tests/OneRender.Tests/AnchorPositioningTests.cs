@@ -110,6 +110,16 @@ public class AnchorPositioningTests
         Assert.Equal(new Rect(x, y, 10, 10), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
     }
 
+    [Theory]
+    [InlineData("calc(10% + 20%)", 118)]
+    [InlineData("min(50%, 25% * 2)", 130)]
+    [InlineData("calc(10px + 20%)", 0)]
+    public void AMathFunctionThatComesToAPercentageIsAnAnchorSide(string side, double x)
+    {
+        PositioningTests.Lay l = PositioningTests.Run(Anchor + "<div id=t style='position:absolute;position-anchor:--a;top:0;left:anchor(" + side + ");width:10px;height:10px'></div>");
+        Assert.Equal(x, l["t"].X, 3);
+    }
+
     [Fact]
     public void AnchorSizeSizesTheBoxFromTheAnchor()
     {
