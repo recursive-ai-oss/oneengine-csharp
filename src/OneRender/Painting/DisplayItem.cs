@@ -102,6 +102,15 @@ public readonly struct GlyphRunView
     /// <summary>Blur of the run (format 1.1): the glyphs are blurred with a Gaussian of standard deviation <c>Blur / 2</c>; 0 for sharp glyphs.</summary>
     public float Blur => _list._num[Rec.Num + 7];
 
+    /// <summary>The width of the line of an <see cref="ItemKind.StrokeGlyphRun"/>, in CSS px (format 1.8); 0 for a filled run.</summary>
+    public float StrokeWidth => Rec.Kind == ItemKind.StrokeGlyphRun ? _list._num[Rec.Num + 8] : 0f;
+
+    /// <summary>
+    /// True for an <see cref="ItemKind.StrokeGlyphRun"/> whose glyphs no filled run shows: a backend that writes text takes the text
+    /// from it. False for a filled run, which always carries its own.
+    /// </summary>
+    public bool CarriesText => (Rec.Flags & 4) != 0;
+
     /// <summary>True when the run's direction is right to left.</summary>
     public bool RightToLeft => (Rec.Flags & 1) != 0;
 
@@ -301,7 +310,7 @@ public readonly partial struct DisplayItem
     /// <summary>Vertical space between the copies of a tiled image.</summary>
     public float ImageTileGapY => IsTiledImage ? Num[13] : 0f;
 
-    /// <summary>The glyph run of a <see cref="ItemKind.GlyphRun"/> item.</summary>
+    /// <summary>The glyph run of a <see cref="ItemKind.GlyphRun"/> or <see cref="ItemKind.StrokeGlyphRun"/> item.</summary>
     public GlyphRunView GlyphRun => new(_list, _index);
 
     /// <summary>The matrix of a <see cref="ItemKind.PushTransform"/>.</summary>
