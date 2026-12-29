@@ -581,4 +581,18 @@ public class AnchorPositioningTests
             new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()));
         Assert.Equal("0px", p.GetResolvedValue(Ix.Id(p, "t"), "min-width"));
     }
+
+    [Theory]
+    [InlineData("position:relative")]
+    [InlineData("position:sticky")]
+    public void AnAnchorFunctionOutsideAbsolutePositioningStandsForItsFallback(string position)
+    {
+        // Anchor Positioning 1 section 3.2.
+        PositioningTests.Lay l = PositioningTests.Run("<div id=t style='" + position + ";top:anchor(--a top, 42px);height:anchor-size(width, 7px)'></div>");
+        Assert.Equal(7, l["t"].Height);
+        if (position == "position:relative")
+        {
+            Assert.Equal(42, l["t"].Y);
+        }
+    }
 }
