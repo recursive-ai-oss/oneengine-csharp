@@ -19,6 +19,7 @@ public sealed partial class MutableDocument
         var document = new Document(arena, _names, s_emptySource, _mode, _kind[0] == (byte)NodeKind.DocumentFragment, LiveDocumentElementSlot(), LiveDoctypeSlot(), publicId, systemId, [])
         {
             ScriptingEnabled = _scripting,
+            SlotOrdered = true,
         };
         document.ManualSlotAssignments = _manualLists is { Count: > 0 } ? LiveManualAssignments() : null;
         return document;

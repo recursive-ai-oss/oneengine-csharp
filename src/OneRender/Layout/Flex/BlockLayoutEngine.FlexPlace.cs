@@ -523,7 +523,7 @@ public sealed partial class BlockLayoutEngine
 
         // The alphabetic baseline of sideways text in vertical-lr lies on the line's left (block-start) side; elsewhere the border box's far
         // edge in the writing mode's block direction stands in (Box Alignment 3 §9.1, Writing Modes 4 §3.3).
-        return _boxes.Make(it.Box).Values.WritingMode == WritingModeKind.VerticalLr ? 0 : borderBoxCross;
+        return container.OwnFrame != FlowFrame.HorizontalTb && _boxes.Make(it.Box).Values.WritingMode == WritingModeKind.VerticalLr ? 0 : borderBoxCross;
     }
 
     // A column's cross axis is the container's inline axis, so an item whose lines run along the main axis flows across the container's own

@@ -360,6 +360,28 @@ public sealed class GridTrackList : IEquatable<GridTrackList>
         }
     }
 
+    /// <summary>
+    /// Grid 2 section 9: the resolved value of a subgrid's track list over <paramref name="span"/> tracks: one set of its own line names for
+    /// each of its lines, the auto-fill repeat written out and names past the last line dropped.
+    /// </summary>
+    internal string ResolvedSubgridText(int span)
+    {
+        var sb = new System.Text.StringBuilder("subgrid");
+        int lines = span + 1, head = HeadNames.Length, tail = TailNames.Length, auto = HasAutoRepeat ? AutoNames.Length : 0;
+        int repeated = auto > 0 ? Math.Max(0, lines - head - tail) / auto * auto : 0;
+        int tailStart = head + repeated;
+        for (int line = 0; line < lines; line++)
+        {
+            string[]? names = line < head ? HeadNames[line]
+                : line < head + repeated ? AutoNames[(line - head) % auto]
+                : line >= tailStart && line - tailStart < tail ? TailNames[line - tailStart]
+                : null;
+            sb.Append(" [").AppendJoin(' ', names ?? []).Append(']');
+        }
+
+        return sb.ToString();
+    }
+
     private static void Names(System.Text.StringBuilder sb, string[]?[] names, int from, int to)
     {
         for (int i = from; i < to && i < names.Length; i++)
