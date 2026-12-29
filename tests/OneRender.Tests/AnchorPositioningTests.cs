@@ -1,3 +1,4 @@
+using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Style;
 using Xunit;
@@ -88,6 +89,25 @@ public class AnchorPositioningTests
             "<div style='display:grid;position:relative;grid-template-rows:160px'><div></div>" +
             "<div id=t style='position:absolute;bottom:0;left:0;width:10px;height:100px'></div></div></div>");
         Assert.Equal(new Rect(0, 0, 110, 100), l["t"]); // 40px ends the first column, 60px starts the second
+    }
+
+    [Theory]
+    [InlineData("horizontal-tb", "ltr", 160, 90)]
+    [InlineData("horizontal-tb", "rtl", 90, 90)]
+    [InlineData("vertical-rl", "ltr", 90, 90)]
+    [InlineData("vertical-rl", "rtl", 90, 40)]
+    [InlineData("vertical-lr", "ltr", 160, 90)]
+    [InlineData("sideways-lr", "ltr", 160, 40)]
+    public void LogicalInsetsInAPositionTryRuleFollowTheWritingMode(string mode, string direction, double x, double y)
+    {
+        // Past the block end of the anchor and past its inline end: both axes turn with the box's own writing mode.
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}@position-try --f{inset:auto;inset-block-start:anchor(self-end);inset-inline-start:anchor(self-end)}</style>" +
+            "<div style='position:relative;width:400px;height:300px'>" + Anchor +
+            "<div id=t style='position:absolute;position-anchor:--a;writing-mode:" + mode + ";direction:" + direction +
+            ";position-try-fallbacks:--f;left:900px;top:0;width:10px;height:10px'></div></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Assert.Equal(new Rect(x, y, 10, 10), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
     }
 
     [Fact]
