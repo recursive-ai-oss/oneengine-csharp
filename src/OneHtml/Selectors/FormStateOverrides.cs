@@ -281,6 +281,9 @@ public sealed class FormStateOverrides : IEquatable<FormStateOverrides>
     private Dictionary<int, int>? _delta;
     private int _count;
 
+    // The elements in the top layer: matching :hover and :active stops there, and asks every ancestor when there are any.
+    private int _topLayer;
+
     private FormStateOverrides(Document? doc, Dictionary<int, uint>? sparse)
     {
         _doc = doc;
@@ -296,6 +299,8 @@ public sealed class FormStateOverrides : IEquatable<FormStateOverrides>
 
     /// <summary>True when no element has an override.</summary>
     public bool IsEmpty => _count == 0;
+
+    internal bool HasTopLayer => _topLayer > 0;
 
     /// <summary>The number of elements that have at least one override.</summary>
     public int Count => _count;
@@ -538,6 +543,7 @@ public sealed class FormStateOverrides : IEquatable<FormStateOverrides>
 
         var copy = new FormStateOverrides(doc, _sparse is null ? [] : new Dictionary<int, uint>(_sparse));
         copy._count = _count;
+        copy._topLayer = _topLayer;
         if (_fullscreen is not null)
         {
             copy._fullscreen = new HashSet<int>(_fullscreen);
@@ -876,6 +882,7 @@ public sealed class FormStateOverrides : IEquatable<FormStateOverrides>
             _count--;
         }
 
+        _topLayer += (InTopLayer(now) ? 1 : 0) - (InTopLayer(old) ? 1 : 0);
         if (_dense is not null)
         {
             _dense[index] = now;

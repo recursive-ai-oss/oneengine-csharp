@@ -16,10 +16,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
+- Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
+- `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
 - The permission elements (`geolocation`, `usermedia`, `camera`, `microphone`, `install`) have bounded computed values: font, spacing, sizes, padding, radius, inset shadows and outline offset (Page Embedded Permission Control).
 - Typing and editing commands leave a text field that a script has hidden unchanged.
 - Ctrl+Backspace or Ctrl+Delete over a selection in an editing host reports `deleteContentBackward` or `deleteContentForward`.
 - Backspace in an editing host that holds only its markup's white space leaves it alone.
+- Faster layout and paint: printable ASCII text is matched to its fonts once per character of a run; a preserved-white-space paragraph with few line breaks is prepared once per layout; an inline SVG drawing is hashed once, not at every paint.
 - Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
 - `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.

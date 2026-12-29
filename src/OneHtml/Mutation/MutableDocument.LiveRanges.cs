@@ -293,6 +293,11 @@ public sealed partial class MutableDocument
     private void LrRelease(List<int> released)
     {
         LiveRangeSet set = _lrSet!;
+        if (set.Ranges.Count == 0 && set.Iterators.Count == 0)
+        {
+            return;
+        }
+
         var gone = new HashSet<int>(released);
         foreach (LiveRange r in set.Ranges)
         {

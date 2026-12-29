@@ -41,6 +41,58 @@ public sealed class SvgElementGeometry : ISvgGeometry
         _files = fontFiles is { Count: > 0 } ? fontFiles : null;
     }
 
+    // The text methods of the SVG DOM ask for one character at a time, so the last document measured is kept.
+    private sealed record Measured(string Markup, double Width, double Height, int WebFonts, SvgElementBounds Bounds);
+
+    private Measured? _last;
+
+    private SvgElementBounds Load(string markup, double width, double height)
+    {
+        int webFonts = _catalog?.GetLoadedWebFonts().Count ?? 0;
+        if (Volatile.Read(ref _last) is { } last && last.Width == width && last.Height == height && last.WebFonts == webFonts && string.Equals(last.Markup, markup, StringComparison.Ordinal))
+        {
+            return last.Bounds;
+        }
+
+        string sized = SvgMarkup.WithSize(markup, (float)width, (float)height, default);
+        SvgFormat format = !markup.Contains("<text", StringComparison.Ordinal) ? s_plain.Value
+            : _files is null && webFonts == 0 ? Volatile.Read(ref s_text).Value
+            : Rasterizer.BuildSvgTextFormat(_files, _catalog, markup);
+        SvgElementBounds bounds = SvgElementBounds.Load(Encoding.UTF8.GetBytes(sized), format);
+        Volatile.Write(ref _last, new Measured(markup, width, height, webFonts, bounds));
+        return bounds;
+    }
+
+    /// <inheritdoc/>
+    public bool TryMeasureText(string markup, double width, double height, int element, List<SvgCharacterGeometry> into)
+    {
+        ArgumentNullException.ThrowIfNull(markup);
+        ArgumentNullException.ThrowIfNull(into);
+        if (!(width > 0) || !(height > 0))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!Load(markup, width, height).TryGetCharacters(element, out ReadOnlyMemory<SvgTextCharacter> characters))
+            {
+                return false;
+            }
+
+            foreach (SvgTextCharacter c in characters.Span)
+            {
+                into.Add(new SvgCharacterGeometry(c.StartX, c.StartY, c.EndX, c.EndY, c.Rotation, c.Ascent, c.Descent, c.Rendered));
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is OneImage.ImageException or ArgumentException or InvalidOperationException or FormatException)
+        {
+            return false;
+        }
+    }
+
     /// <inheritdoc/>
     public bool TryMeasure(string markup, double width, double height, List<SvgElementRect> into)
     {
@@ -53,11 +105,7 @@ public sealed class SvgElementGeometry : ISvgGeometry
 
         try
         {
-            string sized = SvgMarkup.WithSize(markup, (float)width, (float)height, default);
-            SvgFormat format = !markup.Contains("<text", StringComparison.Ordinal) ? s_plain.Value
-                : _files is null && _catalog?.GetLoadedWebFonts().Count is null or 0 ? Volatile.Read(ref s_text).Value
-                : Rasterizer.BuildSvgTextFormat(_files, _catalog, markup);
-            SvgElementBounds bounds = SvgElementBounds.Load(Encoding.UTF8.GetBytes(sized), format);
+            SvgElementBounds bounds = Load(markup, width, height);
             foreach (SvgBoundedElement e in bounds.Elements)
             {
                 if (bounds.TryGetBox(e.Node, out SvgBox box))

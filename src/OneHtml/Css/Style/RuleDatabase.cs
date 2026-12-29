@@ -31,7 +31,7 @@ internal readonly record struct RuleSel(StyleRule Rule, int Packed, Specificity 
 /// <paramref name="MaxDepth"/> bounds how many levels below the element (or below its later siblings) the rest of the selector can reach:
 /// the number of child combinators when no descendant combinator follows, otherwise unbounded.
 /// </summary>
-internal readonly record struct FocusAnchor(ComplexSelector Selector, Compound Compound, bool ReachesBelow, bool ReachesBeside, bool Within, bool ViaHas = false, bool HasSideways = false, int MaxDepth = int.MaxValue, int ScopeRoot = -1, bool Pseudo = false);
+internal readonly record struct FocusAnchor(ComplexSelector Selector, Compound Compound, bool ReachesBelow, bool ReachesBeside, bool Within, bool ViaHas = false, bool HasSideways = false, int MaxDepth = int.MaxValue, int ScopeRoot = -1, bool Pseudo = false, SelectorKey Subject = default);
 
 /// <summary>
 /// One change of the rules of a database, applied to copies of an earlier one's indexes: first every leaving rule, then the coming ones,
@@ -4539,10 +4539,25 @@ internal sealed partial class RuleGatherer
         if (_edit is not { Removing: true })
         {
             at = _anchors.Count;
-            _anchors.Add(anchor);
+            _anchors.Add(anchor with { Subject = SubjectOf(anchor.Selector) });
         }
 
         Touch(ref _anchorIndex).Add(new RuleSel(r, at, default), CompoundKey(anchor.Compound));
+    }
+
+    // What an element must have to be the selector's subject. The compound before ::slotted() or ::part() is another element's.
+    private static SelectorKey SubjectOf(ComplexSelector selector)
+    {
+        Compound subject = selector.Compounds[^1];
+        foreach (Simple part in subject.Parts)
+        {
+            if (part.Kind == SimpleKind.PseudoElement && part.Name is "slotted" or "part")
+            {
+                return default;
+            }
+        }
+
+        return SelectorKey.Of(subject);
     }
 
     // Where combinators lead from an element: below it, to its later siblings, and how many levels down.
@@ -4870,7 +4885,7 @@ internal sealed partial class RuleGatherer
     }
 
     // The state a rule can read that is not in the document's attributes: interaction state, and form state scripts and users change.
-    private const SelectorDependencies StateDeps =
+    internal const SelectorDependencies StateDeps =
         SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.Focus | SelectorDependencies.FocusWithin | SelectorDependencies.Target | SelectorDependencies.ScriptFormState | SelectorDependencies.HostState;
 
     // The state that matches an element and its ancestors.

@@ -187,6 +187,12 @@ public static partial class Shorthands
 
         foreach (string l in info.ResetLonghands)
         {
+            // Animation triggers are not supported, and a browser without them leaves the longhand out.
+            if (l == "animation-trigger")
+            {
+                continue;
+            }
+
             AddLeaf(l, default, r.Tree, result, 0);
         }
 
@@ -368,6 +374,12 @@ public static partial class Shorthands
     private static void AddLeaf(string name, Slot s, CssTree tree, List<ExpandedLonghand> output, int depth)
     {
         bool isShorthand = PropertyTable.TryGet(name, out PropertyInfo? p) && p.IsShorthand && depth < 4;
+        if (p is not null && !isShorthand)
+        {
+            // A legacy name (font's list says font-stretch) sets the property it stands for (CSS Cascade 5 section 3.1).
+            name = PropertyTable.ResolveAlias(p).Name;
+        }
+
         if (!s.IsSet)
         {
             if (isShorthand)
@@ -400,13 +412,14 @@ public static partial class Shorthands
     {
         foreach (string l in info.Longhands.Concat2(info.ResetLonghands).Concat2(ExtraLonghands(info)))
         {
-            if (depth < 4 && PropertyTable.TryGet(l, out PropertyInfo? p) && p.IsShorthand)
+            if (PropertyTable.TryGet(l, out PropertyInfo? p) && p.IsShorthand && depth < 4)
             {
                 Leaves(p, keyword, output, depth + 1);
             }
             else
             {
-                output.Add(new ExpandedLonghand(l, keyword, default));
+                // The standard name of a legacy one, as AddLeaf writes it.
+                output.Add(new ExpandedLonghand(p is null ? l : PropertyTable.ResolveAlias(p).Name, keyword, default));
             }
         }
     }
@@ -1819,7 +1832,7 @@ public static partial class Shorthands
     private static bool Animation(TokenRange r, Dictionary<string, Slot> slots)
     {
         string[] names = ["animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state", "animation-name"];
-        string[] defaults = ["0s", "ease", "0s", "1", "normal", "none", "running", "none"];
+        string[] defaults = ["auto", "ease", "0s", "1", "normal", "none", "running", "none"];
         var layers = SplitCommas(r);
         var cells = new string?[8][];
         for (int k = 0; k < 8; k++)
@@ -1865,7 +1878,7 @@ public static partial class Shorthands
                 }
                 else if (cells[0][li] is null && lr.IsIdent(i, "auto"))
                 {
-                    // `auto` is the duration keyword (CSS Animations 2 §3.1); the shorthand writes an omitted duration as 0s, as Chrome does.
+                    // `auto` is the duration keyword, and what an omitted duration stands for (CSS Animations 2 §3.1).
                     cells[0][li] = t;
                 }
                 else if (cells[1][li] is null && AnimationGrammar.Easing(lr, i) > 0)
@@ -1902,6 +1915,11 @@ public static partial class Shorthands
         }
 
         EmitLayers(names, defaults, cells, layers.Count, slots);
+
+        // The longhands the shorthand only resets read back as their initial values, once however many layers there are.
+        slots["animation-timeline"] = new Slot { Text = "auto" };
+        slots["animation-range-start"] = new Slot { Text = "normal" };
+        slots["animation-range-end"] = new Slot { Text = "normal" };
         return true;
     }
 

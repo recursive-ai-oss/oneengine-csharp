@@ -534,7 +534,7 @@ public sealed partial class InteractivePage
             DeferScrollEvents = true;
             if (ScrollChain(hit.Fragment.Index, dx, dy))
             {
-                outcome |= InputOutcome.Scrolled | RefreshHover();
+                outcome |= InputOutcome.Scrolled | RefreshHoverAfterScroll(input.Time);
             }
 
             DeferScrollEvents = wasDeferred;
@@ -567,7 +567,7 @@ public sealed partial class InteractivePage
             DeferScrollEvents = wasDeferred;
             if (moved)
             {
-                outcome |= InputOutcome.Scrolled | RefreshHover();
+                outcome |= InputOutcome.Scrolled | RefreshHoverAfterScroll(input.Time);
             }
         }
 
