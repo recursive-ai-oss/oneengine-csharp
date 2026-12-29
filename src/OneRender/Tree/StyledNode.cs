@@ -226,6 +226,10 @@ public readonly struct StyledNode : IEquatable<StyledNode>
     /// <summary>The style row of the node.</summary>
     public StyleId Style => T.StyleOf(Index);
 
+    // The values the cascade gave the element, which a resolved-value query reports: a fieldset's box is laid out with others (HTML §15.3.13).
+    internal ref readonly ComputedValues CascadedValues =>
+        ref T.Styles[T.FieldsetStyles.Count > 0 && T.FieldsetStyles.TryGetValue(Index, out int cascaded) ? new StyleId(cascaded) : T.StyleOf(Index)];
+
     /// <summary>The computed values of the node.</summary>
     public ref readonly ComputedValues Values => ref T.Styles[T.StyleOf(Index)];
 

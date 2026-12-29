@@ -1,5 +1,6 @@
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 using HtmlStateChange = RecursiveAI.OneHtml.Css.ElementStateChange;
 
 namespace OneRender.Interaction;
@@ -16,8 +17,15 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        Node target = _snap.ToNode(_mutable.TargetElement);
         Node applied = _live is null ? _view.Context.Target : _live.Target;
+        // Asked before every query, and most documents have no target.
+        MutableNode wanted = _mutable.TargetElement;
+        if (wanted.IsNull && applied.IsNull)
+        {
+            return InputOutcome.None;
+        }
+
+        Node target = _snap.ToNode(wanted);
         if (applied.Equals(target))
         {
             return InputOutcome.None;

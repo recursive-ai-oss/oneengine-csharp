@@ -443,7 +443,16 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         }
         else
         {
-            Fragment rootFrag = RunIndependent(boxes.Root, default, icb.AvailableWidth, icb.AvailableHeight, out _);
+            // CSS2 §9.7, §10.3.5: a floated root element shrinks to fit and sits against that side of the initial containing block.
+            FloatKind floating = boxes.Root.Values.Floating;
+            _shrinkNext = floating != FloatKind.None;
+            Fragment rootFrag = RunIndependent(boxes.Root, default, icb.AvailableWidth, icb.AvailableHeight, out Insets rootMargins);
+            if (floating == FloatKind.Right && !rootFrag.IsNull)
+            {
+                Rect rb = _out.BorderBoxOf(rootFrag.Index);
+                _out.SetBorderBox(rootFrag, new Rect(icb.AvailableWidth - rootMargins.Right - rb.Width, rb.Y, rb.Width, rb.Height));
+            }
+
             if (boxes.ViewportGutterLeft > 0 && !rootFrag.IsNull)
             {
                 // scrollbar-gutter: both-edges keeps the start edge's gutter free as well (CSS Overflow 4 §3).
