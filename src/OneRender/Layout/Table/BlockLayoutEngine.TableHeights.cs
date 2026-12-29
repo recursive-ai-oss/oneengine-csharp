@@ -17,6 +17,17 @@ public sealed partial class BlockLayoutEngine
     // goes first, then the one that ends first, and of two over the same rows the taller.
     private static void SpreadRowSpans(TableLevel L)
     {
+        // Looked up for every row of every spanning cell, so worked out once.
+        for (int r = 0; r < L.RowCount; r++)
+        {
+            ref TableRow row = ref L.Rows[r];
+            row.OnlySpans = row.CellCount > 0;
+            for (int k = 0; row.OnlySpans && k < row.CellCount; k++)
+            {
+                row.OnlySpans = L.Cells[row.FirstCell + k].RowSpan > 1;
+            }
+        }
+
         int count = 0;
         for (int i = 0; i < L.CellCount; i++)
         {
@@ -109,20 +120,7 @@ public sealed partial class BlockLayoutEngine
     private static bool IsUnsizedRow(TableLevel L, int r)
     {
         ref TableRow row = ref L.Rows[r];
-        if (row.Collapsed || row.Height > 0 || row.SpecifiedHeight || row.CellCount == 0)
-        {
-            return false;
-        }
-
-        for (int k = 0; k < row.CellCount; k++)
-        {
-            if (L.Cells[row.FirstCell + k].RowSpan == 1)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return row.OnlySpans && !row.Collapsed && row.Height <= 0 && !row.SpecifiedHeight;
     }
 
     // A row group's height is a minimum for its rows together (CSS Tables 3 §3.10); a percentage row inside it resolves against it.

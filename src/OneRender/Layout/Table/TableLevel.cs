@@ -63,6 +63,9 @@ internal struct TableRow
 
     /// <summary>Set while heights are shared out when <see cref="Percent"/> resolved against a definite height.</summary>
     public bool PercentResolved;
+
+    /// <summary>Set while heights are shared out when every cell that starts in the row spans further rows.</summary>
+    public bool OnlySpans;
     public bool Collapsed;
 
     /// <summary>The row's collapsed state while heights are worked out as if no row were collapsed.</summary>
