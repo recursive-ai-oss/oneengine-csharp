@@ -453,12 +453,27 @@ public sealed partial class MutableDocument
     private bool FocusedIsInside(int n)
     {
         MutableNode f = _events!.Focused;
-        if (f.IsStale || !f.IsConnected)
+        if (f.IsStale)
         {
             return false;
         }
 
-        return RecursiveAI.OneHtml.Events.TreeAlgo<MutableNode, RecursiveAI.OneHtml.Events.MutableNav>.IsShadowIncludingInclusiveAncestor(Make(n), f);
+        // One walk up from the focused element: it has to pass the node and reach the document.
+        bool inside = false;
+        int x = f.Slot;
+        for (int steps = 0; x >= 0 && steps <= _count; steps++)
+        {
+            inside |= x == n;
+            if (x == 0)
+            {
+                return inside;
+            }
+
+            int p = _parent[x];
+            x = p < 0 && _kind[x] == (byte)NodeKind.ShadowRoot ? _owner[x] : p;
+        }
+
+        return false;
     }
 
     private void UnlinkFromParent(int n, bool moving = false)
@@ -1301,11 +1316,11 @@ public sealed partial class MutableDocument
         }
 
         string want = fold ? AsciiLower(name) : name;
-        // Names are interned, so an attribute in no namespace, whose qualified name is its local name, is found by its atom.
-        int atom = _names.Find(want);
+        // An attribute in no namespace has its local name as qualified name. An element has few attributes, and most differ from the wanted
+        // name in length (or are the very same string), so comparing names costs less than hashing the wanted one to find its atom.
         for (int row = st; row < st + count; row++)
         {
-            if ((_aFlags[row] & (AF.Ext | AF.NsMask)) == 0 ? _aName[row] == atom && atom >= 0 : string.Equals(QualifiedAttrName(AttrRecAt(row)), want, StringComparison.Ordinal))
+            if ((_aFlags[row] & (AF.Ext | AF.NsMask)) == 0 ? string.Equals(_names.NameOf(_aName[row]), want) : string.Equals(QualifiedAttrName(AttrRecAt(row)), want, StringComparison.Ordinal))
             {
                 return row;
             }
