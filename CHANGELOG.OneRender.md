@@ -10,7 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
-- Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces and shows scrollbars when its text does not fit.
+- Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
 - A touch drag that `touch-action` allows gets `pointercancel` also when nothing can scroll.
 - `IsPaintUnobstructed`: an svg element with visible overflow covers only its box and what it draws, not the whole area around it; a tilted plane of a 3D rendering context that stands out in front of an element covers it.
 

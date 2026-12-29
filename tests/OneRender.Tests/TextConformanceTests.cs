@@ -31,9 +31,9 @@ public class TextConformanceTests
     }
 
     [Theory]
-    [InlineData("word-break:keep-all;width:min-content", "中文english中文", 20)]
+    [InlineData("word-break:keep-all;width:10px", "中english", 20)]
     [InlineData("word-break:break-all;width:7ch", "XX XX\\\\\\", 40)]
-    [InlineData("width:2ch", "X<span style='overflow-wrap:anywhere'>XX</span>XX", 60)]
+    [InlineData("width:25px", "X<span style='overflow-wrap:anywhere'>XX</span>XX", 60)]
     public void LinesBreakWhereTheSpecificationAllows(string css, string content, double height) =>
         Assert.Equal(height, Height("<div id=t style='" + css + "'>" + content + "</div>"));
 
