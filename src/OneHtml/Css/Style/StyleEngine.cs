@@ -3185,6 +3185,10 @@ internal sealed partial class StyleEngine
                 {
                     declared |= ComputedStyle.DeclFontWeight;
                 }
+                else if (slot == PropertyIds.MathDepth)
+                {
+                    declared |= ComputedStyle.DeclMathDepth;
+                }
             }
 
             if (isInherited)

@@ -1627,14 +1627,20 @@ internal sealed partial class InlineWorker
             // CSS Ruby 1 section 3.6: a ruby column sits on its bases' baseline, and the annotation rows above and below it hang outside the
             // line's own height.
             e.Base = m.Top + rowTop + (double.IsNaN(rowBase) ? 0 : rowBase);
-            e.NoLine = double.IsNaN(rowBase);
+            // A base row of no height (no text, or text at font size zero) holds no line to take a baseline from.
+            e.NoLine = double.IsNaN(rowBase) || rowHeight <= 0;
             e.Over = m.Top + rowTop;
             e.Under = Math.Max(0, bb.Height - rowTop - rowHeight) + m.Bottom;
-            RubyOverhang(in e, b, bb.Width, out double ohLeft, out double ohRight);
-            e.Ml -= ohLeft;
-            e.W -= ohLeft + ohRight;
+            ApplyRubyOverhang(ref e, b, bb.Width);
             return;
         }
+
+        // Overhang runs along the line, whichever way the line runs; the max-content contribution already counts it in every writing mode.
+        if ((b.Flags & BoxTraits.RubyColumn) != 0)
+        {
+            ApplyRubyOverhang(ref e, b, bb.Width);
+        }
+
         if (bv.IsFlowRoot && bv.Frame != FlowFrame.HorizontalTb && bv.OwnFrame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container
             && b.Context is FormattingContext.Block or FormattingContext.FlowRoot && !bv.IsScrollContainer && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, out double centreX, out bool nested, out _)) && nested)
         {
@@ -1744,6 +1750,13 @@ internal sealed partial class InlineWorker
         }
     }
 
+    private void ApplyRubyOverhang(ref Elem e, Box table, double tableWidth)
+    {
+        RubyOverhang(in e, table, tableWidth, out double left, out double right);
+        e.Ml -= left;
+        e.W -= left + right;
+    }
+
     // CSS Ruby 1 section 4.4 (ruby-overhang): where an annotation reaches past its base, the ruby may overlap the text next to it. The
     // column keeps its width for painting, and its margins shrink by the overlap so that the neighbours sit closer. `spaces` allows only
     // what the neighbour leaves blank (spaces and the empty half of fullwidth punctuation, summed outward); `auto` allows half an
@@ -1815,10 +1828,25 @@ internal sealed partial class InlineWorker
         if (mode == 0)
         {
             char c0 = _t[at];
-            return char.IsLetterOrDigit(c0) || char.IsPunctuation(c0) || char.IsSymbol(c0) ? Math.Min(limit, noteSize / 2) : 0;
+            if (!char.IsLetterOrDigit(c0) && !char.IsPunctuation(c0) && !char.IsSymbol(c0))
+            {
+                return 0;
+            }
+
+            // Never past the character, and only half of it when a ruby column on its far side may overhang it too.
+            double room = noteSize / 2;
+            int owner0 = TextOwnerAt(at);
+            if (owner0 >= 0)
+            {
+                double charWidth = _fonts.Shape(_t.AsSpan(at, 1).ToString(), in V(owner0)).Width;
+                room = Math.Min(room, IsRubyColumnAt(at + step, step) ? charWidth / 2 : charWidth);
+            }
+
+            return Math.Min(limit, room);
         }
 
         double sum = 0;
+        int spaces = 0;
         // The bound keeps a long run of spaces without width from being walked for every ruby beside it.
         for (int i = at, seen = 0; i >= 0 && i < _n && sum < limit && seen < 256; i += step, seen++)
         {
@@ -1854,6 +1882,7 @@ internal sealed partial class InlineWorker
             if (tab > 0)
             {
                 sum += tab;
+                spaces = Math.Abs(i - at) + 1;
                 continue;
             }
 
@@ -1861,6 +1890,7 @@ internal sealed partial class InlineWorker
             if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.SpaceSeparator)
             {
                 sum += c == '\u3000' ? tv.FontSize : _fonts.Shape(c.ToString(), in tv).Width;
+                spaces = Math.Abs(i - at) + 1;
                 continue;
             }
 
@@ -1883,7 +1913,44 @@ internal sealed partial class InlineWorker
             break;
         }
 
-        return Math.Min(limit, sum);
+        return Math.Min(limit, IsRubyColumnAt(at + (step * spaces), step) ? sum / 2 : sum);
+    }
+
+    private int TextOwnerAt(int i)
+    {
+        for (int r = 0; r < _rawN; r++)
+        {
+            if (_raw[r].Kind == EK.Text && i >= _raw[r].Start && i < _raw[r].Start + _raw[r].Len)
+            {
+                return _raw[r].Box;
+            }
+        }
+
+        return -1;
+    }
+
+    // Whether the next content at or after paragraph index at, going in direction step, is a ruby column.
+    private bool IsRubyColumnAt(int at, int step)
+    {
+        while (at >= 0 && at < _n && _t[at] is >= '\u2066' and <= '\u2069' or >= '\u202A' and <= '\u202E' or '\u200E' or '\u200F' or '\u061C')
+        {
+            at += step;
+        }
+
+        if (at < 0 || at >= _n || _t[at] != '\uFFFC')
+        {
+            return false;
+        }
+
+        for (int r = 0; r < _rawN; r++)
+        {
+            if (_raw[r].Kind == EK.Atomic && _raw[r].Start == at)
+            {
+                return (_boxes.Make(_raw[r].Box).Flags & BoxTraits.RubyColumn) != 0;
+            }
+        }
+
+        return false;
     }
 
     // CSS Ruby 1 section 3.6 as browsers lay it out: the annotation rows over a ruby column sit above the base glyphs, their bottom edge
@@ -2043,6 +2110,31 @@ internal sealed partial class InlineWorker
 
         baseline = FirstLineIn(row);
         return true;
+    }
+
+    // How far down the base row the atomic inlines in its bases reach, measured from the row's top; 0 without any.
+
+    private static double BaseAtomicBottom(Fragment table)
+    {
+        double bottom = 0;
+        if (FindRubyBaseRow(table, out Fragment row, out _, out _, out _))
+        {
+            for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
+            {
+                for (Fragment line = cell.FirstChild; !line.IsNull; line = line.NextSibling)
+                {
+                    for (Fragment c = line.FirstChild; !c.IsNull; c = c.NextSibling)
+                    {
+                        if (c.Kind == FragmentKind.Box && c.Box.IsAtomicInline)
+                        {
+                            bottom = Math.Max(bottom, cell.BorderBox.Y + line.BorderBox.Y + c.BorderBox.Y + c.BorderBox.Height);
+                        }
+                    }
+                }
+            }
+        }
+
+        return bottom;
     }
 
     private static bool FindRubyBaseRow(Fragment table, out Fragment row, out double x, out double top, out double height)
