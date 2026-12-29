@@ -523,15 +523,7 @@ public sealed partial class InteractivePage
         InputOutcome outcome = InputOutcome.None;
         if (input.Action == PointerAction.Move)
         {
-            double stepX = input.X - slot.LastX, stepY = input.Y - slot.LastY;
-            // A locked axis is let go when the finger turns sharply along the other one.
-            if ((slot.PanX || slot.PanY) && Math.Max(Math.Abs(stepX), Math.Abs(stepY)) > _io.TouchSlop)
-            {
-                slot.PanX |= (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(stepX) > 4 * Math.Abs(stepY);
-                slot.PanY |= (slot.Allowed & (TouchActionKinds.PanUp | TouchActionKinds.PanDown)) != 0 && Math.Abs(stepY) > 4 * Math.Abs(stepX);
-            }
-
-            double dx = slot.PanX ? stepX : 0, dy = slot.PanY ? stepY : 0;
+            double dx = slot.PanX ? input.X - slot.LastX : 0, dy = slot.PanY ? input.Y - slot.LastY : 0;
             slot.LastX = input.X;
             slot.LastY = input.Y;
             if ((dx != 0 || dy != 0) && _hits.HitTest(slot.DownX, slot.DownY, out HitResult down) && !down.Fragment.IsNull
@@ -667,7 +659,8 @@ public sealed partial class InteractivePage
             if (!old.IsNull)
             {
                 Node target = Renode(old);
-                if (!target.IsNull && !suppressOut)
+                // An element a listener has just removed hears no more of the pointer.
+                if (!target.IsNull && !suppressOut && IsConnectedNow(target))
                 {
                     FireBoundary(mouse, "out", true, true, target, in p, Renode(next));
                 }
@@ -675,7 +668,7 @@ public sealed partial class InteractivePage
                 for (int i = 0; i < a; i++)
                 {
                     Node leaving = Renode(_chainOld[i]);
-                    if (!leaving.IsNull)
+                    if (!leaving.IsNull && IsConnectedNow(leaving))
                     {
                         FireBoundary(mouse, "leave", false, false, leaving, in p, Renode(next));
                     }

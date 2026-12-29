@@ -21,7 +21,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
 - An event a script has wrapped is not filled again by the next one of its type, so a page can keep it.
-- A field whose type changes to a button while focused is clicked by Enter; a slider in a vertical writing mode follows the pointer vertically; a number field has spin buttons; a finger that turns sharply lets go of a locked scroll axis.
+- A field whose type changes to a button while focused is clicked by Enter; a slider in a vertical writing mode follows the pointer vertically; a number field has spin buttons; an element just removed gets no out or leave events.
 - An animated geometry attribute of an SVG shape is drawn, and `animateMotion` follows the path a style rule gives an `mpath` target.
 - Animations: a CSS animation or transition is pending, with no start time, until the next frame; a pause from `animation-play-state` replaces a pending play; a finished CSS animation that does not fill is no longer listed by `getAnimations()`.
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
