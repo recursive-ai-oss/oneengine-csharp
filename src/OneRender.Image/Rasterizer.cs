@@ -108,6 +108,8 @@ internal sealed partial class Rasterizer : IDisposable
         public float Dpr;
         public bool Plane;
         public Matrix3x2 PlaneInv;
+        public bool IsPlane;
+        public PlaneDepth Depth;
     }
 
     // A clip in device pixels. Rectangles are kept as rectangles so that nested rectangular clips need no path booleans.
@@ -182,6 +184,12 @@ internal sealed partial class Rasterizer : IDisposable
             }
         }
 
+        foreach (KeptPlane kept in _kept)
+        {
+            kept.Layer.Dispose();
+        }
+
+        _kept.Clear();
         _root.Dispose();
         if (_stack.Length > 0)
         {
@@ -204,6 +212,7 @@ internal sealed partial class Rasterizer : IDisposable
     // A rectangle of the canvas into RGBA bytes, the first row at `offset` and the next ones `stride` apart.
     private void CopyRows(int left, int top, int width, int height, byte[] into, int offset, int stride)
     {
+        FlushPlanes(_root);
         // Every read of the canvas allocates a little, so rows are read in runs of up to CopyPixels, not one at a time.
         int rows = Math.Max(1, CopyPixels / width);
         Rgba32[] band = System.Buffers.ArrayPool<Rgba32>.Shared.Rent(width * rows);
@@ -317,6 +326,12 @@ internal sealed partial class Rasterizer : IDisposable
 
     private void DrawItem(int i, in DisplayItem it)
     {
+        if (_kept.Count > 0 && it.Kind is ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow
+            or ItemKind.Image or ItemKind.GlyphRun or ItemKind.StrokeGlyphRun or ItemKind.SvgImage or ItemKind.BackdropFilter)
+        {
+            FlushPlanes(_target);
+        }
+
         switch (it.Kind)
         {
             case ItemKind.FillRect:
@@ -334,7 +349,7 @@ internal sealed partial class Rasterizer : IDisposable
                 if (Visible(it) && PayForPaint(it))
                 {
                     Brush b = MakeBrush(it);
-                    DrawPath(b, Shapes.RoundedRect(it.Rect, it.Radii), IntersectionRule.NonZero);
+                    DrawPath(b, Unturned(Shapes.RoundedRect(it.Rect, it.Radii), it.Rect, it.Radii), IntersectionRule.NonZero);
                 }
 
                 break;
@@ -648,6 +663,21 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         _target.Fill(brush, local, true, rule, opacity, blend, comp, false, _ctm, ClipFor(local), IntersectionRule.NonZero);
+    }
+
+    // A turned circle covers what an unturned one does, but its curves flatten at other points and its edge pixels come out a shade off.
+    // Its outline is turned back about its centre, so that the current transform leaves it upright.
+    private Path Unturned(Path path, in RectF r, in CornerRadii c)
+    {
+        float half = r.Width / 2, least = half - 0.001f;
+        bool turned = _ctm.M12 != 0 && MathF.Abs(_ctm.M11 - _ctm.M22) < 1e-4f && MathF.Abs(_ctm.M12 + _ctm.M21) < 1e-4f;
+        if (!turned || MathF.Abs(r.Width - r.Height) > 0.001f || c.TopLeftX < least || c.TopLeftY < least || c.TopRightX < least || c.TopRightY < least
+            || c.BottomRightX < least || c.BottomRightY < least || c.BottomLeftX < least || c.BottomLeftY < least)
+        {
+            return path;
+        }
+
+        return path.Transform(Matrix3x2.CreateRotation(-MathF.Atan2(_ctm.M12, _ctm.M11), new Vector2(r.X + half, r.Y + half)));
     }
 
     // Every filled path has its clip rasterized and multiplied in tile by tile. A rectangle that holds all of what is drawn changes

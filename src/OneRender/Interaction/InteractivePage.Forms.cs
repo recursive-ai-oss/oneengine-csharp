@@ -1090,10 +1090,10 @@ public sealed partial class InteractivePage
 
     // The thumb's center follows the pointer along the room the track's content box gives it: from half a thumb inside the start edge to half a
     // thumb inside the end edge, for the thumb as laid out (a styled one has the author's size). Probe: 16 px, 8 px in, for the native look.
-    private InputOutcome RangeFromPointer(Node input, double x, CancellationToken ct)
+    private InputOutcome RangeFromPointer(Node input, in PointerInput p, CancellationToken ct)
     {
         double start, room, thumbWidth;
-        bool rtl = false;
+        bool rtl = false, vertical = false;
         StyledNode track = default, thumb = default;
         StyledNode n = _page.Styled.FindBySource(input.Index);
         if (!n.IsNull)
@@ -1102,9 +1102,17 @@ public sealed partial class InteractivePage
             track = container.IsNull || container.Kind != StyledNodeKind.SliderContainer ? default : container.FirstChild;
             thumb = track.IsNull || track.Kind != StyledNodeKind.SliderTrack ? default : track.FirstChild;
             rtl = n.Values.Direction == DirectionKind.Rtl;
+            vertical = n.Values.WritingMode != WritingModeKind.HorizontalTb;
         }
 
-        if (!thumb.IsNull && thumb.Kind == StyledNodeKind.SliderThumb)
+        // A slider in a vertical writing mode runs top to bottom, or bottom to top with direction: rtl.
+        if (vertical)
+        {
+            Layout.Rect box = _queries.GetBoundingClientRect(input);
+            start = box.Y + 8;
+            room = Math.Max(1, box.Height - 16);
+        }
+        else if (!thumb.IsNull && thumb.Kind == StyledNodeKind.SliderThumb)
         {
             Layout.Rect tr = _queries.GetBoundingClientRect(track);
             ref readonly ComputedValues tv = ref track.Values;
@@ -1121,7 +1129,7 @@ public sealed partial class InteractivePage
             room = Math.Max(1, r.Width - 16);
         }
 
-        double fraction = (x - start) / room;
+        double fraction = ((vertical ? p.Y : p.X) - start) / room;
         FormValues.RangeSpec spec = RangeOf(input);
         double value = spec.FromFraction(rtl ? 1 - fraction : fraction);
         return ChangeRange(input, value, false, ct);
@@ -1156,7 +1164,7 @@ public sealed partial class InteractivePage
 
         _dragRange = target;
         _dragStartValue = GetRangeValue(target);
-        return RangeFromPointer(target, p.X, ct);
+        return RangeFromPointer(target, p, ct);
     }
 
     private InputOutcome ContinueRangeDrag(in PointerInput p, CancellationToken ct)
@@ -1165,11 +1173,11 @@ public sealed partial class InteractivePage
         switch (p.Action)
         {
             case PointerAction.Move:
-                return RangeFromPointer(input, p.X, ct);
+                return RangeFromPointer(input, p, ct);
             case PointerAction.Up:
             {
                 _dragRange = default;
-                InputOutcome o = RangeFromPointer(input, p.X, ct);
+                InputOutcome o = RangeFromPointer(input, p, ct);
                 if (!GetRangeValue(input).Equals(_dragStartValue))
                 {
                     FireSimple("change", true, false, input, _lastTime);
