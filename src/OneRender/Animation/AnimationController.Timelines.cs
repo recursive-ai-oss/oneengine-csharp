@@ -124,6 +124,28 @@ internal sealed partial class AnimationController
         return changed;
     }
 
+    // A script may ask for the timeline of an animation its own change has just started, before any frame has read it.
+    internal void ResolveTimeline(AnimationInstance a)
+    {
+        if (a.Progress is not { Timeline: null, TimelineFromScript: false } binding || binding.Named.Kind == TimelineRefKind.None
+            || ReferenceBoxes is not ITimelineGeometry geometry || _tree is null)
+        {
+            return;
+        }
+
+        foreach (ElementEffects e in _effects.Values)
+        {
+            if (e.Animations.Contains(a))
+            {
+                _timelinePass++;
+                _searched = 0;
+                _lookups.Clear();
+                Refresh(geometry, e, a, binding);
+                return;
+            }
+        }
+    }
+
     private bool Refresh(ITimelineGeometry geometry, ElementEffects? e, AnimationInstance a, ProgressBinding binding)
     {
         ProgressTimeline? timeline = binding.TimelineFromScript || e is null ? binding.Timeline : TimelineFor(e, in binding.Named);

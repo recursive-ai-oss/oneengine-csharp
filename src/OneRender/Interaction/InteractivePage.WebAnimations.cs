@@ -683,8 +683,19 @@ public sealed partial class InteractivePage
         core is AnimationInstance w && (w.Waiting || !w.WaitingNode.IsNull) ? w.WaitingPseudo :
         !AnimationKeys.IsPseudo(core.Key) ? PseudoElementTarget.None : AnimationKeys.IsAfter(core.Key) ? PseudoElementTarget.After : PseudoElementTarget.Before;
 
-    internal PageTimeline TimelineOf(TimedAnimation core) =>
-        core.Progress is { } p ? p.Timeline is { } t ? HandleOf(t) : NoTimeline : core.TimelineObject ?? DocumentTimeline;
+    internal PageTimeline TimelineOf(TimedAnimation core)
+    {
+        ResolveTimeline(core);
+        return core.Progress is { } p ? p.Timeline is { } t ? HandleOf(t) : NoTimeline : core.TimelineObject ?? DocumentTimeline;
+    }
+
+    internal void ResolveTimeline(TimedAnimation core)
+    {
+        if (core is AnimationInstance a && a.Progress is { Timeline: null })
+        {
+            _page.Motion?.ResolveTimeline(a);
+        }
+    }
 
     internal static AnimationTiming TimingOf(TimedAnimation core)
     {

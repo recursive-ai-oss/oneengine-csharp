@@ -24,6 +24,9 @@ public class ScrollTimelineTests
     private static string Width(InteractivePage page, string id = "t") =>
         ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById(id).Index), "width")!;
 
+    private static string Css(InteractivePage page, string name) =>
+        ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById("t").Index), name)!;
+
     private static void Scroll(InteractivePage page, double y, string id = "s")
     {
         page.ScrollElementTo(page.Page.Document.GetElementById(id), 0, y);
@@ -134,6 +137,18 @@ public class ScrollTimelineTests
         }
 
         Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void AChangedRangeMovesTheAnimationOnTheNextFrame()
+    {
+        using var page = Page("@keyframes s{from{transform:translateX(100px)}to{transform:translateX(0px)}}#s{height:200px}" +
+            "#t{margin:800px 0;height:100px;width:100px;animation:s auto linear;animation-timeline:--t;view-timeline:--t}#t.x{animation-range:exit 0% exit 100%}", "<div id=s><div id=t></div></div>");
+        Scroll(page, 860);
+        Assert.Equal("matrix(1, 0, 0, 1, 13.3333, 0)", Css(page, "transform"));
+        page.SetAttribute(page.Page.Document.GetElementById("t"), "class", "x");
+        page.Advance(page.AnimationTime + 16);
+        Assert.Equal("matrix(1, 0, 0, 1, 40, 0)", Css(page, "transform"));
     }
 
     [Fact]

@@ -103,7 +103,14 @@ public sealed class PageAnimation
     /// Whether the animation has a timeline: false for a CSS animation with <c>animation-timeline: none</c>, or one that names a timeline
     /// nothing declares, and after <see cref="ClearTimeline"/>. It then has no current time and no effect.
     /// </summary>
-    public bool HasTimeline => _core.Progress is not { Timeline: null };
+    public bool HasTimeline
+    {
+        get
+        {
+            _page.ResolveTimeline(_core);
+            return _core.Progress is not { Timeline: null };
+        }
+    }
 
     /// <summary>Takes the timeline away (<c>animation.timeline = null</c>).</summary>
     /// <exception cref="ArgumentException">The animation is a transition.</exception>
