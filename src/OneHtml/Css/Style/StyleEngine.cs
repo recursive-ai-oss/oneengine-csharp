@@ -2979,7 +2979,8 @@ internal sealed partial class StyleEngine
         }
 
         Node p = el.Parent;
-        return p.IsNull || !p.IsElement || p.Namespace != ElementNamespace.Svg;
+        // SVG 2 §13.5: the content of a foreignObject is a CSS box context again, so an svg directly in it is the outermost of its own fragment.
+        return p.IsNull || !p.IsElement || p.Namespace != ElementNamespace.Svg || p.LocalName == "foreignObject";
     }
 
     // The tree whose @keyframes the animation-name of this element resolves in: the tree of the rule whose declaration won (CSS Scoping 1 §3.5),
