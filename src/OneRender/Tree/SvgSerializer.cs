@@ -243,7 +243,7 @@ internal static class SvgSerializer
                         continue;
                     }
 
-                    if ((cssTransformDeclared || (boxed && cascaded is not null)) && a.QualifiedName == "transform")
+                    if ((cssTransformDeclared || (boxed && cascaded is not null)) && (a.QualifiedName == "transform" || (cssTransformDeclared && a.QualifiedName == PaintServerTransform(n.LocalName))))
                     {
                         continue;
                     }
@@ -361,7 +361,8 @@ internal static class SvgSerializer
                 {
                     if (offsetTransform is null)
                     {
-                        sb.Append(" transform=\"");
+                        // SVG 2 section 13: the transform property of a paint server is what its own transform attribute states.
+                        sb.Append(' ').Append(PaintServerTransform(n.LocalName) ?? "transform").Append("=\"");
                         Escape(sb, cssTransform, true);
                         sb.Append('"');
                     }
@@ -847,6 +848,13 @@ internal static class SvgSerializer
 
     // CSS Transforms 1: the transform property as an SVG matrix. The origin is 0 0 unless transform-origin gives two lengths in px (SVG elements
     // have no CSS box, so the reference box is the view box and its origin is the user space origin). null with true means transform: none.
+    private static string? PaintServerTransform(string element) => element switch
+    {
+        "linearGradient" or "radialGradient" => "gradientTransform",
+        "pattern" => "patternTransform",
+        _ => null,
+    };
+
     private static bool CssTransform(ComputedStyle style, string? attribute, double refW, double refH, out string? matrix, out bool originApplied)
     {
         matrix = null;
