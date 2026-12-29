@@ -54,24 +54,8 @@ public sealed partial class MutableDocument
             ct = ct[..semi].Trim();
         }
 
-        if (!(ct is "application/xml" or "text/xml" || (ct.EndsWith("+xml", StringComparison.Ordinal) && ct.Contains('/', StringComparison.Ordinal))))
-        {
-            throw new ArgumentException("The content type is not an XML media type.", nameof(contentType));
-        }
-
         options ??= new MutableDocumentOptions();
-        if (xml.Length > options.MaxXmlInputLength)
-        {
-            throw new DomException(DomExceptionKind.LimitExceeded, "MaxXmlInputLength (" + options.MaxXmlInputLength + ") would be exceeded.");
-        }
-
-        MutableDocument d = NewEmpty(options, QuirksMode.NoQuirks, true, ct);
-        if (windowDocument)
-        {
-            d._ceDocMode = RegMode.Global;
-        }
-
-        d.SealFirstVersion();
+        MutableDocument d = NewXmlDocument(xml, ct, options, windowDocument);
         XmlParseError? error = XmlParser.Parse(d, xml);
         if (error is null)
         {
@@ -93,6 +77,31 @@ public sealed partial class MutableDocument
         e._xmlError = error;
         e.Commit();
         return e;
+    }
+
+    internal void KeepXmlSource(string xml) => _xmlSource = xml;
+
+    // The empty document an XML parser reads into.
+    internal static MutableDocument NewXmlDocument(string xml, string contentType, MutableDocumentOptions options, bool windowDocument)
+    {
+        if (!(contentType is "application/xml" or "text/xml" || (contentType.EndsWith("+xml", StringComparison.Ordinal) && contentType.Contains('/', StringComparison.Ordinal))))
+        {
+            throw new ArgumentException("The content type is not an XML media type.", nameof(contentType));
+        }
+
+        if (xml.Length > options.MaxXmlInputLength)
+        {
+            throw new DomException(DomExceptionKind.LimitExceeded, "MaxXmlInputLength (" + options.MaxXmlInputLength + ") would be exceeded.");
+        }
+
+        MutableDocument d = NewEmpty(options, QuirksMode.NoQuirks, true, contentType);
+        if (windowDocument)
+        {
+            d._ceDocMode = RegMode.Global;
+        }
+
+        d.SealFirstVersion();
+        return d;
     }
 
     // Makes an element as the XML parser does (HTML 14.2 "create an element for a token"): the name is kept as written and the element is in

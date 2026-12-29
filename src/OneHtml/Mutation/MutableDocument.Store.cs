@@ -920,24 +920,10 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         }
     }
 
-    // DOM "valid element local name": not empty; starts with an ASCII letter, ':', '_' or a non-ASCII character; has no ASCII whitespace,
-    // U+0000, '/' or '>'. (createElement's InvalidCharacterError.)
+    // createElement's InvalidCharacterError.
     private static void CheckElementName(string name)
     {
-        bool ok = name.Length > 0 && (name[0] is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or ':' or '_' or >= '\u0080');
-        if (ok)
-        {
-            foreach (char c in name)
-            {
-                if (c is '\t' or '\n' or '\f' or '\r' or ' ' or '\0' or '/' or '>')
-                {
-                    ok = false;
-                    break;
-                }
-            }
-        }
-
-        if (!ok)
+        if (!XmlNames.IsValidElementLocalName(name))
         {
             throw new DomException(DomExceptionKind.InvalidCharacterError, "The string is not a valid element local name.");
         }

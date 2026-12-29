@@ -1,5 +1,6 @@
 using System;
 using RecursiveAI.OneHtml.Dom;
+using RecursiveAI.OneHtml.Parsing;
 using RecursiveAI.OneHtml.Selectors;
 using System.Collections.Generic;
 using System.Globalization;
@@ -1989,6 +1990,7 @@ internal sealed partial class RuleGatherer
     {
         if (!_doc.Shadow.HasRoots)
         {
+            GatherInstructions(frames);
             Arena arena = _doc.Arena;
             int root = _doc.Root.Index;
             int walked = 0;
@@ -2019,6 +2021,7 @@ internal sealed partial class RuleGatherer
         int nextRank = 0;
         int steps = 0;
         _found = [];
+        GatherInstructions(frames);
         while (work.Count > 0)
         {
             (int root, int cur) = work.Pop();
@@ -2226,6 +2229,42 @@ internal sealed partial class RuleGatherer
         }
 
         _scopeLayer = layer;
+    }
+
+    // Associating Style Sheets with XML documents: the xml-stylesheet instructions of the prolog come before every element, so their sheets lead
+    // the document's. Only a sheet the host set on the instruction is used.
+    private void GatherInstructions(Stack<Frame> frames)
+    {
+        if (_opts.ElementSheets is not { } sheets)
+        {
+            return;
+        }
+
+        for (Node n = _doc.Root.FirstChild; !n.IsNull && n.Kind != NodeKind.Element; n = n.NextSibling)
+        {
+            if (n.Kind != NodeKind.ProcessingInstruction || !sheets.TryGetValue(n, out ElementSheet? set) || set.Disabled || set.Resource is not { } resource)
+            {
+                continue;
+            }
+
+            string data = n.TextContent ?? string.Empty;
+            string? type = PseudoAttributes.Get(data, "type");
+            if ((type is { Length: > 0 } && !type.Equals("text/css", StringComparison.OrdinalIgnoreCase))
+                || (PseudoAttributes.Get(data, "media") is { } media && !Applies(Query(media))))
+            {
+                continue;
+            }
+
+            string? url = PseudoAttributes.Get(data, "href") is { } href ? ResolveUrl(_baseUrl, href) : null;
+            try
+            {
+                Source(frames, ParseResource(resource, url, PseudoAttributes.Get(data, "charset")), n, url);
+            }
+            catch (CssLimitExceededException ex)
+            {
+                Report(StyleDiagnosticKind.LimitExceeded, "A style sheet exceeds a CSS parse limit: " + ex.Message, url);
+            }
+        }
     }
 
     private void GatherSource(Stack<Frame> frames, Node e)
