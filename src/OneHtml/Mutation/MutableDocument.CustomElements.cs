@@ -2063,6 +2063,29 @@ public sealed partial class MutableDocument
         return _kind[p] == (byte)NodeKind.Document ? DocSel : CeSelOf(p);
     }
 
+    // HTML 13.3: the is value serialization writes for an element: that of one made with a value and no is attribute, else null.
+    internal string? CeWrittenIsValue(int s) =>
+        _ceData is not null && _ns[s] == (byte)ElementNamespace.Html && CeGet(s)?.IsValue is { } value && AttrValueOf(s, "is") is null ? value : null;
+
+    // HTML 13.3: whether serialization writes customelementregistry on an element whose registry is not the one it would be given.
+    internal bool CeWritesRegistry(int s)
+    {
+        if (_ceData is null || _ns[s] != (byte)ElementNamespace.Html || CeGet(s) is not { } data)
+        {
+            return false;
+        }
+
+        RegSel mine = new(data.Mode, data.Scoped);
+        if (IsDocDefault(mine) && CeInheritedSel(s).Mode == _ceDocMode)
+        {
+            return false;
+        }
+
+        RegSel inherited = CeInheritedSel(s);
+        bool same = mine.Mode == inherited.Mode && ReferenceEquals(mine.Scoped, inherited.Scoped);
+        return !same && mine.Mode is RegMode.Null or RegMode.Scoped && AttrValueOf(s, "customelementregistry") is null;
+    }
+
     internal CustomElementFacts? CeBuildFacts(List<int> order)
     {
         if ((_ceData is null || _ceData.Count == 0) && _ceDocMode != RegMode.Scoped)
@@ -2107,20 +2130,14 @@ public sealed partial class MutableDocument
                 (faces ??= []).Add(i);
             }
 
-            if (data?.IsValue is { } iv && AttrValueOf(s, "is") is null)
+            if (CeWrittenIsValue(s) is { } iv)
             {
                 (isValues ??= [])[i] = iv;
             }
 
-            if (data is not null && (!IsDocDefault(new RegSel(data.Mode, data.Scoped)) || CeInheritedSel(s).Mode != _ceDocMode) && _attrCount[s] >= 0)
+            if (CeWritesRegistry(s))
             {
-                RegSel mine = new(data.Mode, data.Scoped);
-                RegSel inherited = CeInheritedSel(s);
-                bool same = mine.Mode == inherited.Mode && ReferenceEquals(mine.Scoped, inherited.Scoped);
-                if (!same && (mine.Mode is RegMode.Null or RegMode.Scoped) && AttrValueOf(s, "customelementregistry") is null)
-                {
-                    (registryAttrs ??= []).Add(i);
-                }
+                (registryAttrs ??= []).Add(i);
             }
 
             if (data?.Internals is { } ints)
