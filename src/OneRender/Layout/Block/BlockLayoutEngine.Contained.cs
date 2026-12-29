@@ -840,7 +840,7 @@ public sealed partial class BlockLayoutEngine
     private static bool ClipsBothAxes(Box c)
     {
         ref readonly ComputedValues v = ref c.Values;
-        return (v.OverflowX != OverflowKind.Visible && v.OverflowY != OverflowKind.Visible) || ((v.Contain & ContainParts.Layout) != 0 && v.HasLayoutOrPaintContainment);
+        return (v.OverflowX != OverflowKind.Visible && v.OverflowY != OverflowKind.Visible) || v.HasLayoutContainment;
     }
 
     // The box came out the size it was (width was given), with the baseline, borders, padding and overflow it had.

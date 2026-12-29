@@ -72,6 +72,8 @@ public sealed partial class BlockLayoutEngine
             Bly = Radius(v.BorderBottomLeftRadius.Vertical, phys.Bh),
         };
         phys.Radii.Fit(phys.Bw, phys.Bh);
+        Corners q = phys.Radii;
+        phys.Shaped = Painter.ShapedCornerRadii(in v, new CornerRadii((float)q.Tlx, (float)q.Tly, (float)q.Trx, (float)q.Try, (float)q.Brx, (float)q.Bry, (float)q.Blx, (float)q.Bly), phys.Bw, phys.Bh, out phys.ShapedRadii, out phys.Ks);
         double margin = v.Ext.ShapeMargin.ResolveOr(ownerWidth, 0);
         if (!(margin > 0) || !double.IsFinite(margin))
         {
