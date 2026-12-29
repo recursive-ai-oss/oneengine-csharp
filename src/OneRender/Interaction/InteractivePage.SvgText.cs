@@ -21,4 +21,21 @@ public sealed partial class InteractivePage
         FlushPending();
         return _queries.TryMeasureSvgText(node, into);
     }
+
+    /// <summary>
+    /// Tells where a point of an element's content box shows in the viewport, through the scrolling and the CSS transforms of the element
+    /// and its ancestors, as <c>getScreenCTM</c> of the SVG DOM needs. Pending edits are shown first.
+    /// </summary>
+    /// <param name="element">An element of the mutable document the page follows.</param>
+    /// <param name="x">Horizontal offset from the left of the content box, in CSS px.</param>
+    /// <param name="y">Vertical offset from the top of the content box, in CSS px.</param>
+    /// <param name="viewportX">The point's viewport x in CSS px.</param>
+    /// <param name="viewportY">The point's viewport y in CSS px.</param>
+    /// <returns>False when the element has no box.</returns>
+    public bool TryMapContentPoint(MutableNode element, double x, double y, out double viewportX, out double viewportY)
+    {
+        Node node = NodeOf(element);
+        FlushPending();
+        return _queries.TryMapContentPoint(node, x, y, out viewportX, out viewportY);
+    }
 }
