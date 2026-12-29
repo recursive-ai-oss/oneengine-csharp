@@ -394,6 +394,11 @@ internal sealed partial class Rasterizer
         return w > 0 && h > 0 ? new RectF(x, y, w, h) : null;
     }
 
+    private const int MaxReusedSvgPixels = 4 << 20;
+
+    [ThreadStatic]
+    private static byte[]? s_svgPixels;
+
     private void DrawSvg(in DisplayItem it)
     {
         string? markup = it.SvgMarkup;
@@ -448,7 +453,15 @@ internal sealed partial class Rasterizer
                 string sized = SvgNonScalingStroke.Rewrite(SvgMarkup.WithSize(fitted, dst.Width, dst.Height, it.SvgColor));
                 byte[] bytes = Encoding.UTF8.GetBytes(sized);
                 OneImage.Image image = OneImage.Image.Load(bytes, SvgOptionsFor(markup, bytes), _ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
-                byte[] raw = new byte[checked((int)(pw * ph) * 4)];
+                // Pixels that are not kept are drawn below and then done with, so the next drawing of that size takes the same array: an
+                // animated chart is drawn again for every frame.
+                int length = checked((int)(pw * ph) * 4);
+                byte[] raw = !keep && s_svgPixels is { } last && last.Length == length ? last : new byte[length];
+                if (!keep && length <= MaxReusedSvgPixels)
+                {
+                    s_svgPixels = raw;
+                }
+
                 image.CopyPixelsTo(raw, new OneImage.ImageRect(0, 0, (int)pw, (int)ph), 0, _ct);
                 img = new RgbaImage((int)pw, (int)ph, raw);
                 if (keep)

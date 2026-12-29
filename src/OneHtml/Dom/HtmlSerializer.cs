@@ -1,42 +1,41 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Text;
 
 namespace RecursiveAI.OneHtml.Dom;
 
 /// <summary>The HTML fragment serialization algorithm (HTML 13.3), written without recursion.</summary>
 internal static class HtmlSerializer
 {
-    // A serialization writes into one builder and keeps one work list, and neither is needed again once the string is made. They are kept per
+    // A serialization writes into one writer and keeps one work list, and neither is needed again once the string is made. They are kept per
     // thread between calls (a call takes them out, so a nested call would simply make its own), which makes serializing a small subtree
-    // allocate little more than the result. A builder that grew past the cap is dropped instead of kept.
-    private const int KeepChars = 1 << 16;
-
+    // allocate little more than the result. The writer's characters are pooled, so a large subtree does too.
     [ThreadStatic]
-    private static StringBuilder? t_builder;
+    private static MarkupWriter? t_writer;
 
     [ThreadStatic]
     private static List<int>? t_stack;
 
-    public static StringBuilder RentBuilder()
+    private static readonly SearchValues<char> s_textSpecial = SearchValues.Create("&<>\u00A0");
+
+    private static readonly SearchValues<char> s_attributeSpecial = SearchValues.Create("&<>\u00A0\"");
+
+    public static MarkupWriter RentWriter()
     {
-        StringBuilder sb = t_builder ?? new StringBuilder();
-        t_builder = null;
-        return sb.Clear();
+        MarkupWriter writer = t_writer ?? new MarkupWriter();
+        t_writer = null;
+        writer.Start();
+        return writer;
     }
 
-    public static string ReturnBuilder(StringBuilder sb)
+    public static string ReturnWriter(MarkupWriter writer)
     {
-        string result = sb.ToString();
-        if (sb.Capacity <= KeepChars)
-        {
-            t_builder = sb;
-        }
-
+        string result = writer.Finish();
+        t_writer = writer;
         return result;
     }
 
-    public static void WriteChildren(Document doc, int node, bool scripting, StringBuilder sb, SerializeOptions? options = null)
+    public static void WriteChildren(Document doc, int node, bool scripting, MarkupWriter sb, SerializeOptions? options = null)
     {
         Arena a = doc.Arena;
         if (IsVoid(doc, node))
@@ -47,7 +46,7 @@ internal static class HtmlSerializer
         Walk(doc, a, ChildrenHolder(a, node), scripting, sb, options);
     }
 
-    public static void WriteNode(Document doc, int node, bool scripting, StringBuilder sb, SerializeOptions? options = null)
+    public static void WriteNode(Document doc, int node, bool scripting, MarkupWriter sb, SerializeOptions? options = null)
     {
         Arena a = doc.Arena;
         switch ((NodeKind)a.Kind[node])
@@ -110,7 +109,7 @@ internal static class HtmlSerializer
         return -1;
     }
 
-    private static void WriteRootOpen(Document doc, Arena a, int root, StringBuilder sb)
+    private static void WriteRootOpen(Document doc, Arena a, int root, MarkupWriter sb)
     {
         int bits = a.DataOff[root];
         sb.Append("<template shadowrootmode=\"").Append((bits & ShadowBits.Closed) != 0 ? "closed" : "open").Append('"');
@@ -159,7 +158,7 @@ internal static class HtmlSerializer
     }
 
     // The frames are element nodes, or the complement of a host (~host) while its shadow root template is being written.
-    private static void Walk(Document doc, Arena a, int holder, bool scripting, StringBuilder sb, SerializeOptions? options)
+    private static void Walk(Document doc, Arena a, int holder, bool scripting, MarkupWriter sb, SerializeOptions? options)
     {
         List<int> stack = t_stack ?? [];
         t_stack = null;
@@ -168,7 +167,7 @@ internal static class HtmlSerializer
         t_stack = stack;
     }
 
-    private static void WalkCore(Document doc, Arena a, int holder, bool scripting, StringBuilder sb, SerializeOptions? options, List<int> stack)
+    private static void WalkCore(Document doc, Arena a, int holder, bool scripting, MarkupWriter sb, SerializeOptions? options, List<int> stack)
     {
         int cur;
         int firstRoot = RootToWrite(a, holder, options);
@@ -239,24 +238,35 @@ internal static class HtmlSerializer
         }
     }
 
-    private static void WriteOpen(Document doc, Arena a, int e, StringBuilder sb)
+    private static void WriteOpen(Document doc, Arena a, int e, MarkupWriter sb)
     {
         sb.Append('<');
         AppendElementName(doc, a, e, sb);
+        // HTML 13.3: the is value of an element created with one, and the boundary of a null or scoped custom element registry. A
+        // committed document holds these as facts; the document over the working tree asks its owner.
+        string? isValue = null;
+        bool registry = false;
         if (doc.CustomFacts is { } facts)
         {
-            // HTML 13.3: the is value of an element created with one, and the boundary of a null or scoped custom element registry.
-            if (facts.IsValueOf(e) is { } isValue)
-            {
-                sb.Append(" is=\"");
-                Escape(isValue, attributeMode: true, sb);
-                sb.Append('"');
-            }
+            isValue = facts.IsValueOf(e);
+            registry = facts.EmitsRegistryAttribute(e);
+        }
+        else if (doc.LiveOwner is { } owner)
+        {
+            isValue = owner.CeWrittenIsValue(e);
+            registry = owner.CeWritesRegistry(e);
+        }
 
-            if (facts.EmitsRegistryAttribute(e))
-            {
-                sb.Append(" customelementregistry=\"\"");
-            }
+        if (isValue is not null)
+        {
+            sb.Append(" is=\"");
+            Escape(isValue, attributeMode: true, sb);
+            sb.Append('"');
+        }
+
+        if (registry)
+        {
+            sb.Append(" customelementregistry=\"\"");
         }
 
         int start = a.AttrStart[e];
@@ -307,7 +317,7 @@ internal static class HtmlSerializer
         sb.Append('>');
     }
 
-    private static void WriteClose(Document doc, Arena a, int e, StringBuilder sb)
+    private static void WriteClose(Document doc, Arena a, int e, MarkupWriter sb)
     {
         sb.Append("</");
         AppendElementName(doc, a, e, sb);
@@ -316,7 +326,7 @@ internal static class HtmlSerializer
 
     // HTML 13.3 step "If current node is an element in the HTML namespace, the MathML namespace, or the SVG namespace, then let tagname be
     // current node's local name. Otherwise, let tagname be current node's qualified name."
-    private static void AppendElementName(Document doc, Arena a, int e, StringBuilder sb)
+    private static void AppendElementName(Document doc, Arena a, int e, MarkupWriter sb)
     {
         if (a.Ns[e] == (byte)ElementNamespace.Other && a.NodePrefix is { } pf && pf[e] != 0)
         {
@@ -326,7 +336,7 @@ internal static class HtmlSerializer
         sb.Append(doc.Names.NameOf(a.Name[e]));
     }
 
-    private static void WriteLeaf(Document doc, Arena a, int n, bool scripting, StringBuilder sb)
+    private static void WriteLeaf(Document doc, Arena a, int n, bool scripting, MarkupWriter sb)
     {
         ReadOnlySpan<char> data = (a.Flags[n] & F.DataSide) != 0
             ? a.Side.AsSpan(a.DataOff[n], a.DataLen[n])
@@ -383,27 +393,23 @@ internal static class HtmlSerializer
             or N.Img or N.Input or N.Keygen or N.Link or N.Meta or N.Param or N.Source or N.Track or N.Wbr;
     }
 
-    private static void Escape(ReadOnlySpan<char> s, bool attributeMode, StringBuilder sb)
+    private static void Escape(ReadOnlySpan<char> s, bool attributeMode, MarkupWriter sb)
     {
-        int from = 0;
-        for (int i = 0; i < s.Length; i++)
+        SearchValues<char> special = attributeMode ? s_attributeSpecial : s_textSpecial;
+        int i;
+        while ((i = s.IndexOfAny(special)) >= 0)
         {
-            string? rep = s[i] switch
+            sb.Append(s[..i]).Append(s[i] switch
             {
                 '&' => "&amp;",
-                '\u00A0' => "&nbsp;",
                 '<' => "&lt;",
                 '>' => "&gt;",
-                '"' when attributeMode => "&quot;",
-                _ => null,
-            };
-            if (rep is not null)
-            {
-                sb.Append(s[from..i]).Append(rep);
-                from = i + 1;
-            }
+                '"' => "&quot;",
+                _ => "&nbsp;",
+            });
+            s = s[(i + 1)..];
         }
 
-        sb.Append(s[from..]);
+        sb.Append(s);
     }
 }

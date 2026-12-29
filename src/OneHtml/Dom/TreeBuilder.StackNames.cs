@@ -227,7 +227,9 @@ internal sealed partial class TreeBuilder
 
         private static void RemoveTop(List<int> list) => list.RemoveAt(list.Count - 1);
 
-        private static string Lower(string name) => name.AsSpan().ContainsAnyInRange('A', 'Z') ? Selectors.SelectorParser.AsciiLower(name) : name;
+        private static readonly System.Buffers.SearchValues<char> Uppercase = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+
+        private static string Lower(string name) => name.AsSpan().ContainsAny(Uppercase) ? Selectors.SelectorParser.AsciiLower(name) : name;
     }
 
     private StackNames? DeepStackNames()
