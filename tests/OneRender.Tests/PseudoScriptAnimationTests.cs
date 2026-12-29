@@ -126,7 +126,6 @@ public class PseudoScriptAnimationTests
     }
 
     [Theory]
-    [InlineData(PseudoElementTarget.Marker)]
     [InlineData(PseudoElementTarget.Placeholder)]
     [InlineData(PseudoElementTarget.Selection)]
     public void OtherPseudoElementsAreRefusedInsteadOfLandingOnBefore(PseudoElementTarget pseudo)

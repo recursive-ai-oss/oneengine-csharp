@@ -482,7 +482,7 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
-            case >= PropertyId.AnimationTimeline and <= PropertyId.TimelineScope:
+            case >= PropertyId.AnimationTimeline and <= PropertyId.TimelineScope or >= PropertyId.AnimationTrigger and <= PropertyId.TriggerScope:
                 return ApplyTimeline(id, v);
 
             default:

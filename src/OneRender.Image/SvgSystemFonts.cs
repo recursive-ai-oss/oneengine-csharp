@@ -35,7 +35,7 @@ internal static class SvgSystemFonts
     }
 
     // Whether a document has characters outside ASCII, written out or as character references: only those can need another font.
-    internal static bool BeyondAscii(string markup) => markup.AsSpan().ContainsAnyExceptInRange((char)0, (char)0x7F) || markup.Contains("&#", StringComparison.Ordinal);
+    internal static bool BeyondAscii(string markup) => !Ascii.IsValid(markup) || markup.Contains("&#", StringComparison.Ordinal);
 
     // The installed faces a document's text needs; empty when it has no text or the packaged fonts have every character.
     internal static Face[] Find(ISystemFontProvider? provider, string markup)
@@ -65,13 +65,27 @@ internal static class SvgSystemFonts
             }
 
             SystemFontFace? file = (emoji ? provider.FindColorEmojiFace() : null) ?? provider.FindFallback(cp, null);
-            if (file is not null && !found.Exists(f => Same(f.File, file)))
+            if (file is not null && !Has(found, file))
             {
                 found.Add(new Face(file, emoji));
             }
         }
 
         return [.. found];
+    }
+
+    // A loop, not a lambda: a closure over the file would be allocated for every character looked at.
+    private static bool Has(List<Face> found, SystemFontFace file)
+    {
+        foreach (Face f in found)
+        {
+            if (Same(f.File, file))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Adds the faces after the packaged ones, which makes them fallbacks. An emoji font also goes ahead of the text fonts that happen to have

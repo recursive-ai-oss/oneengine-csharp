@@ -66,6 +66,17 @@ Scroll-driven Animations 1. `animation-timeline` takes `scroll()`, `view()`, nam
 - **Source key.** `PageTimeline.SourceKey` is the key a frame commit gives the measured scroll container, so a compositor can drive an animation from its own scroll offset.
 - **Limits** keep a frame bounded. Style sheets get at most 10,000 timelines on a page, and scripts 10,000 more; past that an animation has an inactive timeline. Sticky view subjects share a search of 20,000 levels of box nesting a frame (the sum of their depths), and those past it are inactive. A name is searched for in at most 2,000,000 elements between two changes of styles or the tree. A range or inset that overflows is taken as the start or end of the timeline, and places are kept within ±1,000,000,000 percent.
 
+## Timeline triggers
+
+Animation Triggers 1: `timeline-trigger`, `animation-trigger` and `trigger-scope`. Choices where the draft leaves room or the WPT tests differ from it:
+
+- A trigger name is matched as a timeline name is: the element's own declaration or an ancestor's, else the last one in tree order within the scope.
+- `play` leaves a finished animation where it is.
+- An animation that waits for its trigger is paused at time 0, shows only a backwards fill and fires no events.
+- A `timeline-trigger-source` item is one timeline; `animation-trigger` takes one trigger with one or two actions per animation.
+- The `animation` shorthand does not reset `animation-trigger`, although the draft lists it as reset-only: Chrome leaves it alone.
+- At most 10,000 trigger declarations are followed at once on a page.
+
 ## Known deviations
 
 - Colors never interpolate in their own space other than Oklab (no `in <space>` for transitions and animations); polar hue methods apply to gradients only.

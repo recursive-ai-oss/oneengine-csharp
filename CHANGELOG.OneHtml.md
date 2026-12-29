@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `MediaFeatures.DeviceWidth` and `DeviceHeight`: `device-width`, `device-height` and `device-aspect-ratio` can answer with the screen's size instead of the viewport's.
+- `MutableDocument.ScriptingEnabled` turns scripting on or off for a parsed document, which decides how `innerHTML` reads `noscript`.
 - `Node.HadDuplicateAttributes` and `MutableNode.HadDuplicateAttributes`: the element's start tag named an attribute twice, which Content Security Policy refuses a nonce for.
 - `XmlDocumentParser` reads an XML document in steps that end after each `script` element, so that scripts run against the document as far as it has been read and mutation observers see the rest arrive.
 - `MutableNode.OwnSheet` can be set on an `xml-stylesheet` processing instruction; the sheet applies, ahead of element sheets, while the instruction is in the prolog.
@@ -91,6 +93,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Serializing a large subtree (`SerializeChildren`, `SerializeNode`) is faster and allocates little more than the result, also in documents with custom elements.
 - `:visited` rules can set `row-rule-color`.
 - A text change, or a change away from the focused, hovered or active element, no longer makes a `:has()` with such a state inside compare
   everything below its anchor.

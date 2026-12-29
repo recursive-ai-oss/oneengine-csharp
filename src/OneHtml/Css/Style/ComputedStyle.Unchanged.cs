@@ -6,6 +6,9 @@ namespace RecursiveAI.OneHtml.Css;
 // the long way gives the same text after looking at the property's name several times over, so those reads are answered first.
 public sealed partial class ComputedStyle
 {
+    private static readonly System.Buffers.SearchValues<char> Uppercase = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    private static readonly System.Buffers.SearchValues<char> Lowercase = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
+
     // Properties whose computed text may differ from the cascaded text. Every name ComputeValue or WriteComputedValue treats by itself has to be
     // here; a test compares the two ways for every property.
     private static readonly bool[] Rewritten = BuildRewritten();
@@ -44,7 +47,7 @@ public sealed partial class ComputedStyle
             "background-attachment", "background-origin", "background-clip", "background-size", "background-position-x", "background-position-y",
             "shape-image-threshold", "corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape",
             "speak", "grid-lanes-direction", "grid-lanes-pack", "clip", "fit-tolerance", "flow-tolerance", "vertical-align", "word-spacing",
-            "box-shadow", "text-shadow", "aspect-ratio", "text-decoration-line", "row-rule-width",
+            "box-shadow", "text-shadow", "dynamic-range-limit", "aspect-ratio", "text-decoration-line", "row-rule-width",
             "column-rule-inset-cap-start", "column-rule-inset-cap-end", "column-rule-inset-junction-start", "column-rule-inset-junction-end",
             "row-rule-inset-cap-start", "row-rule-inset-cap-end", "row-rule-inset-junction-start", "row-rule-inset-junction-end", "math-depth",
 
@@ -89,7 +92,7 @@ public sealed partial class ComputedStyle
 
         if (letters && !other)
         {
-            if ((physical == ContainerType || physical == PositionTryFallbacks) && (text.Contains(' ') || text.AsSpan().ContainsAnyInRange('A', 'Z')))
+            if ((physical == ContainerType || physical == PositionTryFallbacks) && (text.Contains(' ') || text.AsSpan().ContainsAny(Uppercase)))
             {
                 return null;
             }
@@ -98,7 +101,7 @@ public sealed partial class ComputedStyle
         }
 
         // An initial value with no letter in it has no unit and no function: nothing in it is relative to anything.
-        if (!concreteColors || !ReferenceEquals(value, InitialOf(physical)) || text.AsSpan().ContainsAnyInRange('a', 'z'))
+        if (!concreteColors || !ReferenceEquals(value, InitialOf(physical)) || text.AsSpan().ContainsAny(Lowercase))
         {
             return null;
         }

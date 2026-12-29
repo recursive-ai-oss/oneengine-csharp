@@ -52,6 +52,19 @@ public class SvgRootTransformTests
     public void ATransformOnAnElementInsideStays() =>
         Assert.Equal((50, 40, 40, 20), Black(HtmlRender.ToImage(Page("", "", "<rect width=20 height=10 style='transform:scale(2)'></rect>"), new HtmlRenderOptions { Width = 200, Height = 150 })));
 
+    // The outer svg's size comes from the style sheet alone, so the reference box of the inner origin does too.
+    [Theory]
+    [InlineData("center", 25, 25)]
+    [InlineData("right", 50, 25)]
+    [InlineData("bottom", 25, 50)]
+    [InlineData("top left", 0, 0)]
+    [InlineData("left bottom", 0, 50)]
+    public void AKeywordOriginInsideASheetSizedSvgIsOfItsViewport(string origin, int x, int y) =>
+        Assert.Equal((x, y, 50, 50), Black(HtmlRender.ToImage(
+            "<!DOCTYPE html><style>body{margin:0;background:#fff}#o{display:block;width:100px;height:100px}#i{transform:scale(0.5);transform-origin:" + origin
+                + "}</style><svg id=o><svg id=i><rect x=-100 y=-100 width=400 height=400></rect></svg></svg>",
+            new HtmlRenderOptions { Width = 200, Height = 150 })));
+
     // Half way through, the animation has translate(20px, 10px) scale(1.5), whatever the style attribute says.
     private static string Animated => Page(
         "@keyframes k{from{transform:none}to{transform:translate(40px,20px) scale(2)}}svg{animation:k 10s -5s linear paused;transform-origin:0 0}",
