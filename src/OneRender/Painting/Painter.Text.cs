@@ -883,7 +883,11 @@ public sealed partial class Painter
 
             // Text Decoration 3 §2: a decoration propagates to every in-flow descendant box, block-level ones included, but not into
             // floats, absolutely positioned boxes or atomic inlines such as inline blocks.
-            if (b.IsAtomicInline || b.Values.Floating != FloatKind.None || b.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
+            // HTML §15.5.3: a button whose display is inline is laid out as an inline block, but its computed value is still inline, so
+            // the decorations around it reach its label.
+            bool inlineButton = b.Values.Control is Forms.ControlKind.Button or Forms.ControlKind.ButtonInput
+                && b.Values.Display is { Outside: OuterDisplay.Inline, Inside: InnerDisplay.Flow };
+            if ((b.IsAtomicInline && !inlineButton) || b.Values.Floating != FloatKind.None || b.Values.Position is PositionKind.Absolute or PositionKind.Fixed)
             {
                 break;
             }
@@ -1599,7 +1603,7 @@ public sealed partial class Painter
             double iw = info.Width / li.Resolution, ih = info.Height / li.Resolution;
             // Chrome 156 leaves 7 px between an outside image marker and the item (measured with a 20 px font and a 4 px image).
             double ix = v.ListStylePosition == ListStylePositionKind.Outside ? r.Right - iw - 7 : r.X;
-            _list.DrawImage(Id2(f, 9, 0), info.Handle, default, new RectF(C(ix), C(baseline - ih), C(iw), C(ih)), SamplingOf(in v));
+            _list.DrawImage(Id2(f, 9, 0), Played(v.ImageAnimation, box.Node.Index, li.Url!, info.Handle), default, new RectF(C(ix), C(baseline - ih), C(iw), C(ih)), SamplingOf(in v));
             return;
         }
 
@@ -2071,6 +2075,11 @@ public sealed partial class Painter
             }
 
             return;
+        }
+
+        if (box.Node.Replaced != ReplacedKind.Canvas && !hostFrame && frame is null && picture is null && src is not null)
+        {
+            info = info with { Handle = Played(v.ImageAnimation, box.Node.Index, src, info.Handle) };
         }
 
         if (box.Node.Replaced != ReplacedKind.Canvas && !hostFrame && frame is null && src is not null && _images is not null && _images.TryGetImageRatio(src, out double onlyRatio) && onlyRatio > 0)

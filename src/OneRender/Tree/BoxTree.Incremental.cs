@@ -149,6 +149,10 @@ public sealed partial class BoxTree
     // Moves with every box whose style or text is patched, and with every build; ClearTouched leaves it.
     internal int ChangeStamp { get; private set; }
 
+    // Counts the patches of a box's style that can move it or change what cuts it: those that differ in more than paint. A row rewritten under
+    // its id is an animation's, which says for itself whether it moved anything.
+    internal int GeometryStamp { get; private set; }
+
     // The ChangeStamp at which each box's style or text was last patched; 0 for never. A box made again by a full build shows in Epoch instead.
     private int[] _touchStamp = new int[64];
 
@@ -900,6 +904,11 @@ public sealed partial class BoxTree
         bool keepsFlow = true;
         if (_style[box] != sid.Index)
         {
+            if (!ComputedValues.DiffersOnlyInPaint(in Styled.Styles[new StyleId(_style[box])], in Styled.Styles[sid]))
+            {
+                GeometryStamp++;
+            }
+
             keepsFlow = SameFlowPlacement(in Styled.Styles[new StyleId(_style[box])], in Styled.Styles[sid]);
             _style[box] = sid.Index;
             UpdateHazard(box);

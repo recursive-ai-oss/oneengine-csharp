@@ -460,11 +460,8 @@ public partial struct ComputedValues
     /// <summary>True when the extra height of a control was already moved into its top padding to center its text, so layout need not center it again.</summary>
     internal bool ContentCenteredByPadding { get; set; }
 
-    /// <summary>
-    /// For the rendered legend of a fieldset: the fieldset's top padding, which follows the legend as space that does not collapse with
-    /// the margin of the box after it. 0 for every other box. Set by the HTML front end.
-    /// </summary>
-    internal double LegendGap { get; set; }
+    // HTML §15.3.13: the box is the anonymous fieldset content box.
+    internal bool IsFieldsetContent { get; set; }
 
     /// <summary>Which form control the element is, for painting it natively; <see cref="Forms.ControlKind.None"/> for everything else. Set by the front end.</summary>
     internal Forms.ControlKind Control { get; set; }
@@ -982,6 +979,9 @@ public partial struct ComputedValues
     /// <summary>True for <c>image-orientation: none</c>: images are drawn with the pixel layout stored in the file, ignoring EXIF orientation. Inherited.</summary>
     internal bool ImageOrientationNone { get; set; }
 
+    /// <summary><c>image-animation</c> (CSS Image Animation 1 §2): whether animated images run. Inherited.</summary>
+    internal ImageAnimationKind ImageAnimation { get; set; }
+
     /// <summary><c>font-variation-settings</c> (CSS Fonts 4 §7.1): null for <c>normal</c>. Inherited.</summary>
     public Text.FontVariationSettings? FontVariationSettings { get; internal set; }
 
@@ -1149,4 +1149,13 @@ public partial struct ComputedValues
         InitMotion(ref v);
         return v;
     }
+}
+
+/// <summary>The values of <c>image-animation</c>.</summary>
+internal enum ImageAnimationKind : byte
+{
+    Normal,
+    Paused,
+    Stopped,
+    Running,
 }

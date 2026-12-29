@@ -323,11 +323,14 @@ public sealed partial class Painter
 
         bool legendGap = false;
         RectF gap = default;
-        if (v.Control == ControlKind.Fieldset && FindLegend(f, out Rect legend) && legend.Height > v.BorderTopWidth)
+        if (v.Control == ControlKind.Fieldset && FindLegend(f, v.BorderTopWidth, out Rect legend, out double shift, out double legendEnd))
         {
-            double shift = Math.Floor((legend.Height - v.BorderTopWidth) / 2);
             g.Border = new RectF(g.Border.X, g.Border.Y + C(shift), g.Border.Width, Math.Max(0, g.Border.Height - C(shift)));
-            gap = new RectF(C(Snap(legend.X)), g.Border.Y - 1, C(Snap(legend.Right) - Snap(legend.X)), C(v.BorderTopWidth) + 2);
+            // Held inside the clip's outer rectangle (2px around the border box): outside it the even-odd rule would add area.
+            float left0 = Math.Clamp(C(Snap(legend.X)), g.Border.X - 2, g.Border.X + g.Border.Width + 2);
+            float right0 = Math.Clamp(C(Snap(legend.Right)), left0, g.Border.X + g.Border.Width + 2);
+            float bottom0 = Math.Min(Math.Max(g.Border.Y + C(v.BorderTopWidth), C(Snap(legendEnd))), g.Border.Y + g.Border.Height + 2);
+            gap = new RectF(left0, g.Border.Y - 1, right0 - left0, Math.Max(0, bottom0 - (g.Border.Y - 1)));
             legendGap = true;
         }
 
@@ -1280,6 +1283,12 @@ public sealed partial class Painter
             AvoidBleed(clipKind, f, in v, in g, ref clipRect, in clipRadii);
         }
 
+        // A border shape may draw its border outside the border box, and the border area is wherever the border is.
+        if (ringClip && g.Shape == 2)
+        {
+            clipRect = RectF.Union(clipRect, ShapedRingBounds(f, in v, in g));
+        }
+
         if (!_cellClip.IsEmpty)
         {
             clipRect = RectF.Intersect(clipRect, _cellClip);
@@ -1346,6 +1355,9 @@ public sealed partial class Painter
                 return;
             }
 
+            // On the canvas the box is the root's, whose value counts even when the background is the body's (CSS Image Animation 1 §2).
+            Box owner = _boxes.Make(_tree.BoxOf(f));
+            info = info with { Handle = Played(canvas ? owner.Values.ImageAnimation : v.ImageAnimation, owner.Node.Index, image.Url!, info.Handle) };
             natural = info.Width > 0 || info.Height > 0;
             if (natural && _images is not null && _images.TryGetImageRatio(image.Url!, out double onlyRatio) && onlyRatio > 0)
             {

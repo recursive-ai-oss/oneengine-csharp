@@ -654,6 +654,20 @@ internal static partial class PropertyAnimator
             : Length.Zero;
     }
 
+    // CSS Borders 4, border-shape: two values of as many shapes interpolate shape by shape, as clip-path does.
+    private static bool BorderShapesInterpolable(in ComputedValues a, in ComputedValues b) =>
+        a.Ext.BorderShapeOuter is { } outer && b.Ext.BorderShapeOuter is { } other && ClipPathsInterpolable(outer, other)
+        && (a.Ext.BorderShapeInner is null
+            ? b.Ext.BorderShapeInner is null
+            : b.Ext.BorderShapeInner is { } inner && ClipPathsInterpolable(a.Ext.BorderShapeInner, inner));
+
+    private static ClipPathSpec LerpBorderShape(ClipPathSpec a, ClipPathSpec b, double t)
+    {
+        ClipPathSpec mixed = LerpClipPaths(a, b, t);
+        string written = a.Text[(a.Text.LastIndexOf(')') + 1)..]; // the reference box, where the value names one
+        return written.Length == 0 ? mixed : mixed.Rebox(a.Box, mixed.Text + written);
+    }
+
     private static ClipPathSpec LerpClipPaths(ClipPathSpec a, ClipPathSpec b, double t) => MixClipPaths(a, b, t, add: false);
 
     // Web Animations 1 "add" and "accumulate": the values of two shapes that could be interpolated are summed, one by one. Two path()s are not summed.
