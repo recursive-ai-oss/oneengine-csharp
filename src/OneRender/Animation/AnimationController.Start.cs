@@ -87,6 +87,7 @@ internal sealed partial class AnimationController
                     // A rule with no animatable declarations still runs (its events fire), just without values.
                 }
 
+                inst.Home = e;
                 e.Animations.Add(inst);
             }
             else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)
@@ -107,6 +108,7 @@ internal sealed partial class AnimationController
             inst.Seen = true;
             inst.ListIndex = i;
             TimingMembers set = inst.TimingOverridden;
+            LeaveTimelineTiming(inst, after.Timelines, i);
             inst.Delay = (set & TimingMembers.Delay) != 0 ? inst.Delay : delayMs;
             inst.Duration = (set & TimingMembers.Duration) != 0 ? inst.Duration : durationMs;
             inst.Iterations = (set & TimingMembers.Iterations) != 0 ? inst.Iterations : iterations;
@@ -118,6 +120,9 @@ internal sealed partial class AnimationController
                 inst.Easing = easing;
             }
 
+            // The animation shorthand writes an omitted duration as 0s, so on a progress timeline that means auto.
+            bool durationAuto = (set & TimingMembers.Duration) != 0 ? inst.DurationAuto : double.IsNaN(duration) || duration == 0;
+            BindTimeline(inst, after.Timelines, i, durationAuto);
             if (inst.PlayStateOverridden)
             {
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.
@@ -135,10 +140,17 @@ internal sealed partial class AnimationController
                         inst.HoldTime = current;
                         inst.StartTime = double.NaN;
                     }
+                    else if (inst.Progress is not null)
+                    {
+                        // Its timeline has not been read yet: it is held where its range begins.
+                        inst.HoldTime = 0;
+                        inst.StartTime = double.NaN;
+                    }
                 }
                 else if (!double.IsNaN(inst.HoldTime))
                 {
-                    inst.StartTime = inst.Rate == 0 ? now : now - (inst.HoldTime / inst.Rate);
+                    double time = inst.Progress is { } p ? p.Time : now;
+                    inst.StartTime = inst.Rate == 0 ? time : time - (inst.HoldTime / inst.Rate);
                     inst.HoldTime = double.NaN;
                 }
             }
