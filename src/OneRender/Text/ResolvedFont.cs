@@ -241,6 +241,8 @@ public sealed class ResolvedFontList
 
     private ResolvedFace? _primary;
     private bool _primaryDone;
+    private ResolvedFace? _zeroFace;
+    private ResolvedFace? _ideographFace;
 
     /// <summary>
     /// The first available face (CSS Fonts 4 §5.1): the first listed family with a usable face whose <c>unicode-range</c> includes
@@ -280,7 +282,37 @@ public sealed class ResolvedFontList
             return default;
         }
 
-        return face.GetMetrics(adjust == 1 ? size : (float)Math.Round(size * adjust, 3));
+        float used = adjust == 1 ? size : (float)Math.Round(size * adjust, 3);
+        FontMetricsInfo metrics = face.GetMetrics(used);
+
+        // CSS Values 4 section 6.1.1: ch and ic are measured in the face that draws the character, which a unicode-range or a missing glyph can
+        // make another family of the list than the first available font.
+        ResolvedFace zero = _zeroFace ?? ListedFaceFor('0', face, ref _zeroFace);
+        ResolvedFace ideograph = _ideographFace ?? ListedFaceFor(0x6C34, face, ref _ideographFace);
+        return zero == face && ideograph == face ? metrics : metrics.WithAdvances(zero.GetMetrics(used), ideograph.GetMetrics(used));
+    }
+
+    // The first listed family that draws the character, or the fallback; kept unless a face is still loading.
+    private ResolvedFace ListedFaceFor(int codePoint, ResolvedFace fallback, ref ResolvedFace? kept)
+    {
+        // Only a unicode-range that leaves the character out sends it elsewhere. A first available font that simply has no such glyph keeps the
+        // stand-in measure (CSS Values 4 section 6.1.1; WPT ch-unit-019).
+        ResolvedFace found = fallback;
+        for (int i = 0; !fallback.Entry.InRange(codePoint) && i < ListedSlots && i < Slots.Length; i++)
+        {
+            if (Slots[i].Select(codePoint, this) is { } f)
+            {
+                found = f;
+                break;
+            }
+        }
+
+        if (!IsStale)
+        {
+            kept = found;
+        }
+
+        return found;
     }
 
     // CSS Fonts 5 section 2.5: the factor that makes this face's chosen metric, over its size, equal the request's aspect value; from-font takes the

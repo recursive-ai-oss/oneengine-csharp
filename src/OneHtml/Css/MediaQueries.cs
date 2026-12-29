@@ -950,15 +950,14 @@ internal static class MediaQueryParser
             case MqValueKind.Ratio:
             {
                 int i = v.From;
-                if (v.Kind(i) != CssTokenKind.Number || v.Number(i) < 0)
+                if (!RatioNumber(v, ref i, in lc, out double num))
                 {
                     return false;
                 }
 
-                double num = v.Number(i);
                 double den = 1;
                 string t = CssUnits.FormatNumber(num);
-                i = v.SkipWs(i + 1);
+                i = v.SkipWs(i);
                 if (i < v.To)
                 {
                     if (!v.IsDelim(i, '/'))
@@ -967,16 +966,16 @@ internal static class MediaQueryParser
                     }
 
                     i = v.SkipWs(i + 1);
-                    if (i >= v.To || v.Kind(i) != CssTokenKind.Number || v.Number(i) < 0 || v.SkipWs(i + 1) < v.To)
+                    if (i >= v.To || !RatioNumber(v, ref i, in lc, out den) || v.SkipWs(i) < v.To)
                     {
                         return false;
                     }
 
-                    den = v.Number(i);
                     t += " / " + CssUnits.FormatNumber(den);
                 }
 
-                number = den == 0 ? (num == 0 ? double.NaN : double.PositiveInfinity) : num / den;
+                // CSS Values 4 section 5.8: a ratio with a zero second number is infinitely wide, 0 / 0 included.
+                number = den == 0 ? double.PositiveInfinity : num / den;
                 text = t;
                 return true;
             }
@@ -1021,6 +1020,20 @@ internal static class MediaQueryParser
                 return number >= d.Min && number <= d.Max;
             }
         }
+    }
+
+    // One side of a <ratio>: a number that is not negative, or a math function, whose negative result is clamped to 0.
+    private static bool RatioNumber(TokenRange v, ref int i, in LengthContext lc, out double number)
+    {
+        number = 0;
+        if (!CssQuantity.TryParse(v, i, QuantityKinds.Number, null, out CssQuantity q, out int next) || (q.Calc is null && q.Value < 0))
+        {
+            return false;
+        }
+
+        number = Math.Max(0, q.Calc is null ? q.Value : q.Calc.Resolve(in lc, 0));
+        i = next;
+        return true;
     }
 
     // ---- evaluation (iterative post-order, three-valued) ----------------------------------------------------------------------
