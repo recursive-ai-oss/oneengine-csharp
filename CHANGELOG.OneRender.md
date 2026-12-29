@@ -84,6 +84,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Hit testing: table rows and row groups are no longer targets, and `elementsFromPoint` lists the SVG shapes under the point and the `svg` element.
 - `scroll-axis-lock: none` on a scroll container lets a touch drag move it on both axes.
 - Scroll anchoring passes over boxes wholly beside the viewing region; an inline whose descendant is off the baseline reports its own client rectangles.
+- `rem` and other root-relative lengths are no longer zoomed twice when the root element has `zoom`; `zoom: normal` parses; `scroll-marker-group` takes its placement before `links` or `tabs`.
 - Range rectangles take whole surrogate pairs and measure text of an inline `svg`.
 - Inline `svg`: each axis is clipped on its own, `overflow-clip-margin` and paint containment move or set the clip edge, and corners are rounded only when both axes clip.
 - A scroller with `perspective` is painted again after it scrolls, so its perspective origin stays with the box.
