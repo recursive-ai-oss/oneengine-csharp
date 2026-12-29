@@ -293,7 +293,7 @@ public class AnimateWithoutFlushTests
     {
         (MutableDocument md, InteractivePage p) = Make();
         Assert.Throws<ArgumentException>(() => p.Animate(md.CreateTextNode("t"), Grow()));
-        Assert.Throws<ArgumentException>(() => p.Animate(Find(md, "a"), PseudoElementTarget.Marker, Grow()));
+        Assert.Throws<ArgumentException>(() => p.Animate(Find(md, "a"), PseudoElementTarget.Selection, Grow()));
         Assert.Throws<ArgumentException>(() => p.Animate(MutableDocument.Parse(Html).Root, Grow()));
     }
 }

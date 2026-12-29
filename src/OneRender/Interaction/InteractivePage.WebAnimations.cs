@@ -156,6 +156,35 @@ public sealed partial class InteractivePage
         return inst.Handle;
     }
 
+    // An animation made for an element the page already shows takes its place before the coming style change, so that what it sets is in the
+    // styles on both sides of the change and starts no transition (CSS Transitions 1 section 3). The others wait for their element.
+    private void AttachWaitingBeforeStyleChange()
+    {
+        if (_waiting.Count == 0 || _page.Motion is not { } motion)
+        {
+            return;
+        }
+
+        motion.AdvanceClock(_motionNow);
+        int kept = 0;
+        for (int i = 0; i < _waiting.Count; i++)
+        {
+            AnimationInstance a = _waiting[i];
+            if (a.WaitingNode.IsNull || a.WaitingNode.IsStale || !a.WaitingNode.IsConnected || _snap!.ToNode(a.WaitingNode).IsNull || !PlaceAnimation(a))
+            {
+                _waiting[kept++] = a;
+                continue;
+            }
+
+            a.Waiting = false;
+            motion.Reconcile(a);
+            a.ShowDeferred = true;
+            _changedPending.Add(a);
+        }
+
+        _waiting.RemoveRange(kept, _waiting.Count - kept);
+    }
+
     // Gives the animations made since the last update to their elements, now that these have their styles and boxes, and those whose element
     // was not in the document to the elements that have arrived since.
     private void StartWaitingAnimations()
@@ -324,11 +353,15 @@ public sealed partial class InteractivePage
         }
 
         PrepareAnimationOperation();
+        RefreshViewTransitionStyles();
         var cores = new List<TimedAnimation>();
         motion.CollectAnimations(keys, cores);
         // The pseudo-elements of a view transition are their element's (the document element's for the document's), so its subtree holds
         // their animations.
-        if (_transition?.Overlay is { } overlay && (keys is null || (keys.Count > 1 && keys.Contains(ViewTransitionOverlay.DocumentElement(_page.Document).Index))))
+        // A document element with no box has no pseudo-elements to animate.
+        if (_transition?.Overlay is { } overlay && (keys is null || (keys.Count > 1 && keys.Contains(ViewTransitionOverlay.DocumentElement(_page.Document).Index)))
+            && CurrentStyleSource() is var styles && ViewTransitionOverlay.DocumentElement(styles.Document) is { IsNull: false } shown
+            && styles.GetStyle(shown).GetPropertyValue("display") != "none")
         {
             overlay.Motion.CollectAnimations(null, cores);
         }
@@ -535,11 +568,11 @@ public sealed partial class InteractivePage
         AnimationChanged(core);
     }
 
-    // Only the element and its ::before and ::after boxes animate; another pseudo-element must not quietly land on ::before.
+    // Only the element and its pseudo-element boxes animate; another pseudo-element must not quietly land on ::before.
     private static void AddPseudoKeys(HashSet<int> keys, int index)
     {
         foreach (PseudoElementTarget pseudo in (ReadOnlySpan<PseudoElementTarget>)[PseudoElementTarget.Before, PseudoElementTarget.After,
-            PseudoElementTarget.Picker, PseudoElementTarget.PickerIcon, PseudoElementTarget.Checkmark])
+            PseudoElementTarget.Picker, PseudoElementTarget.PickerIcon, PseudoElementTarget.Checkmark, PseudoElementTarget.Marker, PseudoElementTarget.Backdrop])
         {
             keys.Add(AnimationKeys.PseudoKey(index, pseudo));
         }
@@ -555,7 +588,7 @@ public sealed partial class InteractivePage
     {
         if (pseudo != PseudoElementTarget.None && !AnimationKeys.HasBox(pseudo))
         {
-            throw new ArgumentException("Only the element itself, ::before and ::after can be animated.", nameof(pseudo));
+            throw new ArgumentException("Only the element itself and a pseudo-element with a box can be animated.", nameof(pseudo));
         }
     }
 

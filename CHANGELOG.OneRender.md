@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `dynamic-range-limit` and `dynamic-range-limit-mix()` are parsed, computed and interpolated.
 - `-webkit-text-stroke` on HTML text, ordered against the fill by `paint-order`. Display list format 1.8 adds `ItemKind.StrokeGlyphRun` and `DisplayList.DrawStrokeGlyphRun`.
 - `-webkit-linear-gradient()` and `-webkit-repeating-linear-gradient()` paint.
 - `InteractivePage.StyleImageAddresses` lists the `url()` images the page's styles name, and `RequestStyleImages()` asks the image source for them without painting.
@@ -18,10 +19,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
 - Animations, transitions and `Animate` on `::picker(select)`, `::picker-icon` and `::checkmark`; `PseudoElementTarget` has `Picker`, `PickerIcon` and `Checkmark`.
+- Animations and transitions on `::marker` and `::backdrop`; `PseudoElementTarget` has `Backdrop`.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- No transition starts for a property a script animation holds, including one played together with the style change.
+- A transition of `display` no longer cancels the other transitions of the element it keeps shown.
+- An animation of `display` takes the element’s box away and brings it back.
+- Animations: a finished CSS transition that script plays again shows its effect again.
 - A CSS animation on an inactive scroll or view timeline no longer asks for frame after frame while it waits.
 - SVG: an `svg` directly in a `foreignObject` can be positioned; a document that is an `svg` lays out its `foreignObject` content; an SVG used as an image draws the HTML of its `foreignObject` elements; a paint server's `transform` property moves it; `transform()` in an `svgView` fragment applies; an image size written a hair under a whole pixel is that pixel.
 - A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
@@ -47,6 +53,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Anchor positioning: an anchor in a positioned containing block (vertical writing modes) is found; a box hidden by `position-visibility` shows again when scrolled back; `anchored()` queries follow scrolling.
 - `position-try-fallbacks` takes `flip-x` and `flip-y` and `position-anchor` takes `normal`; `position-try` sets its longhands; computed values of these and of `container-type` are written in grammar order.
 - View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
+- Script reading a view transition pseudo-element sees rules added since the last rendering update; with no transition running the pseudo-elements inherit down their tree; a document element with `display: none` has none of their animations; `color-scheme` keeps the order written.
 - A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
 - `getKeyframes()` of a view transition group animation gives its end keyframe.
 - An SVG `image` whose width or height is `auto` takes its picture's natural size, corrected for the EXIF resolution as an `img` is; `IImageSource.TryGetElementSource` is asked for the element.
