@@ -1743,8 +1743,8 @@ public sealed class LiveDocumentStyles
                 FormDependents.Add(x, _formTouchedKind[i], _formRoots);
             }
 
-            // A box entering or leaving the top layer moves the end of the :hover and :active chains, so the hovered and the active
-            // element are re-read when one did.
+            // A box entering or leaving the top layer moves the end of the :hover, :active and :focus-within chains, so the hovered, the active
+            // and the focused element are re-read when one did.
             bool topLayer = false;
             for (int i = 0; i < _formTouchedKind.Count; i++)
             {
@@ -1759,6 +1759,11 @@ public sealed class LiveDocumentStyles
                     if (!_active.IsNull)
                     {
                         _formRoots.Add(_active.Index);
+                    }
+
+                    if (!_focus.IsNull)
+                    {
+                        _formRoots.Add(_focus.Index);
                     }
 
                     break;

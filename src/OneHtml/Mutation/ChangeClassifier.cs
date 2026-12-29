@@ -109,7 +109,7 @@ public sealed partial class MutableDocument
 
             foreach (BaseAttr a in attrs)
             {
-                if (a.Local == "rel" && RuleGatherer.IsStyleSheetRel(a.Value))
+                if (a.Local == "rel" && d.LinkRelSupplies(s, a.Value))
                 {
                     return true;
                 }
@@ -119,7 +119,7 @@ public sealed partial class MutableDocument
         }
     }
 
-    private sealed class SnapshotBaseline(WorkingSnapshot e, List<ulong> touched) : IBaseline
+    private sealed class SnapshotBaseline(MutableDocument d, WorkingSnapshot e, List<ulong> touched) : IBaseline
     {
         private readonly Arena _a = e.Document.Arena;
 
@@ -282,7 +282,7 @@ public sealed partial class MutableDocument
             }
 
             var node = new Node(e.Document, i);
-            return node.LocalName == "link" && node.GetAttribute("rel") is { } rel && RuleGatherer.IsStyleSheetRel(rel);
+            return node.LocalName == "link" && node.GetAttribute("rel") is { } rel && d.LinkRelSupplies((int)(uint)key, rel);
         }
     }
 
@@ -393,6 +393,10 @@ public sealed partial class MutableDocument
 
     private bool IsHtmlLink(int s) => _kind[s] == (byte)NodeKind.Element && _name[s] == _atomLink && _ns[s] == (byte)ElementNamespace.Html;
 
+    // Whether a link with this rel can supply a sheet as it is now: an alternative one only when the host has set its sheet.
+    private bool LinkRelSupplies(int slot, ReadOnlySpan<char> rel) =>
+        RuleGatherer.IsStyleSheetRel(rel) || (RuleGatherer.MaySupplySheet(rel) && OwnSheetOf(slot) is { Resource: not null });
+
     // A node that bears on which style sheets apply, or on what they say, as it is now: a style or base element, the doctype, or a link
     // the rule gather would take a sheet from. Other links (preload, icon and so on) do not count.
     private bool IsSheetSlot(int s)
@@ -430,7 +434,7 @@ public sealed partial class MutableDocument
         for (int k = 0; k < _attrCount[s]; k++)
         {
             AttrRec a = AttrRecAt(_attrStart[s] + k);
-            if (_names.NameOf(a.Name) == "rel" && RuleGatherer.IsStyleSheetRel(_pool.AsSpan(a.Off, a.Len)))
+            if (_names.NameOf(a.Name) == "rel" && LinkRelSupplies(s, _pool.AsSpan(a.Off, a.Len)))
             {
                 return true;
             }

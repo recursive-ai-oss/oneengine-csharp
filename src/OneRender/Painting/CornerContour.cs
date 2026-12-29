@@ -141,6 +141,13 @@ internal static class CornerContour
             RemoveReversedLoops(work.Figure, work.Loop);
         }
 
+        // Two large corners at the ends of one side cross each other once the edge moves inward; what is cut by either is outside.
+        if ((top > 0 || right > 0 || bottom > 0 || left > 0) && !startAtTopEdge && CrossesItself(work.Figure))
+        {
+            AppendResolved(dst, x, y, w, h, in radii, in ks, top, right, bottom, left, dx, dy);
+            return;
+        }
+
         List<V> fig = work.Figure;
         if (startAtTopEdge && fig.Count > 1)
         {
@@ -201,27 +208,23 @@ internal static class CornerContour
         ranges[7] = figure.Count;
     }
 
-    // CSS Borders 4 section 3.9.4: with three or more concave corners the cut-outs of the inset contour overlap in ways a single traced figure
-    // cannot describe, loops of either winding appearing inside the cut-outs. The region is what lies inside the contour of every corner taken
-    // alone (that corner shaped, the others square) and the contour of the convex corners together; its boundary is the part of the traced
-    // figure that lies inside all of those, cut where the figure crosses itself. Allocates; only boxes with three or more scoops or notches and a
-    // border or padding reach it.
+    // CSS Borders 4 section 3.9.4: where the cut-outs of the inset contour overlap, a single traced figure cannot describe them, loops of either
+    // winding appearing inside the cut-outs. The region is what lies inside the contour of every corner taken alone (that corner shaped, the
+    // others square); its boundary is the part of the traced figure that lies inside all of those, cut where the figure crosses itself.
+    // Allocates; only a border or padding on a box with three or more scoops or notches, or with corners that cross, reaches it.
     private static void AppendResolved(PathBuffer dst, double x, double y, double w, double h, in CornerRadii radii, in CornerKs ks, double top, double right, double bottom, double left, double dx, double dy)
     {
         double[] k = [ks.TopLeft, ks.TopRight, ks.BottomRight, ks.BottomLeft];
         double inf = double.PositiveInfinity;
-        // Region polygons: 0 the convex corners alone, then each concave corner alone.
-        var regions = new List<List<V>>();
-        var owners = new List<int>(); // which corner (0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left) each region belongs to; -1 for the convex ones
+        // The region polygons: the target rectangle, then one for each corner that cuts anything, that corner alone and the others square.
         Span<int> scratchRanges = stackalloc int[8];
-        var convexKs = new CornerKs(k[0] < 0 ? inf : k[0], k[1] < 0 ? inf : k[1], k[2] < 0 ? inf : k[2], k[3] < 0 ? inf : k[3]);
-        var first = new List<V>();
-        Trace(first, x, y, w, h, in radii, in convexKs, top, right, bottom, left, scratchRanges);
-        regions.Add(first);
-        owners.Add(-1);
+        var square = new List<V>();
+        Trace(square, x, y, w, h, in radii, new CornerKs(inf, inf, inf, inf), top, right, bottom, left, scratchRanges);
+        var regions = new List<List<V>> { square };
+        var owners = new List<int> { -2 }; // which corner (0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left) each region belongs to
         for (int c = 0; c < 4; c++)
         {
-            if (!(k[c] < 0))
+            if (double.IsPositiveInfinity(k[c]))
             {
                 continue;
             }
@@ -292,7 +295,24 @@ internal static class CornerContour
             }
         }
 
-        if (pts.Count == n)
+        // And where the figure runs back along a segment of itself, as when two notches overlap along one line.
+        int crossings = pts.Count - n, touches = 0;
+        for (int i = 0; i < n; i++)
+        {
+            V a = figure[i], b = figure[(i + 1) % n];
+            for (int v = 0; v < n; v++)
+            {
+                int own = OwnerOfSegment(i), before = OwnerOfSegment((v + n - 1) % n), after = OwnerOfSegment(v);
+                if (own >= 0 && LiesWithin(a, b, figure[v], out double t)
+                    && ((before >= 0 && before != own && Along(a, b, figure[(v + n - 1) % n])) || (after >= 0 && after != own && Along(a, b, figure[(v + 1) % n]))))
+                {
+                    cuts[i].Add((t, v));
+                    touches++;
+                }
+            }
+        }
+
+        if (crossings == 0 && touches == 0)
         {
             // The figure does not cross itself: it is already the boundary.
             EmitFigure(dst, figure, dx, dy);
@@ -315,7 +335,7 @@ internal static class CornerContour
                     for (int r = 0; r < regions.Count && inside; r++)
                     {
                         // A segment of a corner's own arc lies on that corner's region by construction.
-                        if (owners[r] == owner && owner >= 0)
+                        if (owners[r] == owner)
                         {
                             continue;
                         }
@@ -323,20 +343,19 @@ internal static class CornerContour
                         inside = InsideOrOn(regions[r], mid);
                     }
 
+                    // Where two cut-outs run along one line both give the same piece; it is taken once, and points at one place are one point.
                     if (inside)
                     {
-                        kept.Add((prev, next));
+                        (int From, int To) piece = (First(pts, prev), First(pts, next));
+                        if (piece.From != piece.To && !kept.Contains(piece))
+                        {
+                            kept.Add(piece);
+                        }
                     }
                 }
 
                 prev = next;
             }
-        }
-
-        var byStart = new Dictionary<int, int>();
-        for (int e = 0; e < kept.Count; e++)
-        {
-            byStart.TryAdd(kept[e].From, e);
         }
 
         var used = new bool[kept.Count];
@@ -367,7 +386,12 @@ internal static class CornerContour
                     break;
                 }
 
-                cur = byStart.TryGetValue(kept[cur].To, out int nx) ? nx : -1;
+                int end = kept[cur].To;
+                cur = -1;
+                for (int m = 0; m < kept.Count && cur < 0; m++)
+                {
+                    cur = !used[m] && kept[m].From == end ? m : -1;
+                }
             }
 
             if (opened)
@@ -375,6 +399,58 @@ internal static class CornerContour
                 dst.Close();
             }
         }
+    }
+
+    private static bool CrossesItself(List<V> figure)
+    {
+        int n = figure.Count;
+        for (int i = 0; i < n; i++)
+        {
+            V a = figure[i], b = figure[(i + 1) % n];
+            double left = Math.Min(a.X, b.X), right = Math.Max(a.X, b.X), top = Math.Min(a.Y, b.Y), bottom = Math.Max(a.Y, b.Y);
+            for (int j = i + 2; j < n; j++)
+            {
+                V c = figure[j], d = figure[(j + 1) % n];
+                if (Math.Min(c.X, d.X) <= right && Math.Max(c.X, d.X) >= left && Math.Min(c.Y, d.Y) <= bottom && Math.Max(c.Y, d.Y) >= top
+                    && ((SegmentsCrossAt(a, b, c, d, out double t, out double u) && t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6)
+                        || (Along(a, b, c) && Along(a, b, d) && (LiesWithin(a, b, c, out _) || LiesWithin(a, b, d, out _)))))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // The first point of the list at the place of point i.
+    private static int First(List<V> pts, int i)
+    {
+        for (int k = 0; k < i; k++)
+        {
+            if (Math.Abs(pts[k].X - pts[i].X) < 1e-6 && Math.Abs(pts[k].Y - pts[i].Y) < 1e-6)
+            {
+                return k;
+            }
+        }
+
+        return i;
+    }
+
+    // The point is on the line through a and b.
+    private static bool Along(V a, V b, V p)
+    {
+        double ex = b.X - a.X, ey = b.Y - a.Y, cross = (ex * (p.Y - a.Y)) - (ey * (p.X - a.X));
+        return (cross * cross) <= 1e-12 * ((ex * ex) + (ey * ey));
+    }
+
+    // The point is on the segment ab, away from both its ends.
+    private static bool LiesWithin(V a, V b, V p, out double t)
+    {
+        double ex = b.X - a.X, ey = b.Y - a.Y, len2 = (ex * ex) + (ey * ey);
+        t = len2 > 0 ? (((p.X - a.X) * ex) + ((p.Y - a.Y) * ey)) / len2 : 0;
+        double qx = a.X + (t * ex) - p.X, qy = a.Y + (t * ey) - p.Y, end = 1e-6 / Math.Max(Math.Sqrt(len2), 1e-6);
+        return t > end && t < 1 - end && (qx * qx) + (qy * qy) < 1e-12;
     }
 
     private static void EmitFigure(PathBuffer dst, List<V> fig, double dx, double dy)

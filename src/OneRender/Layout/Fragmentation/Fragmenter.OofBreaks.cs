@@ -158,6 +158,13 @@ internal sealed partial class Fragmenter
         {
             double ye = _fkYe[j], ys = _fkYs[j + 1];
             double pe = top + ye + cs, ps = top + ys + cs;
+            if (j == 0 && k == last && sr.Overflow && pe > limit + Eps)
+            {
+                // Content too tall for the last column that cannot break overflows it (CSS Break 3 section 4.1), and the
+                // columns after it start where it ends.
+                limit = pe;
+            }
+
             double bd = AbsBoundary(pe, fk, last, limit, h);
             double d = bd - ps;
             if (Math.Abs(d) > Eps)

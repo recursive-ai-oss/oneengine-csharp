@@ -4,8 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (timeline triggers)
+
+- CSS animations are played by timeline triggers: `timeline-trigger`, `animation-trigger` and `trigger-scope` (Animation Triggers 1).
+- Lengths in an attachment range of a scroll timeline are distances along the scroll range.
+
 ### Added
 
+- `ViewportMeta.Resolve` and `InteractivePage.MetaViewportDevice`: a host that shows a page as a mobile browser does gets the layout viewport `<meta name="viewport">` asks for, also when a script writes the element.
+- `InteractivePage.Scrollbars` changes the scrollbar mode of a live page.
+- `InteractivePage.ResetClickCount`, for a host whose input source starts over.
 - `dynamic-range-limit` and `dynamic-range-limit-mix()` are parsed, computed and interpolated.
 - `-webkit-text-stroke` on HTML text, ordered against the fill by `paint-order`. Display list format 1.8 adds `ItemKind.StrokeGlyphRun` and `DisplayList.DrawStrokeGlyphRun`.
 - `-webkit-linear-gradient()` and `-webkit-repeating-linear-gradient()` paint.
@@ -24,10 +32,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: `width` and `height` attributes of an inline `svg` that CSS overrides no longer scale a drawing with no `viewBox`.
+- SVG: pictures nest three deep inside an SVG used as an image, a DOCTYPE no longer stops the font and non-scaling stroke handling of one, and `text-shadow` reaches inline `svg` text.
+- SVG: a `transform-origin` given as keywords on an element inside an inline `svg` is read, also when only CSS sizes the `svg`.
 - No transition starts for a property a script animation holds, including one played together with the style change.
 - A transition of `display` no longer cancels the other transitions of the element it keeps shown.
 - An animation of `display` takes the element’s box away and brings it back.
 - Animations: a finished CSS transition that script plays again shows its effect again.
+- SVG: pictures nest three deep inside an SVG used as an image, a DOCTYPE no longer stops the font and non-scaling stroke handling of one, and `text-shadow` reaches inline `svg` text.
 - A CSS animation on an inactive scroll or view timeline no longer asks for frame after frame while it waits.
 - SVG: an `svg` directly in a `foreignObject` can be positioned; a document that is an `svg` lays out its `foreignObject` content; an SVG used as an image draws the HTML of its `foreignObject` elements; a paint server's `transform` property moves it; `transform()` in an `svgView` fragment applies; an image size written a hair under a whole pixel is that pixel.
 - A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.

@@ -6,6 +6,8 @@ namespace OneRender.Animation.Smil;
 // lists, lists of values, key times and key splines. Every parser takes untrusted text, bounds its length and never recurses.
 internal static class SmilSyntax
 {
+    private static readonly System.Buffers.SearchValues<char> AsciiDigits = System.Buffers.SearchValues.Create("0123456789");
+
     /// <summary>Longest attribute an animation element reads.</summary>
     public const int MaxText = 65536;
 
@@ -364,7 +366,7 @@ internal static class SmilSyntax
     public static bool TryNumber(ReadOnlySpan<char> s, out double value) =>
         double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
-    private static bool Digits(ReadOnlySpan<char> s) => !s.IsEmpty && s.IndexOfAnyExceptInRange('0', '9') < 0;
+    private static bool Digits(ReadOnlySpan<char> s) => !s.IsEmpty && !s.ContainsAnyExcept(AsciiDigits);
 
     private static double Number(ReadOnlySpan<char> s) => double.Parse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
 }

@@ -7,7 +7,7 @@ using System.Globalization;
 namespace RecursiveAI.OneHtml.Css;
 
 /// <summary>Parses CSS Color 4 <c>&lt;color&gt;</c> values on a token range, with explicit argument handling and a depth counter for nested color functions.</summary>
-internal static class CssColorParser
+internal static partial class CssColorParser
 {
     // Color functions nest only through color-mix(), light-dark() and relative colors; a hostile input could nest
     // them as deep as the tree allows, so the nesting of color arguments is bounded.
@@ -106,36 +106,7 @@ internal static class CssColorParser
             case CssTokenKind.Ident:
             {
                 string name = r.IdentString(i);
-                if (name.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
-                {
-                    color = CssColor.CurrentColor;
-                    return true;
-                }
-
-                if (name.Equals("transparent", StringComparison.OrdinalIgnoreCase))
-                {
-                    color = CssColor.Transparent;
-                    return true;
-                }
-
-                if (Named.TryGetValue(name, out int rgb))
-                {
-                    color = FromRgb24(rgb);
-                    return true;
-                }
-
-                if (System.TryGetValue(name, out rgb))
-                {
-                    if (opt.DarkScheme && DarkSystem.TryGetValue(name, out int darkRgb))
-                    {
-                        rgb = darkRgb;
-                    }
-
-                    color = FromRgb24(rgb, name.AsciiLower());
-                    return true;
-                }
-
-                return false;
+                return TryKeyword(name, opt, out color);
             }
 
             case CssTokenKind.Function:
@@ -143,6 +114,41 @@ internal static class CssColorParser
             default:
                 return false;
         }
+    }
+
+    private static bool TryKeyword(string name, ColorParseOptions opt, out CssColor color)
+    {
+        color = default;
+        if (name.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+        {
+            color = CssColor.CurrentColor;
+            return true;
+        }
+
+        if (name.Equals("transparent", StringComparison.OrdinalIgnoreCase))
+        {
+            color = CssColor.Transparent;
+            return true;
+        }
+
+        if (Named.TryGetValue(name, out int rgb))
+        {
+            color = FromRgb24(rgb);
+            return true;
+        }
+
+        if (System.TryGetValue(name, out rgb))
+        {
+            if (opt.DarkScheme && DarkSystem.TryGetValue(name, out int darkRgb))
+            {
+                rgb = darkRgb;
+            }
+
+            color = FromRgb24(rgb, name.AsciiLower());
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryHex(ReadOnlySpan<char> h, out CssColor color)
@@ -153,7 +159,7 @@ internal static class CssColorParser
             return false;
         }
 
-        int[] d = new int[8];
+        Span<int> d = stackalloc int[8];
         for (int k = 0; k < h.Length; k++)
         {
             int v = HexValue(h[k]);
@@ -705,8 +711,9 @@ internal static class CssColorParser
         {
             case ColorSpace.Srgb when !isColorFn && relative:
             {
-                // CSS Color 5 §11.2: a relative rgb() result serializes as color(srgb ...), like the other non-legacy forms.
-                color = new CssColor(ColorSpace.Srgb, Math.Clamp(v[0], 0, 255) / 255, Math.Clamp(v[1], 0, 255) / 255, Math.Clamp(v[2], 0, 255) / 255, Math.Clamp(alpha, 0, 1), missing, false);
+                // CSS Color 5 §11.2: a relative rgb() result serializes as color(srgb ...), like the other non-legacy forms, and keeps
+                // what lies outside the sRGB gamut: only an infinite channel is brought to an end of the range.
+                color = new CssColor(ColorSpace.Srgb, Finite(v[0]) / 255, Finite(v[1]) / 255, Finite(v[2]) / 255, Math.Clamp(alpha, 0, 1), missing, false);
                 return true;
             }
 
@@ -718,7 +725,10 @@ internal static class CssColorParser
 
             case ColorSpace.Hsl or ColorSpace.Hwb when relative:
             {
-                var polar = new CssColor(space, v[0], Math.Clamp(v[1], 0, 100), Math.Clamp(v[2], 0, 100), Math.Clamp(alpha, 0, 1), missing, false);
+                // An origin outside the sRGB gamut has a lightness, whiteness or blackness outside 0 to 100%, which the result keeps.
+                double first = double.IsFinite(v[1]) ? v[1] : Math.Clamp(v[1], 0, 100);
+                double second = double.IsFinite(v[2]) ? v[2] : Math.Clamp(v[2], 0, 100);
+                var polar = new CssColor(space, v[0], space == ColorSpace.Hsl ? Math.Max(0, first) : first, second, Math.Clamp(alpha, 0, 1), missing, false);
                 CssColor srgb = polar.ConvertTo(ColorSpace.Srgb);
                 color = new CssColor(ColorSpace.Srgb, srgb.C1, srgb.C2, srgb.C3, srgb.Alpha, srgb.MissingMask, false);
                 return true;
@@ -797,6 +807,8 @@ internal static class CssColorParser
         color = new CssColor(space, v[0], v[1], v[2], Math.Clamp(alpha, 0, 1), missing, false);
         return true;
     }
+
+    private static double Finite(double channel) => double.IsFinite(channel) ? channel : Math.Clamp(channel, 0, 255);
 
     private static double[] ToRgbFromPolar(ColorSpace space, double h, double a, double b) =>
         space == ColorSpace.Hsl ? ColorMath.HslToSrgb(h, a, b) : ColorMath.HwbToSrgb(h, a, b);
