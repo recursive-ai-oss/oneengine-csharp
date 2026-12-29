@@ -790,6 +790,9 @@ internal sealed class RuleDatabase
     /// </summary>
     public RuleDatabase? Shared;
 
+    // The simple selectors the sheets parsed into this database share.
+    public readonly SelectorInterner SelectorInterner = new();
+
     /// <summary>The work the gather that made this database did: rules whose selectors were parsed, filed in the indexes and read for the invalidation map.</summary>
     public int RulesParsed, RulesIndexed, RulesMapped;
 
@@ -929,6 +932,9 @@ internal sealed class RuleDatabase
 
     /// <summary>True when an <c>@container</c> condition reads custom properties of the container: a <c>style()</c> query, or a size compared with a function.</summary>
     public bool HasContainerCustomReaders;
+
+    /// <summary>Some container condition calls <c>sibling-index()</c> or <c>sibling-count()</c>.</summary>
+    public bool ContainersCountTree;
 
     private ContainerAttributes? _containerAttributes;
 
@@ -2965,10 +2971,7 @@ internal sealed partial class RuleGatherer
             }
         }
 
-        if (ns is not null || origin == StyleOrigin.UserAgent)
-        {
-            sc.Selectors = new SelectorParseOptions { Namespaces = ns, UserAgent = origin == StyleOrigin.UserAgent };
-        }
+        sc.Selectors = new SelectorParseOptions { Namespaces = ns, UserAgent = origin == StyleOrigin.UserAgent, Interner = _db.SelectorInterner };
 
         Frame frame = TakeFrame();
         frame.Kind = FrameKind.Sheet;
@@ -3589,6 +3592,7 @@ internal sealed partial class RuleGatherer
                 (found ??= [])[child.PreludeRange.Start] = condition;
                 _db.FunctionContainers.Add(condition);
                 _db.HasContainerRules = true;
+                _db.ContainersCountTree |= CountsSiblings(condition.Text);
                 foreach (ContainerQuery q in queries)
                 {
                     _db.HasContainerCustomReaders |= (q.Need & (ContainerNeed.Style | ContainerNeed.Function)) != 0;
@@ -3733,14 +3737,20 @@ internal sealed partial class RuleGatherer
         }
 
         _db.HasContainerCustomReaders |= custom;
+        bool counts = CountsSiblings(cond.Text);
+        _db.ContainersCountTree |= counts;
         if (_segment is { } segment)
         {
+            segment.ContainersCountTree |= counts;
             segment.HasContainerRules = true;
             segment.HasContainerCustomReaders |= custom;
         }
 
         PushGroup(frames, f, n, f.Layer, cond);
     }
+
+    private static bool CountsSiblings(string condition) =>
+        condition.Contains("sibling-index(", StringComparison.OrdinalIgnoreCase) || condition.Contains("sibling-count(", StringComparison.OrdinalIgnoreCase);
 
     // CSS Transitions 2 §3.2: `@starting-style { <rule-list> }`, with no prelude. The mark goes down the chain of conditions, which already
     // travels through nesting, @layer, @media, @scope and @container, and makes the cascade filter these rules.
@@ -4134,6 +4144,7 @@ internal sealed partial class RuleGatherer
 
         _db.HasContainerRules |= s.HasContainerRules;
         _db.HasContainerCustomReaders |= s.HasContainerCustomReaders;
+        _db.ContainersCountTree |= s.ContainersCountTree;
         _importedLength += s.ImportedLength;
     }
 

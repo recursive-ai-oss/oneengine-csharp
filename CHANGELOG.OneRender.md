@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `InteractivePage.StyleImageAddresses` lists the `url()` images the page's styles name, and `RequestStyleImages()` asks the image source for them without painting.
 - Scroll-driven animations (Scroll-driven Animations 1): `animation-timeline` with `scroll()`, `view()` and named scroll and view timelines, `timeline-scope`, and `animation-range`; progress follows scroll offsets and layout once a frame.
 - `InteractivePage.CreateScrollTimeline` and `CreateViewTimeline`; `PageTimeline` reports whether it is a progress timeline, its source, subject, axis, offsets and `SourceKey`; `PageAnimation` has `HasTimeline`, `ClearTimeline`, `RangeStart` and `RangeEnd`.
 - `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.
@@ -19,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A CSS animation on an inactive scroll or view timeline no longer asks for frame after frame while it waits.
 - SVG: an `svg` directly in a `foreignObject` can be positioned; a document that is an `svg` lays out its `foreignObject` content; an SVG used as an image draws the HTML of its `foreignObject` elements; a paint server's `transform` property moves it; `transform()` in an `svgView` fragment applies; an image size written a hair under a whole pixel is that pixel.
 - A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
 - An event a script has wrapped is not filled again by the next one of its type, so a page can keep it.

@@ -145,6 +145,12 @@ public sealed partial class LayoutQueries
 
             if ((FragmentKind)_fragments.KindOf(p) == FragmentKind.Box && EffectClipOf(p, out Rect clip))
             {
+                // A scroll margin widens what a scroll container clips by, its own shape included, as browsers do.
+                if (!scrollMargin.Equals(default(IntersectionMargin)) && _hits.IsScrollContainer(p))
+                {
+                    clip = scrollMargin.Expand(clip);
+                }
+
                 // A shape with no area shows nothing, though its edge may lie on the box.
                 empty = clip.Width <= 0 || clip.Height <= 0 || !IntersectRects(rect, clip, out rect);
             }
