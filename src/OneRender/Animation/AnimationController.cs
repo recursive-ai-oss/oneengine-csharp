@@ -1251,6 +1251,10 @@ internal sealed partial class AnimationController : IStyleHolder
     /// <returns>The most expensive kind of change made; <see cref="ChangedNodes"/> lists the elements.</returns>
     public MotionLevel Tick(double now) => Tick(now, true);
 
+    // Set while a frame samples the effects: events are read from what changed since the last frame, so a sample that a script's change
+    // asks for queues none (CSS Animations 1 section 4.2, CSS Transitions 2 section 5).
+    private bool _frameSample;
+
     /// <summary>
     /// Moves every live transition and animation to <paramref name="now"/>. A <paramref name="frame"/> is a step of the page's frame
     /// loop: tasks that waited for the first frame run and finished states update first (Web Animations 1 §4.4.18). Without it the
@@ -1277,6 +1281,7 @@ internal sealed partial class AnimationController : IStyleHolder
         _movedBoxes = false;
         MotionLevel level = frame ? RunFrameStep() : MotionLevel.None;
         _changedBesideEffects = level != MotionLevel.None || _opsLevel != MotionLevel.None;
+        _frameSample = frame;
         for (int a = _active.Count - 1; a >= 0; a--)
         {
             ElementEffects e = _active[a];
@@ -1371,6 +1376,7 @@ internal sealed partial class AnimationController : IStyleHolder
             }
         }
 
+        _frameSample = false;
         if (_opsLevel > level)
         {
             // Script attached or detached an animation (or the frame step did): those elements changed in more than transform and opacity.

@@ -79,8 +79,9 @@ internal sealed class TransitionInstance : TimedAnimation
     public bool AllowDiscrete;
     public bool Interpolable;
     public bool RunSent;
-    public bool StartSent;
-    public bool EndSent;
+
+    // The phase at the last frame, which the next frame's events are read against; idle before the first.
+    public EffectPhase EventPhase = EffectPhase.Idle;
     public double LastProgress = double.NaN;
     public EffectPhase LastPhase = EffectPhase.Before;
     public int Order;
@@ -251,8 +252,6 @@ internal sealed class AnimationInstance : TimedAnimation
     public ScriptKeyframe[] ScriptFrames = [];
 
     public bool Seen;
-    public bool StartSent;
-    public bool EndSent;
     public double LastIteration = double.NaN;
 
     // The range a script gave before the animation was on a progress timeline, or since.
