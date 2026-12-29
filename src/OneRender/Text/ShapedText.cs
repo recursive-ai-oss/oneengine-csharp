@@ -353,9 +353,11 @@ public sealed class ShapedText
     /// The part of this run that shapes the source characters <paramref name="textStart"/> up to <paramref name="textEnd"/>, as a run of its
     /// own over <paramref name="pieceText"/> (those characters). A run shaped with neighbouring text around it keeps the joining and
     /// contextual forms the neighbours give; the piece keeps them while the caller lays it out apart from them. Null when a cluster
-    /// crosses either edge (a ligature spanning the boundary) or a glyph of the piece is missing.
+    /// crosses either edge (a ligature spanning the boundary) or a glyph of the piece is missing. With <paramref name="splitLigatures"/> a
+    /// left-to-right cluster that crosses an edge is kept whole by the piece holding its first character; the other piece covers its
+    /// characters with an empty cluster.
     /// </summary>
-    internal ShapedText? Slice(int textStart, int textEnd, ReadOnlySpan<char> pieceText, bool allowJoiners = false)
+    internal ShapedText? Slice(int textStart, int textEnd, ReadOnlySpan<char> pieceText, bool allowJoiners = false, bool splitLigatures = false)
     {
         if (pieceText.Length != textEnd - textStart || MissingGlyphCount > 0)
         {
@@ -375,7 +377,7 @@ public sealed class ShapedText
             {
                 // A cluster that reaches past the piece only by zero width joiners (put there to give the piece its joining forms) still
                 // belongs to it, cut to the piece's own characters.
-                if (!allowJoiners || !OnlyJoinersOutside(k, textStart, textEnd))
+                if (!(splitLigatures && !RightToLeft) && (!allowJoiners || !OnlyJoinersOutside(k, textStart, textEnd)))
                 {
                     return null;
                 }
@@ -429,14 +431,17 @@ public sealed class ShapedText
                 segAdvance = 0;
             }
 
+            // A split ligature draws its glyphs once, with the piece that holds its first character.
+            bool drawn = !splitLigatures || k.TextStart >= textStart;
+            int glyphCount = drawn ? k.GlyphCount : 0;
             int newGlyphStart = piece._glyphCount;
-            for (int g = k.GlyphStart; g < k.GlyphStart + k.GlyphCount; g++)
+            for (int g = k.GlyphStart; g < k.GlyphStart + glyphCount; g++)
             {
                 piece.AddGlyph(_glyphIds[g], _advance[g], _xOffset[g], _y[g], cs - textStart);
                 segAdvance += _advance[g];
             }
 
-            piece.AddCluster(cs - textStart, ce - cs, newGlyphStart, k.GlyphCount, k.Advance, k.HasMissingGlyph);
+            piece.AddCluster(cs - textStart, ce - cs, newGlyphStart, glyphCount, drawn ? k.Advance : 0, k.HasMissingGlyph);
             segMin = Math.Min(segMin, cs - textStart);
             segMax = Math.Max(segMax, ce - textStart);
         }

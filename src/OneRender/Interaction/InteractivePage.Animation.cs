@@ -96,6 +96,8 @@ public sealed partial class InteractivePage
         _page.Scroll.PositionChoices.Record(_page.Boxes);
         _page.Scroll.RememberedScroll.Record(_page.Boxes);
         RememberSizes();
+        own |= SettleRelevance(frame: true, cancellationToken);
+        DispatchRelevanceEvents();
         own |= UpdateScrollStates(cancellationToken);
         InputOutcome frames = AdvanceFrames(nowMs, cancellationToken);
         LastAdvanceMovedBoxes = _motionMoved || !ReferenceEquals(fragments, _page.Fragments) || laidOut != _page.Fragments.Version
@@ -184,6 +186,11 @@ public sealed partial class InteractivePage
         if (level != MotionLevel.None)
         {
             _motionMoved |= level == MotionLevel.Layout || motion.MovedBoxes;
+            if (level == MotionLevel.Layout || motion.MovedBoxes)
+            {
+                _motionGeometry++;
+            }
+
             _visualEvents++;
         }
 

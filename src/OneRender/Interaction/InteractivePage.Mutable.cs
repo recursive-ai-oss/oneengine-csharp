@@ -168,6 +168,10 @@ public sealed partial class InteractivePage
         StartWaitingAnimations();
         ShowEditedSvgAnimations();
         _carriedOutcome |= SyncAnchorScroll();
+        if (!_flushing)
+        {
+            _carriedOutcome |= SettleRelevance(frame: false, default);
+        }
     }
 
     // Hover, press and focus move before their events run (UI Events 5.2, HTML focus update steps), and the cascade follows when the input
@@ -558,6 +562,46 @@ public sealed partial class InteractivePage
         return true;
     }
 
+    private static bool OnlyTextNodes(DocumentChanges c, WorkingSnapshot from, WorkingSnapshot to)
+    {
+        if (c.Moved.Count != 0 || c.Attributes.Count != 0 || c.ShadowRootsAttached.Count != 0 || c.CustomElementsChanged.Count != 0)
+        {
+            return false;
+        }
+
+        foreach (InsertedNode i in c.Inserted)
+        {
+            if (to.ToNode(i.Node) is not { IsNull: false, Kind: NodeKind.Text })
+            {
+                return false;
+            }
+        }
+
+        foreach (RemovedNode r in c.Removed)
+        {
+            if (from.ToNode(r.Node) is not { IsNull: false, Kind: NodeKind.Text })
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Every node that stayed has the index it had.
+    private static bool KeepsElementIndices(int[] oldToNew)
+    {
+        for (int i = 0; i < oldToNew.Length; i++)
+        {
+            if (oldToNew[i] != i && oldToNew[i] >= 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private int[]? _identityMap;
 
     // A commit that only changed text, attributes or classes: no node came, left or moved, so every index is as it was. Not so after the
@@ -845,9 +889,22 @@ public sealed partial class InteractivePage
             _queries = new LayoutQueries(_page, _hits, this);
         }
 
+        // Text nodes taken out and put in (textContent set again and again, as a countdown does) add no element and no animation.
+        bool textOnly = !changes.IsApproximate && OnlyTextNodes(changes, from, to);
+        if (textOnly)
+        {
+            _page.Motion?.Smil.TryCarry(from.Document, to.Document);
+        }
+
         // The new snapshot may have other scroll parts while every scroll position stayed: their states are worked out again.
         _controlsVersion = -1;
-        SettleContainers(ct);
+        // With no element renumbered, no style or box changed and nothing laid out, the query containers measure as they did.
+        if (!(textOnly && applied && !everyStyle && !newRules && restyled.Count == 0 && _page.Fragments.Version == laidOut
+            && _page.Boxes.ChangeStamp == touched && KeepsElementIndices(oldToNew)))
+        {
+            SettleContainers(ct);
+        }
+
         _generation++;
         outcome |= InputOutcome.Relaid;
 
@@ -1331,7 +1388,7 @@ public sealed partial class InteractivePage
     // element that is gone.
     private void SettleDetachedHover()
     {
-        if (!_hoverDetached)
+        if (!_hoverDetached || _keyDepth > 0)
         {
             return;
         }
