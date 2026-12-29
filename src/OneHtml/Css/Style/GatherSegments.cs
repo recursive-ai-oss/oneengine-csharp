@@ -93,6 +93,7 @@ internal sealed class GatherSegment
     public readonly List<MediaQueryList> Queries = [];
     public bool HasContainerRules;
     public bool HasContainerCustomReaders;
+    public bool ContainersCountTree;
 
     /// <summary>What the sheet's nested rules count towards <see cref="StyleSourceOptions.MaxNestedSelectorLength"/>.</summary>
     public long NestedLength;

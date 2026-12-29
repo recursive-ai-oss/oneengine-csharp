@@ -115,60 +115,23 @@ internal static class TransformGeometry
     public static bool UnmapPoint(in Matrix4x4 m, float x, float y, out float ox, out float oy)
     {
         ox = oy = 0f;
-        var h = new Matrix3x3Lite(m.M11, m.M12, m.M14, m.M21, m.M22, m.M24, m.M41, m.M42, m.M44);
-        if (!h.TryInvert(out Matrix3x3Lite inv))
+        // Worked in double and rounded once at the end: rounding the inverse to float first puts a point on the edge of a scaled box
+        // just outside it.
+        double a = m.M11, b = m.M12, c = m.M14, d = m.M21, e = m.M22, f = m.M24, g = m.M41, hy = m.M42, k = m.M44;
+        double det = (a * ((e * k) - (f * hy))) - (b * ((d * k) - (f * g))) + (c * ((d * hy) - (e * g)));
+        if (!(Math.Abs(det) >= 1e-12) || !double.IsFinite(det))
         {
             return false;
         }
 
-        float w = (x * inv.C) + (y * inv.F) + inv.I;
-        if (!(MathF.Abs(w) > 1e-9f))
+        double w = ((x * ((b * f) - (c * e))) + (y * ((c * d) - (a * f))) + ((a * e) - (b * d))) / det;
+        if (!(Math.Abs(w) > 1e-9))
         {
             return false;
         }
 
-        ox = ((x * inv.A) + (y * inv.D) + inv.G) / w;
-        oy = ((x * inv.B) + (y * inv.E) + inv.H) / w;
+        ox = (float)(((x * ((e * k) - (f * hy))) + (y * ((f * g) - (d * k))) + ((d * hy) - (e * g))) / det / w);
+        oy = (float)(((x * ((c * hy) - (b * k))) + (y * ((a * k) - (c * g))) + ((b * g) - (a * hy))) / det / w);
         return MapPoint(in m, ox, oy, out _, out _) && float.IsFinite(ox) && float.IsFinite(oy);
-    }
-
-
-    // Row-major 3x3 for the homography of the z = 0 plane: rows are (A B C), (D E F), (G H I).
-    private readonly struct Matrix3x3Lite(float a, float b, float c, float d, float e, float f, float g, float h, float i)
-    {
-        public float A { get; } = a;
-
-        public float B { get; } = b;
-
-        public float C { get; } = c;
-
-        public float D { get; } = d;
-
-        public float E { get; } = e;
-
-        public float F { get; } = f;
-
-        public float G { get; } = g;
-
-        public float H { get; } = h;
-
-        public float I { get; } = i;
-
-        public bool TryInvert(out Matrix3x3Lite inv)
-        {
-            double det = (A * ((E * I) - (F * H))) - (B * ((D * I) - (F * G))) + (C * ((D * H) - (E * G)));
-            inv = default;
-            if (Math.Abs(det) < 1e-12 || !double.IsFinite(det))
-            {
-                return false;
-            }
-
-            double k = 1.0 / det;
-            inv = new Matrix3x3Lite(
-                (float)(((E * I) - (F * H)) * k), (float)(((C * H) - (B * I)) * k), (float)(((B * F) - (C * E)) * k),
-                (float)(((F * G) - (D * I)) * k), (float)(((A * I) - (C * G)) * k), (float)(((C * D) - (A * F)) * k),
-                (float)(((D * H) - (E * G)) * k), (float)(((B * G) - (A * H)) * k), (float)(((A * E) - (B * D)) * k));
-            return true;
-        }
     }
 }

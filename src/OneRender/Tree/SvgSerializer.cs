@@ -259,6 +259,20 @@ internal static class SvgSerializer
                         continue;
                     }
 
+                    // The box of the outermost svg paints its own background; the renderer would lay a second one over it.
+                    if (boxed && !styled && a.QualifiedName == "style")
+                    {
+                        string kept = WithoutDeclarations(a.Value.ToString(), BoxBackground);
+                        if (kept.Length > 0)
+                        {
+                            sb.Append(" style=\"");
+                            Escape(sb, kept, true);
+                            sb.Append('"');
+                        }
+
+                        continue;
+                    }
+
                     if (!styled && cssTransformDeclared && a.QualifiedName == "style")
                     {
                         // The attribute written below carries the transform; the renderer would apply the raw declaration on top of it.
@@ -1126,6 +1140,8 @@ internal static class SvgSerializer
         "vector-effect", "visibility", "word-spacing", "writing-mode",
     ];
 
+    private static readonly List<string> BoxBackground = ["background", "background-color"];
+
     // What the painter does to the box of an outermost svg as a whole. None of them is inherited.
     private static readonly string[] BoxEffects = ["clip-path", "filter", "isolation", "mask", "mix-blend-mode", "opacity"];
 
@@ -1276,6 +1292,11 @@ internal static class SvgSerializer
         {
             sb.Append(open ? ";" : string.Empty);
             string ownText = dropOwnTransform ? WithoutDeclarations(own, ["transform"]) : own;
+            if (boxed)
+            {
+                ownText = WithoutDeclarations(ownText, BoxBackground);
+            }
+
             if (decided is not null)
             {
                 ownText = WithoutDeclarations(ownText, decided);
