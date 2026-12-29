@@ -1097,10 +1097,20 @@ internal sealed partial class InlineWorker
                         {
                             // A style change that keeps the font apart still keeps cursive text joined (CSS Text 3 section 4.4): each side is shaped
                             // with a zero width joiner where the other begins, which is what the specification's own examples write out.
-                            if (IsCursiveLetter(_t[e.Start - 1]) && IsCursiveLetter(_t[e.Start]))
+                            char left = _t[e.Start - 1], right = _t[e.Start];
+                            if (IsCursiveLetter(left) && IsCursiveLetter(right))
                             {
                                 (zwjAfter ??= []).Add(prev);
                                 (zwjBefore ??= []).Add(i);
+                            }
+                            else if (left == '\u200D' && IsCursiveLetter(right))
+                            {
+                                // A joiner written in the neighbouring box asks for the joining form just the same.
+                                (zwjBefore ??= []).Add(i);
+                            }
+                            else if (IsCursiveLetter(left) && right == '\u200D')
+                            {
+                                (zwjAfter ??= []).Add(prev);
                             }
                         }
                         else
@@ -1242,8 +1252,8 @@ internal sealed partial class InlineWorker
         ReadOnlySpan<int> j = joined.GlyphIds, x = first.GlyphIds, y = second.GlyphIds;
         if (j.Length != x.Length + y.Length)
         {
-            // A ligature over the boundary is drawn by the text it starts in. Right-to-left ligatures keep the width correction below.
-            return !joined.RightToLeft;
+            // A ligature over the boundary is drawn by the text it starts in.
+            return true;
         }
 
         for (int i = 0; i < x.Length; i++)
