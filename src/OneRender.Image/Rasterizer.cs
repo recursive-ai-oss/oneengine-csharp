@@ -212,14 +212,7 @@ internal sealed partial class Rasterizer : IDisposable
                 _root.CopyTo<Rgba32>(band.AsSpan(0, width * count), new ImageRect(left, top + y, width, count));
                 for (int row = 0; row < count; row++)
                 {
-                    int o = offset + ((y + row) * stride);
-                    foreach (Rgba32 p in band.AsSpan(row * width, width))
-                    {
-                        into[o++] = p.R;
-                        into[o++] = p.G;
-                        into[o++] = p.B;
-                        into[o++] = p.A;
-                    }
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes(band.AsSpan(row * width, width)).CopyTo(into.AsSpan(offset + ((y + row) * stride)));
                 }
             }
         }
