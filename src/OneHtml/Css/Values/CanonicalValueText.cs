@@ -198,6 +198,9 @@ internal static partial class CanonicalValueText
                 return FilterFunctionText(name, inner, property, depth);
             case "ray":
                 return Ray(inner, property, depth);
+            case "superellipse":
+                // CSS Syntax 3: whitespace beside the parentheses of a function is not part of its argument.
+                return "superellipse(" + inner.RawText().Trim() + ")";
             case "symbols":
                 return Symbols(inner, property, depth);
             case "counter" or "counters":

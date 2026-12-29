@@ -739,7 +739,7 @@ internal struct TextExt
             case PropertyId.CornerBottomRightShape: return CornerText(v.Ext.CornerBottomRightK1);
             case PropertyId.CornerBottomLeftShape: return CornerText(v.Ext.CornerBottomLeftK1);
             case PropertyId.BorderShape:
-                return v.Ext.BorderShapeOuter is null ? "none" : CssText.UnscaleText(v.Ext.BorderShapeInner is null ? v.Ext.BorderShapeOuter.Text : v.Ext.BorderShapeOuter.Text + " " + v.Ext.BorderShapeInner.Text);
+                return v.Ext.BorderShapeOuter is not { } outer ? "none" : ComputedValueText.BorderShapeText(outer, v.Ext.BorderShapeInner);
             default:
                 return null;
         }
