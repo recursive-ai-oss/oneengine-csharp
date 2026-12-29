@@ -929,6 +929,11 @@ public sealed class LiveDocumentStyles
     /// <summary>True when a rule that styles <c>::before</c>, <c>::after</c> or <c>::marker</c> reads an interaction state, so <see cref="ChangedElementIndices"/> does not list every generated box that changed; read those through <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>.</summary>
     public bool HasInteractivePseudoElementRules => _engine.Db.PseudoElementDynamic;
 
+    // What the @property registrations are read from: neither changes under a state change.
+    internal IReadOnlyList<StyleSheetInfo> Sheets => _engine.Db.Sheets;
+
+    internal object RegisteredProperties => _snapshot.Context.RegisteredProperties;
+
     /// <summary>The current context: the starting media features with the current interaction state. Builds a new object, so it is not for the per-change path.</summary>
     public StyleContext GetContext() =>
         _snapshot.Context with { Environment = _env, Focus = _focus, FocusSource = _focusSource, Hover = _hover, Active = _active, Target = _target, TargetCurrent = _targetCurrent, TargetCurrentSet = TargetCurrentSet, DisabledScrollButtons = DisabledScrollButtons, ScrollPartStates = ScrollPartStates, FormState = _formSnapshot ??= _formCur.ToImmutable() };
@@ -1600,7 +1605,7 @@ public sealed class LiveDocumentStyles
         BeginEpoch();
         _affectedCount = 0;
         _pseudoStamp ??= new NodeSlots<int>(_queuedStamp.Length);
-        _pseudoReachKnown = db.FocusAnchors is not null && !db.StateNestedReach;
+        _pseudoReachKnown = db.FocusAnchors is not null && !db.PseudoNestedReach;
         if (db.FocusAnchors is null)
         {
             ScanAll(db.DynamicIndex);
@@ -1727,7 +1732,7 @@ public sealed class LiveDocumentStyles
             }
 
             _pseudoStamp ??= new NodeSlots<int>(_queuedStamp.Length);
-            _pseudoReachKnown = db.FocusAnchors is not null && !db.StateNestedReach;
+            _pseudoReachKnown = db.FocusAnchors is not null && !db.PseudoNestedReach;
 
             BeginEpoch();
             _affectedCount = 0;
@@ -2484,18 +2489,21 @@ public sealed class LiveDocumentStyles
         {
             ScopedReads reads = ScopedReads.None;
             RuleDatabase db = _engine.Db;
+            _scopedStateKeys = new RuleIndex(db.Quirks);
             foreach ((Dictionary<int, List<RuleSel>> map, ScopedReads styled) in (ReadOnlySpan<(Dictionary<int, List<RuleSel>>, ScopedReads)>)
                 [(db.HostRules, ScopedReads.Hosts), (db.SlottedRules, ScopedReads.Slotted), (db.PartRules, ScopedReads.Parts)])
             {
                 foreach (List<RuleSel> list in map.Values)
                 {
                     reads |= ReadsOf(list, styled, RuleGatherer.StateDeps);
+                    AddStateKeys(list);
                 }
             }
 
             foreach (List<RuleSel> list in db.ScopedPseudoRules.Values)
             {
                 reads |= ReadsOf(list, ScopedReads.Hosts | ScopedReads.Slotted | ScopedReads.Parts, RuleGatherer.StateDeps);
+                AddStateKeys(list);
             }
 
             _scopedStateReads = (int)reads;
@@ -2750,7 +2758,130 @@ public sealed class LiveDocumentStyles
             }
         }
 
-        AddScopedReach(_flipped, ReadsOfScopedStateRules(), _engine.Db.PseudoAnyDynamic);
+        ScopedReads reads = ReadsOfScopedStateRules();
+        bool pseudo = _engine.Db.PseudoAnyDynamic;
+        if ((reads & (ScopedReads.Above | ScopedReads.Beside | ScopedReads.Within)) != 0 && _flipped.Count > 0)
+        {
+            KeepRoots(reads, pseudo);
+        }
+
+        AddScopedReach(_flipped, reads, pseudo);
+    }
+
+    // The compounds of the scoped rules that read state from another element than the one the rule styles, by the id, class or type each asks
+    // for. An element that fits none of them reaches nothing but itself.
+    private RuleIndex? _scopedStateKeys;
+
+    // Compares the changed elements themselves and leaves in _flipped those a rule can read from elsewhere.
+    private void KeepRoots(ScopedReads reads, bool pseudo)
+    {
+        int[] candidates = ScopedCandidates();
+        int kept = 0;
+        for (int i = 0; i < _flipped.Count; i++)
+        {
+            int x = _flipped[i];
+            if (Array.BinarySearch(candidates, x) >= 0 && CanBeStyled(x, reads))
+            {
+                ReachScoped(x, pseudo);
+            }
+
+            _candidates.Clear();
+            _scopedStateKeys!.Collect(new Node(_doc, x), _candidates);
+            if (_candidates.Count > 0)
+            {
+                _flipped[kept++] = x;
+            }
+        }
+
+        _flipped.RemoveRange(kept, _flipped.Count - kept);
+    }
+
+    private void AddStateKeys(List<RuleSel> list)
+    {
+        foreach (RuleSel m in list)
+        {
+            ComplexSelector selector = m.Rule.Selectors!.Items[m.Sel];
+            if ((selector.Deps & RuleGatherer.StateDeps) != 0)
+            {
+                for (int j = 0; j < selector.Compounds.Length; j++)
+                {
+                    AddStateKeys(m, selector.Compounds[j], j == selector.Compounds.Length - 1, default);
+                }
+            }
+        }
+    }
+
+    // `subject` is true while the compound is matched on the styled element; `outer` is the key of the compounds around it that are matched on
+    // the same element.
+    private void AddStateKeys(RuleSel rule, Compound compound, bool subject, SelectorKey outer)
+    {
+        SelectorKey key = OwnKey(compound);
+        if (key.Kind == SelectorKeyKind.None)
+        {
+            key = outer;
+        }
+
+        bool afterPart = false;
+        foreach (Simple part in compound.Parts)
+        {
+            afterPart |= part.Scope == ScopeKind.Part;
+            if ((part.Deps & RuleGatherer.StateDeps) == 0)
+            {
+                continue;
+            }
+
+            bool own = subject && (part.Scope == ScopeKind.Slotted || afterPart || (compound.Slotted is null && compound.Part is null));
+            bool inside = false;
+            foreach (ComplexSelector item in part.Sub?.Items ?? [])
+            {
+                if ((item.Deps & RuleGatherer.StateDeps) == 0)
+                {
+                    continue;
+                }
+
+                inside = true;
+                for (int j = 0; j < item.Compounds.Length; j++)
+                {
+                    bool same = j == item.Compounds.Length - 1 && part.Kind != SimpleKind.Nth && part.Scope != ScopeKind.HostContext
+                        && !(part.Kind == SimpleKind.Logical && part.Logical == LogicalKind.Has);
+                    AddStateKeys(rule, item.Compounds[j], own && same, same ? key : default);
+                }
+            }
+
+            if (!inside && !own)
+            {
+                _scopedStateKeys!.Add(rule, key);
+            }
+        }
+    }
+
+    // The id, else class, else type a compound asks of the element before any ::slotted() or ::part() in it.
+    private static SelectorKey OwnKey(Compound compound)
+    {
+        SelectorKey key = default;
+        foreach (Simple p in compound.Parts)
+        {
+            if (p.Scope is ScopeKind.Slotted or ScopeKind.Part)
+            {
+                break;
+            }
+
+            if (p.Kind == SimpleKind.Id)
+            {
+                return new SelectorKey(SelectorKeyKind.Id, p.Name);
+            }
+
+            if (p.Kind == SimpleKind.Class && key.Kind != SelectorKeyKind.Class)
+            {
+                key = new SelectorKey(SelectorKeyKind.Class, p.Name);
+            }
+            else if (p.Kind == SimpleKind.Type && !p.IsUniversal && key.Kind == SelectorKeyKind.None)
+            {
+                key = new SelectorKey(SelectorKeyKind.Tag, p.LowerName);
+            }
+        }
+
+        return key;
     }
 
     private void Flipped(Node x)
