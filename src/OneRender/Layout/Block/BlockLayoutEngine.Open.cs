@@ -1045,7 +1045,6 @@ public sealed partial class BlockLayoutEngine
             // The inline boxes still exist, as boxes of no size at the start of the content box.
             ref Frame pf = ref _frames[ni];
             var parent = new Fragment(_out, pf.Frag);
-            var empty = new Rect(pf.ContentLeft, pf.ContentTop, 0, 0);
             for (Box d = c.FirstChild; !d.IsNull; d = NextInSubtree(d, c))
             {
                 if (d.Kind == BoxKind.Inline)
@@ -1059,7 +1058,19 @@ public sealed partial class BlockLayoutEngine
 
                     if (up.Index == c.Index)
                     {
-                        _out.AddBox(parent, d, empty);
+                        // CSS2 §9.4.3: a box of no size still moves with the relatively positioned inline boxes it is and sits in.
+                        double dx = 0, dy = 0;
+                        for (Box a = d; a.Index != c.Index; a = a.Parent)
+                        {
+                            if (a.Values.Position == PositionKind.Relative)
+                            {
+                                RelativeOffset(in a.Values, pf.ContentWidth, PercentBasisH(in pf), (pf.Flags & FrameFlags.Rtl) != 0, out double rx, out double ry);
+                                dx += rx;
+                                dy += ry;
+                            }
+                        }
+
+                        _out.AddBox(parent, d, new Rect(pf.ContentLeft + dx, pf.ContentTop + dy, 0, 0));
                     }
                 }
             }

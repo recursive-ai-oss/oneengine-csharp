@@ -245,6 +245,14 @@ internal sealed partial class Fragmenter
             return true;
         }
 
+        // A form widget (a text field, a slider, a menu list) draws as one piece, as replaced content does.
+        if (b.Values.Control is OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.ButtonInput
+            or OneRender.Forms.ControlKind.TextArea or OneRender.Forms.ControlKind.SelectMenu or OneRender.Forms.ControlKind.SelectList
+            or OneRender.Forms.ControlKind.Range or OneRender.Forms.ControlKind.Progress or OneRender.Forms.ControlKind.Meter)
+        {
+            return true;
+        }
+
         // CSS Break 4 §4.1 / Containment 2: a box with size containment is monolithic.
         if (b.Values.HasSizeContainment)
         {
