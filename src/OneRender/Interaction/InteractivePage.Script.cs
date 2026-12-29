@@ -1,3 +1,4 @@
+using System.Globalization;
 using OneRender.Animation;
 using OneRender.Style;
 using OneRender.Tree;
@@ -194,6 +195,12 @@ public sealed partial class InteractivePage
                 PseudoElementTarget.Backdrop => PseudoElementKind.Backdrop,
                 _ => throw new ArgumentOutOfRangeException(nameof(pseudo)),
             });
+        if (pseudo == PseudoElementTarget.Marker && styles.GetStyle(element) is { } item
+            && item.GetComputedValue("display")?.Contains("list-item", StringComparison.Ordinal) == true)
+        {
+            return MarkerValue(element, item, computed, property);
+        }
+
         if (computed is null && pseudo is PseudoElementTarget.Placeholder or PseudoElementTarget.Selection)
         {
             return UnstyledPseudoValue(styles.GetStyle(element), property);
@@ -205,6 +212,39 @@ public sealed partial class InteractivePage
         }
 
         return computed?.GetComputedValue(property) ?? string.Empty;
+    }
+
+    // The ::marker of a list item: its box's size, and what the user agent gives it, which the cascade does not hold (CSS Lists 3
+    // section 3.1, CSS Pseudo-Elements 4 section 4.1).
+    private string MarkerValue(Node element, ComputedStyle item, ComputedStyle? marker, string property)
+    {
+        string name = property.ToLowerInvariant();
+        switch (name)
+        {
+            case "width" or "height":
+                StyledNode box = _page.Styled.FindBySource(element.Index);
+                for (box = box.IsNull ? box : box.FirstChild; !box.IsNull && box.Kind != StyledNodeKind.Marker; box = box.NextSibling)
+                {
+                }
+
+                var r = box.IsNull ? default : _queries.GetBoundingClientRect(box);
+                if (r.Width <= 0 && r.Height <= 0)
+                {
+                    return "auto"; // no marker box
+                }
+
+                double zoom = _queries.CurrentCssZoom(box);
+                return ((name == "width" ? r.Width : r.Height) / zoom).ToString("0.###", CultureInfo.InvariantCulture) + "px";
+            case "display":
+                // An outside marker is a block container, an inside one an inline box (CSS Lists 3 section 3.1).
+                return item.GetComputedValue("list-style-position") == "inside" ? "inline" : "inline-block";
+            case "text-indent":
+                return "0px"; // the user agent's rule is important
+            case "unicode-bidi" or "text-transform" or "font-variant-numeric" when marker is null || !marker.IsDeclared(name):
+                return name == "unicode-bidi" ? "isolate" : name == "text-transform" ? "none" : "tabular-nums";
+            default:
+                return marker is not null ? marker.GetComputedValue(property) ?? string.Empty : UnstyledPseudoValue(item, property);
+        }
     }
 
     // CSSOM section 9 with CSS Transforms 1 section 6: an element inside an inline svg has no box, but it has a reference box, so transform
