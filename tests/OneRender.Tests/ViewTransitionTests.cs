@@ -545,8 +545,8 @@ public class ViewTransitionTests
     public void AFrameShowsTheTransitionOfItsDocument()
     {
         MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><style>html,body{margin:0}iframe{display:block;border:0;width:100px;height:60px}</style>"
-            + "<iframe srcdoc=\"<style>html{background:rgb(255,0,0)}html.new{background:rgb(0,128,0)}::view-transition-group(*){animation-duration:9s}"
-            + "::view-transition-old(*){animation:none}::view-transition-new(*){animation:none;opacity:0}</style>\"></iframe>");
+            + "<div style=\"position:absolute;left:0;top:0;width:100px;height:60px;background:rgb(255,0,0)\"></div><iframe style=\"position:relative\" srcdoc=\"<style>::view-transition-group(*){animation-duration:9s}"
+            + "::view-transition-old(*){animation:none;opacity:0}::view-transition-new(*){animation:none}</style>\"></iframe>");
         InteractivePage live = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
         var painter = new Painter();
         var list = new RetainedDisplayList();
@@ -569,5 +569,6 @@ public class ViewTransitionTests
         live.Repaint(painter, list, new PaintOptions(200, 100));
         RgbaImage image = DisplayListRasterizer.Render(list.Current, 200, 100, new RasterOptions());
         Assert.Equal(255, image.Pixels[((30 * image.Width) + 50) * 4]);
+        Assert.Equal(0, image.Pixels[(((30 * image.Width) + 50) * 4) + 1]);
     }
 }
