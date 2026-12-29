@@ -242,6 +242,12 @@ public readonly struct CssColor : IEquatable<CssColor>
     public static bool TryParse(string text, out CssColor color, ColorParseOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);
+        // The colors scripts write over and over (canvas paint styles above all) are read without a tree.
+        if (CssColorParser.TryParseSimple(text, options ?? ColorParseOptions.Default, out color, out bool isColor))
+        {
+            return isColor;
+        }
+
         CssTree tree = CssTree.ParseComponentValueList(text);
         return TryParse(tree.Values, out color, options);
     }
