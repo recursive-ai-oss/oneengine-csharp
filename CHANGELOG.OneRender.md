@@ -13,6 +13,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `:user-valid` and `:user-invalid` match once the user commits a change or submits the form, and no longer after a reset.
 - The picker of a `select` closes when its `appearance`, `multiple` or `size` changes what it is, and when an auto popover or a modal dialog shows.
 - A `textarea` whose text does not fit gets scrollbars.
 - Alignment in vertical writing modes: `justify-self` on a block that flows the other way, last baselines of flex containers, and synthesized baselines in vertical flex columns and on orthogonal items.

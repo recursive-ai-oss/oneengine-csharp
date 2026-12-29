@@ -811,8 +811,13 @@ public sealed partial class InteractivePage
 
         public override void LegacyCanceledActivation(MutableNode element, RecursiveAI.OneHtml.Events.DomEvent e, object? state) => page.MirrorChecked(element);
 
+        // A click of the user's own that changes a checkbox or radio button makes its value the user's (HTML section 4.13).
         public override void Activate(MutableNode element, RecursiveAI.OneHtml.Events.DomEvent e)
         {
+            if (e.IsTrusted && page._bridge.ToNode(element) is { IsNull: false } control)
+            {
+                page.SetUserValidity([control], true);
+            }
         }
     }
 
