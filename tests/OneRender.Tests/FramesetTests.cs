@@ -68,4 +68,12 @@ public class FramesetTests
         p.Resize(400, 200);
         Assert.Equal("0,0,100,200 100,0,300,100 100,100,300,100", Frames(p));
     }
+
+    [Fact]
+    public void HugeListsAndManyChildrenStayBounded()
+    {
+        string cols = string.Concat(System.Linq.Enumerable.Repeat("1*,", 200000));
+        InteractivePage p = Load($"<frameset cols='{cols}' rows='{cols}'>{string.Concat(System.Linq.Enumerable.Repeat("<frame>", 5000))}</frameset>");
+        Assert.True(p.Page.Fragments.Count < 20000);
+    }
 }

@@ -9,6 +9,10 @@ public sealed partial class HtmlFrontEnd
     // The columns or rows of one frameset are bounded, so the rectangles a frameset makes are too.
     private const int MaxFrameTracks = 256;
 
+    // Every child reads its frameset's lists and counts the siblings before it, so both are bounded to keep a long page linear.
+    private const int MaxFrameListLength = 4096;
+    private const int MaxFrameChildren = 4096;
+
     // Chrome 156 draws 6px between the frames of a frameset that has borders and no border attribute.
     private const int DefaultFrameBorder = 6;
 
@@ -67,9 +71,14 @@ public sealed partial class HtmlFrontEnd
     private static bool HasRectangle(LayoutNode element, LayoutNode frameset)
     {
         int cells = FrameTracks(frameset.GetAttribute("cols")).Head.Length * FrameTracks(frameset.GetAttribute("rows")).Head.Length;
-        int before = 0;
+        int before = 0, walked = 0;
         for (LayoutNode c = frameset.FirstChild; !c.IsNull && c != element && before < cells; c = c.NextSibling)
         {
+            if (++walked > MaxFrameChildren)
+            {
+                return false;
+            }
+
             if (c.LocalName is "frame" or "frameset")
             {
                 before++;
@@ -112,6 +121,7 @@ public sealed partial class HtmlFrontEnd
     private static GridTrackList FrameTracks(string? list)
     {
         ReadOnlySpan<char> rest = list;
+        rest = rest[..Math.Min(rest.Length, MaxFrameListLength)];
         if (rest.EndsWith(','))
         {
             rest = rest[..^1];
