@@ -361,7 +361,7 @@ public sealed partial class InteractivePage
             if (_feed is null)
             {
                 _feed = FormStateFeed.For(_bridge.Doc).Join(_bridge.Doc, _bridge.Snap);
-                _feed.NotesRemovals = () => _page.Scroll.Used || _page.Styled.Frames is not null || !_hovered.IsNull;
+                _feed.NotesRemovals = () => _page.Scroll.Used || _page.Styled.Frames is not null || !_hovered.IsNull || _page.Motion is { HasEffects: true };
             }
 
             return _feed;
@@ -571,6 +571,7 @@ public sealed partial class InteractivePage
         s.CascadeEmpty = shown.Length == 0;
         if (s.Editor.Text.SequenceEqual(shown))
         {
+            s.CascadeRtl = s.TextIsRtl;
             return true;
         }
 
@@ -589,6 +590,7 @@ public sealed partial class InteractivePage
             s.ValueAtFocus = s.Editor.Text.ToString();
         }
 
+        s.CascadeRtl = s.TextIsRtl;
         s.RebuildDisplay();
         s.UpdateView(_lastTime);
         AddScratch(ref scratch, control);

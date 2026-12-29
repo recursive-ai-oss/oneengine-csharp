@@ -1291,7 +1291,7 @@ Deliberate differences from Chrome 156, kept for the specification or because th
 
 Only the cascade side of grid lanes layout is here; placing and sizing items is the layout engine's.
 
-- **`display`.** `grid-lanes` and `inline-grid-lanes` are single keywords; the two-keyword forms are `[ block | inline | run-in ] grid-lanes`
+- **`display`.** `grid-lanes` and `inline-grid-lanes` are single keywords; the two-keyword forms are `[ block | inline ] grid-lanes`
   in either order (`DisplayInside.GridLanes`). `grid-lanes` does not combine with `list-item`. The computed value serializes as Chrome
   does for these keywords, which web-platform-tests `css/css-display/parsing/tentative/display-computed.html` records: `block grid-lanes`
   is `grid-lanes`, and the inline form keeps its spelling: `inline-grid-lanes` stays `inline-grid-lanes`, while `inline grid-lanes` and
@@ -1508,6 +1508,12 @@ block-axis` (initial `horizontal`; computed `inline-axis` is `horizontal` and `b
 | baseline`, `-webkit-box-pack: start | center | end | justify`, `-webkit-box-flex: <number>` (negative values accepted, initial 0),
 `-webkit-box-ordinal-group: <integer >= 1>`, `-webkit-box-direction: normal | reverse` and `-webkit-line-clamp: none | <integer >= 1>`. The
 property table gets them from the generator's `PROPERTY_PATCHES` because the pinned extract names them without defining them.
+
+**Legacy box layout.** A `-webkit-box` that does not clamp lines is laid out as a flex container that never wraps. Its axis is
+`-webkit-box-orient` with `-webkit-box-direction`, `-webkit-box-pack` places the items on it and `-webkit-box-align` across it. A child grows and shrinks
+by `-webkit-box-flex` (negative counts as 0), is ordered by `-webkit-box-ordinal-group` and has no automatic minimum size. `flex-direction`,
+`flex-wrap`, `justify-content`, `align-items`, `align-self`, `order`, `flex-grow` and `flex-shrink` do not apply; `flex-basis` does (Chrome 156).
+A fieldset displayed this way keeps a block content box.
 
 **Legacy line clamping.** A `-webkit-box` or `-webkit-inline-box` whose `-webkit-line-clamp` is an integer and whose `-webkit-box-orient` is `vertical` or
 `block-axis` computes to `flow-root` (`inline-block` for the inline form), the way Chrome 156 reports it: the box is an ordinary block container that
