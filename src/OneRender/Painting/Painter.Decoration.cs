@@ -327,7 +327,10 @@ public sealed partial class Painter
         RectF gap = default;
         if (v.Control == ControlKind.Fieldset && FindLegend(f, v.BorderTopWidth, out Rect legend, out double shift, out double legendEnd))
         {
+            // The background and inset shadows are drawn in the box that border bounds, so every edge of it moves down with the border.
             g.Border = new RectF(g.Border.X, g.Border.Y + C(shift), g.Border.Width, Math.Max(0, g.Border.Height - C(shift)));
+            g.Padding = new RectF(g.Padding.X, g.Padding.Y + C(shift), g.Padding.Width, Math.Max(0, g.Padding.Height - C(shift)));
+            g.Content = new RectF(g.Content.X, g.Content.Y + C(shift), g.Content.Width, Math.Max(0, g.Content.Height - C(shift)));
             // Held inside the clip's outer rectangle (2px around the border box): outside it the even-odd rule would add area.
             float left0 = Math.Clamp(C(Snap(legend.X)), g.Border.X - 2, g.Border.X + g.Border.Width + 2);
             float right0 = Math.Clamp(C(Snap(legend.Right)), left0, g.Border.X + g.Border.Width + 2);
@@ -1105,7 +1108,8 @@ public sealed partial class Painter
     // antialiased pixels where two borders meet at a corner would blend with the background instead of with what is behind the box.
     private void AvoidBleed(BackgroundBoxKind k, int f, in ComputedValues v, in BoxGeometry g, ref RectF rect, ref CornerRadii radii)
     {
-        if (k != BackgroundBoxKind.BorderBox || g.Shape != 0 || !OpaqueSolidBorders(f, in v, in g))
+        // A fieldset leaves its top border out behind the legend, where the background then shows.
+        if (k != BackgroundBoxKind.BorderBox || g.Shape != 0 || v.Control == ControlKind.Fieldset || !OpaqueSolidBorders(f, in v, in g))
         {
             return;
         }

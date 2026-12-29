@@ -977,8 +977,8 @@ public sealed partial class Painter
             _list.RetireRange(_removedStart[k], _removedEnd[k]);
         }
 
-        bool cull = _cullOn;
-        _cullOn = false;
+        bool cull = _cullOn, cullClipped = _cullClippedOn;
+        _cullOn = _cullClippedOn = false;
         _elAny = false;
         try
         {
@@ -1040,6 +1040,7 @@ public sealed partial class Painter
         finally
         {
             _cullOn = cull;
+            _cullClippedOn = cullClipped;
         }
 
         // What each op added or removed, and so where the ones after it stand.

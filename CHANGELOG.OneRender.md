@@ -16,6 +16,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers or `javascript:` addresses. `IDataClipboard.Write` now also receives these default copies.
 
+### Fixed (writing modes)
+
+- Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
 ### Security
 
 - A `filter: url()` is not applied to a frame element that shows another origin's document, when the host says so with `IFrameHost.ShowsCrossOriginContent`.
