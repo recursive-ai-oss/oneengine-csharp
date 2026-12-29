@@ -426,7 +426,10 @@ internal static partial class PropertyAnimator
     /// Whether the two values of a property can be interpolated (CSS Values 4 §"Interpolation", Web Animations 1 §5.3). A pair that cannot, such as
     /// <c>auto</c> and a length, is animated discretely.
     /// </summary>
-    public static bool CanInterpolate(PropertyId id, in ComputedValues a, in ComputedValues b)
+    public static bool CanInterpolate(PropertyId id, in ComputedValues a, in ComputedValues b) => CanInterpolate(id, in a, in b, b.Ext.InterpolateKeywords);
+
+    // Keyframe values know nothing of the element they animate, so whether its sizing keywords interpolate is asked of the element.
+    private static bool CanInterpolate(PropertyId id, in ComputedValues a, in ComputedValues b, bool allowKeywords)
     {
         switch (Kinds[(int)id])
         {
@@ -466,6 +469,11 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in a, id), lb = GetLength(in b, id);
+                if (IsSizingProperty(id) && (SideOf(la) != SizeSide.Length || SideOf(lb) != SizeSide.Length))
+                {
+                    return CalcSizePair(la, lb, allowKeywords);
+                }
+
                 AnchorExpr? ea = AnchorExprOf(in a, id), eb = AnchorExprOf(in b, id);
                 if (ea is not null || eb is not null)
                 {
@@ -563,7 +571,8 @@ internal static partial class PropertyAnimator
             return CanInterpolate(id, in from, in to);
         }
 
-        if (!CanInterpolate(id, in from, in to))
+        bool keywords = result.Ext.InterpolateKeywords;
+        if (!CanInterpolate(id, in from, in to, keywords))
         {
             CopyDiscrete(table, id, in from, in to, progress, ref result);
             return false;
@@ -610,7 +619,9 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in from, id), lb = GetLength(in to, id);
-                SetLength(ref result, id, LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
+                SetLength(ref result, id, IsSizingProperty(id) && progress != 1 && CalcSizePair(la, lb, keywords)
+                    ? CombineCalcSize(la, 1 - progress, lb, progress)
+                    : LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
                 if (id == PropertyId.FlexBasis)
                 {
                     result.FlexBasisContent = false;

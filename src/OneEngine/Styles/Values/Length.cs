@@ -314,6 +314,15 @@ internal sealed class CalcSizeValue : IEquatable<CalcSizeValue>
     // unzoomed size and percentage basis.
     public CalcSizeValue Scaled(double factor) => new(Basis.Scaled(factor), Any, _expr, in _context, _zoom * factor);
 
+    /// <summary>The calculation as written.</summary>
+    public string Expression => _expr;
+
+    /// <summary>What the calculation's relative lengths are of.</summary>
+    public LengthContext Context => _context;
+
+    /// <summary>The effective zoom the calculation was written under.</summary>
+    public double Zoom => _zoom;
+
     /// <summary>The basis; meaningless when <see cref="Any"/>.</summary>
     public Length Basis { get; }
 

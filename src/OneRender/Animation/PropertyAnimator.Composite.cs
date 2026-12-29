@@ -50,12 +50,15 @@ internal static partial class PropertyAnimator
             case Kind.Length:
             {
                 Length a = GetLength(in underlying, id), b = GetLength(in effect, id);
-                if (!LengthLike(a, true) || !LengthLike(b, true))
+                bool sized = IsSizingProperty(id) && CalcSizePair(a, b, underlying.Ext.InterpolateKeywords);
+                if (!sized && (!LengthLike(a, true) || !LengthLike(b, true)))
                 {
                     break;
                 }
 
-                SetLength(ref result, id, AddLengths(a.Kind == LengthKind.Normal ? Length.Zero : a, b.Kind == LengthKind.Normal ? Length.Zero : b, NonNegative(id)));
+                SetLength(ref result, id, sized
+                    ? CombineCalcSize(a, 1, b, 1)
+                    : AddLengths(a.Kind == LengthKind.Normal ? Length.Zero : a, b.Kind == LengthKind.Normal ? Length.Zero : b, NonNegative(id)));
                 if (id == PropertyId.FlexBasis)
                 {
                     result.FlexBasisContent = false;
