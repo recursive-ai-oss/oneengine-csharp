@@ -903,7 +903,7 @@ internal sealed partial class Fragmenter
                 return;
             }
 
-            int k = PulledPastBreak(FindK(cTop, p.KStart, p.KEnd, in p), box, c, in p);
+            int k = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, p.KStart, p.KEnd, in p), box, c, cTop, in p), box, c, in p);
             bool pushedFloat = _kind == FragmentationKind.Column && !box.IsNull && (box.Flags & BoxTraits.OutOfFlow) != 0 && box.Values.Floating != FloatKind.None
                 && AvoidInside(box.Values.BreakInside) && k < p.KEnd && FindKEnd(cBot, p.KStart, p.KEnd, in p) > k && cBot - cTop <= ColumnHeightOf(k) + Eps;
             if (pushedFloat)
@@ -991,6 +991,14 @@ internal sealed partial class Fragmenter
                     k = FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p);
                 }
 
+                if (_rPlan.Balanced && !_rPlan.Wrap && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind != LengthKind.Auto && !HasTopOffset(box) && cTop - rowStart >= _rH - Eps)
+                {
+                    // Balanced columns can end above the container's bottom edge. A box measured up from that edge and lying wholly
+                    // below the columns is not cut by them: it hangs below the first one.
+                    k = p.KStart;
+                    colY = cTop - rowStart;
+                }
+
                 parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
             }
 
@@ -1071,7 +1079,7 @@ internal sealed partial class Fragmenter
         bool oof = IsAbsolute(box) && SplitsHere(c, pi);
         int rs = oof ? _af[0].KStart : p.KStart, re = oof ? _af[0].KEnd : p.KEnd;
         AFrame rangeFrame = oof ? default : p;
-        int kS = PulledPastBreak(FindK(cTop, rs, re, in rangeFrame), box, c, in p);
+        int kS = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p);
         bool staticMoved = false;
         if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind == LengthKind.Auto
             && !ParentIsFlexOrGrid(c) && cTop >= p.LastFlowBottom - Eps)
@@ -1474,6 +1482,21 @@ internal sealed partial class Fragmenter
         }
 
         return Math.Max(k, FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p));
+    }
+
+    // A box with no height that cannot break, but has content reaching out of it, fits at the very end of the column its previous
+    // sibling fills; the break falls after it (CSS Break 3 section 4.1), so its content hangs below that column.
+    private int StaysAtColumnEnd(int k, Box box, int c, double cTop, in AFrame p)
+    {
+        if (_kind != FragmentationKind.Column || !p.HasLast || box.IsNull || box.Level != BoxLevel.Block || (box.Flags & BoxTraits.OutOfFlow) != 0
+            || !box.Values.HasSizeContainment || _t.BorderBoxOf(c).Height > Eps || _t.OverflowOf(c).Bottom <= Eps || p.LastFlowBottom < cTop - Eps
+            || (Map(box.Values.BreakBefore) & ForcedMask) != 0)
+        {
+            return k;
+        }
+
+        int before = FindKEnd(cTop, p.KStart, p.KEnd, in p);
+        return before == k - 1 ? before : k;
     }
 
     private bool ParentIsFlexOrGrid(int c)

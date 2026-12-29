@@ -358,12 +358,15 @@ public sealed partial class HtmlTokenizer
         return true;
     }
 
+    // Not a range search: its precompiled code for char boxes the bounds on every call.
+    private static readonly SearchValues<char> UpperOrNul = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ\0");
+
     // The tag name is the source text lowercased; it is only copied when it has an uppercase letter or a NUL.
     private TextRef MakeName(int start, int end)
     {
         var r = new TextRef { Start = start, Length = end - start, SourceStart = start, SourceEnd = end };
         ReadOnlySpan<char> span = Text.Slice(start, end - start);
-        if (span.IndexOfAnyInRange('A', 'Z') < 0 && span.IndexOf('\0') < 0)
+        if (!span.ContainsAny(UpperOrNul))
         {
             return r;
         }
@@ -385,7 +388,7 @@ public sealed partial class HtmlTokenizer
             }
         }
 
-        if (span.IndexOfAnyInRange('A', 'Z') < 0 && span.IndexOf('\0') < 0)
+        if (!span.ContainsAny(UpperOrNul))
         {
             return new TextRef { Start = start, Length = end - start, SourceStart = start, SourceEnd = end };
         }
