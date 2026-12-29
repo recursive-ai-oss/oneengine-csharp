@@ -88,7 +88,7 @@ public sealed partial class LayoutQueries
 
             // The bounds of a run of glyphs leave room for overhang and accents a quarter em and more around the text.
             RectF ink = item.RootBounds;
-            if (item.Kind == ItemKind.GlyphRun)
+            if (item.Kind is ItemKind.GlyphRun or ItemKind.StrokeGlyphRun)
             {
                 float em = item.GlyphRun.FontSize;
                 ink = new RectF(ink.X + (em * 0.25f), ink.Y + (em * 0.1f), ink.Width - (em * 0.5f), ink.Height - (em * 0.35f));

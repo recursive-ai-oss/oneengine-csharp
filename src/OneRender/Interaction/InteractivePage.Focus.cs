@@ -313,6 +313,7 @@ public sealed partial class InteractivePage
 
     private void FireWindowFocus(string type, double time)
     {
+        _fe = _fe.KeptByScript ? new FocusEvent("focus") : _fe;
         FocusEvent e = _fe.IsDispatching ? new FocusEvent(type) : _fe;
         e.Ctx ??= _bridge;
         e.Reset(type, false, false, time);

@@ -231,6 +231,12 @@ public sealed partial class InteractivePage
         return slot is not null && slot.HasPending && slot.Pending.Equals(Renode(element));
     }
 
+    private bool IsConnectedNow(Node node)
+    {
+        Node now = Renode(node);
+        return !now.IsNull && (_mutable is null || _bridge.ToMutable(now).IsConnected);
+    }
+
     private static void SetPendingCapture(PointerSlot slot, Node element)
     {
         slot.Pending = element;
