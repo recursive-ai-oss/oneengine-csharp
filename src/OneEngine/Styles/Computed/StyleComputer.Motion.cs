@@ -819,7 +819,7 @@ internal static class TransitionShorthands
             ["overflow"] = [PropertyId.OverflowX, PropertyId.OverflowY],
             ["background"] = [PropertyId.BackgroundColor, PropertyId.BackgroundImage, PropertyId.BackgroundPositionX, PropertyId.BackgroundPositionY, PropertyId.BackgroundSize, PropertyId.BackgroundRepeat, PropertyId.BackgroundOrigin, PropertyId.BackgroundClip, PropertyId.BackgroundAttachment],
             ["background-position"] = [PropertyId.BackgroundPositionX, PropertyId.BackgroundPositionY],
-            ["columns"] = [PropertyId.ColumnWidth, PropertyId.ColumnCount],
+            ["columns"] = [PropertyId.ColumnWidth, PropertyId.ColumnCount, PropertyId.ColumnHeight, PropertyId.ColumnWrap],
             ["column-rule"] = [PropertyId.ColumnRuleWidth, PropertyId.ColumnRuleStyle, PropertyId.ColumnRuleColor],
             ["text-decoration"] = [PropertyId.TextDecorationLine, PropertyId.TextDecorationStyle, PropertyId.TextDecorationColor, PropertyId.TextDecorationThickness],
             ["list-style"] = [PropertyId.ListStyleType, PropertyId.ListStylePosition, PropertyId.ListStyleImage],

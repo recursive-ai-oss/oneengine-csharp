@@ -135,6 +135,8 @@ public sealed partial class BlockLayoutEngine
             StretchedRatioWidth(ref parent, child, in v, ref minC, ref maxC);
         }
 
+        ref readonly ComputedValues cv = ref _boxes.Make(parent.Box).Values;
+        FlexFactors(in v, cv.Ext.LegacyBox, out int order, out double grow, out double shrink);
         double baseOuter = maxC;
         bool definiteBasis = false;
         if (parent.Flex is not (3 or 5 or 6) && !v.FlexBasisContent && v.FlexBasis.IsPx)
@@ -157,7 +159,7 @@ public sealed partial class BlockLayoutEngine
             }
 
             definiteBasis = true;
-            if (v.MinWidth.Kind == LengthKind.Auto && v.Width.Kind == LengthKind.Auto && !v.IsScrollContainer)
+            if (!cv.Ext.LegacyBox && v.MinWidth.Kind == LengthKind.Auto && v.Width.Kind == LengthKind.Auto && !v.IsScrollContainer)
             {
                 // Flexbox §4.5: the automatic minimum size (its min-content size) keeps the item from contributing less than that.
                 baseOuter = Math.Max(baseOuter, minC);
@@ -167,17 +169,17 @@ public sealed partial class BlockLayoutEngine
         // Probe (Chrome 156, testdata/forms-probes/avatar/b): an item whose flex base size is its max-content size contributes its own
         // min-content size to a min-content measurement even when it cannot shrink, so `flex: none` does not hold it at its max-content.
         // Only a definite basis (a length) holds the contribution from below.
-        if (v.FlexShrink == 0 && definiteBasis)
+        if (shrink == 0 && definiteBasis)
         {
             minC = Math.Max(minC, baseOuter);
         }
 
-        if (v.FlexGrow == 0)
+        if (grow == 0)
         {
             maxC = Math.Min(maxC, baseOuter);
         }
 
-        if (v.FlexShrink == 0 && definiteBasis)
+        if (shrink == 0 && definiteBasis)
         {
             // Flexbox section 9.9.1: an item that cannot shrink contributes at least its flex base size to a max-content size as well.
             maxC = Math.Max(maxC, baseOuter);
@@ -185,7 +187,6 @@ public sealed partial class BlockLayoutEngine
 
         minC = Math.Min(minC, maxC);
         double lastTrim = 0;
-        ref readonly ComputedValues cv = ref _boxes.Make(parent.Box).Values;
         if (cv.Ext.MarginTrim != 0 && v.Position is not (PositionKind.Absolute or PositionKind.Fixed))
         {
             // CSS Box 4 section 3.3: the margins of the items at the container's content edges are not part of what it needs.
@@ -256,7 +257,7 @@ public sealed partial class BlockLayoutEngine
                         }
 
                         // Three values per item on the stack: its order, its outer main size and its cross contribution.
-                        _ibal[_ibalTop++] = v.Order;
+                        _ibal[_ibalTop++] = order;
                         if (_ibalTop + 1 >= _ibal.Length)
                         {
                             Array.Resize(ref _ibal, _ibal.Length * 2);

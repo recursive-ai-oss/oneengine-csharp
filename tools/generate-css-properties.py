@@ -92,6 +92,9 @@ LEGACY_ALIASES["-webkit-text-combine"] = "text-combine-upright"
 
 # Longhand lists the pinned extract leaves out. `text-box` is a shorthand of text-box-trim and text-box-edge in CSS Inline 3
 # (https://drafts.csswg.org/css-inline-3/#text-box-shorthand) but the extract's row has no longhands.
+# Longhands a shorthand resets that the extract does not list: CSS Multi-column 2, columns also resets column-wrap.
+LONGHAND_ADDITIONS = {"columns": ["column-wrap"]}
+
 LONGHAND_PATCHES = {
     "text-box": ["text-box-trim", "text-box-edge"],
     # CSS Tables 3 has one property; Chrome 156 (black box) makes it the shorthand of the two -webkit- halves, which real style sheets set.
@@ -185,6 +188,8 @@ def main():
         if p["name"] in LONGHAND_PATCHES:
             assert not p.get("longhands"), p["name"]
             p["longhands"] = LONGHAND_PATCHES[p["name"]]
+        if p["name"] in LONGHAND_ADDITIONS:
+            p["longhands"] = p["longhands"] + LONGHAND_ADDITIONS[p["name"]]
         if p["name"] in PROPERTY_PATCHES:
             for k, v in PROPERTY_PATCHES[p["name"]].items():
                 assert not p.get(k), (p["name"], k)

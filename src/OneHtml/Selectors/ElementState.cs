@@ -2021,7 +2021,7 @@ internal static class ElementState
     }
 
     /// <summary>0 none, 1 left-to-right, 2 right-to-left (a simplified Unicode bidi class: letters in the right-to-left scripts are R/AL).</summary>
-    private static int FirstStrong(ReadOnlySpan<char> text)
+    internal static int FirstStrong(ReadOnlySpan<char> text)
     {
         int i = 0;
         while (i < text.Length)

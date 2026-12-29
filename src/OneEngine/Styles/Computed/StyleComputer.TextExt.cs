@@ -398,6 +398,50 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case PropertyId.WebkitBoxPack:
+            {
+                if (!Word(v, ["start", "center", "end", "justify"], out int bp))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxPack = (byte)bp;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxDirection:
+            {
+                if (!Word(v, ["normal", "reverse"], out int bd))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxReverse = bd == 1;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxFlex:
+            {
+                if (!ListNumber(v, out double boxFlex) || !double.IsFinite(boxFlex))
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxFlex = boxFlex;
+                return true;
+            }
+
+            case PropertyId.WebkitBoxOrdinalGroup:
+            {
+                if (!TryInteger(v, out int group) || group < 1)
+                {
+                    return false;
+                }
+
+                _r.Ext.BoxOrdinalM1 = group - 1;
+                return true;
+            }
+
             case PropertyId.FlexLineCount:
             {
                 // Flexbox 2 section 6.1: <integer [1,∞]>; a math function is clamped into the range (CSS Values 4 section 10.12).

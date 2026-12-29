@@ -86,6 +86,12 @@ internal static class PseudoNames
 
     public static int ScrollButtonKindOf(string indexName)
     {
+        // Asked for every pseudo-element cascade: most names are ruled out by their first letter.
+        if (!indexName.StartsWith('s'))
+        {
+            return -1;
+        }
+
         int i = Array.IndexOf(ScrollButtonNames, indexName);
         return i < 0 ? -1 : (int)PseudoElementKind.ScrollButtonUp + i;
     }
