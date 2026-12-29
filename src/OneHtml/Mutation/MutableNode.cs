@@ -308,21 +308,24 @@ public readonly partial struct MutableNode : IEquatable<MutableNode>
     }
 
     /// <summary>
-    /// A style sheet the host set directly on this <c>style</c> or <c>link</c> element, or null (the default). On a <c>style</c> element it replaces the sheet
-    /// parsed from the element's text, which stays as it is (CSSOM <c>insertRule</c>, <c>deleteRule</c> and <c>replaceSync</c> on its sheet: the host
-    /// keeps the rules and sets the new text here). On a <c>link</c> element it is the sheet that arrived for it, used without the style source options'
-    /// resolver. Setting it is reported in the next commit's <see cref="DocumentChanges.AdoptedStyleSheetsChanged"/>, and a restyle then re-matches only
-    /// what the old and new rules reach. Make styles for a new snapshot from <see cref="MutableDocument.CreateStyleSourceOptions"/>.
+    /// A style sheet the host set directly on this <c>style</c> or <c>link</c> element or <c>xml-stylesheet</c> processing instruction, or null (the
+    /// default). On a <c>style</c> element it replaces the sheet parsed from the element's text, which stays as it is (CSSOM <c>insertRule</c>,
+    /// <c>deleteRule</c> and <c>replaceSync</c> on its sheet: the host keeps the rules and sets the new text here). On a <c>link</c> element it is the
+    /// sheet that arrived for it, used without the style source options' resolver. On a processing instruction it is the sheet the host fetched for it:
+    /// it applies, ahead of the sheets of elements, while the instruction is a child of the document before the document element and its <c>media</c>
+    /// matches; nothing is fetched for an instruction without one. Setting it is reported in the next commit's
+    /// <see cref="DocumentChanges.AdoptedStyleSheetsChanged"/>, and a restyle then re-matches only what the old and new rules reach. Make styles for a
+    /// new snapshot from <see cref="MutableDocument.CreateStyleSourceOptions"/>.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Set on a node that is not an element.</exception>
+    /// <exception cref="InvalidOperationException">Set on a node that is neither an element nor an <c>xml-stylesheet</c> processing instruction.</exception>
     public ElementSheet? OwnSheet
     {
         get => D.OwnSheetOf(S);
         set
         {
-            if (Kind != NodeKind.Element)
+            if (Kind != NodeKind.Element && !(Kind == NodeKind.ProcessingInstruction && LocalName == "xml-stylesheet"))
             {
-                throw new InvalidOperationException("Only an element can hold a style sheet.");
+                throw new InvalidOperationException("Only an element or an xml-stylesheet processing instruction can hold a style sheet.");
             }
 
             D.SetOwnSheet(S, value);
