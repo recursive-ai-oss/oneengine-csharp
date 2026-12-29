@@ -55,17 +55,10 @@ public sealed partial class InteractivePage
 
         if (!s.IsNull && pseudo != PseudoElementTarget.None)
         {
-            StyledNodeKind want = pseudo == PseudoElementTarget.Before ? StyledNodeKind.Before : StyledNodeKind.After;
-            StyledNode c = s.FirstChild;
-            while (!c.IsNull && c.Kind != want)
-            {
-                c = c.NextSibling;
-            }
-
-            s = c;
+            s = _page.Styled.FindPseudoBox(s, pseudo);
         }
 
-        if (!s.IsNull && pseudo is PseudoElementTarget.None or PseudoElementTarget.Before or PseudoElementTarget.After && property.StartsWith("--", StringComparison.Ordinal))
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || AnimationKeys.HasBox(pseudo)) && property.StartsWith("--", StringComparison.Ordinal))
         {
             return motion.TryGetCustomValue(_page.Styled, s.Index, property, out string custom) ? custom : null;
         }
@@ -78,7 +71,7 @@ public sealed partial class InteractivePage
                 : null;
         }
 
-        if (!motion.AffectsProperty(_page.Styled, s.Index, id))
+        if (!motion.AffectsProperty(_page.Styled, s.Index, id == PropertyId.BaselineShift ? PropertyId.VerticalAlign : id))
         {
             return null;
         }

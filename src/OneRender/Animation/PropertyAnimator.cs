@@ -67,6 +67,7 @@ internal static partial class PropertyAnimator
         RuleColors,
         RuleInset,
         Components,
+        ColorPair,
         CornerShape,
         BorderShape,
     }
@@ -132,6 +133,7 @@ internal static partial class PropertyAnimator
         Set(Kind.Components, PropertyId.BorderSpacing, PropertyId.BorderImageSlice, PropertyId.BorderImageWidth, PropertyId.BorderImageOutset,
             PropertyId.ShapeMargin, PropertyId.ShapeImageThreshold, PropertyId.Clip, PropertyId.ContainIntrinsicWidth, PropertyId.ContainIntrinsicHeight,
             PropertyId.ObjectViewBox, PropertyId.FontStyle);
+        Set(Kind.ColorPair, PropertyId.ScrollbarColor);
         Set(Kind.AspectRatio, PropertyId.AspectRatio);
         Set(Kind.Grid, PropertyId.GridTemplateColumns, PropertyId.GridTemplateRows);
         Set(Kind.Layered, PropertyId.BackgroundPositionX, PropertyId.BackgroundPositionY, PropertyId.BackgroundSize, PropertyId.MaskPosition, PropertyId.MaskSize);
@@ -423,11 +425,11 @@ internal static partial class PropertyAnimator
             PropertyId.PerspectiveOrigin => v.PerspectiveOrigin,
             _ => v.ObjectPosition,
         };
-        return new PositionSpec(FromStart(p.X), FromStart(p.Y));
+        return new PositionSpec(PercentFromStart(p.X), PercentFromStart(p.Y));
     }
 
     // A percentage measured from the far edge is the rest of 100% from the near one, so two positions add and interpolate alike.
-    private static PositionAxis FromStart(PositionAxis a) =>
+    private static PositionAxis PercentFromStart(PositionAxis a) =>
         a.FromEnd && a.Offset.Kind == LengthKind.Percent ? new PositionAxis(Length.FromPercent(100 - a.Offset.Value), false) : a;
 
     private static void SetPosition(ref ComputedValues v, PropertyId id, PositionSpec p)
@@ -566,6 +568,9 @@ internal static partial class PropertyAnimator
             case Kind.Color:
                 // caret-color and accent-color: `auto` is a keyword and does not interpolate with a color (CSS UI 4).
                 return !ColorAuto(in a, id) && !ColorAuto(in b, id);
+            case Kind.ColorPair:
+                // CSS Scrollbars 1 §2: the thumb and track colors interpolate; `auto` does not.
+                return !a.ScrollbarColorAuto && !b.ScrollbarColorAuto;
             case Kind.Components:
                 return ComponentsInterpolable(id, in a, in b);
             case Kind.AspectRatio:
@@ -730,6 +735,11 @@ internal static partial class PropertyAnimator
                 return true;
             }
 
+            case Kind.ColorPair:
+                result.ScrollbarColorAuto = false;
+                result.ScrollbarThumbColor = LerpColor(from.ScrollbarThumbColor.Resolve(context.CurrentColor), to.ScrollbarThumbColor.Resolve(context.CurrentColor), progress);
+                result.ScrollbarTrackColor = LerpColor(from.ScrollbarTrackColor.Resolve(context.CurrentColor), to.ScrollbarTrackColor.Resolve(context.CurrentColor), progress);
+                return true;
             case Kind.AspectRatio:
                 InterpolateAspectRatio(in from, in to, progress, ref result);
                 return true;

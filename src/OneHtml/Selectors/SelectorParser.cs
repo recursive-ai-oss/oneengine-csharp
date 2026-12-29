@@ -56,6 +56,9 @@ internal static class SelectorParser
         /// <summary>True for the user-agent sheet, whose <c>:fullscreen</c> means the element's own flag and not a shadow host above it.</summary>
         public bool UserAgent;
 
+        /// <summary>True while parsing the argument of :is(), :where(), :not() or :has().</summary>
+        public bool LogicalArgument;
+
         /// <summary>True while parsing the argument of :host(), :host-context() or ::slotted(): every complex selector must be one compound (the argument is a &lt;compound-selector&gt;).</summary>
         public bool CompoundOnly;
 
@@ -400,7 +403,7 @@ internal static class SelectorParser
 
             // Writing the item can repair it (an unclosed bracket gets its close, an unterminated string its quote), and a
             // repaired item may be a valid selector, which would then match on the next parse. Keep it only if it is still invalid.
-            var probe = new State { Limits = st.Limits, Namespaces = st.Namespaces, Tree = t, Probe = true, Restrict = st.Restrict, CompoundOnly = st.CompoundOnly, Gathered = new() };
+            var probe = new State { Limits = st.Limits, Namespaces = st.Namespaces, Tree = t, Probe = true, Restrict = st.Restrict, CompoundOnly = st.CompoundOnly, LogicalArgument = st.LogicalArgument, Gathered = new() };
             ComponentValue[] arr = ToArray(only.Children);
             try
             {
@@ -589,6 +592,8 @@ internal static class SelectorParser
             }
         }
 
+        ImplyDefaultNamespace(st, compounds);
+
         var cs = new ComplexSelector
         {
             Compounds = compounds,
@@ -676,6 +681,30 @@ internal static class SelectorParser
         cs.SubjectMentionsHost = Array.Exists(cs.Compounds[^1].Parts, x => x.MentionsHost);
 
         cs.Key = SelectorKey.Of(cs.Compounds[^1]);
+    }
+
+    // Selectors 4 section 5.3: with a default namespace, a compound with no type selector has an implied universal selector in that
+    // namespace. A compound of only :host forms has none, and nor has the subject compound of an argument of :is(), :where(),
+    // :not() or :has().
+    private static void ImplyDefaultNamespace(State st, Compound[] compounds)
+    {
+        if (st.Namespaces is null || !st.Namespaces.TryGetValue(string.Empty, out string? uri))
+        {
+            return;
+        }
+
+        int count = st.LogicalArgument ? compounds.Length - 1 : compounds.Length;
+        for (int i = 0; i < count; i++)
+        {
+            Compound k = compounds[i];
+            if (k.IsFeaturelessHost || (k.Parts.Length > 0 && k.Parts[0].Kind == SimpleKind.Type))
+            {
+                continue;
+            }
+
+            var universal = new Simple { Kind = SimpleKind.Type, Name = "*", LowerName = "*", IsUniversal = true, Implied = true, Ns = NsKind.Specific, NsUri = uri };
+            k.Parts = [universal, .. k.Parts];
+        }
     }
 
     // ---- compound selectors ----
@@ -1405,8 +1434,10 @@ internal static class SelectorParser
             // Chrome also takes a scrollbar pseudo-element after ::details-content.
             bool ofContent = lastPe == "details-content" && doubleColon && !isFn
                 && (Css.PseudoNames.IsScrollbarName(lower) || lower is "before" or "after" or "first-line" or "first-letter" or "marker" or "placeholder" or "file-selector-button");
+            // CSS Forms 1: a rule may name the usual pseudo-elements of the picker; they parse, and none has a box of its own yet.
+            bool ofPicker = lastPe == "picker" && doubleColon && lower is "before" or "after" or "marker" or "placeholder" or "picker";
             if (!allowPe || lastPe == "slotted" && !s_afterSlotted.Contains(lower) || lastPe == "part" && lower is "part" or "slotted"
-                || lastPe is not null and not ("part" or "slotted") && !markerOfGenerated && !ofColumn && !ofContent)
+                || lastPe is not null and not ("part" or "slotted") && !markerOfGenerated && !ofColumn && !ofContent && !ofPicker)
             {
                 return null;
             }
@@ -1434,11 +1465,13 @@ internal static class SelectorParser
                 // ones, and after ::part() also the element-state ones. After ::slotted() only :is() and :where() parse, and every
                 // item of theirs is invalid (see below).
                 // ::highlight() takes no pseudo-class after it (WPT css-highlight-api/highlight-pseudo-parsing.html).
-                bool ok = lastPe != "highlight" && (lastPe is "part" or "details-content" ? s_afterPart.Contains(lower) : lastPe == "slotted" ? lower is "is" or "where" : s_afterPseudoElement.Contains(lower) || (lastPe == "scroll-marker" && lower is "target-current" or "target-before" or "target-after" or "is" or "where" or "not")
+                bool ok = lastPe is "selection" or "target-text" or "spelling-error" or "grammar-error" or "search-text"
+                    // CSS Pseudo-Elements 4 section 3: a highlight has no user action state; a search result is current or not.
+                    ? lastPe == "selection" && lower == "window-inactive" || lastPe == "search-text" && lower is "current" or "not"
+                    : lastPe != "highlight" && (lastPe is "part" or "details-content" ? s_afterPart.Contains(lower) : lastPe == "slotted" ? lower is "is" or "where" : s_afterPseudoElement.Contains(lower) || (lastPe == "scroll-marker" && lower is "target-current" or "target-before" or "target-after" or "is" or "where" or "not")
                     // CSS Overflow 5 section 3.4: a scroll button is a button-like box that matches :enabled or :disabled by whether its container can scroll that way.
                     || (lastPe == "scroll-button" && lower is "enabled" or "disabled")
-                    || (lastPe == "selection" && lower == "window-inactive")
-                    );
+                    || (lastPe == "file-selector-button" && lower is "is" or "where" or "not"));
 
                 // CSS View Transitions 1 section 3.1: a named part takes :only-child, which asks whether it has siblings in its tree; the
                 // pseudo-elements of a transition take no other pseudo-class.
@@ -1470,12 +1503,15 @@ internal static class SelectorParser
                 st.Restrict = Restriction.AfterSlotted;
             }
 
+            bool logical = st.LogicalArgument;
+            st.LogicalArgument = isFn && lower is "is" or "where" or "not" or "has";
             result = isFn ? ParseFunctionalPseudoClass(st, c, lower, depth, insideHas) : onScrollbar ? ParseScrollbarPseudoClass(lower) : ParseSimplePseudoClass(lower);
             if (st.UserAgent && result is { Pseudo: PseudoKind.Fullscreen })
             {
                 result.Pseudo = PseudoKind.FullscreenElement;
             }
 
+            st.LogicalArgument = logical;
             st.Restrict = saved;
             if (result is not null && lastPe == "slotted")
             {
@@ -1613,11 +1649,7 @@ internal static class SelectorParser
                 }
 
                 string d = AsciiLower(args[a].Token.Value);
-                if (d is not ("ltr" or "rtl"))
-                {
-                    return null;
-                }
-
+                // Selectors 4 section 7.1: any identifier is valid; one other than ltr and rtl matches nothing.
                 return new Simple { Kind = SimpleKind.Dir, Name = "dir", Value = d, Specificity = new Specificity(0, 1, 0), Deps = SelectorDependencies.LangOrDir };
             }
 
@@ -2020,7 +2052,7 @@ internal static class SelectorParser
 
             if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int m))
             {
-                m = int.MaxValue / 2;
+                m = int.MaxValue;
             }
 
             bn = -m;
@@ -2039,7 +2071,7 @@ internal static class SelectorParser
         }
 
         // Beyond 32 bits the value is clamped: such a position is never reached in a document of fewer than 2^31 nodes.
-        r = d >= int.MaxValue / 2 ? int.MaxValue / 2 : d <= int.MinValue / 2 ? int.MinValue / 2 : (int)d;
+        r = d >= int.MaxValue ? int.MaxValue : d <= int.MinValue ? int.MinValue : (int)d;
         return true;
     }
 

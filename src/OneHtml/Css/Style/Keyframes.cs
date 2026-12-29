@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -413,6 +415,35 @@ internal static class KeyframeParser
     }
 }
 
+// The element's custom properties with those a keyframe sets over them; one set to a CSS-wide keyword keeps the element's value.
+internal sealed class KeyframeCustomValues(IReadOnlyDictionary<string, string> under, Dictionary<string, KeyframeValue> over) : IReadOnlyDictionary<string, string>
+{
+    public bool TryGetValue(string key, [MaybeNullWhen(false)] out string value)
+    {
+        if (over.TryGetValue(key, out KeyframeValue set) && !set.InvalidAtComputedValueTime && set.Value is not ("initial" or "inherit" or "unset" or "revert" or "revert-layer" or "revert-rule"))
+        {
+            value = set.Value;
+            return true;
+        }
+
+        return under.TryGetValue(key, out value);
+    }
+
+    public bool ContainsKey(string key) => TryGetValue(key, out _);
+
+    public string this[string key] => TryGetValue(key, out string? value) ? value : throw new KeyNotFoundException(key);
+
+    public IEnumerable<string> Keys => under.Keys.Union(over.Keys, StringComparer.Ordinal).Where(ContainsKey);
+
+    public IEnumerable<string> Values => Keys.Select(k => this[k]);
+
+    public int Count => Keys.Count();
+
+    public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => Keys.Select(k => KeyValuePair.Create(k, this[k])).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 internal static class KeyframeResolver
 {
     private sealed class Block
@@ -511,12 +542,20 @@ internal static class KeyframeResolver
                 Tf = d.TimingFunction is null ? null : FirstItem(d.TimingFunction),
                 Comp = d.Composition is null ? null : FirstItem(d.Composition).AsciiLower(),
             };
-            foreach (StyleValue v in d.Values)
+            ApplyCustom(d.Custom, style, b.Custom);
+
+            // CSS Variables 1 section 2: the animated custom properties are in the element's cascade, so the keyframe's own var() sees them.
+            IReadOnlyDictionary<string, string> custom = style.Custom.Values;
+            if (b.Custom.Count > 0)
             {
-                Apply(v, style, mode, b.Values, expansions);
+                custom = new KeyframeCustomValues(custom, b.Custom);
             }
 
-            ApplyCustom(d.Custom, style, b.Custom);
+            foreach (StyleValue v in d.Values)
+            {
+                // A shorthand expanded under another block's custom properties is not this block's.
+                Apply(v, style, custom, mode, b.Values, b.Custom.Count > 0 ? new() : expansions);
+            }
 
             blocks.Add(b);
         }
@@ -752,7 +791,7 @@ internal static class KeyframeResolver
     private static AttrScope? Drawing(ComponentValueList value, string property) =>
         RandomFunction.Contains(value) ? new AttrScope(static _ => null) { Property = property } : null;
 
-    private static void Apply(StyleValue v, ComputedStyle style, int mode, Dictionary<int, KeyframeValue> into, Dictionary<ParsedDeclaration, ShorthandExpansion?> expansions)
+    private static void Apply(StyleValue v, ComputedStyle style, IReadOnlyDictionary<string, string> custom, int mode, Dictionary<int, KeyframeValue> into, Dictionary<ParsedDeclaration, ShorthandExpansion?> expansions)
     {
         ParsedDeclaration d = v.Declaration!;
         string name = PropertyIds.Info[v.PropertyId].Name;
@@ -770,7 +809,7 @@ internal static class KeyframeResolver
         {
             if (!expansions.TryGetValue(d, out ShorthandExpansion? ex))
             {
-                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, style.Custom.Values, null, Drawing(d.FullValue, shorthand));
+                SubstitutionResult sub = VarSubstitution.Substitute(d.FullValue, custom, null, Drawing(d.FullValue, shorthand));
                 ComponentValueList whole = sub.Value;
                 if (d.Rule.Quirks && sub.IsValid)
                 {
@@ -805,7 +844,7 @@ internal static class KeyframeResolver
             return;
         }
 
-        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, style.Custom.Values, null, Drawing(v.Tokens, name));
+        SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom, null, Drawing(v.Tokens, name));
         if (!r.IsValid)
         {
             into[slot] = unset;

@@ -134,11 +134,14 @@ public sealed partial class BoxTree
         WrapTableRun(box, ref runHead, ref runTail, inlineParent);
     }
 
+    // Set while a build has put a table part directly in an inline box (see Visit).
+    private bool _inlineTableParts;
+
     private void WrapTableRun(int parent, ref int head, ref int tail, bool inlineParent = false)
     {
         if (head >= 0)
         {
-            // CSS Tables 3 §2.2.1 (generate missing parents): where the misparented parts sit in an inline box (or a run-in or ruby box,
+            // CSS Tables 3 §2.2.1 (generate missing parents): where the misparented parts sit in an inline box (or a ruby box,
             // which inlinify their children) the anonymous box is an inline-table, otherwise a table.
             DisplayType parentDisplay = Styled.Styles[new StyleId(_style[parent])].Display;
             inlineParent |= parentDisplay.Outside == OuterDisplay.Inline && parentDisplay.Inside == InnerDisplay.Flow || InRubyContext(parent);

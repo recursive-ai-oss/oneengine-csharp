@@ -484,10 +484,10 @@ internal static class SvgPresentationAttributes
     // ---- path data ----
 
     /// <summary>
-    /// SVG 2 §9.3 path data as the string the <c>d</c> property takes (<c>none | &lt;string&gt;</c> in the property table). Path data with a grammar
+    /// SVG 2 §9.3 path data as the function the <c>d</c> property takes (<c>none | path(&lt;string&gt;)</c>, section 9.3.1). Path data with a grammar
     /// error makes the declaration invalid (the property takes no partial path), so it is checked here against the grammar of §9.3.9.
     /// </summary>
-    private static string? PathData(string raw) => CanonicalPath(raw) is { } path ? "\"" + path + "\"" : null;
+    private static string? PathData(string raw) => CanonicalPath(raw) is { } path ? "path(\"" + path + "\")" : null;
 
     /// <summary>
     /// Path data as the computed value of <c>d</c> writes it, <c>M 0 0 l 1 1 Z</c>: one command letter before every set of

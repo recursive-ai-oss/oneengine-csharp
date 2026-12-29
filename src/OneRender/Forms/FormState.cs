@@ -299,12 +299,16 @@ internal sealed class FormState
     /// <summary>Whether the open drop-down's list opens above its select because it does not fit below.</summary>
     public bool PopupAbove { get; set; }
 
+    /// <summary>What kind of picker the open drop-down was last seen to be; -1 before the page has looked.</summary>
+    public int OpenMode { get; set; } = -1;
+
     public void SetOpen(Node select, bool open)
     {
         int want = open ? select.Index : -1;
         if (_open != want && (open || _open == select.Index))
         {
             PopupAbove = false;
+            OpenMode = -1;
             _open = want;
             _highlight = -1;
             Version++;

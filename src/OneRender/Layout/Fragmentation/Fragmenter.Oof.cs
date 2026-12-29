@@ -11,6 +11,9 @@ internal sealed partial class Fragmenter
     private double _oofEnd = double.NegativeInfinity;
     private int _oofRoot;
 
+    // As _oofEnd, over the boxes that are not absolutely positioned: blocks and floats in or overflowing the flow.
+    private double _blockEnd = double.NegativeInfinity;
+
     // Positioned boxes are placed after the columns are planned, so a balanced container with an auto height learns where its positioned
     // content lies from an earlier layout pass (the strip is the same in every pass): _ivSeen is what this pass found, _ivUse what the
     // planner reads. The owner repeats the pass while the two differ.
@@ -277,13 +280,50 @@ internal sealed partial class Fragmenter
         return false;
     }
 
+    // The unbreakable boxes of the flow, for the columns that overflow adds after the planned ones: those are not sliced by the planner.
+    private (double Top, double Bottom, bool Follows)[] _monoSpans = new (double, double, bool)[8];
+    private int _monoN;
+
+    // Where a column that starts at start and would end at end really ends (CSS Fragmentation 3 section 4.1): an unbreakable box crossing
+    // the end moves to the next column when there is a break before it, and otherwise overflows, the column reaching to its end.
+    private double ColumnEndPastMonoliths(double start, double end)
+    {
+        for (int pass = 0; pass < 8; pass++)
+        {
+            double moved = end;
+            for (int i = 0; i < _monoN; i++)
+            {
+                (double top, double bottom, bool follows) = _monoSpans[i];
+                if (top < moved - Eps && bottom > moved + Eps)
+                {
+                    if (follows && top > start + Eps && bottom - top <= end - start + Eps)
+                    {
+                        return top;
+                    }
+
+                    moved = bottom;
+                }
+            }
+
+            if (moved <= end)
+            {
+                break;
+            }
+
+            end = moved;
+        }
+
+        return end;
+    }
+
     // Walks every fragment once, in tree order with an explicit stack, tracking whether a positioned (or transformed) box is open.
     private void ComputeOofExtent(int root, double rootTop)
     {
-        _oofEnd = double.NegativeInfinity;
+        _oofEnd = _blockEnd = double.NegativeInfinity;
         _ivCurN = 0;
         _oofRoot = root;
         _absN = 0;
+        _monoN = 0;
         int sp = 0;
         int node = _t.FirstChildOf(root);
         double top = rootTop;
@@ -337,6 +377,11 @@ internal sealed partial class Fragmenter
                     }
 
                     _oofEnd = Math.Max(_oofEnd, nodeTop + h);
+                    if (!abs)
+                    {
+                        _blockEnd = Math.Max(_blockEnd, nodeTop + h);
+                    }
+
                     if (abs && !viewportFixed)
                     {
                         NoteAbsNode(node);
@@ -346,6 +391,17 @@ internal sealed partial class Fragmenter
                     {
                         Put(ref _ivCur, _ivCurN++, new Interval { Start = nodeTop, End = nodeTop + h, Mono = Monolithic(b) });
                     }
+                }
+
+                if (_kind == FragmentationKind.Column && r.Height > Eps && _monoN < MaxIntervals && (v.HasSizeContainment || IsMono(node, b)) && !v.IsMulticol)
+                {
+                    int parent = _t.ParentOf(node);
+                    if (_monoN == _monoSpans.Length)
+                    {
+                        Array.Resize(ref _monoSpans, _monoN * 2);
+                    }
+
+                    _monoSpans[_monoN++] = (nodeTop, nodeTop + r.Height, parent >= 0 && _t.FirstChildOf(parent) != node);
                 }
 
                 if (ClipsBlockOverflow(b) || (_kind == FragmentationKind.Column && IsMono(node, b) && !b.Values.IsMulticol))

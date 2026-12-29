@@ -22,4 +22,15 @@ public class ClassListTests
             Assert.True(p.ClassList.Contains(token) == expected, $"'{value}' / '{token}'");
         }
     }
+
+    [Theory]
+    [InlineData("one Two three", "two", true)]
+    [InlineData("onetwo TWO", "two", true)]
+    [InlineData("onetwo twoo", "two", false)]
+    [InlineData("\u212A", "k", false)]
+    public void Contains_ignoring_case_folds_ascii_only(string value, string token, bool expected)
+    {
+        Node i = Document.Parse("<i class=\"" + value + "\">").DocumentElement.LastChild.FirstChild;
+        Assert.Equal(expected, i.ClassList.Contains(token, true));
+    }
 }

@@ -1467,7 +1467,8 @@ internal sealed partial class Fragmenter
         bool flow = false;
         for (int g = _t.FirstChildOf(it.Frag); g >= 0; g = _t.NextSiblingOf(g))
         {
-            if ((FragmentKind)_t.KindOf(g) == FragmentKind.Line || InFlowBox(g))
+            // A flex or grid item is a block formatting context: its floats are content that a break moves as well.
+            if ((FragmentKind)_t.KindOf(g) == FragmentKind.Line || InFlowBox(g) || IsFloatBox(g))
             {
                 flow = true;
                 break;

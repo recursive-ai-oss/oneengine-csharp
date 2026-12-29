@@ -181,7 +181,7 @@ public class FocusTests
     [Fact]
     public void ScriptFocusAfterAPointerPressDoesNotShowTheRing()
     {
-        InteractivePage p = Ix.Page("<div id=x style='height:30px'></div><button id=b>x</button><button id=c>y</button>");
+        InteractivePage p = Ix.Page("<button id=a style='display:block;height:30px'>x</button><button id=b>y</button><button id=c>z</button>");
         p.HandlePointer(Ix.Down(5, 5, 1));
         p.HandlePointer(Ix.Up(5, 5, 2));
         p.Focus(Ix.Id(p, "b"));
@@ -266,6 +266,26 @@ public class WheelAndKeyScrollTests
 
     private static InputOutcome Wheel(InteractivePage p, double x, double y, double dy, double dx = 0, WheelDeltaMode mode = WheelDeltaMode.Pixel, KeyModifiers m = KeyModifiers.None) =>
         p.HandleWheel(new WheelInput { X = x, Y = y, DeltaX = dx, DeltaY = dy, Mode = mode, Modifiers = m, Time = 1 });
+
+    [Fact]
+    public void ScrollsWithinOneFrameLookUnderThePointerOnceMoreAtTheNextFrame()
+    {
+        InteractivePage p = Ix.Page(
+            "<div id=a style='height:100px'></div><div id=b style='height:100px'></div><div id=c style='height:100px'></div><div style='height:2000px'></div>", 300, 150);
+        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 10, Y = 10, Time = 1000 });
+        InputOutcome At(double time) => p.HandleWheel(new WheelInput { X = 10, Y = 10, DeltaY = 100, Mode = WheelDeltaMode.Pixel, Time = time });
+
+        At(2000);
+        Assert.Equal(Ix.Id(p, "b"), p.HoveredElement);
+        At(2004);
+        Assert.Equal(Ix.Id(p, "b"), p.HoveredElement);
+        Assert.True(p.IsAnimating);
+
+        p.Advance(2016);
+
+        Assert.Equal(Ix.Id(p, "c"), p.HoveredElement);
+        Assert.False(p.IsAnimating);
+    }
 
     [Fact]
     public void WheelScrollsTheInnermostContainerThenChainsOutward()
