@@ -138,6 +138,9 @@ internal sealed partial class AnimationController
         MotionLevel level = initial ? MotionLevel.Layout : MotionLevel.None;
         e.CustomNow?.Clear();
 
+        // An animation of display takes the element's boxes away and brings them back (CSS Display 4 section 2.7).
+        DisplayType shown = row.Display;
+
         // Start from the cascaded value of every property an effect drives, then lay the effects over it in composite order.
         PropertyId[] touched = e.Touched;
         for (int i = 0; i < touched.Length; i++)
@@ -218,6 +221,7 @@ internal sealed partial class AnimationController
         }
 
         table.ResolveAnimatedWidths(ref row);
+        _structureStale |= !_preserveRows && row.Display != shown;
         PropagateToFollowers(_tree!, table, e);
         return level;
     }

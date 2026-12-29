@@ -108,6 +108,8 @@ internal sealed partial class Rasterizer : IDisposable
         public float Dpr;
         public bool Plane;
         public Matrix3x2 PlaneInv;
+        public bool IsPlane;
+        public PlaneDepth Depth;
     }
 
     // A clip in device pixels. Rectangles are kept as rectangles so that nested rectangular clips need no path booleans.
@@ -182,6 +184,12 @@ internal sealed partial class Rasterizer : IDisposable
             }
         }
 
+        foreach (KeptPlane kept in _kept)
+        {
+            kept.Layer.Dispose();
+        }
+
+        _kept.Clear();
         _root.Dispose();
         if (_stack.Length > 0)
         {
@@ -204,6 +212,7 @@ internal sealed partial class Rasterizer : IDisposable
     // A rectangle of the canvas into RGBA bytes, the first row at `offset` and the next ones `stride` apart.
     private void CopyRows(int left, int top, int width, int height, byte[] into, int offset, int stride)
     {
+        FlushPlanes(_root);
         // Every read of the canvas allocates a little, so rows are read in runs of up to CopyPixels, not one at a time.
         int rows = Math.Max(1, CopyPixels / width);
         Rgba32[] band = System.Buffers.ArrayPool<Rgba32>.Shared.Rent(width * rows);
@@ -317,6 +326,12 @@ internal sealed partial class Rasterizer : IDisposable
 
     private void DrawItem(int i, in DisplayItem it)
     {
+        if (_kept.Count > 0 && it.Kind is ItemKind.FillRect or ItemKind.FillRoundedRect or ItemKind.FillPath or ItemKind.Border or ItemKind.BoxShadow
+            or ItemKind.Image or ItemKind.GlyphRun or ItemKind.StrokeGlyphRun or ItemKind.SvgImage or ItemKind.BackdropFilter)
+        {
+            FlushPlanes(_target);
+        }
+
         switch (it.Kind)
         {
             case ItemKind.FillRect:
