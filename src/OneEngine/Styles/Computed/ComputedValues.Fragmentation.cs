@@ -52,13 +52,14 @@ public partial struct ComputedValues
     // CSS Containment 2 §3.2 and §4: a box with layout containment, which a box that skips its contents has, gives no baseline to what is around it.
     internal readonly bool HidesBaseline => HasLayoutContainment || ContentsSkippedForSize;
 
+    // content-visibility applies where size containment can (CSS Containment 2 section 4), which a table is not.
     /// <summary>True when <c>content-visibility: hidden</c> applies, so the box's contents are skipped.</summary>
-    public readonly bool SkipsContents => ContentVisibility == ContentVisibilityKind.Hidden && ContainmentApplies;
+    public readonly bool SkipsContents => ContentVisibility == ContentVisibilityKind.Hidden && Display.Inside != InnerDisplay.Table && ContainmentApplies;
 
     // Sized as empty: hidden contents, and the contents of an auto element that is not relevant to the user. Size containment applies to
     // atomic inlines (Containment 2 §3.1), so a replaced element, which is display: inline too, is not excluded here.
     internal readonly bool ContentsSkippedForSize => (ContentVisibility == ContentVisibilityKind.Hidden || AutoSkipped)
-        && !Display.IsContents && !Display.IsNone && !Display.IsRubyInternal
+        && !Display.IsContents && !Display.IsNone && !Display.IsRubyInternal && Display.Inside != InnerDisplay.Table
         && !(Display.Outside == OuterDisplay.TableInternal && Display.Inside is not (InnerDisplay.TableCell or InnerDisplay.TableCaption));
 
     // CSS Containment 2 §4: content-visibility other than visible turns layout containment on, as contain: layout does.
