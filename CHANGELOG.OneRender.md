@@ -19,6 +19,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- SVG: an `svg` directly in a `foreignObject` can be positioned; a document that is an `svg` lays out its `foreignObject` content; an SVG used as an image draws the HTML of its `foreignObject` elements; a paint server's `transform` property moves it; `transform()` in an `svgView` fragment applies; an image size written a hair under a whole pixel is that pixel.
 - An animated geometry attribute of an SVG shape is drawn, and `animateMotion` follows the path a style rule gives an `mpath` target.
 - Animations: a CSS animation or transition is pending, with no start time, until the next frame; a pause from `animation-play-state` replaces a pending play; a finished CSS animation that does not fill is no longer listed by `getAnimations()`.
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.

@@ -214,6 +214,12 @@ public sealed partial class Painter
     private int _journalSelFragment = -1;
     private int _journalCaretFragment = -1;
 
+    // An empty control: its caret is an item of the control's own box, which a patch leaves alone as long as nothing about the control changed.
+    private bool _journalEditEmpty;
+    private bool _journalEditVisible;
+    private int _journalEditOffset;
+    private int _journalEditLength;
+
     private void RecordJournal(FragmentTree fragments, RetainedDisplayList retained, in PaintOptions options)
     {
         _journalValid = true;
@@ -231,18 +237,46 @@ public sealed partial class Painter
         _journalSpell = options.Spelling is { Count: > 0 } sv ? [.. sv.Entries] : null;
         _journalEditBox = _editControlBox;
         _journalEditSource = options.Editing?.SourceElement ?? -1;
-        // A single-line field is patched too, when its text is one fragment: that fragment's span holds the field's clip and shift items, so
-        // rewriting it follows the scroll that typing causes.
-        _journalEditView = _caretFixed && !_caretEmpty && options.Editing is { } view && (view.Multiline || _slotFragment == _caretFrag) ? view : null;
-        if (_journalEditView is not null)
-        {
-            _journalEditSig = PatchSignature(_journalEditView);
-            _journalSelFragment = _slotFragment;
-            _journalCaretFragment = _caretFrag;
-        }
+        RecordJournalEdit(in options);
 
         retained.Current.ReserveHeadroom();
         SnapshotHostEditing();
+    }
+
+    // The control being edited, as the record of the last paint keeps it. A single-line field is patched too, when its text is one fragment:
+    // that fragment's span holds the field's clip and shift items, so rewriting it follows the scroll that typing causes.
+    private void RecordJournalEdit(in PaintOptions options)
+    {
+        _journalEditView = _caretFixed && options.Editing is { } view && (_caretEmpty || view.Multiline || _slotFragment == _caretFrag) ? view : null;
+        _journalEditEmpty = _journalEditView is not null && _caretEmpty;
+        if (_journalEditView is null)
+        {
+            return;
+        }
+
+        _journalEditSig = PatchSignature(_journalEditView);
+        _journalEditVisible = _journalEditView.CaretVisible;
+        _journalEditOffset = _journalEditView.CaretOffset;
+        _journalEditLength = _editTextNode.Text.Length;
+        _journalSelFragment = _journalEditEmpty ? -1 : _slotFragment;
+        _journalCaretFragment = _journalEditEmpty ? -1 : _caretFrag;
+    }
+
+    // Whether any fragment to be painted again belongs to the control being edited.
+    private bool MarkedInsideEditControl()
+    {
+        for (int k = 0; k < _rCount; k++)
+        {
+            for (int b = _tree.BoxOf(_rList[k]); b >= 0; b = _boxes.ParentOf(b))
+            {
+                if (b == _journalEditBox)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private bool SameOptions(in PaintOptions o) =>
@@ -268,7 +302,8 @@ public sealed partial class Painter
 
     // Either nothing is edited, or the same control is edited with the same view and what it shows (text, caret, selection) may have changed.
     private bool SameEditing(TextEditView? now) =>
-        now is null ? _journalOptions.Editing is null : _journalEditView is not null && ReferenceEquals(now, _journalEditView) && PatchSignature(now).Equals(_journalEditSig);
+        now is null ? _journalOptions.Editing is null : _journalEditView is not null && ReferenceEquals(now, _journalEditView) && PatchSignature(now).Equals(_journalEditSig)
+            && (!_journalEditEmpty || now.CaretOffset == _journalEditOffset);
 
     // What must be equal for a rewrite of the edited text to be enough. The scroll of a single-line field is not part of it: the rewrite
     // writes the field's clip and shift items again from the view. Nor is the number of the element in the styled tree, which edits
@@ -302,7 +337,7 @@ public sealed partial class Painter
         }
 
         // Fragments added and removed, with the two trees paired by the layout, are followed too (Painter.Structural.cs).
-        bool mapped = layoutRan && delta is { Mapped: true, Aligned: false } && StructuralPatchEnabled && delta.OldCount == _journalCount && delta.NewCount == fragments.Count;
+        bool mapped = layoutRan && delta is { Mapped: true, Aligned: false } && StructuralPatchEnabled && !_journalEditEmpty && delta.OldCount == _journalCount && delta.NewCount == fragments.Count;
         if (!_journalValid || !ReferenceEquals(_journalTree, fragments) || !ReferenceEquals(_journalRetained, retained) || Observer is not null
             || !SameOptions(in options) || (!mapped && fragments.Count != _journalCount) || fragments.Version != _journalVersion + (layoutRan ? layouts : 0)
             || (layoutRan && !mapped && (delta is null || !delta.Aligned))
@@ -361,13 +396,27 @@ public sealed partial class Painter
                 // Items before the control's may have come or gone: the caret's record is made again from what was just painted.
                 RecordCaret(fragments, retained, in options);
             }
-            else if (_journalEditView is not null)
+            else if (_journalEditView is not null && !_journalEditEmpty)
             {
                 // The items are where they were, so the caret's record stands, now for this tree version.
                 _caretVersion = fragments.Version;
                 _caretSignature = EditSignature.Of(_journalEditView);
                 _recolorSlots = _edRecolorSlots;
                 _recolorTemplate = _edRecolorTemplate;
+            }
+            else if (_journalEditEmpty)
+            {
+                _caretVersion = fragments.Version;
+                // A blink that falls in the same step rewrites the caret, which the patch above did not paint.
+                if (_journalEditView!.CaretVisible != _journalEditVisible)
+                {
+                    if (!PatchCaret(retained, _journalEditView, in options))
+                    {
+                        return Fail();
+                    }
+
+                    _journalEditVisible = _journalEditView.CaretVisible;
+                }
             }
 
             PatchedPaints++;
@@ -485,7 +534,15 @@ public sealed partial class Painter
         }
 
         _rCount = 0;
-        if (_journalEditView is not null)
+        if (_journalEditEmpty && _journalEditView is not null)
+        {
+            ResolveEditing(in options);
+            if (_edit is null || _editControlBox != _journalEditBox || _editTextNode.Text.Length != _journalEditLength)
+            {
+                return Fail();
+            }
+        }
+        else if (_journalEditView is not null)
         {
             // The selection items sit in the first fragment of the text and the caret in the last: both are written again from the view.
             ResolveEditing(in options);
@@ -616,7 +673,7 @@ public sealed partial class Painter
             int tb = boxes.TouchedAt(t);
             if (boxes.KindOf(tb) == (byte)BoxKind.Text)
             {
-                if (_journalEditView is not null && boxes.TouchedByTextAt(t))
+                if (_journalEditView is not null && !_journalEditEmpty && boxes.TouchedByTextAt(t))
                 {
                     // What typing into the edited control changed in its text is in the layout delta: the fragments laid out again.
                     continue;
@@ -688,6 +745,11 @@ public sealed partial class Painter
             }
         }
 
+        if (_journalEditEmpty && _journalEditView is not null && MarkedInsideEditControl())
+        {
+            return Fail();
+        }
+
         // Paint them again over their old slots.
         DamageRegion damage = retained.Damage;
         SnapshotRows(retained);
@@ -710,7 +772,7 @@ public sealed partial class Painter
         }
 
         // A full paint reads the scroll offsets as they stand: a host that scrolled a box and asked for a repaint without PatchScroll gets the same.
-        if (_journalEditView is null || stickies)
+        if (_journalEditView is null || _journalEditEmpty || stickies)
         {
             int scrolled = PatchScrollCore(_list, damage);
             if (scrolled == CullExceeded)

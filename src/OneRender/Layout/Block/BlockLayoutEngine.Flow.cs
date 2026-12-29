@@ -546,8 +546,10 @@ public sealed partial class BlockLayoutEngine
                     pp.OvT = Math.Min(pp.OvT, top);
                     pp.OvR = Math.Max(pp.OvR, left + t.W);
                     pp.OvB = Math.Max(pp.OvB, top);
-                    pp.InflowEndX = Math.Max(pp.InflowEndX, t.X + t.W + t.MarginRight);
-                    pp.InflowStartX = Math.Min(pp.InflowStartX, t.X - t.MarginLeft);
+                    // As for a box with content, a specified margin counts where an over-constrained one was dropped in placing the box.
+                    ref readonly ComputedValues ev = ref _boxes.Make(t.Box).Values;
+                    pp.InflowEndX = Math.Max(pp.InflowEndX, t.X + t.W + (ev.MarginRight.Kind == LengthKind.Px ? ev.MarginRight.Value : t.MarginRight));
+                    pp.InflowStartX = Math.Min(pp.InflowStartX, t.X - (ev.MarginLeft.Kind == LengthKind.Px ? ev.MarginLeft.Value : t.MarginLeft));
                 }
 
                 if (HasDeferred && (pp.Flags & FrameFlags.TopPending) == 0)
@@ -1426,6 +1428,7 @@ public sealed partial class BlockLayoutEngine
         // CSS Containment 2 §4: content-visibility: hidden skips the contents of a replaced element such as the root svg, which then has
         // no natural size either. (A block's own size stays what its styles give: it is the contents that are skipped.)
         bool contained = v.HasSizeContainment;
+        bool inlineContained = !contained && v.HasInlineSizeContainment;
         if (contained)
         {
             // CSS Sizing 4 §6: size containment replaces the natural size by contain-intrinsic-size (0 for none) and drops the natural ratio.
@@ -1433,13 +1436,21 @@ public sealed partial class BlockLayoutEngine
             nw = double.IsNaN(ciw) ? 0 : ciw;
             nh = double.IsNaN(cih) ? 0 : cih;
         }
+        else if (inlineContained)
+        {
+            // CSS Containment 3 §3.2: inline-size containment does the same to the inline axis alone.
+            double ciw = ContainIntrinsic(c, in v, width: true);
+            nw = double.IsNaN(ciw) ? 0 : ciw;
+        }
+
+        bool noNaturalRatio = contained || inlineContained;
         // SVG 2 §5.1: width="0" or height="0" on an svg element is a size of zero; for other replaced content a zero size means no natural size.
         // HTML §4.12.5: a canvas whose width or height attribute is 0 is that size, too.
         bool svgZero = node.Replaced == ReplacedKind.Svg || node.Replaced == ReplacedKind.Canvas || contained
             || (v.BrokenImage == 4 && !(v.AspectRatio > 0 && (v.Width.Kind != LengthKind.Auto || v.Height.Kind != LengthKind.Auto)));
         // A document of 100% by 100% (an embedded SVG without a size) takes the available width and the default height.
         bool percentWidth = node.Replaced == ReplacedKind.Embedded && double.IsPositiveInfinity(nw) && double.IsPositiveInfinity(nh);
-        if (nw < 0 || (nw == 0 && !svgZero) || double.IsInfinity(nw))
+        if (nw < 0 || (nw == 0 && !svgZero && !inlineContained) || double.IsInfinity(nw))
         {
             nw = double.NaN;
         }
@@ -1449,7 +1460,7 @@ public sealed partial class BlockLayoutEngine
             nh = double.NaN;
         }
 
-        if (node.Replaced == ReplacedKind.Svg && !contained && node.NaturalRatio > 0)
+        if (node.Replaced == ReplacedKind.Svg && !noNaturalRatio && node.NaturalRatio > 0)
         {
             // SVG 2 section 8.2: a width or height of zero cannot give a ratio, so the viewBox's does, and the zero side has no size of its own.
             if (nh == 0 && nw > 0)
@@ -1463,17 +1474,17 @@ public sealed partial class BlockLayoutEngine
         }
 
         double ratio = 0;
-        if (v.AspectRatio > 0 && (contained || !(v.AspectRatioAuto && ((!double.IsNaN(nw) && !double.IsNaN(nh) && !node.NaturalIsDefault) || node.NaturalRatio > 0))))
+        if (v.AspectRatio > 0 && (noNaturalRatio || !(v.AspectRatioAuto && ((!double.IsNaN(nw) && !double.IsNaN(nh) && !node.NaturalIsDefault) || node.NaturalRatio > 0))))
         {
             ratio = v.AspectRatio;
         }
-        else if (nw > 0 && nh > 0 && !contained && !node.NaturalIsDefault)
+        else if (nw > 0 && nh > 0 && !noNaturalRatio && !node.NaturalIsDefault)
         {
             // A zero side is a degenerate ratio, so the one from the viewBox stands instead (SVG 2 section 8.2).
             // HTML Standard section 15.4: the 300 by 150 of a frame, a video or an embedded resource with no size of its own is a default size, not an aspect ratio.
             ratio = nw / nh;
         }
-        else if (node.NaturalRatio > 0 && !contained)
+        else if (node.NaturalRatio > 0 && !noNaturalRatio)
         {
             ratio = turned ? 1 / node.NaturalRatio : node.NaturalRatio;
         }
@@ -1490,6 +1501,13 @@ public sealed partial class BlockLayoutEngine
             ratio = 0; // a zero side leaves no ratio to keep
         }
 
+        // The audio control strip takes no preferred aspect ratio, as in Chrome: its sizes stay the widget's own.
+        bool widget = node.Replaced == ReplacedKind.Video && !c.Node.IsNull && c.Node.TagName.Equals("audio", StringComparison.Ordinal);
+        if (widget)
+        {
+            ratio = 0;
+        }
+
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
         double sw = ReplacedLength(v.Width, containing, ph, borderBox, available);
         double sh = ReplacedLengthH(v.Height, basisH, pv, borderBox, availableH);
@@ -1504,6 +1522,11 @@ public sealed partial class BlockLayoutEngine
             double iw = !double.IsNaN(sh) && ratio > 0 ? sh * ratio : (double.IsNaN(nw) ? (ratio > 0 && !double.IsNaN(nh) ? nh * ratio : 300) : nw);
             // The block-axis content size never reads the block size it is limiting: with no ratio-derived size it is the natural height.
             double ih = !double.IsNaN(sw) && ratio > 0 ? sw / ratio : (double.IsNaN(nh) ? 150 : nh);
+            if (double.IsNaN(sw) && IsContentKeyword(v.Width) && ratio > 0 && !double.IsNaN(nw))
+            {
+                // A content-sized width is the natural one, and the block content size follows it through the ratio (CSS Sizing 4 section 5).
+                ih = nw / ratio;
+            }
             if (IsContentKeyword(v.MinWidth))
             {
                 minW = iw;
@@ -1577,7 +1600,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         // Neither is specified: natural size, else ratio, else the 300 x 150 default (CSS2 §10.3.2).
-        if (v.AspectRatio > 0 && !double.IsNaN(nw) && (contained ? nw > 0 : !v.AspectRatioAuto))
+        if (v.AspectRatio > 0 && !widget && !double.IsNaN(nw) && (contained ? nw > 0 : !v.AspectRatioAuto))
         {
             // CSS Sizing 4 §5.1: an explicit ratio replaces the natural one: the natural size is coerced to it, keeping the natural width. A
             // size contained box has no natural ratio, so there the one after auto applies too (a lazy image's width and height attributes).
@@ -1627,6 +1650,14 @@ public sealed partial class BlockLayoutEngine
             return;
         }
 
+        // A plain ratio relates the border boxes, so the table's proportion and limits are those of the border boxes (CSS Sizing 4 §4.1).
+        double eh = ratioBorderBox ? ph : 0, ev = ratioBorderBox ? pv : 0;
+        w += eh;
+        minW += eh;
+        maxW += eh;
+        h += ev;
+        minH += ev;
+        maxH += ev;
         double wh = h > 0 && w > 0 ? w / h : (ratio > 0 ? ratio : 1);
         if (w > maxW && h > maxH)
         {
@@ -1689,6 +1720,9 @@ public sealed partial class BlockLayoutEngine
             width = w;
             height = h;
         }
+
+        width = Math.Max(0, width - eh);
+        height = Math.Max(0, height - ev);
     }
 
     private static double ReplacedLength(Length l, double containing, double ph, bool borderBox, double available)
