@@ -571,6 +571,7 @@ public sealed partial class InteractivePage
         s.CascadeEmpty = shown.Length == 0;
         if (s.Editor.Text.SequenceEqual(shown))
         {
+            s.CascadeRtl = s.TextIsRtl;
             return true;
         }
 
@@ -589,6 +590,7 @@ public sealed partial class InteractivePage
             s.ValueAtFocus = s.Editor.Text.ToString();
         }
 
+        s.CascadeRtl = s.TextIsRtl;
         s.RebuildDisplay();
         s.UpdateView(_lastTime);
         AddScratch(ref scratch, control);

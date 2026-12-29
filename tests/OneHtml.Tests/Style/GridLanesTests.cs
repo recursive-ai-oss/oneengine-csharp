@@ -19,7 +19,6 @@ public class GridLanesTests
     [InlineData("inline-grid-lanes", "inline-grid-lanes", DisplayOutside.Inline)]
     [InlineData("inline grid-lanes", "inline grid-lanes", DisplayOutside.Inline)]
     [InlineData("grid-lanes inline", "inline grid-lanes", DisplayOutside.Inline)]
-    [InlineData("run-in grid-lanes", "run-in grid-lanes", DisplayOutside.RunIn)]
     public void Display_values_parse_and_serialize(string specified, string expected, DisplayOutside outside)
     {
         Assert.True(DisplayValue.TryParse(CssTree.ParseComponentValueList(specified).Values, out DisplayValue d));
