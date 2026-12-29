@@ -103,13 +103,16 @@ public sealed class Compositor : ICompositor, IDisposable
     }
 
     /// <summary>
-    /// Scrolls what is under a point, as a wheel does: the innermost scroller there that can move that way, else the viewport.
+    /// Scrolls what is under a point, as a wheel does: the innermost scroller there that can move that way, else the viewport. A
+    /// scroll does not go on past a scroller whose <c>overscroll-behavior</c> keeps it.
     /// </summary>
     /// <param name="at">The point, in CSS pixels of the viewport.</param>
     /// <param name="delta">How far to scroll, in CSS pixels.</param>
     /// <returns>
-    /// False when nothing moved: there is no commit, nothing there can scroll that way, or the commit says that a scroll has to go
-    /// through the page (<see cref="ScrollMotion.NeedsPage"/>).
+    /// False when nothing moved and the scroll is the page's to handle: there is no commit, nothing there can scroll that way, the
+    /// scroller it would move snaps (<see cref="ScrollFrame.Snaps"/>), or the commit says that a scroll has to go through the page
+    /// (<see cref="ScrollMotion.NeedsPage"/>). Listeners that may cancel the scroll are not known here: the caller asks only where
+    /// there are none.
     /// </returns>
     public bool ScrollBy(Vector2 at, Vector2 delta)
     {
@@ -121,39 +124,103 @@ public sealed class Compositor : ICompositor, IDisposable
             }
 
             Vector2[] shifts = Shifts(commit, Translations(commit));
-            long best = -1;
-            float area = float.MaxValue;
-            Vector2 to = default;
+            bool moved = false;
+
+            // What is under the point, innermost first: one is deeper than the scrollers around it, and the viewport takes what is left.
+            var frames = commit.Scrollers.ToDictionary(f => f.Key);
+            var under = new List<(int Depth, ScrollFrame Frame)>();
             foreach (ScrollFrame f in commit.Scrollers)
+            {
+                int depth = 0;
+                bool inside = true;
+                for (ScrollFrame g = f; g.Key != 0 && inside && depth <= frames.Count; depth++)
+                {
+                    Vector2 p = at - shifts[g.Space];
+                    inside = p.X >= g.Port.X && p.Y >= g.Port.Y && p.X < g.Port.X + g.Port.Width && p.Y < g.Port.Y + g.Port.Height;
+                    if (!frames.TryGetValue(g.Parent, out g))
+                    {
+                        depth++;
+                        break;
+                    }
+                }
+
+                if (inside)
+                {
+                    under.Add((f.Key == 0 ? -1 : depth, f));
+                }
+            }
+
+            foreach ((int _, ScrollFrame f) in under.OrderByDescending(u => u.Depth))
             {
                 Vector2 now = _scroll[f.Key].Offset;
                 Vector2 next = Vector2.Clamp(now + new Vector2(f.TakesX ? delta.X : 0, f.TakesY ? delta.Y : 0), f.Min, f.Max);
-                if (next == now)
+                if (next != now)
                 {
-                    continue;
+                    if (f.Snaps)
+                    {
+                        return false;
+                    }
+
+                    _scroll[f.Key] = (next, f.Version);
+                    _changed = moved = true;
+                    break;
                 }
 
-                // The viewport takes what no scroller under the point does.
-                float size = f.Key == 0 ? float.MaxValue : f.Port.Width * f.Port.Height;
-                Vector2 inPort = at - shifts[f.Space];
-                bool under = f.Key == 0 || (inPort.X >= f.Port.X && inPort.Y >= f.Port.Y && inPort.X < f.Port.X + f.Port.Width && inPort.Y < f.Port.Y + f.Port.Height);
-                if (under && (best < 0 || size < area))
+                // One with nothing to scroll that way keeps nothing from going on.
+                delta = new Vector2(f.ContainsX && f.TakesX && f.Max.X > f.Min.X ? 0 : delta.X, f.ContainsY && f.TakesY && f.Max.Y > f.Min.Y ? 0 : delta.Y);
+                if (delta == Vector2.Zero)
                 {
-                    (best, area, to) = (f.Key, size, next);
+                    return false;
                 }
             }
 
-            if (best < 0)
+            if (!moved)
             {
                 return false;
             }
-
-            _scroll[best] = (to, _scroll[best].Version);
-            _changed = true;
         }
 
         _wake.Set();
         return true;
+    }
+
+    /// <summary>
+    /// Puts a scroller at an offset, as dragging its scroll bar does; the offset is kept within its range. A scroll that snaps, or
+    /// that has to go through the page, is not made.
+    /// </summary>
+    /// <param name="scroller">The <see cref="ScrollFrame.Key"/>.</param>
+    /// <param name="offset">The offset wanted, in CSS pixels.</param>
+    /// <returns>True when the scroller moved.</returns>
+    public bool ScrollTo(long scroller, Vector2 offset)
+    {
+        lock (_gate)
+        {
+            if (_commit is not { } commit || commit.Motion.NeedsPage)
+            {
+                return false;
+            }
+
+            foreach (ScrollFrame f in commit.Scrollers)
+            {
+                if (f.Key != scroller)
+                {
+                    continue;
+                }
+
+                Vector2 next = Vector2.Clamp(offset, f.Min, f.Max);
+                if (f.Snaps || next == _scroll[f.Key].Offset)
+                {
+                    return false;
+                }
+
+                _scroll[f.Key] = (next, f.Version);
+                _changed = true;
+                _wake.Set();
+                return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>Brings the picture up to date with the last commit and scroll positions.</summary>
