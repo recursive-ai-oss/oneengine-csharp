@@ -40,6 +40,8 @@ internal sealed class TreeSheets : IEquatable<TreeSheets>
     public override bool Equals(object? obj) => Equals(obj as TreeSheets);
 
     public override int GetHashCode() => _hash;
+
+    public ReadOnlySpan<(Stylesheet Sheet, string? Url, bool Constructed)> Sheets => _sheets;
 }
 
 /// <summary>One lookup or creation of a layer: a named part below a parent, or an anonymous layer (no name, numbered below its parent).</summary>

@@ -1033,8 +1033,13 @@ and not counted. One source sheet also applies at most `MaxSheets` imports.
 **Shadow trees with the same sheets.** Trees that apply the same sheets in the same order (and resolved to the same URLs) read one
 set of rules: their sheets are flattened, filed and counted against `MaxRules`, `MaxLayers` and the other limits once. Each tree
 keeps its own place in the cascade, its own `:host`, and its own tree-scoped names. `DocumentStyles.Sheets` still lists every
-sheet of every tree. Trees that share a sheet but differ in any other one do not share: a sheet adopted beside a different
-`style` element per component is flattened once for each different list.
+sheet of every tree.
+
+**One sheet in different lists.** A sheet that trees with different lists apply, such as one adopted beside a different `style`
+element per component, is also flattened and filed once. This needs the sheet to hold style rules, `@media`, `@supports`,
+`@container`, `@starting-style`, `@keyframes`, `@font-face` and `@namespace` only, and each list that reads it to have no `@layer` or `@import` and to
+put such sheets in the same order as the other lists. A sheet or list that does not meet this is flattened once for each different
+list.
 No loop follows input depth: gathering uses an explicit stack, ancestor chains and the restyle worklist are iterative, and
 `var()` substitution has step and size limits. Selector complexity limits are those of `selectors.md`.
 

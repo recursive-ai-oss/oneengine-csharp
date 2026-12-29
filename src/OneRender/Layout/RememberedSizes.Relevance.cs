@@ -46,6 +46,8 @@ internal sealed partial class RememberedSizes
     }
 
     // Forgets the elements that are no longer auto or have no box.
+    public bool HasRelevance => _relevance.Count > 0;
+
     public void KeepRelevance(HashSet<int> nodes)
     {
         foreach (int node in _relevance.Keys)

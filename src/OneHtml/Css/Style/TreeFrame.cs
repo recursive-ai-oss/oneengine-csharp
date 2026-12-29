@@ -13,13 +13,22 @@ internal sealed class ScopeMap(TreeFrame frame, RuleDatabase db)
     /// <summary>The scope of the tree rooted at the shadow root <paramref name="root"/>.</summary>
     public int Of(int root) => db.ScopeOf(frame.KeyOf(root));
 
-    /// <summary>Adds the root of every tree of one of the scopes.</summary>
+    /// <summary>Whether the tree rooted at the shadow root <paramref name="root"/> reads the rules filed in <paramref name="scope"/>.</summary>
+    public bool Reads(int root, int scope) => db.Reads(Of(root), scope);
+
+    /// <summary>Adds the root of every tree that reads one of the scopes.</summary>
     public void AddRoots(HashSet<int> scopes, HashSet<int> into)
     {
         int[] roots = frame.RootOfKey;
         for (int key = 0; key < roots.Length; key++)
         {
-            if (roots[key] >= 0 && scopes.Contains(db.ScopeOf(key)))
+            if (roots[key] < 0)
+            {
+                continue;
+            }
+
+            int own = db.ScopeOf(key);
+            if (scopes.Contains(own) || (db.Borrowed.TryGetValue(own, out int[]? from) && Array.Exists(from, scopes.Contains)))
             {
                 into.Add(roots[key]);
             }
@@ -156,7 +165,7 @@ internal sealed class TreeFrame
             {
                 // Trees share rules by scope; a tree that reads none has scope 0, or none filed under its own number.
                 int scope = key < 0 ? 0 : db.ScopeOf(key);
-                if (key < 0 || (scope > 0 && db.Segments.Exists(s => s.Key.ScopeTree == scope)))
+                if (key < 0 || (scope > 0 && (db.Borrowed.ContainsKey(scope) || db.Segments.Exists(s => s.Key.ScopeTree == scope))))
                 {
                     return false;
                 }
