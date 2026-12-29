@@ -51,6 +51,10 @@ internal sealed partial class AnimationController
             binding.Awaiting = true;
             a.StartTime = double.NaN;
             a.HoldTime = 0;
+
+            // It waits for its trigger, not for the next frame.
+            a.Pending = PendingKind.None;
+            a.StartUnreported = false;
         }
     }
 

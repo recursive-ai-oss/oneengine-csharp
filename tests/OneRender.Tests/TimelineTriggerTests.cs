@@ -107,4 +107,18 @@ public class TimelineTriggerTests
         Assert.Equal(end, Read("timeline-trigger-activation-range-end"));
         Assert.Equal(activeEnd, Read("timeline-trigger-active-range-end"));
     }
+
+    [Fact]
+    public void ATriggerWithNoSourceNeverStartsItsAnimation()
+    {
+        using var page = InteractivePage.Create("<!DOCTYPE html><style>@keyframes anim{from{width:100px}to{width:200px}}#t{width:100px;height:50px;animation:anim 1s both;timeline-trigger:--trigger none;animation-trigger:--trigger play}</style><div id=t></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        string use = ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById("t").Index), "animation-trigger")!;
+        Assert.Equal("--trigger play", use);
+        PageAnimation animation = Assert.Single(page.GetAnimations());
+        Assert.Equal(AnimationPlayState.Paused, animation.PlayState);
+        page.Advance(16);
+        page.Advance(32);
+        Assert.Equal(AnimationPlayState.Paused, animation.PlayState);
+    }
 }

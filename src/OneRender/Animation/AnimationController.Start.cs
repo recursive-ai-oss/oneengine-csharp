@@ -132,6 +132,10 @@ internal sealed partial class AnimationController
                 // CSS Animations 2 §2: after a script play() or pause() the style no longer plays or pauses the animation.
                 inst.CssRunning = running;
             }
+            else if (inst.Trigger is { } held && IsHeld(inst, held))
+            {
+                inst.CssRunning = running;
+            }
             else if (running != inst.CssRunning)
             {
                 // CSS Animations 2 §4.5: the procedures to play or pause run when the resolved value is newly running or paused.
