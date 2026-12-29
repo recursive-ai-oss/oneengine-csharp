@@ -240,7 +240,8 @@ public sealed partial class InteractivePage
                 return item.GetComputedValue("list-style-position") == "inside" ? "inline" : "inline-block";
             case "text-indent":
                 return "0px"; // the user agent's rule is important
-            case "unicode-bidi" or "text-transform" or "font-variant-numeric" when marker is null || !marker.IsDeclared(name):
+            case "unicode-bidi" or "text-transform" or "font-variant-numeric"
+                when marker is null || !marker.IsDeclared(name) || marker.GetSpecified(name).Keyword == CssWideKeyword.Revert:
                 return name == "unicode-bidi" ? "isolate" : name == "text-transform" ? "none" : "tabular-nums";
             default:
                 return marker is not null ? marker.GetComputedValue(property) ?? string.Empty : UnstyledPseudoValue(item, property);

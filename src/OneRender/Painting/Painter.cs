@@ -599,9 +599,11 @@ public sealed partial class Painter : IBoxMatrixSource
         ResolveSpelling(in options);
         ResolveHighlights(in options);
         PrepareTags(in options);
-        _cullOn = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _hostEdit is null && _highlights is null && !_tree.HasTableBorders && !_tree.HasGapRules;
+        _cullClippedOn = !DisableCulling && _captureRoot < 0 && _scopedViewTransitions is null && !options.Tags && Observer is null && _hostEdit is null && _highlights is null && !_tree.HasGapRules;
+        _cullOn = _cullClippedOn && !_tree.HasTableBorders;
         _cullUsed = false;
         _cullEditFirst = -2;
+        _culledClipped.Clear();
         if (!reuse)
         {
             Prepass(n, ct);
@@ -1846,7 +1848,7 @@ public sealed partial class Painter : IBoxMatrixSource
                     continue;
                 }
 
-                if (_cullOn && !_elAny && phaseNow is PhaseBlocks or PhaseFloats or PhaseInlines && TryCullAtomic(entry, top))
+                if ((_cullClippedOn && TryCullClipped(entry)) || (_cullOn && !_elAny && phaseNow is PhaseBlocks or PhaseFloats or PhaseInlines && TryCullAtomic(entry, top)))
                 {
                     continue;
                 }

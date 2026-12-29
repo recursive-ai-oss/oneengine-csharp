@@ -328,19 +328,19 @@ internal static partial class ComputedValueText
         string first = ShapeFunctionText(outer);
         if (inner is null)
         {
-            return CssText.UnscaleText(first + BoxSuffix(outer.Box, GeometryBox.HalfBorderBox));
+            return first + BoxSuffix(outer.Box, GeometryBox.HalfBorderBox);
         }
 
         string second = ShapeFunctionText(inner);
         if (first == second && outer.Box == inner.Box && outer.Box is GeometryBox.BorderBox or GeometryBox.HalfBorderBox)
         {
-            return CssText.UnscaleText(first + BoxSuffix(outer.Box, GeometryBox.HalfBorderBox));
+            return first + BoxSuffix(outer.Box, GeometryBox.HalfBorderBox);
         }
 
-        return CssText.UnscaleText(first + BoxSuffix(outer.Box, GeometryBox.BorderBox) + " " + second + BoxSuffix(inner.Box, GeometryBox.PaddingBox));
+        return first + BoxSuffix(outer.Box, GeometryBox.BorderBox) + " " + second + BoxSuffix(inner.Box, GeometryBox.PaddingBox);
     }
 
-    // The shape function without its reference box.
+    // The shape function without its reference box. Its lengths are written unzoomed (CSS Viewport 1 section 4.1), so the caller must not unzoom the text again.
     private static string ShapeFunctionText(ClipPathSpec spec)
     {
         switch (spec.Shape)

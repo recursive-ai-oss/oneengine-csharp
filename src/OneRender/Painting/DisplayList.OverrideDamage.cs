@@ -13,6 +13,7 @@ public sealed partial class DisplayList
         public ulong Content;
         public ulong Ctx;
         public RectF Device;
+        public bool KeepsEdges;
         public PushState Outside; // set for a filter scope only: the state around it
     }
 
@@ -41,6 +42,7 @@ public sealed partial class DisplayList
         Shown[] before = ArrayPool<Shown>.Shared.Rent(previous._count);
         Shown[] after = ArrayPool<Shown>.Shared.Rent(next._count);
         bool[] seen = ArrayPool<bool>.Shared.Rent(previous._count);
+        int[] matched = ArrayPool<int>.Shared.Rent(next._count);
         try
         {
             previous.ShownWith(previousTransforms, before);
@@ -48,9 +50,11 @@ public sealed partial class DisplayList
             DamageRegion into = next._spreads ? SpreadScratch : damage;
             Array.Clear(seen, 0, previous._count);
             int maxOld = -1;
+            bool reordered = false;
             for (int i = 0; i < next._count; i++)
             {
                 ref ItemRecord n = ref next._items[i];
+                matched[i] = -1;
                 if (n.Id == 0)
                 {
                     continue;
@@ -64,17 +68,33 @@ public sealed partial class DisplayList
                 }
 
                 seen[j] = true;
-                bool same = previous._items[j].Kind == n.Kind && before[j].Content == after[i].Content && before[j].Ctx == after[i].Ctx && before[j].Device == after[i].Device;
-                bool inOrder = j > maxOld;
-                if (inOrder)
+                matched[i] = j;
+                reordered |= j <= maxOld;
+                maxOld = Math.Max(maxOld, j);
+                if (previous._items[j].Kind != n.Kind || before[j].Content != after[i].Content || before[j].Ctx != after[i].Ctx || before[j].Device != after[i].Device)
                 {
-                    maxOld = j;
+                    if (before[j].Ctx == after[i].Ctx && SameSolidFill(previous, j, next, i) && after[i].KeepsEdges)
+                    {
+                        AddMovedEdges(into, before[j].Device, after[i].Device);
+                    }
+                    else
+                    {
+                        into.Add(before[j].Device);
+                        into.Add(after[i].Device);
+                    }
                 }
+            }
 
-                if (!same || !inOrder)
+            if (reordered)
+            {
+                KeepLongestInOrder(matched.AsSpan(0, next._count));
+                for (int i = 0; i < next._count; i++)
                 {
-                    into.Add(before[j].Device);
-                    into.Add(after[i].Device);
+                    if (matched[i] <= -2)
+                    {
+                        into.Add(before[-2 - matched[i]].Device);
+                        into.Add(after[i].Device);
+                    }
                 }
             }
 
@@ -97,6 +117,7 @@ public sealed partial class DisplayList
             ArrayPool<Shown>.Shared.Return(before);
             ArrayPool<Shown>.Shared.Return(after);
             ArrayPool<bool>.Shared.Return(seen);
+            ArrayPool<int>.Shared.Return(matched);
         }
     }
 
@@ -146,7 +167,7 @@ public sealed partial class DisplayList
         for (int i = 0; i < _count; i++)
         {
             ref ItemRecord rec = ref _items[i];
-            shown[i] = new Shown { Content = rec.ContentHash, Ctx = rec.CtxHash, Device = rec.Device };
+            shown[i] = new Shown { Content = rec.ContentHash, Ctx = rec.CtxHash, Device = rec.Device, KeepsEdges = KeepsEdges(StateOf(rec.Parent)) };
             if (rec.Kind == ItemKind.PushFilter)
             {
                 shown[i].Outside = StateOf(rec.Parent);
@@ -181,6 +202,7 @@ public sealed partial class DisplayList
 
                 PushState parent = under ? states[_items[rec.Parent].State] : StateOf(rec.Parent);
                 shown[i].Ctx = parent.Ctx;
+                shown[i].KeepsEdges = KeepsEdges(parent);
                 if (replaced != 0)
                 {
                     Matrix3x2 matrix = transforms[replaced - 1].Matrix;

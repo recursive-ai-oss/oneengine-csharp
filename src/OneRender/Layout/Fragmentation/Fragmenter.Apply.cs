@@ -180,6 +180,7 @@ internal sealed partial class Fragmenter
             _topLineTop = rootLine;
         }
 
+        _rootHoldsAbsolutes = tree.BoxOf(root) < 0 || HoldsAbsolutes(_boxes.Make(tree.BoxOf(root)));
         int child = tree.DetachChildren(root);
         int row = 0;
         int spanNo = 0;
@@ -468,6 +469,10 @@ internal sealed partial class Fragmenter
         {
             AddOverflowColumns(root, plan, rec);
         }
+        else if (_kind == FragmentationKind.Column && row < plan.RowCount - 1 && !plan.Wrap && !plan.Nested && _rCount < plan.PerRow)
+        {
+            AddRowColumnsForPositioned(root, plan, rec);
+        }
 
         if (_pieces.Length < _rCount)
         {
@@ -582,10 +587,32 @@ internal sealed partial class Fragmenter
         AddOverflowColumns(root, plan, rec);
     }
 
+    // Multicol 1 section 7.1: a positioned box that starts in a row before a spanner and reaches past its columns goes into the row's
+    // further columns, up to the column count.
+    private void AddRowColumnsForPositioned(int root, in PlanRecord plan, RowRecord rec)
+    {
+        double start = _pYs[_rFk], end = _pYe[_rFk + _rCount - 1], reach = double.NegativeInfinity;
+        for (int i = 0; i < _ivCurN; i++)
+        {
+            if (_ivCur[i].Start >= start - Eps && _ivCur[i].Start < end - Eps && !_ivCur[i].Mono)
+            {
+                reach = Math.Max(reach, _ivCur[i].End);
+            }
+        }
+
+        if (reach > end + Eps)
+        {
+            double all = _oofEnd;
+            _oofEnd = reach;
+            AddOverflowColumns(root, plan, rec, plan.PerRow);
+            _oofEnd = all;
+        }
+    }
+
     // Multicol 1 section 7.1: absolutely positioned content that reaches past the last column goes into further columns, which the
     // container's width does not make room for (they overflow it). Abspos boxes are only positioned after the strip was planned, so the
     // extra columns are added here: the row's fragmentainer records are copied to the end of the pool with the new ones appended.
-    private void AddOverflowColumns(int root, in PlanRecord plan, RowRecord rec)
+    private void AddOverflowColumns(int root, in PlanRecord plan, RowRecord rec, int most = int.MaxValue)
     {
         double h = rec.H;
         if (!(h >= 1) || h >= 1e29 || !(_oofEnd > double.NegativeInfinity))
@@ -603,6 +630,7 @@ internal sealed partial class Fragmenter
         }
 
         int extra = (int)Math.Min(1000, Math.Ceiling(Math.Max(0, _oofEnd - limit - Eps) / h));
+        extra = Math.Min(extra, most - _rCount);
         if (plan.Balanced && !plan.Nested)
         {
             // Balancing made the columns tall enough for what it was told of; it opens columns up to the count, none beyond it.
@@ -651,6 +679,8 @@ internal sealed partial class Fragmenter
         _rFk = baseIdx;
         _rCount += added;
     }
+
+    private bool _rootHoldsAbsolutes;
 
     private void PlaceTop(int c, in PlanRecord plan)
     {
@@ -997,6 +1027,20 @@ internal sealed partial class Fragmenter
                 }
 
                 parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+            }
+
+            if (PositionedOutside(box, c, pi))
+            {
+                // CSS Break 3 section 5.1: a box whose containing block lies outside the multi-column container is not part of its
+                // fragmented flow. An axis with an offset keeps the place layout gave it; a static one follows the column.
+                if (HasTopOffset(box) || box.Values.Bottom.Kind != LengthKind.Auto)
+                {
+                    k = staticAbs && !HasInlineOffset(box) ? FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p) : p.KStart;
+                    parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+                    colY = cTop - YsV(p.KStart, in p) + TV(p.KStart, in p);
+                }
+
+                physical = true;
             }
 
             double newY = colY - _pcTop[parentPiece];
@@ -1389,6 +1433,11 @@ internal sealed partial class Fragmenter
             return _boxes.Make(_t.BoxOf(c)).Values.Position != PositionKind.Fixed;
         }
 
+        if (InFilteredSplitInline(_boxes.Make(_t.BoxOf(c))))
+        {
+            return true;
+        }
+
         // CSS2 §10.1 item 4: a positioned inline box around the box is its containing block, and that box is inside the container.
         for (Box ib = _boxes.Make(_t.BoxOf(c)).Parent; !ib.IsNull && ib.Kind == BoxKind.Inline; ib = ib.Parent)
         {
@@ -1445,7 +1494,7 @@ internal sealed partial class Fragmenter
     private bool HasBlockOffset(int c)
     {
         Box b = _boxes.Make(_t.BoxOf(c));
-        return IsAbsolute(b) && b.Values.Position == PositionKind.Absolute && HasTopOffset(b);
+        return IsAbsolute(b) && b.Values.Position == PositionKind.Absolute && (HasTopOffset(b) || HasBottomOffset(b));
     }
 
     // A flex or grid container the cut left as it was laid out has its positioned children where the strip has them, so they are cut like
@@ -1507,6 +1556,17 @@ internal sealed partial class Fragmenter
         return HasTopOffset(box) || (box.Values.Bottom.Kind != LengthKind.Auto && _rPlan.DefiniteH && !_rPlan.Wrap && !_rPlan.Nested);
     }
 
+    private static bool HoldsAbsolutes(Box box)
+    {
+        ref readonly ComputedValues v = ref box.Values;
+        return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock
+            || v.HasLayoutOrPaintContainment;
+    }
+
+    private bool PositionedOutside(Box box, int c, int pi) =>
+        _kind == FragmentationKind.Column && !_rootHoldsAbsolutes && !_rNest && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
+        && !ParentIsFlexOrGrid(c) && !SplitsHere(c, pi);
+
     // `left` or `right` given as a length or by an anchor function or a position area; otherwise the box sits at its static position, in the column it was laid out in.
     private static bool HasInlineOffset(Box b)
     {
@@ -1529,6 +1589,12 @@ internal sealed partial class Fragmenter
 
         AnchorStyle? an = b.Values.AnchorData;
         return an is not null && (an.Area.IsSet || (an.Exprs is { Length: > 0 } && an.Exprs[(int)AnchorSlot.Top] is not null));
+    }
+
+    private static bool HasBottomOffset(Box b)
+    {
+        AnchorStyle? an = b.Values.AnchorData;
+        return b.Values.Bottom.Kind != LengthKind.Auto || (an?.Exprs is { Length: > 0 } && an.Exprs[(int)AnchorSlot.Bottom] is not null);
     }
 
     // The last fragmentainer in which box, a child of frame pi, can still be seen: the last one of each ancestor that clips it. Past it

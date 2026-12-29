@@ -364,7 +364,7 @@ public sealed partial class BoxTree
                 {
                     // A flex, grid or flow-root box lays its content out on its own, so what it holds stays inside it as plain flow does.
                     bool flow = d.Inside is InnerDisplay.Flow or InnerDisplay.FlowRoot or InnerDisplay.Flex or InnerDisplay.Grid || d.Outside == OuterDisplay.TableInternal;
-                    if (!flow || d.IsContents || d.IsListItem || v.IsOutOfFlow || v.Floating != FloatKind.None || v.Position != PositionKind.Static || v.HasTransform
+                    if (!flow || d.IsContents || d.IsRunIn || d.IsListItem || v.IsOutOfFlow || v.Floating != FloatKind.None || v.Position != PositionKind.Static || v.HasTransform
                         || v.CreatesEffectContext || v.OverflowX != OverflowKind.Visible || v.OverflowY != OverflowKind.Visible || v.HasPaintContainment || v.IsMulticol
                         || !PlainControl(v.Control) || st.ReplacedOf(a) != ReplacedKind.None || v.WritingMode != WritingModeKind.HorizontalTb || v.TextDecorationLine != TextDecorationLines.None
                         || v.HasOutline || v.TextCombineUpright != TextCombineKind.None || v.Contain != ContainParts.None)
@@ -590,7 +590,7 @@ public sealed partial class BoxTree
                 continue;
             }
 
-            if (d.Outside != OuterDisplay.Block || d.Inside is not (InnerDisplay.Flow or InnerDisplay.FlowRoot or InnerDisplay.Flex or InnerDisplay.Grid) || d.IsContents
+            if (d.Outside != OuterDisplay.Block || d.Inside is not (InnerDisplay.Flow or InnerDisplay.FlowRoot or InnerDisplay.Flex or InnerDisplay.Grid) || d.IsContents || d.IsRunIn
                 || v.IsOutOfFlow || st.ReplacedOf(s) != ReplacedKind.None || v.Control != Forms.ControlKind.None || v.WritingMode != WritingModeKind.HorizontalTb
                 || v.TextCombineUpright != TextCombineKind.None || !st.FirstLineOf(s).IsNone || !st.FirstLineBackgroundOf(s).IsNone)
             {

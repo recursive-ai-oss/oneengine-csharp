@@ -1140,7 +1140,7 @@ public sealed partial class BlockLayoutEngine
             for (int i = 0; i < cells; i++)
             {
                 ref TableCell cell = ref L.Cells[row.FirstCell + i];
-                MeasureCell(L, ref cell, rowFrag, memo.ContentW);
+                MeasureCell(L, ref cell, rowFrag, memo.RowW);
                 if (cell.Frag < 0 || IsOrthogonalCell(L, in boxes.Make(cell.Box).Values))
                 {
                     fail = "table: a cell has no box or is orthogonal";

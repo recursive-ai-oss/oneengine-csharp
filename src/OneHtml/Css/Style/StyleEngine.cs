@@ -2678,6 +2678,10 @@ internal sealed partial class StyleEngine
 
     private bool _countsTree;
 
+    // Some custom property was written with sibling-index() or sibling-count(). An unregistered one keeps the function as text (CSS Values 5,
+    // tree counting), so from then on a value that reads var() is made for its element.
+    private bool _customCountsTree;
+
     private bool _keepsRandom;
 
     // Each parent's element children are numbered once per document, so a long list costs one walk and not one for every child.
@@ -2714,6 +2718,23 @@ internal sealed partial class StyleEngine
         return known.TryGetValue(el.Index, out position) ? position : (1, 1);
     }
 
+    private void BindCountingVars(Node el, CascadeScratch s, ReadOnlySpan<int> ids, Span<StyleValue> vals)
+    {
+        (int Index, int Count)? at = null;
+        for (int i = 0; i < vals.Length; i++)
+        {
+            StyleValue v = vals[i];
+            if (!v.Pending || v.CustomName is not null || !v.AttrElement.IsNull || !VarSubstitution.ContainsVar(v.Tokens))
+            {
+                continue;
+            }
+
+            (int index, int count) = at ??= AttrOwner(el, s, s.Best[ids[i]].Rule) == el ? PositionOf(el) : (1, 1);
+            (StyleValue, string) key = (v, "$" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            vals[i] = _attrBound.TryGet(key, out StyleValue made) ? made : _attrBound.GetOrAdd(key, v.ForCounting(el, index, count));
+        }
+    }
+
     // el is the element styled, owner the one whose attributes are read.
     private StyleValue BindAttrs(Node el, Node owner, StyleRule? rule, CascadeScratch s, StyleValue v)
     {
@@ -2725,7 +2746,6 @@ internal sealed partial class StyleEngine
         if (v.CountsTree)
         {
             Volatile.Write(ref _countsTree, true);
-
             // A rule of an outer tree reaching in through ::part() learns nothing of the shadow tree's shape: both functions give 1.
             (int index, int count) = owner == el ? PositionOf(el) : (1, 1);
             (StyleValue, string) counted = (v, AttrSignature(owner, v) + "#" + index + "/" + count);
@@ -2902,6 +2922,20 @@ internal sealed partial class StyleEngine
             }
         }
 
+        // The same for a tree-counting function, which var() carries to the element that uses it.
+        if (!Volatile.Read(ref _customCountsTree) && s.Custom.Count > 0)
+        {
+            foreach (KeyValuePair<string, Cand> custom in s.Custom)
+            {
+                if (custom.Value.V!.CountsTree)
+                {
+                    Volatile.Write(ref _countsTree, true);
+                    Volatile.Write(ref _customCountsTree, true);
+                    break;
+                }
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             ids[i] = s.Touched[i];
@@ -2928,6 +2962,11 @@ internal sealed partial class StyleEngine
             {
                 displayAt = i;
             }
+        }
+
+        if (Volatile.Read(ref _customCountsTree))
+        {
+            BindCountingVars(el, s, ids.AsSpan(0, n), vals.AsSpan(0, n));
         }
 
         if (topLayer && displayAt >= 0 && DisplayValue.TryParse(vals[displayAt].Tokens, out DisplayValue shown) && shown.Kind == DisplayKind.Contents)
@@ -3445,6 +3484,13 @@ internal sealed partial class StyleEngine
         }
 
         SubstitutionResult r = VarSubstitution.Substitute(v.Tokens, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
+
+        // A tree-counting function that var() brought in from an unregistered property counts for the element that uses it.
+        if (r.IsValid && v.SiblingIndex > 0 && AttrFunction.ContainsTreeCounting(r.Value) && !AttrFunction.ContainsAttr(r.Value))
+        {
+            r = VarSubstitution.Substitute(r.Value, custom.Values, null, v.NewAttrScope(), custom.Tainted, trees: _substituted);
+        }
+
         if (!r.IsValid || UrlTaint.Violates(r) || (v.NeedsAttrs ? slot == PropertyIds.FontSize && ReadsFontRelativeProperty(r, custom)
                 : custom.Cyclic is { } cycle && (slot == PropertyIds.FontSize || slot == PropertyIds.LineHeight) && VarNames(v.Tokens).Exists(cycle.Contains)))
         {
@@ -3466,14 +3512,14 @@ internal sealed partial class StyleEngine
             return null;
         }
 
-        // What an attr() produced is checked against the property's full grammar: the parse-time check of untyped properties is lenient, but a value that
+        // What an attr() produced, or a value the end of the substitution cut off, is checked against the property's full grammar: the parse-time check of untyped properties is lenient, but a value that
         // came out of an attribute has to be valid as written (CSS Values 5 section 8.7: otherwise the declaration is invalid at computed-value time).
-        if (v.NeedsAttrs && TypedOrChecked(slot) && !DeclarationSupport.IsSupported(PropertyIds.Info[slot].Name, value))
+        if ((v.NeedsAttrs || r.ClosedAtEnd) && TypedOrChecked(slot) && !DeclarationSupport.IsSupported(PropertyIds.Info[slot].Name, value))
         {
             return null;
         }
 
-        return new StyleValue(slot, null, value, CssWideKeyword.None, d, false, rewritten ? null : r.Text);
+        return new StyleValue(slot, null, value, CssWideKeyword.None, d, false, rewritten || r.ClosedAtEnd ? null : r.Text);
     }
 
     // A font-size whose attr() leads to a registered property written in font-relative units of this element is a cycle too, though its
