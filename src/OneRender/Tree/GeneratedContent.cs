@@ -682,12 +682,13 @@ internal sealed class GeneratedContent
         {
             string name = words[i++];
             bool reversed = false;
-            if (name.Contains('(', StringComparison.Ordinal))
+            int open = name.IndexOf('(', StringComparison.Ordinal);
+            if (open >= 0)
             {
-                // reversed(name): the counter counts down from the number of its increments.
+                // reversed(name): the counter counts down from the number of its increments. A word that is not a name may have its brackets in any order.
                 reversed = mode == 0 && name.StartsWith("reversed(", StringComparison.OrdinalIgnoreCase);
                 int close = name.IndexOf(')', StringComparison.Ordinal);
-                name = close > 0 ? name[(name.IndexOf('(', StringComparison.Ordinal) + 1)..close] : name[(name.IndexOf('(', StringComparison.Ordinal) + 1)..];
+                name = close > open ? name[(open + 1)..close] : name[(open + 1)..];
             }
 
             long value = defaultValue;

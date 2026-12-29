@@ -18,4 +18,15 @@ public class CounterMathTests
         Assert.Equal("a 8", page.GetResolvedValue(md.GetElementById("a"), "counter-reset"));
         Assert.Equal(2 * Width("a"), Width("b"));
     }
+
+    [Theory]
+    [InlineData("counter-reset:c var(--v)")]
+    [InlineData("counter-increment:c var(--v)")]
+    [InlineData("counter-set:var(--v)")]
+    public void AValueThatIsNoCounterListDoesNotFail(string declaration)
+    {
+        InteractivePage p = InteractivePage.Create("<style>#box{--v:ze(1,2) 3;" + declaration + "}#box::before{content:counter(c)}</style><div id=box>x</div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        Assert.NotNull(p.GetResolvedValue(Ix.Id(p, "box"), "counter-reset"));
+    }
 }
