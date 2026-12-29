@@ -19,6 +19,7 @@ internal static class Targets
     {
         ["noop"] = static _ => { },
         ["values"] = Values,
+        ["calc"] = CalcTarget.Run,
         ["frameorigins"] = FrameOrigins,
         ["tree"] = Tree,
         ["html"] = Html,

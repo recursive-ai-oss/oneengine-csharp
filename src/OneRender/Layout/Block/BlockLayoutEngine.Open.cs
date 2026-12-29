@@ -193,7 +193,7 @@ public sealed partial class BlockLayoutEngine
         double ph = pl + pr + bl + br, pv = pt + pb + bt + bb;
         // CSS Overflow 3 §3: the scrollbars of a scroll container take room from its content box, inside the border box.
         double gutL = 0, gutR = 0, gutB = 0;
-        if (_sbOn && tableLevel is null && !tableCell && c.Kind == BoxKind.Container && !island && c.Index != _vpSource && ScrollbarBits.Applies(in v))
+        if (_sbOn && tableLevel is null && c.Kind == BoxKind.Container && !island && c.Index != _vpSource && ScrollbarBits.Applies(in v))
         {
             ScrollbarBits.GuttersOf(_boxes, c.Index, in v, out gutL, out gutR, out gutB);
         }
@@ -540,6 +540,12 @@ public sealed partial class BlockLayoutEngine
             {
                 // HTML §15.3.13: the legend's margin box that spills past the border comes out of the fieldset's block size.
                 basisH = Math.Max(0, basisH - f.Cursor) + pv;
+            }
+
+            if (double.IsNaN(basisH) && v.Height.Kind == LengthKind.Percent && f.Box >= 0 && f.Box == _zeroPercentCell && ScrollbarBits.Applies(in v))
+            {
+                // CSS Tables 3 section 3.10: while rows are measured, a percentage-height scroll container in a cell is 0 tall.
+                basisH = 0;
             }
 
             ResolveHeights(in v, basisH, pv, smt, smb, borderW, gutterInWidth ? contentW : contentW + gutL + gutR, out specH, out minH, out maxH, out ratioH, cell: tableCell, quirks: _quirks);

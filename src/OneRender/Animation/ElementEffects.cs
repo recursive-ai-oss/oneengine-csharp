@@ -340,6 +340,9 @@ internal sealed class ElementEffects
     public bool FontDependent;
     public double FontApplied;
 
+    /// <summary>The animated line height the dependents were last computed with; default when it is the element's own.</summary>
+    public Length LineHeightApplied;
+
     /// <summary>The custom property values the standard properties of the element and its followers were last resolved with; a tick that finds the same values skips the work.</summary>
     public Dictionary<string, string>? CustomLast;
 
