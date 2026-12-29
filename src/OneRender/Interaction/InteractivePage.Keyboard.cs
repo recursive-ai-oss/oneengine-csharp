@@ -27,6 +27,7 @@ public sealed partial class InteractivePage
 
         // Like a pointer input: a listener's commit renumbers the page, and the key's own default action still holds nodes of the numbering it started with.
         _holdReplaced++;
+        _keyDepth++;
         InputOutcome result;
         try
         {
@@ -34,12 +35,14 @@ public sealed partial class InteractivePage
         }
         finally
         {
+            _keyDepth--;
             if (--_holdReplaced == 0 && _events.Depth == 0)
             {
                 _replacedInDispatch.Clear();
             }
         }
 
+        result |= ShowHoverAfterKey();
         SyncScrollControls(cancellationToken);
         result |= TakeControlsOutcome();
         if (!_deferredChange.IsNull && !input.Down)

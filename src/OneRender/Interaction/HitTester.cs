@@ -1631,7 +1631,8 @@ public sealed partial class HitTester
     /// <returns>The number of results written.</returns>
     public int HitTestAll(double x, double y, Span<HitResult> results) => Collect(x, y, results);
 
-    // A page with a foreignObject may need results below the topmost one to order them (see OrderForeignHits), so a short buffer is widened.
+    // A page with a foreignObject or a 3D rendering context may need results below the topmost one to order them (see OrderForeignHits
+    // and OrderPlaneHits), so a short buffer is widened.
     private readonly HitResult[] _wide = new HitResult[64];
 
     // The page whose view transitions decide what can be hit; null for a tester of its own.
@@ -1643,7 +1644,12 @@ public sealed partial class HitTester
     // What the page itself has at a point, whatever lies over it.
     internal int CollectPage(double x, double y, Span<HitResult> results)
     {
-        if (results.Length >= _wide.Length || results.IsEmpty || !_boxes.Styled.HasForeign)
+        if (!results.IsEmpty)
+        {
+            EnsureBuilt();
+        }
+
+        if (results.Length >= _wide.Length || results.IsEmpty || (!_boxes.Styled.HasForeign && !_has3D))
         {
             return CollectCore(x, y, results);
         }
@@ -1771,6 +1777,11 @@ public sealed partial class HitTester
             {
                 TestFragment(fragment, x, y, results, ref found);
             }
+        }
+
+        if (found > 1 && _has3D)
+        {
+            OrderPlaneHits(x, y, results, found);
         }
 
         if (found > 1 && _boxes.Styled.HasForeign)

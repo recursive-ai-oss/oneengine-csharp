@@ -679,6 +679,8 @@ public sealed partial class InteractivePage
 
     private int _hostEditDepth;
     private bool _hoverPending;
+    private int _keyDepth;
+    private bool _keyHoverPending;
 
     // Re-checks what is under the pointer after the content moved under it (scrolling, relayout), firing boundary events only.
     private InputOutcome RefreshHover(bool boundaryOnly = false)
@@ -696,6 +698,15 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
+        // A listener of a key may ask for layout between two edits (a text area measured to size itself), where the pointer is over
+        // something else than before and after. The pointer is looked at once, when the key has been handled: a browser sends boundary
+        // events with a frame, never inside a script's question.
+        if (_keyDepth > 0)
+        {
+            _keyHoverPending = true;
+            return InputOutcome.None;
+        }
+
         Node target = _hits.HitTest(_lastX, _lastY, out HitResult hit) ? hit.Node : default;
         // A captured mouse stays over the capturing element until its next event releases it (Pointer Events 3 section 4.1.3.2).
         if (!_lastPointerTouch && FindSlot(1) is { HasTarget: true } captured && Renode(captured.Target) is { IsNull: false } holder)
@@ -705,6 +716,24 @@ public sealed partial class InteractivePage
 
         var p = new PointerInput { Action = PointerAction.Move, X = _lastX, Y = _lastY, Buttons = _lastButtons, Modifiers = _lastModifiers, Time = _lastTime };
         return SetHovered(target, in p, HoverEvents.Both, false, boundaryOnly);
+    }
+
+    // What a key held back: an element under the pointer that left the document, and what the pointer is over now.
+    private InputOutcome ShowHoverAfterKey()
+    {
+        if (_keyDepth > 0)
+        {
+            return InputOutcome.None;
+        }
+
+        SettleDetachedHover();
+        if (!_keyHoverPending)
+        {
+            return InputOutcome.None;
+        }
+
+        _keyHoverPending = false;
+        return RefreshHover();
     }
 
     // ------------------------------------------------------------------ press and release

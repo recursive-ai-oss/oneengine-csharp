@@ -51,12 +51,15 @@ internal static partial class PropertyAnimator
             case Kind.Length:
             {
                 Length a = GetLength(in underlying, id), b = GetLength(in effect, id);
-                if (!LengthLike(a, true) || !LengthLike(b, true))
+                bool sized = IsSizingProperty(id) && CalcSizePair(a, b, underlying.Ext.InterpolateKeywords);
+                if (!sized && (!LengthLike(a, true) || !LengthLike(b, true)))
                 {
                     break;
                 }
 
-                SetLength(ref result, id, AddLengths(a.Kind == LengthKind.Normal ? Length.Zero : a, b.Kind == LengthKind.Normal ? Length.Zero : b, NonNegative(id)));
+                SetLength(ref result, id, sized
+                    ? CombineCalcSize(a, 1, b, 1)
+                    : AddLengths(a.Kind == LengthKind.Normal ? Length.Zero : a, b.Kind == LengthKind.Normal ? Length.Zero : b, NonNegative(id)));
                 if (id == PropertyId.FlexBasis)
                 {
                     result.FlexBasisContent = false;
@@ -294,7 +297,7 @@ internal static partial class PropertyAnimator
     // identity 1; translations, angles and skews are summed either way, and rotations about different axes are composed.
     private static TransformFunction CombineOne(TransformFunction x, TransformFunction y, bool accumulate)
     {
-        var f = new TransformFunction { Kind = x.Kind };
+        var f = new TransformFunction { Kind = x.Kind, Name = NameOfPair(x, y) };
         switch (x.Kind)
         {
             case TransformKind.Translate:

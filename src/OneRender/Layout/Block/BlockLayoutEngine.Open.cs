@@ -84,6 +84,13 @@ public sealed partial class BlockLayoutEngine
 
         double spanShift = 0;
         ClearKind clearK = v.Clear;
+        if (!outOfFlow && _out.DeferRootMap && (ForcesPage(v.BreakBefore) || ChangesPageName(c)) && FloatsEndOnThisPage(pi))
+        {
+            // Break 3 section 3.1: a forced break starts a new page. The flow is laid out as one strip, so floats that end on the page
+            // before it must not reach beside what starts the next.
+            clearK = ClearKind.Both;
+        }
+
         if (v.ColumnSpan == ColumnSpanKind.All && !outOfFlow)
         {
             if ((f.Flags & FrameFlags.Multicol) != 0)
@@ -607,6 +614,17 @@ public sealed partial class BlockLayoutEngine
                         double cw0 = gutterInWidth ? contentW : contentW + gutL + gutR;
                         double raw = v.BoxSizing == BoxSizingKind.BorderBox && !v.AspectRatioAuto ? borderW / v.AspectRatio - pv : cw0 / v.AspectRatio;
                         ratioH = Math.Max(0, raw);
+                    }
+                    else if (v.HasSizeContainment && c.Kind == BoxKind.Container)
+                    {
+                        // The content of a size contained box is its contain-intrinsic size (CSS Sizing 4 §6), not nothing.
+                        double contained = ContainIntrinsic(c, in v, width: false);
+                        if (double.IsNaN(contained) && v.Frame == FlowFrame.HorizontalTb)
+                        {
+                            contained = ContainedGridExtent(c, columns: false);
+                        }
+
+                        specH = double.IsNaN(contained) ? 0 : contained + gutB;
                     }
                 }
                 else

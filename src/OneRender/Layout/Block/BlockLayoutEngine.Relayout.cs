@@ -582,6 +582,7 @@ public sealed partial class BlockLayoutEngine
         public int Dst;          // its fragment in the page's tree
         public FragmentTree Mini; // what it was laid out to, from fragment 0
         public bool Reshaped;     // other fragments than it had: written with SpliceReshaped
+        public bool Resized;      // a positioned box of another height than it had (PositionedMayResize)
     }
 
     // The spare trees of the stop boxes of one layout: nothing is written to the page until all have come out right, so each done one keeps its own.
@@ -1141,7 +1142,9 @@ public sealed partial class BlockLayoutEngine
             _copiedOverflowCount = 0;
         }
 
-        if (answersDiffer && !AnswersDoNotMatter(boxes, output, b, in asked))
+        // An out-of-flow box of a definite width is asked by no container: nothing outside it reads its trial heights or its content sizes.
+        bool free = OutOfFlowOfDefiniteWidth(b);
+        if (answersDiffer && !free && !AnswersDoNotMatter(boxes, output, b, in asked))
         {
             return false;
         }
@@ -1159,9 +1162,20 @@ public sealed partial class BlockLayoutEngine
 
         // The size, before the positioned boxes in it are laid out: most boxes that reach the page say so here.
         Rect now = mini.BorderBoxOf(0);
+        Rect placed = oldBox;
+        bool resized = false;
         if (now.Width != oldBox.Width || now.Height != oldBox.Height)
         {
-            return Fail(Why.Size);
+            if (now.Width != oldBox.Width || now.Height == 0 || oldBox.Height == 0 || !free || !PositionedMayResize(b) || CopiesBoxesPlacedByHeight(boxes, b.Index))
+            {
+                return Fail(Why.Size);
+            }
+
+            // A box held by its bottom inset alone grows upward (CSS Position 3 section 3.5).
+            ref readonly ComputedValues bv = ref b.Values;
+            double up = bv.Top.Kind == LengthKind.Auto && bv.Bottom.Kind != LengthKind.Auto ? now.Height - oldBox.Height : 0;
+            placed = new Rect(oldBox.X, oldBox.Y - up, oldBox.Width, now.Height);
+            resized = true;
         }
 
         if (!unread && !SameBits(mini.BaselineOf(0), oldBaseline))
@@ -1175,7 +1189,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         // At its place in the page: what is positioned is placed by sums from the page's origin.
-        mini.SetBorderBox(new Fragment(mini, 0), oldBox);
+        mini.SetBorderBox(new Fragment(mini, 0), placed);
         if (!PlaceAbsolutesAlone(boxes, output, mini, dst))
         {
             return false;
@@ -1198,7 +1212,7 @@ public sealed partial class BlockLayoutEngine
             return Fail(Why.LastLine);
         }
 
-        if (!SameIntrinsicSizes(b, oldMin, oldMax, oldInnerMin, oldInnerMax))
+        if (!free && !SameIntrinsicSizes(b, oldMin, oldMax, oldInnerMin, oldInnerMax))
         {
             return Fail(Why.Intrinsic);
         }
@@ -1214,6 +1228,7 @@ public sealed partial class BlockLayoutEngine
         s.Dst = dst;
         s.Mini = mini;
         s.Reshaped = reshaped;
+        s.Resized = resized;
         return true;
     }
 
@@ -2101,7 +2116,7 @@ public sealed partial class BlockLayoutEngine
 
     private bool TakesBack(BoxTree boxes, FragmentTree output)
     {
-        if (_lentSerial != _layoutSerial || _lentCount == 0 || _stopCount != 1 || _stops[0].Box != _lentBox)
+        if (_lentSerial != _layoutSerial || _lentCount == 0 || _stopCount != 1 || _stops[0].Box != _lentBox || _stops[0].Resized)
         {
             return false;
         }
@@ -2157,9 +2172,29 @@ public sealed partial class BlockLayoutEngine
             int c = _stops[i].Dst;
             Rect was = output.OverflowOf(c), now = _stops[i].Mini.OverflowOf(0);
             Carry(c, in now);
-            while (!SameRect(in was, in now))
+            bool resized = _stops[i].Resized;
+            while (resized || !SameRect(in was, in now))
             {
                 ref readonly ComputedValues cv = ref boxes.Make(output.BoxOf(c)).Values;
+                if (cv.Position == PositionKind.Absolute && !cv.HasTransform)
+                {
+                    // It adds to its containing block, which may be further up than its parent.
+                    Rect after = c == _stops[i].Dst ? _stops[i].Mini.BorderBoxOf(0) : output.BorderBoxOf(c);
+                    if (!PositionedOverflow(boxes, output, c, output.BorderBoxOf(c), was, after, now, out int block, out Rect blockWas, out Rect blockNow))
+                    {
+                        return false;
+                    }
+
+                    if (block < 0)
+                    {
+                        break;
+                    }
+
+                    (c, was, now) = (block, blockWas, blockNow);
+                    resized = false;
+                    continue;
+                }
+
                 if (cv.Position == PositionKind.Fixed)
                 {
                     // Against the viewport a fixed box adds nothing to any box. In a transformed box it stands against that box, as an absolutely
@@ -2202,6 +2237,11 @@ public sealed partial class BlockLayoutEngine
                 if (cv.Position == PositionKind.Absolute)
                 {
                     return Fail(Why.OverflowAbsolute, output.BoxOf(c));
+                }
+
+                if (resized)
+                {
+                    return Fail(Why.Size, output.BoxOf(c));
                 }
 
                 int p = output.ParentOf(c);
@@ -2640,13 +2680,26 @@ public sealed partial class BlockLayoutEngine
             {
                 output.Splice(s.Mini, s.Dst, Delta, more: i > 0);
             }
+
+            // A splice leaves the rectangle of the box itself as it was.
+            if (s.Resized)
+            {
+                double y = output.BorderBoxOf(s.Dst).Y;
+                output.SetBorderBox(new Fragment(output, s.Dst), s.Mini.BorderBoxOf(0));
+                Delta.Add(s.Dst, output.BorderBoxOf(s.Dst).Y == y ? LayoutDelta.Changed : (byte)(LayoutDelta.Changed | LayoutDelta.Moved));
+            }
         }
 
         // What reads the tree by the one subtree a splice rewrote (the hit index) reads all of it when more was written than that subtree.
         bool wider = _stopCount > 1;
+        for (int i = 0; i < _stopCount; i++)
+        {
+            // The box itself lies elsewhere or is larger, which is outside the subtree the splice rewrote.
+            wider |= _stops[i].Resized;
+        }
 
         // One box alone, and its overflow went into boxes above: the next layout may take it back (TakesBack). The caller counts this layout.
-        bool lend = _stopCount == 1 && _carriedCount > 1;
+        bool lend = _stopCount == 1 && _carriedCount > 1 && !IsPositioned(in boxes.Make(_stops[0].Box).Values);
         _lentCount = 0;
         _lentSerial = lend ? _layoutSerial + 1 : -1;
         _lentBox = lend ? _stops[0].Box : -1;

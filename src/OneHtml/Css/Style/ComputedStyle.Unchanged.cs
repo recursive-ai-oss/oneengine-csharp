@@ -13,6 +13,10 @@ public sealed partial class ComputedStyle
     // The computed text of the initial value of the other properties, where it is not a keyword: it depends on nothing of the element.
     private static readonly string?[] InitialTexts = new string?[PropertyIds.Count];
 
+    // Written out in their grammar's order, which leaves a single lowercase word as it is: only that is answered here.
+    private static readonly int ContainerType = PropertyIds.Get("container-type");
+    private static readonly int PositionTryFallbacks = PropertyIds.Get("position-try-fallbacks");
+
     private static bool[] BuildRewritten()
     {
         var rewritten = new bool[PropertyIds.Count];
@@ -27,6 +31,8 @@ public sealed partial class ComputedStyle
 
         foreach (string name in new[]
         {
+            "tab-size", "letter-spacing", "text-justify", "text-orientation", "writing-mode", "text-fit", "text-underline-offset",
+            "text-decoration-thickness", "text-emphasis-style", "hyphenate-limit-chars", "text-box-edge",
             "color", "background-color", "outline-color", "font-size", "font-weight", "font-style", "font-family", "display", "-webkit-box-orient",
             "visibility", "opacity", "zoom", "position", "top", "right", "bottom", "left", "overflow-x", "overflow-y", "overflow", "position-visibility",
             "outline-style", "outline-width", "outline-offset", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
@@ -82,6 +88,11 @@ public sealed partial class ComputedStyle
 
         if (letters && !other)
         {
+            if ((physical == ContainerType || physical == PositionTryFallbacks) && (text.Contains(' ') || text.AsSpan().ContainsAnyInRange('A', 'Z')))
+            {
+                return null;
+            }
+
             return text;
         }
 

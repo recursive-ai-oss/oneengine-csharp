@@ -37,7 +37,8 @@ public sealed partial class BlockLayoutEngine
         int n;
         if (v.ColumnWidth.Kind != LengthKind.Auto)
         {
-            double cw = Math.Max(0, v.ColumnWidth.Value);
+            // Multicol 1 section 3.1: used column widths are at least 1px.
+            double cw = Math.Max(1, v.ColumnWidth.Value);
             double denom = cw + gap;
             double fit = denom > 0 ? Math.Floor((w + gap) / denom) : MaxColumns;
             n = (int)Math.Clamp(fit, 1, MaxColumns);

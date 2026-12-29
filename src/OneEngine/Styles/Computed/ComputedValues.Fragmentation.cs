@@ -19,7 +19,7 @@ public partial struct ComputedValues
     /// it. Non-atomic inlines are not told apart here: a replaced element is also <c>display: inline</c>.
     /// </summary>
     public readonly bool HasSizeContainment => Display.Inside != InnerDisplay.Table
-        && (SkipsContents
+        && (ContentsSkippedForSize
             || ((Contain & ContainParts.Size) != 0 && !(Display.Outside == OuterDisplay.TableInternal && Display.Inside != InnerDisplay.TableCaption)));
 
     // CSS Containment 3 §4: inline-size containment (and size containment, which includes it) sizes the box's inline axis as if it had no content.
@@ -27,7 +27,7 @@ public partial struct ComputedValues
 
     // CSS Containment 2 §3.2 and §3.3: layout and paint containment do not apply to non-atomic inline boxes, ruby internal boxes or internal table boxes
     // other than cells. content-visibility, which implies them, does not apply there either.
-    private readonly bool ContainmentApplies =>
+    internal readonly bool ContainmentApplies =>
         !Display.IsContents && !Display.IsNone
         && !(Display.Outside == OuterDisplay.Inline && Display.Inside is InnerDisplay.Flow or InnerDisplay.Ruby || Display.IsRubyInternal)
         && !(Display.Outside == OuterDisplay.TableInternal && Display.Inside is not (InnerDisplay.TableCell or InnerDisplay.TableCaption));
@@ -47,13 +47,22 @@ public partial struct ComputedValues
 
     // CSS Containment 2 §3.2 and §3.3: what overflows a box with paint containment is clipped, and what overflows one with layout containment
     // is ink overflow. Neither adds to the scrollable overflow of the boxes around it, whether or not the box scrolls.
-    internal readonly bool ContainsOverflow => HasPaintContainment || ((Contain & ContainParts.Layout) != 0 && HasLayoutOrPaintContainment);
+    internal readonly bool ContainsOverflow => HasPaintContainment || HasLayoutContainment;
 
     // CSS Containment 2 §3.2 and §4: a box with layout containment, which a box that skips its contents has, gives no baseline to what is around it.
-    internal readonly bool HidesBaseline => ((Contain & ContainParts.Layout) != 0 && HasLayoutOrPaintContainment) || SkipsContents;
+    internal readonly bool HidesBaseline => HasLayoutContainment || ContentsSkippedForSize;
 
     /// <summary>True when <c>content-visibility: hidden</c> applies, so the box's contents are skipped.</summary>
     public readonly bool SkipsContents => ContentVisibility == ContentVisibilityKind.Hidden && ContainmentApplies;
+
+    // Sized as empty: hidden contents, and the contents of an auto element that is not relevant to the user. Size containment applies to
+    // atomic inlines (Containment 2 §3.1), so a replaced element, which is display: inline too, is not excluded here.
+    internal readonly bool ContentsSkippedForSize => (ContentVisibility == ContentVisibilityKind.Hidden || AutoSkipped)
+        && !Display.IsContents && !Display.IsNone && !Display.IsRubyInternal
+        && !(Display.Outside == OuterDisplay.TableInternal && Display.Inside is not (InnerDisplay.TableCell or InnerDisplay.TableCaption));
+
+    // CSS Containment 2 §4: content-visibility other than visible turns layout containment on, as contain: layout does.
+    internal readonly bool HasLayoutContainment => ((Contain & ContainParts.Layout) != 0 || ContentVisibility != ContentVisibilityKind.Visible) && ContainmentApplies;
 
     internal static bool FragmentationEquals(in ComputedValues a, in ComputedValues b) =>
         a.BreakBefore == b.BreakBefore &&

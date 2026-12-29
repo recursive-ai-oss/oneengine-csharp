@@ -265,11 +265,12 @@ public sealed partial class InteractivePage
     private bool ScrollIntoViewCore(Node element, in ScrollIntoViewOptions options)
     {
         FlushPending();
-        if (element.IsNull || !ReferenceEquals(element.Document, _page.Document))
+        if (element.IsNull || !ReferenceEquals(element.Document, _page.Document) || IsInHiddenContents(element))
         {
             return false;
         }
 
+        RevealSkipped(element);
         int f = ScrollFragmentOf(element);
         if (f < 0)
         {
@@ -349,6 +350,16 @@ public sealed partial class InteractivePage
                 FlushPending();
                 element = key.IsNull ? element : SnapNode(key);
             }
+        }
+
+        if (!element.IsNull)
+        {
+            if (IsInHiddenContents(element))
+            {
+                return false;
+            }
+
+            RevealSkipped(element);
         }
 
         int f = element.IsNull ? -1 : FragmentIndexOf(element);

@@ -122,6 +122,7 @@ public sealed partial class HtmlFrontEnd
         _spriteFiles.Clear();
         _spriteMissing.Clear();
         _spriteWaiters.Clear();
+        _pictureWaiters.Clear();
         _referenceFiles.Clear();
         _spriteChars = 0;
         _tree.ReferencedSvg = _referencedSvg ??= ReferencedSvg;
@@ -1793,7 +1794,7 @@ public sealed partial class HtmlFrontEnd
         StyleId sid = Resolve(cs, parentStyle, parentIdx >= 0, parentIdx < 0);
         if (kind == StyledNodeKind.Element)
         {
-            sid = WithScrollbar(WithOwnContainer(sid, sourceIndex), sourceIndex);
+            sid = WithScrollbar(WithRelevance(WithOwnContainer(WithPermissionBounds(sid, sourceIndex), sourceIndex), sourceIndex), sourceIndex);
         }
 
         int idx = _tree.NewNode(kind, parentIdx, sid, sourceIndex);

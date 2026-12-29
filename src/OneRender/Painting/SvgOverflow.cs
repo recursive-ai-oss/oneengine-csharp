@@ -67,7 +67,7 @@ internal static class SvgOverflow
         }
 
         var inner = new StringBuilder(tag.Length + 96);
-        string? style = null;
+        string? style = null, zoom = null;
         bool hasViewBox = false, hasAspect = false;
         string? oldW = null, oldH = null;
         int p = 0;
@@ -128,6 +128,10 @@ internal static class SvgOverflow
                     continue;
                 case "x" or "y" or "overflow" or "xmlns":
                     continue;
+                case "data-or-zoom":
+                    // Read on the root of the drawing, which is now the wrapper.
+                    zoom = value;
+                    continue;
                 case "style":
                     style = value;
                     // The nested element must not clip again: the display list clips at the edge of each axis.
@@ -161,9 +165,15 @@ internal static class SvgOverflow
         var sb = new StringBuilder(markup.Length + 256);
         sb.Append(markup, 0, open);
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"").Append(F(-margin)).Append(' ').Append(F(-margin)).Append(' ').Append(F(ow2)).Append(' ').Append(F(oh2)).Append('"');
+        if (zoom is not null)
+        {
+            sb.Append(" data-or-zoom=\"").Append(zoom).Append('"');
+        }
+
+        // A background belongs to the element's own box, which CSS has painted: on the wrapper it would fill the margin too.
         if (style is not null)
         {
-            sb.Append(" style=\"").Append(style.Replace("\"", "&quot;", StringComparison.Ordinal)).Append('"');
+            sb.Append(" style=\"").Append(WithoutBackground(style).Replace("\"", "&quot;", StringComparison.Ordinal)).Append('"');
         }
 
         sb.Append("><svg xmlns=\"http://www.w3.org/2000/svg\" overflow=\"visible\" x=\"0\" y=\"0\" width=\"").Append(F(width)).Append("\" height=\"").Append(F(height)).Append('"').Append(inner).Append('>');
@@ -178,6 +188,53 @@ internal static class SvgOverflow
         }
 
         return sb.ToString();
+    }
+
+    private static string WithoutBackground(string style)
+    {
+        if (!style.Contains("background", StringComparison.Ordinal))
+        {
+            return style;
+        }
+
+        var kept = new StringBuilder(style.Length);
+        int from = 0, depth = 0;
+        char quote = '\0';
+        for (int i = 0; i <= style.Length; i++)
+        {
+            char c = i < style.Length ? style[i] : ';';
+            if (quote != '\0')
+            {
+                quote = c == quote ? '\0' : quote;
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c is '(' or ')')
+            {
+                depth += c == '(' ? 1 : -1;
+            }
+
+            if (i == style.Length || (c == ';' && depth <= 0 && quote == '\0'))
+            {
+                ReadOnlySpan<char> declaration = style.AsSpan(from, i - from);
+                if (!IsBackground(declaration) && !declaration.IsEmpty)
+                {
+                    kept.Append(declaration).Append(';');
+                }
+
+                from = i + 1;
+            }
+        }
+
+        return kept.ToString();
+    }
+
+    private static bool IsBackground(ReadOnlySpan<char> declaration)
+    {
+        declaration = declaration.TrimStart();
+        return declaration.StartsWith("background:", StringComparison.Ordinal) || declaration.StartsWith("background-color:", StringComparison.Ordinal);
     }
 
     private static string F(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);

@@ -21,6 +21,9 @@ internal struct TextExt
     /// <summary><c>text-transform</c> keywords beyond the case ones: 1 full-width, 2 full-size-kana.</summary>
     public byte TransformFlags;
 
+    /// <summary>The <c>math-auto</c> value of <see cref="TransformFlags"/> (MathML Core), which stands alone.</summary>
+    public const byte MathAuto = 4;
+
     /// <summary><c>reading-flow</c> (CSS Display 4 section 5): a <see cref="ReadingFlowKind"/>; 0 is <c>normal</c>.</summary>
     public byte ReadingFlow;
 
@@ -67,6 +70,9 @@ internal struct TextExt
 
     /// <summary>Whether <c>container-type</c> names <c>scroll-state</c> (CSS Conditional 5 section 5): the element answers <c>scroll-state()</c> queries.</summary>
     public bool ScrollStateContainer;
+
+    /// <summary><c>container-type: anchored</c> (Anchor Positioning 2 §2.1).</summary>
+    public bool AnchoredContainer;
 
     /// <summary><c>block-step-size</c> (CSS Rhythm 1 section 2.1): the step unit in px; 0 is <c>none</c> (a zero length changes nothing either).</summary>
     public double BlockStepSize;
@@ -145,6 +151,9 @@ internal struct TextExt
     /// <summary><c>interactivity: inert</c> (CSS UI 4 §6.3). Inherited.</summary>
     public bool InteractivityInert;
 
+    /// <summary><c>interpolate-size: allow-keywords</c> (CSS Values 5). Inherited.</summary>
+    public bool InterpolateKeywords;
+
     /// <summary><c>app-region</c> (non-standard, as shells use it): 0 none, 1 drag, 2 no-drag. Not inherited.</summary>
     public byte AppRegion;
 
@@ -201,6 +210,9 @@ internal struct TextExt
     /// <summary><c>hyphenate-character</c> (CSS Text 4 section 6.3): the string drawn at a hyphenation break, or null for <c>auto</c> (a hyphen). Inherited.</summary>
     public string? HyphenString;
 
+    /// <summary><c>hyphenate-limit-chars</c> (CSS Text 4 section 6.5): word length, characters before and after a break, one byte each from the high end; 0 in a byte is <c>auto</c>. Inherited.</summary>
+    public int HyphenLimits;
+
     /// <summary>text-autospace (CSS Text 4 section 8.4) as the spacings that are switched off: 1 ideograph-alpha, 2 ideograph-numeric. 0 is normal, the initial value.</summary>
     public byte Autospace;
 
@@ -230,6 +242,9 @@ internal struct TextExt
 
     /// <summary>Set on a box that is a <c>-webkit-box</c> laid out like a flex container: its items' <c>align-self</c> is ignored.</summary>
     public bool LegacyBox;
+
+    /// <summary>Set on a permission element's style, whose computed values are bounded.</summary>
+    public bool PermissionBounds;
 
     /// <summary>The keywords of <see cref="TextWrapStyle"/>, in order.</summary>
     public static readonly string[] TextWrapStyleWords = ["auto", "balance", "stable", "pretty"];
@@ -296,6 +311,7 @@ internal struct TextExt
     {
         TextExt t = Initial;
         t.WordSpaceTransform = parent.WordSpaceTransform;
+        t.InterpolateKeywords = parent.InterpolateKeywords;
         t.TransformFlags = parent.TransformFlags;
         t.EmphasisShape = parent.EmphasisShape;
         t.EmphasisOpen = parent.EmphasisOpen;
@@ -320,6 +336,7 @@ internal struct TextExt
         t.LanguageOverride = parent.LanguageOverride;
         t.FontPalette = parent.FontPalette;
         t.HyphenString = parent.HyphenString;
+        t.HyphenLimits = parent.HyphenLimits;
         t.Autospace = parent.Autospace;
         t.SpacingTrim = parent.SpacingTrim;
         t.TextFit = parent.TextFit;
@@ -331,17 +348,17 @@ internal struct TextExt
         return t;
     }
 
-    public readonly bool Equals(in TextExt o) => InsetStart.Equals(o.InsetStart) && InsetEnd.Equals(o.InsetEnd) && WordSpaceTransform == o.WordSpaceTransform && TransformFlags == o.TransformFlags && SkipInk == o.SkipInk && RubyAlign == o.RubyAlign && RubyPosition == o.RubyPosition && RubyOverhang == o.RubyOverhang && RubyMerge == o.RubyMerge
+    public readonly bool Equals(in TextExt o) => InsetStart.Equals(o.InsetStart) && InsetEnd.Equals(o.InsetEnd) && WordSpaceTransform == o.WordSpaceTransform && HyphenLimits == o.HyphenLimits && TransformFlags == o.TransformFlags && SkipInk == o.SkipInk && RubyAlign == o.RubyAlign && RubyPosition == o.RubyPosition && RubyOverhang == o.RubyOverhang && RubyMerge == o.RubyMerge
         && ReadingFlow == o.ReadingFlow && ReadingOrder == o.ReadingOrder && FrameSizing == o.FrameSizing
         && BlockStepSize.Equals(o.BlockStepSize) && BlockStepInsert == o.BlockStepInsert && BlockStepAlign == o.BlockStepAlign && BlockStepRound == o.BlockStepRound
         && ShapeMargin.Equals(o.ShapeMargin) && ShapeImageThreshold.Equals(o.ShapeImageThreshold) && Equals(ShapeOutline, o.ShapeOutline) && Equals(ShapeImage, o.ShapeImage)
         && EmphasisShape == o.EmphasisShape && EmphasisOpen == o.EmphasisOpen && string.Equals(EmphasisString, o.EmphasisString, StringComparison.Ordinal)
         && MaxLines == o.MaxLines && MaxLinesAuto == o.MaxLinesAuto && BlockEllipsisKind == o.BlockEllipsisKind && string.Equals(BlockEllipsisString, o.BlockEllipsisString, StringComparison.Ordinal)
         && Continue == o.Continue && BoxOrientVertical == o.BoxOrientVertical
-        && EmphasisColor.Equals(o.EmphasisColor) && FillColor.Equals(o.FillColor) && EmphasisPosition == o.EmphasisPosition && ScrollMarkerGroup == o.ScrollMarkerGroup && ContainerType == o.ContainerType && ScrollStateContainer == o.ScrollStateContainer
+        && EmphasisColor.Equals(o.EmphasisColor) && FillColor.Equals(o.FillColor) && EmphasisPosition == o.EmphasisPosition && ScrollMarkerGroup == o.ScrollMarkerGroup && ContainerType == o.ContainerType && ScrollStateContainer == o.ScrollStateContainer && AnchoredContainer == o.AnchoredContainer && PermissionBounds == o.PermissionBounds
         && FontSizeAdjust.Equals(o.FontSizeAdjust) && FontSizeAdjustMetric == o.FontSizeAdjustMetric && Equals(Features, o.Features) && NoPositionSynthesis == o.NoPositionSynthesis && TextWrapStyle == o.TextWrapStyle && TextBoxTrim == o.TextBoxTrim && TextBoxOver == o.TextBoxOver && TextBoxUnder == o.TextBoxUnder && InitialLetterSize.Equals(o.InitialLetterSize) && InitialLetterSink == o.InitialLetterSink && InitialLetterShift.Equals(o.InitialLetterShift) && InitialLetterOwner == o.InitialLetterOwner && string.Equals(LanguageOverride, o.LanguageOverride, StringComparison.Ordinal) && string.Equals(FontPalette, o.FontPalette, StringComparison.Ordinal) && string.Equals(HyphenString, o.HyphenString, StringComparison.Ordinal) && MathDepth == o.MathDepth && MathCompact == o.MathCompact && OwnZoom.Equals(o.OwnZoom) && EffZoom.Equals(o.EffZoom) && OutlineWidthDeclared.Equals(o.OutlineWidthDeclared) && Autospace == o.Autospace && SpacingTrim == o.SpacingTrim && TextFit == o.TextFit && LetterSpacingRelative == o.LetterSpacingRelative && TextFitLimit.Equals(o.TextFitLimit) && HangPunct == o.HangPunct && FlexLineCountM1 == o.FlexLineCountM1 && BoxAlign == o.BoxAlign && LegacyBox == o.LegacyBox
         && CornerTopLeftK1.Equals(o.CornerTopLeftK1) && CornerTopRightK1.Equals(o.CornerTopRightK1) && CornerBottomRightK1.Equals(o.CornerBottomRightK1) && CornerBottomLeftK1.Equals(o.CornerBottomLeftK1)
-        && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && AppRegion == o.AppRegion && Resize == o.Resize;
+        && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && InterpolateKeywords == o.InterpolateKeywords && AppRegion == o.AppRegion && Resize == o.Resize;
 
     public readonly void Add(ref HashCode h)
     {
@@ -380,6 +397,7 @@ internal struct TextExt
         h.Add(ScrollMarkerGroup);
         h.Add(ContainerType);
         h.Add(ScrollStateContainer);
+        h.Add(AnchoredContainer);
         h.Add(FontSizeAdjust);
         h.Add(FontSizeAdjustMetric);
         h.Add(Features);
@@ -401,11 +419,13 @@ internal struct TextExt
         h.Add(LanguageOverride, StringComparer.Ordinal);
         h.Add(FontPalette, StringComparer.Ordinal);
         h.Add(HyphenString, StringComparer.Ordinal);
+        h.Add(HyphenLimits);
         h.Add(MathDepth);
         h.Add(MathCompact);
         h.Add(FlexLineCountM1);
         h.Add(BoxAlign);
         h.Add(LegacyBox);
+        h.Add(PermissionBounds);
         h.Add(EffZoom);
         h.Add(CornerTopLeftK1);
         h.Add(CornerTopRightK1);
@@ -417,6 +437,7 @@ internal struct TextExt
         h.Add(UserSelect);
         h.Add(ForcedColorAdjust);
         h.Add(InteractivityInert);
+        h.Add(InterpolateKeywords);
         h.Add(AppRegion);
         h.Add(Resize);
     }
@@ -452,11 +473,12 @@ internal struct TextExt
             case PropertyId.ShapeMargin: d.ShapeMargin = s.ShapeMargin; break;
             case PropertyId.ShapeImageThreshold: d.ShapeImageThreshold = s.ShapeImageThreshold; break;
             case PropertyId.ScrollMarkerGroup: d.ScrollMarkerGroup = s.ScrollMarkerGroup; break;
-            case PropertyId.ContainerType: d.ContainerType = s.ContainerType; d.ScrollStateContainer = s.ScrollStateContainer; break;
+            case PropertyId.ContainerType: d.ContainerType = s.ContainerType; d.ScrollStateContainer = s.ScrollStateContainer; d.AnchoredContainer = s.AnchoredContainer; break;
             case PropertyId.MarginTrim: d.MarginTrim = s.MarginTrim; break;
             case PropertyId.UserSelect: d.UserSelect = s.UserSelect; break;
             case PropertyId.ForcedColorAdjust: d.ForcedColorAdjust = s.ForcedColorAdjust; break;
             case PropertyId.Interactivity: d.InteractivityInert = s.InteractivityInert; break;
+            case PropertyId.InterpolateSize: d.InterpolateKeywords = s.InterpolateKeywords; break;
             case PropertyId.AppRegion: d.AppRegion = s.AppRegion; break;
             case PropertyId.Resize: d.Resize = s.Resize; break;
             case PropertyId.FontSizeAdjust: d.FontSizeAdjust = s.FontSizeAdjust; d.FontSizeAdjustMetric = s.FontSizeAdjustMetric; break;
@@ -473,6 +495,7 @@ internal struct TextExt
             case PropertyId.FontLanguageOverride: d.LanguageOverride = s.LanguageOverride; break;
             case PropertyId.FontPalette: d.FontPalette = s.FontPalette; break;
             case PropertyId.HyphenateCharacter: d.HyphenString = s.HyphenString; break;
+            case PropertyId.HyphenateLimitChars: d.HyphenLimits = s.HyphenLimits; break;
             case PropertyId.TextAutospace: d.Autospace = s.Autospace; break;
             case PropertyId.TextSpacingTrim: d.SpacingTrim = s.SpacingTrim; break;
             case PropertyId.TextFit: d.TextFit = s.TextFit; d.TextFitLimit = s.TextFitLimit; break;
@@ -493,6 +516,14 @@ internal struct TextExt
         }
     }
 
+    // CSS Text 4 section 6.5: an omitted third value is the second, and an omitted second is auto, so the shortest form leaves those out.
+    private static string HyphenLimitText(int packed)
+    {
+        static string One(int n) => n == 0 ? "auto" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        int word = packed >> 16, before = (packed >> 8) & 255, after = packed & 255;
+        return after != before ? One(word) + " " + One(before) + " " + One(after) : before != 0 ? One(word) + " " + One(before) : One(word);
+    }
+
     /// <summary>The serialized <c>text-transform</c>: the case keyword (omitted when none and a flag follows), then the flags.</summary>
     public static string TransformText(in ComputedValues v)
     {
@@ -504,6 +535,11 @@ internal struct TextExt
             _ => "none",
         };
         int f = v.Ext.TransformFlags;
+        if (f == MathAuto)
+        {
+            return "math-auto";
+        }
+
         if (f == 0)
         {
             return kase;
@@ -613,6 +649,8 @@ internal struct TextExt
                 return MarginTrimText(v.Ext.MarginTrim);
             case PropertyId.Interactivity:
                 return v.Ext.InteractivityInert ? "inert" : "auto";
+            case PropertyId.InterpolateSize:
+                return v.Ext.InterpolateKeywords ? "allow-keywords" : "numeric-only";
             case PropertyId.ForcedColorAdjust:
                 return ForcedColorAdjustWords[Math.Min((int)v.Ext.ForcedColorAdjust, ForcedColorAdjustWords.Length - 1)];
             case PropertyId.AppRegion:
@@ -622,9 +660,7 @@ internal struct TextExt
             case PropertyId.UserSelect:
                 return UserSelectWords[Math.Min((int)v.Ext.UserSelect, UserSelectWords.Length - 1)];
             case PropertyId.ContainerType:
-                return v.Ext.ContainerType == 2 ? (v.Ext.ScrollStateContainer ? "size scroll-state" : "size")
-                    : v.Ext.ContainerType == 1 ? (v.Ext.ScrollStateContainer ? "inline-size scroll-state" : "inline-size")
-                    : v.Ext.ScrollStateContainer ? "scroll-state" : "normal";
+                return ContainerTypeText(in v);
             case PropertyId.ScrollMarkerGroup:
             {
                 int g = v.Ext.ScrollMarkerGroup;
@@ -639,6 +675,8 @@ internal struct TextExt
             }
             case PropertyId.HyphenateCharacter:
                 return v.Ext.HyphenString is null ? "auto" : "\"" + v.Ext.HyphenString.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+            case PropertyId.HyphenateLimitChars:
+                return HyphenLimitText(v.Ext.HyphenLimits);
             case PropertyId.FontPalette:
                 return v.Ext.FontPalette ?? "normal";
             case PropertyId.MathDepth:
@@ -722,6 +760,13 @@ internal struct TextExt
     }
 
     // CSS Borders 4 section 3.7: the computed value of a corner shape is its superellipse() form.
+    private static string ContainerTypeText(in ComputedValues v)
+    {
+        string size = v.Ext.ContainerType == 2 ? "size" : v.Ext.ContainerType == 1 ? "inline-size" : string.Empty;
+        string state = v.Ext.ScrollStateContainer ? (v.Ext.AnchoredContainer ? "scroll-state anchored" : "scroll-state") : v.Ext.AnchoredContainer ? "anchored" : string.Empty;
+        return size.Length == 0 ? (state.Length == 0 ? "normal" : state) : state.Length == 0 ? size : size + " " + state;
+    }
+
     private static string CornerText(double k1)
     {
         double k = 1 + k1;

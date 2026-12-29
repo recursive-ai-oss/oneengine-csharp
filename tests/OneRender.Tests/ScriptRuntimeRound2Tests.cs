@@ -216,6 +216,7 @@ public class ScriptRuntimeRound2Tests
         Assert.False(q.CheckVisibility(Ix.Id(p, "autokid"), new CheckVisibilityOptions { ContentVisibilityAuto = true }));
         Assert.True(q.CheckVisibility(Ix.Id(p, "auto"), new CheckVisibilityOptions { ContentVisibilityAuto = true }));
         p.ScrollViewport(new ScrollToOptions { Top = 1900 });
+        p.Advance(16); // proximity to the viewport is judged at a frame
         Assert.True(q.CheckVisibility(Ix.Id(p, "autokid"), new CheckVisibilityOptions { ContentVisibilityAuto = true }));
         Assert.False(q.CheckVisibility(default(Node), in none));
     }
