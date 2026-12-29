@@ -331,9 +331,15 @@ public sealed partial class MutableDocument
         }
 
         int i = BitOperations.TrailingZeroCount((int)step);
-        return MayBeNamed(slot)
-            ? _hooksByStep[i] ??= Array.FindAll(_hooks, r => (r.Steps & step) != 0)
-            : _hooksForAllByStep[i] ??= Array.FindAll(_hooks, r => (r.Steps & step) != 0 && r.LocalName is null);
+        return MayBeNamed(slot) ? _hooksByStep[i] ?? ListHooks(i, false) : _hooksForAllByStep[i] ?? ListHooks(i, true);
+    }
+
+    // Apart from HooksFor, so that the closure is made only when a list is.
+    private HookReg[] ListHooks(int i, bool forAllOnly)
+    {
+        var step = (MutationSteps)(1 << i);
+        HookReg[] list = Array.FindAll(_hooks!, r => (r.Steps & step) != 0 && (!forAllOnly || r.LocalName is null));
+        return (forAllOnly ? _hooksForAllByStep : _hooksByStep)[i] = list;
     }
 
     // ---- tree version ----
