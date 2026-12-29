@@ -105,6 +105,12 @@ internal abstract class TimedAnimation
     /// <summary>The task waiting for the next frame.</summary>
     public PendingKind Pending;
 
+    /// <summary>
+    /// True for a play the style made (a new CSS animation or transition, or <c>animation-play-state</c>): it takes effect at once, but
+    /// script sees no start time until the animation is ready.
+    /// </summary>
+    public bool StartUnreported;
+
     /// <summary>The previous current time of §4.4.12, NaN when unresolved.</summary>
     public double PreviousCurrentTime = double.NaN;
 
@@ -278,6 +284,7 @@ internal abstract class TimedAnimation
     public void Play(bool autoRewind)
     {
         bool abortedPause = Pending == PendingKind.Pause;
+        StartUnreported = false;
         bool hadReady = false;
         double seek = double.NaN;
         double rate = EffectiveRate;
@@ -503,6 +510,14 @@ internal abstract class TimedAnimation
     }
 
     // ------------------------------------------------------------------------------------------------------------ frame steps
+
+    /// <summary>Makes a change the style made pending until the next frame (CSS Animations 2 §2, CSS Transitions 2): script sees it wait, the timing does not.</summary>
+    public void AwaitFrame(PendingKind kind)
+    {
+        Pending = kind;
+        StartUnreported = kind == PendingKind.Play;
+        Owner.AddPending(this);
+    }
 
     /// <summary>
     /// Runs the task that was waiting for the animation to be ready; the animation is ready at the first frame after the call (§4.4.8, §4.4.9).
