@@ -386,4 +386,17 @@ public sealed partial class HtmlPage
 
         return false;
     }
+
+    // The typed values of a cascaded style that no styled node holds, such as those of an element inside an inline svg.
+    internal bool TryComputeValues(RecursiveAI.OneHtml.Css.ComputedStyle style, out OneRender.Style.ComputedValues values)
+    {
+        values = default;
+        if (_front is null)
+        {
+            return false;
+        }
+
+        values = _front.ComputeDetached(style);
+        return true;
+    }
 }
