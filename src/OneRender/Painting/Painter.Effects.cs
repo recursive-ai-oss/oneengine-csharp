@@ -372,6 +372,11 @@ public sealed partial class Painter
 
         BoxGeometry g = GeometryOf(f, in v);
         RectF border = g.Border;
+        if (_boxes.Make(_tree.BoxOf(f)).Kind == BoxKind.Inline)
+        {
+            border = InlineBounds(f, in v, border);
+        }
+
         // The bounding box the region's fractions refer to is the box together with what its descendants paint outside it, including
         // their own transforms (a filter sees the whole group it filters).
         RectF box = def.UserSpace ? border : InkBox(f, border);
@@ -426,6 +431,24 @@ public sealed partial class Painter
 
     // The union of a box and the boxes of its descendants, each mapped through the transforms between it and the box. Descendants of a box
     // that clips are not looked at: what they paint outside it is not painted at all.
+    // The box of an inline element is the union of its pieces on every line (CSS Transforms 1 section 2 defines the bounding box so),
+    // so each piece is filtered in the same region and a blur is not cut off between the lines.
+    private RectF InlineBounds(int f, in ComputedValues v, RectF border)
+    {
+        double x0 = border.X, y0 = border.Y, x1 = border.X + border.Width, y1 = border.Y + border.Height;
+        int pieces = 0;
+        for (int p = _tree.FirstFragmentOfBox(_tree.BoxOf(f)); p >= 0 && pieces < MaxInkNodes; p = _tree.NextFragmentOfBox(p), pieces++)
+        {
+            RectF r = GeometryOf(p, in v).Border;
+            x0 = Math.Min(x0, r.X);
+            y0 = Math.Min(y0, r.Y);
+            x1 = Math.Max(x1, r.X + r.Width);
+            y1 = Math.Max(y1, r.Y + r.Height);
+        }
+
+        return new RectF(C(x0), C(y0), C(x1 - x0), C(y1 - y0));
+    }
+
     private RectF InkBox(int f, RectF border)
     {
         double x0 = border.X, y0 = border.Y, x1 = border.X + border.Width, y1 = border.Y + border.Height;

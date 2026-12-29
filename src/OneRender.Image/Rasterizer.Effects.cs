@@ -1162,6 +1162,13 @@ internal sealed partial class Rasterizer
             return px; // a rotated or skewed filter space: the layer would not map to a user-space rectangle
         }
 
+        // A filter that is one Gaussian blur of its source is the blur() function (Filter Effects 1 §6): run in place, it keeps the
+        // precision a trip through a picture would lose.
+        if (userToLayer.M11 == userToLayer.M22 && LoneBlur(filter, out float deviation, out RectF clip, out bool linear))
+        {
+            return BlurAsFilter(px, w, h, deviation * userToLayer.M11, clip.Transform(userToLayer), linear);
+        }
+
         try
         {
             string png;
@@ -1189,6 +1196,113 @@ internal sealed partial class Rasterizer
         {
             _diagnostics?.Add(DiagnosticKind.InvalidValue, "filter: the SVG filter could not be applied (" + ex.GetType().Name + ")");
             return px;
+        }
+    }
+
+    // Matches exactly <filter x y width height ...><feGaussianBlur stdDeviation="n"/></filter> with no other attribute that would
+    // change the result; anything else goes to the SVG renderer.
+    private static bool LoneBlur(string filter, out float deviation, out RectF region, out bool linear)
+    {
+        deviation = 0;
+        region = default;
+        linear = true;
+        int open = filter.IndexOf('>', StringComparison.Ordinal);
+        if (open < 0)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> body = filter.AsSpan(open + 1);
+        const string Primitive = "<feGaussianBlur stdDeviation=";
+        if (!body.StartsWith(Primitive, StringComparison.Ordinal) || body.Length <= Primitive.Length || body[Primitive.Length] is not ('"' or '\''))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> rest = body[(Primitive.Length + 1)..];
+        int quote = rest.IndexOf(body[Primitive.Length]);
+        if (quote < 0 || !float.TryParse(rest[..quote], NumberStyles.Float, CultureInfo.InvariantCulture, out deviation) || !(deviation >= 0)
+            || rest[(quote + 1)..].Trim() is not ("/></filter>" or "></feGaussianBlur></filter>"))
+        {
+            return false;
+        }
+
+        float x = 0, y = 0, width = 0, height = 0;
+        ReadOnlySpan<char> head = filter.AsSpan(0, open);
+        int at = head.IndexOf(' ');
+        ReadOnlySpan<char> from = at < 0 ? default : head[at..].TrimStart();
+        while (!from.IsEmpty)
+        {
+            int equals = from.IndexOf("=\"", StringComparison.Ordinal);
+            int end = equals < 0 ? -1 : from[(equals + 2)..].IndexOf('"');
+            if (end < 0)
+            {
+                return false;
+            }
+
+            ReadOnlySpan<char> name = from[..equals], value = from.Slice(equals + 2, end);
+            bool number = float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float n);
+            switch (name)
+            {
+                case "x" when number: x = n; break;
+                case "y" when number: y = n; break;
+                case "width" when number: width = n; break;
+                case "height" when number: height = n; break;
+                case "color-interpolation-filters": linear = !value.Equals("sRGB", StringComparison.OrdinalIgnoreCase); break;
+                case "filterUnits" or "id" or "xmlns": break;
+                default: return false;
+            }
+
+            from = from[(equals + 3 + end)..].TrimStart();
+        }
+
+        region = new RectF(x, y, width, height);
+        return width > 0 && height > 0;
+    }
+
+    private float[] BlurAsFilter(float[] px, int w, int h, float deviation, in RectF region, bool linear)
+    {
+        if (linear)
+        {
+            Recode(px, static c => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f));
+        }
+
+        px = Blur(px, w, h, deviation);
+        if (linear)
+        {
+            Recode(px, static c => c <= 0.0031308f ? c * 12.92f : (1.055f * MathF.Pow(c, 1f / 2.4f)) - 0.055f);
+        }
+
+        // Filter Effects 1 §7: nothing is drawn outside the filter region.
+        for (int y = 0; y < h; y++)
+        {
+            bool row = y + 0.5f >= region.Y && y + 0.5f < region.Bottom;
+            for (int x = 0; x < w; x++)
+            {
+                if (!row || x + 0.5f < region.X || x + 0.5f >= region.Right)
+                {
+                    px.AsSpan(((y * w) + x) * 4, 4).Clear();
+                }
+            }
+        }
+
+        return px;
+
+        static void Recode(float[] px, Func<float, float> curve)
+        {
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                float a = px[i + 3];
+                if (a <= 0f)
+                {
+                    continue;
+                }
+
+                for (int c = 0; c < 3; c++)
+                {
+                    px[i + c] = curve(Math.Clamp(px[i + c] / a, 0f, 1f)) * a;
+                }
+            }
         }
     }
 
