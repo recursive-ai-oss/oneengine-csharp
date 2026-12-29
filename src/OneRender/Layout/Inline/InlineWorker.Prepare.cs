@@ -58,6 +58,7 @@ internal sealed partial class InlineWorker
     {
         int rs = -1, re = -1;
         string lang = string.Empty;
+        int limits = 0;
         for (int r = 0; r < _rawN; r++)
         {
             ref Elem e = ref _raw[r];
@@ -73,7 +74,7 @@ internal sealed partial class InlineWorker
                 continue;
             }
 
-            if (rs >= 0 && e.Start <= re)
+            if (rs >= 0 && e.Start <= re && v.Ext.HyphenLimits == limits)
             {
                 re = Math.Max(re, e.Start + e.Len);
                 continue;
@@ -81,23 +82,26 @@ internal sealed partial class InlineWorker
 
             if (rs >= 0)
             {
-                MarkWords(rs, re, lang);
+                MarkWords(rs, re, lang, limits);
             }
 
             StyledNode node = _boxes.Make(e.Box).Node;
             lang = node.IsNull ? string.Empty : node.Tree!.LanguageOf(node.Index);
             rs = e.Start;
             re = e.Start + e.Len;
+            limits = v.Ext.HyphenLimits;
         }
 
         if (rs >= 0)
         {
-            MarkWords(rs, re, lang);
+            MarkWords(rs, re, lang, limits);
         }
     }
 
-    private void MarkWords(int start, int end, string lang)
+    private void MarkWords(int start, int end, string lang, int limits)
     {
+        // CSS Text 4 section 6.5: the shortest word hyphenated and the fewest characters before and after a break; auto is 5, 2 and 2.
+        int shortest = limits >> 16 is var w and > 0 ? w : 5, before = (limits >> 8 & 255) is var b and > 0 ? b : 2, after = (limits & 255) is var a and > 0 ? a : 2;
         IHyphenator hyphenator = (_fonts as TextFontProvider)?.Hyphenator ?? PatternHyphenator.BuiltIn;
         end = Math.Min(end, _n);
         Span<bool> points = stackalloc bool[PatternHyphenator.MaxWordLength];
@@ -119,7 +123,7 @@ internal sealed partial class InlineWorker
             }
 
             int len = i - ws;
-            if (conditional || len < 2 || len > PatternHyphenator.MaxWordLength)
+            if (conditional || len < 2 || len < shortest || len > PatternHyphenator.MaxWordLength)
             {
                 continue; // a word with a soft hyphen of its own keeps only that one
             }
@@ -131,7 +135,7 @@ internal sealed partial class InlineWorker
                 return; // no patterns for this language
             }
 
-            for (int j = 1; j < len; j++)
+            for (int j = before; j <= len - after; j++)
             {
                 if (found[j])
                 {
@@ -271,10 +275,11 @@ internal sealed partial class InlineWorker
                         {
                             case WordBreakKind.KeepAll:
                                 // CSS Text 3 §5.2: no breaks between letters of CJK text, only at spaces and punctuation.
-                                if (_opp[p] == OppAllowed && a != '\u3000' && IsCjk(a) && IsCjk(b) && IsLetterOrNumber(a) && IsLetterOrNumber(b))
+                                if (_opp[p] == OppAllowed && a != '\u3000' && (IsCjk(a) || IsCjk(b)) && IsLetterOrNumber(a) && IsLetterOrNumber(b))
                                 {
                                     _opp[p] = OppNone;
-                                    _soft[p] = 1; // CSS Text 3 section 5.2: restored when the line has no other break
+                                    // Restored when the line has no other break; letters of different scripts stay one word.
+                                    _soft[p] = (byte)(IsCjk(a) && IsCjk(b) ? 1 : 0);
                                 }
 
                                 break;
@@ -290,6 +295,13 @@ internal sealed partial class InlineWorker
 
                                 break;
                             case WordBreakKind.BreakAll:
+                                // A backslash is a prefix (UAX #14 class PR): nothing breaks after it, though a letter may break before it.
+                                if (a == '\\' && b != ' ')
+                                {
+                                    _opp[p] = OppNone;
+                                    break;
+                                }
+
                                 // word-break: break-all makes letters break like ideographs (UAX 14 ID), which may also be followed by a prefix
                                 // (PR) or opening (OP) character, unlike an alphabetic letter (LB24, LB30).
                                 if (_opp[p] == OppNone && IsLetterOrNumber(a) && (IsLetterOrNumber(b) || b is '$' or '+' or '\\' or '\u00A3' or '\u00A5' or '\u20AC' or '(' or '[' or '{'))
@@ -717,7 +729,7 @@ internal sealed partial class InlineWorker
                     }
 
                     int end = to < n ? to + 1 : to;
-                    TextShaping.GetBidiLevels(text.Slice(from, end - from), dir, _lv.AsSpan(from, end - from), out int level);
+                    BidiLevelCache.Get(text.Slice(from, end - from), dir, _lv.AsSpan(from, end - from), out int level);
                     if (first)
                     {
                         _paraLevel = level;
@@ -741,7 +753,7 @@ internal sealed partial class InlineWorker
                     // The end-of-text newline closes the last paragraph anyway: leave it to the one resolution so it keeps the level of its run.
                     int nl = text.Slice(from, n - 1 - from).IndexOf('\n');
                     int to = nl < 0 ? n : from + nl + 1;
-                    TextShaping.GetBidiLevels(text.Slice(from, to - from), dir, _lv.AsSpan(from, to - from), out int level);
+                    BidiLevelCache.Get(text.Slice(from, to - from), dir, _lv.AsSpan(from, to - from), out int level);
                     if (first)
                     {
                         _paraLevel = level;
@@ -863,7 +875,7 @@ internal sealed partial class InlineWorker
                 {
                     ref readonly ComputedValues v = ref V(e.Box);
                     e.Level = (byte)_paraLevel;
-                    e.Ls = v.LetterSpacing.Kind == LengthKind.Px ? v.LetterSpacing.Value : v.LetterSpacing.Kind == LengthKind.Percent ? v.LetterSpacing.Value / 100 * v.FontSize : 0; // CSS Text 4 §8.2: a percentage is of the font size
+                    e.Ls = v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) : 0; // CSS Text 4 §8.2: a percentage is of the font size
                     e.Ws = v.WordSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.WordSpacing.Resolve(v.FontSize) : 0;
                     // CSS Text 3 section 7.3: the unit of a tab stop is the space of the block container, with its spacing, whatever inline box
                     // the tab is in.
@@ -877,7 +889,7 @@ internal sealed partial class InlineWorker
                     else
                     {
                         // A number is a multiple of the advance of a space, plus the spacing it carries.
-                        double ls = bv.LetterSpacing.Kind == LengthKind.Px ? bv.LetterSpacing.Value : bv.LetterSpacing.Kind == LengthKind.Percent ? bv.LetterSpacing.Value / 100 * bv.FontSize : 0;
+                        double ls = bv.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? bv.LetterSpacing.Resolve(bv.FontSize) : 0;
                         double ws = bv.WordSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? bv.WordSpacing.Resolve(bv.FontSize) : 0;
                         e.W = Math.Max(0, ts.Value) * (_fonts.Shape(" ", in bv).Width + ls + ws);
                     }
@@ -1221,7 +1233,8 @@ internal sealed partial class InlineWorker
         ReadOnlySpan<int> j = joined.GlyphIds, x = first.GlyphIds, y = second.GlyphIds;
         if (j.Length != x.Length + y.Length)
         {
-            return false; // ligatures and other many-to-one changes keep the width correction below
+            // A ligature over the boundary is drawn by the text it starts in. Right-to-left ligatures keep the width correction below.
+            return !joined.RightToLeft;
         }
 
         for (int i = 0; i < x.Length; i++)
@@ -1328,7 +1341,7 @@ internal sealed partial class InlineWorker
         ref readonly ComputedValues v = ref V(e.Box);
         bool rtl = (e.Flags & EF.Rtl) != 0;
         ShapedText whole = ShapeIn(_t.AsSpan(start, end - start), in v, rtl, e.Box);
-        if (whole.Slice(b, b + e.Len, _t.AsSpan(e.Start, e.Len)) is { } piece)
+        if (whole.Slice(b, b + e.Len, _t.AsSpan(e.Start, e.Len), splitLigatures: true) is { } piece)
         {
             _shaped[idx] = piece;
         }
@@ -1375,7 +1388,7 @@ internal sealed partial class InlineWorker
             }
         }
 
-        ls = v.LetterSpacing.Kind == LengthKind.Px ? v.LetterSpacing.Value : v.LetterSpacing.Kind == LengthKind.Percent ? v.LetterSpacing.Value / 100 * v.FontSize : 0;
+        ls = v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) : 0;
         ws = 0;
         if (v.WordSpacing.Kind == LengthKind.Px)
         {
@@ -1514,6 +1527,16 @@ internal sealed partial class InlineWorker
         {
             // The bullet and the gap after it, sized from the font like the outside marker's box (see the painter).
             ref readonly ComputedValues mv = ref V(e.Box);
+            StyledNode marker = _boxes.Make(e.Box).Node;
+            if (mv.ListStyleImage.Kind == ImageSourceKind.Url && marker.NaturalWidth > 0 && marker.NaturalHeight > 0)
+            {
+                // Chrome 156: an inside image marker stands on the baseline with 7 px after it.
+                e.W = e.W2 = marker.NaturalWidth + (7 * mv.Zoom);
+                e.H = e.Base = marker.NaturalHeight;
+                e.Frag = -1;
+                return;
+            }
+
             // Chrome 156, measured at 10 to 48 px in Liberation Sans (inside disc, circle and square give 14, 17, 19, 22, 27, 32, 43, 63 px at
             // 10, 12, 14, 16, 20, 24, 32, 48 px): the bullet is a third of the ascent rounded, and the gap after it is the font size plus 1.
             if (!mv.ListStyleTypeIsString && CounterStyles.IsDisclosure(mv.ListStyleType) && _boxes.Styled.AuthorCounterStyles?.Map.ContainsKey(mv.ListStyleType) != true)

@@ -27,6 +27,7 @@ public sealed partial class InteractivePage
 
         // Like a pointer input: a listener's commit renumbers the page, and the key's own default action still holds nodes of the numbering it started with.
         _holdReplaced++;
+        _keyDepth++;
         InputOutcome result;
         try
         {
@@ -34,12 +35,14 @@ public sealed partial class InteractivePage
         }
         finally
         {
+            _keyDepth--;
             if (--_holdReplaced == 0 && _events.Depth == 0)
             {
                 _replacedInDispatch.Clear();
             }
         }
 
+        result |= ShowHoverAfterKey();
         SyncScrollControls(cancellationToken);
         result |= TakeControlsOutcome();
         if (!_deferredChange.IsNull && !input.Down)
@@ -431,7 +434,7 @@ public sealed partial class InteractivePage
         }
 
         // Start from the focused element, else from the last place the user pressed, else from the viewport.
-        Node from = !_focused.IsNull ? _focused : _navigationStart;
+        Node from = !_focused.IsNull ? _focused : _scrollStart;
         int start = from.IsNull ? -1 : ScrollFragmentOf(from);
         // Home and End go to a position, so they are no relative scroll (CSS Conditional 5 section 6.3.5).
         return ScrollChain(start, dx, dy, page, SnapKind.Directional, relative: key is not ("Home" or "End")) ? InputOutcome.Scrolled | RefreshHover() : InputOutcome.None;

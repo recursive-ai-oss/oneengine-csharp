@@ -377,6 +377,22 @@ internal sealed partial class Rasterizer
         return new SvgFormat(SvgBounds, null, fonts);
     }
 
+    // The part of a rectangle, in local coordinates, that can reach the surface; null when the transform cannot be undone.
+    private RectF? ShownPart(RectF local)
+    {
+        if (!Matrix3x2.Invert(_ctm, out Matrix3x2 inverse))
+        {
+            return null;
+        }
+
+        Vector2 a = Vector2.Transform(new Vector2(_off.X, _off.Y), inverse), b = Vector2.Transform(new Vector2(_off.X + _width, _off.Y), inverse);
+        Vector2 c = Vector2.Transform(new Vector2(_off.X, _off.Y + _height), inverse), d = Vector2.Transform(new Vector2(_off.X + _width, _off.Y + _height), inverse);
+        Vector2 min = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d)), max = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
+        float x = Math.Max(local.X, min.X), y = Math.Max(local.Y, min.Y);
+        float w = Math.Min(local.X + local.Width, max.X) - x, h = Math.Min(local.Y + local.Height, max.Y) - y;
+        return w > 0 && h > 0 ? new RectF(x, y, w, h) : null;
+    }
+
     private void DrawSvg(in DisplayItem it)
     {
         string? markup = it.SvgMarkup;
@@ -526,9 +542,11 @@ internal static class SvgRaster
     internal static RgbaImage? Render(string markup, float width, float height, PaintColor color, float scale, CancellationToken cancellationToken, ImageStore? store = null) =>
         Render(markup, width, height, color, scale, new SvgWork(SvgWork.Default), null, cancellationToken, store);
 
-    internal static RgbaImage? Render(string markup, float width, float height, PaintColor color, float scale, SvgWork work, DiagnosticBag? diagnostics, CancellationToken ct, ImageStore? store = null, ISystemFontProvider? systemFonts = null)
+    internal static RgbaImage? Render(string markup, float width, float height, PaintColor color, float scale, SvgWork work, DiagnosticBag? diagnostics, CancellationToken ct, ImageStore? store = null, ISystemFontProvider? systemFonts = null, RectF? window = null)
     {
-        long pw = (long)Math.Ceiling((width * scale) - 1e-3), ph = (long)Math.Ceiling((height * scale) - 1e-3);
+        // With a window, width and height are the whole drawing's size and only the window of it, in the same units, is made into pixels.
+        float seenWidth = window?.Width ?? width, seenHeight = window?.Height ?? height;
+        long pw = (long)Math.Ceiling((seenWidth * scale) - 1e-3), ph = (long)Math.Ceiling((seenHeight * scale) - 1e-3);
         if (pw < 1 || ph < 1 || pw > DisplayListRasterizer.MaxDimension || ph > DisplayListRasterizer.MaxDimension || pw * ph > (1L << 24))
         {
             return null;
@@ -541,7 +559,9 @@ internal static class SvgRaster
 
         try
         {
-            string sized = SvgNonScalingStroke.Rewrite(SvgMarkup.WithSize(fitted, (float)(pw / (double)scale), (float)(ph / (double)scale), color, width, height, 1f / scale));
+            string sized = SvgNonScalingStroke.Rewrite(window is { } w
+                ? SvgMarkup.Window(SvgMarkup.WithSize(fitted, width, height, color), -w.X, -w.Y, (float)(pw / (double)scale), (float)(ph / (double)scale))
+                : SvgMarkup.WithSize(fitted, (float)(pw / (double)scale), (float)(ph / (double)scale), color, width, height, 1f / scale));
             byte[] bytes = Encoding.UTF8.GetBytes(sized);
             OneImage.Image image = OneImage.Image.Load(bytes, Rasterizer.LoadOptionsFor(bytes, markup, systemFonts ?? store?.SystemFonts), ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
             int count = (int)(pw * ph);
@@ -655,6 +675,18 @@ internal static class SvgMarkup
     /// True when the bytes are an SVG document: after a UTF-8 byte order mark, white space, an XML declaration, comments and a doctype
     /// comes an <c>svg</c> root element. The text <c>&lt;svg</c> anywhere else (the metadata of a photograph, an HTML page) does not count.
     /// </summary>
+    /// <summary>The sized drawing seen through a window: a viewport of <paramref name="width"/> by <paramref name="height"/> with the drawing's origin at (x, y).</summary>
+    public static string Window(string sized, float x, float y, float width, float height)
+    {
+        int open = SvgTag(sized);
+        if (open < 0 || !sized.AsSpan(open).StartsWith("<svg", StringComparison.Ordinal))
+        {
+            return sized;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\"><svg x=\"{x}\" y=\"{y}\"{sized.AsSpan(open + 4)}</svg>");
+    }
+
     public static bool LooksLikeSvg(ReadOnlySpan<byte> bytes) => RootStart(bytes.StartsWith("\uFEFF"u8) ? bytes.Slice(3) : bytes) >= 0;
 
     // Where the root element's tag starts, when the root is svg; otherwise -1. One pass over the XML prolog (XML 1.0 section 2.8).
@@ -828,7 +860,13 @@ internal static class SvgMarkup
                 // SVG 2 §7.8: a negative width or height is an error and zero disables rendering of the element.
                 if (!(vw > 0) || !(vh > 0))
                 {
-                    return false;
+                    // The image still has the size its width and height give it; it just shows nothing.
+                    if (!(hasW && hasH))
+                    {
+                        return false;
+                    }
+
+                    vw = vh = 0;
                 }
             }
             else

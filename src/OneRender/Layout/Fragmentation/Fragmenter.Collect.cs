@@ -103,6 +103,9 @@ internal sealed partial class Fragmenter
         /// <summary>The box has size containment: it is only cut when it is taller than a fragmentainer.</summary>
         public bool Mono;
 
+        /// <summary>The monolithic box is a float, which is cut where its column ends when it is taller than that.</summary>
+        public bool Float;
+
         /// <summary>The filler is the trailing margin of the last child of a box with an automatic height: a break inside it ends the box there and drops the rest of the margin (Break 3 section 5.2).</summary>
         public bool TrailingMargin;
 
@@ -1060,7 +1063,7 @@ internal sealed partial class Fragmenter
             return;
         }
 
-        if (isRoot && _spannersOn && (v.ColumnSpan == ColumnSpanKind.All || IsColumnedLegend(box)) && box.Level == BoxLevel.Block)
+        if (isRoot && _spannersOn && v.ColumnSpan == ColumnSpanKind.All && box.Level == BoxLevel.Block)
         {
             if (_spanTmpN == _spanTmp.Length)
             {
@@ -1400,7 +1403,7 @@ internal sealed partial class Fragmenter
             Array.Resize(ref _fillers, _fillers.Length * 2);
         }
 
-        _fillers[_fn++] = new Filler { Top = top, Bottom = bottom, CloneTop = w.CloneTop, CloneBottom = w.CloneBottom, Mono = true, BreakableFloat = floatBox && breakable && _kind == FragmentationKind.Column && _floatsBreak };
+        _fillers[_fn++] = new Filler { Top = top, Bottom = bottom, CloneTop = w.CloneTop, CloneBottom = w.CloneBottom, Mono = true, Float = floatBox, BreakableFloat = floatBox && breakable && _kind == FragmentationKind.Column && _floatsBreak };
     }
 
     // A float child (not absolutely positioned): it is visited so that it can be cut at the end of a column even when its parent holds nothing else.

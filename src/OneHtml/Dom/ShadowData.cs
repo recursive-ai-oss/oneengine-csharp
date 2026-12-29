@@ -34,13 +34,13 @@ internal sealed class ShadowData
     public static readonly ShadowData None = new();
 
     private readonly Arena? _a;
-    private readonly int[] _assigned = [];
-    private readonly int[] _next = [];
-    private readonly int[] _prev = [];
+    private readonly Sparse _assigned;
+    private readonly Sparse _next;
+    private readonly Sparse _prev;
 
     // For a slot in a shadow tree: its first and last assigned node, or -1 when it has none. NotASlot for every other node.
-    private readonly int[] _head = [];
-    private readonly int[] _tail = [];
+    private readonly Sparse _head;
+    private readonly Sparse _tail;
 
     private ShadowData()
     {
@@ -50,16 +50,11 @@ internal sealed class ShadowData
     {
         Arena a = _a = doc.Arena;
         int n = a.Count;
-        _assigned = new int[n];
-        _next = new int[n];
-        _prev = new int[n];
-        _head = new int[n];
-        _tail = new int[n];
-        Array.Fill(_assigned, -1);
-        Array.Fill(_next, -1);
-        Array.Fill(_prev, -1);
-        Array.Fill(_head, NotASlot);
-        Array.Fill(_tail, NotASlot);
+        _assigned = new Sparse(n, -1);
+        _next = new Sparse(n, -1);
+        _prev = new Sparse(n, -1);
+        _head = new Sparse(n, NotASlot);
+        _tail = new Sparse(n, NotASlot);
         HasRoots = true;
 
         int slotAtom = doc.Names.Find("slot");
@@ -162,6 +157,32 @@ internal sealed class ShadowData
     public List<int> Slots { get; } = [];
 
     public List<int> PartElements { get; } = [];
+
+    // One number for each node, of which few have any but the same one: only the stretches of nodes that do are made. A snapshot is
+    // made for every change of a page, so a table of the whole document each time is most of what building this would cost.
+    private readonly struct Sparse(int length, int absent)
+    {
+        private const int Shift = 6;
+        private const int Mask = (1 << Shift) - 1;
+
+        private readonly int[]?[] _pieces = new int[]?[(length + Mask) >> Shift];
+
+        public int this[int node]
+        {
+            get => _pieces[node >> Shift] is { } piece ? piece[node & Mask] : absent;
+            set
+            {
+                int[]? piece = _pieces[node >> Shift];
+                if (piece is null)
+                {
+                    piece = _pieces[node >> Shift] = new int[1 << Shift];
+                    piece.AsSpan().Fill(absent);
+                }
+
+                piece[node & Mask] = value;
+            }
+        }
+    }
 
     private static bool IsSlottable(Arena a, int i) => a.Kind[i] is (byte)NodeKind.Element or (byte)NodeKind.Text;
 
