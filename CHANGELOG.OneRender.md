@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `frameset` and `frame` are rendered (HTML rendering, frames and framesets): `cols`, `rows`, borders and nested framesets; a frame shows its document as an `iframe` does.
+- `field-sizing: content` for text fields, text areas, drop-downs and list boxes; `::placeholder` font properties apply.
 - `-webkit-text-stroke` on HTML text, ordered against the fill by `paint-order`. Display list format 1.8 adds `ItemKind.StrokeGlyphRun` and `DisplayList.DrawStrokeGlyphRun`.
 - `-webkit-linear-gradient()` and `-webkit-repeating-linear-gradient()` paint.
 - `InteractivePage.StyleImageAddresses` lists the `url()` images the page's styles name, and `RequestStyleImages()` asks the image source for them without painting.

@@ -863,6 +863,10 @@ public sealed partial class HtmlFrontEnd
         else if (element.Namespace == ElementNamespace.Html && tag.Equals("iframe", StringComparison.Ordinal))
         {
             ApplyFrameHints(element, idx);
+        }
+        if (element.Namespace == ElementNamespace.Html && IsFramesetPart(element, tag))
+        {
+            ApplyFramesetHints(element, idx, tag);
         }        else if (element.Namespace == ElementNamespace.Html && tag.Equals("hr", StringComparison.Ordinal))
         {
             ApplyRuleHints(element, idx);
@@ -974,7 +978,7 @@ public sealed partial class HtmlFrontEnd
             ReadOnlySpan<char> src = contentImage.Kind != ImageSourceKind.None ? (contentImage.Kind == ImageSourceKind.Url ? contentImage.Url.AsSpan() : default)
                 : refused ? default : ImageSourceOf(element, replaced);
             // The address of a frame the host runs stays on the node, for a document the frame host leaves to the engine, but no lookup is made.
-            bool hostsDocument = _tree.HostRunsFrames && contentImage.Kind == ImageSourceKind.None && tag.Equals("iframe", StringComparison.Ordinal);
+            bool hostsDocument = _tree.HostRunsFrames && contentImage.Kind == ImageSourceKind.None && tag is "iframe" or "frame";
             _tree.SetDefaultNaturalSize(idx, replaced, src, askHost: !refused && !hostsDocument);
             if (replaced == ReplacedKind.Image && _tree.Styles[_tree.StyleOf(idx)].BrokenImage == 2)
             {

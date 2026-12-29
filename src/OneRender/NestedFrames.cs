@@ -345,7 +345,7 @@ internal sealed class NestedFrames
         int key = KeyOf(node, out int generation);
         if (source >= 0 && _document() is { } document && document.GetNode(source) is { IsNull: false } element)
         {
-            if (askHost && _depth < MaxHostDepth && element.LocalName is "iframe" or "object" or "embed" && _options().FrameHost is { } host
+            if (askHost && _depth < MaxHostDepth && element.LocalName is "iframe" or "frame" or "object" or "embed" && _options().FrameHost is { } host
                 && host.TryGetFrame(element, width, height, out Interaction.InteractivePage hosted) && hosted is not null
                 && !ReferenceEquals(hosted.Page.NestedFrames, this))
             {
@@ -361,9 +361,10 @@ internal sealed class NestedFrames
                 return true;
             }
 
-            if (element.LocalName.Equals("iframe", StringComparison.Ordinal))
+            if (element.LocalName is "iframe" or "frame")
             {
-                srcDoc = SrcDocOf(element, _entries.GetValueOrDefault(key)?.SrcDoc);
+                // A frame has no srcdoc (HTML §16.3); the rest is as for an iframe.
+                srcDoc = element.LocalName == "iframe" ? SrcDocOf(element, _entries.GetValueOrDefault(key)?.SrcDoc) : null;
                 // HTML §15.3.2: the frame element's margin attributes give the margins of the body it shows.
                 marginWidth = element.GetAttribute("marginwidth");
                 marginHeight = element.GetAttribute("marginheight");

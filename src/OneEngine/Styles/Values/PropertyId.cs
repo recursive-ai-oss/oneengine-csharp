@@ -396,12 +396,15 @@ internal enum PropertyId : ushort
 
     /// <summary><c>baseline-source</c> (CSS Inline 3 section 5).</summary>
     BaselineSource,
+
+    /// <summary><c>field-sizing</c> (CSS Basic User Interface 4 section 7).</summary>
+    FieldSizing,
 }
 
 /// <summary>Names and inheritance of <see cref="PropertyId"/> values.</summary>
 internal static class Properties
 {
-    public const int Count = (int)PropertyId.BaselineSource + 1;
+    public const int Count = (int)PropertyId.FieldSizing + 1;
 
     private static readonly string[] Names =
     [
@@ -461,7 +464,7 @@ internal static class Properties
         "-webkit-box-pack", "-webkit-box-direction", "-webkit-box-flex", "-webkit-box-ordinal-group",
         "text-spacing-trim", "text-fit", "object-view-box", "scroll-initial-target", "view-transition-name", "interactivity", "overscroll-behavior-x", "overscroll-behavior-y", "overlay", "image-animation", "hyphenate-limit-chars",
         "animation-timeline", "animation-range-start", "animation-range-end", "scroll-timeline-name", "scroll-timeline-axis", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "interpolate-size",
-        "alignment-baseline", "dominant-baseline", "baseline-source",
+        "alignment-baseline", "dominant-baseline", "baseline-source", "field-sizing",
     ];
 
     private static readonly Dictionary<string, PropertyId> ByName = BuildByName();

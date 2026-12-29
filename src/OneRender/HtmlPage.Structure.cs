@@ -47,7 +47,7 @@ public sealed partial class HtmlPage
     // False for an attribute that names a resource, or says how to load it, on an element that has no such resource (HTML §4.8).
     private static bool ReadsResource(string element, string name) => name switch
     {
-        "src" => element is "img" or "input" or "iframe" or "embed" or "video" or "audio" or "source",
+        "src" => element is "img" or "input" or "iframe" or "frame" or "embed" or "video" or "audio" or "source",
         "srcset" or "sizes" => element is "img" or "source",
         "loading" => element is "img",
         "srcdoc" => element is "iframe",
