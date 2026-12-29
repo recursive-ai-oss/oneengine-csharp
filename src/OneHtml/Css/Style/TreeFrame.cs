@@ -112,7 +112,7 @@ internal sealed class TreeFrame
         }
 
         string name = e.LocalName;
-        return name == "style" || (name == "link" && e.GetAttribute("rel") is { } rel && RuleGatherer.IsStyleSheetRel(rel));
+        return name == "style" || (name == "link" && e.GetAttribute("rel") is { } rel && RuleGatherer.MaySupplySheet(rel));
     }
 
     /// <summary>

@@ -1684,7 +1684,7 @@ public sealed partial class MutableDocument
             return new DocumentChanges(earlier.Version, _version, [], [], [], [], [], [], [], [], all, true);
         }
 
-        DocumentChanges classified = Classify(new SnapshotBaseline(earlier, candidates), candidates, earlier.Version, _version);
+        DocumentChanges classified = Classify(new SnapshotBaseline(this, earlier, candidates), candidates, earlier.Version, _version);
         DocumentChanges result = flatUnion.Count + slotUnion.Count + rootUnion.Count == 0 ? classified : classified.WithShadow(flatUnion, slotUnion, rootUnion);
         if (customUnion.Count > 0)
         {
