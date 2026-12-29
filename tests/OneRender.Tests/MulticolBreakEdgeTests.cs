@@ -11,6 +11,16 @@ public class MulticolBreakEdgeTests
     private const string Columns = "<div style='columns:2;gap:0;column-fill:auto;width:100px;";
 
     [Fact]
+    public void AnAbsoluteBoxInARelativeInlineThatABlockSplitsStartsAtItsShiftedFirstPiece()
+    {
+        var p = Page("<div style='width:100px'><span style='position:relative;top:100px;left:50px'><div style='height:200px'></div>"
+            + "<div id=a style='position:absolute;top:0;width:10px;height:50px'></div></span></div>");
+
+        var at = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(100, at.Y);
+    }
+
+    [Fact]
     public void AMulticolInAPositionedBoxHasTheColumnsAroundItAsItsOuterFragmentainers()
     {
         var p = Page(Columns + "height:100px'><div style='position:relative'><div style='position:absolute'>"
@@ -97,7 +107,7 @@ public class MulticolBreakEdgeTests
         Assert.Equal(50, p.Layout.GetBoundingClientRect(Ix.Id(p, "f")).X);
     }
 
-    private static InteractivePage Page(string body) => InteractivePage.Create(
+    internal static InteractivePage Page(string body) => InteractivePage.Create(
         "<!DOCTYPE html><body style='margin:0'>" + body, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
 
     [Fact]
