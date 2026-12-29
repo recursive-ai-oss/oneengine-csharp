@@ -595,4 +595,16 @@ public class AnchorPositioningTests
             Assert.Equal(42, l["t"].Y);
         }
     }
+
+    [Fact]
+    public void AStickyAnchorInATransformedScrollerMovesItsBoxByTheTransformedOffset()
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}</style><div id=s style='overflow:hidden;width:250px;height:250px;transform-origin:top left;transform:scale(2)'>"
+            + "<div style='height:150px'></div><div style='position:sticky;top:0;anchor-name:--a;width:25px;height:50px'></div><div style='height:1000px'></div></div>"
+            + "<div id=t style='position:absolute;position-anchor:--a;position-area:right;width:50px;height:100px'></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        p.ScrollTo(Ix.Id(p, "s"), new ScrollToOptions { Top = 160 });
+        Assert.Equal(new Rect(50, 0, 50, 100), p.Layout.GetBoundingClientRect(Ix.Id(p, "t")));
+    }
 }
