@@ -901,6 +901,13 @@ public sealed partial class LayoutQueries
         if (_hits.IsScrollContainer(f.Index))
         {
             ScrollRange.Origin(in f.Box.Values, f.Box.Context == FormattingContext.Flex, out bool startsRight, out _);
+            if (startsRight && f.Box.Values.OverflowX == OverflowKind.Clip)
+            {
+                // A clipped axis has no scroll range, yet the area still extends as far as the content does (CSSOM View §6).
+                ScrollbarBits.PhysicalGuttersOf(_boxes, f.Box.Index, in f.Box.Values, out _, out double rightGutter, out _);
+                return Math.Max(client, Round((f.BorderBox.Width - f.Border.Right - rightGutter - f.ScrollableOverflow.X) / Z(s)));
+            }
+
             if (startsRight)
             {
                 // CSSOM View §6: the scroll origin is the right edge, so what lies past it cannot be reached and only the overflow toward the

@@ -1310,7 +1310,7 @@ public sealed partial class HtmlPage
         ref readonly ComputedValues a = ref st.Styles[st.OldStyleOf(node)];
         ref readonly ComputedValues b = ref st.Styles[st.StyleOf(node)];
         return a.Ext.ScrollMarkerGroup != b.Ext.ScrollMarkerGroup
-            || (b.Ext.ScrollMarkerGroup != 0 && a.IsScrollContainer != b.IsScrollContainer)
+            || (b.Ext.ScrollMarkerGroup != 0 && (a.IsScrollContainer != b.IsScrollContainer || st.FieldsetStyles.ContainsKey(node)))
             || (st.ScrollParts.Count > 0 && st.SourceIndexOf(node) >= 0 && st.HasScrollPartHost(st.SourceIndexOf(node)) && BoxesMadeAnew(st, node));
     }
 

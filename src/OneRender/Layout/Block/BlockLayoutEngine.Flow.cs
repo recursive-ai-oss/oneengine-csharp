@@ -546,8 +546,10 @@ public sealed partial class BlockLayoutEngine
                     pp.OvT = Math.Min(pp.OvT, top);
                     pp.OvR = Math.Max(pp.OvR, left + t.W);
                     pp.OvB = Math.Max(pp.OvB, top);
-                    pp.InflowEndX = Math.Max(pp.InflowEndX, t.X + t.W + t.MarginRight);
-                    pp.InflowStartX = Math.Min(pp.InflowStartX, t.X - t.MarginLeft);
+                    // As for a box with content, a specified margin counts where an over-constrained one was dropped in placing the box.
+                    ref readonly ComputedValues ev = ref _boxes.Make(t.Box).Values;
+                    pp.InflowEndX = Math.Max(pp.InflowEndX, t.X + t.W + (ev.MarginRight.Kind == LengthKind.Px ? ev.MarginRight.Value : t.MarginRight));
+                    pp.InflowStartX = Math.Min(pp.InflowStartX, t.X - (ev.MarginLeft.Kind == LengthKind.Px ? ev.MarginLeft.Value : t.MarginLeft));
                 }
 
                 if (HasDeferred && (pp.Flags & FrameFlags.TopPending) == 0)
