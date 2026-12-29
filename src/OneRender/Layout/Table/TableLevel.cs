@@ -105,6 +105,10 @@ internal struct TableColumn
     public double NatMax;
     public double X;
     public bool Collapsed;
+
+    /// <summary>A column no cell starts in that has no width of its own: it takes no room and no spacing (CSS Tables 3 §3.3.2).</summary>
+    public bool Merged;
+    public bool Originates;
     public bool HasFixed;
     public int Frag;
     public int GroupFrag;

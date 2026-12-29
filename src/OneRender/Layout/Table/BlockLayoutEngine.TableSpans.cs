@@ -46,10 +46,16 @@ public sealed partial class BlockLayoutEngine
     {
         int c0 = cell.Col, c1 = cell.Col + cell.ColSpan;
         double sumMin = 0, sumMax = 0, percent = 0, shareMax = 0;
-        int open = 0;
+        int open = 0, tracks = 0;
         for (int j = c0; j < c1; j++)
         {
             ref TableColumn col = ref L.Columns[j];
+            if (col.Merged)
+            {
+                continue;
+            }
+
+            tracks++;
             sumMin += col.Min;
             sumMax += col.Max;
             if (col.Percent > 0)
@@ -63,13 +69,13 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        double inner = L.SpacingH * (cell.ColSpan - 1);
+        double inner = L.SpacingH * Math.Max(0, tracks - 1);
         if (cell.Percent > percent)
         {
             for (int j = c0; j < c1; j++)
             {
                 ref TableColumn col = ref L.Columns[j];
-                if (!(col.Percent > 0))
+                if (!(col.Percent > 0) && !col.Merged)
                 {
                     col.Percent = (cell.Percent - percent) * (shareMax > 0 ? col.NatMax / shareMax : 1.0 / open);
                 }
@@ -190,7 +196,8 @@ public sealed partial class BlockLayoutEngine
         // What one column, now `value` of a range summing to `sum`, gains from the excess. Percentage columns end up in proportion to
         // their percentages rather than gaining in proportion.
         public double Share(in TableColumn col, double value, double sum, double excess) =>
-            rank == 4 ? excess / count
+            col.Merged ? 0
+            : rank == 4 ? excess / count
             : Rank(in col) != rank ? 0
             : rank == 3 ? Math.Max(0, ((sum + excess) * col.Percent / weight) - value)
             : excess * Weight(in col) / weight;
@@ -203,7 +210,7 @@ public sealed partial class BlockLayoutEngine
         for (int j = c0; j < c1; j++)
         {
             ref TableColumn col = ref L.Columns[j];
-            if (skipPercent && col.Percent > 0)
+            if (col.Merged || (skipPercent && col.Percent > 0))
             {
                 continue;
             }
