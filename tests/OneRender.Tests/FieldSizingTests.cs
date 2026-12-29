@@ -43,6 +43,30 @@ public class FieldSizingTests
     }
 
     [Fact]
+    public void ThePlaceholderFontSurvivesARestyle()
+    {
+        InteractivePage p = Load("<input id=a class='c big' placeholder='foo bar' value=''>");
+        (double W, double H) before = Size(p, "a");
+        p.SetValue(p.Page.Document.GetElementById("a"), "x");
+        p.SetValue(p.Page.Document.GetElementById("a"), "");
+        Assert.Equal(before, Size(p, "a"));
+    }
+
+    [Fact]
+    public void ANumberFieldKeepsRoomForItsSpinButtons()
+    {
+        InteractivePage p = Load("<input id=t class=c value=123><input id=n type=number class=c value=123>");
+        Assert.Equal(Size(p, "t").W + 15, Size(p, "n").W);
+    }
+
+    [Fact]
+    public void ASpecifiedHeightIsKept()
+    {
+        InteractivePage p = Load("<input id=a class=c placeholder=text style='height:0;padding:0;border:0'>");
+        Assert.Equal(0, Size(p, "a").H);
+    }
+
+    [Fact]
     public void ALargerPlaceholderMakesTheFieldTaller()
     {
         InteractivePage p = Load("<input id=e class=c><input id=p class='c big' placeholder='foo bar'><textarea id=te class=c></textarea><textarea id=tp class='c big' placeholder='foo'></textarea>");

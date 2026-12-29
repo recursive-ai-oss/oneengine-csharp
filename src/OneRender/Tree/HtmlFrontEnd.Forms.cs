@@ -1098,6 +1098,13 @@ public sealed partial class HtmlFrontEnd
                 if (v.Ext.FieldSizingContent)
                 {
                     // The value or placeholder sizes the field; a line of its own font stays when it shows nothing.
+                    if (string.Equals(element.GetAttribute("type"), "number", StringComparison.OrdinalIgnoreCase)
+                        && (PlaceholderOf(element, kind).Length == 0 || InitialValue(element, kind).Length > 0))
+                    {
+                        // The spin buttons keep their 15 px beside the value (measured from Chrome).
+                        v.PaddingRight = Length.FromPx(FormMetrics.Px(v.PaddingRight) + (15 * v.Zoom));
+                    }
+
                     SizeToContent(ref v, line, borderBox, in table[parentStyle]);
                 }
                 else
@@ -1995,12 +2002,12 @@ public sealed partial class HtmlFrontEnd
         FitContentWhenBlock(ref v, in parent);
         if (IsVertical(in v))
         {
-            if (v.MinWidth.IsAuto)
+            if (v.MinWidth.IsAuto && v.Width.IsAuto)
             {
                 v.MinWidth = Length.FromPx(line + (borderBox ? FormMetrics.Extra(in v, true) : 0));
             }
         }
-        else if (v.MinHeight.IsAuto)
+        else if (v.MinHeight.IsAuto && v.Height.IsAuto)
         {
             v.MinHeight = Length.FromPx(line + (borderBox ? FormMetrics.Extra(in v, false) : 0));
         }

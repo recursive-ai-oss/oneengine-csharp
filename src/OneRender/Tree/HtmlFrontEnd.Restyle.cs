@@ -325,6 +325,11 @@ public sealed partial class HtmlFrontEnd : INodeStyler
 
                 ComputedValues tv = table[ts];
                 tv.Color = PlaceholderColor(element, parentStyle);
+                if (tree.IsPlaceholderNode(tree.ParentOf(node), node, parentStyle))
+                {
+                    ApplyPlaceholderFont(element, parentStyle, ref tv);
+                }
+
                 return table.Derive(ts, in tv);
             }
 
