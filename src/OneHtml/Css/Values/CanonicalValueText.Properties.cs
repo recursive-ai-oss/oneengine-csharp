@@ -979,6 +979,12 @@ internal static partial class CanonicalValueText
 
         // A name that reads as one of the other keywords keeps every keyword, so that it parses back as the name.
         bool all = name is "normal" or "reverse" or "alternate" or "alternate-reverse" or "forwards" or "backwards" or "both" or "running" or "paused";
+        // So does one that reads as a timing function or an iteration count, for those components.
+        if (name is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end")
+        {
+            timing ??= "ease";
+        }
+
         var parts = new List<string>();
         bool delayed = delay is not (null or "0s");
         if (duration is not null and not "auto" && (duration != "0s" || delayed))
@@ -986,7 +992,7 @@ internal static partial class CanonicalValueText
             parts.Add(duration);
         }
 
-        if (timing is not (null or "ease"))
+        if (timing is not (null or "ease") || (timing is not null && name is "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out" or "step-start" or "step-end"))
         {
             parts.Add(timing);
         }

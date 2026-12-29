@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
 - A value a script or the user gives a `dir=auto` text control turns its direction.
+- Animations: `baseline-shift`, `d`, `scrollbar-color`, `stroke-dasharray` and `text-size-adjust` set by script interpolate and show in computed values.
+- Animations: a transition or CSS animation ends when its element is taken out of the document and put back, font-relative units follow an animated font size, and script can replace the keyframes and timing of CSS animations and transitions.
+- `transition: all` with `allow-discrete` no longer starts transitions on font variant properties that did not change.
 - The permission elements (`geolocation`, `usermedia`, `camera`, `microphone`, `install`) have bounded computed values: font, spacing, sizes, padding, radius, inset shadows and outline offset (Page Embedded Permission Control).
 - Typing and editing commands leave a text field that a script has hidden unchanged.
 - Ctrl+Backspace or Ctrl+Delete over a selection in an editing host reports `deleteContentBackward` or `deleteContentForward`.
