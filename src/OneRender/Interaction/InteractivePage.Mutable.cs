@@ -168,6 +168,10 @@ public sealed partial class InteractivePage
         StartWaitingAnimations();
         ShowEditedSvgAnimations();
         _carriedOutcome |= SyncAnchorScroll();
+        if (!_flushing)
+        {
+            _carriedOutcome |= SettleRelevance(frame: false, default);
+        }
     }
 
     // Hover, press and focus move before their events run (UI Events 5.2, HTML focus update steps), and the cascade follows when the input
@@ -1384,7 +1388,7 @@ public sealed partial class InteractivePage
     // element that is gone.
     private void SettleDetachedHover()
     {
-        if (!_hoverDetached)
+        if (!_hoverDetached || _keyDepth > 0)
         {
             return;
         }

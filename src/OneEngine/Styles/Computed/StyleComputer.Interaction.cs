@@ -601,7 +601,7 @@ internal sealed partial class StyleComputer
     // none | match-element | auto | <custom-ident>: which name it is matters to the transition, not to layout or paint.
     private bool ParseViewTransitionName(ComponentValueList v)
     {
-        if (!SinglePart(v, out ComponentValue part) || !IsIdentPart(part, out ReadOnlySpan<char> word))
+        if (!SinglePart(v, out ComponentValue part) || !IsIdentPart(part, out ReadOnlySpan<char> word) || word.Equals("default", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
