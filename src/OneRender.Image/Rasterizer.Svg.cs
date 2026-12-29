@@ -31,7 +31,8 @@ internal sealed partial class Rasterizer
         MaxCssBytes = 128 * 1024,
         MaxCssRules = 2_000,
         MaxCssMatchSteps = 2_000_000,
-        MaxImageDepth = 1,
+        // Pictures within pictures: the bytes of all of them are bounded below.
+        MaxImageDepth = 3,
         MaxImageBytes = 4 * 1024 * 1024,
         MaxTotalImageBytes = 8 * 1024 * 1024,
         MaxFilterPixels = 4 * 1024 * 1024,
