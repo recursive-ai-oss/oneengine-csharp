@@ -36,3 +36,17 @@ public class MulticolZeroColumnHeightTests
         Assert.Equal((0, 20), (rects[0].X, rects[0].Y));
     }
 }
+
+/// <summary>Multicol 2 section 4.2: each row of a wrapped, balanced container is balanced on its own.</summary>
+public class MulticolWrappedRowExtentTests
+{
+    [Fact]
+    public void ABoxCutByAForcedBreakFillsOnlyTheBalancedHeightOfItsRow()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0}</style><div style='columns:2;column-height:40px;column-wrap:wrap;width:100px;gap:0'>"
+            + "<div id=a><div style='height:10px'></div><div style='break-before:column;height:10px'></div><div style='break-before:column;height:10px'></div></div></div>", 800, 600);
+        var rects = new Layout.Rect[64];
+        Assert.Equal(3, p.Layout.GetClientRects(Ix.Id(p, "a"), rects));
+        Assert.Equal(10, rects[0].Height, 2);
+    }
+}
