@@ -124,6 +124,14 @@ public sealed partial class BlockLayoutEngine
             clampLimit = ProbeFittingLines(c, FragmentAt(in f), shrink || outOfFlow, w, PercentBasisFor(in f, in v), true);
             f = ref _frames[pi];
         }
+        // Multicol 1 section 6.1: the margin after a spanner does not collapse with that of the column content following it.
+        if (_mcOpen > 0 && !outOfFlow && v.ColumnSpan != ColumnSpanKind.All && FollowsSpanner(c))
+        {
+            double beside = ResolveStrut();
+            f = ref _frames[pi];
+            f.Cursor += beside;
+        }
+
         bool rtl = (f.Flags & FrameFlags.Rtl) != 0;
         bool isFloat = outOfFlow;
         // A box whose writing mode runs along other axes than its parent's is sized like a replaced box and lays its content out in its own frame.
@@ -915,7 +923,7 @@ public sealed partial class BlockLayoutEngine
             nf.TrimLast = LastBoxWithContent(c);
         }
 
-        if (v.IsMulticol && c.Context is FormattingContext.Block or FormattingContext.FlowRoot)
+        if (v.IsMulticol && HoldsColumns(c.Context))
         {
             MulticolOpen(ref nf, in v, contentW);
             _mcOpen++;
