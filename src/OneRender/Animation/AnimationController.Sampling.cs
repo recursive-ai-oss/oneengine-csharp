@@ -498,7 +498,7 @@ internal sealed partial class AnimationController
                 Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, activeMs, t.StartTime + t.Delay + activeMs, t.Order, t);
             }
 
-            done = true;
+            done = !t.FillsForwards;
         }
         else
         {

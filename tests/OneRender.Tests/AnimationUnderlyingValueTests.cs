@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -60,5 +61,23 @@ public class AnimationUnderlyingValueTests
         InteractivePage p = Page("<style>legend { transition: display 1s step-end allow-discrete } @starting-style { legend { display: inline } }</style><legend id=t></legend>");
         p.Advance(20);
         Assert.Empty(p.GetAnimations());
+    }
+
+    [Fact]
+    public void TransitionGivenAForwardsFillStaysInEffectAfterItsEnd()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>#t { transition: opacity 1s; opacity: 0 } #t.on { opacity: 0.5 }</style><div id=t></div>");
+        var page = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        page.Flush();
+        page.Advance(0);
+        MutableNode t = md.GetElementById("t");
+        t.SetAttribute("class", "on");
+        page.Flush();
+        PageAnimation a = page.GetAnimations(t, false)[0];
+        a.SetTiming(new AnimationTiming { Duration = 1000, Fill = AnimationFill.Forwards, Easing = "linear" });
+        a.CurrentTime = 1000;
+        page.Advance(5000);
+        Assert.Single(page.GetAnimations(t, false));
+        Assert.Equal(AnimationFill.Both, a.GetTiming().Fill);
     }
 }
