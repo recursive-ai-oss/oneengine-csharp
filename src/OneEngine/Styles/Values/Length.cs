@@ -427,7 +427,7 @@ internal sealed class CalcSizeValue : IEquatable<CalcSizeValue>
         }
 
         double v = q.Resolve(in _context, double.IsFinite(percentBasis) ? percentBasis : 0);
-        result = double.IsNaN(v) ? 0 : v;
+        result = double.IsNaN(v) ? 0 : Math.Clamp(v, -Length.MaxMagnitude, Length.MaxMagnitude);
         return true;
     }
 

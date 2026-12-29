@@ -44,10 +44,35 @@ public class CalcSizeSerializationTests
     [InlineData("width", "calc-size(any, size)")]
     [InlineData("width", "calc-size(0px, 0)")]
     [InlineData("width", "calc-size(auto, sibling)")]
+    [InlineData("width", "calc-size(auto, 5)")]
+    [InlineData("width", "calc-size(5, size)")]
     public void InvalidValuesDrop(string property, string value)
     {
         InteractivePage p = Page($"#box{{{property}:123px;{property}:{value}}}");
         Assert.Equal("123px", p.GetResolvedValue(Ix.Id(p, "box"), property));
+    }
+
+    [Theory]
+    [InlineData("calc-size(auto, size / 0)")]
+    [InlineData("calc-size(auto, -1px / 0)")]
+    [InlineData("calc-size(any, 1% / 0)")]
+    public void ANonFiniteCalculationIsWrittenAsValidCss(string value)
+    {
+        InteractivePage p = Page($"#box{{width:{value}}}");
+        string text = p.GetResolvedValue(Ix.Id(p, "box"), "width")!;
+        Assert.DoesNotContain("infinitypx", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("infinity%", text, StringComparison.Ordinal);
+        Assert.True(DeclarationSupport.IsSupported("width", CssTree.ParseComponentValueList(text).Values), text);
+    }
+
+    [Theory]
+    [InlineData("calc-size(auto, 5)")]
+    [InlineData("calc-size(5, size)")]
+    [InlineData("calc-size(auto, sibling-index())")]
+    public void ANumberSubstitutedByVarIsNotALength(string value)
+    {
+        InteractivePage p = Page($"#box{{--v:{value};width:123px;width:var(--v)}}");
+        Assert.Equal("400px", p.GetResolvedValue(Ix.Id(p, "box"), "width"));
     }
 
     [Fact]
@@ -62,6 +87,24 @@ public class CalcSizeSerializationTests
         InteractivePage p = Page("#box{width:123px;width:" + value + "}");
         Assert.Equal("123px", p.GetResolvedValue(Ix.Id(p, "box"), "width"));
     }
+
+    [Fact]
+    public void DeeplyNestedBasesStayAsWrittenInSpecifiedText()
+    {
+        string value = "10px";
+        for (int i = 0; i < 250; i++)
+        {
+            value = "calc-size(" + value + ", size)";
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(value, Specified("width", value));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 4L << 20);
+    }
+
+    [Fact]
+    public void ABasisWithSomethingAfterItsFunctionIsInvalid() =>
+        Assert.False(DeclarationSupport.IsSupported("width", CssTree.ParseComponentValueList("calc-size(calc-size(auto, size) x, size)").Values));
 
     // Each case is a pair of keyframes and the calc-size() three quarters of the way between them.
     [Theory]

@@ -24,7 +24,10 @@ internal static class CalcSizeText
             return null;
         }
 
-        string text = res.IsConstant ? new CssQuantity(res.Value, res.Unit, null, false).ToCss() : res.Expression!.ToCss();
+        // CSS Values 4 section 10.13: a constant that is not finite is written as a keyword times one unit.
+        string text = !res.IsConstant ? res.Expression!.ToCss()
+            : double.IsFinite(res.Value) ? new CssQuantity(res.Value, res.Unit, null, false).ToCss()
+            : (double.IsNaN(res.Value) ? "NaN" : res.Value > 0 ? "infinity" : "-infinity") + (res.Unit == CssUnit.Percent ? " * 1%" : " * 1px");
         return text.StartsWith("calc(", StringComparison.Ordinal) && text.EndsWith(')') ? text[5..^1] : text;
     }
 
@@ -113,8 +116,14 @@ internal static class CalcSizeText
             }
 
             calculations.Push(calculation);
-            if (first.IsFunction(first.From, "calc-size") && first.Next(first.From) == first.To && first.Close(first.From) < first.To)
+            if (first.IsFunction(first.From, "calc-size"))
             {
+                // The basis is that one function and nothing after it.
+                if (first.Next(first.From) != first.To || first.Close(first.From) >= first.To)
+                {
+                    return false;
+                }
+
                 function = first;
                 at = first.From;
                 continue;

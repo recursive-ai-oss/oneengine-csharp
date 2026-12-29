@@ -782,9 +782,14 @@ internal sealed partial class StyleComputer
         }
 
         _calcSizeDepth++;
-        bool read = Len(CssTree.ParseComponentValueList(text).Values, LengthAllow.Auto | LengthAllow.Percent | LengthAllow.Sizing, in ctx, out basis);
-        _calcSizeDepth--;
-        return read;
+        try
+        {
+            return Len(CssTree.ParseComponentValueList(text).Values, LengthAllow.Auto | LengthAllow.Percent | LengthAllow.Sizing, in ctx, out basis);
+        }
+        finally
+        {
+            _calcSizeDepth--;
+        }
     }
 
     private bool TryParseCalcSize(ComponentValue fn, in LengthContext ctx, bool maximum, out Length result)

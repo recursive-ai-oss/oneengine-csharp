@@ -106,7 +106,8 @@ public static class SpecifiedValueText
                 continue;
             }
 
-            i++;
+            // A calc-size() that does not parse is left whole: trying each calc-size() nested in it again would take quadratic time.
+            i = computed is null && r.Kind(i) == CssTokenKind.Function && r.IsFunction(i, "calc-size") ? r.Next(i) : i + 1;
         }
 
         int end = r.Tree.Tokens[r.To - 1].End;

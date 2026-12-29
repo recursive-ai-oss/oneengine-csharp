@@ -175,7 +175,9 @@ internal static partial class PropertyAnimator
         Length? basis = x.Basis ?? y.Basis;
         LengthContext context = written is null ? LengthContext.Default : written.Context;
         string sum = "(" + x.Calculation + ") * " + CssText.Number(wa) + " + (" + y.Calculation + ") * " + CssText.Number(wb);
-        if (CalcSizeText.Simplify(sum, context, allowSize: true) is not { } simplified)
+
+        // Each effect stacked on another adds its calculation to the sum, so the length is bounded here as in a substitution.
+        if (sum.Length > CalcSizeText.MaxLength || CalcSizeText.Simplify(sum, context, allowSize: true) is not { } simplified)
         {
             return wa > wb ? a : b;
         }
