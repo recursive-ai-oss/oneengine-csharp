@@ -95,15 +95,17 @@ public class VerticalLayoutFixTests
 
     // Box Alignment 3 section 9.1: a table among vertical lines gives its last row's baseline, as two lines of a block give their last.
     [Theory]
-    [InlineData("vertical-lr")]
-    [InlineData("vertical-rl")]
-    public void AVerticalTableAlignsOnItsLastBaselineAsItsLinesDo(string writing)
+    [InlineData("vertical-lr", "baseline")]
+    [InlineData("vertical-lr", "middle")]
+    [InlineData("vertical-rl", "baseline")]
+    [InlineData("vertical-rl", "middle")]
+    public void AVerticalTableAlignsOnItsLastBaselineAsItsLinesDo(string writing, string cells)
     {
         const string line = "<span style='display:inline-block;width:20px;height:20px'></span>";
         Rect[] r = Rects(
             $"<div style='display:flex;width:300px;writing-mode:{writing};align-items:last baseline;line-height:0'>"
             + $"<div id=other style='font-size:40px;padding:10px'>{line}</div>"
-            + $"<table id=t style='border-spacing:0'><tr style='vertical-align:baseline'><td style='padding:0;vertical-align:baseline'>{line}</td></tr><tr style='vertical-align:baseline'><td style='padding:0;vertical-align:baseline'>{line}</td></tr></table>"
+            + $"<table id=t style='border-spacing:0'><tr style='vertical-align:{cells}'><td style='padding:0;vertical-align:{cells}'>{line}</td></tr><tr style='vertical-align:{cells}'><td style='padding:0;vertical-align:{cells}'>{line}</td></tr></table>"
             + $"<div id=b>{line}<br>{line}</div></div>", "t", "b");
         Assert.Equal(r[1].X, r[0].X);
     }
