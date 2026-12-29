@@ -571,4 +571,24 @@ public class ViewTransitionTests
         Assert.Equal(255, image.Pixels[((30 * image.Width) + 50) * 4]);
         Assert.Equal(0, image.Pixels[(((30 * image.Width) + 50) * 4) + 1]);
     }
+
+    // CSS View Transitions 1 section 7.3: a ::backdrop with a name of its own is captured beside its element.
+    [Fact]
+    public void ANamedBackdropIsCaptured()
+    {
+        var page = new Page("dialog{margin:0;border:0;padding:0;width:40px;height:40px;view-transition-name:dialog}"
+            + "dialog::backdrop{width:40px;height:40px;background:rgb(0,0,255);view-transition-name:backdrop}" + Paused
+            + "::view-transition-group(backdrop){position:fixed;top:50px;left:120px}::view-transition-new(backdrop){animation:unset}");
+        MutableNode dialog = page.Document.CreateElement("dialog");
+        dialog.SetAttribute("id", "d");
+        page.Box.Parent.AppendChild(dialog);
+        page.Frame(0);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ShowModal(Ix.Id(page.Live, "d"));
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal((0, 0, 255), page.Pixel(130, 60));
+    }
 }

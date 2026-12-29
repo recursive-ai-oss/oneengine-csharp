@@ -322,7 +322,7 @@ public sealed partial class Painter
     }
 
     // The picture's border box fills the destination; its ink overflow comes along.
-    private void PaintPicture(int f, Picture picture, in RectF destination)
+    private void PaintPicture(int f, Picture picture, in RectF destination, bool snapEdges = false)
     {
         if (!ScopeRoom())
         {
@@ -338,6 +338,15 @@ public sealed partial class Painter
             map = Matrix3x2.CreateTranslation(
                 (float)(Snap(destination.X + moved.X) - moved.X - Snap(picture.Box.X)),
                 (float)(Snap(destination.Y + moved.Y) - moved.Y - Snap(picture.Box.Y)));
+        }
+
+        else if (snapEdges && picture.Snaps && TranslationOf(f) is { } at)
+        {
+            // A view box's part of a picture is fitted like an image, whose edges land on whole device pixels.
+            float x = (float)(Snap(destination.X + at.X) - at.X), y = (float)(Snap(destination.Y + at.Y) - at.Y);
+            sx = (float)(Snap(destination.Right + at.X) - at.X - x) / picture.Box.Width;
+            sy = (float)(Snap(destination.Bottom + at.Y) - at.Y - y) / picture.Box.Height;
+            map = new Matrix3x2(sx, 0, 0, sy, x - (picture.Box.X * sx), y - (picture.Box.Y * sy));
         }
 
         _list.PushTransform(id, map);
