@@ -580,8 +580,8 @@ public sealed class ScrollState
             }
 
             Box box = boxes.PrincipalBox(styled.Make(i));
-            // A box that is not laid out keeps its position for when it is.
-            if (box.IsNull || fragments.FragmentOf(box).IsNull)
+            // A box that is not laid out, or that skips its contents (CSS Containment 2 §4), keeps its position for when it shows them.
+            if (box.IsNull || box.Values.SkipsContents || fragments.FragmentOf(box).IsNull)
             {
                 continue;
             }

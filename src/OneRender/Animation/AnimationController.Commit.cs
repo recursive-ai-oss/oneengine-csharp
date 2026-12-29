@@ -74,7 +74,8 @@ internal sealed partial class AnimationController
 
         foreach (PropertyId id in props)
         {
-            if (ComputedValueText.Get(id, in row) is { } text)
+            // The committed value of transform is its function list, not the matrix a resolved value is.
+            if ((id == PropertyId.Transform ? ComputedValueText.TransformCommitText(row.Transform) : ComputedValueText.Get(id, in row)) is { } text)
             {
                 into.Add(new KeyValuePair<string, string>(Properties.NameOf(id), text));
             }
