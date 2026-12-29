@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (negations and the shadow host)
+
+- `:not()` matches a shadow host from inside its tree only when one of its arguments could be asked of the featureless host: `:not(.a:host)` no longer matches it.
+
 ### Added
 
 - `MediaFeatures.DeviceWidth` and `DeviceHeight`: `device-width`, `device-height` and `device-aspect-ratio` can answer with the screen's size instead of the viewport's.

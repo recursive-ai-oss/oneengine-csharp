@@ -1659,7 +1659,7 @@ internal static class SelectorMatcher
 
         if (s.Kind == SimpleKind.Logical && s.Logical != LogicalKind.Has)
         {
-            return (s.MentionsHost || root) && MatchIsOrNot(ref c, s, el);
+            return (s.MentionsHost || root) && (s.Logical != LogicalKind.Not || !s.MentionsHost || CanTestHost(s.Sub!)) && MatchIsOrNot(ref c, s, el);
         }
 
         if (s.Kind == SimpleKind.Logical && c.ScopeRoot >= 0)
@@ -2393,6 +2393,29 @@ internal static class SelectorMatcher
         }
 
         return true;
+    }
+
+    // Selectors 4, featureless elements: a negation can match the host only when one of its arguments could be asked of it, so
+    // :not(.a:host) does not match, although .a:host matches nothing, while :not(div, :not(:host)) does. Nesting is bounded by the parser.
+    private static bool CanTestHost(SelectorList list)
+    {
+        foreach (ComplexSelector item in list.Items)
+        {
+            bool all = true;
+            foreach (Simple s in item.Compounds[^1].Parts)
+            {
+                all &= s.Scope is ScopeKind.Host or ScopeKind.HostFunction or ScopeKind.HostContext
+                    || s.Kind == SimpleKind.PseudoClass && s.Pseudo == PseudoKind.Scope
+                    || s.Kind == SimpleKind.Logical && (s.Logical == LogicalKind.Has || (s.Logical == LogicalKind.Not ? CanTestHost(s.Sub!) : s.MentionsHost));
+            }
+
+            if (all)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool MatchIsOrNot(ref MatchCtx c, Simple s, int el)
