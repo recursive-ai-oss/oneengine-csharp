@@ -2302,7 +2302,7 @@ internal static class SelectorMatcher
 
     /// <summary>Whether the element is in the top layer: a popover that is showing, a modal dialog or a fullscreen element (CSS Positioned Layout 4 section 5.2).</summary>
     private static bool IsTopLayer(ref MatchCtx c, int index) =>
-        c.State?.FormState is { } f && c.A.Kind[index] == (byte)NodeKind.Element && FormStateOverrides.InTopLayer(f.Get(index));
+        c.State?.FormState is { HasTopLayer: true } f && c.A.Kind[index] == (byte)NodeKind.Element && FormStateOverrides.InTopLayer(f.Get(index));
 
     /// <summary>
     /// A shadow host matches <c>:focus</c> while an element of its shadow tree, at any depth of nested shadow trees, holds focus (Selectors 4 on
