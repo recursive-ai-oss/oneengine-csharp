@@ -30,7 +30,7 @@ internal static partial class ComputedValueText
             case PropertyId.Scale: return ScaleText(v.Scale);
             case PropertyId.TransformOrigin: return PositionText(v.TransformOrigin) + (v.TransformOriginZ != 0 ? " " + CssText.Px(v.TransformOriginZ) : string.Empty);
             case PropertyId.TransformBox: return TransformBoxNames[(int)v.TransformBox];
-            case PropertyId.Perspective: return v.Perspective > 0 ? CssText.Px(v.Perspective) : "none";
+            case PropertyId.Perspective: return v.Perspective == double.Epsilon ? "0px" : v.Perspective > 0 ? CssText.Px(v.Perspective) : "none";
             case PropertyId.PerspectiveOrigin: return PositionText(v.PerspectiveOrigin);
             case PropertyId.TransformStyle: return v.TransformStyle == TransformStyleKind.Flat ? "flat" : "preserve-3d";
             case PropertyId.BackfaceVisibility: return v.BackfaceHidden ? "hidden" : "visible";

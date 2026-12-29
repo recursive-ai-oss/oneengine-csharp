@@ -270,7 +270,8 @@ internal static partial class PropertyAnimator
             case PropertyId.OutlineWidth: v.OutlineWidth = value; break;
             case PropertyId.OutlineOffset: v.OutlineOffset = value; v.OutlineOffsetInset = false; break;
             case PropertyId.OverflowClipMargin: v.OverflowClipMarginPx = value; break;
-            case PropertyId.Perspective: v.Perspective = value; break;
+            // none is 0, so a perspective interpolated down to 0px is kept as the smallest number above it (it draws as 1px).
+            case PropertyId.Perspective: v.Perspective = Math.Max(double.Epsilon, value); break;
         }
     }
 
@@ -412,12 +413,20 @@ internal static partial class PropertyAnimator
         }
     }
 
-    private static PositionSpec GetPosition(in ComputedValues v, PropertyId id) => id switch
+    private static PositionSpec GetPosition(in ComputedValues v, PropertyId id)
     {
-        PropertyId.TransformOrigin => v.TransformOrigin,
-        PropertyId.PerspectiveOrigin => v.PerspectiveOrigin,
-        _ => v.ObjectPosition,
-    };
+        PositionSpec p = id switch
+        {
+            PropertyId.TransformOrigin => v.TransformOrigin,
+            PropertyId.PerspectiveOrigin => v.PerspectiveOrigin,
+            _ => v.ObjectPosition,
+        };
+        return new PositionSpec(FromStart(p.X), FromStart(p.Y));
+    }
+
+    // A percentage measured from the far edge is the rest of 100% from the near one, so two positions add and interpolate alike.
+    private static PositionAxis FromStart(PositionAxis a) =>
+        a.FromEnd && a.Offset.Kind == LengthKind.Percent ? new PositionAxis(Length.FromPercent(100 - a.Offset.Value), false) : a;
 
     private static void SetPosition(ref ComputedValues v, PropertyId id, PositionSpec p)
     {

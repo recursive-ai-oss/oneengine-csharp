@@ -194,6 +194,8 @@ internal static partial class CanonicalValueText
                 return depth == 0 ? Color(r, i) : null;
             case "scale" or "scale3d" or "scalex" or "scaley" or "scalez":
                 return ScaleFunction(name, inner, property, depth);
+            case "blur" or "hue-rotate" or "drop-shadow" or "grayscale" or "invert" or "opacity" or "sepia" when property is "filter" or "backdrop-filter":
+                return FilterFunctionText(name, inner, property, depth);
             case "ray":
                 return Ray(inner, property, depth);
             case "symbols":
@@ -390,6 +392,45 @@ internal static partial class CanonicalValueText
         }
 
         return CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color) ? color.ToCss() : null;
+    }
+
+    // Filter Effects 1 section 6: a zero length or angle is written with its unit, an amount above the whole reads as the whole, and a
+    // drop-shadow()'s colour comes first.
+    private static string? FilterFunctionText(string name, TokenRange inner, string property, int depth)
+    {
+        bool changed = false;
+        List<Item> items = Items(inner, property, depth + 1, ref changed);
+        for (int i = 0; i < items.Count; i++)
+        {
+            Item item = items[i];
+            string? text = null;
+            if (item.Kind == CssTokenKind.Number && item.Text == "0" && name is "blur" or "drop-shadow" or "hue-rotate")
+            {
+                text = name == "hue-rotate" ? "0deg" : "0px";
+            }
+            else if (name is "grayscale" or "invert" or "opacity" or "sepia" && item.Kind is CssTokenKind.Number or CssTokenKind.Percentage
+                && double.TryParse(item.Text.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out double amount)
+                && amount > (item.Kind == CssTokenKind.Number ? 1 : 100))
+            {
+                text = item.Kind == CssTokenKind.Number ? "1" : "100%";
+            }
+
+            if (text is not null)
+            {
+                items[i] = item with { Text = text, Kind = text.EndsWith('%') ? CssTokenKind.Percentage : char.IsAsciiLetter(text[^1]) ? CssTokenKind.Dimension : CssTokenKind.Number };
+                changed = true;
+            }
+        }
+
+        // The colour is the part that is not a length, written last here.
+        if (name == "drop-shadow" && items.Count > 2 && items[^1] is { IsDimension: false, IsNumber: false } colour && (items[0].IsDimension || items[0].IsNumber))
+        {
+            items.RemoveAt(items.Count - 1);
+            items.Insert(0, colour);
+            changed = true;
+        }
+
+        return changed ? name + "(" + Join(items) + ")" : null;
     }
 
     // CSS Transforms 2: a percentage scale factor is written as the number it stands for.
