@@ -50,3 +50,17 @@ public class MulticolWrappedRowExtentTests
         Assert.Equal(10, rects[0].Height, 2);
     }
 }
+
+/// <summary>Fragmentation 3 section 4: an empty nested multi-column container after a float it clears is split by the outer columns.</summary>
+public class NestedMulticolAfterFloatTests
+{
+    [Fact]
+    public void TheClearingContainerContinuesInTheNextOuterColumn()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0}</style><div style='columns:4;column-gap:0;column-fill:auto;width:100px;height:100px'>"
+            + "<div style='float:left;width:100%;height:200px'></div><div id=i style='clear:left;columns:2;column-fill:auto;height:200px'></div></div>", 800, 600);
+        var rects = new Layout.Rect[64];
+        Assert.Equal(2, p.Layout.GetClientRects(Ix.Id(p, "i"), rects));
+        Assert.Equal((50, 75), (rects[0].X, rects[1].X));
+    }
+}
