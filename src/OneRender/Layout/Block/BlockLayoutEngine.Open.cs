@@ -1102,7 +1102,7 @@ public sealed partial class BlockLayoutEngine
             {
                 // Something in the lines floated out into the formatting context: the record would not describe it.
                 t.MemoRec = false;
-                _m[c.Index].Valid = false;
+                _m.Invalidate(c.Index);
             }
 
             if (inProbe && _probeKeep > 0 && _probeKeep != int.MaxValue)

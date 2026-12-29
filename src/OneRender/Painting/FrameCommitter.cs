@@ -102,8 +102,14 @@ public sealed class FrameCommitter
             }
 
             _scrolled[s.Key] = (s.Offset, null, version, s.Box);
-            (int space, RectF port) = build.PortOf(s.Key);
-            frames.Add(new ScrollFrame(s.Key, space, port, s.Offset, s.Min, s.Max, version, s.TakesX, s.TakesY));
+            (int space, RectF port, long parent) = build.PortOf(s.Key);
+            frames.Add(new ScrollFrame(s.Key, space, port, s.Offset, s.Min, s.Max, version, s.TakesX, s.TakesY)
+            {
+                ContainsX = s.ContainsX,
+                ContainsY = s.ContainsY,
+                Snaps = s.Snaps,
+                Parent = parent,
+            });
         }
 
         return frames.ToImmutable();
@@ -115,7 +121,7 @@ public sealed class FrameCommitter
         private readonly DisplayList _list;
         private readonly HashSet<ulong> _moved = [];
         private readonly List<int> _movedAt = [];
-        private readonly Dictionary<long, (int Space, RectF Port)> _ports = [];
+        private readonly Dictionary<long, (int Space, RectF Port, long Parent)> _ports = [];
         private readonly List<int> _ancestors = [];
         private readonly List<ulong> _transforms = [];
         private readonly List<DisplayChunk> _layer = [];
@@ -140,7 +146,7 @@ public sealed class FrameCommitter
             foreach (Painter.PaintedScroller s in owner._scrollers)
             {
                 _reach = MathF.Max(_reach, MathF.Max(s.Max.X - s.Min.X, s.Max.Y - s.Min.Y));
-                _ports[s.Key] = (0, _viewport);
+                _ports[s.Key] = (0, _viewport, 0);
             }
 
             for (int i = 0; i < list.Count; i++)
@@ -160,7 +166,7 @@ public sealed class FrameCommitter
 
         public List<Damage> Damage { get; } = [];
 
-        public (int Space, RectF Port) PortOf(long key) => _ports.GetValueOrDefault(key, (0, _viewport));
+        public (int Space, RectF Port, long Parent) PortOf(long key) => _ports.GetValueOrDefault(key, (0, _viewport, 0));
 
         private bool IsMoved(int i) => _list[i].Kind == ItemKind.PushTransform && _moved.Contains(_list[i].Id.Value);
 
@@ -242,24 +248,54 @@ public sealed class FrameCommitter
                 return;
             }
 
-            for (int p = _list.ParentPushOf(push); p >= 0; p = _list.ParentPushOf(p))
+            // The clips out to the next thing that scrolls: what of the scroller they cut off takes no input.
+            RectF? found = null;
+            for (int p = _list.ParentPushOf(push); p >= 0 && !IsMoved(p); p = _list.ParentPushOf(p))
             {
                 DisplayItem clip = _list[p];
                 if (clip.Kind is ItemKind.PushClipRect or ItemKind.PushClipRoundedRect)
                 {
-                    RectF port = clip.RootBounds;
-                    if (clip.Kind == ItemKind.PushClipRoundedRect)
+                    // A push has its shape in its own coordinates and no root bounds.
+                    RectF own = OnRoot(clip.LocalBounds, _list.RootMatrixOf(_list.ParentPushOf(p)));
+                    if (found is null && clip.Kind == ItemKind.PushClipRoundedRect)
                     {
                         // Pixels in a rounded corner are not the content's alone, so the rows the corners reach are left out.
                         CornerRadii r = clip.Radii;
                         float top = MathF.Max(r.TopLeftY, r.TopRightY), bottom = MathF.Max(r.BottomLeftY, r.BottomRightY);
-                        port = port with { Y = port.Y + top, Height = MathF.Max(0, port.Height - top - bottom) };
+                        own = own with { Y = own.Y + top, Height = MathF.Max(0, own.Height - top - bottom) };
                     }
 
-                    _ports[key] = (space, port with { X = port.X - shift.X, Y = port.Y - shift.Y });
-                    return;
+                    found = found is { } inner ? Common(inner, own) : own;
                 }
             }
+
+            if (found is { } port)
+            {
+                long around = 0;
+                for (int p = _list.ParentPushOf(push); p >= 0 && around == 0; p = _list.ParentPushOf(p))
+                {
+                    if (IsMoved(p) && _owner._contentOf.TryGetValue(_list[p].Id.Value, out long of) && of != key)
+                    {
+                        around = of;
+                    }
+                }
+
+                _ports[key] = (space, port with { X = port.X - shift.X, Y = port.Y - shift.Y }, around);
+            }
+        }
+
+        private static RectF Common(RectF a, RectF b)
+        {
+            float x = MathF.Max(a.X, b.X), y = MathF.Max(a.Y, b.Y);
+            return new RectF(x, y, MathF.Max(0, MathF.Min(a.Right, b.Right) - x), MathF.Max(0, MathF.Min(a.Bottom, b.Bottom) - y));
+        }
+
+        private static RectF OnRoot(RectF r, Matrix3x2 m)
+        {
+            Vector2 a = Vector2.Transform(new Vector2(r.X, r.Y), m), b = Vector2.Transform(new Vector2(r.Right, r.Y), m);
+            Vector2 c = Vector2.Transform(new Vector2(r.X, r.Bottom), m), d = Vector2.Transform(new Vector2(r.Right, r.Bottom), m);
+            Vector2 least = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d)), most = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
+            return new RectF(least.X, least.Y, most.X - least.X, most.Y - least.Y);
         }
 
         public void Flush()

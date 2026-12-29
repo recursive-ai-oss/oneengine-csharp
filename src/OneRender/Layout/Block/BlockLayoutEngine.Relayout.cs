@@ -445,13 +445,16 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    // The box LayoutContained laid out, which came out as it was: the boxes above it were not asked anything new. -1 after any other path.
+    private int _laidAlone = -1;
+
     // The boxes that changed were laid out by a path that keeps no such records.
     private void ForgetAsked(BoxTree boxes, int dirty)
     {
         for (int i = 0; i < dirty; i++)
         {
             int b = boxes.DirtyAt(i);
-            if (HasAsked(b))
+            if (HasAsked(b) && !(_laidAlone >= 0 && b != _laidAlone && IsAtOrBelow(boxes, _laidAlone, b)))
             {
                 AskedSlot(b) = default;
             }
@@ -902,16 +905,16 @@ public sealed partial class BlockLayoutEngine
         for (int i = 0; i < boxes.DirtyCount; i++)
         {
             int d = boxes.DirtyAt(i);
-            if ((!_m[d].Valid && _clearedAt[d] == _askStamp) || !IsAtOrBelow(boxes, d, root))
+            if ((!_m.IsValid(d) && _clearedAt[d] == _askStamp) || !IsAtOrBelow(boxes, d, root))
             {
                 continue;
             }
 
-            if (_m[d].Valid)
+            if (_m.IsValid(d))
             {
                 // What the boxes that changed laid out to is no longer described by their records.
                 KeepRecord(d);
-                _m[d].Valid = false;
+                _m.Invalidate(d);
             }
 
             if (_clearedAt[d] != _askStamp)
@@ -1272,7 +1275,7 @@ public sealed partial class BlockLayoutEngine
     }
 
     // A layout takes the box with all it holds from the layout before, without going into it.
-    private bool TakenWhole(BoxTree boxes, int b) => !boxes.IsDirty(b) && _m[b].Valid && _m[b].Gen >= _base && CopiesWhole(boxes.Make(b));
+    private bool TakenWhole(BoxTree boxes, int b) => !boxes.IsDirty(b) && _m.IsValid(b) && _m.GenerationOf(b) >= _base && CopiesWhole(boxes.Make(b));
 
     // A grid measures the box before its rows are sized and after: both figures are what it was told.
     private bool SameAtOtherRowLength(Box b, in ItemSizes old)
@@ -2687,9 +2690,13 @@ public sealed partial class BlockLayoutEngine
             wider = true;
             output.SetBaseline(new Fragment(output, f), baseline);
             Delta.Add(f, LayoutDelta.Changed);
-            ref MemoEntry e = ref _m[output.BoxOf(f)];
-            e.Valid &= SameBits(e.FirstBaseline, was);
-            e.FirstBaseline = baseline;
+            int of = output.BoxOf(f);
+            if (_m.IsValid(of))
+            {
+                ref MemoEntry e = ref _m[of];
+                e.Valid = SameBits(e.FirstBaseline, was);
+                e.FirstBaseline = baseline;
+            }
         }
 
         if (wider)
@@ -2709,6 +2716,11 @@ public sealed partial class BlockLayoutEngine
     private void CarryIntoRecord(BoxTree boxes, FragmentTree output, int f, in Rect was, in Rect now)
     {
         int box = output.BoxOf(f);
+        if (!_m.IsValid(box))
+        {
+            return;
+        }
+
         ref MemoEntry e = ref _m[box];
         ref readonly ComputedValues v = ref boxes.Make(box).Values;
         e.Valid &= boxes.HazardOf(box) == 0 && !v.IsScrollContainer && !v.HasLayoutOrPaintContainment && e.OvL == was.X && e.OvT == was.Y && e.OvR == was.Right

@@ -9,7 +9,7 @@ namespace OneRender.Painting;
 public sealed partial class Painter
 {
     // A scroller of the last paint, as a commit needs it.
-    internal readonly record struct PaintedScroller(long Key, int Node, int Generation, Box Box, Vector2 Offset, Vector2 Min, Vector2 Max, bool TakesX, bool TakesY);
+    internal readonly record struct PaintedScroller(long Key, int Node, int Generation, Box Box, Vector2 Offset, Vector2 Min, Vector2 Max, bool TakesX, bool TakesY, bool ContainsX, bool ContainsY, bool Snaps);
 
     // What scrolling does to the last painted list: a copy of the entries that only the scroll positions move, and the scrollers they read.
     internal ScrollMotion TakeScrollMotion(List<PaintedScroller> scrollers, Dictionary<ulong, long> contentOf)
@@ -56,10 +56,23 @@ public sealed partial class Painter
                 (across, down) = (box.Values.OverflowX, box.Values.OverflowY);
             }
 
+            // The viewport has nothing around it to keep a scroll from; its snapping is the root's.
+            bool containsX = false, containsY = false, snaps = false;
+            if (!box.IsNull)
+            {
+                containsX = box.Values.OverscrollX is OverscrollKind.Contain or OverscrollKind.None;
+                containsY = box.Values.OverscrollY is OverscrollKind.Contain or OverscrollKind.None;
+                snaps = box.Values.ScrollSnapType != ScrollSnapAxis.None;
+            }
+            else if (e.Kind == PatchViewportKind && _lastTree is not null)
+            {
+                snaps = _lastTree.Boxes.Root.Values.ScrollSnapType != ScrollSnapAxis.None;
+            }
+
             scrollers.Add(new PaintedScroller(
                 key, e.Node, e.Generation, box, new Vector2((float)x, (float)y),
                 new Vector2((float)e.Range.MinX, (float)e.Range.MinY), new Vector2((float)e.Range.MaxX, (float)e.Range.MaxY),
-                across != OverflowKind.Hidden, down != OverflowKind.Hidden));
+                across != OverflowKind.Hidden, down != OverflowKind.Hidden, containsX, containsY, snaps));
         }
 
         var state = new ScrollState();
