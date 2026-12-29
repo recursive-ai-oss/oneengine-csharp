@@ -133,7 +133,13 @@ internal sealed class ProgressTimeline
             return start ? 0 : 100;
         }
 
-        if (Kind == ProgressTimelineKind.Scroll || !Active)
+        if (Kind == ProgressTimelineKind.Scroll && Active)
+        {
+            // Percentages and lengths alike are distances along the scroll range.
+            return Percent(edge.Offset.Resolve(EndOffset - StartOffset), EndOffset - StartOffset);
+        }
+
+        if (!Active)
         {
             return edge.Offset.Resolve(100);
         }

@@ -279,10 +279,10 @@ internal static class MediaQueryParser
         {
             ["width"] = Num(MqValueKind.Length, true, f => f.Width),
             ["height"] = Num(MqValueKind.Length, true, f => f.Height),
-            ["device-width"] = Num(MqValueKind.Length, true, f => f.Width),
-            ["device-height"] = Num(MqValueKind.Length, true, f => f.Height),
+            ["device-width"] = Num(MqValueKind.Length, true, f => f.DeviceWidth ?? f.Width),
+            ["device-height"] = Num(MqValueKind.Length, true, f => f.DeviceHeight ?? f.Height),
             ["aspect-ratio"] = Num(MqValueKind.Ratio, true, f => f.Width / f.Height),
-            ["device-aspect-ratio"] = Num(MqValueKind.Ratio, true, f => f.Width / f.Height),
+            ["device-aspect-ratio"] = Num(MqValueKind.Ratio, true, f => (f.DeviceWidth ?? f.Width) / (f.DeviceHeight ?? f.Height)),
             ["resolution"] = Num(MqValueKind.Resolution, true, f => f.DevicePixelRatio),
             ["-webkit-device-pixel-ratio"] = Num(MqValueKind.Number, true, f => f.DevicePixelRatio),
             ["color"] = Num(MqValueKind.Integer, true, f => f.ColorBits),

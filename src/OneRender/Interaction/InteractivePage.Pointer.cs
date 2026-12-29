@@ -824,6 +824,16 @@ public sealed partial class InteractivePage
         return (p.Buttons & ~changed) != 0;
     }
 
+    /// <summary>
+    /// Forgets the presses so far, so that the next one counts as a first click whatever its time and place: for a host whose input source
+    /// starts over, as when an automation client releases its actions.
+    /// </summary>
+    public void ResetClickCount()
+    {
+        _lastDownButton = -1;
+        _clickCount = 0;
+    }
+
     private InputOutcome PointerDown(Node target, in PointerInput p)
     {
         InputOutcome outcome = InputOutcome.None;
