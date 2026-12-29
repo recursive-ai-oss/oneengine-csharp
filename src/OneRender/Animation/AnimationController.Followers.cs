@@ -840,6 +840,11 @@ internal sealed partial class AnimationController
             return true;
         }
 
+        if (ReadsRunningFont(tree, node, id))
+        {
+            return true;
+        }
+
         if (!Properties.IsInherited(id))
         {
             return false;
@@ -852,6 +857,22 @@ internal sealed partial class AnimationController
                 && (i >= 64 || (e.FollowerMasks[f] & (1UL << i)) != 0))
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    // CSS Values 4 section 6.1: a value in font-relative units follows a running font size, on the element itself or one above it (the root's
+    // for rem), though no effect writes the property.
+    private bool ReadsRunningFont(StyledTree tree, int node, PropertyId id)
+    {
+        for (int a = node; a >= 0; a = tree.ParentOf(a))
+        {
+            if (_effects.TryGetValue(KeyOf(tree, a), out ElementEffects? e) && Array.IndexOf(e.Touched, PropertyId.FontSize) >= 0)
+            {
+                return tree.KindOf(node) == (byte)StyledNodeKind.Element && !_styles.IsNull
+                    && CascadeStyleOf(tree, node)?.GetValue(Properties.NameOf(id)) is { } value && ReadsFontUnit(value);
             }
         }
 
