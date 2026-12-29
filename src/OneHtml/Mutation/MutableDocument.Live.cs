@@ -327,6 +327,10 @@ public sealed partial class MutableDocument
 
     private static bool? DecodeForm(uint flags, FormStateKind kind) => FormStateOverrides.Decode(flags, kind);
 
+    // Every state of an element of this document, packed; 0 when it has none.
+    internal uint FormStateFlags(MutableNode element) =>
+        _formStates is { Count: > 0 } && _formStates.TryGetValue(element.Key, out uint f) ? f : 0;
+
     // The state of an element for the code that reads it (activation, focusability): the override, or null.
     internal bool? FormFlag(MutableNode element, FormStateKind kind) =>
         _formStates is not null && _formStates.TryGetValue(element.Key, out uint f) ? DecodeForm(f, kind) : null;

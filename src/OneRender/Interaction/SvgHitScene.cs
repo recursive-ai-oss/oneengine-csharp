@@ -87,6 +87,22 @@ internal sealed partial class SvgHitScene
         return s;
     }
 
+    /// <summary>The matrix from the user space of a text content element to the content box; false when it draws no text.</summary>
+    internal bool TryTextMatrix(Node element, out M matrix)
+    {
+        foreach (Item it in _items)
+        {
+            if (it.Shape == ShapeText && it.Owners.Contains(element.Index))
+            {
+                matrix = it.Forward;
+                return true;
+            }
+        }
+
+        matrix = M.Identity;
+        return false;
+    }
+
     /// <summary>The element's place among the markup's elements, as <see cref="Painting.SvgElementRect.Element"/> counts, or -1.</summary>
     internal int HandleOf(Node element)
     {

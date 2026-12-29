@@ -315,7 +315,7 @@ internal sealed partial class AnimationController
             return;
         }
 
-        e.Transitions.Add(new TransitionInstance
+        var started = new TransitionInstance
         {
             CustomName = name,
             CustomSyntax = reg.Syntax,
@@ -335,7 +335,9 @@ internal sealed partial class AnimationController
             AllowDiscrete = allowDiscrete,
             Interpolable = interpolable,
             Order = _order++,
-        });
+        };
+        started.AwaitFrame(PendingKind.Play);
+        e.Transitions.Add(started);
     }
 }
 

@@ -558,6 +558,43 @@ public class MutationHooksTests
             lines.Add(name + " attr " + Name(element) + " " + localName);
     }
 
+    private sealed class Heard(bool elementsOnly) : MutationHooks
+    {
+        public List<(bool Element, string Line)> Lines { get; } = [];
+        public override bool ElementsOnly => elementsOnly;
+        public override void InsertionSteps(MutableNode inserted) => Add(inserted, "insert " + Name(inserted));
+        public override void RemovingSteps(MutableNode removed, MutableNode oldParent) => Add(removed, "remove " + Name(removed) + " from " + Name(oldParent));
+        public override void ChildrenChangedSteps(MutableNode parent) => Add(parent, "children " + Name(parent));
+        private void Add(MutableNode node, string line) => Lines.Add((node.Kind == NodeKind.Element, line));
+    }
+
+    [Fact]
+    public void A_registration_for_elements_only_hears_the_same_of_elements_and_nothing_else()
+    {
+        MutableDocument d = Doc("<div id=p></div>");
+        Heard all = new(false), elements = new(true);
+        d.AddMutationHooks(all);
+        d.AddMutationHooks(elements);
+        MutableNode p = Find(d, "p");
+        p.SetInnerHtml("x<i id=a>y<!--z--></i>");
+        p.SetInnerHtml(string.Empty);
+        d.CreateDocumentFragment().AppendChild(d.CreateTextNode("t"));
+
+        Assert.Contains(all.Lines, l => !l.Element);
+        Assert.Contains(elements.Lines, l => l.Line == "insert a");
+        Assert.Equal(all.Lines.Where(l => l.Element), elements.Lines);
+    }
+
+    [Fact]
+    public void Attribute_names_are_read_by_index()
+    {
+        MutableDocument d = Doc("<div id=p onclick=go()></div>");
+        MutableAttributes attributes = Find(d, "p").Attributes;
+
+        Assert.Equal(["id", "onclick"], [attributes.NameAt(0), attributes.NameAt(1)]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => attributes.NameAt(2));
+    }
+
     [Fact]
     public void Each_step_reaches_only_the_registrations_that_ask_for_it_in_registration_order()
     {

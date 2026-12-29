@@ -106,16 +106,15 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         bool rtl = v.Direction == DirectionKind.Rtl;
         flowsLeft = vertical ? v.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl : RightToLeftOrigin(in v);
         flowsUp = vertical && (rtl != (v.WritingMode == WritingModeKind.SidewaysLr));
-        if (flexContainer && !vertical)
+        if (flexContainer)
         {
-            if (v.FlexDirection == FlexDirectionKind.RowReverse)
-            {
-                flowsLeft = !flowsLeft;
-            }
-            else if (v.FlexDirection == FlexDirectionKind.ColumnReverse)
-            {
-                flowsUp = true;
-            }
+            // The main axis is the inline axis of a row, the block axis of a column; wrap-reverse turns the cross axis around.
+            bool row = v.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+            bool mainReversed = v.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
+            bool crossReversed = v.FlexWrap == FlexWrapKind.WrapReverse;
+            bool xIsMain = row != vertical;
+            flowsLeft ^= xIsMain ? mainReversed : crossReversed;
+            flowsUp ^= xIsMain ? crossReversed : mainReversed;
         }
     }
 
@@ -193,6 +192,9 @@ public sealed class ScrollState
 {
     /// <summary>The column scroll markers' counts and current columns, kept with the scroll positions so a page built again starts from them.</summary>
     internal ColumnMarkerState Columns { get; } = new();
+
+    /// <summary>What progress timelines remember of the boxes within one frame; kept here so a frame allocates nothing.</summary>
+    internal TimelineWalk? TimelineWalk { get; set; }
 
     private double[] _x = new double[16];
     private double[] _y = new double[16];

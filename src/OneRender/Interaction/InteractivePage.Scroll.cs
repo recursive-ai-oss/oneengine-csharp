@@ -243,9 +243,50 @@ public sealed partial class InteractivePage
         _events.Dispatch(e, TargetOf(target));
     }
 
+    // While a finger drags the content the scroll is not finished: its scrollend waits for the finger to lift.
+    private bool _holdScrollEnd;
+    private readonly List<Node> _heldScrollEnds = [];
+
+    private bool DragScroll(int fragment, double dx, double dy)
+    {
+        _holdScrollEnd = true;
+        try
+        {
+            return ScrollChain(fragment, dx, dy, snap: SnapKind.None);
+        }
+        finally
+        {
+            _holdScrollEnd = false;
+        }
+    }
+
+    private void EndDragScroll()
+    {
+        for (int i = 0; i < _heldScrollEnds.Count; i++)
+        {
+            Node target = Renode(_heldScrollEnds[i]);
+            if (!target.IsNull)
+            {
+                FireScrollEnd(target);
+            }
+        }
+
+        _heldScrollEnds.Clear();
+    }
+
     // CSSOM View, "scrollend": fired once a scroll has finished, at the document (bubbling to the window) or at the element (not bubbling).
     private void FireScrollEnd(Node target)
     {
+        if (_holdScrollEnd)
+        {
+            if (!_heldScrollEnds.Contains(target))
+            {
+                _heldScrollEnds.Add(target);
+            }
+
+            return;
+        }
+
         SnapScrollEnded(target);
         if (DeferScrollEvents && QueueScrollEvent(target, true))
         {
