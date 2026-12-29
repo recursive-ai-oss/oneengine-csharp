@@ -138,6 +138,17 @@ public class MarkupAllocationTests
         Assert.True(bytes <= result + 1024, "bytes per call: " + bytes + ", result: " + result);
     }
 
+    [Fact]
+    public void An_is_value_and_a_registry_boundary_are_written_from_the_working_tree()
+    {
+        MutableDocument d = Doc("<div id=p></div>");
+        MutableNode p = Find(d, "p");
+        p.AppendChild(d.CreateElement("p", ElementNamespace.Html, "x-p"));
+        p.AppendChild(d.CreateElement("span", ElementNamespace.Html, null, null));
+
+        Assert.Equal("<p is=\"x-p\"></p><span customelementregistry=\"\"></span>", d.SerializeChildren(p));
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static long SerializePass(MutableDocument d, MutableNode p)
     {
