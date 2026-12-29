@@ -1,0 +1,4 @@
+calc-size(calc-size(2in, 30px), min(size, 25em))
+auto
+calc(2 * sibling-count())
+calc(1 + 2)

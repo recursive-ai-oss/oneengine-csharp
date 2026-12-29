@@ -1,0 +1,4 @@
+~64
+calc-size(auto, size + size)
+calc-size(fit-content, size * size)
+5

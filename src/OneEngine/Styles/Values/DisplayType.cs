@@ -11,21 +11,21 @@ public readonly struct DisplayType : IEquatable<DisplayType>
     /// <param name="inside">The inner type.</param>
     /// <param name="isListItem">True for <c>list-item</c>.</param>
     public DisplayType(OuterDisplay outside, InnerDisplay inside, bool isListItem = false)
+        : this(outside, inside, isListItem, false)
+    {
+    }
+
+    /// <summary>Creates a display type that may be a run-in.</summary>
+    /// <param name="outside">The outer type.</param>
+    /// <param name="inside">The inner type.</param>
+    /// <param name="isListItem">True for <c>list-item</c>.</param>
+    /// <param name="isRunIn">True for <c>run-in</c>: an inline-level box that merges into the block that follows it (CSS Display 3 §7).</param>
+    public DisplayType(OuterDisplay outside, InnerDisplay inside, bool isListItem, bool isRunIn)
     {
         Outside = outside;
         Inside = inside;
         IsListItem = isListItem;
-    }
-
-    /// <summary>As the three-argument constructor; <paramref name="isRunIn"/> is ignored.</summary>
-    /// <param name="outside">The outer type.</param>
-    /// <param name="inside">The inner type.</param>
-    /// <param name="isListItem">True for <c>list-item</c>.</param>
-    /// <param name="isRunIn">Ignored: <c>run-in</c> is not supported.</param>
-    [Obsolete("run-in is not supported: isRunIn is ignored. Use the constructor without it.")]
-    public DisplayType(OuterDisplay outside, InnerDisplay inside, bool isListItem, bool isRunIn)
-        : this(outside, inside, isListItem)
-    {
+        IsRunIn = isRunIn;
     }
 
     /// <summary>The outer display type.</summary>
@@ -37,8 +37,7 @@ public readonly struct DisplayType : IEquatable<DisplayType>
     /// <summary>True when the box also generates a marker.</summary>
     public bool IsListItem { get; }
 
-    /// <summary>Always false: <c>run-in</c> is not supported.</summary>
-    [Obsolete("run-in is not supported: display: run-in is an invalid value, and this is always false.")]
+    /// <summary>True for <c>run-in</c> (<c>run-in flow</c>): an inline-level box that, with the sequence of run-ins around it, is moved into the block that follows (CSS Display 3 §7). Blockifying drops it.</summary>
     public bool IsRunIn { get; }
 
     /// <summary><c>inline flow</c>, the initial value.</summary>
@@ -100,6 +99,11 @@ public readonly struct DisplayType : IEquatable<DisplayType>
         }
 
         bool block = Outside == OuterDisplay.Block;
+        if (IsRunIn)
+        {
+            return "run-in";
+        }
+
         if (IsListItem)
         {
             return Inside == InnerDisplay.Flow ? (block ? "list-item" : "inline list-item") : (block ? string.Empty : "inline ") + InsideName(Inside) + " list-item";
@@ -132,13 +136,13 @@ public readonly struct DisplayType : IEquatable<DisplayType>
     };
 
     /// <inheritdoc />
-    public bool Equals(DisplayType other) => Outside == other.Outside && Inside == other.Inside && IsListItem == other.IsListItem;
+    public bool Equals(DisplayType other) => Outside == other.Outside && Inside == other.Inside && IsListItem == other.IsListItem && IsRunIn == other.IsRunIn;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is DisplayType d && Equals(d);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Outside, Inside, IsListItem);
+    public override int GetHashCode() => HashCode.Combine(Outside, Inside, IsListItem, IsRunIn);
 
     /// <summary>Equality.</summary>
     public static bool operator ==(DisplayType left, DisplayType right) => left.Equals(right);

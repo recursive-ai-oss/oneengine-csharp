@@ -397,18 +397,14 @@ internal sealed partial class StyleComputer
             case PropertyId.TextIndent: return ParseTextIndent(v);
             case PropertyId.LetterSpacing:
             {
-                // CSS Text 4 letter-spacing: a percentage is of the element's own font size, and what inherits is the length.
+                // CSS Text 4 letter-spacing: a percentage is of the font size of the element it is used on, so it inherits as a percentage
+                // and layout resolves it there.
                 if (!Len(v, LengthAllow.Normal | LengthAllow.Percent, out Length ls))
                 {
                     return false;
                 }
 
                 _r.Ext.LetterSpacingRelative = ls.Kind == LengthKind.Percent;
-                if (ls.Kind is LengthKind.Percent or LengthKind.Calc)
-                {
-                    ls = new Length(LengthKind.Px, ls.Resolve(_r.FontSize));
-                }
-
                 return Assign(ref _r, id, ls);
             }
             case PropertyId.WordSpacing:
@@ -715,7 +711,7 @@ internal sealed partial class StyleComputer
 
         if ((allow & LengthAllow.Sizing) != 0 && cv.IsFunctionNamed("calc-size"))
         {
-            return TryParseCalcSize(cv, in ctx, out result);
+            return TryParseCalcSize(cv, in ctx, maximum: (allow & LengthAllow.None) != 0, out result);
         }
 
         QuantityKinds kinds = QuantityKinds.Length | QuantityKinds.UnitlessZeroLength;
@@ -770,7 +766,29 @@ internal sealed partial class StyleComputer
     // CSS Values 5 calc-size(<basis>, <calc-sum>): the basis is auto, an intrinsic keyword, a length-percentage, `any` or another calc-size().
     private bool _calcSizeAllowsContent;
 
-    private bool TryParseCalcSize(ComponentValue fn, in LengthContext ctx, out Length result)
+    private int _calcSizeDepth;
+
+    // A basis may itself be a calc-size(), which is read by recursion, so how deep is bounded.
+    private bool CalcSizeBasis(string text, in LengthContext ctx, out Length basis)
+    {
+        basis = Length.Auto;
+        if (_calcSizeDepth >= CalcSizeText.MaxNesting)
+        {
+            return false;
+        }
+
+        _calcSizeDepth++;
+        try
+        {
+            return Len(CssTree.ParseComponentValueList(text).Values, LengthAllow.Auto | LengthAllow.Percent | LengthAllow.Sizing, in ctx, out basis);
+        }
+        finally
+        {
+            _calcSizeDepth--;
+        }
+    }
+
+    private bool TryParseCalcSize(ComponentValue fn, in LengthContext ctx, bool maximum, out Length result)
     {
         result = Length.Zero;
         string raw = fn.Raw.ToString();
@@ -799,7 +817,7 @@ internal sealed partial class StyleComputer
         }
 
         string basisText = args.Substring(0, comma).Trim(), expr = args.Substring(comma + 1).Trim();
-        if (basisText.Length == 0 || expr.Length == 0 || HasTopLevelComma(expr))
+        if (basisText.Length == 0 || expr.Length == 0 || expr.Length > CalcSizeText.MaxLength || HasTopLevelComma(expr))
         {
             return false;
         }
@@ -811,12 +829,18 @@ internal sealed partial class StyleComputer
             // CSS Flexbox 1 section 7.2.1: content is a flex-basis keyword; as a calc-size() basis there it is the item's max-content size.
             basis = new Length(LengthKind.MaxContent, 0);
         }
-        else if (!any && !Len(CssTree.ParseComponentValueList(basisText).Values, LengthAllow.Auto | LengthAllow.Percent | LengthAllow.Sizing, in ctx, out basis))
+        else if (!any && !CalcSizeBasis(basisText, in ctx, out basis))
         {
             return false;
         }
 
-        var value = new CalcSizeValue(basis, any, expr, in ctx, _zoom);
+        // CSS Sizing 4: a maximum has no auto, and so no calc-size() over it.
+        if ((maximum && !any && basis.Kind == LengthKind.Auto) || CalcSizeText.Simplify(expr, ctx, !any) is not { } simplified)
+        {
+            return false;
+        }
+
+        var value = new CalcSizeValue(basis, any, simplified, in ctx, _zoom);
         if (!value.TryEval(0, 0, out _))
         {
             return false;
@@ -980,6 +1004,19 @@ internal sealed partial class StyleComputer
 
             default:
             {
+                if (d.Outside == RecursiveAI.OneHtml.Css.DisplayOutside.RunIn)
+                {
+                    // CSS Display 3 §7: a run-in box is inline-level; the box tree moves it into the block that follows. Only the flow
+                    // inner type is run-in (the sequence is merged as inline content).
+                    if (d.Inside != RecursiveAI.OneHtml.Css.DisplayInside.Flow)
+                    {
+                        return false;
+                    }
+
+                    _r.Display = new DisplayType(OuterDisplay.Inline, InnerDisplay.Flow, false, true);
+                    return true;
+                }
+
                 OuterDisplay outer = d.Outside == RecursiveAI.OneHtml.Css.DisplayOutside.Block ? OuterDisplay.Block : OuterDisplay.Inline;
                 if (d.Inside == RecursiveAI.OneHtml.Css.DisplayInside.Math && words == 1)
                 {

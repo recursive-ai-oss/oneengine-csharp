@@ -299,7 +299,7 @@ internal static class SvgPresentationAttributes
 
     // A bare number as a CSS length, written canonically ("+2", ".5" and "1e1" are valid numbers in an attribute but not the forms the cascade stores).
     private static string Px(string number) =>
-        double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && double.IsFinite(d) ? Num(d) + "px" : number + "px";
+        !IsWrittenAs(number, 15, 15) && double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && double.IsFinite(d) ? Num(d) + "px" : number + "px";
 
     private static string ListWithPx(string value)
     {
@@ -504,6 +504,7 @@ internal static class SvgPresentationAttributes
         int i = 0;
         char command = 'M';
         bool written = false;
+        Span<char> digits = stackalloc char[32];
         while (true)
         {
             SkipPathSeparators(d, ref i);
@@ -540,12 +541,59 @@ internal static class SvgPresentationAttributes
 
                 int start = i;
                 SkipNumber(d, ref i);
-                double value = double.Parse(d.AsSpan(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture);
-                // Six significant digits, as CSS serializes a number; adding zero turns -0 into 0.
-                double rounded = double.Parse(value.ToString("G6", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
-                sb.Append(' ').Append((rounded + 0.0).ToString("0.######", CultureInfo.InvariantCulture));
+                AppendPathNumber(sb.Append(' '), d.AsSpan(start, i - start), digits);
             }
         }
+    }
+
+    // Six significant digits, as CSS serializes a number.
+    private static void AppendPathNumber(StringBuilder sb, ReadOnlySpan<char> number, Span<char> digits)
+    {
+        if (IsWrittenAs(number, 6, 6))
+        {
+            sb.Append(number);
+            return;
+        }
+
+        double value = double.Parse(number, NumberStyles.Float, CultureInfo.InvariantCulture);
+        value.TryFormat(digits, out int length, "G6", CultureInfo.InvariantCulture);
+        double rounded = double.Parse(digits[..length], NumberStyles.Float, CultureInfo.InvariantCulture);
+        // Adding zero turns -0 into 0.
+        sb.Append(CultureInfo.InvariantCulture, $"{rounded + 0.0:0.######}");
+    }
+
+    // True when the text is already what formatting its value gives: an optional minus, digits without a redundant zero, no plus or exponent,
+    // at most maxDigits significant digits (15 or fewer survive the round trip through a double) and maxFraction after the point. Negative zero
+    // and magnitudes below 0.0001, which are formatted otherwise, are left to the formatter.
+    private static bool IsWrittenAs(ReadOnlySpan<char> s, int maxDigits, int maxFraction)
+    {
+        bool negative = s.Length > 0 && s[0] == '-';
+        if (negative)
+        {
+            s = s[1..];
+        }
+
+        int point = s.IndexOf('.');
+        ReadOnlySpan<char> whole = point < 0 ? s : s[..point];
+        ReadOnlySpan<char> fraction = point < 0 ? default : s[(point + 1)..];
+        if (whole.IsEmpty || whole.ContainsAnyExceptInRange('0', '9') || (whole.Length > 1 && whole[0] == '0')
+            || (point >= 0 && (fraction.IsEmpty || fraction.ContainsAnyExceptInRange('0', '9') || fraction[^1] == '0' || fraction.Length > maxFraction)))
+        {
+            return false;
+        }
+
+        if (whole[0] != '0')
+        {
+            return whole.Length + fraction.Length <= maxDigits;
+        }
+
+        if (fraction.IsEmpty)
+        {
+            return !negative;
+        }
+
+        int zeros = fraction.IndexOfAnyExcept('0');
+        return zeros <= 3 && fraction.Length - zeros <= maxDigits;
     }
 
     private static void SkipPathSeparators(string s, ref int i)

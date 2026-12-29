@@ -119,7 +119,7 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        double rowW = visibleCols > 0 ? gridW + (L.SpacingH * (visibleCols - 1)) : 0;
+        double rowW = visibleCols > 0 ? gridW + (L.SpacingH * (visibleCols - 1)) : C == 0 ? contentW : 0;
 
         // Top captions come first (CSS2 §17.4.1).
         double y = 0;
@@ -228,10 +228,12 @@ public sealed partial class BlockLayoutEngine
             // A cell shorter than its baseline is deep has a negative part below it, which counts: alone it must not make its row taller (CSS2 §17.5.3).
             double h = 0, asc = 0, below = double.NegativeInfinity;
             row.SpecifiedHeight = !double.IsNaN(row.Spec);
+            row.Percent = RowPercent(row.Box);
             for (int k = 0; k < row.CellCount; k++)
             {
                 ref TableCell cell = ref L.Cells[row.FirstCell + k];
-                MeasureCell(L, ref cell, rowFrag, contentW);
+                // A cell's percentage padding is of the columns and the spacing between them (CSS Tables 3 section 3.10).
+                MeasureCell(L, ref cell, rowFrag, rowW);
                 if (cell.Frag < 0)
                 {
                     continue;
@@ -239,7 +241,13 @@ public sealed partial class BlockLayoutEngine
 
                 if (cell.RowSpan == 1)
                 {
-                    row.SpecifiedHeight |= _boxes.Make(cell.Box).Values.Height.Kind == LengthKind.Px;
+                    Length cellHeight = _boxes.Make(cell.Box).Values.Height;
+                    row.SpecifiedHeight |= cellHeight.Kind == LengthKind.Px;
+                    if (cellHeight.Kind == LengthKind.Percent && !(row.Percent >= cellHeight.Value))
+                    {
+                        row.Percent = cellHeight.Value;
+                    }
+
                     // A cell with nothing in it has no baseline for the row to line up with.
                     if (IsBaselineAligned(_boxes.Make(cell.Box).Values.VerticalAlign) && !(cell.Synth && _boxes.Make(cell.Box).FirstChild.IsNull))
                     {
@@ -259,82 +267,8 @@ public sealed partial class BlockLayoutEngine
 
         MakeEmptyGroupFragments(L, tableFragment, nextGroup, L.GroupCount);
 
-        // Cells that span rows raise the rows they cover when they are taller than them (CSS2 §17.5.3).
-        for (int i = 0; i < L.CellCount; i++)
-        {
-            ref TableCell cell = ref L.Cells[i];
-            if (cell.Skip || cell.Frag < 0 || cell.RowSpan == 1)
-            {
-                continue;
-            }
-
-            int n = 0;
-            double sum = 0;
-            for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
-            {
-                if (!L.Rows[r].Collapsed)
-                {
-                    n++;
-                    sum += L.Rows[r].Height;
-                }
-            }
-
-            if (n == 0)
-            {
-                continue;
-            }
-
-            double need = cell.Height - (sum + (L.SpacingV * (n - 1)));
-            if (need > 0)
-            {
-                // CSS2 §17.5.3 leaves the split open. Chrome 156 gives each spanned row a share of the shortfall in proportion to
-                // its height, so a row that is empty stays empty, and when every spanned row is empty the last one takes it all.
-                int lastRow = -1;
-                for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
-                {
-                    if (!L.Rows[r].Collapsed)
-                    {
-                        lastRow = r;
-                    }
-                }
-
-                for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
-                {
-                    if (!L.Rows[r].Collapsed)
-                    {
-                        L.Rows[r].Height += sum > 0 ? need * L.Rows[r].Height / sum : r == lastRow ? need : 0;
-                    }
-                }
-            }
-        }
-
-        // A row group's specified height is a minimum for its rows together (CSS Tables 3 §3.6 row measures): the shortfall is shared by the
-        // rows as a spanning cell's is.
-        for (int g = 0; g < L.GroupCount; g++)
-        {
-            ref TableGroup grp = ref L.Groups[g];
-            if (double.IsNaN(grp.Spec) || grp.RowCount == 0)
-            {
-                continue;
-            }
-
-            double gsum = L.SpacingV * (grp.RowCount - 1);
-            for (int r = grp.FirstRow; r < grp.FirstRow + grp.RowCount; r++)
-            {
-                gsum += L.Rows[r].Height;
-            }
-
-            double gneed = grp.Spec - gsum;
-            if (gneed > 0)
-            {
-                double rowSum = gsum - (L.SpacingV * (grp.RowCount - 1));
-                int lastRowOfGroup = grp.FirstRow + grp.RowCount - 1;
-                for (int r = grp.FirstRow; r <= lastRowOfGroup; r++)
-                {
-                    L.Rows[r].Height += rowSum > 0 ? gneed * L.Rows[r].Height / rowSum : r == lastRowOfGroup ? gneed : 0;
-                }
-            }
-        }
+        SpreadRowSpans(L);
+        SizeRowGroups(L);
 
         double rowsTotal = 0;
         for (int r = 0; r < R; r++)
@@ -345,7 +279,14 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        rowsTotal += R > 0 ? L.SpacingV * (R + 1) : 0;
+        // A grid with no column has no space between its rows unless a height is given to it.
+        bool noColumns = visibleCols == 0 && rowsTotal == 0 && double.IsNaN(specH) && minH <= 0;
+        double spacingV = noColumns ? 0 : L.SpacingV;
+        rowsTotal += R > 0 ? spacingV * (R + 1) : 0;
+        if (R == 0)
+        {
+            rowsTotal = RowlessGroupHeight(L);
+        }
 
         // A specified height (or min-height) is a minimum for the grid: the extra goes to the rows in proportion to their heights.
         double target = rowsTotal;
@@ -357,52 +298,7 @@ public sealed partial class BlockLayoutEngine
         target = Math.Max(target, minH);
         if (target > rowsTotal && R > 0)
         {
-            double extra = target - rowsTotal;
-            // The extra height goes to the rows whose height is not specified, when there are any; all rows share it otherwise.
-            // Header and footer group rows keep their height while body rows can take the extra (CSS2 §17.5.3 leaves it to the UA).
-            bool anyBody = false;
-            for (int r = 0; r < R; r++)
-            {
-                if (!L.Rows[r].Collapsed && !IsHeaderFooterRow(L, r))
-                {
-                    anyBody = true;
-                    break;
-                }
-            }
-
-            int autoRows = 0;
-            double heights = 0;
-            for (int r = 0; r < R; r++)
-            {
-                if (!L.Rows[r].Collapsed && !L.Rows[r].SpecifiedHeight && (!anyBody || !IsHeaderFooterRow(L, r)))
-                {
-                    autoRows++;
-                    heights += L.Rows[r].Height;
-                }
-            }
-
-            bool onlyAuto = autoRows > 0;
-            if (!onlyAuto)
-            {
-                for (int r = 0; r < R; r++)
-                {
-                    if (!L.Rows[r].Collapsed && (!anyBody || !IsHeaderFooterRow(L, r)))
-                    {
-                        autoRows++;
-                        heights += L.Rows[r].Height;
-                    }
-                }
-            }
-
-            for (int r = 0; r < R; r++)
-            {
-                ref TableRow row = ref L.Rows[r];
-                if (!row.Collapsed && (!anyBody || !IsHeaderFooterRow(L, r)) && (!onlyAuto || !row.SpecifiedHeight))
-                {
-                    row.Height += heights > 0 ? extra * row.Height / heights : extra / autoRows;
-                }
-            }
-
+            GrowRowsToHeight(L, target - rowsTotal, double.IsNaN(specH) ? double.NaN : Math.Max(0, target - (L.SpacingV * (R + 1))));
             rowsTotal = target;
         }
         else if (target > rowsTotal)
@@ -428,7 +324,7 @@ public sealed partial class BlockLayoutEngine
                 Box cellBox = _boxes.Make(cell.Box);
                 bool orthogonal = IsOrthogonalCell(L, in cellBox.Values);
                 bool percentChild = !orthogonal && _tableDepth <= MaxPercentRelayoutDepth
-                    && !double.IsNaN(specH) && cellBox.Values.Height.Kind == LengthKind.Auto && HasPercentHeightChild(cellBox);
+                    && !(double.IsNaN(specH) && _boxes.Make(L.BoxIndex).Values.Height.IsAuto) && cellBox.Values.Height.Kind == LengthKind.Auto && HasPercentHeightChild(cellBox, scrollersOnly: double.IsNaN(specH));
                 if (!orthogonal && !percentChild)
                 {
                     continue;
@@ -488,7 +384,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         // Positions.
-        double ry = gridTop + (visibleRows > 0 ? L.SpacingV : 0);
+        double ry = gridTop + (visibleRows > 0 ? spacingV : 0);
         bool anyRowBefore = false;
         for (int r = 0; r < R; r++)
         {
@@ -498,7 +394,7 @@ public sealed partial class BlockLayoutEngine
             row.Y = row.Collapsed && anyRowBefore ? ry - L.SpacingV : ry;
             if (!row.Collapsed || KeepsGroupSlot(L, r))
             {
-                ry += row.Height + L.SpacingV;
+                ry += row.Height + spacingV;
                 anyRowBefore = true;
             }
         }
@@ -531,6 +427,12 @@ public sealed partial class BlockLayoutEngine
             {
                 // A group with no visible row is an empty box where its rows would have begun: the next row's place, or the grid's end.
                 int next = grp.FirstRow + grp.RowCount;
+                if (R == 0 && g == BodyGroup(L))
+                {
+                    _out.SetBorderBox(new Fragment(_out, grp.Frag), new Rect(rowX, originY + gridTop, rowW, rowsTotal));
+                    continue;
+                }
+
                 double ey = grp.RowCount > 0 ? L.Rows[grp.FirstRow].Y : next < R ? L.Rows[next].Y : ry - (anyRowBefore ? L.SpacingV : 0);
                 // A collapsed group keeps its width and has no height; a group with no rows at all has neither.
                 _out.SetBorderBox(new Fragment(_out, grp.Frag), new Rect(rowX, originY + ey, grp.RowCount > 0 ? rowW : 0, 0));
@@ -712,15 +614,19 @@ public sealed partial class BlockLayoutEngine
         return g >= 0 && _boxes.Make(L.Groups[g].Box).Context is FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup;
     }
 
+    // The cell being measured whose percentage-height scroll containers count as 0, or -1.
+    private int _zeroPercentCell = -1;
+
     // A cell whose writing mode is orthogonal to the table's.
     // A second pass lays every cell of a table out again, so each nested level that needs one doubles the work: only this many may.
     private const int MaxPercentRelayoutDepth = 4;
 
-    private static bool HasPercentHeightChild(Box cell)
+    // Against a table height that is a percentage of nothing definite, only the scroll containers measured as 0 are sized again.
+    private static bool HasPercentHeightChild(Box cell, bool scrollersOnly)
     {
         for (Box child = cell.FirstChild; !child.IsNull; child = child.NextSibling)
         {
-            if ((child.Flags & BoxTraits.OutOfFlow) == 0 && child.Values.Height.Kind == LengthKind.Percent)
+            if ((child.Flags & BoxTraits.OutOfFlow) == 0 && child.Values.Height.Kind == LengthKind.Percent && (!scrollersOnly || ScrollbarBits.Applies(in child.Values)))
             {
                 return true;
             }
@@ -831,6 +737,9 @@ public sealed partial class BlockLayoutEngine
             _absH = Math.Max(0, (L.RowBasisH * pv.Height.Value / 100) - cell.Bt - cell.Bb - BlockPad(pv.PaddingTop, tableContentW) - BlockPad(pv.PaddingBottom, tableContentW));
         }
 
+        int savedZero = _zeroPercentCell;
+        // A cell counts as having a height when it or its table has one (CSS Tables 3 section 3.10.6); until that is known, measure it.
+        _zeroPercentCell = cell.ForceH <= 0 && cb.Values.Height.Kind == LengthKind.Auto && !_boxes.Make(L.BoxIndex).Values.Height.IsAuto ? cell.Box : -1;
         int savedAbs = _absCount;
         // CSS Position 3 §2.1 and CSS Transforms 1 §2: a positioned or transformed row or row group is the containing block of what its cells
         // position. Neither has a frame of its own, so the cell is told.
@@ -859,6 +768,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         Fragment f = RunIndependent(cb, rowFrag, tableContentW, double.NaN, out _);
+        _zeroPercentCell = savedZero;
         _absForce = false;
         _tcActive = false;
         if (f.IsNull)
@@ -1112,7 +1022,11 @@ public sealed partial class BlockLayoutEngine
             bottom = Math.Max(h, ov.Y + ov.Height + dy);
         }
 
-        _out.SetScrollableOverflow(frag, new Rect(ov.X, top, ov.Width, bottom - top));
+        // A cell that scrolls scrolls what its content reached: its own stretched box is not content.
+        if (shifted || _boxes.Make(_out.BoxOf(cell.Frag)).Values.OverflowY is OverflowKind.Visible or OverflowKind.Clip)
+        {
+            _out.SetScrollableOverflow(frag, new Rect(ov.X, top, ov.Width, bottom - top));
+        }
         _ = old;
         // The cell keeps its own overflow; what it clips the table does not take.
         ref readonly ComputedValues cellValues = ref _boxes.Make(_out.BoxOf(cell.Frag)).Values;
