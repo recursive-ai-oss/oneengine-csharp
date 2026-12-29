@@ -171,4 +171,20 @@ public class PointerGestureTests
         Mouse(page, PointerAction.Up, 92, 22, time: 2000);
         Assert.Equal(["beforeinput@t", "input@t", "change@t", "click@t"], log);
     }
+
+    [Fact]
+    public void AnEventAScriptWrappedIsNotFilledAgain()
+    {
+        InteractivePage page = Page("<div id=a style='width:100px;height:100px'></div>", out MutableDocument doc);
+        var kept = new List<RecursiveAI.OneHtml.Events.MouseEvent>();
+        RecursiveAI.OneHtml.Events.NodeEvents.AddEventListener(Find(doc.Root, "a"), "pointermove", e =>
+        {
+            // As a scripting binding does with the wrapper it makes.
+            e.HostData = kept;
+            kept.Add((RecursiveAI.OneHtml.Events.MouseEvent)e);
+        });
+        Mouse(page, PointerAction.Move, 10, 10);
+        Mouse(page, PointerAction.Move, 20, 20);
+        Assert.Equal([10, 20], kept.ConvertAll(e => (int)e.ClientX));
+    }
 }

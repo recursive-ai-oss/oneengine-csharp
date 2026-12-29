@@ -9,8 +9,8 @@ public sealed partial class InteractivePage
     // Clicks get an event object of their own: the pointerup that precedes a click keeps its state (a host reading it after the click ran
     // must not see the click's cancellation on it).
     private PointerEvent _pc = null!;
-    // One pooled event object per event type, so an event kept past its dispatch (a host reading defaultPrevented once the input call has
-    // returned) is not overwritten by a different type fired later in the same call.
+    // One pooled event object per event type, reused unless a script has wrapped it: a page may keep the event it was given, so the next
+    // one of the type is then a new object.
     private readonly MouseEvent[] _meByType = new MouseEvent[8];
     private readonly PointerEvent[] _peByType = new PointerEvent[12];
     private WheelEvent _we = null!;
@@ -1286,11 +1286,13 @@ public sealed partial class InteractivePage
             return true;
         }
 
-        PointerEvent e = _peByType[PointerEventSlot(type)];
-        if (e.IsDispatching)
+        ref PointerEvent pooled = ref _peByType[PointerEventSlot(type)];
+        if (pooled.KeptByScript)
         {
-            e = new PointerEvent("pointermove", true, true);
+            pooled = new PointerEvent("pointermove", true, true);
         }
+
+        PointerEvent e = pooled.IsDispatching ? new PointerEvent("pointermove", true, true) : pooled;
 
         // The related target is stored as the bridge numbers it, which a reused event only knows after its first dispatch; an event
         // nobody listened to has had none.
@@ -1322,10 +1324,16 @@ public sealed partial class InteractivePage
         e.TangentialPressure = p.TangentialPressure;
     }
 
+    private PointerEvent ClickEvent()
+    {
+        _pc = _pc.KeptByScript ? new PointerEvent("click", true, true) : _pc;
+        return _pc.IsDispatching ? new PointerEvent("click", true, true) : _pc;
+    }
+
     // A click, with the default action of the control it activates.
     private bool FirePointerClick(Node target, in PointerInput p, int detail, ref InputOutcome outcome)
     {
-        PointerEvent e = _pc.IsDispatching ? new PointerEvent("click", true, true) : _pc;
+        PointerEvent e = ClickEvent();
         // The related target is stored as the bridge numbers it, which a reused event only knows after its first dispatch; an event
         // nobody listened to has had none.
         e.Ctx ??= _bridge;
@@ -1402,11 +1410,13 @@ public sealed partial class InteractivePage
             return true;
         }
 
-        MouseEvent e = _meByType[MouseSlot(type)];
-        if (e.IsDispatching)
+        ref MouseEvent pooled = ref _meByType[MouseSlot(type)];
+        if (pooled.KeptByScript)
         {
-            e = new MouseEvent("mousemove", true, true);
+            pooled = new MouseEvent("mousemove", true, true);
         }
+
+        MouseEvent e = pooled.IsDispatching ? new MouseEvent("mousemove", true, true) : pooled;
 
         // The related target is stored as the bridge numbers it, which a reused event only knows after its first dispatch; an event
         // nobody listened to has had none.
