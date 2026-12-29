@@ -2,6 +2,7 @@ using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Interaction;
 
@@ -46,6 +47,32 @@ public sealed partial class InteractivePage
 
         StyledNode node = _page.Styled.FindBySource(element.Index);
         return !node.IsNull && ((_options.FrameHost is not null && TryLiveFrameOf(node, out page)) || frames.TryFindLive(node, out page));
+    }
+
+    /// <summary>
+    /// The color scheme preferred by the document shown in an <c>iframe</c>, <c>object</c> or <c>embed</c> element: the one the element uses, or,
+    /// when its <c>color-scheme</c> is <c>normal</c>, the one this page's root element uses (CSS Color Adjust 1 section 2.2). A host that runs
+    /// frames of its own gives it to the frame's page as <see cref="MediaFeatures.ColorScheme"/>.
+    /// </summary>
+    /// <param name="element">The element in this page's document.</param>
+    /// <returns>The scheme; the root element's for a node that is not an element of this document.</returns>
+    public PrefersColorScheme GetFrameColorScheme(Node element)
+    {
+        FlushPending();
+        StyledTree tree = _page.Styled;
+        StyledNode root = tree.FindBySource(_page.Document.DocumentElement.Index);
+        bool dark = !root.IsNull && tree.Styles[tree.StyleOf(root.Index)].DarkScheme;
+        if (!element.IsNull && ReferenceEquals(element.Document, _page.Document) && element.Kind == NodeKind.Element)
+        {
+            StyledNode own = tree.FindBySource(element.Index);
+            ComputedValues values = own.IsNull ? BoxlessValues(element) : own.Values;
+            if (values.ColorScheme != ColorSchemes.Normal)
+            {
+                dark = values.DarkScheme;
+            }
+        }
+
+        return dark ? PrefersColorScheme.Dark : PrefersColorScheme.Light;
     }
 
     /// <summary>
