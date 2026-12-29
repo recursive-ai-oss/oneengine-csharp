@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Style;
@@ -48,8 +49,10 @@ public class TimelineTriggerTests
         Assert.False(page.IsAnimating);
         Scroll(page, 160);
         Assert.Equal("200px", Width(page));
+        Assert.False(page.IsAnimating);
         Scroll(page, 0);
         Assert.Equal("100px", Width(page));
+        Assert.False(page.IsAnimating);
         Scroll(page, 160);
         Assert.Equal("200px", Width(page));
     }
@@ -120,5 +123,58 @@ public class TimelineTriggerTests
         page.Advance(16);
         page.Advance(32);
         Assert.Equal(AnimationPlayState.Paused, animation.PlayState);
+    }
+
+    [Fact]
+    public void TheAnimationShorthandLeavesTheTriggerAlone()
+    {
+        using var page = Page(".t{animation-trigger:--g play;animation:grow 100ms linear both}", "<div id=t class=t></div>");
+        Assert.Equal("--g play", ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById("t").Index), "animation-trigger"));
+    }
+
+    private static string List(int count, Func<int, string> item) => string.Join(',', Enumerable.Range(0, count).Select(item));
+
+    // More triggers than a page may follow: the ones past the bound never start their animations.
+    [Fact]
+    public void APageFollowsABoundedNumberOfTriggers()
+    {
+        const int Names = 64, Groups = 170;
+        string css = ".w{trigger-scope:all}.d{timeline-trigger:" + List(Names, i => "--g" + i + " auto") + "}"
+            + ".t{animation:" + List(Names, _ => "grow 100ms linear both") + ";animation-trigger:" + List(Names, i => "--g" + i + " play") + "}";
+        using var page = Page(css, string.Concat(Enumerable.Repeat("<div class=w><div class=d></div><div class=t></div></div>", Groups)));
+        for (int i = 0; i < 12; i++)
+        {
+            page.Advance(page.AnimationTime + 16);
+        }
+
+        IReadOnlyList<PageAnimation> animations = page.GetAnimations();
+        Assert.Equal(Names * Groups, animations.Count);
+        Assert.Equal(10_000, animations.Count(a => a.PlayState == AnimationPlayState.Finished));
+        Assert.Equal(Names * Groups - 10_000, animations.Count(a => a.PlayState == AnimationPlayState.Paused));
+        Assert.False(page.IsAnimating);
+    }
+
+    // Many names that nothing declares, asked from deep in the tree: the search has a bound and nothing runs.
+    [Fact]
+    public void SearchingForUndeclaredTriggersIsBounded()
+    {
+        const int Names = 64, Depth = 400, Leaves = 300;
+        var body = new System.Text.StringBuilder();
+        for (int i = 0; i < Depth; i++)
+        {
+            body.Append("<div>");
+        }
+
+        for (int i = 0; i < Leaves; i++)
+        {
+            // Its own names, so that no search answers another.
+            body.Append("<i style=\"animation-trigger:").Append(List(Names, n => "--n" + i + "-" + n + " play")).Append("\"></i>");
+        }
+
+        using var page = Page("i{animation:" + List(Names, _ => "grow 100ms linear") + "}", body.ToString());
+        IReadOnlyList<PageAnimation> animations = page.GetAnimations();
+        Assert.Equal(Names * Leaves, animations.Count);
+        Assert.All(animations, a => Assert.Equal(AnimationPlayState.Paused, a.PlayState));
+        Assert.False(page.IsAnimating);
     }
 }

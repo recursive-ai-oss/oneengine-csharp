@@ -568,5 +568,8 @@ internal sealed partial class AnimationController
         }
 
         a.LastIteration = s.Iteration;
+
+        // A triggered animation on the document's timeline comes to rest at either end, and then asks for no more frames.
+        a.Finished = a.Progress is null && (s.Phase == EffectPhase.After || a.PlayState == PlayStateKind.Finished);
     }
 }

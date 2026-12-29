@@ -189,6 +189,12 @@ public static partial class Shorthands
 
         foreach (string l in info.ResetLonghands)
         {
+            // Animation Triggers 1 makes animation-trigger a reset-only part of animation; Chrome leaves it alone, and so do we.
+            if (l == "animation-trigger")
+            {
+                continue;
+            }
+
             AddLeaf(l, default, r.Tree, result, 0);
         }
 

@@ -15,6 +15,7 @@ internal sealed partial class AnimationController
     private readonly Dictionary<(int, int), TriggerState> _triggers = new();
     private readonly Dictionary<(int, string), int> _triggerLookups = new();
     private readonly Dictionary<(int, string), int> _triggerDeclarers = new();
+    private int _triggersPrunedPass;
 
     /// <summary>The animations that have an <c>animation-trigger</c>.</summary>
     internal int TriggeredCount { get; private set; }
@@ -79,13 +80,16 @@ internal sealed partial class AnimationController
         var at = (KeyOf(_tree!, declarer), index);
         if (!_triggers.TryGetValue(at, out TriggerState? state))
         {
+            // Once a pass: a page past the number would otherwise search every state for every animation.
+            if (_triggers.Count >= MaxTriggers && _triggersPrunedPass != _timelinePass)
+            {
+                _triggersPrunedPass = _timelinePass;
+                PruneTriggers();
+            }
+
             if (_triggers.Count >= MaxTriggers)
             {
-                PruneTriggers();
-                if (_triggers.Count >= MaxTriggers)
-                {
-                    return false;
-                }
+                return false;
             }
 
             _triggers.Add(at, state = new TriggerState { Stamp = _timelinePass });

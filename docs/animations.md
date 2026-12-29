@@ -74,6 +74,7 @@ Animation Triggers 1: `timeline-trigger`, `animation-trigger` and `trigger-scope
 - `play` leaves a finished animation where it is.
 - An animation that waits for its trigger is paused at time 0, shows only a backwards fill and fires no events.
 - A `timeline-trigger-source` item is one timeline; `animation-trigger` takes one trigger with one or two actions per animation.
+- The `animation` shorthand does not reset `animation-trigger`, although the draft lists it as reset-only: Chrome leaves it alone.
 - At most 10,000 trigger declarations are followed at once on a page.
 
 ## Known deviations
