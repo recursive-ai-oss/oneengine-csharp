@@ -154,13 +154,96 @@ internal sealed partial class Fragmenter
     // of the relative boxes in between (CSS Position 3 section 3.5): the columns are cut where it lies there.
     internal void ShiftStaticPositioned(FragmentTree tree)
     {
-        if (_relN == 0)
+        _t = tree;
+        if (_planN > 1)
+        {
+            LiftPositionedOutOfColumns(tree);
+        }
+
+        if (_relN > 0)
+        {
+            MovePositioned(tree, 1);
+        }
+    }
+
+    // A box with insets in both axes is placed by its containing block alone. Where that lies outside a multi-column container the box
+    // is written in, the box is no part of those columns (CSS Position 3 section 2.1): it goes under its containing block, so that only
+    // what fragments the containing block cuts it.
+    private void LiftPositionedOutOfColumns(FragmentTree tree)
+    {
+        List<(int Node, int Holder)>? lifts = null;
+        int node = 0;
+        for (int steps = 0; node >= 0 && steps < 4_000_000; steps++)
+        {
+            if ((FragmentKind)tree.KindOf(node) == FragmentKind.Box)
+            {
+                Box b = _boxes.Make(tree.BoxOf(node));
+                if (!b.IsNull && b.Values.Position is PositionKind.Absolute or PositionKind.Fixed
+                    && (b.Values.Top.Kind != LengthKind.Auto || b.Values.Bottom.Kind != LengthKind.Auto)
+                    && (b.Values.Left.Kind != LengthKind.Auto || b.Values.Right.Kind != LengthKind.Auto)
+                    && HolderBeyondColumns(b) is { IsNull: false } holder && tree.FragmentOf(holder) is { IsNull: false } held)
+                {
+                    // An inline box's own piece does not hold blocks: the block around it does.
+                    int under = holder.Kind == BoxKind.Inline ? tree.ParentOf(held.Index) : held.Index;
+                    if (under >= 0 && under != tree.ParentOf(node))
+                    {
+                        (lifts ??= []).Add((node, under));
+                    }
+                }
+            }
+
+            int child = tree.FirstChildOf(node);
+            if (child >= 0)
+            {
+                node = child;
+                continue;
+            }
+
+            while (node > 0 && tree.NextSiblingOf(node) < 0)
+            {
+                node = tree.ParentOf(node);
+            }
+
+            node = node > 0 ? tree.NextSiblingOf(node) : -1;
+        }
+
+        if (lifts is null)
         {
             return;
         }
 
-        _t = tree;
-        MovePositioned(tree, 1);
+        foreach ((int lifted, int holder) in lifts)
+        {
+            Rect at = tree.AbsoluteBorderBox(new Fragment(tree, lifted)), origin = tree.AbsoluteBorderBox(new Fragment(tree, holder));
+            tree.Reparent(new Fragment(tree, lifted), new Fragment(tree, holder));
+            tree.SetBorderBox(new Fragment(tree, lifted), new Rect(at.X - origin.X, at.Y - origin.Y, at.Width, at.Height));
+        }
+    }
+
+    // The containing block of a positioned box, when a multi-column container lies between the two; the null box otherwise. The nearest
+    // 256 ancestors are asked.
+    private Box HolderBeyondColumns(Box box)
+    {
+        bool fixedBox = box.Values.Position == PositionKind.Fixed, columns = false;
+        Box a = box.Parent;
+        int filtered = fixedBox ? BlockLayoutEngine.SplitFilterInline(_boxes, box) : -1;
+        for (int guard = 0; !a.IsNull && guard < 256; guard++, a = a.Parent)
+        {
+            ref readonly ComputedValues av = ref a.Values;
+            if (filtered >= 0 && a.Index == _boxes.ParentOf(filtered))
+            {
+                return columns ? _boxes.Make(filtered) : default;
+            }
+
+            if (av.CreatesTransformContext || av.CreatesFilterContainingBlock || (!fixedBox && av.Position != PositionKind.Static))
+            {
+                return columns ? a : default;
+            }
+
+            columns |= av.IsMulticol;
+        }
+
+        return default;
     }
 
     /// <summary>Moves every piece of every relatively positioned box in the strips that were fragmented by the offset it was given.</summary>
