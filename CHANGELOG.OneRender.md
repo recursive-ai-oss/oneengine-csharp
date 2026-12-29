@@ -6,12 +6,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
+- A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
 - A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
 - `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.

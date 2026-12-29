@@ -82,7 +82,7 @@ public sealed partial class Painter
 
         _emphasisSink ??= new ClipPathSink();
         ClipPathSink sink = _emphasisSink;
-        double letterSpacing = v.LetterSpacing.Kind == LengthKind.Px ? v.LetterSpacing.Value : v.LetterSpacing.Kind == LengthKind.Percent ? v.LetterSpacing.Value / 100 * v.FontSize : 0;
+        double letterSpacing = v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) : 0;
         int index = 0;
         // An upright glyph's position is where its outline's origin lies, which is the pen position moved along the line by the font's
         // vertical origin; the first glyph's pen is at the run's start, so its position is the shift to take out (CSS Text Decoration 4 section 3.1

@@ -67,6 +67,12 @@ internal sealed partial class InlineWorker
                 break;
         }
 
+        // MathML Core, math-auto: a text of one character shows it as the mathematical italic letter.
+        if (v.Ext.TransformFlags == TextExt.MathAuto && s.Length == i + 1 - src && src == 0 && MathItalic(cp) is var italic and not 0)
+        {
+            n = new Rune(italic).EncodeToUtf16(buf);
+        }
+
         bool wide = (v.Ext.TransformFlags & 1) != 0;
         bool kana = (v.Ext.TransformFlags & 2) != 0;
         if (!wide && !kana)
@@ -113,6 +119,28 @@ internal sealed partial class InlineWorker
             }
         }
     }
+
+    // The italic column of MathML Core's appendix of mathematical alphanumeric symbols; 0 for a character it does not list.
+    private static int MathItalic(int c) => c switch
+    {
+        'h' => 0x210E, // the Planck constant stands where the italic h would be
+        >= 'A' and <= 'Z' => 0x1D434 + (c - 'A'),
+        >= 'a' and <= 'z' => 0x1D44E + (c - 'a'),
+        0x131 => 0x1D6A4,
+        0x237 => 0x1D6A5,
+        0x3F4 => 0x1D6F3,
+        >= 0x391 and <= 0x3A9 when c != 0x3A2 => 0x1D6E2 + (c - 0x391),
+        0x2207 => 0x1D6FB,
+        >= 0x3B1 and <= 0x3C9 => 0x1D6FC + (c - 0x3B1),
+        0x2202 => 0x1D715,
+        0x3F5 => 0x1D716,
+        0x3D1 => 0x1D717,
+        0x3F0 => 0x1D718,
+        0x3D5 => 0x1D719,
+        0x3F1 => 0x1D71A,
+        0x3D6 => 0x1D71B,
+        _ => 0,
+    };
 
     private static int ComposeKana(int halfWidth, bool semiVoiced)
     {

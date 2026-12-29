@@ -189,6 +189,12 @@ public sealed partial class ComputedStyle
                 return text;
             }
 
+            // CSS Backgrounds 3 section 7.2: a blur radius is never negative, also when a math function gave it.
+            if (lengths.Count > 2 && lengths[2].StartsWith('-'))
+            {
+                lengths[2] = "0px";
+            }
+
             while (lengths.Count < (box ? 4 : 3))
             {
                 lengths.Add("0px");
