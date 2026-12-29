@@ -175,6 +175,14 @@ internal static partial class PropertyAnimator
                 return;
             }
 
+            case Kind.Offset:
+                if (!AddOffset(id, in underlying, in effect, ref result))
+                {
+                    break;
+                }
+
+                return;
+
             case Kind.ClipPath:
                 if (!ClipPathsAddable(underlying.ClipPath, effect.ClipPath))
                 {

@@ -13,7 +13,8 @@ public enum DisplayOutside : byte
     /// <summary><c>inline</c>.</summary>
     Inline,
 
-    /// <summary><c>run-in</c>.</summary>
+    /// <summary><c>run-in</c>. Not supported: the value is invalid, so no parsed display has it.</summary>
+    [Obsolete("run-in is not supported: display: run-in is an invalid value, and no parsed display has it.")]
     RunIn,
 }
 
@@ -190,13 +191,13 @@ public readonly struct DisplayValue : IEquatable<DisplayValue>
         {
             switch (w)
             {
-                case "block" or "inline" or "run-in":
+                case "block" or "inline":
                     if (outside is not null)
                     {
                         return false;
                     }
 
-                    outside = w == "block" ? DisplayOutside.Block : w == "inline" ? DisplayOutside.Inline : DisplayOutside.RunIn;
+                    outside = w == "block" ? DisplayOutside.Block : DisplayOutside.Inline;
                     break;
                 case "flow" or "flow-root" or "table" or "flex" or "grid" or "grid-lanes" or "ruby" or "math":
                     if (inside is not null)
@@ -263,7 +264,7 @@ public readonly struct DisplayValue : IEquatable<DisplayValue>
                 return InternalName!;
         }
 
-        string o = Outside switch { DisplayOutside.Block => "block", DisplayOutside.Inline => "inline", _ => "run-in" };
+        string o = Outside == DisplayOutside.Block ? "block" : "inline";
         if (IsListItem)
         {
             var sb = new StringBuilder();
@@ -283,11 +284,11 @@ public readonly struct DisplayValue : IEquatable<DisplayValue>
         return Inside switch
         {
             DisplayInside.Flow => o,
-            DisplayInside.FlowRoot => Outside == DisplayOutside.Block ? "flow-root" : Outside == DisplayOutside.Inline ? "inline-block" : "run-in flow-root",
-            DisplayInside.Table => Outside == DisplayOutside.Block ? "table" : Outside == DisplayOutside.Inline ? "inline-table" : "run-in table",
-            DisplayInside.Flex => Outside == DisplayOutside.Block ? "flex" : Outside == DisplayOutside.Inline ? "inline-flex" : "run-in flex",
-            DisplayInside.Grid => Outside == DisplayOutside.Block ? "grid" : Outside == DisplayOutside.Inline ? "inline-grid" : "run-in grid",
-            DisplayInside.GridLanes => Outside == DisplayOutside.Block ? "grid-lanes" : Outside == DisplayOutside.Inline ? (_twoKeyword ? "inline grid-lanes" : "inline-grid-lanes") : "run-in grid-lanes",
+            DisplayInside.FlowRoot => Outside == DisplayOutside.Block ? "flow-root" : "inline-block",
+            DisplayInside.Table => Outside == DisplayOutside.Block ? "table" : "inline-table",
+            DisplayInside.Flex => Outside == DisplayOutside.Block ? "flex" : "inline-flex",
+            DisplayInside.Grid => Outside == DisplayOutside.Block ? "grid" : "inline-grid",
+            DisplayInside.GridLanes => Outside == DisplayOutside.Block ? "grid-lanes" : _twoKeyword ? "inline grid-lanes" : "inline-grid-lanes",
             DisplayInside.WebkitBox => Outside == DisplayOutside.Inline ? "-webkit-inline-box" : "-webkit-box",
             DisplayInside.Ruby => Outside == DisplayOutside.Inline ? "ruby" : o + " ruby",
             _ => Outside == DisplayOutside.Inline ? "math" : o + " math",

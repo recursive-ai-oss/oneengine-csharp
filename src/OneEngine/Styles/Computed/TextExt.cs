@@ -60,6 +60,13 @@ internal struct TextExt
     /// <summary><c>frame-sizing</c> (CSS Sizing 4 section 6): 0 is <c>auto</c>, 1 is <c>content-height</c>.</summary>
     public byte FrameSizing;
 
+    // No features at all is null, however the value was reached: equal styles must compare equal (a transition starts where they do not).
+    private static FontFeatureSet? CopyFeature(FontFeatureSet? into, FontFeatureSet? from, int kind)
+    {
+        FontFeatureSet set = (into ?? FontFeatureSet.Empty).With(kind, from?.Get(kind));
+        return ReferenceEquals(set, FontFeatureSet.Empty) ? null : set;
+    }
+
     /// <summary>The values of <c>frame-sizing</c> (CSS Sizing 4 §5.3); <see cref="FrameSizing"/> is an index into them.</summary>
     internal static readonly string[] FrameSizingWords = ["auto", "content-width", "content-height", "content-block-size", "content-inline-size"];
     /// <summary><c>scroll-marker-group</c> (CSS Overflow 5 section 3.2): 0 none, 1 before, 2 after; 4 is added for tabs, 0 for links.</summary>
@@ -240,6 +247,18 @@ internal struct TextExt
     /// <summary><c>-webkit-box-align</c> (Compatibility Standard section 3.4): 0 stretch (initial), 1 start, 2 center, 3 end, 4 baseline.</summary>
     public byte BoxAlign;
 
+    /// <summary><c>-webkit-box-pack</c>: 0 start (initial), 1 center, 2 end, 3 justify.</summary>
+    public byte BoxPack;
+
+    /// <summary>Whether <c>-webkit-box-direction</c> is <c>reverse</c>.</summary>
+    public bool BoxReverse;
+
+    /// <summary><c>-webkit-box-flex</c>: what a child of a <c>-webkit-box</c> grows and shrinks by.</summary>
+    public double BoxFlex;
+
+    /// <summary><c>-webkit-box-ordinal-group</c> less one: the order of a child of a <c>-webkit-box</c>.</summary>
+    public int BoxOrdinalM1;
+
     /// <summary>Set on a box that is a <c>-webkit-box</c> laid out like a flex container: its items' <c>align-self</c> is ignored.</summary>
     public bool LegacyBox;
 
@@ -356,7 +375,7 @@ internal struct TextExt
         && MaxLines == o.MaxLines && MaxLinesAuto == o.MaxLinesAuto && BlockEllipsisKind == o.BlockEllipsisKind && string.Equals(BlockEllipsisString, o.BlockEllipsisString, StringComparison.Ordinal)
         && Continue == o.Continue && BoxOrientVertical == o.BoxOrientVertical
         && EmphasisColor.Equals(o.EmphasisColor) && FillColor.Equals(o.FillColor) && EmphasisPosition == o.EmphasisPosition && ScrollMarkerGroup == o.ScrollMarkerGroup && ContainerType == o.ContainerType && ScrollStateContainer == o.ScrollStateContainer && AnchoredContainer == o.AnchoredContainer && PermissionBounds == o.PermissionBounds
-        && FontSizeAdjust.Equals(o.FontSizeAdjust) && FontSizeAdjustMetric == o.FontSizeAdjustMetric && Equals(Features, o.Features) && NoPositionSynthesis == o.NoPositionSynthesis && TextWrapStyle == o.TextWrapStyle && TextBoxTrim == o.TextBoxTrim && TextBoxOver == o.TextBoxOver && TextBoxUnder == o.TextBoxUnder && InitialLetterSize.Equals(o.InitialLetterSize) && InitialLetterSink == o.InitialLetterSink && InitialLetterShift.Equals(o.InitialLetterShift) && InitialLetterOwner == o.InitialLetterOwner && string.Equals(LanguageOverride, o.LanguageOverride, StringComparison.Ordinal) && string.Equals(FontPalette, o.FontPalette, StringComparison.Ordinal) && string.Equals(HyphenString, o.HyphenString, StringComparison.Ordinal) && MathDepth == o.MathDepth && MathCompact == o.MathCompact && OwnZoom.Equals(o.OwnZoom) && EffZoom.Equals(o.EffZoom) && OutlineWidthDeclared.Equals(o.OutlineWidthDeclared) && Autospace == o.Autospace && SpacingTrim == o.SpacingTrim && TextFit == o.TextFit && LetterSpacingRelative == o.LetterSpacingRelative && TextFitLimit.Equals(o.TextFitLimit) && HangPunct == o.HangPunct && FlexLineCountM1 == o.FlexLineCountM1 && BoxAlign == o.BoxAlign && LegacyBox == o.LegacyBox
+        && FontSizeAdjust.Equals(o.FontSizeAdjust) && FontSizeAdjustMetric == o.FontSizeAdjustMetric && Equals(Features, o.Features) && NoPositionSynthesis == o.NoPositionSynthesis && TextWrapStyle == o.TextWrapStyle && TextBoxTrim == o.TextBoxTrim && TextBoxOver == o.TextBoxOver && TextBoxUnder == o.TextBoxUnder && InitialLetterSize.Equals(o.InitialLetterSize) && InitialLetterSink == o.InitialLetterSink && InitialLetterShift.Equals(o.InitialLetterShift) && InitialLetterOwner == o.InitialLetterOwner && string.Equals(LanguageOverride, o.LanguageOverride, StringComparison.Ordinal) && string.Equals(FontPalette, o.FontPalette, StringComparison.Ordinal) && string.Equals(HyphenString, o.HyphenString, StringComparison.Ordinal) && MathDepth == o.MathDepth && MathCompact == o.MathCompact && OwnZoom.Equals(o.OwnZoom) && EffZoom.Equals(o.EffZoom) && OutlineWidthDeclared.Equals(o.OutlineWidthDeclared) && Autospace == o.Autospace && SpacingTrim == o.SpacingTrim && TextFit == o.TextFit && LetterSpacingRelative == o.LetterSpacingRelative && TextFitLimit.Equals(o.TextFitLimit) && HangPunct == o.HangPunct && FlexLineCountM1 == o.FlexLineCountM1 && BoxAlign == o.BoxAlign && LegacyBox == o.LegacyBox && BoxPack == o.BoxPack && BoxReverse == o.BoxReverse && BoxFlex.Equals(o.BoxFlex) && BoxOrdinalM1 == o.BoxOrdinalM1
         && CornerTopLeftK1.Equals(o.CornerTopLeftK1) && CornerTopRightK1.Equals(o.CornerTopRightK1) && CornerBottomRightK1.Equals(o.CornerBottomRightK1) && CornerBottomLeftK1.Equals(o.CornerBottomLeftK1)
         && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && InterpolateKeywords == o.InterpolateKeywords && AppRegion == o.AppRegion && Resize == o.Resize;
 
@@ -425,6 +444,10 @@ internal struct TextExt
         h.Add(FlexLineCountM1);
         h.Add(BoxAlign);
         h.Add(LegacyBox);
+        h.Add(BoxPack);
+        h.Add(BoxReverse);
+        h.Add(BoxFlex);
+        h.Add(BoxOrdinalM1);
         h.Add(PermissionBounds);
         h.Add(EffZoom);
         h.Add(CornerTopLeftK1);
@@ -482,11 +505,11 @@ internal struct TextExt
             case PropertyId.AppRegion: d.AppRegion = s.AppRegion; break;
             case PropertyId.Resize: d.Resize = s.Resize; break;
             case PropertyId.FontSizeAdjust: d.FontSizeAdjust = s.FontSizeAdjust; d.FontSizeAdjustMetric = s.FontSizeAdjustMetric; break;
-            case PropertyId.FontVariantLigatures: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Ligatures, s.Features?.Get(FontFeatureSet.Ligatures)); break;
-            case PropertyId.FontVariantCaps: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Caps, s.Features?.Get(FontFeatureSet.Caps)); break;
-            case PropertyId.FontVariantNumeric: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Numeric, s.Features?.Get(FontFeatureSet.Numeric)); break;
-            case PropertyId.FontVariantEastAsian: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.EastAsian, s.Features?.Get(FontFeatureSet.EastAsian)); break;
-            case PropertyId.FontVariantPosition: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Position, s.Features?.Get(FontFeatureSet.Position)); break;
+            case PropertyId.FontVariantLigatures: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Ligatures); break;
+            case PropertyId.FontVariantCaps: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Caps); break;
+            case PropertyId.FontVariantNumeric: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Numeric); break;
+            case PropertyId.FontVariantEastAsian: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.EastAsian); break;
+            case PropertyId.FontVariantPosition: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Position); break;
             case PropertyId.FontSynthesisPosition: d.NoPositionSynthesis = s.NoPositionSynthesis; break;
             case PropertyId.TextWrapStyle: d.TextWrapStyle = s.TextWrapStyle; break;
             case PropertyId.TextBoxTrim: d.TextBoxTrim = s.TextBoxTrim; break;
@@ -502,11 +525,15 @@ internal struct TextExt
             case PropertyId.HangingPunctuation: d.HangPunct = s.HangPunct; break;
             case PropertyId.MathDepth: d.MathDepth = s.MathDepth; break;
             case PropertyId.MathStyle: d.MathCompact = s.MathCompact; break;
-            case PropertyId.FontVariantEmoji: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Emoji, s.Features?.Get(FontFeatureSet.Emoji)); break;
+            case PropertyId.FontVariantEmoji: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Emoji); break;
             case PropertyId.FlexLineCount: d.FlexLineCountM1 = s.FlexLineCountM1; break;
             case PropertyId.WebkitBoxAlign: d.BoxAlign = s.BoxAlign; break;
-            case PropertyId.FontVariantAlternates: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Alternates, s.Features?.Get(FontFeatureSet.Alternates)); break;
-            case PropertyId.FontFeatureSettings: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Settings, s.Features?.Get(FontFeatureSet.Settings)); break;
+            case PropertyId.WebkitBoxPack: d.BoxPack = s.BoxPack; break;
+            case PropertyId.WebkitBoxDirection: d.BoxReverse = s.BoxReverse; break;
+            case PropertyId.WebkitBoxFlex: d.BoxFlex = s.BoxFlex; break;
+            case PropertyId.WebkitBoxOrdinalGroup: d.BoxOrdinalM1 = s.BoxOrdinalM1; break;
+            case PropertyId.FontVariantAlternates: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Alternates); break;
+            case PropertyId.FontFeatureSettings: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Settings); break;
             case PropertyId.Zoom: d.OwnZoom = s.OwnZoom; break;
             case PropertyId.CornerTopLeftShape: d.CornerTopLeftK1 = s.CornerTopLeftK1; break;
             case PropertyId.CornerTopRightShape: d.CornerTopRightK1 = s.CornerTopRightK1; break;
@@ -683,6 +710,14 @@ internal struct TextExt
                 return v.Ext.MathDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case PropertyId.MathStyle:
                 return v.Ext.MathCompact ? "compact" : "normal";
+            case PropertyId.WebkitBoxPack:
+                return v.Ext.BoxPack switch { 1 => "center", 2 => "end", 3 => "justify", _ => "start" };
+            case PropertyId.WebkitBoxDirection:
+                return v.Ext.BoxReverse ? "reverse" : "normal";
+            case PropertyId.WebkitBoxFlex:
+                return v.Ext.BoxFlex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            case PropertyId.WebkitBoxOrdinalGroup:
+                return (v.Ext.BoxOrdinalM1 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             case PropertyId.WebkitBoxAlign:
                 return v.Ext.BoxAlign switch { 1 => "start", 2 => "center", 3 => "end", 4 => "baseline", _ => "stretch" };
             case PropertyId.FlexLineCount:

@@ -187,14 +187,23 @@ internal sealed partial class AnimationController
         MotionLevel level = MotionLevel.None;
         if (_pendingTasks.Count > 0)
         {
+            int waiting = 0;
             for (int i = 0; i < _pendingTasks.Count; i++)
             {
                 TimedAnimation t = _pendingTasks[i];
+
+                // An animation whose progress timeline is inactive stays pending until the timeline has a time.
+                if (t.Progress is { } p && double.IsNaN(p.Time) && t.Pending != PendingKind.None)
+                {
+                    _pendingTasks[waiting++] = t;
+                    continue;
+                }
+
                 t.InPendingList = false;
                 t.RunPendingTask();
             }
 
-            _pendingTasks.Clear();
+            _pendingTasks.RemoveRange(waiting, _pendingTasks.Count - waiting);
         }
 
         for (int i = 0; i < _registry.Count; i++)
@@ -222,7 +231,7 @@ internal sealed partial class AnimationController
     // ------------------------------------------------------------------------------------------------------------ relevance and replace
 
     private static EffectSample SampleOf(AnimationInstance a) =>
-        EffectTiming.Sample(a.CurrentTime, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0);
+        EffectTiming.Sample(a.CurrentTime, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
 
     /// <summary>Web Animations 1 §4.5.6: the effect is current or in effect, and the animation was not replaced.</summary>
     internal static bool IsRelevant(AnimationInstance a)
@@ -233,6 +242,12 @@ internal sealed partial class AnimationController
         }
 
         if (a.Pending != PendingKind.None)
+        {
+            return true;
+        }
+
+        // Web Animations 2: a progress timeline can run back, so the animation stays current while it is not idle.
+        if (a.Progress is not null && a.PlayState != PlayStateKind.Idle)
         {
             return true;
         }
@@ -250,7 +265,7 @@ internal sealed partial class AnimationController
     }
 
     private static bool Replaceable(AnimationInstance b) =>
-        b.IsScript && b.Replace != ReplaceStateKind.Removed && b.PlayState == PlayStateKind.Finished && SampleOf(b).InEffect;
+        b.IsScript && b.Progress is null && b.Replace != ReplaceStateKind.Removed && b.PlayState == PlayStateKind.Finished && SampleOf(b).InEffect;
 
     private static bool HasTrack(AnimationInstance b, PropertyId id)
     {
@@ -353,14 +368,8 @@ internal sealed partial class AnimationController
                 return -1;
             }
 
-            StyledNodeKind want = AnimationKeys.IsAfter(key) ? StyledNodeKind.After : StyledNodeKind.Before;
-            StyledNode c = owner.FirstChild;
-            while (!c.IsNull && c.Kind != want)
-            {
-                c = c.NextSibling;
-            }
-
-            return c.IsNull ? -1 : c.Index;
+            StyledNode box = tree.FindPseudoBox(owner, AnimationKeys.PseudoOf(key));
+            return box.IsNull ? -1 : box.Index;
         }
 
         if (key >= 0)
@@ -490,6 +499,42 @@ internal sealed partial class AnimationController
         EffectsMayChange();
         int node = NodeOfKey(a.Key);
         if (a.Attached && node >= 0 && _tree is not null && _effects.TryGetValue(a.Key, out ElementEffects? e))
+        {
+            ResolveScriptTracks(_tree, e, node, a);
+            RefreshElement(e, node);
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="frames"/> in place of an animation's keyframes. A CSS animation then no longer follows its @keyframes rule, and a
+    /// transition keeps its times while it shows the new keyframes (CSS Animations 2 section 2, CSS Transitions 2 section 3).
+    /// </summary>
+    internal void ReplaceKeyframes(TimedAnimation t, ScriptKeyframe[] frames, AnimationKeyframe[] clones)
+    {
+        AnimationInstance a;
+        if (t is TransitionInstance transition)
+        {
+            a = transition.Override ??= new AnimationInstance { IsScript = true, Owner = this, Key = t.Key, Easing = EasingFunction.Linear };
+        }
+        else
+        {
+            a = (AnimationInstance)t;
+        }
+
+        a.ScriptFrames = frames;
+        a.Keyframes = clones;
+        if (t is AnimationInstance { IsScript: true })
+        {
+            RebuildScript(a);
+            return;
+        }
+
+        a.KeyframesOverridden = true;
+        a.CssKeyframes = null;
+        a.Easing = EasingFunction.Linear;
+        EffectsMayChange();
+        int node = NodeOfKey(t.Key);
+        if (node >= 0 && _tree is not null && _effects.TryGetValue(t.Key, out ElementEffects? e) && e.HasRow)
         {
             ResolveScriptTracks(_tree, e, node, a);
             RefreshElement(e, node);
@@ -767,6 +812,54 @@ internal sealed partial class AnimationController
         }
 
         a.Cancel();
+    }
+
+    // The pseudo-elements of a view transition are gone with it, and their animations with them (CSS Animations 1 section 3).
+    internal void CancelEverything()
+    {
+        foreach (ElementEffects e in _effects.Values)
+        {
+            CancelAll(e, Clock);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the CSS transitions, and with <paramref name="animations"/> the CSS animations, of elements that were taken out of the
+    /// document and put back before the page was styled again: removal ends them all the same (CSS Transitions 1 section 3, CSS Animations 1
+    /// section 3). <c>moveBefore</c> takes nothing out. Keys are those of the styled tree as it is now.
+    /// </summary>
+    internal void CancelReinserted(HashSet<int> removed, bool animations)
+    {
+        foreach (ElementEffects e in _effects.Values)
+        {
+            if (!removed.Contains(AnimationKeys.IsPseudo(e.Key) ? AnimationKeys.ElementOf(e.Key) : e.Key))
+            {
+                continue;
+            }
+
+            bool changed = e.Transitions.Count > 0;
+            foreach (TransitionInstance t in e.Transitions)
+            {
+                CancelTransition(e, t, Clock);
+            }
+
+            e.Transitions.Clear();
+            for (int i = e.Animations.Count - 1; animations && i >= 0; i--)
+            {
+                if (!e.Animations[i].IsScript)
+                {
+                    changed = true;
+                    CancelAnimation(e, e.Animations[i], Clock);
+                    e.Animations.RemoveAt(i);
+                }
+            }
+
+            if (changed && e.HasRow)
+            {
+                EffectsMayChange();
+                RefreshElement(e, e.NodeIndex);
+            }
+        }
     }
 
     /// <summary>

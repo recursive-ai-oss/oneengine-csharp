@@ -92,6 +92,38 @@ public sealed partial class Stylesheet
 
     private string? _namespaceKey;
 
+    private int _implicitScope;
+
+    // Whether the sheet may have an @scope without a scope-start, whose root is found from the sheet's owner node (CSS Cascade 6 section 3.5.4).
+    // A look at the text: saying so of a sheet that has none only costs sharing its rules between trees.
+    internal bool MayScopeByOwner
+    {
+        get
+        {
+            if (_implicitScope == 0)
+            {
+                _implicitScope = 1;
+                string text = Text;
+                for (int at = text.IndexOf("@scope", StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf("@scope", at + 6, StringComparison.OrdinalIgnoreCase))
+                {
+                    int i = at + 6;
+                    while (i < text.Length && char.IsWhiteSpace(text[i]))
+                    {
+                        i++;
+                    }
+
+                    if (i >= text.Length || text[i] != '(')
+                    {
+                        _implicitScope = 2;
+                        break;
+                    }
+                }
+            }
+
+            return _implicitScope == 2;
+        }
+    }
+
     // Whether some @namespace comes too late to count, which a change of the rules before it can alter.
     private bool _lateNamespace;
 

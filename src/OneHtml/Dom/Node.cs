@@ -32,6 +32,9 @@ namespace RecursiveAI.OneHtml.Dom
         /// <summary>The host asked for the element's style attribute to be ignored (see MutableDocument.SetStyleAttributeIgnored).</summary>
         public const ushort StyleAttributeIgnored = 8192;
 
+        /// <summary>The element's start tag had an attribute twice (the <c>duplicate-attribute</c> parse error).</summary>
+        public const ushort DuplicateAttribute = 32768;
+
         public const ushort PublicMask = ImpliedStart | Cloned | Reparented | AttrsMerged | SelfClosing | TextMerged | Synthesized;
     }
 
@@ -151,6 +154,12 @@ namespace RecursiveAI.OneHtml
 
         /// <summary>How the node relates to the bytes it came from; see <see cref="NodeOrigin"/>.</summary>
         public NodeOrigin Origin => (NodeOrigin)(A.Flags[Index] & Dom.F.PublicMask);
+
+        /// <summary>
+        /// True for an element whose start tag named an attribute twice (the <c>duplicate-attribute</c> parse error). Content Security Policy 3
+        /// "is element nonceable" refuses the nonce of such an element.
+        /// </summary>
+        public bool HadDuplicateAttributes => (A.Flags[Index] & Dom.F.DuplicateAttribute) != 0;
 
         /// <summary>The source map entry of the node.</summary>
         public NodeSource Source => new(this);

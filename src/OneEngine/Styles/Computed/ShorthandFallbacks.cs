@@ -9,7 +9,7 @@ namespace OneRender.Style;
 internal static partial class ShorthandFallbacks
 {
     /// <summary>The shorthands this class expands, for callers that look at the cascade's declarations.</summary>
-    public static readonly string[] Names = ["border-radius", "overflow", "flex", "flex-flow", "place-items", "place-content", "place-self", "columns", "column-rule", "row-rule", "rule", "rule-width", "rule-style", "rule-color", "rule-break", "rule-visibility-items", "column-rule-inset", "row-rule-inset", "rule-inset", "column-rule-inset-cap", "column-rule-inset-junction", "column-rule-inset-start", "column-rule-inset-end", "row-rule-inset-cap", "row-rule-inset-junction", "row-rule-inset-start", "row-rule-inset-end", "rule-inset-cap", "rule-inset-junction", "rule-inset-start", "rule-inset-end", "grid-area", "grid-row", "grid-column", "grid-template", "grid", "border-image", "mask", "offset", "line-clamp", "-webkit-line-clamp", "position-try", "corner-shape", "corner-top-shape", "corner-right-shape", "corner-bottom-shape", "corner-left-shape", "text-emphasis"];
+    public static readonly string[] Names = ["border-radius", "overflow", "flex", "flex-flow", "place-items", "place-content", "place-self", "columns", "column-rule", "row-rule", "rule", "rule-width", "rule-style", "rule-color", "rule-break", "rule-visibility-items", "column-rule-inset", "row-rule-inset", "rule-inset", "column-rule-inset-cap", "column-rule-inset-junction", "column-rule-inset-start", "column-rule-inset-end", "row-rule-inset-cap", "row-rule-inset-junction", "row-rule-inset-start", "row-rule-inset-end", "rule-inset-cap", "rule-inset-junction", "rule-inset-start", "rule-inset-end", "grid-area", "grid-row", "grid-column", "grid-template", "grid", "border-image", "mask", "offset", "line-clamp", "-webkit-line-clamp", "position-try", "corner-shape", "corner-top-shape", "corner-right-shape", "corner-bottom-shape", "corner-left-shape", "text-emphasis", "scroll-timeline", "view-timeline"];
 
     /// <summary>
     /// The shorthands the OneHtml cascade expands to longhands itself. The cascade front end reads their longhands and never these names; the
@@ -64,6 +64,11 @@ internal static partial class ShorthandFallbacks
         if (IsGridShorthand(name))
         {
             return ExpandGrid(name, value, output);
+        }
+
+        if (name.Equals("scroll-timeline", StringComparison.OrdinalIgnoreCase) || name.Equals("view-timeline", StringComparison.OrdinalIgnoreCase))
+        {
+            return ExpandTimeline(name.StartsWith("view", StringComparison.OrdinalIgnoreCase), value, output);
         }
 
         if (name.Equals("text-emphasis", StringComparison.OrdinalIgnoreCase))
@@ -203,7 +208,7 @@ internal static partial class ShorthandFallbacks
 
         if (name.Equals("columns", StringComparison.OrdinalIgnoreCase))
         {
-            return new[] { PropertyId.ColumnWidth, PropertyId.ColumnCount, PropertyId.ColumnHeight };
+            return new[] { PropertyId.ColumnWidth, PropertyId.ColumnCount, PropertyId.ColumnHeight, PropertyId.ColumnWrap };
         }
 
         if (IsGapShorthand(name))
@@ -540,6 +545,7 @@ internal static partial class ShorthandFallbacks
         output.Add((PropertyId.ColumnWidth, Text(width ?? "auto")));
         output.Add((PropertyId.ColumnCount, Text(count ?? "auto")));
         output.Add((PropertyId.ColumnHeight, Text(height ?? "auto")));
+        output.Add((PropertyId.ColumnWrap, Text("auto")));
         return true;
     }
 

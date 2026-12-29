@@ -85,6 +85,47 @@ public sealed partial class Painter
         }
     }
 
+    // The patch records the repainted control made (from patchBefore on) replace the ones it had: its scroll record and those of
+    // its scrollbar thumbs. False when the two sets differ, as when a bar came or went.
+    private bool KeepPatchRecords(int box, int patchBefore, int scrollEntry)
+    {
+        int had = 0, added = _patchCount - patchBefore;
+        for (int k = 0; k < patchBefore; k++)
+        {
+            had += _patch[k].Box == box && _patch[k].Kind is PatchScrollKind or PatchThumbKind ? 1 : 0;
+        }
+
+        // A control with no records yet keeps the new ones where they are.
+        if (had == 0)
+        {
+            return added == 0 ? scrollEntry < 0 : scrollEntry < 0 || scrollEntry >= patchBefore;
+        }
+
+        if (had != added)
+        {
+            return false;
+        }
+
+        for (int n = patchBefore; n < _patchCount; n++)
+        {
+            int old = 0;
+            while (old < patchBefore && !(_patch[old].Box == box && _patch[old].Kind == _patch[n].Kind && _patch[old].Id == _patch[n].Id))
+            {
+                old++;
+            }
+
+            if (old == patchBefore)
+            {
+                return false;
+            }
+
+            _patch[old] = _patch[n];
+        }
+
+        _patchCount = patchBefore;
+        return true;
+    }
+
     /// <summary>The line of <c>Painter.Unit.cs</c> that last declined to repaint a unit (a diagnostic for tests).</summary>
     internal int LastUnitDecline { get; private set; }
 
@@ -383,16 +424,9 @@ public sealed partial class Painter
         if (clean)
         {
             int added = _patchCount - patchBefore;
-            int old = _scrollEntryOf[b];
-            if (added == 1 && _patch[patchBefore].Kind == PatchScrollKind && old >= 0 && old < patchBefore)
+            if (!KeepPatchRecords(_tree.BoxOf(b), patchBefore, _scrollEntryOf[b]))
             {
-                // The control scrolled before and still does: its record takes the new values.
-                _patch[old] = _patch[patchBefore];
-                _patchCount = patchBefore;
-            }
-            else if (!(added == 0 && old < 0) && !(added == 1 && _patch[patchBefore].Kind == PatchScrollKind && old == patchBefore))
-            {
-                LastUnitDecline = 9100 + (added * 10) + (old >= 0 ? 1 : 0);
+                LastUnitDecline = 9100 + added;
                 clean = false;
             }
         }

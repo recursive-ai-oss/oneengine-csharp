@@ -224,7 +224,7 @@ internal static class TransformMath
         // Scale.
         for (int c = 0; c < 3; c++)
         {
-            for (int rr = 0; rr < 3; rr++)
+            for (int rr = 0; rr < 4; rr++)
             {
                 m[(c * 4) + rr] *= p.Scale[c];
             }

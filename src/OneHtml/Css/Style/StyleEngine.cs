@@ -1252,7 +1252,7 @@ internal sealed partial class StyleEngine
             foreach (CssNode n in tree.Nodes)
             {
                 // SVG 2 section 6.6: an attribute whose value does not parse as its property's value is ignored, like an invalid declaration.
-                if (n.Kind == CssNodeKind.Declaration && (!strict || n.Name == "d" || DeclarationSupport.IsSupported(n.Name, n.Value)))
+                if (n.Kind == CssNodeKind.Declaration && (!strict || DeclarationSupport.IsSupported(n.Name, n.Value)))
                 {
                     decls.Add(n);
                     if (kind == DeclarationKind.InlineStyle && n.Name.Equals("scroll-target-group", StringComparison.OrdinalIgnoreCase))
@@ -1687,6 +1687,9 @@ internal sealed partial class StyleEngine
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
         public readonly bool[] Scoped = new bool[(int)PseudoElementKind.Checkmark + 1];
+
+        /// <summary>Whether any rule can give an element a <c>::scroll-button()</c> box.</summary>
+        public bool ScrollButtonBoxes;
     }
 
     private KindRules? _kindRules;
@@ -1707,6 +1710,8 @@ internal sealed partial class StyleEngine
                     {
                         k.Scoped[i] |= pseudo == name;
                     }
+
+                    k.ScrollButtonBoxes |= k.Scoped[i] || (k.Index[i]?.Any(DeclaresContent) ?? false);
                 }
             }
 
@@ -1721,6 +1726,19 @@ internal sealed partial class StyleEngine
         }
 
         return k.Index[(int)kind];
+    }
+
+    /// <summary>
+    /// False when no element of the document can have a <c>::scroll-button()</c> box: a button needs a rule that gives it <c>content</c>,
+    /// whatever else styles it. The renderer asks this before computing the buttons' styles for every element it builds.
+    /// </summary>
+    public bool MayHaveScrollButtons
+    {
+        get
+        {
+            _ = PseudoRulesOf(PseudoElementKind.ScrollButtonUp);
+            return Volatile.Read(ref _kindRules)!.ScrollButtonBoxes;
+        }
     }
 
     /// <summary>
@@ -3542,6 +3560,7 @@ internal sealed partial class StyleEngine
             AttrScope? scope = winners.TryGetValue(name, out StyleValue? w) ? w.NewAttrScope() : null;
             if (scope is not null && (registry is null || !registry.TryGet(name, out _)))
             {
+                scope.ConditionCounts = (scope.SiblingIndex, scope.SiblingCount);
                 scope.SiblingIndex = 0;
                 scope.Property = null;
             }

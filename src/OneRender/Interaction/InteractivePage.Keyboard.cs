@@ -106,6 +106,11 @@ public sealed partial class InteractivePage
         }
 
         string key = input.Key ?? string.Empty;
+        if (input.Down && key is not ("Shift" or "Control" or "Alt" or "Meta") && (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
+        {
+            ShowFocusRing();
+        }
+
         if (input.Down && key == " " && !input.Repeat)
         {
             _spacePressedOn = _focused;
@@ -227,6 +232,11 @@ public sealed partial class InteractivePage
         if (TryCloseRequest(in input, cancellationToken, out InputOutcome closeOutcome))
         {
             return outcome | closeOutcome | FlushStates(cancellationToken);
+        }
+
+        if (input.Down && Active() is not null && TryCopyPageSelection(in input, out InputOutcome besideField))
+        {
+            return outcome | besideField | FlushStates(cancellationToken);
         }
 
         if (TryEditKey(in input, cancellationToken, out InputOutcome editOutcome))

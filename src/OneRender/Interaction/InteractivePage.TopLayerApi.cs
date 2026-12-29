@@ -166,7 +166,7 @@ public sealed partial class InteractivePage
 
         // Opening a dialog hides the auto and hint popovers that are not its ancestors (Chrome does it for show() as well as showModal()).
         int mark = _queued.Count;
-        InputOutcome outcome = HidePopoversForDialog(dialog, cancellationToken);
+        InputOutcome outcome = HidePopoversForDialog(dialog, cancellationToken) | CloseSelectPickerFor(dialog, cancellationToken);
         dialog = _bridge.ToNode(m);
         if (dialog.IsNull || _page.IsRemoved(dialog) || FocusRules.HasAttribute(dialog, "open"))
         {
@@ -224,7 +224,7 @@ public sealed partial class InteractivePage
         }
 
         int mark = _queued.Count;
-        InputOutcome outcome = HidePopoversForDialog(dialog, cancellationToken);
+        InputOutcome outcome = HidePopoversForDialog(dialog, cancellationToken) | CloseSelectPickerFor(dialog, cancellationToken);
         dialog = _bridge.ToNode(m);
         if (dialog.IsNull || _page.IsRemoved(dialog) || FocusRules.HasAttribute(dialog, "open"))
         {
@@ -558,6 +558,16 @@ public sealed partial class InteractivePage
         }
 
         InputOutcome outcome = InputOutcome.None;
+        if (KindOf(e) == PopoverKind.Auto)
+        {
+            outcome |= CloseSelectPickerFor(e, ct);
+            e = _bridge.ToNode(m);
+            if (e.IsNull)
+            {
+                return outcome;
+            }
+        }
+
         MutableNode previous = _focused.IsNull ? default : _bridge.ToMutable(_focused);
         PopoverKind kind = KindOf(e);
         if (kind is PopoverKind.Auto or PopoverKind.Hint)

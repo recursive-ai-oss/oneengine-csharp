@@ -260,7 +260,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         {
             d._kind[i] = a.Kind[i];
             d._ns[i] = a.Ns[i];
-            d._flags[i] = (ushort)(FLive | (a.Flags[i] & F.IntegrationPoint) | (a.Kind[i] is (byte)NodeKind.Text or (byte)NodeKind.Comment or (byte)NodeKind.ProcessingInstruction ? F.DataSide : 0));
+            d._flags[i] = (ushort)(FLive | (a.Flags[i] & (F.IntegrationPoint | F.DuplicateAttribute)) | (a.Kind[i] is (byte)NodeKind.Text or (byte)NodeKind.Comment or (byte)NodeKind.ProcessingInstruction ? F.DataSide : 0));
             d._name[i] = a.Name[i];
             d._parent[i] = a.Parent[i];
             d._first[i] = a.First[i];
@@ -1103,6 +1103,11 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         {
             case NodeKind.Element:
                 s = Make(CreateElementAtom(n.Namespace, InternName(n.LocalName.AsSpan()))).Slot;
+                if (n.HadDuplicateAttributes)
+                {
+                    _flags[s] |= F.DuplicateAttribute;
+                }
+
                 if (n.Namespace == ElementNamespace.Other || n.Prefix is not null)
                 {
                     SetElementNamespace(s, n.NamespaceURI, n.Prefix);
@@ -1276,7 +1281,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         {
             case NodeKind.Element:
                 d = CreateElementAtom((ElementNamespace)_ns[s], _name[s]);
-                _flags[d] |= (ushort)(_flags[s] & FIntegration);
+                _flags[d] |= (ushort)(_flags[s] & (FIntegration | F.DuplicateAttribute));
                 if (_uriOf is not null)
                 {
                     _uriOf[d] = _uriOf[s];
