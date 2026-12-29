@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using RecursiveAI.OneHtml.Css;
 using RecursiveAI.OneHtml.Mutation;
+using RecursiveAI.OneHtml.Selectors;
 using Xunit;
 
 namespace RecursiveAI.OneHtml.Tests.Selectors;
@@ -29,5 +31,28 @@ public class NamespaceSelectorTests
         }
 
         Assert.Equal(expected, DocumentStyles.Create(doc).GetStyle(t).GetComputedValue("color"));
+    }
+
+    [Theory]
+    [InlineData("*|e", false, "e")]
+    [InlineData("*|e", true, "*|e")]
+    [InlineData("*|*", false, "*")]
+    [InlineData("*|*", true, "*|*")]
+    [InlineData("*|*.c", false, ".c")]
+    [InlineData("*|*.c", true, "*|*.c")]
+    [InlineData("*.c", true, ".c")]
+    [InlineData("ns|e", true, "ns|e")]
+    [InlineData("same|e.c", true, "e.c")]
+    [InlineData("same|*", true, "*")]
+    public void A_type_selector_is_written_for_the_namespaces_declared(string selector, bool withDefault, string expected)
+    {
+        var namespaces = new Dictionary<string, string> { ["ns"] = "urn:other", ["same"] = "urn:default" };
+        if (withDefault)
+        {
+            namespaces[""] = "urn:default";
+        }
+
+        Assert.True(SelectorList.TryParse(selector, out SelectorList? list, new SelectorParseOptions { Namespaces = namespaces }));
+        Assert.Equal(expected, list!.ToString());
     }
 }

@@ -956,6 +956,17 @@ internal static class SelectorParser
             uri = def;
             prefix = null;
         }
+        // Without a default namespace "*|" says nothing the bare name does not, and CSSOM writes the selector without it.
+        else if (ns == NsKind.Any && st.Namespaces?.ContainsKey(string.Empty) != true)
+        {
+            ns = NsKind.Unspecified;
+        }
+
+        // CSSOM "serialize a simple selector": a prefix of the default namespace is left out.
+        if (ns == NsKind.Specific && prefix is not null && st.Namespaces!.TryGetValue(string.Empty, out string? fallback) && fallback == uri)
+        {
+            prefix = null;
+        }
 
         // A type selector with no namespace written or implied is its name.
         type = st.Interner is { } interner && !universal && ns == NsKind.Unspecified && uri is null
