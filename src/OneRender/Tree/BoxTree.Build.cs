@@ -734,7 +734,7 @@ public sealed partial class BoxTree
             if ((BoxKind)_kind[f.Box] == BoxKind.Container)
             {
                 // A ruby container that is a block container here is `block ruby`, or an inline ruby that was blockified.
-                if (_first[f.Box] >= 0 && Styled.Styles[new StyleId(_style[f.Box])].Display.Inside == InnerDisplay.Ruby)
+                if (Styled.Styles[new StyleId(_style[f.Box])].Display.Inside == InnerDisplay.Ruby)
                 {
                     WrapBlockRuby(f.Box);
                 }

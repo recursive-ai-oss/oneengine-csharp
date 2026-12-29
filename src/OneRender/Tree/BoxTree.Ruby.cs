@@ -154,6 +154,14 @@ public sealed partial class BoxTree
     // CSS Ruby 1 section 2: `display: block ruby` is a block container holding one ruby container, which takes the element's content.
     private void WrapBlockRuby(int block)
     {
+        // Content that arrives later belongs in that ruby container too, so edits below the block build the tree again.
+        _flags[block] |= (ushort)BoxTraits.RubyPart;
+        _rubyBoxes++;
+        if (_first[block] < 0)
+        {
+            return;
+        }
+
         int anon = WrapRunAs(block, _first[block], _last[block], BoxKind.Inline, BoxLevel.Inline, FormattingContext.None, new DisplayType(OuterDisplay.Inline, InnerDisplay.Ruby));
         if (anon >= 0)
         {
