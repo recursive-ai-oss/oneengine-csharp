@@ -437,6 +437,13 @@ internal sealed partial class AnimationController
 
         if (_effects.TryGetValue(t.Key, out ElementEffects? ce))
         {
+            // A finished transition left the element's list; one script plays again takes its place back, unless a newer one has it.
+            if (t is TransitionInstance again && again.PlayState is PlayStateKind.Running or PlayStateKind.Paused && !HasTransitionLike(ce, again))
+            {
+                ce.Transitions.Add(again);
+                RebuildTouched(ce);
+            }
+
             SampleElement(ce, Clock, true);
             AddChanged(ce.NodeIndex);
             _opsLevel = MotionLevel.Layout;
@@ -445,6 +452,19 @@ internal sealed partial class AnimationController
                 _active.Add(ce);
             }
         }
+    }
+
+    private static bool HasTransitionLike(ElementEffects e, TransitionInstance t)
+    {
+        foreach (TransitionInstance other in e.Transitions)
+        {
+            if (other == t || (other.Property == t.Property && string.Equals(other.CustomName, t.CustomName, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Tries to put a script animation into its element's effect list; false when the element is not in the styled tree.</summary>
