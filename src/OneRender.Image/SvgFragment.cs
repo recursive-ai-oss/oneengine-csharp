@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 
 namespace OneRender.Image;
@@ -135,6 +136,12 @@ internal static class SvgFragment
     // The document with the root element's view box and aspect ratio replaced.
     private static string WithView(string markup, string? viewBox, string? aspect)
     {
+        // SVG 2 section 8.2: a negative width or height makes a viewBox invalid, and an invalid one is ignored.
+        if (viewBox is not null && !IsViewBox(viewBox))
+        {
+            viewBox = null;
+        }
+
         int i = 0;
         if ((viewBox is null && aspect is null) || !NextTag(markup, ref i, out _, out int nameEnd, out int end))
         {
@@ -163,6 +170,25 @@ internal static class SvgFragment
                 tag.Insert(0, " " + attribute + "=\"" + value + "\"");
             }
         }
+    }
+
+    private static bool IsViewBox(string value)
+    {
+        string[] parts = value.Split((char[])[' ', ',', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 4)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v) || (i >= 2 && v < 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // What stands between a function's parentheses in an svgView() fragment.

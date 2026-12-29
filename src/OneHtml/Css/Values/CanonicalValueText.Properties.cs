@@ -50,6 +50,9 @@ internal static partial class CanonicalValueText
             case "font-variant-east-asian": return Ordered(items, s_eastAsian);
             case "font-synthesis": return Ordered(items, s_synthesis);
             case "contain": return Ordered(items, s_contain);
+            case "text-justify": return items.Count == 1 && items[0].Word == "distribute" ? "inter-character" : null;
+            case "text-orientation": return items.Count == 1 && items[0].Word == "sideways-right" ? "sideways" : null;
+            case "initial-letter": return items.Count == 2 && items[0].Word is "drop" or "raise" ? items[1].Text + " " + items[0].Text : null;
             case "text-underline-position": return Ordered(items, s_underlinePosition);
             case "scrollbar-gutter": return Ordered(items, s_gutter);
             case "background-clip": return PerLayer(items, l => Ordered(l, s_clip) ?? Join(l));
@@ -95,7 +98,7 @@ internal static partial class CanonicalValueText
             case "animation-range": return PerLayer(items, AnimationRange);
             case "animation-range-start": return PerLayer(items, l => l.Count == 2 && l[1].Text == "0%" ? l[0].Text : Join(l));
             case "animation-range-end": return PerLayer(items, l => l.Count == 2 && l[1].Text == "100%" ? l[0].Text : Join(l));
-            case "transition-property" or "font-family" or "will-change": return PerLayer(items, l => LowerKeyword(property, l));
+            case "transition-property" or "font-family" or "will-change" or "page": return PerLayer(items, l => LowerKeyword(property, l));
             case "animation-name": return PerLayer(items, l => l.Count == 1 && l[0].Kind == CssTokenKind.QuotedString ? NameText(l[0]) : LowerKeyword(property, l));
             case "grid-row-start" or "grid-row-end" or "grid-column-start" or "grid-column-end": return GridLine(items);
             case "grid-row" or "grid-column" or "grid-area": return GridLines(items);
@@ -1058,7 +1061,7 @@ internal static partial class CanonicalValueText
         {
             "transition-property" => word is "all" or "none",
             "animation-name" => word is "none",
-            "will-change" => word is "auto",
+            "will-change" or "page" => word is "auto",
             _ => word is "serif" or "sans-serif" or "monospace" or "cursive" or "fantasy" or "system-ui" or "math" or "ui-serif" or "ui-sans-serif"
                 or "ui-monospace" or "ui-rounded",
         };

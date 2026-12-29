@@ -60,6 +60,7 @@ public sealed partial class Painter
     private HashSet<int>? _hidden;
     private Dictionary<int, Picture>? _pictures;
     private Dictionary<int, ViewTransitionPaint>? _scopedViewTransitions;
+    private ViewTransitionPaint? _ownScope;
     private PaintOptions _scopedPage;
     private int _captureRoot = -1;
     private bool _barsAbove;
@@ -77,7 +78,7 @@ public sealed partial class Painter
         _cullUsed = false;
         if (transition.Frozen is { } frozen)
         {
-            list.Append(frozen.List, FrozenSalt);
+            list.Append(frozen.List, list.IdSalt ^ FrozenSalt);
             PaintViewportBarsAbove(fragments, list, in options, painted: false);
             return;
         }
@@ -127,7 +128,7 @@ public sealed partial class Painter
                 DevicePixelRatio = options.DevicePixelRatio,
                 Pictures = transition.Pictures,
             };
-            transition.OverlayPainter.PaintNested(overlay, list, in above, OverlaySalt, cancellationToken);
+            transition.OverlayPainter.PaintNested(overlay, list, in above, list.IdSalt ^ OverlaySalt, cancellationToken);
         }
 
         PaintViewportBarsAbove(fragments, list, in options, painted: !transition.HideDocument);
@@ -178,8 +179,10 @@ public sealed partial class Painter
         foreach ((LiveCapture live, int fragment) in FragmentsOf(fragments, wanted))
         {
             Painter painter = transition.CapturePainter;
-            if (scopes.Count > 0 && !(scopes.TryGetValue(live.Node, out ViewTransitionPaint? own) && own == transition))
+            // The transitions of scopes inside what is captured show in its picture, but not the pseudo-elements of this one.
+            if (scopes.Count > 0)
             {
+                painter._ownScope = transition;
                 painter._scopedViewTransitions = scopes;
                 painter._scopedPage = options;
             }
@@ -191,12 +194,13 @@ public sealed partial class Painter
             finally
             {
                 painter._scopedViewTransitions = null;
+                painter._ownScope = null;
             }
         }
     }
 
     private ViewTransitionPaint? ScopedViewTransitionOf(int f) =>
-        _scopedViewTransitions is { } scopes && _tree.BoxOf(f) is int box && box >= 0 && scopes.TryGetValue(_boxes.NodeIndexOf(box), out ViewTransitionPaint? scope) ? scope : null;
+        _scopedViewTransitions is { } scopes && _tree.BoxOf(f) is int box && box >= 0 && scopes.TryGetValue(_boxes.NodeIndexOf(box), out ViewTransitionPaint? scope) && scope != _ownScope ? scope : null;
 
     // A scope whose old state still shows, or which takes part in its own transition, is painted as a picture or as its pseudo-elements
     // alone, under its own transforms; its content is not walked.
@@ -215,6 +219,8 @@ public sealed partial class Painter
             _stack[top].FxOuter = EnterTransform(f, in v);
         }
 
+        // The picture or the pseudo-elements show the outlines of the scope and of what is in it.
+        _outlineHead[f] = -1;
         if (scope.Frozen is { } frozen)
         {
             _list.Append(frozen.List, FrozenSalt ^ (ulong)f);
@@ -280,7 +286,7 @@ public sealed partial class Painter
     // name="hidden"/> have pictures of their own and are left out.
     internal void Capture(FragmentTree fragments, int fragment, Picture picture, HashSet<int>? hidden, in PaintOptions page, CancellationToken cancellationToken)
     {
-        PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, OpaqueCanvas = fragment < 0, Tags = false, Editing = null, HostEditing = null };
+        PaintOptions options = page with { Transition = null, Hidden = hidden, CapturePlusOne = fragment + 1, OpaqueCanvas = fragment < 0 && !page.InFrame, Tags = false, Editing = null, HostEditing = null };
         _journalValid = false;
         PaintCore(fragments, picture.List, in options, cancellationToken);
         picture.Bounded = fragment < 0;

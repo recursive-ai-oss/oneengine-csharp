@@ -10,6 +10,8 @@ public class CanonicalValueTextTests
     private static string Text(string property, string css) => SpecifiedValueText.Serialize(property, CssTree.ParseComponentValueList(css).Values);
 
     [Theory]
+    [InlineData("page", "AUTO", "auto")]
+    [InlineData("page", "Chapter", "Chapter")]
     [InlineData("paint-order", "fill stroke", "fill")]
     [InlineData("touch-action", "pan-y pan-x", "pan-x pan-y")]
     [InlineData("touch-action", "pinch-zoom pan-down pan-left", "pan-left pan-down pinch-zoom")]

@@ -667,7 +667,7 @@ public sealed partial class BlockLayoutEngine
         var frag = new Fragment(_out, t.Frag);
         _out.SetBorderBox(frag, new Rect(t.X + t.RelDx, t.Y + t.RelDy, t.W, bh));
         // CSS Containment 2 §3.2: a box with layout containment has no baseline of its own, whoever asks (flex, grid and inline layout synthesize one).
-        _out.SetBaseline(frag, t.Box >= 0 && (_boxes.Make(t.Box).Values.Contain & ContainParts.Layout) != 0 && _boxes.Make(t.Box).Values.HasLayoutOrPaintContainment ? double.NaN : t.FirstBaseline);
+        _out.SetBaseline(frag, t.Box >= 0 && _boxes.Make(t.Box).Values.HasLayoutContainment ? double.NaN : t.FirstBaseline);
         if (t.Asked)
         {
             NoteAnswer(in t, bh);
@@ -772,7 +772,7 @@ public sealed partial class BlockLayoutEngine
 
         double ovL = t.OvL, ovT = t.OvT;
         bool clipX = (fl & FrameFlags.ClipX) != 0, clipY = (fl & FrameFlags.ClipY) != 0;
-        if (t.Box >= 0 && (_boxes.Make(t.Box).Values.Contain & ContainParts.Layout) != 0 && _boxes.Make(t.Box).Values.HasLayoutOrPaintContainment)
+        if (t.Box >= 0 && _boxes.Make(t.Box).Values.HasLayoutContainment)
         {
             // CSS Containment 2 §3.2: with layout containment all overflow is ink overflow, so what spills out of the box is not scrollable
             // overflow of its ancestors (nothing is clipped).
@@ -1351,7 +1351,7 @@ public sealed partial class BlockLayoutEngine
 
         // CSS Containment 2 §4: content-visibility: hidden skips the contents of a replaced element such as the root svg, which then has
         // no natural size either. (A block's own size stays what its styles give: it is the contents that are skipped.)
-        bool contained = v.HasSizeContainment || (v.ContentVisibility == ContentVisibilityKind.Hidden && c.Node.Replaced == ReplacedKind.Svg);
+        bool contained = v.HasSizeContainment;
         if (contained)
         {
             // CSS Sizing 4 §6: size containment replaces the natural size by contain-intrinsic-size (0 for none) and drops the natural ratio.

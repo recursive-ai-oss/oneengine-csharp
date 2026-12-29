@@ -6,6 +6,7 @@ namespace OneRender.Style;
 internal sealed partial class StyleComputer
 {
     private static readonly string[] WritingModeWords = ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"];
+    private static readonly string[] LegacyWritingModeWords = ["lr", "lr-tb", "rl", "rl-tb", "tb", "tb-rl"];
     private static readonly string[] TextOrientationWords = ["mixed", "upright", "sideways", "sideways-right", "use-glyph-orientation"];
 
     private bool ParseTextCombine(ComponentValueList v)

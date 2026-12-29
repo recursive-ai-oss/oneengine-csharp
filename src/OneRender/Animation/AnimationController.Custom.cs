@@ -539,6 +539,13 @@ internal sealed partial class AnimationController
             }
 
             // A script's value arrives as written; a rule's has its computed form already.
+            // CSS Cascade 4 section 7.3: initial stands for the property's initial value, and so does unset on one that is not inherited.
+            if (text.Equals("initial", StringComparison.OrdinalIgnoreCase)
+                || (text.Equals("unset", StringComparison.OrdinalIgnoreCase) && !SvgValues.IsInherited(track.Name)))
+            {
+                text = SvgValues.Initial(track.Name);
+            }
+
             if (track.Name is not ("fill" or "stroke"))
             {
                 double fontSize = 0;

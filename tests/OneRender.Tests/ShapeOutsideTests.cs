@@ -1,5 +1,6 @@
 using System;
 using OneFont;
+using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tests.Support;
@@ -148,5 +149,32 @@ public class ShapeOutsideTests
         Assert.Equal("circle(10px at 20px 30px) border-box", ComputedValueText.Get(PropertyId.ShapeOutside, in n.Values));
         Assert.Equal("5px", ComputedValueText.Get(PropertyId.ShapeMargin, in n.Values));
         Assert.Equal("0.5", ComputedValueText.Get(PropertyId.ShapeImageThreshold, in n.Values));
+    }
+
+    [Theory]
+    [InlineData("notch", 82)]
+    [InlineData("bevel", 106)]
+    [InlineData("round", 130)]
+    [InlineData("square", 140)]
+    [InlineData("scoop", 88)]
+    public void ABoxShapeFollowsTheCornerShape(string shape, double corner)
+    {
+        InteractivePage p = Ix.Page("<div style='width:200px;line-height:0'><div style='float:left;box-sizing:content-box;shape-outside:border-box;border-radius:48%;width:40px;height:40px;padding:20px;border:20px solid;margin:20px;corner-shape:" + shape
+            + "'></div><div style='display:inline-block;width:200px;height:20px'></div><div id=b style='display:inline-block;width:60px;height:24px'></div></div>");
+        Assert.Equal(corner, p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).X, 2.0);
+    }
+
+    [Fact]
+    public void ARoundedInsetGrownByAMarginStartsLinesOnWholePixels()
+    {
+        // The grown bottom-left corner reaches to about 100.23 px; the line takes the whole pixel outward of it.
+        Assert.Equal(100, LineStart("shape-outside:inset(0px 10px 30px 110px round 0px 0px 0px 10px / 0px 0px 0px 20px);shape-margin:10px;width:200px;height:100px", "#t{margin-top:75px}", side: "right", width: 200), 0.001);
+    }
+
+    [Fact]
+    public void ANarrowStripOfAWideGradientStillGrowsByItsMargin()
+    {
+        InteractivePage p = Ix.Page("<div style='width:50000px;font-size:0'><div style='float:left;width:46400px;height:30px;shape-outside:linear-gradient(to right, black 10px, transparent 10px);shape-margin:60000px'></div><span id=b style='display:inline-block;width:10px;height:10px'></span></div>");
+        Assert.Equal(46400, p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).X);
     }
 }

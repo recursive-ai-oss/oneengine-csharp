@@ -43,10 +43,6 @@ internal sealed class EngineRenderer : IPagedReftestRenderer
         {
             source = XhtmlSource.ToHtml(source);
         }
-        else if (SvgSource.IsSvg(wptPath))
-        {
-            source = SvgSource.ToHtml(source);
-        }
 
         // What HtmlRenderSeam does, but parsing here so the document carries what the server would send: the content type from the file
         // extension and the Content-Language from the test's .headers file (WPT serves those).
@@ -73,7 +69,7 @@ internal sealed class EngineRenderer : IPagedReftestRenderer
             Scrollbars = _scrollbars,
         };
         HtmlPage page;
-        if (wptPath.EndsWith(".svg", StringComparison.Ordinal))
+        if (SvgSource.IsSvg(wptPath))
         {
             // An SVG test is its own document, parsed as XML: read as HTML, a meta element in it would end the drawing.
             var drawing = RecursiveAI.OneHtml.Mutation.MutableDocument.ParseXml(source, "image/svg+xml");

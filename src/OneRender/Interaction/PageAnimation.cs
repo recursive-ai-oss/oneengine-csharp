@@ -328,7 +328,9 @@ public sealed class PageAnimation
     public IReadOnlyList<AnimationKeyframe> GetKeyframes()
     {
         _page.PrepareTimingRead(_core);
-        return InteractivePage.KeyframesOf(_core);
+        List<AnimationKeyframe> keyframes = InteractivePage.KeyframesOf(_core);
+        _page.CompleteViewTransitionKeyframes(_core, keyframes);
+        return keyframes;
     }
 
     /// <summary>
