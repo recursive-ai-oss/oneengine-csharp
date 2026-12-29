@@ -6,8 +6,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
-- A field whose type changes to a button while focused is clicked by Enter; a slider in a vertical writing mode follows the pointer vertically; a number field has spin buttons; a finger that turns sharply lets go of a locked scroll axis.
 - `InteractivePage.GetTextControlRangeRects`: where a range of a text field's value is shown.
 - `container-type: anchored` and `@container anchored(fallback)` queries (CSS Anchor Positioning 2).
 - `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
@@ -19,6 +17,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A press on another element starts a new click count; capture taken away by a `gotpointercapture` listener is lost before the next event reaches anything; a pointer captured by a page, or a mouse pressed on it, stays with it over a frame.
+- A field whose type changes to a button while focused is clicked by Enter; a slider in a vertical writing mode follows the pointer vertically; a number field has spin buttons; a finger that turns sharply lets go of a locked scroll axis.
 - A `-webkit-box` follows `-webkit-box-pack`, `-webkit-box-direction`, `-webkit-box-flex` and `-webkit-box-ordinal-group`, and its items have no automatic minimum size.
 - A value a script or the user gives a `dir=auto` text control turns its direction.
 - Building a page no longer computes `::scroll-button()` styles for every element when no rule gives a scroll button content.
