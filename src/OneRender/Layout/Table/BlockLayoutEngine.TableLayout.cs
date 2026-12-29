@@ -412,14 +412,24 @@ public sealed partial class BlockLayoutEngine
         }
 
         // An orthogonal cell's lines are as long as the row is tall (Writing Modes 4 §7.3.1), which is known only now: lay such cells
-        // out again at the height they will have so that text-align and the like see the real line length.
+        // out again at the height they will have so that text-align and the like see the real line length. So is the height that a
+        // percentage-sized child of a cell resolves against when the table or the row has a specified height (CSS Tables 3 §3.10).
         if (!redone)
         {
             bool again = false;
             for (int i = 0; i < L.CellCount; i++)
             {
                 ref TableCell cell = ref L.Cells[i];
-                if (cell.Skip || cell.Frag < 0 || !IsOrthogonalCell(L, in _boxes.Make(cell.Box).Values))
+                if (cell.Skip || cell.Frag < 0)
+                {
+                    continue;
+                }
+
+                Box cellBox = _boxes.Make(cell.Box);
+                bool orthogonal = IsOrthogonalCell(L, in cellBox.Values);
+                bool percentChild = !orthogonal && _tableDepth <= MaxPercentRelayoutDepth
+                    && (!double.IsNaN(specH) || L.Rows[cell.Row].SpecifiedHeight) && HasPercentHeightChild(cellBox);
+                if (!orthogonal && !percentChild)
                 {
                     continue;
                 }
@@ -436,7 +446,7 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 spanH += L.SpacingV * Math.Max(0, spanN - 1);
-                if (spanH > cell.Height + 0.001)
+                if (spanH > cell.Height + 0.001 || (percentChild && spanH > 0))
                 {
                     cell.ForceH = spanH;
                     again = true;
@@ -703,6 +713,22 @@ public sealed partial class BlockLayoutEngine
     }
 
     // A cell whose writing mode is orthogonal to the table's.
+    // A second pass lays every cell of a table out again, so each nested level that needs one doubles the work: only this many may.
+    private const int MaxPercentRelayoutDepth = 4;
+
+    private static bool HasPercentHeightChild(Box cell)
+    {
+        for (Box child = cell.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            if ((child.Flags & BoxTraits.OutOfFlow) == 0 && child.Values.Height.Kind == LengthKind.Percent)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool IsOrthogonalCell(TableLevel L, in ComputedValues cv) =>
         cv.IsFlowRoot && (cv.OwnFrame == FlowFrame.HorizontalTb) != (_boxes.Make(L.BoxIndex).Values.OwnFrame == FlowFrame.HorizontalTb);
 

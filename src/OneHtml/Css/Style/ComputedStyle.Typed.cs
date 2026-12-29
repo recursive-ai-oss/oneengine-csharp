@@ -572,6 +572,10 @@ public sealed partial class ComputedStyle
                 return Basis.DefaultFontFamily;
             case "display":
                 return Display.ToCss();
+            // CSS Sizing 4 section 5.2.1: content-visibility: auto adds auto to contain-intrinsic-size, so there is a last remembered size.
+            case "contain-intrinsic-width" or "contain-intrinsic-height" when GetComputedValue("content-visibility", concreteColors: false) == "auto"
+                && Get(id).Text.Trim() is var size && !size.StartsWith("auto", StringComparison.OrdinalIgnoreCase):
+                return "auto " + (size.Length == 0 ? "none" : size);
             case "-webkit-box-orient":
                 // inline-axis and block-axis are the same orientations as horizontal and vertical (Compatibility Standard section 5.2).
                 return Get(id).Text.Trim() switch { "inline-axis" => "horizontal", "block-axis" => "vertical", var t => t.Length == 0 ? "horizontal" : t };

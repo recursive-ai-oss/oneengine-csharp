@@ -97,7 +97,8 @@ public sealed partial class BlockLayoutEngine
     // of a block container (an item of a flex or grid root is stretched by that layout, or keeps its own height).
     private static bool QuirkFillsViewport(in Frame parent, Box c, in ComputedValues v)
     {
-        if (v.Height.Kind != LengthKind.Auto || v.Floating != FloatKind.None || v.Position is PositionKind.Absolute or PositionKind.Fixed
+        // A preferred aspect ratio gives the height (CSS Sizing 4 section 5), so it is not one to fill.
+        if (v.Height.Kind != LengthKind.Auto || (c.Index != 0 && v.AspectRatio > 0) || v.Floating != FloatKind.None || v.Position is PositionKind.Absolute or PositionKind.Fixed
             || v.OwnFrame != FlowFrame.HorizontalTb)
         {
             return false;

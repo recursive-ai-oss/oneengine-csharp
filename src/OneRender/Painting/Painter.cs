@@ -3173,12 +3173,12 @@ public sealed partial class Painter : IBoxMatrixSource
         return false;
     }
 
-    // A transform, perspective or filter makes its box the containing block of fixed (and absolute) descendants; the root is excepted for filters.
+    // A transform, perspective or filter makes its box the containing block of fixed (and absolute) descendants; the root is excepted for filters, not for containment.
     private bool FormsFixedBlock(int a)
     {
         ref readonly ComputedValues av = ref _boxes.Make(_tree.BoxOf(a)).Values;
         // A fieldset that is one passes it on to its anonymous content box.
-        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0) || (av.IsFieldsetContent && FormsFixedBlock(_tree.ParentOf(a)));
+        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && (a != 0 || av.HasLayoutOrPaintContainment)) || (av.IsFieldsetContent && FormsFixedBlock(_tree.ParentOf(a)));
     }
 
     private int ContainingBlockOf(int f)

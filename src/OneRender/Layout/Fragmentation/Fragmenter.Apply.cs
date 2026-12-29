@@ -675,7 +675,8 @@ internal sealed partial class Fragmenter
             return true;
         }
 
-        if (IsAbsolute(box) && !IsMono(c, box) && SplitsHere(c, _asp - 1))
+        // A box with size containment is monolithic even when empty, so a positioned one is never cut (CSS Containment 2 §3.1).
+        if (IsAbsolute(box) && !IsMono(c, box) && !(box.Values.HasSizeContainment && _kind == FragmentationKind.Column) && SplitsHere(c, _asp - 1))
         {
             return false;
         }

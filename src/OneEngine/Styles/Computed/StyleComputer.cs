@@ -756,6 +756,12 @@ internal sealed partial class StyleComputer
             _r.Visibility = VisibilityKind.Hidden;
         }
 
+        // CSS Sizing 4 section 5.2.1: content-visibility: auto adds auto to contain-intrinsic-size.
+        if (_r.ContentVisibility == ContentVisibilityKind.Auto)
+        {
+            _r.ContainIntrinsicAuto |= 3;
+        }
+
         // CSS Containment 3 section 3.1: a size container has style and size containment (no layout containment), an inline-size container the
         // inline-size kind in place of size; these come on top of whatever contain says and cannot be switched off by it.
         if (_r.Ext.ContainerType != 0)

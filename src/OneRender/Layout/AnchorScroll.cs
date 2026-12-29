@@ -143,7 +143,7 @@ internal static class AnchorScroll
             ref readonly ComputedValues av = ref tree.Boxes.Make(tree.BoxOf(a)).Values;
             // Transforms 1 §2 and Filter Effects 1 §5: a transform, perspective, filter or will-change that implies one makes its box the
             // containing block of fixed boxes as well as absolute ones, so a fixed box scrolls with the scroll container that is that block.
-            bool formsBlock = av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0);
+            bool formsBlock = av.CreatesTransformContext || (av.CreatesFilterContainingBlock && (a != 0 || av.HasLayoutOrPaintContainment));
             if (position == PositionKind.Fixed)
             {
                 if (formsBlock)

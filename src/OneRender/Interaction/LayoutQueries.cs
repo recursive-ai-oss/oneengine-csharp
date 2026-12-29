@@ -579,7 +579,7 @@ public sealed partial class LayoutQueries
 
             seen = ShadowIncludingParentElement(a);
             StyledNode sa = StyledOf(a);
-            if (!sa.IsNull && !IsRoot(sa) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 inFixedCb = true;
                 break;
@@ -633,13 +633,13 @@ public sealed partial class LayoutQueries
     }
 
     // The nearest ancestor of the node in the flat tree that is a containing block for fixed-positioned descendants (a transform, perspective
-    // or filter; the root element is excepted), or the null node.
+    // or filter; the root element is excepted unless it has layout or paint containment), or the null node.
     private Node FixedContainingBlockAbove(Node n)
     {
         for (Node a = n.FlatParent; a.IsElement; a = a.FlatParent)
         {
             StyledNode sa = StyledOf(a);
-            if (!sa.IsNull && !IsRoot(sa) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 return a;
             }
