@@ -3169,7 +3169,8 @@ public sealed partial class Painter : IBoxMatrixSource
     private bool FormsFixedBlock(int a)
     {
         ref readonly ComputedValues av = ref _boxes.Make(_tree.BoxOf(a)).Values;
-        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0);
+        // A fieldset that is one passes it on to its anonymous content box.
+        return av.CreatesTransformContext || (av.CreatesFilterContainingBlock && a != 0) || (av.IsFieldsetContent && FormsFixedBlock(_tree.ParentOf(a)));
     }
 
     private int ContainingBlockOf(int f)
