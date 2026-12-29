@@ -2445,7 +2445,7 @@ public sealed partial class DocumentStyles
         foreach ((int tree, int root) in now.TreeRoots)
         {
             // A tree taken in without a gather is not listed by the rules before, and read none of them.
-            bool other = before.TreeRoots.ContainsKey(tree) ? before.ScopeOf(tree) != now.ScopeOf(tree)
+            bool other = before.TreeRoots.ContainsKey(tree) ? before.ScopeOf(tree) != now.ScopeOf(tree) || !SameBorrowing(before.Borrowed.GetValueOrDefault(before.ScopeOf(tree)), now.Borrowed.GetValueOrDefault(now.ScopeOf(tree)))
                 : tree >= before.NextTreeId && now.ScopeOf(tree) != tree && now.ScopeOf(tree) > 0;
             if (other)
             {
@@ -2524,6 +2524,9 @@ public sealed partial class DocumentStyles
     }
 
     // What of the old rules the styles of elements no rule change reaches still depend on.
+    // Whether a tree reads the same sheets on their own, at the same places among the others.
+    private static bool SameBorrowing(int[]? before, int[]? now) => before is null ? now is null : now is not null && before.AsSpan().SequenceEqual(now);
+
     private static FullRecomputeReason FullReason(RuleDatabase old, RuleDatabase now)
     {
         if (now.Quirks != old.Quirks)

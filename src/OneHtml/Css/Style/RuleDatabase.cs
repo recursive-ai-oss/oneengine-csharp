@@ -846,6 +846,19 @@ internal sealed class RuleDatabase
 
     public int ScopeOf(int tree) => tree >= 0 && ScopeOfTree.TryGetValue(tree, out int scope) ? scope : tree;
 
+    /// <summary>
+    /// A sheet that trees with different lists of sheets apply is flattened once, under a scope of its own, which those trees' scopes read
+    /// beside their own rules. By such a tree scope: for each sheet of its list, the scope of its own the sheet's rules are filed in, or 0.
+    /// </summary>
+    public readonly Dictionary<int, int[]> Borrowed = [];
+
+    /// <summary>The scopes of sheets on their own that some tree scope reads.</summary>
+    public readonly HashSet<int> SharedScopes = [];
+
+    /// <summary>Whether the trees of <paramref name="scope"/> read the rules filed in <paramref name="ruleScope"/>.</summary>
+    public bool Reads(int scope, int ruleScope) =>
+        scope == ruleScope || (Borrowed.Count != 0 && ruleScope > 0 && Borrowed.TryGetValue(scope, out int[]? from) && Array.IndexOf(from, ruleScope) >= 0);
+
     /// <summary>The media queries of elements, adopted sheets and imports by their text, kept for the gather after this one.</summary>
     public readonly Dictionary<string, MediaQueryList> ParsedQueries = new(StringComparer.Ordinal);
 
@@ -2204,22 +2217,23 @@ internal sealed partial class RuleGatherer
             roots.Add(root);
         }
 
+        // Sheets that trees with different lists apply stand on their own where they can, under the scope the list of just that sheet has.
+        (List<(Stylesheet Sheet, string? Url, bool Constructed)> apart, Dictionary<TreeSheets, int[]> borrowing) = SheetsApart(ordered);
+        var alone = new List<TreeSheets>(apart.Count);
+        foreach ((Stylesheet Sheet, string? Url, bool Constructed) sheet in apart)
+        {
+            alone.Add(new TreeSheets([sheet], 0));
+        }
+
         // Sheets that were in use keep their scope, so that their rules are taken over. A set that is new keeps the scope its first tree had,
         // if no other set holds it: an edit of a sheet then changes the rules of a scope, and no tree moves.
         var taken = new HashSet<int>();
-        foreach ((TreeSheets sheets, _) in ordered)
+        foreach (TreeSheets sheets in ordered.Select(o => o.Sheets).Concat(alone))
         {
-            if (_before is not null && _before.ScopesBySheets.TryGetValue(sheets, out int scope) && taken.Add(scope))
+            if (_before is not null && !_db.ScopesBySheets.ContainsKey(sheets) && _before.ScopesBySheets.TryGetValue(sheets, out int scope) && taken.Add(scope))
             {
                 _db.ScopesBySheets[sheets] = scope;
             }
-        }
-
-        // The position in the found sheets whose flattening stands for each position.
-        int[] same = new int[found.Count];
-        for (int i = 0; i < same.Length; i++)
-        {
-            same[i] = i;
         }
 
         foreach ((TreeSheets sheets, List<int> roots) in ordered)
@@ -2237,7 +2251,6 @@ internal sealed partial class RuleGatherer
                 _db.ScopesBySheets[sheets] = scope;
             }
 
-            List<int> at = byRoot[roots[0]];
             foreach (int root in roots)
             {
                 int id = _db.TreeIds[root];
@@ -2245,34 +2258,131 @@ internal sealed partial class RuleGatherer
                 {
                     _db.ScopeOfTree[id] = scope;
                 }
+            }
+        }
 
-                if (root != roots[0])
+        // The scope of each sheet on its own: when its text was edited, the one that stood at its place in the first tree that reads it.
+        var scopeApart = new int[apart.Count];
+        for (int rank = 0; rank < apart.Count; rank++)
+        {
+            if (!_db.ScopesBySheets.TryGetValue(alone[rank], out int scope))
+            {
+                scope = HadApart(ordered, borrowing, rank);
+                if (scope <= 0 || !taken.Add(scope))
                 {
-                    List<int> own = byRoot[root];
-                    for (int k = 0; k < own.Count; k++)
+                    scope = _db.NextTreeId++;
+                    taken.Add(scope);
+                }
+
+                _db.ScopesBySheets[alone[rank]] = scope;
+            }
+
+            scopeApart[rank] = scope;
+        }
+
+        // The position in the found sheets whose flattening stands for each position.
+        int[] same = new int[found.Count];
+        for (int i = 0; i < same.Length; i++)
+        {
+            same[i] = i;
+        }
+
+        // A list that reads sheets on their own has its other sheets between them: those after the sheet of rank r, before that of rank
+        // r + 1, are flattened in that place (place -1 is before the first), so that every list keeps its order.
+        var between = new List<int>[apart.Count + 1];
+        var standing = new int[apart.Count];
+        Array.Fill(standing, -1);
+        var rooted = new bool[found.Count];
+        foreach ((TreeSheets sheets, List<int> roots) in ordered)
+        {
+            List<int> at = byRoot[roots[0]];
+            if (borrowing.TryGetValue(sheets, out int[]? ranks))
+            {
+                int scope = _db.ScopesBySheets[sheets];
+                if (at.Count > 1)
+                {
+                    var layout = new int[at.Count];
+                    for (int k = 0; k < at.Count; k++)
                     {
-                        same[own[k]] = at[k];
+                        if (ranks[k] >= 0)
+                        {
+                            layout[k] = scopeApart[ranks[k]];
+                            _db.SharedScopes.Add(layout[k]);
+                        }
                     }
+
+                    _db.Borrowed[scope] = layout;
+                }
+
+                int place = -1;
+                for (int k = 0; k < at.Count; k++)
+                {
+                    rooted[at[k]] = true;
+                    if (ranks[k] < 0)
+                    {
+                        (between[place + 1] ??= []).Add(at[k]);
+                        continue;
+                    }
+
+                    place = ranks[k];
+                    if (standing[place] < 0)
+                    {
+                        standing[place] = at[k];
+                    }
+                }
+            }
+
+            foreach (int root in roots)
+            {
+                List<int> own = byRoot[root];
+                for (int k = 0; k < own.Count; k++)
+                {
+                    same[own[k]] = ranks is not null && ranks[k] >= 0 ? standing[ranks[k]] : at[k];
                 }
             }
         }
 
         int before = _db.Sheets.Count;
         var ranges = new (int From, int To)[found.Count];
-        for (int i = 0; i < found.Count; i++)
+        void Flatten(int i, int scope)
         {
-            if (same[i] != i)
+            FoundSheet f = found[i];
+            if (scope < 0)
             {
-                continue;
+                EnterTree(f.Root, -1);
+            }
+            else
+            {
+                // No layer of the tree: none of these sheets declares one, and rules of two scopes have to rank alike.
+                (_scopeRoot, _scopeTree, _scopeLayer) = (f.Root, scope, -1);
             }
 
-            FoundSheet f = found[i];
-            EnterTree(f.Root, -1);
             int from = _db.Sheets.Count;
             _constructed = f.Constructed;
             Run(frames, f.Sheet, StyleOrigin.Author, f.Owner, f.Url, null);
             _constructed = false;
             ranges[i] = (from, _db.Sheets.Count);
+        }
+
+        for (int i = 0; i < found.Count; i++)
+        {
+            if (same[i] == i && !rooted[i])
+            {
+                Flatten(i, -1);
+            }
+        }
+
+        for (int place = -1; place < apart.Count; place++)
+        {
+            if (place >= 0)
+            {
+                Flatten(standing[place], scopeApart[place]);
+            }
+
+            foreach (int i in between[place + 1] ?? [])
+            {
+                Flatten(i, _db.ScopeOf(_db.TreeIds[found[i].Root]));
+            }
         }
 
         // Every tree lists its sheets, whoever's rules it reads.
@@ -2289,6 +2399,201 @@ internal sealed partial class RuleGatherer
 
         _db.Sheets.RemoveRange(before, _db.Sheets.Count - before);
         _db.Sheets.AddRange(listed);
+    }
+
+    // The sheets that two or more lists apply and that can stand on their own, in an order every list that reads them agrees with, and for
+    // each of those lists the rank of each of its sheets in that order, or -1. A list with layers, or one that orders two of the sheets
+    // the other way round, keeps all its sheets to itself.
+    private static (List<(Stylesheet, string?, bool)> Apart, Dictionary<TreeSheets, int[]> Borrowing) SheetsApart(
+        List<(TreeSheets Sheets, List<int> Roots)> ordered)
+    {
+        var apart = new List<(Stylesheet, string?, bool)>();
+        var borrowing = new Dictionary<TreeSheets, int[]>();
+        var lists = new List<TreeSheets>();
+        var users = new Dictionary<(Stylesheet, string?, bool), int>();
+        var seen = new HashSet<(Stylesheet, string?, bool)>();
+        var met = new List<(Stylesheet, string?, bool)>();
+        if (ordered.Count < 2)
+        {
+            return (apart, borrowing);
+        }
+
+        foreach ((TreeSheets sheets, _) in ordered)
+        {
+            seen.Clear();
+            bool composes = true;
+            foreach ((Stylesheet Sheet, string? Url, bool Constructed) s in sheets.Sheets)
+            {
+                composes &= seen.Add(s) && !s.Sheet.MayLayer;
+            }
+
+            if (!composes)
+            {
+                continue;
+            }
+
+            lists.Add(sheets);
+            foreach ((Stylesheet Sheet, string? Url, bool Constructed) s in sheets.Sheets)
+            {
+                int n = users.GetValueOrDefault(s);
+                if (n == 0)
+                {
+                    met.Add(s);
+                }
+
+                users[s] = n + 1;
+            }
+        }
+
+        met.RemoveAll(s => users[s] < 2 || !s.Item1.CanStandApart);
+        if (met.Count == 0)
+        {
+            return (apart, borrowing);
+        }
+
+        // A topological order of "stands before in some list", the first met first; where lists disagree, the first met of what is left.
+        var index = new Dictionary<(Stylesheet, string?, bool), int>(met.Count);
+        for (int i = 0; i < met.Count; i++)
+        {
+            index[met[i]] = i;
+        }
+
+        var after = new List<int>?[met.Count];
+        var waiting = new int[met.Count];
+        foreach (TreeSheets sheets in lists)
+        {
+            int last = -1;
+            foreach ((Stylesheet Sheet, string? Url, bool Constructed) s in sheets.Sheets)
+            {
+                if (index.TryGetValue(s, out int i))
+                {
+                    if (last >= 0)
+                    {
+                        (after[last] ??= []).Add(i);
+                        waiting[i]++;
+                    }
+
+                    last = i;
+                }
+            }
+        }
+
+        var ready = new SortedSet<int>();
+        for (int i = 0; i < met.Count; i++)
+        {
+            if (waiting[i] == 0)
+            {
+                ready.Add(i);
+            }
+        }
+
+        var rankOf = new int[met.Count];
+        Array.Fill(rankOf, -1);
+        for (int rank = 0, left = 0; rank < met.Count; rank++)
+        {
+            while (ready.Count == 0)
+            {
+                if (rankOf[left] < 0 && waiting[left] > 0)
+                {
+                    waiting[left] = 0;
+                    ready.Add(left);
+                }
+
+                left++;
+            }
+
+            int i = ready.Min;
+            ready.Remove(i);
+            rankOf[i] = rank;
+            apart.Add(met[i]);
+            foreach (int next in after[i] ?? [])
+            {
+                if (rankOf[next] < 0 && --waiting[next] == 0)
+                {
+                    ready.Add(next);
+                }
+            }
+        }
+
+        foreach (TreeSheets sheets in lists)
+        {
+            var ranks = new int[sheets.Sheets.Length];
+            int last = -1;
+            bool agrees = true;
+            for (int k = 0; k < ranks.Length; k++)
+            {
+                ranks[k] = index.TryGetValue(sheets.Sheets[k], out int i) ? rankOf[i] : -1;
+                if (ranks[k] >= 0)
+                {
+                    agrees &= ranks[k] > last;
+                    last = ranks[k];
+                }
+            }
+
+            if (agrees && last >= 0)
+            {
+                borrowing[sheets] = ranks;
+            }
+        }
+
+        // A sheet whose every list disagrees has no one to stand for.
+        var read = new bool[apart.Count];
+        foreach (int[] ranks in borrowing.Values)
+        {
+            foreach (int r in ranks)
+            {
+                if (r >= 0)
+                {
+                    read[r] = true;
+                }
+            }
+        }
+
+        if (Array.IndexOf(read, false) >= 0)
+        {
+            var now = new int[apart.Count];
+            int count = 0;
+            for (int r = 0; r < now.Length; r++)
+            {
+                if (read[r])
+                {
+                    apart[count] = apart[r];
+                    now[r] = count++;
+                }
+            }
+
+            apart.RemoveRange(count, apart.Count - count);
+            foreach (int[] ranks in borrowing.Values)
+            {
+                for (int k = 0; k < ranks.Length; k++)
+                {
+                    ranks[k] = ranks[k] < 0 ? -1 : now[ranks[k]];
+                }
+            }
+        }
+
+        return (apart, borrowing);
+    }
+
+    // The scope the sheet at this rank's place had, going by the earlier list of the first tree that reads it; 0 when there is none.
+    private int HadApart(List<(TreeSheets Sheets, List<int> Roots)> ordered, Dictionary<TreeSheets, int[]> borrowing, int rank)
+    {
+        if (_before is null)
+        {
+            return 0;
+        }
+
+        foreach ((TreeSheets sheets, List<int> roots) in ordered)
+        {
+            if (borrowing.TryGetValue(sheets, out int[]? ranks) && Array.IndexOf(ranks, rank) is >= 0 and int at)
+            {
+                int tree = _db.TreeIds[roots[0]];
+                return _before.TreeRoots.ContainsKey(tree) && _before.Borrowed.TryGetValue(_before.ScopeOf(tree), out int[]? had) && at < had.Length
+                    ? had[at] : 0;
+            }
+        }
+
+        return 0;
     }
 
     private void EnterTree(int root, int docRoot)

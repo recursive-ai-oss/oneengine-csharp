@@ -30,13 +30,18 @@ public class SharedShadowSheetTests
     private sealed class Page
     {
         private int _unique;
+        private string? _common;
 
-        public string Html(int seed, bool unique)
+        // With mixed, components of most kinds also apply one more sheet that all of them have, before or after their own.
+        public string Html(int seed, bool unique, bool mixed = false)
         {
             var random = new Random(seed);
             // A few component kinds, each with its own sheet, used many times and inside one another.
             string[] kinds = [.. Enumerable.Range(0, 3).Select(_ => string.Concat(Enumerable.Range(0, 7).Select(_ => Rules[random.Next(Rules.Length)] + " ")))];
             _unique = 0;
+            string[] apart = [.. Rules.Where(r => !r.Contains('@'))];
+            var other = new Random(seed * 7919);
+            _common = mixed ? string.Concat(Enumerable.Range(0, 6).Select(_ => apart[other.Next(apart.Length)] + " ")) : null;
             var html = new StringBuilder("<!DOCTYPE html><style>div{color:black} x-c::part(q){width:11px}</style><body>");
             for (int i = 0; i < 6; i++)
             {
@@ -48,14 +53,21 @@ public class SharedShadowSheetTests
 
         private void Component(StringBuilder html, Random random, string[] kinds, bool unique, int depth)
         {
-            html.Append(random.Next(2) == 0 ? "<x-c class=a exportparts=q>" : "<x-c exportparts=q>").Append("<template shadowrootmode=open><style>")
-                .Append(kinds[random.Next(kinds.Length)]);
-            if (unique)
+            html.Append(random.Next(2) == 0 ? "<x-c class=a exportparts=q>" : "<x-c exportparts=q>").Append("<template shadowrootmode=open>");
+            string kind = kinds[random.Next(kinds.Length)];
+            int common = _common is null ? 0 : random.Next(4);
+            if (common == 1)
             {
-                html.Append("/*").Append(_unique++).Append("*/");
+                Sheet(html, _common!, unique);
             }
 
-            html.Append("</style><div class=a part=q><span>s</span><slot></slot></div><p part=q>t</p><p>u</p>");
+            Sheet(html, kind, unique);
+            if (common >= 2)
+            {
+                Sheet(html, _common!, unique);
+            }
+
+            html.Append("<div class=a part=q><span>s</span><slot></slot></div><p part=q>t</p><p>u</p>");
             if (depth < 2 && random.Next(2) == 0)
             {
                 Component(html, random, kinds, unique, depth + 1);
@@ -68,6 +80,17 @@ public class SharedShadowSheetTests
             }
 
             html.Append("</x-c>");
+        }
+
+        private void Sheet(StringBuilder html, string css, bool unique)
+        {
+            html.Append("<style>").Append(css);
+            if (unique)
+            {
+                html.Append("/*").Append(_unique++).Append("*/");
+            }
+
+            html.Append("</style>");
         }
     }
 
@@ -111,10 +134,11 @@ public class SharedShadowSheetTests
     public void Shared_sheets_style_as_sheets_of_their_own()
     {
         var page = new Page();
-        for (int seed = 0; seed < 300; seed++)
+        for (int seed = 0; seed < 600; seed++)
         {
-            DocumentStyles shared = DocumentStyles.Create(Document.Parse(page.Html(seed, unique: false)));
-            DocumentStyles apart = DocumentStyles.Create(Document.Parse(page.Html(seed, unique: true)));
+            bool mixed = seed >= 300;
+            DocumentStyles shared = DocumentStyles.Create(Document.Parse(page.Html(seed, unique: false, mixed)));
+            DocumentStyles apart = DocumentStyles.Create(Document.Parse(page.Html(seed, unique: true, mixed)));
             Assert.Equal(Read(apart), Read(shared));
         }
     }
@@ -123,10 +147,10 @@ public class SharedShadowSheetTests
     public void Restyles_of_shared_sheets_equal_a_new_cascade()
     {
         var page = new Page();
-        for (int seed = 0; seed < 150; seed++)
+        for (int seed = 0; seed < 300; seed++)
         {
             var random = new Random(seed * 31);
-            MutableDocument document = MutableDocument.Parse(page.Html(seed, unique: false));
+            MutableDocument document = MutableDocument.Parse(page.Html(seed, unique: false, mixed: seed >= 150));
             DocumentStyles styles = DocumentStyles.Create(document.Snapshot().Document);
             styles.ComputeAll();
             for (int step = 0; step < 8; step++)
@@ -292,5 +316,53 @@ public class SharedShadowSheetTests
         Assert.Empty(styles.Diagnostics);
         Assert.Equal(1, styles.RuleCount);
         Assert.All(Elements(styles.Document).Where(e => e.LocalName == "p"), p => Assert.Equal("red", styles.GetStyle(p).GetPropertyValue("color")));
+    }
+
+    [Fact]
+    public void A_sheet_in_different_lists_is_flattened_once_and_an_edit_of_it_reaches_every_tree()
+    {
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><body>");
+        var common = ConstructedStyleSheet.Create("p{color:red} :host{order:1} i{width:1px}");
+        ConstructedStyleSheet[] own = [.. Enumerable.Range(0, 3).Select(i => ConstructedStyleSheet.Create("b{width:" + i + "px} p{margin-left:" + i + "px}"))];
+        var roots = new List<MutableNode>();
+        for (int i = 0; i < 9; i++)
+        {
+            MutableNode host = document.CreateElement("div");
+            document.Root.QuerySelector("body").AppendChild(host);
+            MutableNode root = host.AttachShadow(new ShadowRootInit(ShadowRootMode.Open));
+            root.SetInnerHtml("<p>x</p>");
+            root.AdoptedStyleSheets = [common, own[i % 3]];
+            roots.Add(root);
+        }
+
+        WorkingSnapshot first = document.Commit().Snapshot;
+        var options = new StyleSourceOptions { IncludeUserAgentSheet = false };
+        DocumentStyles styles = DocumentStyles.Create(first.Document, null, document.CreateStyleSourceOptions(first, options));
+        styles.ComputeAll();
+
+        // The common sheet's three rules once, and two for each of the others.
+        Assert.Equal(9, styles.RuleCount);
+        Check(styles, "red");
+
+        ConstructedStyleSheet edited = common.ReplaceSync("p{color:lime} :host{order:1} i{width:1px}");
+        for (int i = 0; i < roots.Count; i++)
+        {
+            MutableNode tree = roots[i];
+            tree.AdoptedStyleSheets = [edited, own[i % 3]];
+        }
+
+        DocumentCommit commit = document.Commit();
+        styles = styles.Restyle(commit).Styles;
+        Assert.Equal(9, styles.RuleCount);
+        Check(styles, "lime");
+
+        static void Check(DocumentStyles styles, string color)
+        {
+            List<Node> all = Elements(styles.Document);
+            Assert.Equal(
+                Enumerable.Range(0, 9).Select(i => color + " " + (i % 3) + "px"),
+                all.Where(e => e.LocalName == "p").Select(p => styles.GetStyle(p).GetPropertyValue("color") + " " + styles.GetStyle(p).GetPropertyValue("margin-left")));
+            Assert.All(all.Where(e => e.LocalName == "div"), host => Assert.Equal("1", styles.GetStyle(host).GetPropertyValue("order")));
+        }
     }
 }
