@@ -73,6 +73,8 @@ public class CanonicalValueTextTests
     [InlineData("color", "color-mix(in srgb, red calc(20%), blue)", "color-mix(in srgb, red calc(20%), blue)")]
     [InlineData("color", "rgb(from rgb(20%, 40%, 60%, 80%) r g b / alpha)", "rgb(from rgba(51, 102, 153, 0.8) r g b / alpha)")]
     [InlineData("color", "rgb(calc(infinity), 0, 0)", "rgb(255, 0, 0)")]
+    [InlineData("color", "color-mix(in hsl, hsl(none 50% 50%), red)", "color-mix(in hsl, hsl(none 50% 50%), red)")]
+    [InlineData("color", "hsl(from hsl(180 0 50%) h s l)", "hsl(from hsl(180 0 50%) h s l)")]
     public void Canonical(string property, string input, string expected) => Assert.Equal(expected, Text(property, input));
 
     private static readonly string[] s_properties =
