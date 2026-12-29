@@ -225,7 +225,7 @@ internal sealed partial class AnimationController : IStyleHolder
     public ReadOnlySpan<int> CompositorNodes => new(_compositorNodes, 0, _compositorCount);
 
     /// <summary>The earliest time, in the host's units, at which a live element next needs a tick; the host may sleep until then. NaN when nothing is live.</summary>
-    public bool HasLiveEffects => _active.Count > 0;
+    public bool HasLiveEffects => _active.Count > 0 && (ProgressCount == 0 || !OnlyProgressLive());
 
     // ------------------------------------------------------------------------------------------------------------ identity change
 
@@ -238,6 +238,12 @@ internal sealed partial class AnimationController : IStyleHolder
     /// </summary>
     internal void RemapKeys(ReadOnlySpan<int> oldToNew, Document old)
     {
+        ForgetTimelines();
+        foreach (ProgressTimeline made in ScriptTimelines)
+        {
+            made.Key = made.Key == ProgressTimeline.ViewportKey ? made.Key : ProgressTimeline.NoKey;
+        }
+
         EffectsMayChange();
         if (_effects.Count > 0)
         {
@@ -1000,8 +1006,8 @@ internal sealed partial class AnimationController : IStyleHolder
     }
 
     // For an element with no effects yet and no animations: true when the style change starts no transition, so that it costs no more than a
-    // comparison (a restyle names many elements whose values stayed, and "transition: all" covers every property).
-    private static bool NothingCanTransition(StyledTree tree, int i, StyledTree? previous, bool useOld, StyleId oldStyle, in ComputedValues after)
+    // comparison of what the element transitions (a restyle names many elements whose transitioned properties stayed).
+    private bool NothingCanTransition(StyledTree tree, int i, StyledTree? previous, bool useOld, StyleId oldStyle, in ComputedValues after)
     {
         // By reference: an added node has no before-change style, and must not pay for clearing a place to copy one into.
         int prevNode = previous is null ? -1 : MapNode(tree, previous, i);
@@ -1014,7 +1020,100 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues before = ref prevNode >= 0 ? ref previous!.Styles[previous.StyleOf(prevNode)] : ref tree.Styles[oldStyle];
 
         // CSS Transitions 1 section 3: with no box before there is no before-change style, and equal styles give equal values.
-        return before.Display.IsNone || (ReferenceEquals(beforeCustom, tree.CustomOf(i)) && ComputedValues.ValueEquals(in before, in after));
+        if (before.Display.IsNone)
+        {
+            return true;
+        }
+
+        // Anchored values are taken up for later transitions at their first use, and SVG elements have properties of their own: both are
+        // left to the full update.
+        if (Interleaved(in after) || (tree.HasSvgMotion && tree.SvgStateOf(i) is not null))
+        {
+            return ReferenceEquals(beforeCustom, tree.CustomOf(i)) && ComputedValues.ValueEquals(in before, in after);
+        }
+
+        IReadOnlyDictionary<string, string>? afterCustom = tree.CustomOf(i);
+        bool customStayed = ReferenceEquals(beforeCustom, afterCustom);
+        bool equal = ComputedValues.ValueEquals(in before, in after);
+        if (equal && customStayed)
+        {
+            return true;
+        }
+
+        foreach (TransitionTarget t in after.TransitionProperty)
+        {
+            switch (t.Kind)
+            {
+                case TransitionTargetKind.All:
+                    if (!equal || (!customStayed && !RegisteredStayed(beforeCustom, afterCustom)))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case TransitionTargetKind.Property:
+                    if (!equal && !PropertyStayed(tree.Styles, t.Property, in before, in after))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case TransitionTargetKind.Shorthand:
+                    if (!equal && TransitionShorthands.TryExpand(t.Name, in after, out PropertyId[] longs))
+                    {
+                        foreach (PropertyId l in longs)
+                        {
+                            if (!PropertyStayed(tree.Styles, l, in before, in after))
+                            {
+                                return false;
+                            }
+                        }
+                    }
+
+                    break;
+                case TransitionTargetKind.Unknown:
+                    if (!customStayed && t.Name.StartsWith("--", StringComparison.Ordinal) && ValueOf(beforeCustom, t.Name) != ValueOf(afterCustom, t.Name))
+                    {
+                        return false;
+                    }
+
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    private bool RegisteredStayed(IReadOnlyDictionary<string, string>? before, IReadOnlyDictionary<string, string>? after)
+    {
+        foreach (string name in Registry().Keys)
+        {
+            if (ValueOf(before, name) != ValueOf(after, name))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool PropertyStayed(StyleTable table, PropertyId id, in ComputedValues before, in ComputedValues after)
+    {
+        if (!PropertyAnimator.ValuesEqual(table, id, in before, in after))
+        {
+            return false;
+        }
+
+        // A border width transitions between the specified widths, which can change while the computed one stays.
+        if (id is not (PropertyId.BorderTopWidth or PropertyId.BorderRightWidth or PropertyId.BorderBottomWidth or PropertyId.BorderLeftWidth))
+        {
+            return true;
+        }
+
+        ComputedValues b = before, a = after;
+        SpecifiedWidth(ref b, id);
+        SpecifiedWidth(ref a, id);
+        return PropertyAnimator.ValuesEqual(table, id, in b, in a);
     }
 
     private void FinishRecalc(StyledTree tree, ElementEffects e, int node, bool hadRow, double now)
@@ -1148,6 +1247,11 @@ internal sealed partial class AnimationController : IStyleHolder
         now = EffectTiming.ClampTime(now);
         AdvanceClock(now);
         ReleaseRetiredRows();
+        if (frame)
+        {
+            // Progress timelines are read once a frame, from the layout the last frame left.
+            UpdateTimelines();
+        }
 
         if (frame)
         {

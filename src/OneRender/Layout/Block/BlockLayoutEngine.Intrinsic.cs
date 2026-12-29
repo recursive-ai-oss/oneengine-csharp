@@ -696,6 +696,16 @@ public sealed partial class BlockLayoutEngine
             // the containing block's width, not its height.
             h = size.Resolve(orthoBasis);
         }
+        else if (size.Kind == LengthKind.Percent && v.IsFieldsetContent)
+        {
+            // HTML §15.3.13: the content box takes the fieldset's whole padding box, its own padding being the fieldset's.
+            if (!DefiniteContentHeight(b.Parent, depth + 1, out double fieldset))
+            {
+                return false;
+            }
+
+            h = size.Resolve(fieldset + padT + padB);
+        }
         else if (size.Kind == LengthKind.Percent || StretchedByInsets(in v))
         {
             double basis;

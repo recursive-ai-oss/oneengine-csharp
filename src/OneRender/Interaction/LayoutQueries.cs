@@ -307,6 +307,24 @@ public sealed partial class LayoutQueries
         return handle >= 0 && geometry.TryMeasureText(scene.Markup, scene.Width, scene.Height, handle, into);
     }
 
+    // A point of an element's content box where it shows in the viewport, through the scrolling and transforms around it.
+    internal bool TryMapContentPoint(Node element, double x, double y, out double viewportX, out double viewportY)
+    {
+        viewportX = viewportY = 0;
+        StyledNode s = StyledOf(element);
+        Fragment f = s.IsNull ? default : FirstFragment(s);
+        if (f.IsNull)
+        {
+            return false;
+        }
+
+        Rect box = _hits.AbsoluteBox(f.Index);
+        Insets border = _fragments.BorderOf(f.Index), padding = _fragments.PaddingOf(f.Index);
+        Rect at = _hits.ToViewport(f, new Rect(box.X + border.Left + padding.Left + x, box.Y + border.Top + padding.Top + y, 0, 0));
+        (viewportX, viewportY) = (at.X, at.Y);
+        return true;
+    }
+
     // The scene of the inline svg an element is drawn by, with where that svg's content box starts.
     private bool TrySvgScene(Node element, out StyledNode owner, out Fragment first, [NotNullWhen(true)] out SvgHitScene? found, out double ox, out double oy)
     {

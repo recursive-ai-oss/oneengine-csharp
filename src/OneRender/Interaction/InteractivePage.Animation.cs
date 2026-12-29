@@ -46,8 +46,13 @@ public sealed partial class InteractivePage
     /// </summary>
     public double AnimationTime => _motionNow;
 
+    // The layout and scroll position the progress timelines were last read from; a frame is wanted when the page has moved since.
+    private (FragmentTree? Tree, int Version, int Scrolled) _timelinesReadAt;
+
+    private bool TimelinesStale => _page.Motion is { } m && (m.ProgressCount > 0 || m.ScriptTimelines.Count > 0) && _timelinesReadAt != (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
+
     /// <summary>True while a transition or animation still changes over time, or has events that the next <see cref="Advance"/> dispatches; the host should keep calling it every frame.</summary>
-    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || (_page.Motion?.Smil.IsRunning() ?? false);
+    public bool IsAnimating => _scrollHoverPending || _page.Motion is { HasLiveEffects: true } or { HasPendingWork: true } or { PendingEvents.IsEmpty: false } || HasViewTransitions || _smoothCount > 0 || FramesAnimating || ImagesAnimating || TimelinesStale || (_page.Motion?.Smil.IsRunning() ?? false);
 
     /// <summary>
     /// Moves CSS transitions and animations to <paramref name="nowMs"/> and brings the page up to date. The engine reads no clock: the host
@@ -165,12 +170,15 @@ public sealed partial class InteractivePage
 
         if (motion is null)
         {
+            DispatchViewTransitionMotionEvents();
             return caret;
         }
 
         long before = CurrentVisualVersion(0);
         _quietCount = 0;
         LookBeforeTick(motion, before);
+        RefreshTimelineKeys();
+        _timelinesReadAt = (_page.Fragments, _page.Fragments.Version, _page.Scroll.Version);
         MotionLevel level = motion.Tick(_motionNow);
         InputOutcome outcome = caret | ApplyMotionLevel(motion, level, cancellationToken) | _carryOutcome;
         if (level != MotionLevel.None)
@@ -180,6 +188,7 @@ public sealed partial class InteractivePage
 
         _carryOutcome = InputOutcome.None;
         DispatchMotionEvents(motion);
+        DispatchViewTransitionMotionEvents();
         DispatchSvgEvents(motion);
         NoteFontFaces();
         return outcome | scrolled;
@@ -628,7 +637,25 @@ public sealed partial class InteractivePage
 
     private int _paintedSvgDefs;
 
-    private void DispatchMotionEvents(AnimationController motion)
+    // The animations of a view transition's pseudo-elements tell the element the transition belongs to (CSS Animations 1 section 4.2,
+    // CSS View Transitions 1 section 4).
+    private void DispatchViewTransitionMotionEvents()
+    {
+        if (_transition is { Overlay: { } document } root && document.Motion.PendingEvents.Length > 0)
+        {
+            DispatchMotionEvents(document.Motion, root);
+        }
+
+        for (int i = _scoped.Count - 1; i >= 0; i--)
+        {
+            if (i < _scoped.Count && _scoped[i] is { Overlay: { } overlay } scoped && overlay.Motion.PendingEvents.Length > 0)
+            {
+                DispatchMotionEvents(overlay.Motion, scoped);
+            }
+        }
+    }
+
+    private void DispatchMotionEvents(AnimationController motion, ActiveTransition? viewTransition = null)
     {
         ReadOnlySpan<PendingMotionEvent> pending = motion.PendingEvents;
         if (pending.Length == 0)
@@ -654,14 +681,25 @@ public sealed partial class InteractivePage
         {
             PendingMotionEvent p = batch[i];
             bool pseudo = AnimationKeys.IsPseudo(p.Key);
-            if (p.Key < 0 && !pseudo)
+            if (p.Key < 0 && !pseudo && viewTransition is null)
             {
                 continue;
             }
 
             // An event of a generated box goes to the element it belongs to, with the box named in pseudoElement (CSS Animations 1 §4.2).
-            Node target = p.Target.IsNull ? doc.GetNode(pseudo ? AnimationKeys.ElementOf(p.Key) : p.Key) : p.Target;
-            string pseudoName = !pseudo ? string.Empty : AnimationKeys.NameOf(p.Key);
+            Node target;
+            string pseudoName;
+            if (viewTransition is null)
+            {
+                target = p.Target.IsNull ? doc.GetNode(pseudo ? AnimationKeys.ElementOf(p.Key) : p.Key) : p.Target;
+                pseudoName = !pseudo ? string.Empty : AnimationKeys.NameOf(p.Key);
+            }
+            else
+            {
+                target = viewTransition.Scope.IsNull ? ViewTransitionOverlay.DocumentElement(doc) : ScopeElement(viewTransition);
+                pseudoName = viewTransition.Overlay!.SelectorOf(-2 - p.Key) ?? string.Empty;
+            }
+
             if (target.IsNull)
             {
                 continue;
@@ -684,8 +722,6 @@ public sealed partial class InteractivePage
                 TransitionEvent e = _transitionEvent is { IsDispatching: false } free ? free : new TransitionEvent(type);
                 _transitionEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
-                // Each dispatch is a new event to a host that kept the last one's object on it.
-                e.Inner.HostData = e;
                 e.PropertyName = p.Name;
                 (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;
@@ -697,8 +733,6 @@ public sealed partial class InteractivePage
                 AnimationEvent e = _animationEvent is { IsDispatching: false } free ? free : new AnimationEvent(type);
                 _animationEvent ??= e;
                 e.Reset(type, true, false, _lastTime);
-                // Each dispatch is a new event to a host that kept the last one's object on it.
-                e.Inner.HostData = e;
                 e.AnimationName = p.Name;
                 (e.Source, e.Page) = (p.Source, this);
                 e.PseudoElement = pseudoName;

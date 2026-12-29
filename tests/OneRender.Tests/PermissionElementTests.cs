@@ -36,6 +36,20 @@ public class PermissionElementTests
         Assert.Equal("500px", Of("padding-right"));
     }
 
+    // A percentage or calculation is taken against the font size (100px here) and held to the same limits as a length.
+    [Theory]
+    [InlineData("word-spacing:calc(100% + 40px)", "word-spacing", "50px")]
+    [InlineData("word-spacing:10%", "word-spacing", "10px")]
+    [InlineData("letter-spacing:-50%", "letter-spacing", "-5px")]
+    [InlineData("letter-spacing:calc(100% + 1em)", "letter-spacing", "20px")]
+    [InlineData("letter-spacing:50%", "letter-spacing", "20px")]
+    [InlineData("letter-spacing:10%", "letter-spacing", "10%")]
+    public void RelativeSpacingIsBounded(string style, string property, string expected)
+    {
+        (InteractivePage p, MutableNode e) = Make("usermedia", style);
+        Assert.Equal(expected, p.GetResolvedValue(e, property));
+    }
+
     [Theory]
     [InlineData("width:1px", 1)]
     [InlineData("width:5000px", 3)]

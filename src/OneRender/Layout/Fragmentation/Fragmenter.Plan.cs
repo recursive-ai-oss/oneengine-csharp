@@ -267,12 +267,14 @@ internal sealed partial class Fragmenter
         _heightDefinite = definite;
         _collectNested = inp.Nested;
         _repeatLimit = ExpectedColumnHeight(in inp) / 4;
-        _floatsBreak = !inp.Balance;
+        _floatsBreak = true;
+        _balancingFloats = inp.Balance;
+        _wrappedRows = wrap;
         _leadTop = double.NegativeInfinity;
         Collect(tree, inp.Frag, inp.ContentTop, FragmentationKind.Column, true, ct);
         Finish();
         int spans = SpannerCount;
-        if (inp.Nested && spans == 0 && inp.Columns > 0 && RowHasChildren(0))
+        if (inp.Nested && spans == 0 && inp.Columns > 0 && (RowHasChildren(0) || inp.NestSpecH > inp.NestFirstH))
         {
             return PlanNested(in inp);
         }
