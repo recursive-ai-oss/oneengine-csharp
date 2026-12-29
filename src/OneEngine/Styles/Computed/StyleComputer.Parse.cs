@@ -486,6 +486,9 @@ internal sealed partial class StyleComputer
                 return true;
             }
 
+            case >= PropertyId.AnimationTimeline and <= PropertyId.TimelineScope:
+                return ApplyTimeline(id, v);
+
             default:
                 return id >= PropertyId.Appearance || id == PropertyId.PointerEvents ? ApplyInteraction(id, v) : id > PropertyId.PointerEvents ? ApplyMotion(id, v) : id >= PropertyId.BorderCollapse ? ApplyTable(id, v) : id >= PropertyId.BackgroundImage ? ApplyPaint(id, v) : id >= PropertyId.GridTemplateColumns ? ApplyGrid(id, v) : ApplyFlex(id, v);
         }

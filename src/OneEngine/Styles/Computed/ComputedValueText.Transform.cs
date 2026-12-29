@@ -321,6 +321,25 @@ internal static partial class ComputedValueText
         return "inset(" + SidesText(sides) + RoundText(radii) + ")";
     }
 
+    // CSS Borders 4 section 7: a box that is the default where it stands is left out (half-border-box for a single shape, border-box and
+    // padding-box for two), and two shapes that are alike on the border box or the half-border box are written once, as Chrome writes them.
+    internal static string BorderShapeText(ClipPathSpec outer, ClipPathSpec? inner)
+    {
+        string first = ShapeFunctionText(outer);
+        if (inner is null)
+        {
+            return CssText.UnscaleText(first + BoxSuffix(outer.Box, GeometryBox.HalfBorderBox));
+        }
+
+        string second = ShapeFunctionText(inner);
+        if (first == second && outer.Box == inner.Box && outer.Box is GeometryBox.BorderBox or GeometryBox.HalfBorderBox)
+        {
+            return CssText.UnscaleText(first + BoxSuffix(outer.Box, GeometryBox.HalfBorderBox));
+        }
+
+        return CssText.UnscaleText(first + BoxSuffix(outer.Box, GeometryBox.BorderBox) + " " + second + BoxSuffix(inner.Box, GeometryBox.PaddingBox));
+    }
+
     // The shape function without its reference box.
     private static string ShapeFunctionText(ClipPathSpec spec)
     {

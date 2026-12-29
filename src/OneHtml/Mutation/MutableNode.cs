@@ -1020,6 +1020,11 @@ public readonly struct MutableAttributes : IEnumerable<MutableAttr>
     /// <exception cref="ArgumentOutOfRangeException">The index is out of range.</exception>
     public MutableAttr this[int index] => _doc.AttrAt(_slot, index);
 
+    /// <summary>The local name of the attribute at an index, without reading its value: no string is made.</summary>
+    /// <param name="index">0 up to <see cref="Count"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The index is out of range.</exception>
+    public string NameAt(int index) => _doc.AttrLocalNameAt(_slot, index);
+
     /// <summary>The enumerator.</summary>
     public IEnumerator<MutableAttr> GetEnumerator()
     {
