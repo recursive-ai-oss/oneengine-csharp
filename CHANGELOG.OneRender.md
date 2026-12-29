@@ -6,12 +6,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `ViewTransition.KeepsAlive` holds a view transition open after its animations end, for `waitUntil()`.
+- `InteractivePage.GeometryVersion` stands still while no box can have moved or been cut differently, so that an intersection or resize observer can skip the work.
 - `InteractivePage.GetAnimatedComputedValue`: an animated value as the computed value, with `transform` as its list of functions.
 - `progress()` in CSS math expressions.
 - A frame element’s `marginwidth` and `marginheight` can give the body of its page its margins: `HtmlPageOptions.ContainerMarginWidth`, `ContainerMarginHeight` and `InteractivePage.SetContainerMargins`.
 
 ### Fixed
 
+- View transitions of a frame’s document show in the frame; transitions of scopes inside a captured element show in its picture.
+- A scope collapsed by its own transform has an empty picture, and the outlines of a scope are not drawn over its pictures.
+- `getKeyframes()` of a view transition group animation gives its end keyframe.
+- SVG: `use` reads a file without a fragment, an XML file with another root and the references the copy makes to further files; `text-transform` applies to SVG text; a printed drawing shows its animations at time zero; a `data:` image keeps its fragment out of the drawing, an invalid `viewBox` on a `view` is ignored, a zero `viewBox` shows nothing rather than a broken image, and an overflowing zoomed drawing keeps its zoom and paints no background in its margin.
+- Text: shaping, ligatures included, is kept across inline boxes that do not differ; balanced lines make room beside floats; tab stops count from the content edge beside a float; `hyphenate-limit-chars`, `text-transform: math-auto`, percentages in a `calc()` letter spacing, `overflow-wrap` at the end of an inline box, `word-break: keep-all` between scripts and `break-all` after a backslash; a textarea keeps its spaces.
+- A page that replaces text every frame costs less: the form state, pseudo-element styles, inline drawings, query containers and scroll entries of the whole page are no longer walked or copied for it.
 - The margin attributes of `body` and of a frame element are parsed as non-negative integers (`20%` gives 20px, `1.5` gives 1px).
 - A touch drag that can scroll nothing stays the page's; a relayout while a capture is being released no longer sends `pointerout` before `lostpointercapture`.
 - `SetBaseAndExtent` accepts ends in different shadow trees and the span between them is shown selected; a press off the content puts the caret at the nearest position; a press keeps what a focus listener selected in a field; content made focusable by removing `inert` from an ancestor takes focus.
