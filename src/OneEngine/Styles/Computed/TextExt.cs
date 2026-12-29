@@ -60,6 +60,13 @@ internal struct TextExt
     /// <summary><c>frame-sizing</c> (CSS Sizing 4 section 6): 0 is <c>auto</c>, 1 is <c>content-height</c>.</summary>
     public byte FrameSizing;
 
+    // No features at all is null, however the value was reached: equal styles must compare equal (a transition starts where they do not).
+    private static FontFeatureSet? CopyFeature(FontFeatureSet? into, FontFeatureSet? from, int kind)
+    {
+        FontFeatureSet set = (into ?? FontFeatureSet.Empty).With(kind, from?.Get(kind));
+        return ReferenceEquals(set, FontFeatureSet.Empty) ? null : set;
+    }
+
     /// <summary>The values of <c>frame-sizing</c> (CSS Sizing 4 §5.3); <see cref="FrameSizing"/> is an index into them.</summary>
     internal static readonly string[] FrameSizingWords = ["auto", "content-width", "content-height", "content-block-size", "content-inline-size"];
     /// <summary><c>scroll-marker-group</c> (CSS Overflow 5 section 3.2): 0 none, 1 before, 2 after; 4 is added for tabs, 0 for links.</summary>
@@ -482,11 +489,11 @@ internal struct TextExt
             case PropertyId.AppRegion: d.AppRegion = s.AppRegion; break;
             case PropertyId.Resize: d.Resize = s.Resize; break;
             case PropertyId.FontSizeAdjust: d.FontSizeAdjust = s.FontSizeAdjust; d.FontSizeAdjustMetric = s.FontSizeAdjustMetric; break;
-            case PropertyId.FontVariantLigatures: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Ligatures, s.Features?.Get(FontFeatureSet.Ligatures)); break;
-            case PropertyId.FontVariantCaps: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Caps, s.Features?.Get(FontFeatureSet.Caps)); break;
-            case PropertyId.FontVariantNumeric: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Numeric, s.Features?.Get(FontFeatureSet.Numeric)); break;
-            case PropertyId.FontVariantEastAsian: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.EastAsian, s.Features?.Get(FontFeatureSet.EastAsian)); break;
-            case PropertyId.FontVariantPosition: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Position, s.Features?.Get(FontFeatureSet.Position)); break;
+            case PropertyId.FontVariantLigatures: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Ligatures); break;
+            case PropertyId.FontVariantCaps: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Caps); break;
+            case PropertyId.FontVariantNumeric: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Numeric); break;
+            case PropertyId.FontVariantEastAsian: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.EastAsian); break;
+            case PropertyId.FontVariantPosition: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Position); break;
             case PropertyId.FontSynthesisPosition: d.NoPositionSynthesis = s.NoPositionSynthesis; break;
             case PropertyId.TextWrapStyle: d.TextWrapStyle = s.TextWrapStyle; break;
             case PropertyId.TextBoxTrim: d.TextBoxTrim = s.TextBoxTrim; break;
@@ -502,11 +509,11 @@ internal struct TextExt
             case PropertyId.HangingPunctuation: d.HangPunct = s.HangPunct; break;
             case PropertyId.MathDepth: d.MathDepth = s.MathDepth; break;
             case PropertyId.MathStyle: d.MathCompact = s.MathCompact; break;
-            case PropertyId.FontVariantEmoji: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Emoji, s.Features?.Get(FontFeatureSet.Emoji)); break;
+            case PropertyId.FontVariantEmoji: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Emoji); break;
             case PropertyId.FlexLineCount: d.FlexLineCountM1 = s.FlexLineCountM1; break;
             case PropertyId.WebkitBoxAlign: d.BoxAlign = s.BoxAlign; break;
-            case PropertyId.FontVariantAlternates: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Alternates, s.Features?.Get(FontFeatureSet.Alternates)); break;
-            case PropertyId.FontFeatureSettings: d.Features = (d.Features ?? FontFeatureSet.Empty).With(FontFeatureSet.Settings, s.Features?.Get(FontFeatureSet.Settings)); break;
+            case PropertyId.FontVariantAlternates: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Alternates); break;
+            case PropertyId.FontFeatureSettings: d.Features = CopyFeature(d.Features, s.Features, FontFeatureSet.Settings); break;
             case PropertyId.Zoom: d.OwnZoom = s.OwnZoom; break;
             case PropertyId.CornerTopLeftShape: d.CornerTopLeftK1 = s.CornerTopLeftK1; break;
             case PropertyId.CornerTopRightShape: d.CornerTopRightK1 = s.CornerTopRightK1; break;

@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
 using Xunit;
@@ -21,5 +22,17 @@ public class DisplayTransitionTests
         p.Focus(a);
         p.Advance(0);
         Assert.Equal(shown, p.Page.Styled.FindBySource(a.Index).Values.Display.IsNone ? "None" : "Block");
+    }
+
+    [Fact]
+    public void AllWithAllowDiscreteStartsOnlyForWhatChanged()
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<!doctype html><div id=a tabindex=0>x</div><style>#a{float:left;outline:none;transition:all 1s allow-discrete}#a:focus{float:right}</style>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        p.Advance(0);
+        p.Focus(p.Page.Document.GetElementById("a"));
+        p.Advance(0);
+        Assert.Equal(["float"], p.GetAnimations().Select(a => a.TransitionProperty));
     }
 }
