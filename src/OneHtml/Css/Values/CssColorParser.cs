@@ -235,6 +235,8 @@ internal static class CssColorParser
         }
     }
 
+    private static readonly string[] ColorChannelNames = ["r", "g", "b", "h", "s", "l", "w", "a", "c", "x", "y", "z"];
+
     // CSS Color 5, alpha( from <color> [ / <alpha-value> | none ]? ): the origin with another alpha, which is the relative color in the
     // origin's own space that keeps every channel.
     private static bool TryAlpha(TokenRange r, int fi, TokenRange inner, ColorParseOptions opt, int depth, out CssColor color)
@@ -252,20 +254,27 @@ internal static class CssColorParser
             return false;
         }
 
+        // The alpha is required, and of the origin's channels it may name only alpha.
         int slash = inner.SkipWs(inner.Next(at));
-        string given = string.Empty;
-        string shown = string.Empty;
-        if (slash < inner.To)
+        int value = slash < inner.To ? inner.SkipWs(slash + 1) : inner.To;
+        if (slash >= inner.To || !inner.IsDelim(slash, '/') || value >= inner.To || inner.SkipWs(inner.Next(value)) < inner.To)
         {
-            int value = inner.SkipWs(slash + 1);
-            if (!inner.IsDelim(slash, '/') || value >= inner.To || inner.SkipWs(inner.Next(value)) < inner.To)
-            {
-                return false;
-            }
-
-            given = " / " + inner.Sub(value, inner.Next(value)).RawText();
-            shown = " / " + DeferredColor.Channel(inner, value, isSpace: false);
+            return false;
         }
+
+        for (int i = value; i < inner.Next(value); i++)
+        {
+            foreach (string channel in ColorChannelNames)
+            {
+                if (inner.IsIdent(i, channel))
+                {
+                    return false;
+                }
+            }
+        }
+
+        string given = " / " + inner.Sub(value, inner.Next(value)).RawText();
+        string shown = " / " + DeferredColor.Channel(inner, value, isSpace: false);
 
         string space = origin.IsCurrentColor ? "srgb" : origin.Space switch
         {
@@ -284,7 +293,7 @@ internal static class CssColorParser
             "lch" or "oklch" => space + "(from " + source + " l c h",
             _ => "color(from " + source + " " + space + (space.StartsWith("xyz", StringComparison.Ordinal) ? " x y z" : " r g b"),
         };
-        TokenRange relative = TokenRange.Of(CssTree.ParseComponentValueList(channels + (given.Length == 0 ? " / alpha" : given) + ")").Values).Trim();
+        TokenRange relative = TokenRange.Of(CssTree.ParseComponentValueList(channels + given + ")").Values).Trim();
         if (relative.IsEmpty || !TryFunction(relative, relative.From, opt, depth + 1, out CssColor made))
         {
             return false;

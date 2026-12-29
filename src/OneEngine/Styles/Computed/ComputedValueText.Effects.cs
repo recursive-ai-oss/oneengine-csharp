@@ -65,6 +65,7 @@ internal static partial class ComputedValueText
             case PropertyId.ContainIntrinsicWidth: return ContainIntrinsicText(v.ContainIntrinsicWidth, (v.RemembersSize & 1) != 0);
             case PropertyId.ContainIntrinsicHeight: return ContainIntrinsicText(v.ContainIntrinsicHeight, (v.RemembersSize & 2) != 0);
             case PropertyId.ImageOrientation: return v.ImageOrientationNone ? "none" : "from-image";
+            case PropertyId.ImageAnimation: return v.ImageAnimation switch { ImageAnimationKind.Paused => "paused", ImageAnimationKind.Stopped => "stopped", ImageAnimationKind.Running => "running", _ => "normal" };
             case PropertyId.FontVariationSettings: return v.FontVariationSettings is null ? "normal" : v.FontVariationSettings.ToString();
             case PropertyId.WritingMode: return WritingModeNames[(int)v.WritingMode];
             case PropertyId.TextOrientation: return TextOrientationNames[(int)v.TextOrientation];

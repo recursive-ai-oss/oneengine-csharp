@@ -566,6 +566,7 @@ internal sealed partial class StyleComputer
         v.TextShadow = p.TextShadow;
         v.ImageRendering = p.ImageRendering;
         v.ImageOrientationNone = p.ImageOrientationNone;
+        v.ImageAnimation = p.ImageAnimation;
         v.FontVariationSettings = p.FontVariationSettings;
         v.FontOpticalSizingNone = p.FontOpticalSizingNone;
         v.WritingMode = p.WritingMode;

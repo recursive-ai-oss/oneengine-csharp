@@ -331,6 +331,12 @@ internal static partial class PropertyAnimator
     // curve's midpoint, so that bevel, round and square are evenly spread.
     private static double LerpCornerK1(double from, double to, double progress)
     {
+        // The round trip through the half corner is not exact, and a corner that does not move must stay the shape it is.
+        if (from.Equals(to) || progress == 0)
+        {
+            return from;
+        }
+
         double v = Math.Clamp(Lerp(HalfCorner(1 + from), HalfCorner(1 + to), progress), 0, 1);
         double convex = v < 0.5 ? 1 - v : v;
         double k = v <= 0 ? double.NegativeInfinity

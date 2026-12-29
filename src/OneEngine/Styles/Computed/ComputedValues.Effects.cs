@@ -106,6 +106,7 @@ public partial struct ComputedValues
         a.WillChangeContainingBlock == b.WillChangeContainingBlock &&
         a.WillChangeEffects == b.WillChangeEffects &&
         a.ImageOrientationNone == b.ImageOrientationNone &&
+        a.ImageAnimation == b.ImageAnimation &&
         Equals(a.FontVariationSettings, b.FontVariationSettings) &&
         a.FontOpticalSizingNone == b.FontOpticalSizingNone &&
         a.BackgroundBlendModes.AsSpan().SequenceEqual(b.BackgroundBlendModes);
@@ -129,6 +130,7 @@ public partial struct ComputedValues
         h.Add(v.HasViewTransitionName);
         h.Add(v.WillChange);
         h.Add(v.ImageOrientationNone);
+        h.Add(v.ImageAnimation);
         h.Add(v.FontVariationSettings);
         h.Add(v.FontOpticalSizingNone);
     }

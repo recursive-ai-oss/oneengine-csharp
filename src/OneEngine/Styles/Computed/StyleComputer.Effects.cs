@@ -276,6 +276,15 @@ internal sealed partial class StyleComputer
                 }
 
                 return false;
+            case PropertyId.ImageAnimation:
+                if (IsWord(v, "normal") || IsWord(v, "paused") || IsWord(v, "stopped") || IsWord(v, "running"))
+                {
+                    _r.ImageAnimation = IsWord(v, "paused") ? ImageAnimationKind.Paused : IsWord(v, "stopped") ? ImageAnimationKind.Stopped
+                        : IsWord(v, "running") ? ImageAnimationKind.Running : ImageAnimationKind.Normal;
+                    return true;
+                }
+
+                return false;
             case PropertyId.ImageOrientation:
                 if (IsWord(v, "from-image") || IsWord(v, "none"))
                 {
@@ -455,6 +464,7 @@ internal sealed partial class StyleComputer
             case PropertyId.WillChange: d.WillChange = s.WillChange; d.WillChangeEffects = s.WillChangeEffects; d.WillChangeContainingBlock = s.WillChangeContainingBlock; d.WillChangeFilterContainingBlock = s.WillChangeFilterContainingBlock; d.WillChangeGroup = s.WillChangeGroup; d.WillChangeZIndex = s.WillChangeZIndex; d.WillChangePosition = s.WillChangePosition; break;
             case PropertyId.BackgroundBlendMode: d.BackgroundBlendModes = s.BackgroundBlendModes; break;
             case PropertyId.ImageOrientation: d.ImageOrientationNone = s.ImageOrientationNone; break;
+            case PropertyId.ImageAnimation: d.ImageAnimation = s.ImageAnimation; break;
             case PropertyId.FontVariationSettings: d.FontVariationSettings = s.FontVariationSettings; break;
             case PropertyId.FontOpticalSizing: d.FontOpticalSizingNone = s.FontOpticalSizingNone; break;
             case PropertyId.WritingMode: d.WritingMode = s.WritingMode; break;

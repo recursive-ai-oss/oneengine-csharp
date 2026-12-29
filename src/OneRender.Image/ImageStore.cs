@@ -124,6 +124,14 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
                 {
                     Release(handle);
                 }
+
+                foreach (int handle in animation.Stills)
+                {
+                    if (handle >= 0)
+                    {
+                        Release(handle);
+                    }
+                }
             }
             else
             {
@@ -580,6 +588,36 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     }
 
     /// <inheritdoc/>
+    public bool TryGetStillImage(ImageHandle shown, bool first, out ImageHandle still)
+    {
+        still = shown;
+        lock (_gate)
+        {
+            int index = shown.Value;
+            if ((uint)index >= (uint)_owner.Count || _owner[index] is not { } animation)
+            {
+                return false;
+            }
+
+            int frame = first ? 0 : animation.FrameOf(index);
+            int handle = animation.Stills[frame];
+            if (handle < 0)
+            {
+                handle = _images.Count;
+                _images.Add(null);
+                _svg.Add(null);
+                _owner.Add(animation);
+                bool refused = (long)animation.Width * animation.Height > MaxWholePixels;
+                _sources[handle] = new Source(handle, animation.Width, animation.Height) { Frame = animation.Frames[frame], Owner = animation, Refused = refused };
+                animation.Stills[frame] = handle;
+            }
+
+            still = new ImageHandle(handle);
+            return true;
+        }
+    }
+
+    /// <inheritdoc/>
     public bool AdvanceAnimatedImages(double nowMs, bool paused, out double nextMs)
     {
         nextMs = double.PositiveInfinity;
@@ -617,7 +655,7 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         DropUndrawn(drawn);
         foreach (Animation a in _animations)
         {
-            bool isDrawn = false, visible = false;
+            bool isDrawn = false, visible = false, drawnStill = false;
             foreach (int h in a.Handles)
             {
                 isDrawn |= drawn.Contains(h);
@@ -625,7 +663,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             }
 
             // An image no list draws (display: none, a hidden ancestor, another document) keeps its place too; only one drawn outside the view waits.
-            a.Visible = isDrawn ? visible : a.Visible;
+            foreach (int h in a.Stills)
+            {
+                drawnStill |= h >= 0 && drawn.Contains(h);
+            }
+
+            // One drawn only as still frames has nothing to play to.
+            a.Visible = isDrawn ? visible : !drawnStill && a.Visible;
         }
     }
 
@@ -645,6 +689,8 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         {
             Frames = [.. image.Frames];
             Handles = new int[Frames.Length];
+            Stills = new int[Frames.Length];
+            Array.Fill(Stills, -1);
             Width = image.Width;
             Height = image.Height;
             _loops = image.LoopCount;
@@ -661,6 +707,12 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         public OneImage.ImageFrame[] Frames { get; }
 
         public int[] Handles { get; }
+
+        // The handle each frame is drawn under where it must stay; -1 until asked for.
+        public int[] Stills { get; }
+
+        // The frame a handle of this animation shows, one of either kind.
+        public int FrameOf(int handle) => Math.Max(0, Math.Max(Array.IndexOf(Handles, handle), Array.IndexOf(Stills, handle)));
 
         public int Width { get; }
 
