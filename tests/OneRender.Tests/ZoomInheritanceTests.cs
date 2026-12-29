@@ -30,6 +30,19 @@ public class ZoomInheritanceTests
         InteractivePage.Create("<!DOCTYPE html><html><head><style>html,body{margin:0}</style></head><body>" + body + "</body></html>",
             new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 600, ViewportHeight = 400, Scrollbars = ScrollbarMode.Hidden });
 
+    [Theory]
+    [InlineData("inset(10px)", "inset(10px)")]
+    [InlineData("inset(10px round 6px) border-box", "inset(10px round 6px) border-box")]
+    [InlineData("circle(30px at 9px 12px)", "circle(30px at 9px 12px)")]
+    [InlineData("polygon(round 3px, 0px 0px, 30px 0px, 0px 30px)", "polygon(round 3px, 0px 0px, 30px 0px, 0px 30px)")]
+    [InlineData("shape(from 9px 12px, line to 30px 30px, close)", "shape(from 9px 12px, line to 30px 30px, close)")]
+    [InlineData("inset(3px) circle(30px)", "inset(3px) circle(30px)")]
+    public void AZoomedBorderShapeIsReadUnzoomed(string value, string expected)
+    {
+        InteractivePage p = Open("<div id=a style=\"zoom:3;border-shape:" + value + "\"></div>");
+        Assert.Equal(expected, p.GetResolvedValue(p.Page.Document.GetElementById("a"), "border-shape"));
+    }
+
     [Fact]
     public void ExplicitlyInheritedLengthsAreUnchangedByTheChildsZoom()
     {

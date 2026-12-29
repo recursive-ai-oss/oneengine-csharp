@@ -919,7 +919,7 @@ public sealed partial class Painter
         FormattingContext ctx = _boxes.Make(_tree.BoxOf(f)).Context;
         bool column = ctx is FormattingContext.TableColumn or FormattingContext.TableColumnGroup;
         if (!(column || ctx is FormattingContext.TableRow or FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup)
-            || v.BorderCollapse != BorderCollapseKind.Separate || !radii.IsZero)
+            || !radii.IsZero)
         {
             return -1;
         }
@@ -964,6 +964,21 @@ public sealed partial class Painter
             {
                 CollectCells(row, ref k, RectF.Empty);
             }
+        }
+
+        // Collapsed borders leave no spacing: the layer is its own rectangle unless a cell that starts in it spans out of it (CSS Tables 3
+        // section 6.2 colours such a cell whole).
+        if (v.BorderCollapse == BorderCollapseKind.Collapse)
+        {
+            for (int i = 0; i < k; i++)
+            {
+                if (_cellRects[i].Right > area.Right + 0.5f || _cellRects[i].Bottom > area.Bottom + 0.5f)
+                {
+                    return k;
+                }
+            }
+
+            return -1;
         }
 
         // Cells that touch leave the layer one rectangle, unless a cell's own shape cuts it.

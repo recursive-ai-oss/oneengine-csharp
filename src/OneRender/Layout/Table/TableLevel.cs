@@ -57,6 +57,15 @@ internal struct TableRow
     public int CellCount;
     public double Spec;
     public bool SpecifiedHeight;
+
+    /// <summary>The percentage height of the row or of a cell of its own (NaN when none).</summary>
+    public double Percent;
+
+    /// <summary>Set while heights are shared out when <see cref="Percent"/> resolved against a definite height.</summary>
+    public bool PercentResolved;
+
+    /// <summary>Set while heights are shared out when every cell that starts in the row spans further rows.</summary>
+    public bool OnlySpans;
     public bool Collapsed;
 
     /// <summary>The row's collapsed state while heights are worked out as if no row were collapsed.</summary>
@@ -77,6 +86,9 @@ internal struct TableGroup
 
     /// <summary>The group's specified <c>height</c> in px (NaN when it has none): a minimum for the rows it holds.</summary>
     public double Spec;
+
+    /// <summary>The group's percentage <c>height</c> (NaN when it has none).</summary>
+    public double Percent;
 }
 
 internal struct TableColumn
@@ -85,6 +97,7 @@ internal struct TableColumn
     public int GroupBox;
     public double Fixed;
     public double Percent;
+
     /// <summary>The horizontal padding and borders a percentage width on a first-row cell adds to its column in a fixed layout (CSS2 section 17.5.2.1), zero for a border-box cell.</summary>
     public double PercentExtra;
     public double Min;
@@ -95,6 +108,10 @@ internal struct TableColumn
     public double NatMax;
     public double X;
     public bool Collapsed;
+
+    /// <summary>A column no cell starts in that has no width of its own: it takes no room and no spacing (CSS Tables 3 §3.3.2).</summary>
+    public bool Merged;
+    public bool Originates;
     public bool HasFixed;
     public int Frag;
     public int GroupFrag;
@@ -133,6 +150,9 @@ internal sealed class TableLevel
     public TableColumn[] Columns = new TableColumn[8];
     public TableUnit[] Units = new TableUnit[8];
     public int[] Captions = new int[2];
+
+    /// <summary>Scratch for the cells that span rows, in the order their heights are shared out.</summary>
+    public (int End, int Start, double Height, int Cell)[] Spans = new (int, int, double, int)[4];
     public int[] Busy = new int[1000];
     public TableEdge[] Horizontal = [];
     public TableEdge[] Vertical = [];
@@ -150,6 +170,9 @@ internal sealed class TableLevel
 
     /// <summary><see cref="GridMax"/> without what percentage columns ask for.</summary>
     public double GridMaxPlain;
+
+    /// <summary>Set when percentage columns add up to the whole table and others still ask for room.</summary>
+    public bool FillsRoom;
     public bool LimitReported;
 
     public void Reset()

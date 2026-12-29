@@ -229,7 +229,8 @@ internal sealed class CalcValue(CssQuantity quantity, in LengthContext context, 
     public double ResolveRaw(double percentBasis)
     {
         double v = _zoom == 1 ? _quantity.Resolve(in _context, percentBasis) : _zoom * _quantity.Resolve(in _context, percentBasis / _zoom);
-        return double.IsNaN(v) ? v : Math.Clamp(v, -Length.MaxMagnitude, Length.MaxMagnitude);
+        // CSS Values 4 section 10.9: a NaN the calculation makes of a definite basis is censored to 0; only an indefinite basis stays NaN.
+        return double.IsNaN(v) ? (double.IsNaN(percentBasis) ? v : 0) : Math.Clamp(v, -Length.MaxMagnitude, Length.MaxMagnitude);
     }
 
     public double Resolve(double percentBasis)
@@ -426,7 +427,7 @@ internal sealed class CalcSizeValue : IEquatable<CalcSizeValue>
         }
 
         double v = q.Resolve(in _context, double.IsFinite(percentBasis) ? percentBasis : 0);
-        result = double.IsNaN(v) ? 0 : v;
+        result = double.IsNaN(v) ? 0 : Math.Clamp(v, -Length.MaxMagnitude, Length.MaxMagnitude);
         return true;
     }
 

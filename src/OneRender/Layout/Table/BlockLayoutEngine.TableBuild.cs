@@ -143,6 +143,20 @@ public sealed partial class BlockLayoutEngine
             ref TableCell c = ref L.Cells[i];
             int limit = c.Limit == int.MaxValue ? L.RowCount : c.Limit;
             c.RowSpan = Math.Max(1, Math.Min(c.RowSpan <= 0 ? limit - c.Row : c.RowSpan, limit - c.Row));
+            L.Columns[c.Col].Originates = true;
+        }
+
+        // A fixed layout keeps every column.
+        if (L.CellCount > 0 && !IsFixedLayout(in tv))
+        {
+            for (int j = 0; j < L.ColumnCount; j++)
+            {
+                ref TableColumn col = ref L.Columns[j];
+                if (!col.Originates && !(col.Fixed > 0) && !(col.Percent > 0))
+                {
+                    col.Merged = col.Collapsed = true;
+                }
+            }
         }
     }
 
@@ -223,6 +237,7 @@ public sealed partial class BlockLayoutEngine
         g.FirstRow = L.RowCount;
         g.Collapsed = group.Values.Visibility == VisibilityKind.Collapse;
         g.Spec = group.Values.Height.Kind == LengthKind.Px ? group.Values.Height.Value : double.NaN;
+        g.Percent = group.Values.Height.Kind == LengthKind.Percent ? group.Values.Height.Value : double.NaN;
         int end = L.RowCount + rows;
         for (Box ch = group.FirstChild; !ch.IsNull; ch = ch.NextSibling)
         {

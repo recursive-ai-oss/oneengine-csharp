@@ -65,10 +65,11 @@ internal sealed class PositionTryRule
         return found is null ? null : Substitute(string.Concat(value.AsSpan(0, at), found, i < value.Length ? value.AsSpan(i + 1) : default), custom, depth + 1);
     }
 
-    /// <summary>The declarations as a style source; logical property names are turned into physical ones for a horizontal-tb, left-to-right box.</summary>
-    public StyleDeclaration.Source GetSource(bool rtl, IReadOnlyDictionary<string, string>? custom = null)
+    /// <summary>The declarations as a style source; logical property names are turned into physical ones for the box's writing mode and direction.</summary>
+    public StyleDeclaration.Source GetSource(WritingModeKind mode, bool rtl, IReadOnlyDictionary<string, string>? custom = null)
     {
-        if (_source is not null && !rtl && !UsesVar)
+        bool plain = mode == WritingModeKind.HorizontalTb && !rtl && !UsesVar;
+        if (_source is not null && plain)
         {
             return _source;
         }
@@ -77,7 +78,7 @@ internal sealed class PositionTryRule
         _unsetIds.Clear();
         foreach ((string prop, string value) in Declarations)
         {
-            string physical = PhysicalName(prop, rtl);
+            string physical = PhysicalName(prop, mode, rtl);
             if (UsesVar && Substitute(value, custom, 0) is var replaced && !ReferenceEquals(replaced, value))
             {
                 // Invalid at computed-value time reads as unset (CSS Variables 1 section 3.1).
@@ -100,7 +101,7 @@ internal sealed class PositionTryRule
 
         _declaration = d;
         var s = new StyleDeclaration.Source { Declaration = d };
-        if (!rtl && !UsesVar)
+        if (plain)
         {
             _source = s;
         }
@@ -135,26 +136,40 @@ internal sealed class PositionTryRule
         }
     }
 
-    private static string PhysicalName(string name, bool rtl)
+    // CSS Logical Properties 1 with Writing Modes 4 section 6.4: which side and size each flow-relative name stands for.
+    private static string PhysicalName(string name, WritingModeKind mode, bool rtl)
     {
         string n = name.ToLowerInvariant();
-        string start = rtl ? "right" : "left", end = rtl ? "left" : "right";
+        bool vertical = mode != WritingModeKind.HorizontalTb;
+        string start, end, blockStart, blockEnd;
+        if (!vertical)
+        {
+            (start, end) = rtl ? ("right", "left") : ("left", "right");
+            (blockStart, blockEnd) = ("top", "bottom");
+        }
+        else
+        {
+            (start, end) = rtl != (mode == WritingModeKind.SidewaysLr) ? ("bottom", "top") : ("top", "bottom");
+            (blockStart, blockEnd) = mode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl ? ("right", "left") : ("left", "right");
+        }
+
+        string inline = vertical ? "height" : "width", block = vertical ? "width" : "height";
         switch (n)
         {
-            case "inset-block-start": return "top";
-            case "inset-block-end": return "bottom";
+            case "inset-block-start": return blockStart;
+            case "inset-block-end": return blockEnd;
             case "inset-inline-start": return start;
             case "inset-inline-end": return end;
-            case "margin-block-start": return "margin-top";
-            case "margin-block-end": return "margin-bottom";
+            case "margin-block-start": return "margin-" + blockStart;
+            case "margin-block-end": return "margin-" + blockEnd;
             case "margin-inline-start": return "margin-" + start;
             case "margin-inline-end": return "margin-" + end;
-            case "inline-size": return "width";
-            case "block-size": return "height";
-            case "min-inline-size": return "min-width";
-            case "min-block-size": return "min-height";
-            case "max-inline-size": return "max-width";
-            case "max-block-size": return "max-height";
+            case "inline-size": return inline;
+            case "block-size": return block;
+            case "min-inline-size": return "min-" + inline;
+            case "min-block-size": return "min-" + block;
+            case "max-inline-size": return "max-" + inline;
+            case "max-block-size": return "max-" + block;
             default: return n;
         }
     }
