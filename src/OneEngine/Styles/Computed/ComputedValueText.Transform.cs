@@ -31,6 +31,53 @@ internal static partial class ComputedValueText
         return sb.Append(')').ToString();
     }
 
+    // Transforms 2 section 12: the computed value is the list of functions, not their matrix; lengths and percentages stay as they are.
+    internal static string TransformListText(TransformSpec spec)
+    {
+        if (spec.IsNone)
+        {
+            return "none";
+        }
+
+        var sb = new StringBuilder();
+        foreach (TransformFunction f in spec.Functions)
+        {
+            if (sb.Length > 0)
+            {
+                sb.Append(' ');
+            }
+
+            switch (f.Kind)
+            {
+                case TransformKind.Translate when f.Z == 0:
+                    sb.Append("translate(").Append(f.X.ToCss()).Append(", ").Append(f.Y.ToCss()).Append(')');
+                    break;
+                case TransformKind.Scale when f.C == 1:
+                    sb.Append("scale(").Append(SerializedText.Num(f.A)).Append(", ").Append(SerializedText.Num(f.B)).Append(')');
+                    break;
+                case TransformKind.Rotate when f.A == 0 && f.B == 0 && f.C == 1:
+                    sb.Append("rotate(").Append(Degrees(f.Angle)).Append(')');
+                    break;
+                case TransformKind.Rotate:
+                    sb.Append("rotate3d(").Append(SerializedText.Num(f.A)).Append(", ").Append(SerializedText.Num(f.B)).Append(", ").Append(SerializedText.Num(f.C)).Append(", ").Append(Degrees(f.Angle)).Append(')');
+                    break;
+                case TransformKind.Skew when f.B == 0:
+                    sb.Append("skewX(").Append(Degrees(f.A)).Append(')');
+                    break;
+                case TransformKind.Skew:
+                    sb.Append("skew(").Append(Degrees(f.A)).Append(", ").Append(Degrees(f.B)).Append(')');
+                    break;
+                default:
+                    TransformSpec.DescribeTransform(f, sb);
+                    break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Degrees(double radians) => SerializedText.Num(radians * 180 / Math.PI) + "deg";
+
     private static void AppendNumbers(StringBuilder sb, ReadOnlySpan<float> values)
     {
         for (int i = 0; i < values.Length; i++)

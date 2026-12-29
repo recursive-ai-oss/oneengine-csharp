@@ -474,6 +474,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _journalRecoverable = false;
         _journalPending = false;
         _caretValid = false;
+        _caretFixed = false;
         _edCaretItem = -1;
         _edSlotFirst = -1;
         _edSlotsOk = false;
