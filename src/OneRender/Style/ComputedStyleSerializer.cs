@@ -100,7 +100,7 @@ public static class ComputedStyleSerializer
                 return "normal";
             }
 
-            return sourceStyle is null ? text : WrittenKeyword(property, text, sourceStyle);
+            return sourceStyle is null || (property == "letter-spacing" && PastItsBound(node, in values, sourceStyle)) ? text : WrittenKeyword(property, text, sourceStyle);
         }
 
         RecursiveAI.OneHtml.Css.ComputedStyle? source = sourceStyle;
@@ -602,6 +602,14 @@ public static class ComputedStyleSerializer
 
     // Some keywords have no field in the engine's values because nothing in layout or paint depends on them: the specified keyword is the
     // computed value (CSS Cascade 5 §4.4), so it is read from the style the node came from.
+    // A permission element's letter spacing is held to its bounds, and its label inherits the held length: a written percentage that was
+    // held is then not the computed value. One within the bounds stays a percentage, as on any element.
+    private static bool PastItsBound(StyledNode node, in ComputedValues values, RecursiveAI.OneHtml.Css.ComputedStyle source) =>
+        (values.Ext.PermissionBounds || (node.Parent is { IsNull: false } parent && parent.Values.Ext.PermissionBounds))
+        && source.GetPropertyValue("letter-spacing") is { Length: > 1 } written && written[^1] == '%'
+        && double.TryParse(written.AsSpan(0, written.Length - 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double percent)
+        && Math.Abs((percent * values.FontSize / 100) - values.LetterSpacing.Value) > 1e-6;
+
     private static string WrittenKeyword(string property, string engine, RecursiveAI.OneHtml.Css.ComputedStyle source)
     {
         switch (property)

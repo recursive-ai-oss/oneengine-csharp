@@ -241,7 +241,8 @@ internal sealed partial class AnimationController
             return false;
         }
 
-        if (a.Pending != PendingKind.None)
+        // A CSS animation is pending only as far as script sees (its times already run), so its phase decides.
+        if (a.IsScript && a.Pending != PendingKind.None)
         {
             return true;
         }
@@ -814,6 +815,15 @@ internal sealed partial class AnimationController
         a.Cancel();
     }
 
+    // The pseudo-elements of a view transition are gone with it, and their animations with them (CSS Animations 1 section 3).
+    internal void CancelEverything()
+    {
+        foreach (ElementEffects e in _effects.Values)
+        {
+            CancelAll(e, Clock);
+        }
+    }
+
     /// <summary>
     /// Cancels the CSS transitions, and with <paramref name="animations"/> the CSS animations, of elements that were taken out of the
     /// document and put back before the page was styled again: removal ends them all the same (CSS Transitions 1 section 3, CSS Animations 1
@@ -876,7 +886,7 @@ internal sealed partial class AnimationController
 
             foreach (AnimationInstance a in kv.Value.Animations)
             {
-                if (a.IsScript ? !IsRelevant(a) : a.PlayState == PlayStateKind.Idle)
+                if (!IsRelevant(a) || (!a.IsScript && a.PlayState == PlayStateKind.Idle))
                 {
                     continue;
                 }

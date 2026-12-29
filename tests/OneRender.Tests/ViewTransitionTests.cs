@@ -1,3 +1,4 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Painting;
@@ -570,5 +571,76 @@ public class ViewTransitionTests
         RgbaImage image = DisplayListRasterizer.Render(list.Current, 200, 100, new RasterOptions());
         Assert.Equal(255, image.Pixels[((30 * image.Width) + 50) * 4]);
         Assert.Equal(0, image.Pixels[(((30 * image.Width) + 50) * 4) + 1]);
+    }
+
+    // CSS View Transitions 1 section 7.3: a ::backdrop with a name of its own is captured beside its element.
+    [Fact]
+    public void ANamedBackdropIsCaptured()
+    {
+        var page = new Page("dialog{margin:0;border:0;padding:0;width:40px;height:40px;view-transition-name:dialog}"
+            + "dialog::backdrop{width:40px;height:40px;background:rgb(0,0,255);view-transition-name:backdrop}" + Paused
+            + "::view-transition-group(backdrop){position:fixed;top:50px;left:120px}::view-transition-new(backdrop){animation:unset}");
+        MutableNode dialog = page.Document.CreateElement("dialog");
+        dialog.SetAttribute("id", "d");
+        page.Box.Parent.AppendChild(dialog);
+        page.Frame(0);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ShowModal(Ix.Id(page.Live, "d"));
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal((0, 0, 255), page.Pixel(130, 60));
+    }
+
+    // CSS View Transitions 1 section 7.9: the group's transform puts the picture where perspective showed the element.
+    [Fact]
+    public void AGroupStandsWhereThreeDimensionalTransformsPutItsElement()
+    {
+        var page = new Page("body{perspective:100px}#box{margin:20px 0 0 60px;transform:rotateX(45deg)}" + Paused
+            + "::view-transition-new(box){animation:unset}::view-transition-old(box){animation:unset;opacity:0}");
+        page.Frame(0);
+        (int X, int Y)[] points = [(62, 26), (58, 52), (99, 40), (101, 26), (80, 58)];
+        var before = points.Select(p => page.Pixel(p.X, p.Y)).ToList();
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(before, points.Select(p => page.Pixel(p.X, p.Y)).ToList());
+    }
+
+    // CSS Animations 1 section 4.2: the events of a pseudo-element's animations go to its originating element, which names it.
+    [Fact]
+    public void ThePseudoElementsAnimationsSendEvents()
+    {
+        var page = new Page();
+        page.Frame(0);
+        var seen = new List<string>();
+        page.Live.Events.AddEventListener(EventTarget.Of(page.Live.Page.Document.DocumentElement), "animationstart", e => seen.Add(((AnimationEvent)e).PseudoElement));
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+        page.Frame(16);
+
+        Assert.Contains("::view-transition-group(box)", seen);
+        Assert.Contains("::view-transition-new(box)", seen);
+    }
+
+    // CSS Transforms 2 section 11: at progress 0 a decomposed matrix is the first one again, its perspective row included.
+    [Fact]
+    public void APerspectiveMatrixSurvivesDecomposition()
+    {
+        double[] from = [0.9, 0.1, 0, 0.001, -0.2, 0.8, 0, -0.003, 0, 0, 1, 0, 200, 30, 0, 1];
+        double[] to = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 20, 100, 0, 1];
+        var result = new double[16];
+
+        Assert.True(OneRender.Animation.TransformMath.InterpolateMatrices(from, to, 0, result));
+        for (int i = 0; i < 16; i++)
+        {
+            Assert.Equal(from[i], result[i], 9);
+        }
     }
 }

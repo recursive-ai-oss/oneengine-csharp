@@ -38,8 +38,8 @@ internal sealed partial class StyleComputer
             v.FontStyle = FontStyleKind.Normal;
         }
 
-        v.WordSpacing = Held(v.WordSpacing, 0, 0.5 * em);
-        v.LetterSpacing = Held(v.LetterSpacing, -0.05 * em, 0.2 * em);
+        v.WordSpacing = Held(v.WordSpacing, 0, 0.5 * em, em);
+        v.LetterSpacing = Held(v.LetterSpacing, -0.05 * em, 0.2 * em, em);
         v.Ext.LetterSpacingRelative = false;
         foreach (ShadowSpec shadow in v.BoxShadow.Items)
         {
@@ -83,8 +83,9 @@ internal sealed partial class StyleComputer
         CornerRadius Bounded(CornerRadius r) => new(Smaller(r.Horizontal, "25%"), Smaller(r.Vertical, "50%"));
     }
 
-    private static Length Held(Length value, double min, double max) =>
-        value.IsPx ? Length.FromPx(Math.Clamp(value.Value, min, max)) : value;
+    // A percentage or a calculation with one is taken against the font size and bounded like a length: none gets past the limits.
+    private static Length Held(Length value, double min, double max, double em) =>
+        value.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? Length.FromPx(Math.Clamp(value.Resolve(em), min, max)) : value;
 
     private static string Px(double value) => value.ToString("0.######", CultureInfo.InvariantCulture) + "px";
 

@@ -159,7 +159,7 @@ public sealed class PageAnimation
     /// <summary>The start time in ms on the timeline, NaN when unresolved. Setting it follows §4.4.5.</summary>
     public double StartTime
     {
-        get => _core.StartTime;
+        get => _core.StartUnreported && _core.Pending == PendingKind.Play ? double.NaN : _core.StartTime;
         set
         {
             _page.PrepareAnimationOperation(_core);
