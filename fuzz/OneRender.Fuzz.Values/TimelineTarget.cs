@@ -1,0 +1,109 @@
+using System;
+using System.Text;
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Style;
+using RecursiveAI.OneHtml;
+
+namespace OneRender.Fuzz;
+
+/// <summary>
+/// Scroll and view timeline values on hostile text. Two bytes pick two timeline properties, the rest is one value for each, split at the
+/// first newline. A page with a scroller, a view subject and animations takes them from its style sheet and inline style, then ticks and
+/// scrolls; the same text goes to the script entry points that parse a range or an inset. Computed values must serialize, and only
+/// argument exceptions may leave those entry points.
+/// </summary>
+internal static class TimelineTarget
+{
+    private static readonly string[] Props =
+    [
+        "animation-timeline", "animation-range", "animation-range-start", "animation-range-end", "scroll-timeline", "scroll-timeline-name",
+        "scroll-timeline-axis", "view-timeline", "view-timeline-name", "view-timeline-axis", "view-timeline-inset", "timeline-scope", "animation",
+    ];
+
+    public static void Run(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+        {
+            return;
+        }
+
+        string raw = Encoding.UTF8.GetString(data[2..]);
+        int cut = raw.IndexOf('\n', StringComparison.Ordinal);
+        string first = cut < 0 ? raw : raw[..cut];
+        string second = cut < 0 ? raw : raw[(cut + 1)..];
+        string a = Props[data[0] % Props.Length], b = Props[data[1] % Props.Length];
+        string css = "@keyframes k{from{opacity:0}to{opacity:1;width:50px}}"
+            + "#s{overflow:scroll;height:100px;scroll-timeline:--s block}#v{height:50px;view-timeline:--v;animation:k 1s linear;animation-timeline:--v}"
+            + "#t{animation:k linear;animation-timeline:scroll(nearest)}#u{animation:k linear;animation-timeline:view();animation-range:entry 10% exit 90%}"
+            + "#v{" + a + ":" + first + "}#t{" + b + ":" + second + "}#s{" + a + ":" + second + "}body{" + b + ":" + first + "}";
+        string html = "<style>" + css + "</style><div id=s><div style='height:300px'></div><div id=v>v</div><div id=t>t</div><div id=u>u</div>"
+            + "<div style='height:300px'></div></div>";
+
+        InteractivePage p;
+        try
+        {
+            p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 200 }, new InteractionOptions { AnimationStartTime = 0 });
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
+            return;
+        }
+
+        Node s = p.Page.Document.GetElementById("s");
+        Node v = p.Page.Document.GetElementById("v");
+        Serialize(p, "v");
+        Serialize(p, "t");
+        Serialize(p, "s");
+        p.Advance(16);
+        p.ScrollTo(s, new ScrollToOptions { Top = 250 });
+        p.Advance(32);
+        if (!v.IsNull)
+        {
+            try
+            {
+                PageTimeline view = p.CreateViewTimeline(v, TimelineAxis.Block, first);
+                _ = view.CurrentTime;
+                _ = view.StartOffset;
+                _ = view.EndOffset;
+            }
+            catch (ArgumentException)
+            {
+            }
+        }
+
+        foreach (PageAnimation animation in p.GetAnimations())
+        {
+            try
+            {
+                animation.RangeStart = first;
+                animation.RangeEnd = second;
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            _ = animation.RangeStart;
+            _ = animation.RangeEnd;
+            _ = animation.CurrentTime;
+        }
+
+        p.ScrollTo(s, new ScrollToOptions { Top = 0 });
+        p.Advance(48);
+    }
+
+    private static void Serialize(InteractivePage p, string id)
+    {
+        Node n = p.Page.Document.GetElementById(id);
+        if (n.IsNull)
+        {
+            return;
+        }
+
+        ComputedValues v = p.Page.Styled.FindBySource(n.Index).Values;
+        for (PropertyId property = PropertyId.AnimationTimeline; property <= PropertyId.TimelineScope; property++)
+        {
+            _ = ComputedValueText.Get(property, v);
+        }
+    }
+}
