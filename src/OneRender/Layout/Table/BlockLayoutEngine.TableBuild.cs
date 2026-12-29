@@ -580,13 +580,38 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
-            if (differs && covered == need)
+            // Where the grid has columns or rows that no cell reaches and nothing else borders them, the table's one side would run the cells' border
+            // across the empty part, so the cells draw their own.
+            bool hollow = covered < need && whole.Prio > 0 && EmptyPieces(L, side) >= need - covered;
+            if (hollow || differs && covered == need)
             {
                 mask |= (byte)(1 << side);
             }
         }
 
         return mask;
+    }
+
+    private static int EmptyPieces(TableLevel L, int side)
+    {
+        int R = L.RowCount, C = L.ColumnCount, empty = 0;
+        if (side is 0 or 2)
+        {
+            for (int c = 0; c < C; c++)
+            {
+                empty += EdgeStyle(in L.Horizontal[((side == 0 ? 0 : R) * C) + c]) == BorderStyleKind.None ? 1 : 0;
+            }
+        }
+        else
+        {
+            int line = side == 1 ? LineRight(L, 0, C) : LineLeft(L, 0, C);
+            for (int r = 0; r < R; r++)
+            {
+                empty += EdgeStyle(in L.Vertical[(r * (C + 1)) + line]) == BorderStyleKind.None ? 1 : 0;
+            }
+        }
+
+        return empty;
     }
 
     // In a right-to-left table column 0 is the rightmost, so a box's left edge lies on the grid line after its last column.

@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Numerics;
 
@@ -15,14 +14,9 @@ namespace RecursiveAI.OneHtml.Css;
 internal sealed class PseudoStyleCache
 {
     private const int KindCount = 64;
-    private readonly ConcurrentDictionary<long, ComputedStyle> _present;
+    private readonly PresentStyles _present = new();
     private readonly long[]?[] _absent = new long[]?[KindCount];
     private readonly long[]?[] _boxless = new long[]?[KindCount];
-
-    public PseudoStyleCache() => _present = new();
-
-    // Made at its size: growing a concurrent dictionary takes all its locks and files every entry again.
-    private PseudoStyleCache(int styles) => _present = new(-1, styles);
 
     /// <summary>Whether the key was recorded as generating no box, its style not computed.</summary>
     public bool IsBoxless(long key) => IsSet(_boxless, key);
@@ -69,7 +63,7 @@ internal sealed class PseudoStyleCache
     /// <param name="keep">A further test of a new index, or null.</param>
     public PseudoStyleCache Carry(int[]? oldToNew, IEnumerable<int> distrust, Func<int, bool>? keep)
     {
-        var carried = new PseudoStyleCache(_present.Count);
+        var carried = new PseudoStyleCache();
         long[] dropped = [];
         foreach (int element in distrust)
         {
@@ -92,12 +86,31 @@ internal sealed class PseudoStyleCache
             return element >= 0 && ((element >> 6) >= dropped.Length || (dropped[element >> 6] & (1L << (int)(element & 63))) == 0) && (keep is null || keep((int)element));
         }
 
-        foreach ((long key, ComputedStyle style) in _present)
+        // A commit that changes nothing a held style belongs to (most do) takes the styles over without copying them.
+        bool all = true;
+        foreach ((long key, ComputedStyle _) in _present)
         {
             long element = key >> 6;
-            if (Stays(ref element))
+            if (!Stays(ref element) || element != key >> 6)
             {
-                carried._present[(element << 6) | (key & (KindCount - 1))] = style;
+                all = false;
+                break;
+            }
+        }
+
+        if (all)
+        {
+            carried._present.ShareFrom(_present);
+        }
+        else
+        {
+            foreach ((long key, ComputedStyle style) in _present)
+            {
+                long element = key >> 6;
+                if (Stays(ref element))
+                {
+                    carried._present.GetOrAdd((element << 6) | (key & (KindCount - 1)), style);
+                }
             }
         }
 

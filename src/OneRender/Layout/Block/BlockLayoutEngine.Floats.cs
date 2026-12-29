@@ -400,7 +400,7 @@ public sealed partial class BlockLayoutEngine : IFloatMover
     {
         for (Box c = _boxes.Make(box).FirstChild; !c.IsNull; c = c.NextSibling)
         {
-            if (c.Values.ColumnSpan == ColumnSpanKind.All || Fragmenter.IsColumnedLegend(c))
+            if (c.Values.ColumnSpan == ColumnSpanKind.All)
             {
                 return true;
             }
@@ -553,7 +553,7 @@ public sealed partial class BlockLayoutEngine : IFloatMover
             s.MaxBottomRight = bottom;
         }
 
-        if (w > 0 && h > 0 && !s.Capped)
+        if ((w > 0 || h > 0) && !s.Capped)
         {
             if (_floatCount - s.FloatBase >= MaxFloats)
             {

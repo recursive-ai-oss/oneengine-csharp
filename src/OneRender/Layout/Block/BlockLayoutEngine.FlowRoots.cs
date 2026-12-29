@@ -137,7 +137,10 @@ public sealed partial class BlockLayoutEngine
             // The same axes with the other block direction (vertical-lr inline-level boxes among vertical-rl lines): an ordinary box whose
             // sides are only turned over, so its own size rules apply unchanged.
             FragmentMark m2 = parent.IsNull ? _out.MarkRoot() : _out.Mark(parent);
+            // CSS Align 3 section 6.2: a block-level box that aligns itself in its containing block takes the fit-content width.
+            _shrinkNext = blockLevel && v.Width.IsAuto && v.JustifySelf is not (AlignKind.Auto or AlignKind.Normal or AlignKind.Stretch);
             Fragment r2 = RunFlowRoot(c, parent, double.NaN, double.NaN, containing, basisH, false, blockLevel);
+            _shrinkNext = false;
             Rect b2 = r2.IsNull ? default : r2.BorderBox;
             _out.Truncate(m2);
             _frag.DropPlansFrom(m2.Count);

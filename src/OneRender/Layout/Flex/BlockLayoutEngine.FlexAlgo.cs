@@ -415,9 +415,9 @@ public sealed partial class BlockLayoutEngine
         bool crossVertical = (cv.OwnFrame == FlowFrame.HorizontalTb) == row;
         bool alongMain = (iv.OwnFrame != FlowFrame.HorizontalTb) != crossVertical;
         if (!row && a is AlignKind.Baseline or AlignKind.LastBaseline && !alongMain
-            && (cv.WritingMode != WritingModeKind.HorizontalTb || iv.WritingMode != WritingModeKind.HorizontalTb))
+            && iv.WritingMode != cv.WritingMode)
         {
-            a = iv.WritingMode != cv.WritingMode ? AlignKind.FlexStart : a == AlignKind.Baseline ? AlignKind.Start : AlignKind.End;
+            a = AlignKind.FlexStart;
         }
 
         it.Align = a;
@@ -433,7 +433,9 @@ public sealed partial class BlockLayoutEngine
             it.Flags |= last ? BaselineFlag | LastBaselineFlag : BaselineFlag;
             // Items whose baselines lie on the same side share one group (§9.3): an item's first baseline sits at its block-start side, its
             // last one at the other. An item with a synthesized baseline goes with the container.
-            bool end = last;
+            // A vertical column's item with lines across the main axis has a synthesized baseline; its group starts where the writing mode
+            // does, which wrap-reverse puts at the line's end.
+            bool end = last ^ (!row && !alongMain && cv.WritingMode != WritingModeKind.HorizontalTb && cv.FlexWrap is FlexWrapKind.WrapReverse or FlexWrapKind.BalanceReverse);
             if (alongMain)
             {
                 bool lowSide = StartIsLow(iv.OwnFrame, iv.Direction == DirectionKind.Rtl, crossVertical) != last;

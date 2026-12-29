@@ -673,7 +673,20 @@ internal sealed partial class InlineWorker
 
                         // That line has its indent too (after a forced break with each-line or hanging).
                         double dx = !_boxes.Make(_el[k].Box).Values.DisplayWasInlineLevel ? 0 : _container.Values.Direction == DirectionKind.Rtl ? -indent : indent;
-                        QueueAbs(in request, k, request.ContentLeft + xOff, request.ContentTop + top, cbBox >= 0 ? lastCbFrag : -1, dx: dx);
+
+                        // CSS2 §9.4.3: the empty line's point moves with the relatively positioned inline boxes around the box.
+                        double dy = 0;
+                        for (Box a = _boxes.Make(_el[k].Box).Parent; !a.IsNull && a.Index != _container.Index; a = a.Parent)
+                        {
+                            if (a.Kind == BoxKind.Inline && a.Values.Position == PositionKind.Relative)
+                            {
+                                BlockLayoutEngine.RelativeOffset(in a.Values, _availW, ContainerDefiniteHeight(), _container.Values.Direction == DirectionKind.Rtl, out double rdx, out double rdy);
+                                dx += rdx;
+                                dy += _container.Values.OwnFrame == FlowFrame.VerticalLr ? -rdy : rdy;
+                            }
+                        }
+
+                        QueueAbs(in request, k, request.ContentLeft + xOff, request.ContentTop + top, cbBox >= 0 ? lastCbFrag : -1, dx: dx, dy: dy);
                     }
                 }
             }
@@ -1186,7 +1199,7 @@ internal sealed partial class InlineWorker
             if (_deferredN == 0 && (el.W2 <= Eps || el.W2 + fw <= avail + Eps))
             {
                 Box fb = _boxes.Make(el.Box);
-                Fragment f = ex.PlaceFloat(in request, _parent, fb, request.BfcTop + top, out Rect margin);
+                Fragment f = PlaceFloatContained(in request, ex, fb, request.BfcTop + top, out Rect margin);
                 el.Frag = f.IsNull ? int.MaxValue : f.Index;
                 placed = true;
                 if (!f.IsNull && fb.Values.Ext.InitialLetterSize >= 1 && margin.Y > request.BfcTop + top + Eps)
@@ -1259,11 +1272,24 @@ internal sealed partial class InlineWorker
                 continue;
             }
 
-            Fragment f = ex.PlaceFloat(in request, _parent, _boxes.Make(el.Box), request.BfcTop + lineBottom, out _);
+            Fragment f = PlaceFloatContained(in request, ex, _boxes.Make(el.Box), request.BfcTop + lineBottom, out _);
             el.Frag = f.IsNull ? int.MaxValue : f.Index;
         }
 
         _deferredN = 0;
+    }
+
+    // CSS2 §10.1 item 4: a box inside a float that sits in a positioned inline box is contained by that inline box, as one inside an atomic inline is.
+    private Fragment PlaceFloatContained(in InlineLayoutRequest request, IExclusionSpace ex, Box floatBox, double minBfcTop, out Rect marginBox)
+    {
+        int absBefore = _host?.AbsoluteCount ?? 0;
+        Fragment f = ex.PlaceFloat(in request, _parent, floatBox, minBfcTop, out marginBox);
+        if (!f.IsNull && _host is not null && _host.AbsoluteCount > absBefore && PositionedInlineAncestor(floatBox.Index) is var cbBox && cbBox >= 0)
+        {
+            _host.SetAbsoluteContainingBox(absBefore, cbBox, f.Index);
+        }
+
+        return f;
     }
 
     private double TextWidth(int e, int ca, int cb, out int seps)

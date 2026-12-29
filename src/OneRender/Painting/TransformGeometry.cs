@@ -76,7 +76,8 @@ internal static class TransformGeometry
         float ox = (float)(parentBorder.X + parent.PerspectiveOrigin.X.Resolve(parentBorder.Width));
         float oy = (float)(parentBorder.Y + parent.PerspectiveOrigin.Y.Resolve(parentBorder.Height));
         Matrix4x4 p = Matrix4x4.Identity;
-        p.M34 = (float)(-1.0 / parent.Perspective);
+        // CSS Transforms 2 section 7: a perspective below 1px is rendered as 1px.
+        p.M34 = (float)(-1.0 / Math.Max(1, parent.Perspective));
         m = Matrix4x4.CreateTranslation(-ox, -oy, 0) * p * Matrix4x4.CreateTranslation(ox, oy, 0);
         return true;
     }
