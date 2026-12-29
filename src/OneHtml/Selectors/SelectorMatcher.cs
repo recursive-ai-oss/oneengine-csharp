@@ -2101,7 +2101,7 @@ internal static class SelectorMatcher
                     return OnScrollPart(ref c, el, Css.ScrollPartStates.FocusWithin);
                 }
 
-                return c.State is not null && InChain(ref c, c.State.Focus, el, false, true); // no further than the top layer, as :hover
+                return c.State is not null && InChain(ref c, c.State.Focus, el, false);
             case PseudoKind.Target:
                 return c.State is not null && InChain(ref c, c.State.Target, el, true);
             case PseudoKind.TargetWithin:

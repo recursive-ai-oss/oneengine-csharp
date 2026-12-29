@@ -33,15 +33,6 @@ public class FocusRingHeuristicTests
     }
 
     [Fact]
-    public void ScriptFocusTakingOverFromAClickedInputShowsNone()
-    {
-        InteractivePage page = Page("<input id=i><div id=t tabindex=0></div>");
-        Press(page, 0);
-        page.Focus(Id(page, "t"));
-        Assert.False(Ring(page));
-    }
-
-    [Fact]
     public void AKeyOnAClickedElementShowsItsRing()
     {
         InteractivePage page = Page("<div id=t tabindex=0></div>");

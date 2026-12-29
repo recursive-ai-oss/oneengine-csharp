@@ -1068,9 +1068,12 @@ public sealed partial class InteractivePage
         // Events the engine fires for the user's action (change after a commit or a pick) are trusted (DOM Standard §2.2 isTrusted; HTML §4.10.5.5).
         if (type == "change" && target.IsElement)
         {
-            // Before the listeners run, so that they see the control as the user's.
+            // Before the listeners run, so that they see the control as the user's. A listener of an earlier event may have removed it.
             SetUserValidity([target], true);
-            target = Renode(target);
+            if (Renode(target) is { IsNull: false } current)
+            {
+                target = current;
+            }
         }
 
         var e = new DomEvent(type, bubbles, cancelable);

@@ -82,7 +82,7 @@ public sealed partial class InteractivePage
 
     private bool? _focusVisibleOverride;
 
-    private bool _scriptFocusShows = true;
+    private bool _pressedNothing;
     private bool _focusedTextEntry;
 
     // HTML §6.6.4: a focused element shows the ring once the keyboard is used on it, and once it comes to take text.
@@ -400,7 +400,7 @@ public sealed partial class InteractivePage
         Node old = _focused;
         if (target.IsNull && reason == FocusReason.PointingDevice)
         {
-            _scriptFocusShows = true;
+            _pressedNothing = true;
         }
 
         if (old.Equals(target))
@@ -408,20 +408,19 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
-        // Selectors 4 §11 / HTML §6.6.4: keyboard focus shows the ring; pointer focus only on text entry. Script focus shows it after
-        // keyboard input; after a pointer it follows the element focused last (a blur() by script changes nothing), and it shows when the
-        // pointer pressed on something that cannot be focused.
+        // Selectors 4 §11 / HTML §6.6.4: keyboard focus shows the ring; pointer focus only on text entry. Script focus follows the last
+        // kind of user input and whether the previous focus showed, and shows after a press on something that cannot be focused.
         // HTML §6.6.4 ("focus-visible"): an element that supports keyboard text entry always matches, however it was focused. A select with
         // base appearance is a button to the pointer.
         bool visible = _focusVisibleOverride is { } forced ? forced : (!target.IsNull && FocusRules.IsTextEntry(target) && !IsBaseDropDown(target)) || reason switch
         {
             FocusReason.Keyboard => true,
             FocusReason.PointingDevice => false,
-            _ => !_lastInputWasPointer || _scriptFocusShows,
+            _ => !_lastInputWasPointer || _focusVisible || _pressedNothing,
         };
         if (!target.IsNull)
         {
-            _scriptFocusShows = visible && reason != FocusReason.PointingDevice;
+            _pressedNothing = false;
         }
 
         _focusedTextEntry = !target.IsNull && FocusRules.IsTextEntry(target);
