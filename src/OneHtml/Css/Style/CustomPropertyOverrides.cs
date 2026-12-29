@@ -87,7 +87,7 @@ public sealed class CustomPropertyOverrides
         CheckTarget(element, name);
 
         ComponentValueList tokens = CssTree.ParseComponentValueList(value).Values.Trimmed();
-        if (!VarSubstitution.IsValidSyntax(tokens) || !IsDeclarationValue(tokens))
+        if (!VarSubstitution.IsValidSyntax(tokens) || !VarSubstitution.IsDeclarationValue(tokens))
         {
             throw new ArgumentException("The value is not valid in a custom property.", nameof(value));
         }
@@ -230,30 +230,6 @@ public sealed class CustomPropertyOverrides
         _count = 0;
         _document = null;
         Changed();
-    }
-
-    // A custom property's value may hold any tokens (CSS Variables 1 section 2) except the ones that would end a declaration: a bad string or bad url
-    // anywhere, and at the top level a semicolon or a closing bracket with no opener.
-    private static bool IsDeclarationValue(ComponentValueList value)
-    {
-        TokenRange r = TokenRange.Of(value);
-        for (int i = r.From; i < r.To; i++)
-        {
-            if (r.Kind(i) is CssTokenKind.BadString or CssTokenKind.BadUrl)
-            {
-                return false;
-            }
-        }
-
-        for (int i = r.From; i < r.To; i = r.Next(i))
-        {
-            if (r.Kind(i) is CssTokenKind.Semicolon or CssTokenKind.RightBracket or CssTokenKind.RightParen or CssTokenKind.RightBrace)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private void Changed()

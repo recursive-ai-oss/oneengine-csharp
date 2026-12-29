@@ -338,6 +338,14 @@ public sealed class StyleTable
 
     internal double RootFontSizeValue => _rootFontSize;
 
+    // For computing under an animated root font size; returns the one to put back.
+    internal double SwapRootFontSize(double size)
+    {
+        double was = _rootFontSize;
+        _rootFontSize = size;
+        return was;
+    }
+
     /// <summary>The root font facts that <c>rem</c>, <c>rex</c>, <c>rcap</c>, <c>rch</c> and <c>ric</c> resolve against; it changes with the root's font size, family, weight or style.</summary>
     internal ComputeEnvironment RootEnvironment => _rootEnv;
 
@@ -458,7 +466,7 @@ public sealed class StyleTable
     {
         ComputeEnvironment env = isRoot
             ? new ComputeEnvironment(_viewportWidth, _viewportHeight, 16, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes)
-            : _rootEnv with { ViewportWidth = _viewportWidth, ViewportHeight = _viewportHeight, RootFontSize = _rootFontSize, PrefersDark = _prefersDark, DevicePixelRatio = _dpr };
+            : _rootEnv with { ViewportWidth = _viewportWidth, ViewportHeight = _viewportHeight, PrefersDark = _prefersDark, DevicePixelRatio = _dpr };
         ref ComputedValues parentRow = ref _rows[hasParent ? parent.Index : 0].Values;
         ComputedValues values = _computer.Compute(declarations, in parentRow, hasParent, in env, isRoot);
         if (isRoot)
@@ -806,7 +814,7 @@ public sealed class StyleTable
     /// </summary>
     internal ComputedValues ComputeDetached(DeclarationSource declarations, StyleId parent, bool hasParent)
     {
-        var env = new ComputeEnvironment(_viewportWidth, _viewportHeight, _rootFontSize, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes);
+        var env = new ComputeEnvironment(_viewportWidth, _viewportHeight, _rootEnv.RootFontSize, PrefersDark: _prefersDark, DevicePixelRatio: _dpr, Palette: _systemColors, ForcedColors: _forcedColors, PageSchemes: _pageSchemes);
         _computer.KeepWidthsUnresolved = true;
         try
         {
