@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height)?>? pictureSize = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -807,16 +807,19 @@ internal static class SvgSerializer
 
     // SVG 2 section 7.8: an image's width or height that is auto is the picture's natural one, density corrected as an img's is (HTML,
     // "preferred density-corrected dimensions"). The renderer of the markup only knows the pixels of the file, so the size is written out.
-    private static List<(string Name, string Value)>? WithPictureSize(Node image, List<(string Name, string Value)>? geometry, Func<Node, (double Width, double Height)?> pictureSize)
+    private static List<(string Name, string Value)>? WithPictureSize(Node image, List<(string Name, string Value)>? geometry, Func<Node, (double Width, double Height, double Ratio)?> pictureSize)
     {
         string? width = Declared("width"), height = Declared("height");
         bool autoWidth = IsAuto(width), autoHeight = IsAuto(height);
-        if ((!autoWidth && !autoHeight) || pictureSize(image) is not { Width: > 0, Height: > 0 } natural)
+        if ((!autoWidth && !autoHeight) || pictureSize(image) is not { } natural)
         {
             return geometry;
         }
 
-        double w = natural.Width, h = natural.Height;
+        // CSS Images 3 section 5.2, the default sizing algorithm, with the default object size of 300 by 150.
+        bool sized = natural.Width > 0 && natural.Height > 0;
+        double ratio = sized ? natural.Width / natural.Height : natural.Ratio;
+        double w = 300, h = 150;
         if (!autoWidth)
         {
             if (!TryPx(width!.Trim(), out w))
@@ -824,7 +827,7 @@ internal static class SvgSerializer
                 return geometry;
             }
 
-            h = w * natural.Height / natural.Width;
+            h = ratio > 0 ? w / ratio : sized ? natural.Height : 150;
         }
         else if (!autoHeight)
         {
@@ -833,7 +836,15 @@ internal static class SvgSerializer
                 return geometry;
             }
 
-            w = h * natural.Width / natural.Height;
+            w = ratio > 0 ? h * ratio : 300;
+        }
+        else if (sized)
+        {
+            (w, h) = (natural.Width, natural.Height);
+        }
+        else if (ratio > 0)
+        {
+            (w, h) = ratio >= 2 ? (300d, 300 / ratio) : (150 * ratio, 150d);
         }
 
         geometry ??= [];

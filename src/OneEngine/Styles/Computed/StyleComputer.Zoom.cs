@@ -133,6 +133,9 @@ internal sealed partial class StyleComputer
         switch (id)
         {
             case PropertyId.FontSize: d.FontSize *= f; break;
+            case PropertyId.AnimationTimeline or PropertyId.AnimationRangeStart or PropertyId.AnimationRangeEnd or PropertyId.ViewTimelineInset:
+                d.Timelines = d.Timelines?.Scaled(id, f);
+                break;
             case PropertyId.Top: d.Top = d.Top.Scaled(f); break;
             case PropertyId.Right: d.Right = d.Right.Scaled(f); break;
             case PropertyId.Bottom: d.Bottom = d.Bottom.Scaled(f); break;

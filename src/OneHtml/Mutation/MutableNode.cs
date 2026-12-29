@@ -197,6 +197,12 @@ public readonly partial struct MutableNode : IEquatable<MutableNode>
     /// <summary>On a shadow host, its shadow root in either mode; otherwise the null node.</summary>
     public MutableNode ShadowRoot => D.Make(D.RootOfHost(S));
 
+    /// <summary>
+    /// True for an element the parser made from a start tag that named an attribute twice (the <c>duplicate-attribute</c> parse error).
+    /// Content Security Policy 3 "is element nonceable" refuses the nonce of such an element.
+    /// </summary>
+    public bool HadDuplicateAttributes => D.HadDuplicateAttributes(S);
+
     /// <summary>True for an element that has a shadow root.</summary>
     public bool IsShadowHost => D.RootOfHost(S) >= 0;
 
