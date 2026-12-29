@@ -24,6 +24,7 @@ public class ScriptTextPropertyAnimationTests
     [Theory]
     [InlineData("baseline-shift", "3em", "5em", "80px")]
     [InlineData("stroke-dasharray", "1em 2em", "1em 2em", "20px, 40px")]
+    [InlineData("dynamic-range-limit", "no-limit", "standard", "dynamic-range-limit-mix(standard 50%, no-limit 50%)")]
     [InlineData("text-size-adjust", "100%", "60%", "80%")]
     [InlineData("d", "path(\"M 0 0 H 100\")", "path(\"M 0 0 H 200\")", "path(\"M 0 0 H 150\")")]
     [InlineData("scrollbar-color", "black white", "white black", "rgb(128, 128, 128) rgb(128, 128, 128)")]

@@ -91,6 +91,13 @@ internal static class PropertyIds
     public static readonly int AnimationRangeEnd = Get("animation-range-end");
     public static readonly int AnimationRangeStart = Get("animation-range-start");
     public static readonly int AnimationTimeline = Get("animation-timeline");
+    public static readonly int AnimationTrigger = Get("animation-trigger");
+    public static readonly int TimelineTriggerActivationRangeEnd = Get("timeline-trigger-activation-range-end");
+    public static readonly int TimelineTriggerActivationRangeStart = Get("timeline-trigger-activation-range-start");
+    public static readonly int TimelineTriggerActiveRangeEnd = Get("timeline-trigger-active-range-end");
+    public static readonly int TimelineTriggerActiveRangeStart = Get("timeline-trigger-active-range-start");
+    public static readonly int TimelineTriggerName = Get("timeline-trigger-name");
+    public static readonly int TimelineTriggerSource = Get("timeline-trigger-source");
     public static readonly int ColumnCount = Get("column-count");
     public static readonly int ColumnWidth = Get("column-width");
     public static readonly int ContainerName = Get("container-name");
