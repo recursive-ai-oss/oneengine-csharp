@@ -132,11 +132,13 @@ public sealed partial class InteractivePage
     /// <param name="anchorOffset">The offset in it.</param>
     /// <param name="focusNode">The node it ends in.</param>
     /// <param name="focusOffset">The offset in it.</param>
-    /// <returns>False, changing nothing, when either point is invalid or the two are in different trees.</returns>
+    /// <returns>False, changing nothing, when either point is invalid.</returns>
+    /// <remarks>The two points may be in different trees (the document's and shadow trees): the selection then runs between them in shadow-including
+    /// tree order, as the composed range of the Selection API does.</remarks>
     public bool SetBaseAndExtent(Node anchorNode, int anchorOffset, Node focusNode, int focusOffset)
     {
         FlushPending();
-        return IsValidPoint(anchorNode, anchorOffset) && IsValidPoint(focusNode, focusOffset) && SetSelectionPoints(anchorNode, anchorOffset, focusNode, focusOffset);
+        return IsValidPoint(anchorNode, anchorOffset) && IsValidPoint(focusNode, focusOffset) && SetSelectionPoints(anchorNode, anchorOffset, focusNode, focusOffset, composed: true);
     }
 
     /// <summary>
@@ -305,7 +307,8 @@ public sealed partial class InteractivePage
         var sb = new StringBuilder();
         Node prev = default;
         // Walk the range's tree (the document's or a shadow tree) in order from its start; a text node contributes the part of its data inside the range.
-        for (Node n = sn; !n.IsNull; n = NextInTree(n))
+        bool composed = !SameTree(sn, en);
+        for (Node n = sn; !n.IsNull; n = composed ? NextShadowIncluding(n) : NextInTree(n))
         {
             if (n.IsElement && n.LocalName == "br" && sb.Length > 0 && ComparePoints(n, 0, sn, so) >= 0 && ComparePoints(n, 0, en, eo) < 0)
             {
@@ -504,10 +507,10 @@ public sealed partial class InteractivePage
 
     // ------------------------------------------------------------------ internals
 
-    private bool SetSelectionPoints(Node anchor, int anchorOffset, Node focus, int focusOffset)
+    private bool SetSelectionPoints(Node anchor, int anchorOffset, Node focus, int focusOffset, bool composed = false)
     {
-        // Selection API: both ends belong to one tree.
-        if (!SameTree(anchor, focus))
+        // Selection API: both ends belong to one tree, but for those setBaseAndExtent gives.
+        if (!composed && !SameTree(anchor, focus))
         {
             return false;
         }
@@ -636,21 +639,21 @@ public sealed partial class InteractivePage
             return ao.CompareTo(bo);
         }
 
-        // b inside a: compare the child of a that holds b with a's offset.
-        for (Node c = b; !c.Parent.IsNull; c = c.Parent)
+        // b inside a: compare the child of a that holds b with a's offset. A shadow tree comes before its host's children.
+        for (Node c = b; !Above(c).IsNull; c = Above(c))
         {
-            if (c.Parent.Equals(a))
+            if (Above(c).Equals(a))
             {
-                return IndexOf(c) < ao ? 1 : -1;
+                return c.IsShadowRoot || IndexOf(c) < ao ? 1 : -1;
             }
         }
 
         // a inside b.
-        for (Node c = a; !c.Parent.IsNull; c = c.Parent)
+        for (Node c = a; !Above(c).IsNull; c = Above(c))
         {
-            if (c.Parent.Equals(b))
+            if (Above(c).Equals(b))
             {
-                return IndexOf(c) < bo ? -1 : 1;
+                return c.IsShadowRoot || IndexOf(c) < bo ? -1 : 1;
             }
         }
 
@@ -659,20 +662,20 @@ public sealed partial class InteractivePage
         Node x = a, y = b;
         while (da > db)
         {
-            x = x.Parent;
+            x = Above(x);
             da--;
         }
 
         while (db > da)
         {
-            y = y.Parent;
+            y = Above(y);
             db--;
         }
 
-        while (!x.Parent.Equals(y.Parent))
+        while (!Above(x).Equals(Above(y)))
         {
-            x = x.Parent;
-            y = y.Parent;
+            x = Above(x);
+            y = Above(y);
         }
 
         if (x.Equals(y))
@@ -680,13 +683,45 @@ public sealed partial class InteractivePage
             return 0;
         }
 
-        return IndexOf(x) < IndexOf(y) ? -1 : 1;
+        return x.IsShadowRoot || (!y.IsShadowRoot && IndexOf(x) < IndexOf(y)) ? -1 : 1;
+    }
+
+    private static Node Above(Node n) => n.IsShadowRoot ? n.Host : n.Parent;
+
+    private static Node NextShadowIncluding(Node n)
+    {
+        if (n.IsShadowHost)
+        {
+            return n.ShadowRoot;
+        }
+
+        if (!n.FirstChild.IsNull)
+        {
+            return n.FirstChild;
+        }
+
+        for (Node c = n; !c.IsNull; c = Above(c))
+        {
+            if (c.IsShadowRoot)
+            {
+                if (!c.Host.FirstChild.IsNull)
+                {
+                    return c.Host.FirstChild;
+                }
+            }
+            else if (!c.NextSibling.IsNull)
+            {
+                return c.NextSibling;
+            }
+        }
+
+        return default;
     }
 
     private static int TreeDepth(Node n)
     {
         int d = 0;
-        for (Node c = n.Parent; !c.IsNull; c = c.Parent)
+        for (Node c = Above(n); !c.IsNull; c = Above(c))
         {
             d++;
         }

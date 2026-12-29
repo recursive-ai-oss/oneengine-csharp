@@ -1283,6 +1283,12 @@ public sealed partial class Painter
             AvoidBleed(clipKind, f, in v, in g, ref clipRect, in clipRadii);
         }
 
+        // A border shape may draw its border outside the border box, and the border area is wherever the border is.
+        if (ringClip && g.Shape == 2)
+        {
+            clipRect = RectF.Union(clipRect, ShapedRingBounds(f, in v, in g));
+        }
+
         if (!_cellClip.IsEmpty)
         {
             clipRect = RectF.Intersect(clipRect, _cellClip);
@@ -1349,6 +1355,9 @@ public sealed partial class Painter
                 return;
             }
 
+            // On the canvas the box is the root's, whose value counts even when the background is the body's (CSS Image Animation 1 §2).
+            Box owner = _boxes.Make(_tree.BoxOf(f));
+            info = info with { Handle = Played(canvas ? owner.Values.ImageAnimation : v.ImageAnimation, owner.Node.Index, image.Url!, info.Handle) };
             natural = info.Width > 0 || info.Height > 0;
             if (natural && _images is not null && _images.TryGetImageRatio(image.Url!, out double onlyRatio) && onlyRatio > 0)
             {

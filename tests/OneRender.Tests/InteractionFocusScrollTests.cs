@@ -407,6 +407,18 @@ public class WheelAndKeyScrollTests
     }
 
     [Fact]
+    public void KeyboardScrollsFromTheLastPressAfterBlur()
+    {
+        InteractivePage p = Ix.Page(Nested.Replace("id=inner", "id=inner tabindex=0", StringComparison.Ordinal), 300, 150);
+        p.HandlePointer(Ix.Down(10, 10));
+        p.HandlePointer(Ix.Up(10, 10));
+        p.Blur();
+        p.HandleKey(Ix.Key(" "));
+        Assert.True(p.Layout.ScrollTop(Ix.Id(p, "inner")) > 0);
+        Assert.Equal(0, p.Scroll.ViewportY);
+    }
+
+    [Fact]
     public void ArrowKeysAreLeftToTextFields()
     {
         InteractivePage p = Ix.Page("<input id=t><div style='height:2000px'></div>", 200, 100);
