@@ -504,6 +504,7 @@ internal sealed partial class AnimationController
 
         e.Stamp = _stamp;
         e.NodeIndex = node;
+        e.Svg = tree.HasSvgMotion && tree.SvgStateOf(node) is not null;
         if (!e.HasRow)
         {
             e.Base = tree.Styles[tree.StyleOf(node)];

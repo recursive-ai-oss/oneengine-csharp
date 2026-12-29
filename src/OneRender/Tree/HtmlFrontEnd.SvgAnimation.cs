@@ -74,6 +74,50 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
+    // The elements of drawings that script has just animated, while their nodes are made.
+    private HashSet<int>? _svgScripted;
+
+    /// <summary>
+    /// Gives each of these elements of a drawing a node, as declared motion does, so that effects made by script reach it (Web Animations 1
+    /// section 4.5: any element can be a target). Each drawing is read once, however many of its elements are named.
+    /// </summary>
+    internal void ReachDrawn(StyledTree tree, HashSet<int> elements)
+    {
+        StyleSource styles = _current;
+        var drawings = new SortedSet<int>();
+        foreach (int source in elements)
+        {
+            LayoutNode element = styles.Document.GetNode(source);
+            if (element.IsNull || element.Namespace != ElementNamespace.Svg || !tree.FindBySource(source).IsNull || tree.SvgMotionNodeOf(source) >= 0)
+            {
+                continue;
+            }
+
+            for (LayoutNode above = element.Parent; !above.IsNull; above = above.Parent)
+            {
+                StyledNode box = tree.FindBySource(above.Index);
+                if (!box.IsNull)
+                {
+                    if (tree.ReplacedOf(box.Index) == ReplacedKind.Svg)
+                    {
+                        drawings.Add(box.Index);
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        _svgScripted = elements;
+        foreach (int node in drawings)
+        {
+            LayoutNode svg = styles.Document.GetNode(tree.SourceIndexOf(node));
+            SvgMarkup(tree, node, svg, styles, tree.StyleOf(node), null, sync: true);
+        }
+
+        _svgScripted = null;
+    }
+
     // The markup of an inline svg; with `sync`, the nodes of the elements that can move are brought up to date from what it was made of.
     private string? SvgMarkup(StyledTree tree, int node, LayoutNode element, StyleSource styles, StyleId style, Func<Node, ComputedStyle, string?>? motion, bool sync)
     {
@@ -84,6 +128,7 @@ public sealed partial class HtmlFrontEnd
             visit = (n, cascaded) =>
             {
                 if (cascaded.IsDeclared("animation-name") || cascaded.IsDeclared("transition-duration") || cascaded.IsDeclared("transition-delay")
+                    || _svgScripted?.Contains(n.Index) == true
                     || (tree.HasSvgMotion && (n.Index == element.Index ? tree.SvgStateOf(node) is not null : tree.SvgMotionNodeOf(n.Index) >= 0)))
                 {
                     _svgMoving.Add(n);
