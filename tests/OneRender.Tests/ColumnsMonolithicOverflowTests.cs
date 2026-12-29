@@ -43,4 +43,17 @@ public class ColumnsMonolithicOverflowTests
             + "<div style='height:20px'></div><div id=s style='column-span:all;height:50px'></div></div>");
         Assert.Equal(50, Assert.Single(l.Pieces("s")).Y, 2);
     }
+
+    [Fact]
+    public void ColumnFlexItemsTallerThanTheColumnEachOverflowTheirOwn()
+    {
+        // The first column grows to the end of the item that starts it, so the second item starts the second column at its top.
+        MulticolTests.Lay l = MulticolTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:60px;width:100px'><div style='display:flex;flex-direction:column;height:200px'>"
+            + "<div id=b style='contain:size;height:100px'></div><div id=c style='contain:size;height:100px'></div></div></div>");
+        Rect b = Assert.Single(l.Pieces("b"));
+        Rect c = Assert.Single(l.Pieces("c"));
+        Assert.Equal(b.Y, c.Y, 2);
+        Assert.Equal(b.X + 50, c.X, 2);
+    }
 }

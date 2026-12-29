@@ -1368,7 +1368,18 @@ internal sealed partial class Fragmenter
                 }
 
                 ClearRecord();
+
+                // Unbreakable items too tall for a column, which the slicer moves nowhere, are left to it: it lets a fragmentainer grow to the end of
+                // the item that starts it, where fixed boundaries would push the next item down.
+                if (!wrap && !PushedAny(cs0) && HasTallContained(cnt))
+                {
+                    _ucN = cs0;
+                }
+
                 double cs = ApplyCuts(fFrag, frags, fs, cs0, _ucN - cs0);
+
+                // A column of items that no break moves is sliced as block content is, which also lets a fragmentainer grow past an
+                // unbreakable item taller than it; fixed boundaries are for items that were pushed.
                 if (_ucN > cs0)
                 {
                     changed = true;
@@ -1394,6 +1405,34 @@ internal sealed partial class Fragmenter
         }
 
         return 1;
+    }
+
+    // Whether an item of the track is unbreakable for its size containment and taller than a whole fragmentainer.
+    private bool HasTallContained(int count)
+    {
+        for (int k = 0; k < count; k++)
+        {
+            ref UItem it = ref _ui[_utrack[k]];
+            if (it.Bottom - it.Top > _uH + Eps && _boxes.Make(_t.BoxOf(it.Frag)).Values.HasSizeContainment)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool PushedAny(int from)
+    {
+        for (int i = from; i < _ucN; i++)
+        {
+            if (Math.Abs(_ucYs[i] - _ucYe[i]) > Eps)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool HasLanesItem(int n)
