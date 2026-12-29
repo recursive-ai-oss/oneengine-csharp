@@ -94,7 +94,8 @@ internal static class SmilValueMath
                     endY = v;
                 }
 
-                sb.Append(' ').Append(Format(v - origin));
+                // More places than other values get: the computed value rounds to six significant digits.
+                sb.Append(' ').Append(double.IsFinite(v - origin) ? (v - origin).ToString("0.########", CultureInfo.InvariantCulture) : "0");
             }
 
             at += count;

@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Painting;
 using OneRender.TestSupport;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Mutation;
@@ -110,6 +111,19 @@ public class SvgAnimationTests
         Assert.True(p.IsAnimating);
         p.Advance(32);
         Assert.Equal(["beginEvent", "endEvent"], seen);
+    }
+
+    [Fact]
+    public void AUseInAnotherDrawingFollowsTheAnimationOfWhatItCopies()
+    {
+        InteractivePage p = Ix.Page("<svg width=50 height=50 style=display:block><use href='#h'/></svg><svg style='display:none'><symbol id=h>"
+            + "<rect width=50 height=50 fill=red><set attributeName=fill to=lime begin=1s /></rect></symbol></svg>");
+        p.Advance(0);
+        p.Advance(2000);
+        var list = new RetainedDisplayList();
+        p.Repaint(new Painter(), list, new PaintOptions(400, 300) { Fonts = FontProviders.CreateDefault() });
+        RgbaImage shown = DisplayListRasterizer.Render(list.Current, 50, 50);
+        Assert.Equal([0, 255, 0, 255], shown.Pixels.AsSpan(0, 4).ToArray());
     }
 
     [Fact]

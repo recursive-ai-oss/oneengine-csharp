@@ -89,7 +89,7 @@ internal sealed partial class SmilController
     {
         foreach (SmilTimeline t in _timelines.Values)
         {
-            if (t.Events.Count > 0 || t.IsRunning())
+            if (t.Events.Count > 0 || t.Sought || t.IsRunning())
             {
                 return true;
             }

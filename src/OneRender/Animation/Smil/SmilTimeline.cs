@@ -233,15 +233,27 @@ internal sealed class SmilTimeline
 
     private static long Identity(SmilElement source, int serial) => unchecked(((long)source.Key * 1_000_003) + serial);
 
-    /// <summary>Forgets what has run, and the events not yet taken: the next advance starts from the beginning.</summary>
+    /// <summary>A seek whose events have not been worked out yet.</summary>
+    public bool Sought => _sought;
+
+    /// <summary>
+    /// The document has begun. A timeline sought before that goes on from where it was put; any other starts from the beginning,
+    /// without the events not yet taken.
+    /// </summary>
     public void Restart()
     {
-        Events.Clear();
-        _sought = _seekedTo >= 0;
-        if (_sought && !Paused)
+        if (_seekedTo >= 0)
         {
-            Origin -= _seekedTo;
+            if (!Paused)
+            {
+                Origin -= _seekedTo;
+            }
+
+            _seekedTo = -1;
+            return;
         }
+
+        Events.Clear();
 
         // Times script gave before the document began are offsets from its beginning.
         foreach (SmilElement e in Elements)
@@ -258,7 +270,6 @@ internal sealed class SmilTimeline
         }
 
         Time = 0;
-        _seekedTo = -1;
         Rerun();
     }
 
