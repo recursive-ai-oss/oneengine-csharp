@@ -697,7 +697,7 @@ public sealed partial class InteractivePage
 
         // Interaction that names a node that leaves is settled while the page still has the old numbering, so the events go to nodes
         // that are still in the page's document: focus fixup (HTML), and hover and press fall back to the nearest node that stays.
-        outcome |= SettleLeavingStates(from, to, ct);
+        outcome |= SettleLeavingStates(from, to, changes, ct);
         outcome |= FlushStates(ct);
 
         // A state that changed just now is in the page's styles and not in the step's.
@@ -1032,11 +1032,12 @@ public sealed partial class InteractivePage
     private static int[] Elements(Document document)
     {
         var list = new List<int>(document.NodeCount / 2);
-        for (int i = 0; i < document.NodeCount; i++)
+        var all = document.InTreeOrder;
+        for (int i = 0; i < all.Count; i++)
         {
-            if (document.GetNode(i).IsElement)
+            if (all[i] is { IsElement: true } element)
             {
-                list.Add(i);
+                list.Add(element.Index);
             }
         }
 
@@ -1072,18 +1073,19 @@ public sealed partial class InteractivePage
     }
 
     // Hover, press and focus on a node that is not in the new snapshot.
-    private InputOutcome SettleLeavingStates(WorkingSnapshot from, WorkingSnapshot to, CancellationToken ct)
+    private InputOutcome SettleLeavingStates(WorkingSnapshot from, WorkingSnapshot to, DocumentChanges changes, CancellationToken ct)
     {
         InputOutcome outcome = InputOutcome.None;
+        var shown = new ShownTree(changes, _page.Styled, from, to);
         bool Gone(Node n) => !n.IsNull && !to.Contains(from.ToMutable(n));
         Node Survivor(Node n)
         {
             // The flat tree (a shadow root is not an element the style state can name; its host stands in for it).
-            for (Node a = n; !a.IsNull; a = a.FlatParent)
+            for (MutableNode a = n.IsNull ? default : from.ToMutable(n); !a.IsNull; a = shown.FlatParent(a))
             {
-                if (a.IsElement && to.Contains(from.ToMutable(a)))
+                if (to.Contains(a) && a.Kind == NodeKind.Element)
                 {
-                    return a;
+                    return from.ToNode(a);
                 }
             }
 
@@ -1091,30 +1093,33 @@ public sealed partial class InteractivePage
         }
 
         // The node that now stands before where a removed one was: the end of what precedes its removed subtree, else that subtree's parent.
-        Node PlaceOf(Node n)
+        Node PlaceOf(Node node)
         {
-            while (!n.Parent.IsNull && Gone(n.Parent))
+            MutableNode n = from.ToMutable(node);
+            bool Left(MutableNode m) => !m.IsNull && !to.Contains(m);
+            while (Left(shown.Parent(n)))
             {
-                n = n.Parent;
+                n = shown.Parent(n);
             }
 
-            Node before = n.PreviousSibling;
-            while (!before.IsNull && Gone(before))
+            MutableNode before = shown.PreviousSibling(n);
+            while (Left(before))
             {
-                before = before.PreviousSibling;
+                before = shown.PreviousSibling(before);
             }
 
             if (before.IsNull)
             {
-                return Survivor(n.Parent);
+                MutableNode parent = shown.Parent(n);
+                return parent.IsNull ? default : Survivor(from.ToNode(parent));
             }
 
-            for (Node last = before.LastChild; !last.IsNull && !Gone(last); last = last.LastChild)
+            for (MutableNode last = shown.LastChild(before); !last.IsNull && to.Contains(last); last = shown.LastChild(last))
             {
                 before = last;
             }
 
-            return before;
+            return from.ToNode(before);
         }
 
         if (Gone(_focused))
@@ -1211,18 +1216,19 @@ public sealed partial class InteractivePage
         {
             Node survivor = default;
             bool detached = false;
-            for (Node cur = from.Document.GetNode(_hovered.Index); !cur.IsNull; cur = cur.FlatParent)
+            var shown = new ShownTree(changes, _page.Styled, from, to);
+            for (MutableNode cur = from.ToMutable(from.Document.GetNode(_hovered.Index)); !cur.IsNull; cur = shown.FlatParent(cur))
             {
-                bool gone = cur.Index >= oldToNew.Length || oldToNew[cur.Index] < 0;
-                if (gone || WasMoved(cur, from, changes))
+                bool gone = !to.Contains(cur);
+                if (gone || WasMoved(cur, changes))
                 {
                     detached = true;
                     continue;
                 }
 
-                if (cur.IsElement)
+                if (to.Contains(cur) && cur.Kind == NodeKind.Element)
                 {
-                    survivor = doc.GetNode(oldToNew[cur.Index]);
+                    survivor = to.ToNode(cur);
                     break;
                 }
             }
@@ -1305,14 +1311,14 @@ public sealed partial class InteractivePage
     }
 
     // True when the node is one of the batch's moved nodes (removed from where it was and inserted elsewhere, or at the same place again).
-    private static bool WasMoved(Node oldNode, WorkingSnapshot from, DocumentChanges changes)
+    private static bool WasMoved(MutableNode node, DocumentChanges changes)
     {
         if (changes.Moved.Count == 0)
         {
             return false;
         }
 
-        ulong key = from.ToMutable(oldNode).Key;
+        ulong key = node.Key;
         foreach (MovedNode m in changes.Moved)
         {
             if (m.Node.Key == key)
