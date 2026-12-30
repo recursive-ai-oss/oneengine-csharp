@@ -117,6 +117,10 @@ public class PageVersionTests
 
             if (previous is not null && !ReferenceEquals(previous, version))
             {
+                // The map kept in the version's own arrays, written again here after earlier versions used them.
+                int[] shared = previous.MapToShared(version);
+                Assert.Equal(previous.MapTo(version), shared);
+                Assert.Same(shared, previous.MapToShared(version));
                 spare = previous.Retire();
             }
 

@@ -2155,7 +2155,7 @@ public sealed partial class DocumentStyles
         DocumentStyles fallback = this;
         if (oldToNew is not null)
         {
-            newToOld = IsIdentity(oldToNew, newDocument.NodeCount) ? oldToNew : Inverse(oldToNew, newDocument.NodeCount);
+            newToOld = IsItsOwnInverse(oldToNew, newDocument.NodeCount) ? oldToNew : Inverse(oldToNew, newDocument.NodeCount);
 
             fallback = Remapped(newDocument, newContext, engine, newToOld, oldToNew);
         }
@@ -2855,6 +2855,25 @@ public sealed partial class DocumentStyles
     private static bool IsMap(int[] map, int newCount) => !map.AsSpan().ContainsAnyExceptInRange(-1, newCount - 1);
 
     private static bool IsIdentity(int[] map, int newCount) => map.Length == newCount && IndexRuns.Length(map, 0) == newCount;
+
+    // True when every node that stayed kept its index and there are as many places as before: the map then reads the same both ways.
+    private static bool IsItsOwnInverse(int[] map, int newCount)
+    {
+        if (map.Length != newCount)
+        {
+            return false;
+        }
+
+        for (int i = IndexRuns.Length(map, 0); i < map.Length; i += 1 + IndexRuns.Length(map.AsSpan(i + 1), i + 1))
+        {
+            if (map[i] != -1)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // The inverse of a map: for each new node the old one it was, or -1.
     private static int[] Inverse(int[] oldToNew, int newCount)

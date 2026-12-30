@@ -389,8 +389,7 @@ public sealed partial class InteractivePage
         IReadOnlyList<int> customOnly = full ? [] : rs.CustomPropertiesOnly;
         if (prior is not null && !full)
         {
-            var map = new int[from.Document.NodeCount];
-            from.MapTo(to, map);
+            int[] map = from.MapToShared(to);
             customOnly = CustomOnlySince(restyled, customOnly, prior, map);
             restyled = Union(restyled, prior.Restyled, map);
             pseudo = prior.PseudoMayDiffer is null ? pseudo : Union(pseudo ?? [], prior.PseudoMayDiffer, map);

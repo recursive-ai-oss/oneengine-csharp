@@ -160,7 +160,18 @@ public sealed partial class WorkingSnapshot
             return kept.Map;
         }
 
-        int[] map = MapTo(newer);
+        // A page's version holds one such map in its own arrays, written again with them; the next versions of a page mostly have as many nodes.
+        int[] map;
+        if (Columns is not null && newer.Columns is { MapTaken: false } columns && !newer.Document.Pinned && ReferenceEquals(Source, newer.Source))
+        {
+            map = columns.TakeMap(Document.NodeCount);
+            MapTo(newer, map);
+        }
+        else
+        {
+            map = MapTo(newer);
+        }
+
         newer._mapFrom = new SharedMap(Version, map);
         return map;
     }

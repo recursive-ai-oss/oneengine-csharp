@@ -2086,7 +2086,7 @@ public sealed partial class MutableDocument
         return !same && mine.Mode is RegMode.Null or RegMode.Scoped && AttrValueOf(s, "customelementregistry") is null;
     }
 
-    internal CustomElementFacts? CeBuildFacts(List<int>? order, int slots = 0)
+    internal CustomElementFacts? CeBuildFacts(List<int>? order, int slots = 0, int places = 0)
     {
         if ((_ceData is null || _ceData.Count == 0) && _ceDocMode != RegMode.Scoped)
         {
@@ -2095,7 +2095,7 @@ public sealed partial class MutableDocument
 
         // Without an order the index of a node is its slot.
         int count = order?.Count ?? slots;
-        var undefined = new System.Collections.BitArray(count);
+        var undefined = new System.Collections.BitArray(Math.Max(count, places));
         Dictionary<int, string[]>? states = null;
         Dictionary<int, KeyValuePair<string, string>[]>? aria = null;
         Dictionary<int, string>? isValues = null;
