@@ -35,4 +35,14 @@ public class ParentFontUnitTests
         DocumentStyles styles = DocumentStyles.Create(doc, new StyleContext(), new StyleSourceOptions());
         Assert.Equal("16", styles.GetStyle(doc.DocumentElement!).GetComputedValue("font-weight"));
     }
+
+    [Fact]
+    public void OneRuleUnderParentsOfDifferentSizesReadsEach()
+    {
+        Document doc = Document.Parse("<!DOCTYPE html><style>b{font-weight:calc(1em / 1px)}</style>"
+            + "<div style='font-size:10px'><b id=a></b></div><div style='font-size:20px'><b id=b></b><b id=c></b></div><div style='font-size:10px'><b id=d></b></div>");
+        DocumentStyles styles = DocumentStyles.Create(doc, new StyleContext(), new StyleSourceOptions());
+        string Weight(string id) => styles.GetStyle(doc.GetElementById(id)!).GetComputedValue("font-weight");
+        Assert.Equal(("10", "20", "20", "10"), (Weight("a"), Weight("b"), Weight("c"), Weight("d")));
+    }
 }

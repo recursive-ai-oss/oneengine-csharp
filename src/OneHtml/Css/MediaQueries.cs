@@ -1136,8 +1136,9 @@ internal static class MediaQueryParser
     }
 
     // Equality of a feature's value with one worked out by a math function, whose arithmetic on units is not exact in binary.
+    // An infinity equals only itself: its difference from anything else is infinite, and so would the tolerance be.
     private static bool SameLength(double value, double asked) =>
-        value == asked || Math.Abs(value - asked) <= Math.Max(1, Math.Abs(asked)) * 1e-9;
+        value == asked || (double.IsFinite(value) && double.IsFinite(asked) && Math.Abs(value - asked) <= Math.Max(1, Math.Abs(asked)) * 1e-9);
 
     // A numeric feature against its current value. What the query was written against is as resolved when it was parsed (a container query's length
     // context is known then); EvalFeature resolves a media query's viewport lengths again.

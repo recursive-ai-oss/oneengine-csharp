@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 
@@ -145,16 +146,29 @@ public sealed partial class ComputedStyle
     /// </summary>
     internal static StyleValue OfParentFont(int slot, StyleValue value, ComputedStyle? parent, in LengthContext initial)
     {
-        LengthContext without = parent is null ? initial : default;
-        string? text = WritePixels(value, parent, in without, fontMetrics: true);
-        return text is null
+        LengthContext context = parent is null ? initial : parent.LengthContextFor(parent.FontSizePx);
+
+        // Siblings share the value and the context, so the text is tokenized once for them rather than once for each.
+        if (OfFontCache.TryGetValue(value, out OfFont? last) && last.Context.Equals(context))
+        {
+            return last.Result;
+        }
+
+        string? text = WritePixels(value, null, in context, fontMetrics: true);
+        StyleValue result = text is null
             ? value
             : new StyleValue(slot, null, CssTree.ParseComponentValueList(text).Values, CssWideKeyword.None, value.Declaration, false, text)
             {
                 IsInherited = value.IsInherited,
                 RolledBackFrom = value.RolledBackFrom,
             };
+        OfFontCache.AddOrUpdate(value, new OfFont(context, result));
+        return result;
     }
+
+    private static readonly ConditionalWeakTable<StyleValue, OfFont> OfFontCache = [];
+
+    private sealed record OfFont(LengthContext Context, StyleValue Result);
 
     /// <summary>Whether a length in the unit depends on where it is read: <paramref name="fontMetrics"/> adds the units that need a font's metrics.</summary>
     internal static bool IsRelativeLength(CssUnit unit, bool fontMetrics) =>

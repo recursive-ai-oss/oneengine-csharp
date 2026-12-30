@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 
@@ -235,7 +236,8 @@ internal static class ComputedNumbers
     /// <summary>
     /// A computed value with each infinite or not-a-number constant written as the finite value a property can hold: CSS Values 4
     /// section 10.9 clamps an infinity to the largest supported value and turns NaN into zero. The limits are those Chrome reports.
-    /// Text with a string in it is left alone.
+    /// Text with a string in it is left alone. Outside <c>calc()</c> the words <c>infinity</c> and <c>NaN</c> are identifiers
+    /// (a font family, an animation or grid line name), so there they are rewritten only for the properties that take no identifier.
     /// </summary>
     public static string ClampConstants(string property, string text)
     {
@@ -246,16 +248,22 @@ internal static class ComputedNumbers
 
         StringBuilder? sb = null;
         int copied = 0;
+        bool bare = NumericProperties.Contains(property);
         for (int i = 0; i < text.Length; i++)
         {
             // A constant is a whole word: not part of a name.
-            if (i > 0 && (char.IsAsciiLetterOrDigit(text[i - 1]) || text[i - 1] is '-' or '_'))
+            if (i > 0 && IsNameChar(text[i - 1]))
             {
                 continue;
             }
 
             ReadOnlySpan<char> rest = text.AsSpan(i);
             bool wrapped = rest.StartsWith("calc(", StringComparison.Ordinal);
+            if (!wrapped && !bare)
+            {
+                continue;
+            }
+
             int at = wrapped ? 5 : 0;
             bool negative = rest[at..].StartsWith("-", StringComparison.Ordinal);
             at += negative ? 1 : 0;
@@ -287,6 +295,10 @@ internal static class ComputedNumbers
 
                 at++;
             }
+            else if (at < rest.Length && IsNameChar(rest[at]))
+            {
+                continue;
+            }
 
             (double limit, string suffix) = unit switch
             {
@@ -314,4 +326,21 @@ internal static class ComputedNumbers
 
         return sb?.Append(text, copied, text.Length - copied).ToString() ?? text;
     }
+
+    private static bool IsNameChar(char c) => IsIdentChar(c) || char.IsAsciiDigit(c) || c == '-';
+
+    // Properties whose value holds numbers, lengths or times and no author-chosen identifier.
+    private static readonly FrozenSet<string> NumericProperties = new[]
+    {
+        "animation-delay", "animation-duration", "animation-iteration-count", "transition-delay", "transition-duration",
+        "width", "height", "min-width", "min-height", "max-width", "max-height", "block-size", "inline-size", "flex-basis",
+        "top", "right", "bottom", "left", "inset",
+        "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+        "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+        "border-width", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+        "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+        "outline-width", "outline-offset", "column-width", "column-height", "column-count", "column-gap", "row-gap", "gap",
+        "font-size", "line-height", "letter-spacing", "word-spacing", "text-indent", "vertical-align", "tab-size",
+        "flex-grow", "flex-shrink", "order", "z-index", "orphans", "widows", "opacity", "zoom", "scale", "translate",
+    }.ToFrozenSet(StringComparer.Ordinal);
 }
