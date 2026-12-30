@@ -20,7 +20,7 @@ public sealed partial class ComputedStyle
                 StyleValue v = _keyVals[i];
                 int id = _keyIds[i];
                 if (v.Pending || v.NeedsAttrs || v.Keyword is not (CssWideKeyword.None or CssWideKeyword.Initial or CssWideKeyword.Unset)
-                    || id == TextAlignId || id == PropertyIds.BorderHorizontalSpacing || id == PropertyIds.BorderVerticalSpacing)
+                    || StyleEngine.ReadsParentFont(id, v) || id == TextAlignId || id == PropertyIds.BorderHorizontalSpacing || id == PropertyIds.BorderVerticalSpacing)
                 {
                     return false;
                 }

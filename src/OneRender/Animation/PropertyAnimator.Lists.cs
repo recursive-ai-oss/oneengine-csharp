@@ -231,30 +231,17 @@ internal static partial class PropertyAnimator
     }
 
     // CSS Sizing 4 §5.1 aspect-ratio animation type: "by computed value type", the ratios interpolated geometrically (CSS Values 4 §"Interpolation
-    // of ratios": the logarithm of the ratio is interpolated), and only when neither value is `auto` or degenerate.
+    // of ratios": the logarithm of the ratio is interpolated). Neither value may be degenerate, and both or neither carry `auto`.
     private static bool AspectRatioInterpolable(in ComputedValues a, in ComputedValues b) =>
-        !a.AspectRatioAuto && !b.AspectRatioAuto && a.AspectRatioWidth > 0 && a.AspectRatioHeight > 0 && b.AspectRatioWidth > 0 && b.AspectRatioHeight > 0;
+        a.AspectRatioAuto == b.AspectRatioAuto && a.AspectRatioWidth > 0 && a.AspectRatioHeight > 0 && b.AspectRatioWidth > 0 && b.AspectRatioHeight > 0;
 
     private static void InterpolateAspectRatio(in ComputedValues from, in ComputedValues to, double t, ref ComputedValues result)
     {
-        result.AspectRatioAuto = false;
-        // An easing curve may carry progress past either end, where the ratio is extrapolated.
-        if (t == 0)
-        {
-            result.AspectRatioWidth = from.AspectRatioWidth;
-            result.AspectRatioHeight = from.AspectRatioHeight;
-            return;
-        }
-
-        if (t == 1)
-        {
-            result.AspectRatioWidth = to.AspectRatioWidth;
-            result.AspectRatioHeight = to.AspectRatioHeight;
-            return;
-        }
-
+        result.AspectRatioAuto = from.AspectRatioAuto;
+        // An interpolated ratio is one number over 1, at the ends too. An easing curve may carry progress past either end, where the ratio
+        // is extrapolated.
         double ra = from.AspectRatioWidth / from.AspectRatioHeight, rb = to.AspectRatioWidth / to.AspectRatioHeight;
-        result.AspectRatioWidth = Math.Exp(Lerp(Math.Log(ra), Math.Log(rb), t));
+        result.AspectRatioWidth = t == 0 ? ra : t == 1 ? rb : Math.Exp(Lerp(Math.Log(ra), Math.Log(rb), t));
         result.AspectRatioHeight = 1;
     }
 

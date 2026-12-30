@@ -501,7 +501,9 @@ internal static partial class ValueGrammar
                 // An angle with a unit, or a math function; the unitless zero is a different type (<zero>) where a property allows it.
                 return r.Kind(i) != CssTokenKind.Number && SimpleSyntax.Matches("angle", false, r, i);
             case "nonzero-integer":
-                return r.Kind(i) == CssTokenKind.Number && SimpleSyntax.Matches("integer", false, r, i) && r.Number(i) != 0;
+                // A math function is taken whatever it comes to: its value is only rounded at computed-value time (CSS Values 4 section 10.9).
+                return r.Kind(i) == CssTokenKind.Function ? SimpleSyntax.Matches("integer", false, r, i)
+                    : r.Kind(i) == CssTokenKind.Number && SimpleSyntax.Matches("integer", false, r, i) && r.Number(i) != 0;
             case "opentype-tag":
                 // CSS Fonts 4 sections 6.12 and 7: a string of exactly four printable ASCII characters (U+0020 to U+007E).
                 return r.Kind(i) == CssTokenKind.QuotedString && StringBody(r, i, out ReadOnlySpan<char> tag) && tag.Length == 4 && IsPrintableAscii(tag);

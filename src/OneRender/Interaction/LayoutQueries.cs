@@ -1038,7 +1038,12 @@ public sealed partial class LayoutQueries
         if (_hits.IsScrollContainer(f.Index) && ScrollbarBits.Applies(in s.Values))
         {
             Box sb = f.Box;
-            ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out leftGutter, out _, out _);
+            ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out leftGutter, out double besideGutter, out _);
+            if (sb.Values.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl)
+            {
+                // The content of a vertical right-to-left frame stands beside the right-hand scrollbar; the recorded overflow does not.
+                reach -= besideGutter;
+            }
         }
 
         double zoom = Z(s);
@@ -1099,6 +1104,14 @@ public sealed partial class LayoutQueries
         if (!_hits.IsScrollContainer(f.Index))
         {
             reach = ReachOf(f, horizontal: false, IsViewportElement(element, s));
+        }
+
+        if (s.Values.WritingMode == WritingModeKind.SidewaysLr && _hits.IsScrollContainer(f.Index) && ScrollbarBits.Applies(in s.Values))
+        {
+            // The content stands above the bottom scrollbar; the recorded overflow does not.
+            Box sb = f.Box;
+            ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out _, out _, out double bottomGutter);
+            reach -= bottomGutter;
         }
 
         double zoom = Z(s);
