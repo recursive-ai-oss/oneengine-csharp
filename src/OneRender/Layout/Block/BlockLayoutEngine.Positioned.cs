@@ -732,6 +732,11 @@ public sealed partial class BlockLayoutEngine
             cbw = _icbH;
             cbh = _icbW;
         }
+        else
+        {
+            // CSS Overflow 4 §3: the initial containing block starts past a gutter the viewport keeps at its start edge.
+            cbx = _boxes.ViewportGutterLeft;
+        }
 
         bool cbRtl = _boxes.Root.Values.Direction == DirectionKind.Rtl;
         if (a.Cb < 0 && !a.Fixed && _outerCb >= 0)

@@ -440,4 +440,19 @@ public class ScrollbarGutterTests
 
         Assert.Equal(BarRow(string.Empty), BarRow("scrollbar-gutter:" + gutter));
     }
+
+    [Fact]
+    public void AStableBothEdgesViewportGutterStartsTheInitialContainingBlockAndAddsNoScroll()
+    {
+        // CSS Overflow 4 §3: positioned boxes of the initial containing block start past the start gutter, as the root box does.
+        InteractivePage p = InteractivePage.Create(
+            Head + ":root{scrollbar-gutter:stable both-edges}body{margin:0}div{position:absolute;width:100px;height:50px}</style></head><body>"
+            + "<div id=a style='left:-20px'></div><div id=b style='right:0'></div><div id=c style='position:fixed;left:0'></div>"
+            + "<div id=d style='position:static;width:auto'></div></body></html>",
+            Options(), null);
+        double Left(string id) => p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById(id)).X;
+        Assert.Equal((-5d, 385d, 15d, 15d), (Left("a"), Left("b"), Left("c"), Left("d")));
+        Assert.Equal(470, p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById("d")).Width);
+        Assert.Equal(0, ScrollState.GetViewportRange(p.Page.Fragments, 500, 400).MaxX);
+    }
 }

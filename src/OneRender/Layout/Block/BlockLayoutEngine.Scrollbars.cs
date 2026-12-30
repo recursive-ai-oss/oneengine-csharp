@@ -279,7 +279,7 @@ public sealed partial class BlockLayoutEngine
             // A page that starts at the right edge (a right-to-left direction) can only be scrolled toward the left.
             bool exceedsX = ViewportOverflow.StartsAtRight(boxes)
                 ? ScrollRange.Overflows(vgl + clientW - ov.X, clientW)
-                : ScrollRange.Overflows(ov.Right, clientW);
+                : ScrollRange.Overflows(ov.Right, vgl + clientW);
             // A locked initial containing block is not narrowed by the bars, so bars would hold each other up: none when all fits without them.
             bool fits = input.LockedIcb is not null && vox != OverflowKind.Scroll && voy != OverflowKind.Scroll
                 && !ScrollRange.Overflows(ov.Right, input.AvailableWidth) && !ScrollRange.Overflows(ov.Bottom, input.AvailableHeight);

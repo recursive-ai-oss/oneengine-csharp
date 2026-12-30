@@ -738,7 +738,9 @@ public sealed class ScrollState
             return new ScrollRange(0 - ScrollRange.Reach(portW - ov.X, portW), 0, 0, maxY);
         }
 
-        return new ScrollRange(0, ScrollRange.Reach(ov.Right, portW), 0, maxY);
+        // The overflow is measured from the viewport's left edge, so a gutter kept without a bar (`scrollbar-gutter`) ends the port too.
+        double end = viewportWidth - fragments.Boxes.ViewportGutterRight;
+        return new ScrollRange(0, ScrollRange.Reach(ov.Right, Math.Min(portW, end)), 0, maxY);
     }
 
     /// <summary>A scroll container's position after clamping to what it can reach.</summary>
