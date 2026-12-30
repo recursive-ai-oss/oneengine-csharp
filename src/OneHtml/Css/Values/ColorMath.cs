@@ -83,10 +83,22 @@ internal static class ColorMath
         return a >= 1.0 / 512.0 ? Sgn(v) * Math.Pow(a, 1 / 1.8) : 16.0 * v;
     }
 
-    // CSS Color 4, rec2020: the BT.1886 transfer function, a gamma of 2.4, extended to negative values.
-    private static double R2020ToLinear(double v) => Sgn(v) * Math.Pow(Math.Abs(v), 2.4);
+    private const double Alpha2020 = 1.09929682680944;
+    private const double Beta2020 = 0.018053968510807;
 
-    private static double LinearToR2020(double v) => Sgn(v) * Math.Pow(Math.Abs(v), 1 / 2.4);
+    // The piecewise ITU-R BT.2020 transfer function, which the web-platform-tests reftests and browsers decode rec2020 with. The current
+    // CSS Color 4 text gives a pure 2.4 gamma (BT.1886) instead.
+    private static double R2020ToLinear(double v)
+    {
+        double a = Math.Abs(v);
+        return a < Beta2020 * 4.5 ? v / 4.5 : Sgn(v) * Math.Pow((a + Alpha2020 - 1) / Alpha2020, 1 / 0.45);
+    }
+
+    private static double LinearToR2020(double v)
+    {
+        double a = Math.Abs(v);
+        return a >= Beta2020 ? Sgn(v) * ((Alpha2020 * Math.Pow(a, 0.45)) - (Alpha2020 - 1)) : 4.5 * v;
+    }
 
     internal static double[] HslToSrgb(double h, double s, double l)
     {
