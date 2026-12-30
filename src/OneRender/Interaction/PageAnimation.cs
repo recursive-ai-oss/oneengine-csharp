@@ -34,6 +34,8 @@ public sealed class PageAnimation
 
     internal TimedAnimation Core => _core;
 
+    internal InteractivePage Page => _page;
+
     private AnimationInstance? Instance => _core as AnimationInstance;
 
     /// <summary>A string script uses to identify the animation; empty by default.</summary>
@@ -298,7 +300,7 @@ public sealed class PageAnimation
     }
 
     // CSS Animations 2 §2: the style no longer plays or pauses a CSS animation the script played or paused.
-    private void OverridePlayState()
+    internal void OverridePlayState()
     {
         if (Instance is { IsScript: false } a)
         {

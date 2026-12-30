@@ -115,7 +115,7 @@ internal sealed partial class AnimationController
                     changed |= Refresh(geometry, e, a, binding);
                 }
 
-                if (a.Trigger is { } trigger)
+                if (a.Trigger is { Source: null } trigger)
                 {
                     triggered++;
                     changed |= RefreshTrigger(geometry, e, a, trigger);
@@ -124,8 +124,14 @@ internal sealed partial class AnimationController
         }
 
         ProgressCount = bound;
-        TriggeredCount = triggered;
         _updatePass = _timelinePass;
+        foreach (ScriptTrigger trigger in _scriptTriggers)
+        {
+            triggered += trigger.Animations.Count;
+        }
+
+        TriggeredCount = triggered;
+        changed |= UpdateScriptTriggers(geometry);
 
         // Script animations without an element keep their times all the same.
         for (int i = 0; i < _registry.Count; i++)
