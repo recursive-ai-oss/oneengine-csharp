@@ -231,4 +231,87 @@ internal static class ComputedNumbers
 
         return Math.Min(i, t.Length);
     }
+
+    /// <summary>
+    /// A computed value with each infinite or not-a-number constant written as the finite value a property can hold: CSS Values 4
+    /// section 10.9 clamps an infinity to the largest supported value and turns NaN into zero. The limits are those Chrome reports.
+    /// Text with a string in it is left alone.
+    /// </summary>
+    public static string ClampConstants(string property, string text)
+    {
+        if (text.AsSpan().IndexOfAny('"', '\'') >= 0 || text.Contains("url(", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        StringBuilder? sb = null;
+        int copied = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            // A constant is a whole word: not part of a name.
+            if (i > 0 && (char.IsAsciiLetterOrDigit(text[i - 1]) || text[i - 1] is '-' or '_'))
+            {
+                continue;
+            }
+
+            ReadOnlySpan<char> rest = text.AsSpan(i);
+            bool wrapped = rest.StartsWith("calc(", StringComparison.Ordinal);
+            int at = wrapped ? 5 : 0;
+            bool negative = rest[at..].StartsWith("-", StringComparison.Ordinal);
+            at += negative ? 1 : 0;
+            bool nan = rest[at..].StartsWith("NaN", StringComparison.Ordinal);
+            if (!nan && !rest[at..].StartsWith("infinity", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            at += nan ? 3 : 8;
+            if (wrapped && rest[at..].StartsWith(" * 1", StringComparison.Ordinal))
+            {
+                at += 4;
+            }
+
+            int unitStart = at;
+            while (at < rest.Length && (char.IsAsciiLetter(rest[at]) || rest[at] == '%'))
+            {
+                at++;
+            }
+
+            ReadOnlySpan<char> unit = rest[unitStart..at];
+            if (wrapped)
+            {
+                if (at >= rest.Length || rest[at] != ')')
+                {
+                    continue;
+                }
+
+                at++;
+            }
+
+            (double limit, string suffix) = unit switch
+            {
+                "" when property is "z-index" => (negative ? 2147483648.0 : 2147483647.0, string.Empty),
+                "" => (double.MaxValue, string.Empty),
+                "s" or "ms" => (double.MaxValue, unit.ToString()),
+                "%" when property is "scale" => (double.MaxValue, string.Empty),
+                "%" when property is "translate" => (float.MaxValue, "%"),
+                "deg" or "grad" or "rad" or "turn" => (0, string.Empty),
+                _ => (33554400.0, "px"),
+            };
+            // An angle stays as written: it is reduced where it is used.
+            if (limit == 0)
+            {
+                i += at - 1;
+                continue;
+            }
+
+            double value = nan ? 0 : negative ? -limit : limit;
+            string number = property is "z-index" && !nan ? value.ToString("0", CultureInfo.InvariantCulture) : Format(value);
+            (sb ??= new StringBuilder()).Append(text, copied, i - copied).Append(number).Append(suffix);
+            copied = i + at;
+            i = copied - 1;
+        }
+
+        return sb?.Append(text, copied, text.Length - copied).ToString() ?? text;
+    }
 }

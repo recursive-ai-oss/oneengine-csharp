@@ -642,7 +642,10 @@ public sealed partial class ComputedStyle
             _ when HoldsColors(pname) => GradientCentres(NormalizeColors(ChooseImageArms(pname, text))),
             _ => TextValue(pid, pname, text),
         };
-        return ComputedNumbers.Round(text);
+        text = ComputedNumbers.Round(text);
+        return text.Contains("infinity", StringComparison.Ordinal) || text.Contains("NaN", StringComparison.Ordinal)
+            ? ComputedNumbers.ClampConstants(pname, text)
+            : text;
     }
 
     private string ComputeValue(int id, bool concreteColors)
