@@ -372,9 +372,9 @@ internal static class FormattedPartProperties
         "font", "background", "text-decoration", "text-underline", "text-emphasis", "text-shadow", "text-transform", "-webkit-text-fill", "-webkit-text-stroke", "-webkit-text-",
     ];
 
-    private static readonly string[] Exact = ["color", "opacity", "word-spacing", "letter-spacing", "line-height", "vertical-align", "text-box-trim", "text-box-edge"];
+    private static readonly string[] Exact = ["color", "opacity", "word-spacing", "letter-spacing", "line-height", "vertical-align", "alignment-baseline", "baseline-shift", "baseline-source", "text-justify", "text-box-trim", "text-box-edge"];
 
-    private static readonly string[] LetterPrefixes = ["margin", "padding", "border", "float", "initial-letter", "box-decoration-break"];
+    private static readonly string[] LetterPrefixes = ["margin", "padding", "border", "box-shadow", "float", "initial-letter", "box-decoration-break"];
 
     private static readonly bool[] Line = Build(false);
 
