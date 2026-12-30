@@ -1108,7 +1108,7 @@ public sealed partial class BlockLayoutEngine
             sizeH = !double.IsNaN(specH) ? specH : (!double.IsNaN(ratioH) ? ratioH : double.NaN);
             // CSS Sizing 4 §5.2: the content-based minimum size of a box with a preferred aspect ratio holds its height up, so the
             // layout finds the height itself from the ratio and its content instead of being forced to the ratio's.
-            heightFromRatio = double.IsNaN(specH) && !double.IsNaN(ratioH) && v.MinHeight.Kind == LengthKind.Auto && !v.IsScrollContainer && v.Height.Kind == LengthKind.Auto;
+            heightFromRatio = double.IsNaN(specH) && !double.IsNaN(ratioH) && v.MinHeight.Kind == LengthKind.Auto && !ScrollsIn(v.OverflowY) && v.Height.Kind == LengthKind.Auto;
         }
 
         // Grid 2 §10.2: with auto insets the static position rectangle of a box with a grid placement is its grid area.

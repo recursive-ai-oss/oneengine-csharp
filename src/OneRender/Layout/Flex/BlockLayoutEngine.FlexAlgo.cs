@@ -123,6 +123,9 @@ public sealed partial class BlockLayoutEngine
 
     private static double Clamp(double v, double min, double max) => Math.Max(min, Math.Min(max, v));
 
+    // Whether an overflow value makes its own axis scroll: visible and clip do not.
+    private static bool ScrollsIn(OverflowKind o) => o is not (OverflowKind.Visible or OverflowKind.Clip);
+
     // HTML §15.3.13: a fieldset's overflow is that of its content box, and it takes the automatic minimum size down with it.
     private static bool HasScrollingContentBox(Box fieldset)
     {
@@ -482,7 +485,9 @@ public sealed partial class BlockLayoutEngine
 
         // An element whose content is an image (CSS Content 3 §2) is drawn by browsers as a block container around the image, so a scroll
         // value of overflow does not take its automatic minimum size down to 0 (Flexbox 1 §4.5); svg and img items still do.
-        bool scroll = (iv.IsScrollContainer || iv.Control == Forms.ControlKind.Fieldset && HasScrollingContentBox(k)) && !(replaced && iv.ContentImage.Kind != ImageSourceKind.None);
+        // Flexbox 1 §4.5 takes the automatic minimum from the main axis: a box whose overflow there is clip (CSS Overflow 4 §3.1, a
+        // single-axis scroll container) keeps its content-based minimum.
+        bool scroll = (ScrollsIn(row ? iv.OverflowX : iv.OverflowY) || iv.Control == Forms.ControlKind.Fieldset && HasScrollingContentBox(k)) && !(replaced && iv.ContentImage.Kind != ImageSourceKind.None);
         if (scroll)
         {
             it.Flags |= ScrollFlag;
@@ -1044,13 +1049,21 @@ public sealed partial class BlockLayoutEngine
 
         if (!fx.Row)
         {
-            // Flexbox §9.4 step 7 with CSS Sizing 4 §5.1: a column item with a preferred ratio and an auto width takes its width from the
-            // main size flexing gave it, unless a stretch to a definite single-line cross size decides it.
+            // Flexbox §9.4 step 7 with CSS Sizing 4 §5.1: a column item with a preferred or natural ratio and an auto width takes its width
+            // from the main size flexing gave it, unless a stretch to a definite single-line cross size decides it.
             for (int i = s; i < s + n; i++)
             {
                 ref FlexItem it = ref _items[i];
-                ref readonly ComputedValues iv = ref _boxes.Make(it.Box).Values;
+                Box k = _boxes.Make(it.Box);
+                ref readonly ComputedValues iv = ref k.Values;
                 double ratio = iv.AspectRatio;
+                bool natural = k.Kind == BoxKind.Replaced && iv.Frame == FlowFrame.HorizontalTb && !iv.HasSizeContainment && !iv.HasInlineSizeContainment && (!(ratio > 0) || iv.AspectRatioAuto)
+                    && NaturalRatioOf(k) > 0;
+                if (natural)
+                {
+                    ratio = NaturalRatioOf(k);
+                }
+
                 if (!(ratio > 0) || !double.IsNaN(it.CrossStyle) || (it.AutoMask & 12) != 0)
                 {
                     continue;
@@ -1061,7 +1074,7 @@ public sealed partial class BlockLayoutEngine
                     continue;
                 }
 
-                bool bb = iv.BoxSizing == BoxSizingKind.BorderBox && !iv.AspectRatioAuto;
+                bool bb = iv.BoxSizing == BoxSizingKind.BorderBox && !iv.AspectRatioAuto && !natural;
                 double cross = bb ? (it.Target + it.PBMain) * ratio - it.PBCross : it.Target * ratio;
                 cross = Clamp(Math.Max(0, cross), it.MinC, it.MaxC);
                 it.Cross = cross + it.PBCross;

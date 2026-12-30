@@ -1661,7 +1661,7 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.IsFlowRoot && bv.Frame != FlowFrame.HorizontalTb && bv.OwnFrame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container
-            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (!bv.IsScrollContainer || bv.Ext.BaselineSource != 0) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
+            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || bv.Ext.BaselineSource != 0) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
         {
             // A vertical-lr box among vertical-rl lines: its last line box (the one on the right), or its first under baseline-source: first, holds
             // the baseline, which is the middle of that line (CSS Inline 3 §3.2 and §5). The fragment's content is in page terms, so measure
@@ -1698,7 +1698,7 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.Frame != FlowFrame.HorizontalTb && CentralBaseline(in _container.Values)
-            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (!bv.IsScrollContainer || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f))))
+            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f))))
         {
             // A replaced or flow-root box among central-baseline text is centred on the line's central baseline (CSS Inline 3 §3.2).
             e.Base = e.H / 2;
@@ -1706,7 +1706,7 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.IsFlowRoot && bv.Frame == FlowFrame.VerticalRl && bv.OwnFrame == FlowFrame.VerticalLr && b.Kind == BoxKind.Container
-            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Grid && !bv.IsScrollContainer && !CentralBaseline(in _container.Values)
+            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Grid && bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip && !CentralBaseline(in _container.Values)
             && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1, out _, out double baseX)))
         {
             // Sideways text in vertical-lr lines sits on the alphabetic baseline: the inline-block's is that of its last line box, whose
@@ -1747,9 +1747,9 @@ internal sealed partial class InlineWorker
             // overflow. Reading it from the container keeps it right when the container was only measured, with no line boxes of its
             // items to look at (evidence: docs/layout-conventions.md, inline flex baseline).
             // A scroll container asked for its first baseline has it from its content, held to its border box (CSS Align 3 §9.1).
-            e.Base = m.Top + (source == 1 && bv.IsScrollContainer ? Math.Clamp(f.Baseline, 0, bb.Height) : f.Baseline);
+            e.Base = m.Top + (source == 1 && bv.OverflowY is not (OverflowKind.Visible or OverflowKind.Clip) ? Math.Clamp(f.Baseline, 0, bb.Height) : f.Baseline);
         }
-        else if (b.Kind == BoxKind.Container && (!b.Values.IsScrollContainer || source != 0 || bv.Control == OneRender.Forms.ControlKind.Button) && (!bv.HidesBaseline || bv.Control is not (OneRender.Forms.ControlKind.None or OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.Fieldset)))
+        else if (b.Kind == BoxKind.Container && (b.Values.OverflowY is OverflowKind.Visible or OverflowKind.Clip || source != 0 || bv.Control == OneRender.Forms.ControlKind.Button) && (!bv.HidesBaseline || bv.Control is not (OneRender.Forms.ControlKind.None or OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.Fieldset)))
         {
             // CSS Containment 2 §3.2: a layout containment box has no baseline of its own, so it sits on its bottom margin edge (the default above); a button, a menu and the
             // other widgets keep the baseline they have (an empty button and a contained one align alike), but a text field and a fieldset do not.

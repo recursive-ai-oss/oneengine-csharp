@@ -1740,7 +1740,7 @@ public sealed partial class BlockLayoutEngine
         double outer = h + it.MT + it.MB + it.ES1 + it.EE1 + it.Shim;
         double outerMin = outer, outerMax = outer;
         // A percentage height here is its inline size and cyclic while the rows are sized, so it behaves as auto (Sizing 3 §5.2.1).
-        if (v.IsFlowRoot && (v.Height.Kind == LengthKind.Auto || (v.Height.IsPercentage && v.AspectRatio <= 0 && SpansIntrinsicRow(L, it.Ctx, in it)))
+        if (v.IsFlowRoot && (v.Height.Kind == LengthKind.Auto || (v.Height.IsPercentage && (v.AspectRatio <= 0 || v.Width.Kind == LengthKind.Auto) && SpansIntrinsicRow(L, it.Ctx, in it)))
             && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && it.Child < 0 && !it.Replaced)
         {
             // An orthogonal box is as tall as its lines are long: its min-content contribution is the longest unbreakable piece, not the

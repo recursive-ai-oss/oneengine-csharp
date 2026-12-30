@@ -153,7 +153,10 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         {
             // A scroll bar wider than the box leaves no scrollport, not a negative one (CSSOM View: clientWidth is then 0).
             double portW = Math.Max(0, bb.Width - border.Left - border.Right - gutL - gutR);
-            maxX = ScrollRange.Reach(ov.Right - border.Left - gutL, portW);
+            // In a vertical right-to-left frame the content stands beside the right-hand scrollbar but the recorded overflow does not (see
+            // below), so overflow toward the right is that bar's width less.
+            double beside = v.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl ? gutR : 0;
+            maxX = ScrollRange.Reach(ov.Right - beside - border.Left - gutL, portW);
             if (flowsLeft)
             {
                 // In a vertical right-to-left frame the recorded overflow is measured from the border edge: the content is moved past the
@@ -167,10 +170,12 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         if (v.OverflowY != OverflowKind.Visible && v.OverflowY != OverflowKind.Clip)
         {
             double portH = Math.Max(0, bb.Height - border.Top - border.Bottom - gutB);
-            maxY = ScrollRange.Reach(ov.Bottom - border.Top, portH);
+            // sideways-lr is the same along this axis: the content stands above the bottom scrollbar.
+            double above = v.WritingMode == WritingModeKind.SidewaysLr ? gutB : 0;
+            maxY = ScrollRange.Reach(ov.Bottom - above - border.Top, portH);
             if (flowsUp)
             {
-                minY = 0 - ScrollRange.Reach(bb.Height - border.Bottom - gutB - ov.Y, portH);
+                minY = 0 - ScrollRange.Reach(bb.Height - border.Bottom - (gutB - above) - ov.Y, portH);
                 maxY = 0;
             }
         }
