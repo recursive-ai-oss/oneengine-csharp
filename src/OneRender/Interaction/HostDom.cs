@@ -1449,6 +1449,7 @@ internal sealed class HostDom
             {
                 MutableNode clone = el.CloneNode(false);
                 MutableNode move = ChildAt(el, pos.Offset);
+                parent.InsertBefore(clone, el.NextSibling);
                 while (!move.IsNull)
                 {
                     MutableNode next = move.NextSibling;
@@ -1456,7 +1457,6 @@ internal sealed class HostDom
                     move = next;
                 }
 
-                parent.InsertBefore(clone, el.NextSibling);
                 pos = new DomPoint(parent, IndexOf(clone));
             }
         }
@@ -1482,13 +1482,6 @@ internal sealed class HostDom
         }
 
         MutableNode m = ChildAt(block, pos.Offset);
-        while (!m.IsNull)
-        {
-            MutableNode next = m.NextSibling;
-            made.AppendChild(m);
-            m = next;
-        }
-
         if (block.Equals(Host))
         {
             block.AppendChild(made);
@@ -1496,6 +1489,17 @@ internal sealed class HostDom
         else
         {
             block.Parent.InsertBefore(made, block.NextSibling);
+        }
+
+        while (!m.IsNull && !m.Equals(made))
+        {
+            MutableNode next = m.NextSibling;
+            made.AppendChild(m);
+            m = next;
+        }
+
+        if (!block.Equals(Host))
+        {
             EnsurePlaceholder(block);
         }
 
@@ -1994,14 +1998,15 @@ internal sealed class HostDom
             {
                 MutableNode clone = el.CloneNode(false);
                 clone.RemoveAttribute("id");
-                for (MutableNode move = ChildAt(el, pos.Offset); !move.IsNull;)
+                MutableNode first = ChildAt(el, pos.Offset);
+                parent.InsertBefore(clone, el.NextSibling);
+                for (MutableNode move = first; !move.IsNull;)
                 {
                     MutableNode next = move.NextSibling;
                     clone.AppendChild(move);
                     move = next;
                 }
 
-                parent.InsertBefore(clone, el.NextSibling);
                 pos = new DomPoint(parent, IndexOf(clone));
             }
         }
@@ -2076,7 +2081,7 @@ internal sealed class HostDom
     // Whether nothing lies on the line at an element position, with a block beside it.
     private bool EmptiedLine(DomPoint p)
     {
-        if (Plain || IsText(p.Node) || !IsBlock(p.Node))
+        if (IsText(p.Node) || !IsBlock(p.Node))
         {
             return false;
         }

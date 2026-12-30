@@ -115,6 +115,14 @@ public class EditingWptCommandTests
         p.ExecCommand("undo");
         Assert.Equal("<div>abcdef</div>", h.GetHtml());
 
+        (p, h) = Make("<p>abcdef</p>");
+        Caret(p, h.FirstChild.FirstChild, 0);
+        p.ExecCommand("insertParagraph");
+        string split = h.GetHtml();
+        p.ExecCommand("undo");
+        p.ExecCommand("redo");
+        Assert.Equal(split, h.GetHtml());
+
         (p, h) = Make("abc");
         Caret(p, h.FirstChild, 3);
         p.ExecCommand("insertText", "d");

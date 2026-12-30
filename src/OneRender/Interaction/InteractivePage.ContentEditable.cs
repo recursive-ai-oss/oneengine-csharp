@@ -568,14 +568,15 @@ public sealed partial class InteractivePage
 
         return HostEdit(type, null, time, (d, s, e) =>
         {
-            d.HoldsEmptiedLines = true;
             if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
                 DomPoint to = word ? d.StepWord(s, forward) : d.Step(s, forward);
                 (s, e) = forward ? (s, to) : (to, s);
             }
 
-            d.KeepsNoBreakSpaces = d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
+            // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
+            d.HoldsEmptiedLines = d.BlockOf(s.Node).Equals(d.BlockOf(e.Node))
+                && (s.Node.Kind == NodeKind.Text || HostDom.ChildAt(s.Node, s.Offset) is not { IsNull: false, Kind: NodeKind.Element, LocalName: "br" });
             return d.DropCollapsedLead(d.DeleteRange(s, e));
         }, ct);
     }
