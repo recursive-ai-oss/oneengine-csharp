@@ -101,6 +101,9 @@ internal struct RowRecord
 
     /// <summary>The strip offset where such a row's columns start.</summary>
     public double RoomStart;
+
+    /// <summary>One more than where the heights of a wrapped container's rows start, when the rows differ in height; 0 when they do not.</summary>
+    public int Uneven;
 }
 
 internal struct SpannerRecord

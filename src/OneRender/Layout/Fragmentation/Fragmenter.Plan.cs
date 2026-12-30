@@ -45,6 +45,9 @@ internal struct PlanInput
     /// </summary>
     public bool CutRows;
 
+    /// <summary><c>column-wrap: wrap</c> without a column height: the columns that forced breaks add make further rows.</summary>
+    public bool WrapForced;
+
     /// <summary>The nested container holds absolutely positioned boxes.</summary>
     public bool NestOof;
 
@@ -107,6 +110,7 @@ internal sealed partial class Fragmenter
         _rowN = 0;
         _spanN = 0;
         _pN = 0;
+        _unevenN = 0;
         _fgN = 0;
         ClearRelative();
         if (_bmUsed)
@@ -225,6 +229,10 @@ internal sealed partial class Fragmenter
     }
 
     private double[] _wsz = new double[8];
+
+    // The rows of wrapped containers whose rows differ in height (see RowRecord.Uneven): where each starts and how tall it is.
+    private (double Top, double Height)[] _uneven = [];
+    private int _unevenN;
 
     // Whether the candidates in [c0, c1) hold an authored forced break with content after it (a forced break at the very end of the content
     // starts nothing, and the breaks an unfolded flex container carries are the fragmenter's own, so neither makes columns beyond the count).
@@ -495,6 +503,15 @@ internal sealed partial class Fragmenter
                     count = sr.Count;
                 }
 
+                // Multicol 2 section 4.4: with column-wrap: wrap the columns forced breaks add beyond the column count start new rows,
+                // each as tall as its tallest column when no column height sets one.
+                double wrapped = double.NaN;
+                if (inp.WrapForced && spans == 0 && inp.Columns > 0 && count > inp.Columns && AllForced(c0, c1, count, ce))
+                {
+                    wrapped = NoteUnevenRows(ref row, inp.Columns, inp.RowGap, out h);
+                    plan.Wrap = true;
+                }
+
                 for (int i = 0; i < _fkN; i++)
                 {
                     if (_pN == _pYs.Length)
@@ -538,7 +555,7 @@ internal sealed partial class Fragmenter
                 }
                 else
                 {
-                    cursor += h;
+                    cursor += double.IsNaN(wrapped) ? h : wrapped;
                     stripPos = balancedLast ? inp.StripH : ce;
                     stripReach = Math.Max(stripReach, ce);
                     prevSpanner = false;
@@ -633,6 +650,45 @@ internal sealed partial class Fragmenter
         _leadTop = double.NegativeInfinity;
         _plans[_planN++] = plan;
         return cursor;
+    }
+
+    // Whether every one of the count columns after the first starts at a forced break.
+    private bool AllForced(int c0, int c1, int count, double contentEnd)
+    {
+        int forced = 0;
+        for (int i = c0; i < c1; i++)
+        {
+            forced += _c[i].Forced && (_c[i].Bits & BreakBits.Unfolded) == 0 && _c[i].Ye < contentEnd - Eps ? 1 : 0;
+        }
+
+        return forced >= count - 1;
+    }
+
+    // The heights and offsets of the rows the recorded columns make, perRow to a row. Returns the height of all rows with their gaps.
+    private double NoteUnevenRows(ref RowRecord row, int perRow, double gap, out double firstHeight)
+    {
+        row.Uneven = _unevenN + 1;
+        double top = 0;
+        firstHeight = 0;
+        for (int first = 0; first < _fkN; first += perRow)
+        {
+            double height = 0;
+            for (int k = first; k < Math.Min(_fkN, first + perRow); k++)
+            {
+                height = Math.Max(height, _fkYe[k] - _fkYs[k] + _fkT[k] + _fkB[k]);
+            }
+
+            if (_unevenN == _uneven.Length)
+            {
+                Array.Resize(ref _uneven, Math.Max(8, _unevenN * 2));
+            }
+
+            _uneven[_unevenN++] = (top, height);
+            firstHeight = first == 0 ? height : firstHeight;
+            top += height + gap;
+        }
+
+        return top - gap;
     }
 
     // Slices the nested container's content into rows of columns (see NestedRowSize for the heights; auto: the first row first tall and the

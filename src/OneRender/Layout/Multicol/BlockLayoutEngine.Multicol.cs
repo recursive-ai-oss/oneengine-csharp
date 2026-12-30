@@ -219,6 +219,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         input.CutRows = wrap && NestedContext(ti, out _, out _);
+        input.WrapForced = v.ColumnWrap == ColumnWrapKind.Wrap && double.IsNaN(colHeight) && !input.Nested;
 
         double outH = _frag.Plan(_out, in input, _token);
         PlanRecord plan = _frag.PlanAt(_frag.PlanCount - 1);

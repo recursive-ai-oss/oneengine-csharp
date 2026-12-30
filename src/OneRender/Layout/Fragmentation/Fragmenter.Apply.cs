@@ -504,6 +504,11 @@ internal sealed partial class Fragmenter
                 rowOffset = plan.Lead + (sub == 0 ? 0 : plan.FirstH + ((sub - 1) * plan.RestH));
             }
 
+            else if (rec.Uneven > 0)
+            {
+                colH = _uneven[rec.Uneven - 1 + (k / plan.PerRow)].Height;
+            }
+
             colH = Math.Max(1, colH); // Break 3 section 4: a fragmentainer is at least 1px high
             // Paged Media 3 section 7: pages can differ in width as well as height.
             double colW = _kind == FragmentationKind.Page && PageWidths is { } pageWidths && (uint)(_rColBase + k) < (uint)pageWidths.Length ? pageWidths[_rColBase + k] : plan.ColW;
@@ -522,8 +527,13 @@ internal sealed partial class Fragmenter
     }
 
     // Multicol 2 section 4.4: the row below a spanner that ended inside a grid row is as tall as what is left of that row, and the rows after it are a row gap apart.
-    private static double WrapRowOffset(in RowRecord rec, int subRow, double gap)
+    private double WrapRowOffset(in RowRecord rec, int subRow, double gap)
     {
+        if (rec.Uneven > 0)
+        {
+            return _uneven[rec.Uneven - 1 + subRow].Top;
+        }
+
         if (subRow == 0)
         {
             return 0;
@@ -539,7 +549,7 @@ internal sealed partial class Fragmenter
     // The block size of fragmentainer k of the row being applied.
     private double ColumnHeightOf(int k) => Math.Max(1, ColumnHeightRaw(k));
 
-    private double ColumnHeightRaw(int k) => _rNest ? NestedColumnHeight(in _rPlan, _rPlan.Definite ? Math.Min(k / _rPlan.PerRow, _rPlan.SubRows - 1) : k / _rPlan.PerRow) : BalancedRowColumn(k / Math.Max(1, _rPlan.PerRow)) ? _rLastH : _rPlan.Wrap && k < _rPlan.PerRow && _rFirstH > 0 ? _rFirstH : _rH;
+    private double ColumnHeightRaw(int k) => _rNest ? NestedColumnHeight(in _rPlan, _rPlan.Definite ? Math.Min(k / _rPlan.PerRow, _rPlan.SubRows - 1) : k / _rPlan.PerRow) : _rRec.Uneven > 0 ? _uneven[_rRec.Uneven - 1 + (k / _rPlan.PerRow)].Height : BalancedRowColumn(k / Math.Max(1, _rPlan.PerRow)) ? _rLastH : _rPlan.Wrap && k < _rPlan.PerRow && _rFirstH > 0 ? _rFirstH : _rH;
 
     // How far down a box that continues past column k fills it: the column's height, but in a wrapped container that balances
     // (Multicol 2 section 4.2) each row's columns are only as tall as the content of the tallest one, which forced breaks can
