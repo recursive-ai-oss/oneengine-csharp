@@ -59,4 +59,16 @@ public class FlexRatioAndScrollAxisTests
             + ";flex-direction:" + direction + "'><div style='min-width:110px;min-height:110px'></div><div style='min-width:110px;min-height:110px'></div></div>");
         Assert.Equal((width, height), (p.Layout.ScrollWidth(Ix.Id(p, "c")), p.Layout.ScrollHeight(Ix.Id(p, "c"))));
     }
+
+    // Grid 2 section 7.2.3.2 and CSS2 section 10.7: a min-height above the max-height or the height is the space the rows repeat over.
+    [Theory]
+    [InlineData("")]
+    [InlineData("height:100px")]
+    [InlineData("height:min-content")]
+    public void AutoRepeatedRowsCoverAMinimumHeightThatWins(string height)
+    {
+        InteractivePage p = Page("<div style='display:grid;grid-template-rows:repeat(auto-fill,50px);max-height:50px;min-height:125px;width:100px;" + height
+            + "'><div id=a style='grid-row:-2'></div></div>");
+        Assert.Equal(50, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Y);
+    }
 }
