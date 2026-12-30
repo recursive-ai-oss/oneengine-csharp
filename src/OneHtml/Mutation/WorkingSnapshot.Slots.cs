@@ -19,6 +19,9 @@ public sealed partial class MutableDocument
     // The last version whose commit may have changed which element an id names.
     private long _idsVersion;
 
+    // The version of the last commit that may have changed the slot assignments, or what else ShadowData holds.
+    private long _slottingVersion;
+
     // The version of the latest commit, if it was made.
     internal WorkingSnapshot? LatestVersion => _latest;
 
@@ -147,6 +150,12 @@ public sealed partial class MutableDocument
         if (previous is { Columns: not null } && previous.Version >= _idsVersion)
         {
             document.InheritIds(previous.Document);
+        }
+
+        if (_rootCount > 0 && _manualOf is not { Count: > 0 } && _manualLists is not { Count: > 0 }
+            && previous is { Columns: not null } && previous.Version >= _slottingVersion)
+        {
+            document.InheritShadow(previous.Document);
         }
 
         return _latest = new WorkingSnapshot(this, _version, document, c.IndexOfSlot, c.Keys, _poolEpoch) { Columns = c };

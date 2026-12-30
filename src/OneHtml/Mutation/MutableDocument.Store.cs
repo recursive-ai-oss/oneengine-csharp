@@ -253,6 +253,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         _atomSlot = names.Intern("slot");
         _atomNameAttr = names.Intern("name");
         _atomSlotAttr = _atomSlot;
+        _atomPart = names.Intern("part");
         _atomChecked = names.Intern("checked");
     }
 

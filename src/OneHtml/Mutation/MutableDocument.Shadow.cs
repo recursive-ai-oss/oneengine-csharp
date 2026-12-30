@@ -72,6 +72,7 @@ public sealed partial class MutableDocument
     private readonly int _atomSlot;
     private readonly int _atomNameAttr;
     private readonly int _atomSlotAttr;
+    private readonly int _atomPart;
     private Dictionary<int, int>? _assignedOf;
     private Dictionary<int, List<int>>? _assignedLists;
     private Dictionary<int, int>? _manualOf;
@@ -505,11 +506,39 @@ public sealed partial class MutableDocument
 
     // ---- hooks from the structure and attribute primitives ----
 
+    // Page versions keep their slot assignments from one to the next until something here happens (ShadowData): a change takes the
+    // version the next commit makes.
+    private void NoteSlotting() => _slottingVersion = _version + 1;
+
+    // Whether the subtree holds a slot, a shadow host or an element with a part attribute. Shadow trees are reached through their hosts.
+    private bool CarriesShadowData(int node)
+    {
+        for (int i = node; i >= 0; i = NextPreorder(i, node))
+        {
+            if (_kind[i] == (byte)NodeKind.Element && (IsSlotElement(i) || _aux[i] >= 0 && RootOfHost(i) >= 0 || FindAttr(i, AttributeNamespace.None, _atomPart) >= 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A node was linked under or unlinked from parent: a host's child is slottable.
+    private void NoteSlotting(int parent, int node)
+    {
+        if (_slottingVersion <= _version && (RootOfHost(parent) >= 0 || CarriesShadowData(node)))
+        {
+            NoteSlotting();
+        }
+    }
+
     // After node was linked under parent: the insert steps of DOM 4.2.3 that concern slots.
     private void OnLinked(int parent, int node)
     {
         // DOM 4.2.3 says "named" here; browsers (and the WPT imperative slot tests) also give a node back to the slot that still holds it
         // by manual assignment when it is put under the host again, so both modes assign on insertion.
+        NoteSlotting(parent, node);
         int r = RootOfHost(parent);
         if (r >= 0 && IsSlottable((NodeKind)_kind[node]))
         {
@@ -558,6 +587,12 @@ public sealed partial class MutableDocument
     // would hand the new node to a slot it was never assigned to.
     private void ForgetShadowSlot(int s)
     {
+        // The slot number is used again, and data built earlier may still list it.
+        if (_kind[s] == (byte)NodeKind.ShadowRoot || IsSlotElement(s) || RootOfHost(s) >= 0)
+        {
+            NoteSlotting();
+        }
+
         if (_assignedOf is not null && _assignedOf.Remove(s, out int assigned) && _assignedLists!.TryGetValue(assigned, out List<int>? slotted))
         {
             slotted.Remove(s);
@@ -609,6 +644,7 @@ public sealed partial class MutableDocument
     // After node was unlinked from parent: the remove steps.
     private void OnUnlinked(int parent, int node)
     {
+        NoteSlotting(parent, node);
         if (_assignedOf is not null && _assignedOf.TryGetValue(node, out int slot))
         {
             AssignSlottables(slot);
@@ -629,6 +665,11 @@ public sealed partial class MutableDocument
     // After an attribute of e changed from oldValue to newValue (null: absent): the attribute change steps for slot and name.
     private void OnAttributeChanged(int e, int atom, string? oldValue, string? newValue)
     {
+        if (oldValue != newValue && (atom != _atomNameAttr || IsSlotElement(e)))
+        {
+            NoteSlotting();
+        }
+
         if (atom == _atomNameAttr && IsSlotElement(e))
         {
             if ((oldValue ?? string.Empty) == (newValue ?? string.Empty))
@@ -771,6 +812,7 @@ public sealed partial class MutableDocument
         _aux[root] = e;
         _rootCount++;
         _txnRoots.Add(root);
+        NoteSlotting();
         _txnFlat.Add(e);
         _height[e] = Math.Max(_height[e], 1);
         _dirty = true;

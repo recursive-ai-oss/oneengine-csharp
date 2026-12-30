@@ -1533,7 +1533,7 @@ public sealed partial class MutableDocument
             ScAttributeChanged(e, atom);
         }
 
-        if (_rootCount > 0 && ns == AttributeNamespace.None && (atom == _atomSlotAttr || atom == _atomNameAttr))
+        if (_rootCount > 0 && ns == AttributeNamespace.None && (atom == _atomSlotAttr || atom == _atomNameAttr || atom == _atomPart))
         {
             OnAttributeChanged(e, atom, previous, value);
         }
@@ -1617,7 +1617,7 @@ public sealed partial class MutableDocument
             ScAttributeChanged(e, removedAtom);
         }
 
-        if (_rootCount > 0 && (removedAtom == _atomSlotAttr || removedAtom == _atomNameAttr))
+        if (_rootCount > 0 && (removedAtom == _atomSlotAttr || removedAtom == _atomNameAttr || removedAtom == _atomPart))
         {
             OnAttributeChanged(e, removedAtom, removedValue, null);
         }
