@@ -57,7 +57,7 @@ public class DeepStyleStackTests
     {
         foreach (System.Reflection.PropertyInfo p in typeof(ComputedStyle).GetProperties(BindingFlags.Instance | BindingFlags.Public))
         {
-            if (p.CanRead && p.GetIndexParameters().Length == 0)
+            if (p.CanRead && p.GetIndexParameters().Length == 0 && !p.PropertyType.IsByRefLike)
             {
                 _ = p.GetValue(s);
             }
@@ -65,7 +65,7 @@ public class DeepStyleStackTests
 
         foreach (System.Reflection.PropertyInfo p in typeof(ComputedStyle).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic))
         {
-            if (p.CanRead && p.GetIndexParameters().Length == 0)
+            if (p.CanRead && p.GetIndexParameters().Length == 0 && !p.PropertyType.IsByRefLike)
             {
                 _ = p.GetValue(s);
             }

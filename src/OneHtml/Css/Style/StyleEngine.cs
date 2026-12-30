@@ -377,17 +377,30 @@ internal sealed partial class StyleEngine
     [ThreadStatic]
     private static ScratchSlot? t_scratch;
 
-    // A thread's working storage, with the engine that used it last. What is in it reaches that engine's rules and document, so the thread
-    // holds it only through the engine: it goes when the engine goes, and another engine takes it over while both are there.
+    // A thread's working storage, with the engines that used it last. What is in it reaches that engine's rules and document, so the thread
+    // holds it only through the engine: it goes when the engine goes, and another engine takes it over while both are there. There are two,
+    // because a restyle after a sheet changed asks the old engine and the new one about each element in turn.
     private sealed class ScratchSlot
     {
         private DependentHandle _handle;
+        private DependentHandle _earlier;
 
-        ~ScratchSlot() => _handle.Dispose();
+        ~ScratchSlot()
+        {
+            _handle.Dispose();
+            _earlier.Dispose();
+        }
 
         public CascadeScratch For(StyleEngine engine)
         {
             (object? owner, object? held) = _handle.IsAllocated ? _handle.TargetAndDependent : default;
+            if (ReferenceEquals(owner, engine))
+            {
+                return (CascadeScratch)held!;
+            }
+
+            (owner, held) = _earlier.IsAllocated ? _earlier.TargetAndDependent : default;
+            (_handle, _earlier) = (_earlier, _handle);
             if (ReferenceEquals(owner, engine))
             {
                 return (CascadeScratch)held!;

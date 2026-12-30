@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Parsing;
@@ -48,17 +49,6 @@ public sealed partial class MutableDocument
         Arena a = c.Arena;
         a.Count = n;
 
-        // The page's version is the working tree's columns, copied as blocks: what a slot's node does not have is then blanked, and so are the
-        // slots outside the tree, which read as empty comments with no key so that loops over the columns pass them by.
-        _kind.AsSpan(0, slots).CopyTo(a.Kind);
-        _ns.AsSpan(0, slots).CopyTo(a.Ns);
-        _name.AsSpan(0, slots).CopyTo(a.Name);
-        _parent.AsSpan(0, slots).CopyTo(a.Parent);
-        _first.AsSpan(0, slots).CopyTo(a.First);
-        _last.AsSpan(0, slots).CopyTo(a.Last);
-        _next.AsSpan(0, slots).CopyTo(a.Next);
-        _prev.AsSpan(0, slots).CopyTo(a.Prev);
-        a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
         a.Uris = null;
         a.NodeUri = a.NodePrefix = a.AttrUri = a.AttrPrefix = null;
         a.RefTargets?.Clear();
@@ -67,10 +57,48 @@ public sealed partial class MutableDocument
 
         Stack<int> outside = c.Walk;
         outside.Clear();
-        FillSlots(c, slots, outside, ct);
-        BlankAbove(a, slots, n);
-        CopyAttrColumns(c);
-        BlankOutside(c, outside);
+        // A page that rewrites its content keeps far more slots outside the tree (free, or dropped and not yet released) than in it. Then
+        // every place is blanked at once and only the tree is written; otherwise the columns are copied as blocks and the rest is blanked.
+        if (CollectTree(c, slots / SparseShare) is { } tree)
+        {
+            SparseVersions++;
+            BlankAbove(a, 0, n);
+            c.IndexOfSlot.AsSpan().Fill(-1);
+            c.Keys.AsSpan().Clear();
+            foreach (int s in tree)
+            {
+                a.Kind[s] = _kind[s];
+                a.Ns[s] = _ns[s];
+                a.Name[s] = _name[s];
+                a.Parent[s] = _parent[s];
+                a.First[s] = _first[s];
+                a.Last[s] = _last[s];
+                a.Next[s] = _next[s];
+                a.Prev[s] = _prev[s];
+            }
+
+            a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
+            FillSlots(c, CollectionsMarshal.AsSpan(tree), slots, outside, ct);
+            CopyAttrColumns(c);
+        }
+        else
+        {
+            _kind.AsSpan(0, slots).CopyTo(a.Kind);
+            _ns.AsSpan(0, slots).CopyTo(a.Ns);
+            _name.AsSpan(0, slots).CopyTo(a.Name);
+            _parent.AsSpan(0, slots).CopyTo(a.Parent);
+            _first.AsSpan(0, slots).CopyTo(a.First);
+            _last.AsSpan(0, slots).CopyTo(a.Last);
+            _next.AsSpan(0, slots).CopyTo(a.Next);
+            _prev.AsSpan(0, slots).CopyTo(a.Prev);
+            a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
+            FillSlots(c, default, slots, outside, ct);
+            c.IndexOfSlot.AsSpan(slots).Fill(-1);
+            c.Keys.AsSpan(slots).Clear();
+            BlankAbove(a, slots, n);
+            CopyAttrColumns(c);
+            BlankOutside(c, outside);
+        }
 
         int documentElement = -1, doctype = -1;
         for (int child = _first[0]; child >= 0; child = _next[child])
@@ -152,9 +180,43 @@ public sealed partial class MutableDocument
         a.Aux.AsSpan(slots, more).Fill(-1);
     }
 
-    // The columns that depend on the node's kind, and the maps between slots and keys; the roots of the trees outside the document go to
-    // <paramref name="outside"/>.
-    private void FillSlots(SlotColumns c, int n, Stack<int> outside, CancellationToken ct)
+    // The tree is written alone when it takes no more than one slot in this many.
+    private const int SparseShare = 4;
+
+    // For tests: how many versions were written from the tree alone.
+    internal int SparseVersions { get; private set; }
+
+    // The document's tree, shadow trees and template contents included; null when it has more than <paramref name="most"/> nodes.
+    private List<int>? CollectTree(SlotColumns c, int most)
+    {
+        List<int> tree = c.Tree;
+        tree.Clear();
+        tree.Add(0);
+        for (int i = 0; i < tree.Count; i++)
+        {
+            int s = tree[i];
+            for (int child = _first[s]; child >= 0; child = _next[child])
+            {
+                tree.Add(child);
+            }
+
+            if (_kind[s] == (byte)NodeKind.Element && _aux[s] >= 0)
+            {
+                tree.Add(_aux[s]);
+            }
+
+            if (tree.Count > most)
+            {
+                return null;
+            }
+        }
+
+        return tree;
+    }
+
+    // The columns that depend on the node's kind, and the maps between slots and keys, of the slots in <paramref name="only"/> or, when it is
+    // empty, of all <paramref name="n"/>; the roots of the trees outside the document go to <paramref name="outside"/>.
+    private void FillSlots(SlotColumns c, ReadOnlySpan<int> only, int n, Stack<int> outside, CancellationToken ct)
     {
         Arena a = c.Arena;
         ReadOnlySpan<byte> kinds = _kind.AsSpan(0, n);
@@ -167,13 +229,15 @@ public sealed partial class MutableDocument
         Span<int> index = c.IndexOfSlot.AsSpan(0, n);
         Span<ulong> key = c.Keys.AsSpan(0, n);
         int[]? uriOf = _uriOf;
-        for (int s = 0; s < kinds.Length; s++)
+        int visits = only.IsEmpty ? kinds.Length : only.Length;
+        for (int i = 0; i < visits; i++)
         {
-            if ((s & 16383) == 16383)
+            if ((i & 16383) == 16383)
             {
                 ct.ThrowIfCancellationRequested();
             }
 
+            int s = only.IsEmpty ? i : only[i];
             var kind = (NodeKind)kinds[s];
             index[s] = s;
             key[s] = Pack(s, gen[s]);
@@ -236,10 +300,6 @@ public sealed partial class MutableDocument
                 outside.Push(s);
             }
         }
-
-        // What is past the last slot reads as no node.
-        c.IndexOfSlot.AsSpan(n).Fill(-1);
-        c.Keys.AsSpan(n).Clear();
     }
 
     // The attribute rows where the working tree has them, rows no element uses among them.
@@ -363,6 +423,7 @@ internal sealed class SlotColumns
     public int[] IndexOfSlot = [];
     public ulong[] Keys = [];
     public readonly Stack<int> Walk = new();
+    public readonly List<int> Tree = [];
 
     // The map to the version these arrays hold from an earlier one, kept to be written again for a later version.
     private int[]? _map;
