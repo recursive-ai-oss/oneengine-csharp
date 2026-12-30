@@ -45,6 +45,9 @@ internal enum TimelineRangeName : byte
     EntryCrossing,
     ExitCrossing,
 
+    /// <summary><c>scroll</c>: the whole scroll range of a view timeline's scroll container.</summary>
+    Scroll,
+
     /// <summary><c>auto</c> of an active range: the same side of the activation range.</summary>
     Auto,
 }

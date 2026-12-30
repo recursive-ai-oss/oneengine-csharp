@@ -25,13 +25,16 @@ public sealed partial class HtmlPage : ITimelineGeometry
             return null;
         }
 
+        f = ScrollingPartOf(f);
+        box = f.Box;
+
         if (f.Index == 0)
         {
             return 0;
         }
 
         ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
-        int of = Boxes.NodeIndexOf(box.Index);
+        int of = NodeOfScroller(f);
         return TimelineWalk.ScrollsItsContent(box, source) ? Painting.Painter.ScrollerKey(viewport: false, of, Styled.GenerationOf(of)) : null;
     }
 
@@ -45,7 +48,24 @@ public sealed partial class HtmlPage : ITimelineGeometry
         }
 
         int scroller = Walk.Of(f, Fragments).Scroller;
-        return scroller < 0 ? -1 : Boxes.NodeIndexOf(Fragments.Make(scroller).Box.Index);
+        return scroller < 0 ? -1 : NodeOfScroller(Fragments.Make(scroller));
+    }
+
+    // A fieldset scrolls in the anonymous box around its content (HTML section 15.3.13), and scrolls as the element it is.
+    private int NodeOfScroller(Fragment f) =>
+        Boxes.NodeIndexOf(f.Box.Values.IsFieldsetContent && !f.Parent.IsNull ? f.Parent.Box.Index : f.Box.Index);
+
+    private static Fragment ScrollingPartOf(Fragment f)
+    {
+        for (Fragment child = f.FirstChild; !child.IsNull; child = child.NextSibling)
+        {
+            if (child.Kind == FragmentKind.Box && child.Box.Values.IsFieldsetContent)
+            {
+                return child;
+            }
+        }
+
+        return f;
     }
 
     // The scroll range, position and scrollport of a container along one axis, turned so that distances run from the scroll origin.
@@ -100,6 +120,11 @@ public sealed partial class HtmlPage : ITimelineGeometry
             Box box = TimelineBoxOf(scroller);
             ViewportOverflow.Resolve(Boxes, out _, out _, out int source);
             f = box.IsNull ? default : Fragments.FragmentOf(box);
+            if (!f.IsNull)
+            {
+                f = ScrollingPartOf(f);
+                box = f.Box;
+            }
 
             // The root element stands for the viewport.
             if (!f.IsNull && f.Index != 0 && !TimelineWalk.ScrollsItsContent(box, source))
@@ -170,7 +195,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
         int sticky = step.Sticky, insetsOf = step.InsetsOf;
         if (sticky < 0)
         {
-            measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart);
+            measure = new ViewMeasure(along.Distance, position - viewEnd, position + size - viewStart, position + size - viewEnd, position - viewStart, along.Length);
             return true;
         }
 
@@ -182,12 +207,19 @@ public sealed partial class HtmlPage : ITimelineGeometry
         // Scroll-driven Animations 1 §3.2: a sticky box moves as the container scrolls, so each end of a range is the distance at which the
         // moved subject gets there. Its place on screen only falls as the distance grows, which makes each one a search.
         var moved = new StickySubject(sticky, insetsOf, source, along, scroller.IsNull ? ScrollState.GetViewportRange(Fragments, Options.ViewportWidth, Options.ViewportHeight) : ScrollState.GetRange(Fragments, scroller.Box), position);
+        double coverStart = DistanceAt(in moved, viewEnd, last: true);
+        double coverEnd = DistanceAt(in moved, viewStart - size, last: false);
+        double endsAligned = DistanceAt(in moved, viewEnd - size, last: false);
+        double startsAligned = DistanceAt(in moved, viewStart, last: true);
+        // A subject stuck at an edge of the view stays there over a stretch of distances, which would turn the ranges of a subject with no
+        // size around: the cover range takes in the other two.
         measure = new ViewMeasure(
             along.Distance,
-            DistanceAt(in moved, viewEnd, last: true),
-            DistanceAt(in moved, viewStart - size, last: false),
-            DistanceAt(in moved, viewEnd - size, last: false),
-            DistanceAt(in moved, viewStart, last: true));
+            Math.Min(coverStart, Math.Min(endsAligned, startsAligned)),
+            Math.Max(coverEnd, Math.Max(endsAligned, startsAligned)),
+            endsAligned,
+            startsAligned,
+            along.Length);
         return true;
     }
 

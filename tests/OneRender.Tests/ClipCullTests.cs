@@ -201,6 +201,14 @@ public class ClipCullTests
         }
     }
 
+    [Theory]
+    [InlineData("flex")]
+    [InlineData("grid")]
+    public void AnAnonymousItemFarOutsideAClipPaints(string display)
+    {
+        new Run("<div class=clip><div style='position:absolute;top:900px;outline:1px solid;display:" + display + "'>anonymous item</div></div>").Check(display);
+    }
+
     [Fact]
     public void ContentThatMovesUpInsideAClipIsPainted()
     {

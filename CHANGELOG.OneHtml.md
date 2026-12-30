@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- `animation-range` and its longhands accept the `scroll` range name of view timelines.
+
 ### Added
 
 - `ListenerOptions.Observer`: a host's own listener that does not keep the page's `mousewheel` (and `webkit` animation and transition) listeners from being called.

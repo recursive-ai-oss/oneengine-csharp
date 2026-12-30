@@ -22,11 +22,11 @@ internal interface ITimelineGeometry
 }
 
 /// <summary>
-/// The four scroll distances that bound the named ranges of a view timeline: the subject's start edge at the view's end edge
+/// The scroll position and range of the view's container, and the four scroll distances that bound the named ranges of a view timeline: the subject's start edge at the view's end edge
 /// (<see cref="CoverStart"/>), its end edge at the view's start edge (<see cref="CoverEnd"/>), and the two distances at which its end
 /// edges, or its start edges, coincide.
 /// </summary>
-internal readonly record struct ViewMeasure(double Distance, double CoverStart, double CoverEnd, double EndsAligned, double StartsAligned);
+internal readonly record struct ViewMeasure(double Distance, double CoverStart, double CoverEnd, double EndsAligned, double StartsAligned, double Length);
 
 /// <summary>Which of the two kinds of progress timeline one is.</summary>
 internal enum ProgressTimelineKind : byte
@@ -68,6 +68,9 @@ internal sealed class ProgressTimeline
 
     public double EndOffset = double.NaN;
 
+    /// <summary>Whether the scroll container stands at the start or the end of its scroll range, the ends of what the timeline can read.</summary>
+    public bool AtScrollLimit;
+
     /// <summary>The object scripts see it as, once one asked.</summary>
     public Interaction.PageTimeline? Handle;
 
@@ -84,6 +87,7 @@ internal sealed class ProgressTimeline
         bool active = false;
         double current = double.NaN;
         StartOffset = EndOffset = double.NaN;
+        AtScrollLimit = false;
         if (hasNode)
         {
             if (Kind == ProgressTimelineKind.Scroll)
@@ -94,6 +98,7 @@ internal sealed class ProgressTimeline
                     current = Percent(distance, length);
                     StartOffset = 0;
                     EndOffset = length;
+                    AtScrollLimit = IsLimit(distance, length);
                 }
             }
             else if (geometry.TryMeasureView(node, Axis, InsetStart, InsetEnd, out ViewMeasure view) && view.CoverEnd > view.CoverStart && double.IsFinite(view.CoverEnd - view.CoverStart))
@@ -102,6 +107,7 @@ internal sealed class ProgressTimeline
                 View = view;
                 StartOffset = view.CoverStart;
                 EndOffset = view.CoverEnd;
+                AtScrollLimit = IsLimit(view.Distance, view.Length);
                 current = Percent(view.Distance - view.CoverStart, view.CoverEnd - view.CoverStart);
             }
         }
@@ -109,6 +115,8 @@ internal sealed class ProgressTimeline
         Active = active;
         Current = current;
     }
+
+    private static bool IsLimit(double distance, double length) => distance <= 1e-6 || distance >= length - 1e-6;
 
     // Layout positions carry rounding noise, which must not move a time off the end of its range.
     private static double Percent(double part, double whole) => Math.Round(part / whole * 100, 7);
@@ -141,7 +149,8 @@ internal sealed class ProgressTimeline
 
         if (!Active)
         {
-            return edge.Offset.Resolve(100);
+            // Only a percentage says where it is before there is anything to measure.
+            return edge.Offset.Kind == LengthKind.Percent ? edge.Offset.Resolve(100) : start ? 0 : 100;
         }
 
         ViewMeasure v = View;
@@ -154,6 +163,8 @@ internal sealed class ProgressTimeline
             TimelineRangeName.Exit => (containEnd, v.CoverEnd),
             TimelineRangeName.EntryCrossing => (v.CoverStart, v.EndsAligned),
             TimelineRangeName.ExitCrossing => (v.StartsAligned, v.CoverEnd),
+            // The whole scroll range of the container the view belongs to.
+            TimelineRangeName.Scroll => (0, v.Length),
             _ => (v.CoverStart, v.CoverEnd),
         };
 
@@ -194,6 +205,6 @@ internal sealed class ProgressBinding
 
     public double Time => Timeline?.Time ?? double.NaN;
 
-    /// <summary>Whether the timeline stands at one of its ends, where the end of an effect still counts as inside it.</summary>
-    public bool AtBoundary => Timeline is { Active: true } t && (t.Current == 0 || t.Current == 100);
+    /// <summary>Whether the timeline can go no further, where the end of an effect still counts as inside it (Web Animations 2).</summary>
+    public bool AtLimit => Timeline is { Active: true, AtScrollLimit: true };
 }
