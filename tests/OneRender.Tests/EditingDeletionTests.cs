@@ -136,6 +136,18 @@ public class EditingDeletionTests
     }
 
     [Fact]
+    public void EnterInAPlaintextOnlyHostBreaksTheLineInsideABlock()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><body><div id=h contenteditable=plaintext-only><p>AB</p></div>");
+        var p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        MutableNode h = md.GetElementById("h");
+        p.Focus(h, FocusReason.Script);
+        Assert.True(p.SetBaseAndExtent(h.FirstChild.FirstChild, 1, h.FirstChild.FirstChild, 1));
+        p.HandleKey(Ix.Key("Enter"));
+        Assert.Equal("<p>A<br>B</p>", h.GetHtml());
+    }
+
+    [Fact]
     public void TextTypedBesideCollapsedSpaceDropsIt()
     {
         (InteractivePage p, MutableNode h) = Make("<div> foo   |   </div>");
