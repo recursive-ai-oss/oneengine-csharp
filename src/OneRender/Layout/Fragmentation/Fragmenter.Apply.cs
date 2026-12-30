@@ -990,6 +990,8 @@ internal sealed partial class Fragmenter
             }
 
             bool physical = PhysicalAbsolute(box, c, pi) && ((_rH >= 1 && _rH < 1e29) || (_rPlan.Wrap && _rPlan.PerRow > 0 && _rH >= 0 && _rH < 1e29 && _rH + _rPlan.RowGap >= 1));
+            // How far a box that hangs from an ancestor piece, not its parent's, lies from where its parent would have held it.
+            double pastParent = 0;
             if (physical)
             {
                 // Multicol 1 section 7 / Break 3 section 5.1: a box positioned against the multicol container itself with an explicit
@@ -1026,7 +1028,20 @@ internal sealed partial class Fragmenter
                     colY = cTop - rowStart;
                 }
 
-                parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+                // The column that lies there may be one the box's parent has no piece in: then the box hangs from the nearest ancestor
+                // that has one.
+                int lies = !_rPlan.Wrap && pi > 0 && _rH >= 1 ? (int)Math.Clamp(Math.Floor((cTop - rowStart + Eps) / _rH), _af[0].KStart, _af[0].KEnd) : k;
+                if (pi > 0 && HasTopOffset(box) && (lies < p.KStart || lies > p.KEnd))
+                {
+                    colY = cTop - rowStart - (lies * _rH);
+                    k = lies;
+                    parentPiece = AncestorPiece(pi, k, out double xOff, out _);
+                    pastParent = parentPiece == _pieces[_af[0].PiecesBase + (k - _af[0].KStart)] ? xOff - _af[0].XShift : xOff;
+                }
+                else
+                {
+                    parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+                }
             }
 
             if (PositionedOutside(box, c, pi))
@@ -1048,7 +1063,7 @@ internal sealed partial class Fragmenter
             if (physical && HasInlineOffset(box))
             {
                 // The offset is measured from the container's edge, so inside a column it is taken from that column's own left edge.
-                newX = r.X - _t.BorderBoxOf(parentPiece).X;
+                newX = r.X + pastParent - _t.BorderBoxOf(_pieces[_af[0].PiecesBase + (k - _af[0].KStart)]).X;
             }
 
             var nr = new Rect(newX, newY, r.Width, r.Height);

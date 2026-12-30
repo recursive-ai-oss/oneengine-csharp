@@ -76,4 +76,15 @@ public class AnchorOptionCascadeTests
         p.Advance(0);
         Assert.Equal(30d, Box(p, "a").Y);
     }
+
+    [Theory]
+    [InlineData("top:0;left:20px", 20, 0)]
+    [InlineData("top:30px;left:120px", 120, 30)]
+    public void ABoxPositionedAgainstTheColumnsSitsAtItsOffsetsFromAWrapperInALaterColumn(string insets, double x, double y)
+    {
+        InteractivePage p = Page(
+            "#t{position:relative;columns:3;column-gap:10px;column-fill:auto;width:320px;height:50px}#q{position:absolute;width:10px;height:10px;" + insets + "}",
+            "<div id=t><div style='height:60px'></div><div><div style='height:5px'></div><div id=q></div></div></div>");
+        Assert.Equal((x, y, 10d, 10d), Box(p, "q"));
+    }
 }
