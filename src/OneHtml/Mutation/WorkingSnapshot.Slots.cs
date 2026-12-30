@@ -39,7 +39,9 @@ public sealed partial class MutableDocument
             return current;
         }
 
-        int n = _count;
+        // A version has room for a few more nodes than there are slots, read as free slots are: the versions of a document that is
+        // changing then mostly have the same node count, and the maps between them can be shared and written again.
+        int slots = _count, n = RoundedCount(slots);
         SlotColumns c = spare ?? new SlotColumns();
         c.Fit(n);
         c.FitRows(_attrLen);
@@ -48,14 +50,14 @@ public sealed partial class MutableDocument
 
         // The page's version is the working tree's columns, copied as blocks: what a slot's node does not have is then blanked, and so are the
         // slots outside the tree, which read as empty comments with no key so that loops over the columns pass them by.
-        _kind.AsSpan(0, n).CopyTo(a.Kind);
-        _ns.AsSpan(0, n).CopyTo(a.Ns);
-        _name.AsSpan(0, n).CopyTo(a.Name);
-        _parent.AsSpan(0, n).CopyTo(a.Parent);
-        _first.AsSpan(0, n).CopyTo(a.First);
-        _last.AsSpan(0, n).CopyTo(a.Last);
-        _next.AsSpan(0, n).CopyTo(a.Next);
-        _prev.AsSpan(0, n).CopyTo(a.Prev);
+        _kind.AsSpan(0, slots).CopyTo(a.Kind);
+        _ns.AsSpan(0, slots).CopyTo(a.Ns);
+        _name.AsSpan(0, slots).CopyTo(a.Name);
+        _parent.AsSpan(0, slots).CopyTo(a.Parent);
+        _first.AsSpan(0, slots).CopyTo(a.First);
+        _last.AsSpan(0, slots).CopyTo(a.Last);
+        _next.AsSpan(0, slots).CopyTo(a.Next);
+        _prev.AsSpan(0, slots).CopyTo(a.Prev);
         a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
         a.Uris = null;
         a.NodeUri = a.NodePrefix = a.AttrUri = a.AttrPrefix = null;
@@ -65,7 +67,8 @@ public sealed partial class MutableDocument
 
         Stack<int> outside = c.Walk;
         outside.Clear();
-        FillSlots(c, n, outside, ct);
+        FillSlots(c, slots, outside, ct);
+        BlankAbove(a, slots, n);
         CopyAttrColumns(c);
         BlankOutside(c, outside);
 
@@ -91,7 +94,7 @@ public sealed partial class MutableDocument
         CustomElementFacts? facts = null;
         if (!LiveSerializable())
         {
-            facts = CeBuildFacts(null, n);
+            facts = CeBuildFacts(null, slots, n);
         }
 
         var document = new Document(a, NamesForSnapshot(), s_emptySource, _mode, isFragment, documentElement, doctype, publicId, systemId, [])
@@ -120,6 +123,33 @@ public sealed partial class MutableDocument
         }
 
         return _latest = new WorkingSnapshot(this, _version, document, c.IndexOfSlot, c.Keys, _poolEpoch) { Columns = c };
+    }
+
+    // The next multiple of a sixteenth or less of the count: at least 16.
+    private static int RoundedCount(int slots)
+    {
+        int step = Math.Max(16, 1 << BitOperations.Log2((uint)Math.Max(slots >> 4, 1)));
+        return (int)Math.Min((slots + (long)step - 1) / step * step, Array.MaxLength);
+    }
+
+    // The places above the last slot read as free slots do.
+    private static void BlankAbove(Arena a, int slots, int n)
+    {
+        int more = n - slots;
+        a.Kind.AsSpan(slots, more).Fill((byte)NodeKind.Comment);
+        a.Ns.AsSpan(slots, more).Clear();
+        a.Flags.AsSpan(slots, more).Clear();
+        a.Name.AsSpan(slots, more).Clear();
+        a.AttrStart.AsSpan(slots, more).Clear();
+        a.AttrCount.AsSpan(slots, more).Clear();
+        a.DataOff.AsSpan(slots, more).Clear();
+        a.DataLen.AsSpan(slots, more).Clear();
+        a.Parent.AsSpan(slots, more).Fill(-1);
+        a.First.AsSpan(slots, more).Fill(-1);
+        a.Last.AsSpan(slots, more).Fill(-1);
+        a.Next.AsSpan(slots, more).Fill(-1);
+        a.Prev.AsSpan(slots, more).Fill(-1);
+        a.Aux.AsSpan(slots, more).Fill(-1);
     }
 
     // The columns that depend on the node's kind, and the maps between slots and keys; the roots of the trees outside the document go to
@@ -334,8 +364,20 @@ internal sealed class SlotColumns
     public ulong[] Keys = [];
     public readonly Stack<int> Walk = new();
 
+    // The map to the version these arrays hold from an earlier one, kept to be written again for a later version.
+    private int[]? _map;
+
+    public bool MapTaken { get; private set; }
+
+    public int[] TakeMap(int count)
+    {
+        MapTaken = true;
+        return _map is { } map && map.Length == count ? map : _map = new int[count];
+    }
+
     public void Fit(int nodes)
     {
+        MapTaken = false;
         // The maps may be longer than the slots there are: what lies beyond reads as no node.
         if (IndexOfSlot.Length < nodes)
         {

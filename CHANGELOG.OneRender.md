@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (copied pictures)
 
 - The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.
+### Fixed (memory)
+
+- Asking again for the colour scheme of a frame element without a box (`InteractivePage.GetFrameColorScheme`) no longer allocates the style arrays anew each time.
 
 ### Fixed (scroll and view timelines)
 

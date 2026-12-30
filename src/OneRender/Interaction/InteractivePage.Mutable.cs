@@ -791,8 +791,8 @@ public sealed partial class InteractivePage
         }
         else
         {
-            oldToNew = new int[from.Document.NodeCount];
-            from.MapTo(to, oldToNew);
+            // The restyle asked for the same map.
+            oldToNew = from.MapToShared(to);
         }
 
         // From here the page and its state are numbered by the new snapshot.

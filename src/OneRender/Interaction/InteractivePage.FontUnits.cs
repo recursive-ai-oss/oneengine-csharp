@@ -53,6 +53,9 @@ public sealed partial class InteractivePage
         return true;
     }
 
+    // Kept: a host asks for elements without a box (a hidden frame) at every step, and the source holds arrays for every property.
+    private OneHtmlSource? _boxlessSource;
+
     // The computed values of an element that has no box, computed on the nearest ancestor that has a style.
     private ComputedValues BoxlessValues(Node element)
     {
@@ -64,7 +67,7 @@ public sealed partial class InteractivePage
             above = tree.FindBySource(n.Index);
         }
 
-        var declarations = new OneHtmlSource();
+        OneHtmlSource declarations = _boxlessSource ??= new OneHtmlSource();
         declarations.Reset(styles.GetStyle(element));
         return tree.Styles.ComputeDetached(declarations, above.IsNull ? default : tree.StyleOf(above.Index), !above.IsNull);
     }

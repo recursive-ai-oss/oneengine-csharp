@@ -343,7 +343,7 @@ public sealed class DocumentChanges
             }
         }
 
-        return new ChangeSet(from.Document, to.Document, added, removed, changed, [], from.MapToShared(to));
+        return new ChangeSet(from.Document, to.Document, added, removed, changed, [], to.Columns is null ? from.MapToShared(to) : from.MapTo(to));
     }
 
     /// <summary>
