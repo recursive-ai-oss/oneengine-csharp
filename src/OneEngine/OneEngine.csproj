@@ -16,6 +16,7 @@
     <InternalsVisibleTo Include="OneEngine.Tests" />
     <!-- Layout and the packages over it share the computed value types. -->
     <InternalsVisibleTo Include="$(PackagePrefix)OneEngine.Layout" />
+    <InternalsVisibleTo Include="$(PackagePrefix)OneHtml.Accessibility" />
     <InternalsVisibleTo Include="OneRender.Image" />
     <InternalsVisibleTo Include="OneRender.Pdf" />
     <InternalsVisibleTo Include="OneRender.Tests" />

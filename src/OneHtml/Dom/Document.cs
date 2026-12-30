@@ -202,7 +202,40 @@ public sealed partial class Document
         Id = Interlocked.Increment(ref s_nextId);
     }
 
-    internal Arena Arena { get; }
+#if DEBUG
+    // A page writes its next version into the arrays of one it has given up: reading that one is a use of a node after the flush that
+    // replaced its document, and throws in debug builds.
+    private readonly Arena _arena = null!;
+    private bool _retired;
+
+    internal Arena Arena
+    {
+        get => _retired ? throw new InvalidOperationException("A node was used after the flush that replaced its document. Keep a MutableNode across flushes.") : _arena;
+        private init => _arena = value;
+    }
+
+    internal void Retire() => _retired = !KeepsOwners;
+#else
+    internal Arena Arena { get; private init; }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Does nothing only in release builds.")]
+    internal void Retire()
+    {
+    }
+#endif
+
+    // A page's own version, whose arrays are written again once the page has given it up.
+    internal bool Recycled { get; init; }
+
+    // Set once a caller of Snapshot() holds this version: its arrays are then never written again.
+    internal bool Pinned { get; set; }
+
+    // Set once sheets were gathered from this version: the rules keep their owner elements, which then read what a later version wrote
+    // in the same slot.
+    internal bool KeepsOwners { get; set; }
+
+    // The version of a working document this is, so that a node of one version can be found in another. Null otherwise.
+    internal Mutation.WorkingSnapshot? Of { get; set; }
 
     /// <summary>The parser's scripting flag at the time of the parse; an edit re-parses with the same value.</summary>
     internal bool ScriptingEnabled { get; init; }

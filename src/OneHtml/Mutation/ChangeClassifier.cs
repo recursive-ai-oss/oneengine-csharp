@@ -260,7 +260,7 @@ public sealed partial class MutableDocument
                     int next = e.IndexOf(d.KeyOf(c));
                     if (next >= 0 && _a.Parent[next] == i)
                     {
-                        if (next < was)
+                        if (e.Document.PlaceOf(next) < e.Document.PlaceOf(was))
                         {
                             reordered.Add(parent);
                         }

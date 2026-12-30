@@ -848,7 +848,7 @@ public sealed partial class HtmlPage
 
         if (!everyNode)
         {
-            foreach (int index in compute)
+            foreach (int index in InTreeOrder(styles.Document, compute))
             {
                 StyledNode sn = st.FindBySource(index);
                 if (!sn.IsNull && st.KindOf(sn.Index) == (byte)StyledNodeKind.Element)
