@@ -3803,6 +3803,7 @@ public sealed partial class DocumentStyles
         {
             Take(names.Parents, p);
             Take(names.Beside, p);
+            names.Changed.NoteTextParent(new Node(newDoc, p));
         }
 
         if (siblings is not null)
