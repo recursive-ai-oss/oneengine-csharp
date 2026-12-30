@@ -1843,7 +1843,9 @@ public sealed partial class MutableDocument
         return list;
     }
 
-    internal bool CeIsFormAssociated(int s) => CeGet(s) is { State: CustomElementState.Custom or CustomElementState.Precustomized, Def.CapturedFormAssociated: true };
+    internal bool CeIsFormAssociated(int s) => CeGet(s) is { } data && CeIsFormAssociated(data);
+
+    private static bool CeIsFormAssociated(CeData data) => data is { State: CustomElementState.Custom or CustomElementState.Precustomized, Def.CapturedFormAssociated: true };
 
     internal MutableNode CeFormOwnerHandle(int s)
     {
@@ -2089,11 +2091,11 @@ public sealed partial class MutableDocument
     // HTML 13.3: whether serialization writes customelementregistry on an element whose registry is not the one it would be given.
     internal bool CeWritesRegistry(int s)
     {
-        if (_ceData is null || _ns[s] != (byte)ElementNamespace.Html || CeGet(s) is not { } data)
-        {
-            return false;
-        }
+        return _ns[s] == (byte)ElementNamespace.Html && CeGet(s) is { } data && CeWritesRegistry(s, data);
+    }
 
+    private bool CeWritesRegistry(int s, CeData data)
+    {
         RegSel mine = new(data.Mode, data.Scoped);
         if (IsDocDefault(mine) && CeInheritedSel(s).Mode == _ceDocMode)
         {
@@ -2134,17 +2136,17 @@ public sealed partial class MutableDocument
     // What is read from an element's own data, which few have.
     private void CeListElement(int s, int i, CeData data, ref CeListed listed)
     {
-        if (CeIsFormAssociated(s))
+        if (CeIsFormAssociated(data))
         {
             (listed.FormAssociated ??= []).Add(i);
         }
 
-        if (CeWrittenIsValue(s) is { } iv)
+        if (data.IsValue is not null && CeWrittenIsValue(s) is { } iv)
         {
             (listed.IsValues ??= [])[i] = iv;
         }
 
-        if (CeWritesRegistry(s))
+        if (CeWritesRegistry(s, data))
         {
             (listed.RegistryAttributes ??= []).Add(i);
         }
