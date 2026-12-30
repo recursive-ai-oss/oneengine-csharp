@@ -61,6 +61,8 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
 
     public double DensityOf(Node element) => !nested && images is Painting.IImageDensity chosen ? chosen.DensityOf(element) : 1;
 
+    public bool IsImagePending(Node element) => !nested && resolver?.IsImagePending(element) == true;
+
     public bool AllowsEmbeddedResource(Node element, string address)
     {
         string absolute = Resolve(address);
