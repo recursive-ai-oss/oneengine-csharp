@@ -341,6 +341,30 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    // The containing block of absolutely positioned boxes that a child of the top frame hands on when it sets none itself. A spanner's
+    // containing block is the multi-column container, so the ancestors between the two are passed over (CSS Multicol 1 section 6).
+    private int InheritedContainingBlock(in ComputedValues v, bool outOfFlow)
+    {
+        if (_mcOpen > 0 && !outOfFlow && v.ColumnSpan == ColumnSpanKind.All)
+        {
+            for (int j = _sp - 1; j >= 0 && _frames[j].Box >= 0; j--)
+            {
+                if ((_frames[j].Flags & FrameFlags.Multicol) != 0)
+                {
+                    return _frames[j].CbFrag;
+                }
+
+                // Anything with a formatting context of its own between the two keeps the box from spanning.
+                if (_boxes.Make(_frames[j].Box).Context != FormattingContext.Block)
+                {
+                    break;
+                }
+            }
+        }
+
+        return _frames[_sp - 1].CbFrag;
+    }
+
     private void EnqueueRoot(Box root)
     {
         Fragment placeholder = _out.AddBox(default, root, default);

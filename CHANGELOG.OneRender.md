@@ -4,6 +4,25 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes that escape a scroller in columns)
+
+- A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.
+
+### Fixed (printing vertical documents)
+
+- A later page of a vertical document that is wider than the first shows its whole page area.
+
+### Fixed (positioned boxes in column spanners)
+
+- An absolutely positioned box in a `column-span: all` box no longer takes a positioned box between the spanner and the multi-column container as its containing block.
+
+### Fixed (printing tall content that cannot break)
+
+- Content that cannot break and is taller than a page runs over pages of their full size; repeated table headers and footers are drawn over it, and cloned borders are left out at those page breaks.
+- A table row that no page can hold below the repeated header no longer leaves a page with only the header.
+- An absolutely positioned box placed from the bottom of the page area, or one with size containment, keeps its page across forced breaks.
+- Printing counts the pages a positioned box with `overflow: clip` and size containment reaches.
+
 ### Fixed (balanced columns and floats at page breaks)
 
 - Balanced columns share out what overflows a box of a set height.

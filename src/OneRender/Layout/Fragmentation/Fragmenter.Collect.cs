@@ -1696,7 +1696,30 @@ internal sealed partial class Fragmenter
             ye -= _t.LineEdgeOf(prevLine).Under;
         }
 
+        // A first row that no page can hold below a repeated header gains nothing from a break after the header: the next page starts
+        // with the same header. It stays where it is and overflows (CSS Break 3 section 4.4: progress must be made).
+        if (!forced && _kind == FragmentationKind.Page && HeaderLeavesNoRoom(w.PrevFrag, c))
+        {
+            return;
+        }
+
         Add(ye, ys, in w, level, forced, false, bits);
+    }
+
+    private bool HeaderLeavesNoRoom(int header, int next)
+    {
+        Box head = _boxes.Make(_t.BoxOf(header));
+        if (head.Context != FormattingContext.TableHeaderGroup || !AvoidInside(head.Values.BreakInside) || _t.BorderBoxOf(header).Height > _repeatLimit + Eps)
+        {
+            return false;
+        }
+
+        if (_boxes.Make(_t.BoxOf(next)).Context == FormattingContext.TableRowGroup && _t.FirstChildOf(next) is int row and >= 0)
+        {
+            next = row;
+        }
+
+        return !FitsAPage(_t.BorderBoxOf(header).Height + _t.BorderBoxOf(next).Height);
     }
 
     // The first (or last) line box of a block through blocks with no border or padding on that side, or -1.
