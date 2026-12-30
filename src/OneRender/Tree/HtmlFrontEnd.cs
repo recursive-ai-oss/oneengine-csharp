@@ -994,6 +994,12 @@ public sealed partial class HtmlFrontEnd
             }
 
             UseStoredOrientationSize(idx, replaced, src);
+            // CSS Images 4 section 2.4: an image-set() candidate's resolution divides the natural size.
+            if (contentImage.Kind == ImageSourceKind.Url && contentImage.Resolution != 1)
+            {
+                _tree.DivideNatural(idx, contentImage.Resolution);
+            }
+
             _tree.SetReplacedSource(idx, src);
             ApplySizeAttributes(element, idx, replaced);
             if (replaced == ReplacedKind.Canvas)

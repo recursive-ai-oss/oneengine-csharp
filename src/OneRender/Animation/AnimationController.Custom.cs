@@ -248,32 +248,80 @@ internal sealed partial class AnimationController
                 continue;
             }
 
-            string beforeText = ValueOf(beforeCustom, name);
-            TransitionInstance? running = null;
-            int runningIndex = -1;
-            for (int r = 0; r < e.Transitions.Count; r++)
-            {
-                if (string.Equals(e.Transitions[r].CustomName, name, StringComparison.Ordinal))
-                {
-                    running = e.Transitions[r];
-                    runningIndex = r;
-                    break;
-                }
-            }
-
-            if (running is not null)
-            {
-                // The before-change style shows the running transition at its current value.
-                beforeText = CustomValueAt(running, now);
-            }
-
-            string afterText = ValueOf(afterCustom, name);
-            bool allowDiscrete = Pick(after.TransitionBehavior, ti);
-            double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, ti) * 1000);
-            double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, ti) * 1000);
-            EasingFunction easing = Pick(after.TransitionTimingFunction, ti);
-            ConsiderCustom(e, name, beforeText, afterText, durationMs, delayMs, easing, allowDiscrete, running, runningIndex, now);
+            ConsiderListed(e, name, ValueOf(beforeCustom, name), ValueOf(afterCustom, name), ti, in after, now);
         }
+    }
+
+    // Starts or replaces the transition of one value kept as text, with the timing of the list entry that names it.
+    private void ConsiderListed(ElementEffects e, string name, string beforeText, string afterText, int entry, in ComputedValues after, double now)
+    {
+        TransitionInstance? running = null;
+        int runningIndex = -1;
+        for (int r = 0; r < e.Transitions.Count; r++)
+        {
+            if (string.Equals(e.Transitions[r].CustomName, name, StringComparison.Ordinal))
+            {
+                running = e.Transitions[r];
+                runningIndex = r;
+                break;
+            }
+        }
+
+        if (running is not null)
+        {
+            // The before-change style shows the running transition at its current value.
+            beforeText = CustomValueAt(running, now);
+        }
+
+        bool allowDiscrete = Pick(after.TransitionBehavior, entry);
+        double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, entry) * 1000);
+        double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, entry) * 1000);
+        EasingFunction easing = Pick(after.TransitionTimingFunction, entry);
+        ConsiderCustom(e, name, beforeText, afterText, durationMs, delayMs, easing, allowDiscrete, running, runningIndex, now);
+    }
+
+    // A property no box draws (those of SVG 2 and a few others). Outside a drawing only getComputedStyle() shows it, so its transitions are
+    // followed where the list names it, not under all.
+    private static bool IsBoxText(string name) => SvgValues.IsName(name) && !Properties.TryGet(name, out _);
+
+    private static string BoxText(ComputedStyle? cascade, string name, in ComputedValues v)
+    {
+        if (cascade is null)
+        {
+            return string.Empty;
+        }
+
+        double fontSize = v.Zoom > 0 ? v.FontSize / v.Zoom : v.FontSize;
+        return cascade.GetValue(name)?.Text is { } text ? SvgValues.Normalize(name, text, null, fontSize, v.Color, v.DarkScheme) : SvgValues.Initial(name);
+    }
+
+    private void UpdateBoxTextTransitions(ElementEffects e, ComputedStyle was, ComputedStyle? cascade, in ComputedValues before, in ComputedValues after, double now)
+    {
+        TransitionTarget[] targets = after.TransitionProperty;
+        for (int k = 0; k < targets.Length; k++)
+        {
+            TransitionTarget t = targets[k];
+            if (t.Kind != TransitionTargetKind.Unknown || !IsBoxText(t.Name) || NamedLater(targets, k))
+            {
+                continue;
+            }
+
+            ConsiderListed(e, t.Name, BoxText(was, t.Name, in before), BoxText(cascade, t.Name, in after), k, in after, now);
+        }
+    }
+
+    // Whether a later entry of the list names the same property and so decides its timing.
+    private static bool NamedLater(TransitionTarget[] targets, int index)
+    {
+        for (int k = index + 1; k < targets.Length; k++)
+        {
+            if (targets[k].Kind == TransitionTargetKind.Unknown && string.Equals(targets[k].Name, targets[index].Name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string ValueOf(IReadOnlyDictionary<string, string>? values, string name) =>
