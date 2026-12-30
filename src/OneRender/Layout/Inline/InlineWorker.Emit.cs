@@ -176,7 +176,6 @@ internal sealed partial class InlineWorker
         }
 
         double l = LineHeightOf(in v, a, d, gap);
-        double dpr = _boxes.Styled.Styles.DevicePixelRatio;
         ref BM m = ref _bm[b];
         m.Stamp = _stamp;
         m.A = a;
@@ -186,15 +185,13 @@ internal sealed partial class InlineWorker
         {
             // CSS Inline 3 §3.2 (dominant-baseline: auto): upright and mixed vertical text sits on the central baseline, the middle of the
             // em box, so a box extends equally to both sides of it and its glyphs' alphabetic baseline lies below it.
-            // Half of an odd em box is half a pixel: the over side takes it, so that the content area stays on whole pixels and the
-            // central baseline falls where a box of the line's size synthesizes it (Box Alignment 3 section 9.1).
-            m.A = Math.Ceiling(((a + d) * dpr / 2) - 1e-9) / dpr;
-            m.D = a + d - m.A;
-            m.Central = a - m.A;
+            m.A = m.D = (a + d) / 2;
+            m.Central = (a - d) / 2;
         }
 
         // Half-leading: the top half is rounded down to a whole device pixel and the bottom half takes the rest.
         double leading = l - (a + d);
+        double dpr = _boxes.Styled.Styles.DevicePixelRatio;
         m.HL = Math.Floor((leading * dpr / 2) + 1e-9) / dpr;
         m.HB = leading - m.HL;
         if (v.Ext.EmphasisShape != 0 && v.OwnFrame != FlowFrame.HorizontalTb)
