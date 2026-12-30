@@ -309,7 +309,7 @@ internal static class MediaQueryParser
             ["prefers-contrast"] = Kw(f => f.Contrast switch { PrefersContrast.More => "more", PrefersContrast.Less => "less", PrefersContrast.Custom => "custom", _ => "no-preference" }, "no-preference", "more", "less", "custom"),
             ["forced-colors"] = Kw(f => f.ForcedColors ? "active" : "none", "none", "active"),
             ["scripting"] = Kw(f => f.Scripting, "none", "initial-only", "enabled"),
-            ["display-mode"] = Kw(_ => "browser", "fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture", "window-controls-overlay"),
+            ["display-mode"] = Kw(_ => "browser", "fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture", "window-controls-overlay", "unframed"),
             ["dynamic-range"] = Kw(_ => "standard", "standard", "high"),
             ["video-dynamic-range"] = Kw(_ => "standard", "standard", "high"),
             ["inverted-colors"] = Kw(_ => "none", "none", "inverted"),
