@@ -91,6 +91,8 @@ internal sealed class HostDom
 
     private static bool IsElement(MutableNode n) => n.Kind == NodeKind.Element;
 
+    private static bool IsRawText(MutableNode n) => IsElement(n) && n.LocalName is "script" or "style" or "title";
+
     private static bool IsBr(MutableNode n) => IsElement(n) && n.LocalName == "br";
 
     private static bool IsAtomic(MutableNode n)
@@ -1772,6 +1774,13 @@ internal sealed class HostDom
         }
 
         MutableNode blockA = BlockOf(a.Node), blockB = BlockOf(b.Node);
+
+        // A script, style or title that is shown as a block is not joined with what is beside it.
+        if (!blockA.Equals(blockB) && (IsRawText(blockA) || IsRawText(blockB)) && IsText(a.Node) && a.Offset == a.Node.Data.Length && IsText(b.Node) && b.Offset == 0)
+        {
+            return a;
+        }
+
         bool hadText = !FirstTextIn(blockA).IsNull;
         MutableNode ta = TopChild(common, a.Node), tb = TopChild(common, b.Node);
         MutableNode first = !ta.IsNull ? ta.NextSibling : ChildAt(common, a.Offset);
@@ -1795,7 +1804,14 @@ internal sealed class HostDom
             }
         }
 
-        for (MutableNode n = first; !n.IsNull && !n.Equals(stop);)
+        // Where all that lies between the two ends is what a document carries without showing it, the deletion is a join, and it stays.
+        bool onlyMetadata = true;
+        for (MutableNode n = first; onlyMetadata && !n.IsNull && !n.Equals(stop); n = n.NextSibling)
+        {
+            onlyMetadata = IsElement(n) && !IsBlock(n) && (IsRawText(n) || n.LocalName is "meta" or "link" or "base" or "template");
+        }
+
+        for (MutableNode n = first; !onlyMetadata && !n.IsNull && !n.Equals(stop);)
         {
             MutableNode next = n.NextSibling;
             common.RemoveChild(n);
