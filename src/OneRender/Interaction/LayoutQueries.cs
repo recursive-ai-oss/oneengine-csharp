@@ -654,7 +654,7 @@ public sealed partial class LayoutQueries
 
     /// <summary>
     /// <c>offsetParent</c>: the nearest ancestor that is positioned, is the <c>body</c>, or (for a statically positioned element) is a
-    /// <c>td</c>, <c>th</c> or <c>table</c>; null for the root element, the body, fixed positioned elements and elements without a box.
+    /// <c>td</c>, <c>th</c> or <c>table</c>; null for the root element, the body, elements in the top layer, fixed positioned elements with no containing block above, and elements without a box.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <returns>The ancestor, or the null node.</returns>
@@ -662,6 +662,13 @@ public sealed partial class LayoutQueries
     {
         StyledNode s = StyledOf(element);
         if (s.IsNull || FirstFragment(s).IsNull || IsRoot(s) || FocusRules.IsHtml(element, "body"))
+        {
+            return default;
+        }
+
+        // Chrome 156: an element in the top layer has no offsetParent, wherever it sits in the tree; its offsets count from the initial
+        // containing block.
+        if (s.Values.TopLayerOrder > 0)
         {
             return default;
         }

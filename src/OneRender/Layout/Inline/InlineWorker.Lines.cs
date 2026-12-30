@@ -504,7 +504,7 @@ internal sealed partial class InlineWorker
                 {
                     measureBalance = false;
                     int budget = request.BalanceLines > 0 ? request.BalanceLines : request.HasLineLimit ? request.LineLimit - lines : int.MaxValue;
-                    balanceInset = budget > 0 ? BalanceInset(in request, ex, top, strut, indentBase, in cv, _availW, budget, e, c) : 0;
+                    balanceInset = budget > 0 && !(_flOn && FirstLineMeasuresApart()) ? BalanceInset(in request, ex, top, strut, indentBase, in cv, _availW, budget, e, c) : 0;
                 }
 
                 // CSS Text 3 section 4.1.1: tab stops count from the block's starting content edge, not from where a float leaves the line to start.

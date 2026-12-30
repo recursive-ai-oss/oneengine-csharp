@@ -21,6 +21,16 @@ Normative notes for the behavior in `Animation/` where the specifications leave 
 
 The controller keeps every animation as the timing state of Web Animations 1 §4.4 (start time, hold time, playback rate, pending task) shared by CSS animations, CSS transitions and script animations, so the same procedures serve all three; `script-runtime.md` lists the public operations. Order of effects within a property: base style, transitions, CSS animations by `animation-name`, script animations by creation. An animation is sampled with its local time = current time, so a CSS animation paused by `animation-play-state` is an animation with a hold time and no start time.
 
+## Start times
+
+A new CSS animation or transition, and a play or pause that waits to be ready, becomes ready at a frame (Web Animations 1 §4.4.8, §4.4.9), and its start time is counted from that frame's timeline time:
+
+- what is made between frames, or before the first one (the page load), is ready at the next `Advance`, so it starts at that frame;
+- what is made or played during a rendering update, after `Advance` (a host's animation frame callbacks, and the styles they change), is ready when the host calls `StartPendingAnimations` before painting, so it starts at the current frame. A host without such callbacks need not call it;
+- a page rendered once at a later time (`HtmlPageOptions.AnimationTime`) had its first frame at the clock's start.
+
+Until it is ready a new animation shows its first moment and script reads no start time.
+
 ## Scheduling frames
 
 `IsAnimating` is true while anything changes over time, seen or not. `NextAnimationFrameTime` says when a frame is needed, in the clock of `Advance`:
@@ -67,6 +77,16 @@ Scroll-driven Animations 1. `animation-timeline` takes `scroll()`, `view()`, nam
 - **Duration.** A CSS animation duration of `0s` counts as `auto` on a progress timeline, because the `animation` shorthand writes an omitted duration as `0s`.
 - **Source key.** `PageTimeline.SourceKey` is the key a frame commit gives the measured scroll container, so a compositor can drive an animation from its own scroll offset.
 - **Limits** keep a frame bounded. Style sheets get at most 10,000 timelines on a page, and scripts 10,000 more; past that an animation has an inactive timeline. Sticky view subjects share a search of 20,000 levels of box nesting a frame (the sum of their depths), and those past it are inactive. A name is searched for in at most 2,000,000 elements between two changes of styles or the tree. A range or inset that overflows is taken as the start or end of the timeline, and places are kept within ±1,000,000,000 percent.
+
+## Keyframes on timeline ranges
+
+Scroll-driven Animations 1, named timeline range keyframe selectors (`entry 25%` in `@keyframes`, `AnimationKeyframe.TimelineOffset` from script):
+
+- A keyframe's offset is where its range percentage falls inside the animation's attachment range, so it may lie below 0 or above 1. Without a progress timeline, on an inactive one, or with an attachment range of no length it has none and is left out.
+- A property with no keyframe at or before 0, or at or after 1, takes the element's own value there.
+- `getKeyframes()` lists the range keyframes after the others: by computed offset when the timeline places all of them, else in rule order.
+- A timeline that goes inactive keeps the end keyframes `getKeyframes()` had added.
+- Custom properties and SVG-only attributes on a range keyframe are not animated.
 
 ## Timeline triggers
 

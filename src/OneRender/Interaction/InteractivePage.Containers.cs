@@ -85,7 +85,7 @@ public sealed partial class InteractivePage
             return;
         }
 
-        for (int pass = 0; pass < 3 && motion.SettleAnchored(_page.Styled, _motionNow); pass++)
+        for (int pass = 0; pass < 3 && motion.SettleAnchored(_page.Styled, _motionNow, pass == 0); pass++)
         {
             RelayoutAnimated(motion, ct);
         }

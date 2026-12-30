@@ -1,6 +1,7 @@
 using OneFont;
 using OneRender.Style;
 using OneRender.Tree;
+using OneRender.Layout;
 using RecursiveAI.OneHtml;
 
 namespace OneRender.Interaction;
@@ -52,8 +53,8 @@ public sealed partial class InteractivePage
             return RemoveSelection() ? InputOutcome.EditChanged : InputOutcome.None;
         }
 
-        bool atText = CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) && HostOf(tn).IsNull && !InFormControl(tn);
-        bool excluded = atText && _queries.GetUsedUserSelect(tn.Parent) == UserSelectKind.None;
+        bool atText = SelectionPointAt(p.X, p.Y, out Node tn, out int off) && HostOf(tn).IsNull && !InFormControl(tn);
+        bool excluded = atText && _queries.GetUsedUserSelect(tn.IsElement ? tn : tn.Parent) == UserSelectKind.None;
         // Off the content, a press puts the caret at the nearest position, as browsers do.
         if (!atText || excluded)
         {
@@ -87,7 +88,7 @@ public sealed partial class InteractivePage
             _pageDragAnchorOffset = _selAnchorOffset;
             _pageDragUnit = 1;
         }
-        else if (unit == 2)
+        else if (unit == 2 && tn.Kind == NodeKind.Text)
         {
             WordAround(tn.Data.ToString(), off, out int ws, out int we);
             SetBaseAndExtent(tn, ws, tn, we);
@@ -125,7 +126,7 @@ public sealed partial class InteractivePage
         }
 
         if (_pageDragAnchor.IsNull || !IsInDocument(_pageDragAnchor) || IsOverUnselectable(p.X, p.Y)
-            || !CaretPositionFromPoint(p.X, p.Y, out Node tn, out int off) || !HostOf(tn).IsNull)
+            || !SelectionPointAt(p.X, p.Y, out Node tn, out int off) || !HostOf(tn).IsNull)
         {
             return InputOutcome.None;
         }
@@ -149,6 +150,48 @@ public sealed partial class InteractivePage
 
         return SetBaseAndExtent(_pageDragAnchor, ao, tn, off) ? InputOutcome.EditChanged : InputOutcome.None;
     }
+
+    // A position in text, or beside an image or video: these are selected as one character, the half the point is on saying which side of it.
+    private bool SelectionPointAt(double x, double y, out Node node, out int offset)
+    {
+        bool found = CaretPositionFromPoint(x, y, out node, out offset);
+        Node image = default;
+        if (_hits.HitTest(x, y, out HitResult hit) && !hit.Node.IsNull && IsImageOrVideo(hit.Node))
+        {
+            image = hit.Node;
+        }
+        else if (found && node.Kind == NodeKind.Text && offset >= 0 && node.Data[Math.Min(offset, node.Data.Length)..].IsWhiteSpace())
+        {
+            // Past the end of the text before an image on the point's line.
+            Node next = node.NextSibling;
+            if (!next.IsNull && next.IsElement && IsImageOrVideo(next))
+            {
+                Rect box = _queries.GetBoundingClientRect(next);
+                if (box.Width > 0 && y >= box.Y && y <= box.Bottom)
+                {
+                    image = next;
+                }
+            }
+        }
+
+        if (image.IsNull || image.Parent.IsNull)
+        {
+            return found;
+        }
+
+        Rect r = _queries.GetBoundingClientRect(image);
+        int index = 0;
+        for (Node s = image.PreviousSibling; !s.IsNull; s = s.PreviousSibling)
+        {
+            index++;
+        }
+
+        node = image.Parent;
+        offset = x > r.X + (r.Width / 2) ? index + 1 : index;
+        return true;
+    }
+
+    private static bool IsImageOrVideo(Node n) => n.IsElement && (FocusRules.IsHtml(n, "img") || FocusRules.IsHtml(n, "video"));
 
     // A drag over what user-select: none covers leaves the selection where it was (CSS UI 4 section 6.1).
     private bool IsOverUnselectable(double x, double y) => _hits.HitTest(x, y, out HitResult hit) && !hit.Node.IsNull

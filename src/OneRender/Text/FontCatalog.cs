@@ -1101,7 +1101,7 @@ public sealed partial class FontCatalog
                 continue;
             }
 
-            FontFace? face = Finish(FontLoader.Load(file, Limits), src.Value);
+            FontFace? face = Finish(FontLoader.LoadWebFont(file, Limits, src.Value), src.Value);
             if (face is not null)
             {
                 entry.Source = file;
@@ -1129,7 +1129,7 @@ public sealed partial class FontCatalog
             return true;
         }
 
-        return format is "woff2" or "woff" or "truetype" or "opentype" or "woff2-variations" or "woff-variations" or "truetype-variations" or "opentype-variations";
+        return format is "woff2" or "woff" or "truetype" or "opentype" or "collection" or "woff2-variations" or "woff-variations" or "truetype-variations" or "opentype-variations";
     }
 
     private static bool TechSupported(IReadOnlyList<string> tech)

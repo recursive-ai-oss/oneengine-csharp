@@ -1498,6 +1498,48 @@ internal static class SelectorMatcher
         }
     }
 
+    // How far back a hovered summary looks for an earlier one; past this it is taken to be the first. It bounds the work a match can cost.
+    private const int SummaryLookBack = 256;
+
+    // Whether the hovered or active node is in the details element's summary: its first summary child, which is not part of its content box.
+    private static bool OnSummary(ref MatchCtx c, PseudoKind kind, int details)
+    {
+        if (c.State is not { } state)
+        {
+            return false;
+        }
+
+        Node target = kind == PseudoKind.Hover ? state.Hover : state.Active;
+        if (target.IsNull || !ReferenceEquals(target.Document, c.Doc))
+        {
+            return false;
+        }
+
+        Node child = target;
+        for (int guard = 0; !child.IsNull && child.FlatParent.Index != details && guard < 1 << 20; guard++)
+        {
+            child = child.FlatParent;
+        }
+
+        if (child.IsNull || !IsSummary(child))
+        {
+            return false;
+        }
+
+        Node before = child.FlatPreviousSibling;
+        for (int i = 0; i < SummaryLookBack && !before.IsNull; i++, before = before.FlatPreviousSibling)
+        {
+            if (IsSummary(before))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSummary(Node n) => n.IsElement && n.Namespace == ElementNamespace.Html && n.LocalName == "summary";
+
     private static bool MatchCompound(ref MatchCtx c, Compound k, int el)
     {
         if (k.HasPseudoElement && !c.IgnoreTrailingPseudo)
@@ -1509,10 +1551,12 @@ internal static class SelectorMatcher
         bool mentionsHost = false;
         bool afterPart = false;
         bool afterButton = false;
+        bool afterContent = false;
         foreach (Simple s in k.Parts)
         {
             if (s.Kind == SimpleKind.PseudoElement)
             {
+                afterContent |= s.Name == "details-content";
                 afterButton |= s.Name is "scroll-button" or "scroll-marker" or "scroll-marker-group";
                 // ::-webkit-meter-*-value is the meter's fill in one region only, and the ::-webkit-meter-* names style only a meter.
                 if (s.Name.StartsWith("-webkit-meter-", StringComparison.Ordinal))
@@ -1544,6 +1588,12 @@ internal static class SelectorMatcher
                 }
 
                 continue;
+            }
+
+            // The content box of a details element is hovered or active when the element is and the pointer is not on its summary.
+            if (afterContent && s.Kind == SimpleKind.PseudoClass && s.Pseudo is PseudoKind.Hover or PseudoKind.Active && OnSummary(ref c, s.Pseudo, el))
+            {
+                return false;
             }
 
             if (afterPart)
@@ -1666,7 +1716,7 @@ internal static class SelectorMatcher
 
         if (s.Kind == SimpleKind.Logical && s.Logical != LogicalKind.Has)
         {
-            return (s.MentionsHost || root) && MatchIsOrNot(ref c, s, el);
+            return (s.MentionsHost || root) && (s.Logical != LogicalKind.Not || !s.MentionsHost || CanTestHost(s.Sub!)) && MatchIsOrNot(ref c, s, el);
         }
 
         if (s.Kind == SimpleKind.Logical && c.ScopeRoot >= 0)
@@ -2400,6 +2450,29 @@ internal static class SelectorMatcher
         }
 
         return true;
+    }
+
+    // Selectors 4, featureless elements: a negation can match the host only when one of its arguments could be asked of it, so
+    // :not(.a:host) does not match, although .a:host matches nothing, while :not(div, :not(:host)) does. Nesting is bounded by the parser.
+    private static bool CanTestHost(SelectorList list)
+    {
+        foreach (ComplexSelector item in list.Items)
+        {
+            bool all = true;
+            foreach (Simple s in item.Compounds[^1].Parts)
+            {
+                all &= s.Scope is ScopeKind.Host or ScopeKind.HostFunction or ScopeKind.HostContext
+                    || s.Kind == SimpleKind.PseudoClass && s.Pseudo == PseudoKind.Scope
+                    || s.Kind == SimpleKind.Logical && (s.Logical == LogicalKind.Has || (s.Logical == LogicalKind.Not ? CanTestHost(s.Sub!) : s.MentionsHost));
+            }
+
+            if (all)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool MatchIsOrNot(ref MatchCtx c, Simple s, int el)

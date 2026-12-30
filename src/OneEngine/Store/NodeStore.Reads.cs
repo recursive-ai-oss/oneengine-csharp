@@ -134,6 +134,18 @@ public enum PseudoKind : byte
 
     /// <summary><c>::checkmark</c>.</summary>
     Checkmark = 45,
+
+    /// <summary><c>::details-content::before</c>.</summary>
+    DetailsContentBefore = 46,
+
+    /// <summary><c>::details-content::after</c>.</summary>
+    DetailsContentAfter = 47,
+
+    /// <summary><c>::details-content::first-letter</c>.</summary>
+    DetailsContentFirstLetter = 48,
+
+    /// <summary><c>::details-content::first-line</c>.</summary>
+    DetailsContentFirstLine = 49,
 }
 
 /// <summary>One attribute. The value is good until the next mutation.</summary>

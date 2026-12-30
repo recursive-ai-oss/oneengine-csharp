@@ -238,6 +238,9 @@ internal static partial class ValueGrammar
         ["animation-range-start"] = "[ <anim-range-edge> ]#",
         ["animation-range-end"] = "[ <anim-range-edge> ]#",
         ["animation-range"] = "[ <anim-range-edge> <anim-range-edge>? ]#",
+        // Animation Triggers 1: one trigger an animation, for now (csswg-drafts#12399), and `none` as any item of the name list.
+        ["animation-trigger"] = "[ none | <dashed-ident> <animation-action>+ ]#",
+        ["timeline-trigger-name"] = "[ none | <dashed-ident> ]#",
         ["object-position"] = "<position>",
         ["perspective-origin"] = "<position>",
         ["mask-position"] = "<position>#",

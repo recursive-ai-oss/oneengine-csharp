@@ -73,6 +73,70 @@ public sealed partial class InteractivePage
         return timeline;
     }
 
+    internal bool TryGetTimelineRange(PageTimeline timeline, string? range, out double start, out double end)
+    {
+        start = end = double.NaN;
+        TimelineRangeName name = TimelineRangeName.Normal;
+        if (range is not null && !AnimationController.TryRangeName(range, out name))
+        {
+            return false;
+        }
+
+        if (timeline.Progress is not { } p || _page.Motion is not { } motion)
+        {
+            return false;
+        }
+
+        PrepareAnimationOperation();
+        RefreshTimelineKey(timeline);
+        motion.Measure(p);
+        if (!p.Active)
+        {
+            return false;
+        }
+
+        var from = new TimelineRangeEdge(name, Length.FromPercent(0));
+        var to = new TimelineRangeEdge(name, Length.FromPercent(100));
+        double length = p.EndOffset - p.StartOffset;
+        start = name == TimelineRangeName.Normal ? p.StartOffset : p.StartOffset + (p.Resolve(in from, start: true) / 100 * length);
+        end = name == TimelineRangeName.Normal ? p.EndOffset : p.StartOffset + (p.Resolve(in to, start: false) / 100 * length);
+        return true;
+    }
+
+    // A host that drives an animation along a progress timeline itself keeps the keyframes written on timeline ranges in their places.
+    internal void PlaceTimelineKeyframes(TimedAnimation core, PageTimeline? timeline, double rangeStart, double rangeEnd)
+    {
+        AttachForRanges(core);
+        if (core is AnimationInstance { Ranged: not null, Progress: null } a && MotionOf(core) is { } motion
+            && motion.PlaceRangeKeyframes(null, a, timeline?.Progress, rangeStart, rangeEnd))
+        {
+            AnimationChanged(a);
+        }
+    }
+
+    // Keyframes on timeline ranges are placed on the tracks of an animation that has reached its element, so asking where they are
+    // brings a new script animation there first.
+    private void AttachForRanges(TimedAnimation core)
+    {
+        if (core is AnimationInstance { Waiting: true, ScriptFrames: { } frames }
+            && Array.Exists(frames, static f => f.Range.Range != TimelineRangeName.Normal))
+        {
+            PrepareAnimationOperation();
+            AttachWaitingBeforeStyleChange();
+            if (core is AnimationInstance a)
+            {
+                MotionOf(core)?.ResolveRangeKeyframes(a);
+            }
+        }
+
+        // Keyframes replaced since the last frame have no place yet.
+        if (core is AnimationInstance { Ranged: { } plan, Progress: not null } placed && Array.Exists(plan.Offsets, double.IsNaN))
+        {
+            PrepareAnimationOperation();
+            MotionOf(core)?.ResolveRangeKeyframes(placed);
+        }
+    }
+
     private int TimelineKeyOf(ProgressTimelineKind kind, Node element) =>
         element.IsNull ? ProgressTimeline.NoKey
         : kind == ProgressTimelineKind.Scroll && element.Index == _page.Document.DocumentElement.Index ? ProgressTimeline.ViewportKey : element.Index;
@@ -87,10 +151,15 @@ public sealed partial class InteractivePage
 
         foreach (PageTimeline t in _progressTimelines)
         {
-            if (!t.MutableElement.IsNull)
-            {
-                t.Progress!.Key = TimelineKeyOf(t.Progress.Kind, _snap!.ToNode(t.MutableElement));
-            }
+            RefreshTimelineKey(t);
+        }
+    }
+
+    private void RefreshTimelineKey(PageTimeline t)
+    {
+        if (_mutable is not null && !t.MutableElement.IsNull)
+        {
+            t.Progress!.Key = TimelineKeyOf(t.Progress.Kind, _snap!.ToNode(t.MutableElement));
         }
     }
 

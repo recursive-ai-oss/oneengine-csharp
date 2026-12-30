@@ -259,6 +259,12 @@ public sealed partial class BoxTree
             d = new DisplayType(OuterDisplay.Inline, InnerDisplay.FlowRoot, d.IsListItem);
         }
 
+        // CSS Display 3 section 2.4: a replaced element given a ruby-internal display value is an inline box.
+        if (d.IsRubyInternal && replaced != ReplacedKind.None)
+        {
+            d = DisplayType.Inline;
+        }
+
         bool combinedCell = false;
         if (kind == StyledNodeKind.Marker && d.Outside == OuterDisplay.Inline && d.Inside == InnerDisplay.Flow && parentBox >= 0 && (BoxKind)_kind[parentBox] != BoxKind.Inline
             && st.Styles[new StyleId(_style[parentBox])].ListStylePosition == ListStylePositionKind.Outside && CombinesUpright(st, s, in v))
@@ -293,7 +299,7 @@ public sealed partial class BoxTree
                 // A control is always an atomic inline-level box, even with display: inline.
                 d = new DisplayType(OuterDisplay.Inline, InnerDisplay.FlowRoot);
             }
-            else if (d.Outside == OuterDisplay.TableInternal || d.Inside == InnerDisplay.Table)
+            else if (d.Outside == OuterDisplay.TableInternal || d.Inside == InnerDisplay.Table || d.IsRubyInternal)
             {
                 d = d.Outside == OuterDisplay.Block ? new DisplayType(OuterDisplay.Block, InnerDisplay.FlowRoot) : new DisplayType(OuterDisplay.Inline, InnerDisplay.FlowRoot);
             }
@@ -301,7 +307,7 @@ public sealed partial class BoxTree
 
         bool outOfFlow = v.IsOutOfFlow;
         BoxTraits flags = outOfFlow ? BoxTraits.OutOfFlow : BoxTraits.None;
-        if (d.Outside == OuterDisplay.Block && d.Inside is InnerDisplay.Flow or InnerDisplay.FlowRoot && !outOfFlow && InlinizedByRuby(parentBox))
+        if (d.Outside == OuterDisplay.Block && !outOfFlow && InlinizedByRuby(parentBox))
         {
             // CSS Ruby 1 section 2: the in-flow content of ruby boxes is inlinized, all the way down.
             d = new DisplayType(OuterDisplay.Inline, d.Inside, d.IsListItem);
@@ -434,7 +440,7 @@ public sealed partial class BoxTree
         }
 
         _nodeBox[s] = b;
-        if (d.IsRubyInternal && placeParent >= 0 && !InRubyContext(placeParent))
+        if (d.IsRubyInternal && placeParent >= 0 && !HoldsRubyPart(placeParent, d.Inside))
         {
             _flags[placeParent] |= (ushort)BoxTraits.RubyOrphans;
         }

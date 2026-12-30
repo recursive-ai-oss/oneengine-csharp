@@ -942,6 +942,37 @@ public sealed partial class InteractivePage
         _ => AnimationPhase.Idle,
     };
 
+    internal List<AnimationKeyframe> KeyframesWithRangesOf(TimedAnimation core)
+    {
+        AttachForRanges(core);
+        List<AnimationKeyframe> result = KeyframesOf(core);
+        AnimationInstance? a = core is TransitionInstance t ? t.Override : core as AnimationInstance;
+        if (a is null)
+        {
+            return result;
+        }
+
+        if (a.IsScript || a.KeyframesOverridden)
+        {
+            if (a.Ranged is { } placed && placed.Offsets.Length == result.Count)
+            {
+                for (int i = 0; i < result.Count; i++)
+                {
+                    if (result[i].TimelineOffset is not null)
+                    {
+                        result[i].ComputedOffset = AnimationController.ReportedOffset(placed.Offsets[i]);
+                    }
+                }
+            }
+        }
+        else if (a.CssKeyframes is { RangeKeyframes.Count: > 0 } css)
+        {
+            MotionOf(core)?.AddRangeKeyframes(a, css, result);
+        }
+
+        return result;
+    }
+
     internal static List<AnimationKeyframe> KeyframesOf(TimedAnimation core)
     {
         var result = new List<AnimationKeyframe>();
@@ -960,30 +991,10 @@ public sealed partial class InteractivePage
                 foreach (ResolvedKeyframe frame in css.Keyframes)
                 {
                     // A block with nothing to animate is no keyframe; the 0% and 100% frames the rule leaves out are (CSS Animations 2 section 4).
-                    if (frame.Values.Count == 0 && frame.CustomValues.Count == 0)
+                    if (frame.Values.Count > 0 || frame.CustomValues.Count > 0)
                     {
-                        continue;
+                        result.Add(AnimationController.ReportedKeyframe(frame));
                     }
-
-                    // CSS Animations 2 section 4: the easing in its serialized form.
-                    var k = new AnimationKeyframe
-                    {
-                        Offset = frame.Offset,
-                        ComputedOffset = frame.Offset,
-                        Easing = StyleComputer.ParseEasing(frame.TimingFunction)?.Text ?? frame.TimingFunction,
-                        Composite = frame.Composition is null ? null : AnimationController.ParseComposite(frame.Composition),
-                    };
-                    foreach (KeyframeValue v in frame.Values)
-                    {
-                        k.Set(v.Property, v.Value);
-                    }
-
-                    foreach (KeyframeValue v in frame.CustomValues)
-                    {
-                        k.Set(v.Property, v.Value);
-                    }
-
-                    result.Add(k);
                 }
 
                 break;

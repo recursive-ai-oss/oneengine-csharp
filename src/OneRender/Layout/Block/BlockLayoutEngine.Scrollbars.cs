@@ -283,7 +283,10 @@ public sealed partial class BlockLayoutEngine
             // A locked initial containing block is not narrowed by the bars, so bars would hold each other up: none when all fits without them.
             bool fits = input.LockedIcb is not null && vox != OverflowKind.Scroll && voy != OverflowKind.Scroll
                 && !ScrollRange.Overflows(ov.Right, input.AvailableWidth) && !ScrollRange.Overflows(ov.Bottom, input.AvailableHeight);
-            boxes.ViewportBars = fits ? (byte)0 : ScrollbarBits.Desired(vox, voy, barWidth, barHeight, ScrollRange.Overflows(ov.Bottom, clientH), exceedsX);
+            bool exceedsY = ViewportOverflow.StartsAtBottom(boxes)
+                ? ScrollRange.Overflows(clientH - ov.Y, clientH)
+                : ScrollRange.Overflows(ov.Bottom, clientH);
+            boxes.ViewportBars = fits ? (byte)0 : ScrollbarBits.Desired(vox, voy, barWidth, barHeight, exceedsY, exceedsX);
         }
         else
         {

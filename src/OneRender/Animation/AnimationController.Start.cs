@@ -64,7 +64,7 @@ internal sealed partial class AnimationController
                     continue;
                 }
 
-                int blocks = Math.Min(resolved.Keyframes.Count, MaxKeyframes);
+                int blocks = Math.Min(AllFrames(resolved).Count, MaxKeyframes);
                 if (blocks > KeyframeBlockLimit - _keyframeBlocks)
                 {
                     ReportKeyframeBlocks(tree);
@@ -99,7 +99,7 @@ internal sealed partial class AnimationController
             {
                 // The values the keyframes were computed from may have changed; times and play state are the animation's own and stay.
                 // The same rule with other values: the count may differ only when the style now names another set of keyframes.
-                int changed = Math.Min(substituted.Keyframes.Count, MaxKeyframes) - inst.KeyframeBlocks;
+                int changed = Math.Min(AllFrames(substituted).Count, MaxKeyframes) - inst.KeyframeBlocks;
                 _keyframeBlocks += changed;
                 inst.KeyframeBlocks += changed;
                 inst.CssKeyframes = substituted;
@@ -297,7 +297,7 @@ internal sealed partial class AnimationController
 
     private static bool Says(ResolvedKeyframes resolved, string keyword)
     {
-        foreach (ResolvedKeyframe frame in resolved.Keyframes)
+        foreach (ResolvedKeyframe frame in AllFrames(resolved))
         {
             foreach (KeyframeValue v in frame.Values)
             {
@@ -329,7 +329,7 @@ internal sealed partial class AnimationController
         ComponentValueList lineHeight = CssTree.ParseComponentValueList(after.LineHeight.Scaled(1 / zoom).ToCss(), cancellationToken: cancellationToken).Values;
         var source = new KeyframeSource();
         inst.ContextBound = false;
-        IReadOnlyList<ResolvedKeyframe> frames = resolved.Keyframes;
+        IReadOnlyList<ResolvedKeyframe> frames = AllFrames(resolved);
         int count = Math.Min(frames.Count, MaxKeyframes);
         var values = new ComputedValues[count];
         var declared = new bool[count * Properties.Count];
@@ -427,77 +427,52 @@ internal sealed partial class AnimationController
         inst.KeyframeValues = values;
         inst.Composite = ParseComposite(resolved.Composition);
 
-        // Properties in property order, so the result does not depend on hash or declaration order.
-        var tracks = new List<PropertyTrack>();
-        var offsets = new List<double>(count + 2);
-        var idx = new List<int>(count + 2);
-        var eas = new List<EasingFunction?>(count + 2);
-        var comps = new List<AnimationComposite>(count + 2);
-        MotionLevel level = MotionLevel.Compositor;
+        var plan = new KeyframePlan
+        {
+            Selectors = new (TimelineRangeName, double)[count],
+            Offsets = new double[count],
+            Known = new double[count],
+            Declared = declared,
+            Explicit = explicitValue,
+            Implicit = new bool[count],
+            Skip = new bool[Properties.Count],
+            Easings = easings,
+            Composites = frameComposite,
+            EdgeComposite = AnimationComposite.Replace,
+        };
+        for (int b = 0; b < count; b++)
+        {
+            ResolvedKeyframe frame = frames[b];
+            plan.Implicit[b] = frame.IsImplicit;
+            plan.Offsets[b] = frame.Offset;
+            if (frame.RangeName is { } range && TryRangeOffset(range + " 0%", out TimelineRangeName name, out _))
+            {
+                plan.Selectors[b] = (name, frame.Offset * 100);
+                plan.Offsets[b] = double.NaN;
+                plan.Ranged = true;
+            }
+
+            plan.Known[b] = plan.Offsets[b];
+        }
+
         for (int p = 0; p < Properties.Count; p++)
         {
             var id = (PropertyId)p;
-            if (!PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, id))
-            {
-                continue;
-            }
-
-            offsets.Clear();
-            idx.Clear();
-            eas.Clear();
-            comps.Clear();
-            for (int b = 0; b < count; b++)
-            {
-                if (!declared[(b * Properties.Count) + p])
-                {
-                    continue;
-                }
-
-                offsets.Add(frames[b].Offset);
-                idx.Add(explicitValue[(b * Properties.Count) + p] ? b : -1);
-                eas.Add(easings[b]);
-                comps.Add(frameComposite[b]);
-            }
-
-            if (offsets.Count == 0)
-            {
-                continue;
-            }
-
-            if (offsets[0] != 0)
-            {
-                offsets.Insert(0, 0);
-                idx.Insert(0, -1);
-                eas.Insert(0, null);
-                comps.Insert(0, AnimationComposite.Replace);
-            }
-
-            if (offsets[^1] != 1)
-            {
-                offsets.Add(1);
-                idx.Add(-1);
-                eas.Add(null);
-                comps.Add(AnimationComposite.Replace);
-            }
-
-            bool anyComposite = false;
-            foreach (AnimationComposite c in comps)
-            {
-                anyComposite |= c != AnimationComposite.Replace;
-            }
-
-            tracks.Add(new PropertyTrack { Property = id, Offsets = offsets.ToArray(), Values = idx.ToArray(), Easings = eas.ToArray(), Composites = anyComposite ? comps.ToArray() : null });
-            MotionLevel l = LevelOf(id);
-            if (l > level)
-            {
-                level = l;
-            }
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, id);
         }
 
-        inst.Tracks = tracks.ToArray();
-        inst.Level = level;
-        inst.Compositor = level == MotionLevel.Compositor;
+        if (plan.Ranged)
+        {
+            KeepPlaces(inst.Ranged, plan);
+        }
+
+        BuildTracks(inst, plan);
+        inst.Ranged = plan.Ranged ? plan : null;
+        inst.Compositor = inst.Level == MotionLevel.Compositor;
     }
+
+    private static IReadOnlyList<ResolvedKeyframe> AllFrames(ResolvedKeyframes resolved) =>
+        resolved.RangeKeyframes.Count == 0 ? resolved.Keyframes : [.. resolved.Keyframes, .. resolved.RangeKeyframes];
 
     // CSS Cascade 4 §6.4.1: important declarations of the author, user and user-agent origins beat animations, so an animation does
     // not drive a property whose winning declaration is !important.

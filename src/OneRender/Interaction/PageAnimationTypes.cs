@@ -219,6 +219,16 @@ public sealed class PageTimeline
 
     /// <summary>The scroll distance in px at which a progress timeline reads 100. NaN while inactive.</summary>
     public double EndOffset => Progress is { Active: true } p ? p.EndOffset : double.NaN;
+
+    /// <summary>
+    /// Measures a progress timeline against the current layout and gives where one of its named ranges lies, as scroll offsets in CSS
+    /// pixels (Scroll-driven Animations 1, view progress timeline ranges). A scroll timeline has no named ranges: each name is its whole length.
+    /// </summary>
+    /// <param name="range"><c>cover</c>, <c>contain</c>, <c>entry</c>, <c>exit</c>, <c>entry-crossing</c> or <c>exit-crossing</c>; null for the whole timeline.</param>
+    /// <param name="start">Where the range begins; NaN when the method returns false.</param>
+    /// <param name="end">Where the range ends; NaN when the method returns false.</param>
+    /// <returns>False for the document timeline, an inactive timeline or a name that is no range.</returns>
+    public bool TryGetRange(string? range, out double start, out double end) => _page.TryGetTimelineRange(this, range, out start, out end);
 }
 
 /// <summary>
@@ -232,6 +242,12 @@ public sealed class AnimationKeyframe
 
     /// <summary>The offset in 0 to 1, or null to have it computed from the neighbours. Offsets that are set must not decrease along the list.</summary>
     public double? Offset { get; set; }
+
+    /// <summary>
+    /// An offset on a named timeline range as CSS writes it, such as <c>cover 25%</c> (Scroll-driven Animations 1), in place of
+    /// <see cref="Offset"/>; null for none. Its <see cref="ComputedOffset"/> is NaN while the effect's timeline gives it no place.
+    /// </summary>
+    public string? TimelineOffset { get; set; }
 
     /// <summary>The offset after the missing ones were filled in (Web Animations 1 §6.5.? "compute missing keyframe offsets"); NaN before the keyframe was used by an effect.</summary>
     public double ComputedOffset { get; internal set; } = double.NaN;
@@ -260,7 +276,7 @@ public sealed class AnimationKeyframe
 
     internal AnimationKeyframe Clone()
     {
-        var k = new AnimationKeyframe { Offset = Offset, ComputedOffset = ComputedOffset, Easing = Easing, Composite = Composite };
+        var k = new AnimationKeyframe { Offset = Offset, TimelineOffset = TimelineOffset, ComputedOffset = ComputedOffset, Easing = Easing, Composite = Composite };
         k._values.AddRange(_values);
         return k;
     }

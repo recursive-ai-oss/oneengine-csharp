@@ -227,6 +227,7 @@ public class MotionPathTests
         string css = "#t{width:20px;height:20px}@keyframes k{from{" + prop + ":" + from + "}to{" + prop + ":" + to + "}}#t{offset-path:path('M 0 0 L 200 0');animation:k 1s linear both}";
         string html = Ix.Head.Replace("</style>", css + "</style>", StringComparison.Ordinal) + "<div id=t></div></body></html>";
         InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 }, new InteractionOptions { AnimationStartTime = 0 });
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(progress * 1000);
         ComputedValues values = p.Page.Styled.FindBySource(Ix.Id(p, "t").Index).Values;
         Assert.True(Properties.TryGet(prop, out PropertyId id));

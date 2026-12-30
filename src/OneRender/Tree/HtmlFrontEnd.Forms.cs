@@ -1098,10 +1098,10 @@ public sealed partial class HtmlFrontEnd
                 if (v.Ext.FieldSizingContent)
                 {
                     // The value or placeholder sizes the field; a line of its own font stays when it shows nothing.
-                    if (string.Equals(element.GetAttribute("type"), "number", StringComparison.OrdinalIgnoreCase)
+                    if (v.Width.IsAuto && string.Equals(element.GetAttribute("type"), "number", StringComparison.OrdinalIgnoreCase)
                         && (PlaceholderOf(element, kind).Length == 0 || InitialValue(element, kind).Length > 0))
                     {
-                        // The spin buttons keep their 15 px beside the value (measured from Chrome).
+                        // The spin buttons keep their 15 px beside the value (measured from Chrome); a width of the author's holds them.
                         v.PaddingRight = Length.FromPx(FormMetrics.Px(v.PaddingRight) + (15 * v.Zoom));
                     }
 

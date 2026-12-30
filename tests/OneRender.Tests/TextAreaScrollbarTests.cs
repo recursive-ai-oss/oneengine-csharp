@@ -32,6 +32,18 @@ public class TextAreaScrollbarTests
         Assert.Equal((width, height), (p.Layout.ClientWidth(Ix.Id(p, "t")), p.Layout.ClientHeight(Ix.Id(p, "t"))));
     }
 
+    [Theory]
+    [InlineData("max-content")]
+    [InlineData("min-content")]
+    [InlineData("fit-content")]
+    public void AnIntrinsicKeywordHeightHoldsTheTextWithTheHorizontalBarInside(string height)
+    {
+        InteractivePage p = Page("<textarea id=t style='white-space:pre;height:" + height + "'>one two three\n2\n3\n4\n5\n6\n7</textarea>");
+
+        // Seven 20 px lines, less the 15 px bar for the scrollport; the lines then overflow it, so the vertical bar shows too.
+        Assert.Equal((65, 125), (p.Layout.ClientWidth(Ix.Id(p, "t")), p.Layout.ClientHeight(Ix.Id(p, "t"))));
+    }
+
     private static readonly string[] Styles =
         ["", "white-space:pre", "overflow:hidden", "overflow:scroll", "width:200px", "height:40px", "scrollbar-width:thin", "scrollbar-gutter:stable"];
 
