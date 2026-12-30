@@ -72,6 +72,25 @@ public class AnimationStartTimeTests
     }
 
     [Fact]
+    public void ARestartInACallbackHearsTheCancelBeforeTheStart()
+    {
+        InteractivePage p = Page("#a{animation:s 100s linear}");
+        var log = new List<string>();
+        foreach (string type in (string[])["animationstart", "animationcancel"])
+        {
+            p.Events.AddEventListener(EventTarget.Of(Ix.Id(p, "a")), type, e => log.Add(e.Type));
+        }
+
+        p.Advance(100);
+        PageAnimation a = Assert.Single(p.GetAnimations());
+        a.Cancel();
+        a.Play();
+        p.StartPendingAnimations();
+        p.Advance(200);
+        Assert.Equal(["animationstart", "animationcancel", "animationstart"], log);
+    }
+
+    [Fact]
     public void AnimationsStartedTogetherStayTogether()
     {
         InteractivePage p = Page("");

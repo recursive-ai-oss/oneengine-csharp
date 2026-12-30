@@ -1475,9 +1475,13 @@ internal sealed partial class AnimationController : IStyleHolder
             return c;
         }
 
-        c = ((int)a.Kind).CompareTo((int)b.Kind);
+        c = KindOrder(a.Kind).CompareTo(KindOrder(b.Kind));
         return c != 0 ? c : a.Key.CompareTo(b.Key);
     }
+
+    // An effect cancelled and started again at one time ends its old run before it begins the new one.
+    private static int KindOrder(MotionEventKind kind) =>
+        kind is MotionEventKind.AnimationCancel or MotionEventKind.TransitionCancel ? -1 : (int)kind;
 }
 
 // The cascade of a tree of pseudo-elements: the style of a node, and the keyframes its animation names give.
