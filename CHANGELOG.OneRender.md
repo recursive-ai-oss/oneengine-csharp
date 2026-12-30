@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: a `Node` from an `InteractivePage` over a `MutableDocument` is valid until the next flush; keep a `MutableNode` across flushes. `Node.Index` is the node’s slot, not its place in tree order. The page writes each version of the document into arrays it reuses instead of building a new snapshot.
+### Fixed (incremental layout in shadow trees)
+
+- An edit inside a `display: none` part of a shadow tree (a closed menu) no longer builds the whole host again.
 ### Added (scrolling a text field)
 
 - `ScrollTo` and `ScrollBy` on a single-line `input` scroll its text, with `scroll` and `scrollend`; `ScrollLeft` reads it and the field is painted scrolled. A field left shows its start again.

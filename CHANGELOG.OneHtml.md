@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `DocumentStyles.NodeOf` and `DocumentStyles.Version`: the node of a set of styles for a `MutableNode`, without a `Snapshot()`.
 - `ListenerOptions.Observer`: a host's own listener that does not keep the page's `mousewheel` (and `webkit` animation and transition) listeners from being called.
 
 ### Added

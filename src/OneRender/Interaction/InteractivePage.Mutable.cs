@@ -59,7 +59,7 @@ public sealed partial class InteractivePage
         ArgumentNullException.ThrowIfNull(options);
         interaction ??= new InteractionOptions();
         document.Commit();
-        WorkingSnapshot snap = document.Snapshot(cancellationToken);
+        WorkingSnapshot snap = document.PageVersion(null, null, cancellationToken);
         HtmlPage page = HtmlPage.CreateWithStyles(snap.Document, options, out DocumentStyles styles, cancellationToken, incremental: true, animate: true, startTime: interaction.AnimationStartTime, styleSources: o => document.CreateStyleSourceOptions(snap, o), target: snap.ToNode(document.TargetElement));
         var created = new InteractivePage(page, styles, options, interaction, document, snap) { _mutable = document, _snap = snap, _seenVersion = snap.Version };
         created.FollowRecord();
@@ -660,7 +660,7 @@ public sealed partial class InteractivePage
         while (true)
         {
             md.Commit();
-            to = md.Snapshot(ct);
+            to = VersionNow(ct);
             if (to.Version == _seenVersion)
             {
                 return outcome;
