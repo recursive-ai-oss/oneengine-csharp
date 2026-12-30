@@ -33,6 +33,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Enter in a `plaintext-only` host breaks the line instead of splitting the block the caret is in.
 - `insertText` of a line feed alone is `insertParagraph`, so the typing style carries to the new line.
 - Backspace removes the last combining mark or Hangul jamo of a cluster, and `insertLineBreak` and pasted markup leave no emptied formatting behind.
+### Fixed (state-preserving moves)
+
+- A style change made by `moveBefore` starts CSS transitions.
+- A style query (`InteractivePage.FlushStyles`) no longer moves a stationary pointer onto other content; the next frame does.
 
 ### Fixed (balanced columns and floats at page breaks)
 
