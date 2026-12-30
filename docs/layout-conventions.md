@@ -129,6 +129,13 @@ So `c++`, `a}b`, `a/b`, `and/or`, `a|b` and `http://x.test/a/b` stay whole: a UR
 
 **Balanced columns start from an equal share.** The balanced column height is the larger of the smallest height at which the content fits and an equal share of everything in the multicol container, trailing margin included; nothing trails the columns after that. Two columns of 9 items of 25.59 px with 4 px margins are 266.34 px high (the share, margin included); 18 items split 9/9 over 390 px columns where the second column is the taller one end at the last item's border edge, 4 px less than a content-plus-margin measure. Evidence: `templates/report`, the contents list at 1280 px and 390 px.
 
+**Columns hold what overflows.** The content the last row of columns shares out ends where the lowest box that overflows a block of
+a set height ends, not where that block ends (Multicol 1 section 7, Break 3 section 5.1). This applies to balanced columns, and to
+`column-fill: auto` in a container with no height of its own, but not to columns nested in an outer fragmented flow.
+
+**Floats at a forced page break.** A float whose margin box starts before a forced break and ends within that page stays on the page,
+also when its border box lies below the break (Break 3 section 4.1: parallel flows).
+
 ## Custom properties
 
 **`@property` registrations.** The cascade library applies `@property` rules (CSS Properties and Values API 1 §2): an unset registered property has its `initial-value`, one with `inherits: false` does not inherit, and a value that does not match the syntax is invalid at computed-value time. A style sheet that adds, changes or removes a rule restyles the page in place. Animation reads the same rules for the syntax and inheritance it interpolates by. Evidence: `tailwind/flowbite-components` (Tailwind 4 declares `--tw-border-style: solid` this way, so without it every `border` utility draws no border).

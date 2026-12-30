@@ -330,6 +330,14 @@ internal sealed partial class Fragmenter
                 // content has ended, a column is cut at its full height through the overflow.
                 _inEnd = double.IsNaN(overflowEnd) ? double.PositiveInfinity : RowLast(r);
 
+                // Multicol 1 section 7: balancing spreads all the content over the columns, what overflows a box of a set height included
+                // (it is fragmented too, CSS Break 3 section 5.1), so the flow to be cut ends where that overflow does. Columns with no
+                // height to fill up to are as tall as that flow too.
+                if (last && !wrap && !inp.Nested && (inp.Balance || double.IsNaN(inp.Height) || double.IsInfinity(inp.Height)))
+                {
+                    ce = Math.Max(ce, _overflowReach);
+                }
+
                 // The first row's columns start at the container's content edge, so the first child's leading margin is inside the first
                 // column (it is a block formatting context root: Multicol 1 section 2; the margin is not truncated at the container's
                 // top) and a later column starts at the break (Fragmentation 3 section 5.2: margins at an unforced break are truncated).

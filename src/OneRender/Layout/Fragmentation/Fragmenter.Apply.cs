@@ -965,6 +965,11 @@ internal sealed partial class Fragmenter
                 nominalStart = at;
             }
 
+            if (_kind == FragmentationKind.Page && !box.IsNull && box.Values.Floating != FloatKind.None && k > p.KStart)
+            {
+                k = PageOfFloat(box, cTop, cBot, k, _t.BorderBoxOf(_pieces[p.PiecesBase]).Width, in p);
+            }
+
             int parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
             double colY = double.IsNaN(nominalStart) ? cTop - YsV(k, in p) + TV(k, in p) : cTop - nominalStart;
             double nestedXShift = 0;
@@ -1128,7 +1133,8 @@ internal sealed partial class Fragmenter
 
             Contribute(parentPiece, nr, ov);
             bool tallLine = _kind == FragmentationKind.Page && (FragmentKind)_t.KindOf(c) == FragmentKind.Line && cBot - cTop > _rH + Eps;
-            if (tallLine || (_kind == FragmentationKind.Page && !box.IsNull && box.Kind != BoxKind.Marker && ((box.Flags & BoxTraits.OutOfFlow) == 0 || box.Values.Floating != FloatKind.None || IsAbsolute(box)) && cBot > cTop + Eps))
+            if (tallLine || (_kind == FragmentationKind.Page && !box.IsNull && box.Kind != BoxKind.Marker && ((box.Flags & BoxTraits.OutOfFlow) == 0 || box.Values.Floating != FloatKind.None || IsAbsolute(box)) && cBot > cTop + Eps
+                && !(box.Values.Floating != FloatKind.None && cBot - YsV(k, in p) <= _rH + Eps)))
             {
                 ContinueMonolithic(pi, c, in box, r, cBot, k);
             }
@@ -1873,6 +1879,21 @@ internal sealed partial class Fragmenter
             SetIndexSubtree(piece, _rColBase + k);
             Contribute(parentPiece, rect, _t.OverflowOf(c));
         }
+    }
+
+    // CSS Fragmentation 3 section 4.1 (parallel flows): a forced break cuts the flow it stands in, not the floats that began before it.
+    // The break ends the page early in the strip, but a float whose margin box starts on that page and still ends within it stays there.
+    private int PageOfFloat(Box box, double cTop, double cBot, int k, double containingWidth, in AFrame p)
+    {
+        ref readonly ComputedValues v = ref box.Values;
+        double margin = v.MarginTop.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.MarginTop.Resolve(containingWidth) : 0;
+        if (!(margin > 0) || !(_rH >= 1 && _rH < 1e29))
+        {
+            margin = 0;
+        }
+
+        int first = FindK(cTop - margin, p.KStart, p.KEnd, in p);
+        return first < k && cBot - YsV(first, in p) <= _rH + Eps ? first : k;
     }
 
     private static bool IsAbsolute(Box b) => !b.IsNull && (b.Flags & BoxTraits.OutOfFlow) != 0 && b.Values.Floating == FloatKind.None
