@@ -11,6 +11,10 @@ internal sealed partial class Fragmenter
     private double _oofEnd = double.NegativeInfinity;
     private int _oofRoot;
 
+    // On pages, the same for the boxes placed against the initial containing block by an offset, which counts in pages laid end to end
+    // at their full height rather than in the strip that forced breaks shorten.
+    private double _anchoredEnd = double.NegativeInfinity;
+
     // As _oofEnd, over the boxes that are not absolutely positioned: blocks and floats in or overflowing the flow.
     private double _blockEnd = double.NegativeInfinity;
 
@@ -319,10 +323,31 @@ internal sealed partial class Fragmenter
         return end;
     }
 
+    // Whether Apply places this box by AnchoredToFirstPage, asked before the frames it reads exist.
+    private bool AnchoredToPages(Box b)
+    {
+        if (_kind != FragmentationKind.Page || b.Values.Position != PositionKind.Absolute || (!BlockEndOffsets && !HasTopOffset(b) && !HasBottomOffset(b))
+            || (!b.Parent.IsNull && b.Parent.Context is FormattingContext.Flex or FormattingContext.Grid))
+        {
+            return false;
+        }
+
+        int depth = 0;
+        for (Box p = b.Parent; !p.IsNull; p = p.Parent)
+        {
+            if (p.Values.Position != PositionKind.Static || p.Values.WillChangePosition || p.Values.CreatesTransformContext || ++depth > 512)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Walks every fragment once, in tree order with an explicit stack, tracking whether a positioned (or transformed) box is open.
     private void ComputeOofExtent(int root, double rootTop)
     {
-        _oofEnd = _blockEnd = double.NegativeInfinity;
+        _oofEnd = _blockEnd = _anchoredEnd = double.NegativeInfinity;
         _ivCurN = 0;
         _oofRoot = root;
         _absN = 0;
@@ -381,7 +406,15 @@ internal sealed partial class Fragmenter
                         h = Math.Max(h, _t.OverflowOf(node).Bottom);
                     }
 
-                    _oofEnd = Math.Max(_oofEnd, nodeTop + h);
+                    if (abs && AnchoredToPages(b))
+                    {
+                        _anchoredEnd = Math.Max(_anchoredEnd, nodeTop + h);
+                    }
+                    else
+                    {
+                        _oofEnd = Math.Max(_oofEnd, nodeTop + h);
+                    }
+
                     if (!abs)
                     {
                         _blockEnd = Math.Max(_blockEnd, nodeTop + h);

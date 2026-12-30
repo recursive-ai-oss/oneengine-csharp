@@ -65,4 +65,15 @@ public class PagedMonolithicOverflowTests
         Assert.Equal(3, pages);
         Assert.Equal([(1, 90.0, 10.0)], foot);
     }
+
+    [Theory]
+    [InlineData("<div style='position:absolute;overflow-y:clip;contain:size;width:40px;height:400px;background:blue'></div>a")]
+    [InlineData("<div style='position:absolute;top:0;contain:size;width:40px;height:400px;background:blue'></div>a")]
+    [InlineData("<div style='position:absolute;top:0;overflow:clip;contain:size;width:40px;height:200px;background:blue'></div>a<div style='break-before:page;height:50px'>b</div>")]
+    public void APositionedBoxTakesThePagesItReachesAndNoMore(string body)
+    {
+        var boxes = Boxes(body, 40, out int pages);
+        Assert.Equal(body.Contains("break-before") ? 2 : 4, pages);
+        Assert.Equal(pages, boxes.Count);
+    }
 }
