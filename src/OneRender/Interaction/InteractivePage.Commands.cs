@@ -172,8 +172,9 @@ public sealed partial class InteractivePage
     }
 
     // insertText: a line feed in the text makes a paragraph, as the Enter key does (execCommand draft, "insertText").
+    // A line feed on its own is the insertParagraph command, with the style it carries to the new line.
     private InputOutcome HostInsertCommandText(string text, double time, CancellationToken ct) =>
-        HostEdit("insertText", text, time, (d, s, e) =>
+        text == "\n" && TryHostContext(out HostCtx c) && !c.Dom.Plain ? HostInsertParagraph(time, ct) : HostEdit("insertText", text, time, (d, s, e) =>
         {
             DomPoint p = d.DropCollapsedAt(TypeOver(d, s, e));
             if (d.Plain || !text.Contains('\n', StringComparison.Ordinal))

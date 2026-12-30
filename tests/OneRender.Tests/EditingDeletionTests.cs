@@ -148,6 +148,16 @@ public class EditingDeletionTests
     }
 
     [Fact]
+    public void ALineFeedInsertedByCommandCarriesTheTypingStyle()
+    {
+        (InteractivePage p, MutableNode h) = Make("abc|");
+        p.ExecCommand("italic");
+        p.ExecCommand("insertText", "\n");
+        p.ExecCommand("insertText", "def");
+        Assert.Equal("abc<div><i>def</i></div>", h.GetHtml());
+    }
+
+    [Fact]
     public void TextTypedBesideCollapsedSpaceDropsIt()
     {
         (InteractivePage p, MutableNode h) = Make("<div> foo   |   </div>");
