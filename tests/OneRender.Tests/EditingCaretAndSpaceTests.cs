@@ -113,6 +113,52 @@ public class EditingCaretAndSpaceTests
         Assert.Equal(["text/plain"], seen);
     }
 
+    [Theory]
+    [InlineData("<p>abc</p><p>|def</p>", "'abc' 3 'def' 0")]
+    [InlineData("<p>abc<br></p><p>|def</p>", "p 1 'def' 0")]
+    [InlineData("<p>abc</p><p>|<br></p>", "'abc' 3 p 1")]
+    [InlineData("<p>a<span>b|</span>c</p>", "p 1 p 2")]
+    [InlineData("<p>abc<img>|def</p>", "p 1 p 2")]
+    public void BackspaceReportsTheRangeBrowsersDo(string markup, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Host(markup);
+        MutableNode text = h;
+        int at = -1;
+        var walk = new Stack<MutableNode>([h]);
+        while (at < 0 && walk.TryPop(out MutableNode n))
+        {
+            for (MutableNode c = n.FirstChild; !c.IsNull && at < 0; c = c.NextSibling)
+            {
+                walk.Push(c);
+                if (c.Kind == NodeKind.Text && (at = c.Data.IndexOf('|')) >= 0)
+                {
+                    text = c;
+                    c.DeleteData(at, 1);
+                }
+            }
+        }
+
+        // A marker alone stands for a caret in its element.
+        if (text.Data.Length == 0)
+        {
+            MutableNode parent = text.Parent;
+            parent.RemoveChild(text);
+            text = parent;
+        }
+
+        Assert.True(p.SetBaseAndExtent(text, at, text, at));
+        string seen = string.Empty;
+        p.Events.AddEventListener(EventTarget.Of(p.FocusedElement), "beforeinput", e =>
+        {
+            StaticRange r = Assert.Single(((InputEvent)e).GetTargetRanges());
+            seen = Point(r.StartContainer, r.StartOffset) + " " + Point(r.EndContainer, r.EndOffset);
+        });
+        Press(p, "Backspace");
+        Assert.Equal(expected, seen);
+
+        static string Point(MutableNode n, int offset) => (n.Kind == NodeKind.Text ? "'" + n.Data + "'" : n.LocalName) + " " + offset;
+    }
+
     private sealed class Both : IDataClipboard
     {
         public string? GetText() => "abc";

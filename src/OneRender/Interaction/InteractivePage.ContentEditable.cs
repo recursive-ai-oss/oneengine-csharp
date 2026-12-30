@@ -575,7 +575,8 @@ public sealed partial class InteractivePage
             }
 
             // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
-            d.HoldsEmptiedLines = d.BlockOf(s.Node).Equals(d.BlockOf(e.Node))
+            d.JoinsBlocks = !d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
+            d.HoldsEmptiedLines = !d.JoinsBlocks
                 && (s.Node.Kind == NodeKind.Text ? !(s.Node.Equals(e.Node) && s.Node.Data.AsSpan(s.Offset, e.Offset - s.Offset).Contains('\n'))
                     : HostDom.ChildAt(s.Node, s.Offset) is not { IsNull: false, Kind: NodeKind.Element, LocalName: "br" });
             return d.DropCollapsedLead(d.DeleteRange(s, e));
@@ -1174,7 +1175,7 @@ public sealed partial class InteractivePage
         for (; !m.IsNull && !m.Equals(c.Host); m = down ? NextInTree(m, c.Host) : PreviousInTree(m, c.Host))
         {
             bool text = HostDom.IsText(m);
-            if (!text && (m.Kind != NodeKind.Element || !m.FirstChild.IsNull))
+            if (!text && (m.Kind != NodeKind.Element || !m.FirstChild.IsNull || m.LocalName is not ("br" or "img" or "video" or "canvas" or "input" or "select" or "textarea")))
             {
                 continue;
             }

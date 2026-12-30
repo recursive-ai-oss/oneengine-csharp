@@ -34,6 +34,9 @@ internal sealed class HostDom
     /// <summary><c>contenteditable="plaintext-only"</c>: text only, line breaks are characters.</summary>
     public bool Plain { get; }
 
+    /// <summary>Set for a deletion that joins two blocks.</summary>
+    public bool JoinsBlocks { get; set; }
+
     /// <summary>Whether a new paragraph can be made directly in the host; an inline host or one that holds only phrasing gets a line break.</summary>
     public bool TakesParagraphs { get; init; } = true;
 
@@ -1023,7 +1026,7 @@ internal sealed class HostDom
         }
 
         after = after.IsNull ? TextBeside(before, forward: true) : after;
-        if (!TypesText && !after.IsNull && after.Equals(before.NextSibling) && before.Data.Length > 0 && after.Data.Length > 0
+        if (JoinsBlocks && !after.IsNull && after.Equals(before.NextSibling) && before.Data.Length > 0 && after.Data.Length > 0
             && IsSpace(before.Data[^1]) && IsSpace(after.Data[0]) && (before.Data[^1] == '\u00A0' || after.Data[0] == '\u00A0') && !PreservesSpaces(before.Parent))
         {
             NormalizeSplitRun(before, after);
@@ -1170,8 +1173,8 @@ internal sealed class HostDom
 
     /// <summary>
     /// Writes the points of a one-step deletion the way browsers report them: a line break that is deleted is the element range around it;
-    /// a point beside an element that is not text moves into the neighbouring text; and the end that is the start of a later block is that
-    /// block at offset 0.
+    /// a point beside an element that is not text moves into the neighbouring text; a join of two blocks reaches over the white space and
+    /// the last break that do not show on either side; and an element that goes as a whole is the range around it.
     /// </summary>
     public void ShapeDeleteRange(ref DomPoint from, ref DomPoint to)
     {
@@ -1186,13 +1189,128 @@ internal sealed class HostDom
             from = new DomPoint(before, before.Data.Length);
         }
 
-        if (IsText(to.Node) && to.Offset == 0 && !from.Node.IsNull)
+        if (!BlockOf(from.Node).Equals(BlockOf(to.Node)))
         {
-            MutableNode blockTo = BlockOf(to.Node);
-            if (!blockTo.Equals(BlockOf(from.Node)) && !blockTo.Equals(Host) && FirstTextLeaf(blockTo.FirstChild, forward: true).Equals(to.Node))
+            ShapeJoin(ref from, ref to);
+        }
+        else if (!ShapeAcrossObject(ref from, ref to))
+        {
+            ShapeEmptiedElements(ref from, ref to);
+        }
+    }
+
+    private void ShapeJoin(ref DomPoint from, ref DomPoint to)
+    {
+        bool rightCollapses = IsText(to.Node) && !PreservesSpaces(to.Node.Parent);
+        if (rightCollapses)
+        {
+            string data = to.Node.Data;
+            int i = to.Offset;
+            while (i < data.Length && data[i] is ' ' or '\t' or '\n' or '\r')
             {
-                to = new DomPoint(blockTo, 0);
+                i++;
             }
+
+            to = new DomPoint(to.Node, i);
+        }
+
+        // The break that holds an empty block open is taken with it.
+        if (!IsText(to.Node) && to.Offset == 0 && ChildAt(to.Node, 0) is { IsNull: false } only && IsBr(only) && only.NextSibling.IsNull)
+        {
+            to = new DomPoint(to.Node, 1);
+        }
+
+        if (!IsText(from.Node))
+        {
+            return;
+        }
+
+        if (rightCollapses && !PreservesSpaces(from.Node.Parent))
+        {
+            string data = from.Node.Data;
+            int i = from.Offset;
+            while (i > 0 && data[i - 1] is ' ' or '\t' or '\n' or '\r')
+            {
+                i--;
+            }
+
+            from = new DomPoint(from.Node, i);
+        }
+
+        // A break that ends the first block shows nothing and goes with the join.
+        if (from.Offset == from.Node.Data.Length && from.Node.NextSibling is { IsNull: false } last && IsBr(last) && last.NextSibling.IsNull)
+        {
+            from = new DomPoint(last.Parent, IndexOf(last));
+        }
+    }
+
+    // Images and rules between two texts of one parent: the range is the one around them.
+    private bool ShapeAcrossObject(ref DomPoint from, ref DomPoint to)
+    {
+        MutableNode left = from.Node, right = to.Node;
+        if (!IsText(left) || !IsText(right) || left.Equals(right) || !left.Parent.Equals(right.Parent) || from.Offset != left.Data.Length || to.Offset != 0)
+        {
+            return false;
+        }
+
+        bool rule = false, found = false;
+        for (MutableNode n = left.NextSibling; !n.Equals(right); n = n.NextSibling)
+        {
+            if (n.IsNull || !IsElement(n) || n.LocalName is not ("img" or "hr" or "br"))
+            {
+                return false;
+            }
+
+            rule |= n.LocalName == "hr";
+            found |= n.LocalName != "br";
+        }
+
+        if (!found)
+        {
+            return false;
+        }
+
+        // The spaces before a rule end a line and show nothing.
+        int end = left.Data.Length;
+        while (rule && !PreservesSpaces(left.Parent) && end > 0 && left.Data[end - 1] == ' ')
+        {
+            end--;
+        }
+
+        from = end < left.Data.Length ? new DomPoint(left, end) : new DomPoint(left.Parent, IndexOf(left) + 1);
+        to = new DomPoint(right.Parent, IndexOf(right));
+        return true;
+    }
+
+    // Deleting all an inline element holds takes the element, so the range is around it.
+    private void ShapeEmptiedElements(ref DomPoint from, ref DomPoint to)
+    {
+        if (!IsText(from.Node) || from.Offset != 0)
+        {
+            return;
+        }
+
+        bool within = to.Node.Equals(from.Node);
+        if (within && to.Offset != from.Node.Data.Length)
+        {
+            return;
+        }
+
+        MutableNode n = from.Node;
+        while (!n.Parent.IsNull && !n.Parent.Equals(Host) && !IsBlock(n.Parent) && n.Parent.FirstChild.Equals(n) && n.Parent.LastChild.Equals(n))
+        {
+            n = n.Parent;
+        }
+
+        if (n.Equals(from.Node))
+        {
+            return;
+        }
+
+        from = new DomPoint(n.Parent, IndexOf(n));
+        if (within)
+        {
+            to = new DomPoint(n.Parent, from.Offset + 1);
         }
     }
 
