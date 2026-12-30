@@ -209,6 +209,26 @@ public sealed partial class HtmlFrontEnd
         return table.Derive(owner, in v);
     }
 
+    // The ::first-letter rules a letter box was made from: those of the nearest block around it that has some. The walk is bounded.
+    private ComputedStyle? LetterRulesOf(StyleSource styles, int letter)
+    {
+        for (int a = _tree.ParentOf(letter), depth = 0; a >= 0 && depth < 64; a = _tree.ParentOf(a), depth++)
+        {
+            if ((StyledNodeKind)_tree.KindOf(a) != StyledNodeKind.Element)
+            {
+                continue;
+            }
+
+            (Node node, PseudoElementKind kind, _) = LineOwnerOf(styles, a);
+            if (!node.IsNull && node.IsElement && styles.GetPseudoStyle(node, kind) is { } rules)
+            {
+                return rules;
+            }
+        }
+
+        return null;
+    }
+
     // Gives the inline-level nodes on the container's first-line path their first-line styles. Returns the styled index of the block child
     // that holds the first line instead (an in-flow block before any inline content), or -1.
     private int AssignInlineVariants(StyleSource styles, int container, StyleId containerFirstLine)
@@ -229,6 +249,7 @@ public sealed partial class HtmlFrontEnd
                 case StyledNodeKind.Before:
                 case StyledNodeKind.After:
                 case StyledNodeKind.Element:
+                case StyledNodeKind.FirstLetter:
                 {
                     ref readonly ComputedValues v = ref _tree.Styles[_tree.StyleOf(n)];
                     if (v.Display.IsNone || v.IsOutOfFlow)
@@ -263,7 +284,10 @@ public sealed partial class HtmlFrontEnd
                         break;
                     }
 
-                    ComputedStyle? cs = kind == StyledNodeKind.Element
+                    // The first letter is inside the first line and inherits from it (CSS Pseudo-Elements 4 section 2.2).
+                    ComputedStyle? cs = kind == StyledNodeKind.FirstLetter
+                        ? LetterRulesOf(styles, n)
+                        : kind == StyledNodeKind.Element
                         ? styles.GetStyle(NodeOfStyled(styles, n))
                         : styles.GetPseudoStyle(styles.Document.GetNode(_tree.SourceIndexOf(_tree.ParentOf(n))), kind == StyledNodeKind.Before ? PseudoElementKind.Before : PseudoElementKind.After);
                     if (cs is null)

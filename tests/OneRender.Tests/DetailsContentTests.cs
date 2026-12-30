@@ -191,7 +191,7 @@ public class DetailsContentTests
     [InlineData("details::details-content::before{content:'[before]'}details::details-content::after{content:'[after]'}", " contents ", "", "[before] contents [after]")]
     [InlineData("details::details-content::before{content:'[before]'}", "", "", "[before]")]
     [InlineData("details::details-content::first-letter{font-size:2em}details::details-content::first-line{font-weight:bold}", "The contents<br>are here",
-        ".x::first-letter{font-size:2em}.x::first-line{font-weight:bold}", "<div class=x>The contents<br>are here</div>")]
+        ".l{font-size:2em}.n{font-weight:bold}", "<span class=n><span class=l>T</span>he contents</span><br>are here")]
     public void TheBoxTakesGeneratedContentAndItsFirstLine(string rules, string content, string referenceRules, string reference)
     {
         InteractivePage a = Ix.Page("<style>" + rules + "</style><details open><summary>summary</summary>" + content + "</details>");
