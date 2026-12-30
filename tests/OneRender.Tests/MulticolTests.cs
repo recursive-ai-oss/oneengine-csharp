@@ -1090,4 +1090,14 @@ public class MulticolTests
         Assert.False(l.Columns("m")[1].FirstChild.IsNull);
         Assert.Equal(l["m"].X + 50, l["f"].X, 2);
     }
+
+    [Fact]
+    public void GridRowsAreToldApartByTheirTracksWhenAnItemOverflowsItsRow()
+    {
+        // Grid 2 section 12: the first item overflows its 50px row, and only the second row, which cannot be cut, moves.
+        Lay l = Run("<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='display:grid;grid-template:50px 100px / 50px'><div id=a style='height:100px'></div><div id=b style='break-inside:avoid'></div></div></div>");
+        Assert.Equal(0, l["a"].Y, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+        Assert.Equal(l["a"].X + 50, l["b"].X, 2);
+    }
 }

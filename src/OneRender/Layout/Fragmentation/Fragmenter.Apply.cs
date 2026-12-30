@@ -1107,6 +1107,16 @@ internal sealed partial class Fragmenter
         int rs = oof ? _af[0].KStart : p.KStart, re = oof ? _af[0].KEnd : p.KEnd;
         AFrame rangeFrame = oof ? default : p;
         int kS = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p);
+        if (oof && r.Y < 0 && kS < p.KStart && !p.Oof && p.Src >= 0 && HoldsAbsolutes(_boxes.Make(_t.BoxOf(p.Src))))
+        {
+            // A box that reaches above its containing block hangs from that block's first fragment (CSS Position 3 section 2.1), not
+            // from the fragmentainer before it in the strip; there it starts at the fragmentainer's top, as browsers place it.
+            kS = p.KStart;
+            double at = YsV(kS, in rangeFrame);
+            cBot += Math.Max(0, at - cTop);
+            cTop = Math.Max(cTop, at);
+        }
+
         bool staticMoved = false;
         if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && StaticInBlockAxis(box)
             && !ParentIsFlexOrGrid(c) && cTop >= p.LastFlowBottom - Eps)
