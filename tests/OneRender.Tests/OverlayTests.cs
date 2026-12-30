@@ -34,9 +34,11 @@ public class OverlayTests
     {
         InteractivePage p = Page("#p{transition:overlay 1s allow-discrete}");
         p.ShowPopover(Ix.Id(p, "p"));
+        p.Advance(0); // the frame the pending transition starts at (Web Animations 1 section 4.4.8)
         p.Advance(2000);
         p.HidePopover(Ix.Id(p, "p"));
         Assert.Equal("auto", Overlay(p));
+        p.Advance(2000); // the frame the transition back starts at
         p.Advance(2500);
         Assert.Equal("auto", Overlay(p));
         p.Advance(3500);
@@ -49,6 +51,7 @@ public class OverlayTests
         InteractivePage p = Page("#p{transition:overlay 1s step-end allow-discrete}");
         p.ShowPopover(Ix.Id(p, "p"));
         Assert.Equal("none", Overlay(p));
+        p.Advance(0); // the frame the pending transition starts at (Web Animations 1 section 4.4.8)
         p.Advance(1500);
         Assert.Equal("auto", Overlay(p));
     }
