@@ -40,6 +40,28 @@ public class ResolvedAnimatedValueSerializationTests
         Assert.Equal("circle(12.5%)", Value(p, "clip-path"));
     }
 
+    // CSS Sizing 4 section 5.1: ratios interpolate as one number, `auto` pairs included.
+    [Theory]
+    [InlineData("aspect-ratio", "1 / 2", "2 / 1", 0, "0.5 / 1")]
+    [InlineData("aspect-ratio", "auto 1 / 2", "auto 2 / 1", 500, "auto 1 / 1")]
+    public void AnAnimatedAspectRatioIsOneNumber(string property, string from, string to, int time, string expected)
+    {
+        InteractivePage p = Page("@keyframes k{from{" + property + ":" + from + "}to{" + property + ":" + to + "}}#a{animation:k 1s linear both}");
+        p.Advance(0);
+        p.Advance(time);
+        Assert.Equal(expected, Value(p, property));
+    }
+
+    // CSS Box Alignment 3 section 8: a gap of normal is not a zero to add to; the effect replaces and the pair is discrete.
+    [Fact]
+    public void AddingANormalGapReplacesTheUnderlyingOne()
+    {
+        InteractivePage p = Page("@keyframes k{from{row-gap:100px;animation-composition:add}to{row-gap:normal}}#a{row-gap:100px;animation:k 1s linear both;animation-composition:add}");
+        p.Advance(0);
+        p.Advance(250);
+        Assert.Equal("200px", Value(p, "row-gap"));
+    }
+
     [Fact]
     public void AspectRatioWritesBothNumbers()
     {

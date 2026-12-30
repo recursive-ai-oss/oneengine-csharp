@@ -159,6 +159,12 @@ public readonly struct InlineLayoutResult
     /// <summary>True when the container's content was cut at the clamp point of a line-clamp container: lines after it were not laid out, and nothing after the container is to be shown.</summary>
     public bool ClampReached { get; init; }
 
+    // The edges of the lines' own content in the container fragment's border-box coordinates, which a scroll container's end padding
+    // follows (the near one in a right-to-left container); infinite when there is none to report.
+    internal double InflowStartX { get; init; } = double.PositiveInfinity;
+
+    internal double InflowEndX { get; init; } = double.NegativeInfinity;
+
     // The height of all the lines laid out, those past a kept clamp point included.
     internal double FullHeight { get; init; }
 

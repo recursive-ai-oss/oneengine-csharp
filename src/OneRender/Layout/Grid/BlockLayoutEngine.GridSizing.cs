@@ -578,8 +578,8 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 bool firstPref = content ? it.CBX == 1 : it.JB;
-                int key = firstPref ? it.O0 : it.O0 + Math.Max(it.Span0, 1) - 1;
-                if (key < 0 || key >= tracks)
+                int last = it.O0 + Math.Max(it.Span0, 1) - 1;
+                if (it.O0 < 0 || last >= tracks)
                 {
                     it.JB = it.JL = false;
                     it.CBX = 0;
@@ -587,6 +587,10 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 double d = InlineBaselineOffset(L, direct >= 0 ? direct + i : L.SizeMap[i], ref it, out bool flowsRl, content);
+                // Box Alignment 3 §9.3: a spanning box shares in its start-most column (end-most for last baseline) along its own block
+                // flow, which for a box whose blocks stack against the grid's inline direction starts at the grid's end.
+                bool against = flowsRl != L.Ctx[it.Ctx].Rtl;
+                int key = firstPref != against ? it.O0 : last;
                 if (content)
                 {
                     key = key * 2 + (flowsRl ? 1 : 0);
@@ -1740,7 +1744,7 @@ public sealed partial class BlockLayoutEngine
         double outer = h + it.MT + it.MB + it.ES1 + it.EE1 + it.Shim;
         double outerMin = outer, outerMax = outer;
         // A percentage height here is its inline size and cyclic while the rows are sized, so it behaves as auto (Sizing 3 §5.2.1).
-        if (v.IsFlowRoot && (v.Height.Kind == LengthKind.Auto || (v.Height.IsPercentage && v.AspectRatio <= 0 && SpansIntrinsicRow(L, it.Ctx, in it)))
+        if (v.IsFlowRoot && (v.Height.Kind == LengthKind.Auto || (v.Height.IsPercentage && (v.AspectRatio <= 0 || v.Width.Kind == LengthKind.Auto) && SpansIntrinsicRow(L, it.Ctx, in it)))
             && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && it.Child < 0 && !it.Replaced)
         {
             // An orthogonal box is as tall as its lines are long: its min-content contribution is the longest unbreakable piece, not the
