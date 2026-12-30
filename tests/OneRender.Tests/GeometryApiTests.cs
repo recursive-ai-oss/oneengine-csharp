@@ -85,4 +85,22 @@ public sealed class GeometryApiTests
         Assert.Equal(-(300 - p.Layout.ClientWidth(s)), p.Layout.ScrollLeft(s));
         Assert.True(p.Layout.ClientWidth(s) < 150);
     }
+
+    [Fact]
+    public void ALayoutChangeLogCanFollowPseudoElementBoxes()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>body{margin:10px}#t{width:300px;height:100px}#t::before{content:'';display:block;position:relative;width:300px;height:100px}#t.s::before{top:60px}</style><div id=t></div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        InteractivePage.LayoutChangeLog log = p.TrackLayoutChanges(pseudoElements: true);
+        List<MutableNode> moved = [], painted = [];
+        MutableNode t = md.DocumentElement.LastChild.LastChild;
+        t.SetAttribute("class", "s");
+        md.Commit();
+        Assert.True(log.Read(moved, painted));
+        InteractivePage.LayoutChange pseudo = Assert.Single(log.MovedPseudoElements);
+        Assert.Equal((t, new Rect(10, 10, 300, 100), new Rect(10, 70, 300, 100)), (pseudo.Node, pseudo.Before, pseudo.After));
+        Assert.Empty(moved);
+        Assert.True(log.Read(moved, painted));
+        Assert.Empty(log.MovedPseudoElements);
+    }
 }
