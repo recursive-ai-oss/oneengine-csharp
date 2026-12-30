@@ -144,7 +144,7 @@ public class EditingDeletionTests
         p.Focus(h, FocusReason.Script);
         Assert.True(p.SetBaseAndExtent(h.FirstChild.FirstChild, 1, h.FirstChild.FirstChild, 1));
         p.HandleKey(Ix.Key("Enter"));
-        Assert.Equal("<p>A<br>B</p>", h.GetHtml());
+        Assert.Equal("<p>A\nB</p>", h.GetHtml());
     }
 
     [Fact]
