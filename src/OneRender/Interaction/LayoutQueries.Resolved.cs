@@ -79,6 +79,26 @@ public sealed partial class LayoutQueries
         return l.IsAuto;
     }
 
+    private bool InCutContainingBlock(Fragment f)
+    {
+        int c = _hits.ContainingOf(f.Index);
+        return c >= 0 && _fragments.BoxOf(c) is var box and >= 0
+            && _fragments.FirstFragmentOfBox(box) is var first and >= 0 && _fragments.NextOfBoxOf(first) >= 0;
+    }
+
+    private string? AnchoredInset(StyledNode node, string name)
+    {
+        if (_scroll.Anchored.Find(node.Index, _styled.GenerationOf(node.Index)) is not { Set: not 0 } entry)
+        {
+            return null;
+        }
+
+        AnchorSlot slot = name switch { "top" => AnchorSlot.Top, "right" => AnchorSlot.Right, "bottom" => AnchorSlot.Bottom, _ => AnchorSlot.Left };
+        Length l = entry.Resolved[(int)slot];
+        // A running transition gives the value, not what layout resolved.
+        return (entry.Set & (1 << (int)slot)) != 0 && ((node.Values.AnchorData?.Held ?? 0) & (1 << (int)slot)) == 0 && l.Kind == LengthKind.Px ? SerializedText.Px(l.Value) : null;
+    }
+
     // What a position option or an anchor function gives the box is its computed value (CSS Anchor Positioning 1 §6.5).
     private string? OptionValue(StyledNode node, string name, Fragment f)
     {
@@ -270,6 +290,13 @@ public sealed partial class LayoutQueries
 
         Rect abs = _hits.AbsoluteBox(f.Index);
         ContainingGeometry(f, out double padX, out double padY, out double cbW, out double cbH);
+
+        // CSS Anchor Positioning 1 section 3.4: the computed value of an anchor() inset is the length it resolved to. It is read from what
+        // layout resolved where the output is fragmented, since a box's place on the page is then not its place in the containing block.
+        if (InCutContainingBlock(f) && AnchoredInset(node, name) is { } anchored)
+        {
+            return anchored;
+        }
 
         if (!self.IsAuto && !other.IsAuto)
         {

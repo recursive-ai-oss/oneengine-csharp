@@ -918,7 +918,16 @@ public sealed partial class BlockLayoutEngine
             for (int f = _out.FirstFragmentOfBox(piece); f >= 0; f = _out.NextOfBoxOf(f))
             {
                 Rect bb = _out.BorderBoxOf(f);
-                double x = _ox[f], y = _oy[f], right = x + bb.Width, bottom = y + bb.Height;
+                double x = _ox[f], y = _oy[f];
+                if (_anCbFrag != -2)
+                {
+                    // CSS Anchor Positioning 1 section 2: the anchor is where it shows, so a relative offset counts.
+                    (double dx, double dy) = _frag.UnshiftedBy(_out, f, _anCbFrag);
+                    x += dx;
+                    y += dy;
+                }
+
+                double right = x + bb.Width, bottom = y + bb.Height;
                 if (_anFrame != FlowFrame.HorizontalTb)
                 {
                     FromOrthogonalFlow(f, ref x, ref y, ref right, ref bottom);

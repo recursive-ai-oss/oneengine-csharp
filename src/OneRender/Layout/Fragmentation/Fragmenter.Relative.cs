@@ -20,6 +20,26 @@ internal sealed partial class Fragmenter
     private int _relN;
     private int[] _relAt = [];
 
+    /// <summary>The relative offsets taken off fragment <paramref name="node"/> and those around it, up to but not including
+    /// <paramref name="stop"/>, while the columns are planned: what has to be added to see it where it will be painted in its column.</summary>
+    internal (double Dx, double Dy) UnshiftedBy(FragmentTree tree, int node, int stop)
+    {
+        double dx = 0, dy = 0;
+        if (_relN > 0 && ReferenceEquals(tree, _t))
+        {
+            for (int n = node, guard = 0; n >= 0 && n != stop && guard < 4096; n = tree.ParentOf(n), guard++)
+            {
+                if (n < _relAt.Length && _relAt[n] > 0)
+                {
+                    dx += _rel[_relAt[n] - 1].Dx;
+                    dy += _rel[_relAt[n] - 1].Dy;
+                }
+            }
+        }
+
+        return (dx, dy);
+    }
+
     private void ClearRelative()
     {
         if (_relN > 0)
