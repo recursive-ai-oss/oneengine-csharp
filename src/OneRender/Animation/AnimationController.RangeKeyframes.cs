@@ -90,12 +90,13 @@ internal sealed partial class AnimationController
     internal void AddRangeKeyframes(AnimationInstance a, ResolvedKeyframes css, List<AnimationKeyframe> result)
     {
         KeyframePlan? plan = a.Ranged;
-        int first = css.Keyframes.Count, count = css.RangeKeyframes.Count;
+        // Only the blocks that are animated are reported, so the answer does not grow with the size of the rule.
+        int first = css.Keyframes.Count, count = Math.Clamp(MaxKeyframes - first, 0, css.RangeKeyframes.Count);
         if (plan is null || plan.Offsets.Length != first + count)
         {
-            foreach (ResolvedKeyframe frame in css.RangeKeyframes)
+            for (int i = 0; i < count; i++)
             {
-                result.Add(ReportedKeyframe(frame));
+                result.Add(ReportedKeyframe(css.RangeKeyframes[i]));
             }
 
             return;
