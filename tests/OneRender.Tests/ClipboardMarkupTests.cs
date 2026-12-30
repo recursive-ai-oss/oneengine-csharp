@@ -62,10 +62,19 @@ public class ClipboardMarkupTests
     }
 
     [Theory]
-    [InlineData("<img src=x.png onerror=alert(1)><script>alert(1)</script>", "<img src=\"x.png\">")]
+    [InlineData("<img src=x.png onerror=alert(1)><script>alert(1)</script>", "<img>")]
     [InlineData("<a href=' JaVa\tScript:alert(1)'>a</a>", "<a>a</a>")]
     [InlineData("<a href='data:text/html,x' ping=/p>a</a>", "<a>a</a>")]
-    [InlineData("<button form=pay popovertarget=menu>go</button>", "<button>go</button>")]
+    // Names a page script would find in place of its own.
+    [InlineData("<p id=body name=cookie>a</p>", "<p>a</p>")]
+    // Only the look of the text stays of a style.
+    [InlineData("<p style='color: red; position: fixed; background: url(//x/y); background-image: url(//x/y); @import x; /**/top: 0'>a</p>", "<p style=\"color: red;\">a</p>")]
+    // Nothing loads, and no control joins a form of the page.
+    [InlineData("<img src=//x/y.png srcset='//x/y 2x'><img src='data:image/gif;base64,R0'><video poster=//x/p></video><table background=//x/b></table>",
+        "<img><img src=\"data:image/gif;base64,R0\"><video></video><table></table>")]
+    [InlineData("<input type=image src=//x/y><button>go</button><select><option>o</option></select><textarea>t</textarea><b>b</b>", "<b>b</b>")]
+    [InlineData("<svg><image href=//x/y></image><rect fill=url(//x/y)></rect></svg>", "<svg><image></image><rect></rect></svg>")]
+    [InlineData("<a href='data:image/svg+xml,x'>a</a>", "<a>a</a>")]
     [InlineData("<form action=/steal><x-run onfocus=f()><b>b</b></x-run></form><iframe srcdoc='<script></script>'></iframe><meta http-equiv=refresh>", "<b>b</b>")]
     [InlineData("<svg><a xlink:href='javascript:x'><set attributeName=href to=javascript:x></set><text>t</text></a></svg>", "<svg><a><text>t</text></a></svg>")]
     public void PastedMarkupLosesWhatCouldRun(string clipboard, string expected)
@@ -75,6 +84,18 @@ public class ClipboardMarkupTests
         MutableNode into = md.GetElementById("into");
         Paste(p, into);
         Assert.Equal(expected, into.GetHtml());
+    }
+
+    [Theory]
+    [InlineData("a<input type=password value=secret>b", "ab")]
+    [InlineData("a<input value=typed>b", "a<input>b")]
+    [InlineData("a<span style='visibility:hidden' data-k=secret>secret</span>b", "ab")]
+    public void ACopyLeavesOutFieldValuesAndWhatIsNotVisible(string body, string html)
+    {
+        var (md, p, clip) = Open("<div id=copy>" + body + "</div>");
+        p.SelectAllChildren(md.GetElementById("copy"));
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.Equal(html, clip.Html);
     }
 
     [Fact]

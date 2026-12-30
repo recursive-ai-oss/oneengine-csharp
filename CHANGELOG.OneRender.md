@@ -14,7 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added (rich copy and paste)
 
-- With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers or `javascript:` addresses. `IDataClipboard.Write` now also receives these default copies.
+- With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers, `javascript:` or `data:` links, form controls, `id` and `name`, any style beyond the text's look, or addresses that would load (images only as `data:image/`). A copy leaves out field values and what is not visible. `IDataClipboard.Write` now also receives these default copies.
 
 ### Fixed (writing modes)
 

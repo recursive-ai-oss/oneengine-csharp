@@ -391,7 +391,7 @@ public sealed class ClipboardEvent : DomEvent
 /// <summary>
 /// A clipboard that holds more than text. A host that sets <see cref="InteractivePage.Clipboard"/> to an object implementing it gives
 /// <c>paste</c> listeners the clipboard's other formats and files, pastes its <c>text/html</c> into editing hosts (without scripts, event
-/// handlers or <c>javascript:</c> addresses), and receives the markup of a copied selection and what a <c>copy</c> or <c>cut</c> listener put in
+/// handlers, form controls or addresses that load), and receives the markup of a copied selection and what a <c>copy</c> or <c>cut</c> listener put in
 /// <see cref="ClipboardEvent.ClipboardData"/>.
 /// </summary>
 public interface IDataClipboard : ITextClipboard

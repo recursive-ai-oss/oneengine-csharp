@@ -107,7 +107,7 @@ public sealed partial class InteractivePage
 
         // Ancestors without which the copy would lose what it is: its formatting, its link, its list or table, its namespace.
         var wrappers = new List<Node>();
-        for (Node e = common; e.IsElement && IsCopyWrapper(e); e = e.Parent)
+        for (Node e = common; e.IsElement && IsCopyWrapper(e) && StyleForText(e).Visibility == VisibilityValue.Visible; e = e.Parent)
         {
             if (wrappers.Count == MaxClipboardDepth)
             {
@@ -193,7 +193,7 @@ public sealed partial class InteractivePage
             {
                 ComputedStyle s = StyleForText(n);
                 if (IsUnsafeElement(n.Namespace, n.LocalName) || (n.Namespace == ElementNamespace.Html && !s.Display.IsRendered)
-                    || s.GetPropertyValue("user-select") == "none")
+                    || s.GetPropertyValue("user-select") == "none" || IsPasswordField(n))
                 {
                     continue;
                 }
@@ -203,13 +203,19 @@ public sealed partial class InteractivePage
                     return null;
                 }
 
-                WriteStartTag(sb, n, f.Node.Equals(common) && wrappers.Count == 0 ? page : f.Node.IsElement ? StyleForText(f.Node) : page);
+                // An element that is not visible leaves no trace of its own; a child may be visible again.
+                bool visible = s.Visibility == VisibilityValue.Visible;
+                if (visible)
+                {
+                    WriteStartTag(sb, n, f.Node.Equals(common) && wrappers.Count == 0 ? page : f.Node.IsElement ? StyleForText(f.Node) : page);
+                }
+
                 if (n.Namespace == ElementNamespace.Html && IsVoidElement(n.LocalName))
                 {
                     continue;
                 }
 
-                open.Push(new CopyFrame { Node = n, Next = n.FirstChild, End = "</" + n.LocalName + ">" });
+                open.Push(new CopyFrame { Node = n, Next = n.FirstChild, End = visible ? "</" + n.LocalName + ">" : null });
             }
         }
 
@@ -220,6 +226,9 @@ public sealed partial class InteractivePage
 
         return sb.Length == 0 || sb.Length > MaxClipboardHtml ? null : sb.ToString();
     }
+
+    private static bool IsPasswordField(Node e) => e.Namespace == ElementNamespace.Html && e.LocalName == "input"
+        && string.Equals(e.GetAttribute("type"), "password", System.StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBlankText(System.ReadOnlySpan<char> text) => text.Trim(" \t\r\n\f").IsEmpty;
 
@@ -292,7 +301,8 @@ public sealed partial class InteractivePage
         {
             string name = a.QualifiedName;
             string value = a.Value.ToString();
-            if (name == "style" || (wrapper && name == "id") || !IsSafeAttribute(a.LocalName, value))
+            // What a field holds is not part of the copy.
+            if (name == "style" || (wrapper && name == "id") || (name == "value" && e.LocalName == "input") || !IsSafeAttribute(a.LocalName, value))
             {
                 continue;
             }
@@ -321,13 +331,19 @@ public sealed partial class InteractivePage
     private static readonly string[] s_copiedInherited =
         ["color", "font-family", "font-size", "font-style", "font-weight", "letter-spacing", "word-spacing", "text-transform", "text-align"];
 
-    // The element's style as it travels: the text properties that differ from the parent's, then its own style attribute's other
-    // declarations. Properties an element's name already implies are left to the name.
+    // The element's style as it travels: the text properties that differ from the parent's, with its highlighting, lines and cell
+    // padding. Properties an element's name already implies are left to the name.
     private string CopyStyle(Node e, ComputedStyle? parent, bool forText)
     {
         ComputedStyle s = StyleForText(e);
         var sb = new StringBuilder();
         string name = e.Namespace == ElementNamespace.Html ? e.LocalName : string.Empty;
+        if (name is "input" or "button" or "select" or "textarea")
+        {
+            // A control's look is its own.
+            return string.Empty;
+        }
+
         if (parent is { } from)
         {
             foreach (string property in s_copiedInherited)
@@ -357,6 +373,11 @@ public sealed partial class InteractivePage
             Declare(sb, "background-color", background);
         }
 
+        if (!ImpliedByName(name, "text-decoration-line") && s.GetPropertyValue("text-decoration-line") is { Length: > 0 } decoration && decoration != "none")
+        {
+            Declare(sb, "text-decoration-line", decoration);
+        }
+
         if (name is "td" or "th")
         {
             string top = s.GetPropertyValue("padding-top"), right = s.GetPropertyValue("padding-right"),
@@ -371,21 +392,6 @@ public sealed partial class InteractivePage
             }
         }
 
-        string? own = e.GetAttribute("style");
-        if (own is not null && !own.Contains("url(", System.StringComparison.OrdinalIgnoreCase) && !own.Contains("var(", System.StringComparison.OrdinalIgnoreCase))
-        {
-            foreach (string declaration in own.Split(';', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries))
-            {
-                int colon = declaration.IndexOf(':', System.StringComparison.Ordinal);
-                string property = colon < 0 ? string.Empty : declaration[..colon].Trim().ToLowerInvariant();
-                if (property.Length > 0 && System.Array.IndexOf(s_copiedInherited, property) < 0 && property != "background-color"
-                    && !property.StartsWith("padding", System.StringComparison.Ordinal))
-                {
-                    Declare(sb, property, declaration[(colon + 1)..].Trim());
-                }
-            }
-        }
-
         return sb.ToString();
     }
 
@@ -394,7 +400,8 @@ public sealed partial class InteractivePage
 
     private static bool ImpliedByName(string name, string property) => name switch
     {
-        "a" => property == "color",
+        "a" => property is "color" or "text-decoration-line",
+        "u" or "s" or "strike" or "ins" or "del" => property == "text-decoration-line",
         "b" or "strong" => property == "font-weight",
         "i" or "em" => property == "font-style",
         "h1" or "h2" or "h3" or "h4" or "h5" or "h6" => property is "font-size" or "font-weight",
@@ -429,7 +436,13 @@ public sealed partial class InteractivePage
             return true;
         }
 
-        // As the URL parser reads it: controls and spaces at the ends go, and tabs and line breaks anywhere.
+        string start = Scheme(value);
+        return start is not ("javascript:" or "vbscript:") && (start != "data:" || IsDataImage(value));
+    }
+
+    // The start of an address as the URL parser reads it: controls and spaces ahead of it go, and tabs and line breaks anywhere.
+    private static string Scheme(string value)
+    {
         var scheme = new StringBuilder(16);
         foreach (char c in value)
         {
@@ -445,8 +458,58 @@ public sealed partial class InteractivePage
             }
         }
 
-        string start = scheme.ToString();
-        return start is not ("javascript:" or "vbscript:") && (start != "data:" || value.TrimStart().StartsWith("data:image/", System.StringComparison.OrdinalIgnoreCase));
+        return scheme.ToString();
+    }
+
+    private static bool IsDataImage(string value) => value.TrimStart().StartsWith("data:image/", System.StringComparison.OrdinalIgnoreCase);
+
+    // What pasted markup may carry beyond what a copy may: nothing that names it to the page's script, and no address it would load
+    // or, for a data: address, open.
+    private static bool IsPastedAttribute(MutableNode element, string name, string value)
+    {
+        if (name is "id" or "name" or "srcset" or "poster" or "background" || !IsSafeAttribute(name, value))
+        {
+            return false;
+        }
+
+        if (name == "src")
+        {
+            return IsDataImage(value);
+        }
+
+        if (element.Namespace == ElementNamespace.Svg)
+        {
+            // An SVG element other than a link loads what it refers to, by href or by url().
+            if (name == "href" && element.LocalName != "a")
+            {
+                return value.StartsWith('#') || IsDataImage(value);
+            }
+
+            if (name != "style" && value.Contains("url(", System.StringComparison.OrdinalIgnoreCase) && !value.TrimStart().StartsWith("url(#", System.StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return name != "href" || Scheme(value) != "data:";
+    }
+
+    // The declarations of a pasted style attribute that a copy writes: the text's look, and nothing that loads or places a box.
+    private static string PastedStyle(string style)
+    {
+        var sb = new StringBuilder();
+        foreach (string declaration in style.Split(';', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries))
+        {
+            int colon = declaration.IndexOf(':', System.StringComparison.Ordinal);
+            string property = colon < 0 ? string.Empty : declaration[..colon].Trim().ToLowerInvariant();
+            if (System.Array.IndexOf(s_copiedInherited, property) >= 0
+                || property is "background-color" or "text-decoration" or "text-decoration-line" or "padding")
+            {
+                Declare(sb, property, declaration[(colon + 1)..].Trim());
+            }
+        }
+
+        return sb.ToString();
     }
 
     // The nodes of pasted markup, made in the page's document from what is allowed of it. The markup is parsed in a document of its
@@ -485,7 +548,8 @@ public sealed partial class InteractivePage
             {
                 made = _mutable!.CreateTextNode(source.Data.ToString());
             }
-            else if (source.Kind != NodeKind.Element || IsUnsafeElement(source.Namespace, source.LocalName))
+            else if (source.Kind != NodeKind.Element || IsUnsafeElement(source.Namespace, source.LocalName)
+                || (source.Namespace == ElementNamespace.Html && source.LocalName is "input" or "button" or "select" or "textarea"))
             {
                 continue;
             }
@@ -500,18 +564,19 @@ public sealed partial class InteractivePage
                 made = _mutable!.CreateElement(source.LocalName, source.Namespace);
                 foreach (MutableAttr a in source.Attributes)
                 {
-                    if (!IsSafeAttribute(a.LocalName, a.Value))
+                    string value = a.LocalName == "style" && a.NamespaceUri is null ? PastedStyle(a.Value) : a.Value;
+                    if (value.Length == 0 && a.LocalName == "style" || !IsPastedAttribute(source, a.LocalName, value))
                     {
                         continue;
                     }
 
                     if (a.NamespaceUri is null)
                     {
-                        made.SetAttribute(a.LocalName, a.Value);
+                        made.SetAttribute(a.LocalName, value);
                     }
                     else if (a.Namespace == AttributeNamespace.XLink || a.Namespace == AttributeNamespace.Xml)
                     {
-                        made.SetAttribute(a.Namespace, a.LocalName, a.Value);
+                        made.SetAttribute(a.Namespace, a.LocalName, value);
                     }
                 }
 
