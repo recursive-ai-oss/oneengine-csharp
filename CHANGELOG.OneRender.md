@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (anchor positioning)
+
+- A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.
+- `inherit` of a length written with `anchor()` or `anchor-size()` takes the resolved length.
+- A positioned box against a multi-column container keeps its offsets when its parent starts in a later column.
+- A `container-type: anchored` element contains its counters.
+
 ### Changed
 
 - Breaking: a `Node` from an `InteractivePage` over a `MutableDocument` is valid until the next flush; keep a `MutableNode` across flushes. `Node.Index` is the node’s slot, not its place in tree order. The page writes each version of the document into arrays it reuses instead of building a new snapshot.
