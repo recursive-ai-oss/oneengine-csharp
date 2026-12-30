@@ -101,7 +101,9 @@ internal sealed partial class AnimationController
         for (int s = 0; s < AnchoredValues.Slots; s++)
         {
             Length target = live && (entry.Set & (1 << s)) != 0 ? entry.Resolved[s] : AnchoredValues.Get(in cascaded, (AnchorSlot)s);
-            AnchoredValues.Put(ref before, (AnchorSlot)s, entry.Shown[s]);
+            // CSS Transitions 1 section 3: the before-change style holds what a running transition shows now, not where it is heading.
+            bool running = e is { HasRow: true } && (entry.Set & (1 << s)) != 0 && Transitions(e, PropertyOf((AnchorSlot)s));
+            AnchoredValues.Put(ref before, (AnchorSlot)s, running ? AnchoredValues.Get(in tree.Styles[e!.Row], (AnchorSlot)s) : entry.Shown[s]);
             AnchoredValues.Put(ref after, (AnchorSlot)s, target);
             entry.Shown[s] = target;
         }
@@ -133,6 +135,19 @@ internal sealed partial class AnimationController
         {
             _effects.Remove(e.Key);
         }
+    }
+
+    private static bool Transitions(ElementEffects e, PropertyId id)
+    {
+        foreach (TransitionInstance t in e.Transitions)
+        {
+            if (t.CustomName is null && t.Property == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static PropertyId PropertyOf(AnchorSlot slot) => slot switch
