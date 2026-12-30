@@ -65,6 +65,18 @@ public class EditingWptCommandTests
         Assert.Equal("<br>", h.GetHtml());
     }
 
+    [Theory]
+    [InlineData("Backspace")]
+    [InlineData("Delete")]
+    public void DeletingInTheOnlyEmptyNestedItemTakesTheNestedListAway(string key)
+    {
+        (InteractivePage p, MutableNode h) = Make("<li><ul><li></li></ul></li>");
+        MutableNode outer = h.FirstChild;
+        Caret(p, outer.FirstChild.FirstChild, 0);
+        Press(p, key);
+        Assert.Equal("<li><br></li>", h.GetHtml());
+    }
+
     [Fact]
     public void EnterKeepsNoBreakSpacesAsTheyAre()
     {

@@ -542,6 +542,18 @@ public sealed partial class InteractivePage
             }, ct);
         }
 
+        if (c.Collapsed && SoleNestedList(c.Dom.BlockOf(c.Focus.Node), c.Host) is { IsNull: false } nested)
+        {
+            // Deleting in the only, empty item of a list nested in the only item of the host takes the nested list away.
+            return HostEdit(type, null, time, (d, s, e) =>
+            {
+                MutableNode item = nested.Parent;
+                item.RemoveChild(nested);
+                item.AppendChild(_mutable!.CreateElement("br"));
+                return new DomPoint(item, 0);
+            }, ct);
+        }
+
         if (c.Collapsed)
         {
             DomPoint to = word ? c.Dom.StepWord(c.Focus, forward) : c.Dom.Step(c.Focus, forward);
@@ -568,6 +580,39 @@ public sealed partial class InteractivePage
         }, ct);
     }
 
+    private static MutableNode SoleNestedList(MutableNode item, MutableNode host)
+    {
+        if (item.IsNull || item.Kind != NodeKind.Element || item.LocalName != "li" || !HoldsOnlyBreak(item))
+        {
+            return default;
+        }
+
+        MutableNode list = item.Parent;
+        if (list.IsNull || list.LocalName is not ("ul" or "ol") || !IsOnlyContent(item, list))
+        {
+            return default;
+        }
+
+        MutableNode outer = list.Parent;
+        return !outer.IsNull && outer.LocalName is "li" or "dd" && outer.Parent.Equals(host) && IsOnlyContent(list, outer) && IsOnlyContent(outer, host) ? list : default;
+    }
+
+    private static bool IsOnlyContent(MutableNode child, MutableNode parent)
+    {
+        for (MutableNode c = parent.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (!c.Equals(child) && (c.Kind != NodeKind.Text || c.Data.AsSpan().Trim().Length > 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HoldsOnlyBreak(MutableNode block) => block.FirstChild.IsNull
+        || (block.FirstChild.Equals(block.LastChild) && block.FirstChild.Kind == NodeKind.Element && block.FirstChild.LocalName == "br");
+
     private static bool IsEmptyFirstHeading(MutableNode block, MutableNode host)
     {
         if (block.IsNull || block.Kind != NodeKind.Element || block.LocalName is not ("h1" or "h2" or "h3" or "h4" or "h5" or "h6") || !block.Parent.Equals(host))
@@ -583,7 +628,7 @@ public sealed partial class InteractivePage
             }
         }
 
-        return block.FirstChild.IsNull || (block.FirstChild.Equals(block.LastChild) && block.FirstChild.Kind == NodeKind.Element && block.FirstChild.LocalName == "br");
+        return HoldsOnlyBreak(block);
     }
 
     // ------------------------------------------------------------------ keys
