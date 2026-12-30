@@ -433,6 +433,8 @@ internal sealed partial class Fragmenter
                     Rect lb = tree.BorderBoxOf(lastBody);
                     int lastRow = tree.LastChildOf(lastBody);
                     double rowBottom = lastRow >= 0 ? lb.Y + tree.BorderBoxOf(lastRow).Bottom : lb.Bottom - rec.FooterReserve;
+                    // Over monolithic overflow that fills the page, the footer stays at the page's foot.
+                    rowBottom = Math.Min(rowBottom, tree.BorderBoxOf(piece).Height - rec.FooterReserve);
                     tree.CloneSubtree(rec.Footer, piece, new Rect(fr.X, rowBottom + (rec.FooterReserve - fr.Height), fr.Width, fr.Height), rec.Box);
                 }
             }
@@ -1321,6 +1323,12 @@ internal sealed partial class Fragmenter
             }
 
             double botCol = k > kBox ? topCol : k == kBox ? cBot - YsV(k, in p) + TV(k, in p) : FillHeight(k, in p) - p.AccBottom;
+            if (k < kBox && p.AccBottom > 0 && FilledByOverflow(k, p.AccBottom, in p))
+            {
+                // A page cut at its full height by monolithic overflow has no room kept for repeated footers: they are drawn over it.
+                botCol = FillHeight(k, in p);
+            }
+
             if (k < kBox && _kind == FragmentationKind.Column)
             {
                 // CSS Break 4 section 4.1: monolithic content that runs past the column's end takes the fragments of the boxes
@@ -1357,7 +1365,10 @@ internal sealed partial class Fragmenter
 
             double h = Math.Max(0, botCol - topCol);
             bool first = j == 0;
-            bool hasTop = clone || j == topPiece, hasBottom = clone || j == bottomPiece;
+            // Monolithic overflow that fills a page leaves no room for cloned borders on either side of that page break.
+            double cloned = p.AccBottom + border.Bottom + pad.Bottom;
+            bool hasTop = j == topPiece || (clone && !(j > 0 && FilledByOverflow(k - 1, cloned, in p)));
+            bool hasBottom = j == bottomPiece || (clone && !(k < kE && FilledByOverflow(k, cloned, in p)));
             var b2 = new Insets(hasTop ? border.Top : 0, border.Right, hasBottom ? border.Bottom : 0, border.Left);
             var p2 = new Insets(hasTop ? pad.Top : 0, pad.Right, hasBottom ? pad.Bottom : 0, pad.Left);
             var rect = new Rect(r.X + p.XShift, topCol - _pcTop[parentPiece], r.Width, h);
@@ -1416,6 +1427,10 @@ internal sealed partial class Fragmenter
             PvY = p.PvY,
         });
     }
+
+    // Whether page k was cut at its full height although room at its end was to be kept, which only monolithic overflow does.
+    private bool FilledByOverflow(int k, double kept, in AFrame f) =>
+        _kind == FragmentationKind.Page && kept > 0 && YeV(k, in f) - YsV(k, in f) + TV(k, in f) > ColumnHeightOf(k) - kept + Eps;
 
     private void RepeatRoom(Box box, out double header, out double footer)
     {
@@ -1517,7 +1532,7 @@ internal sealed partial class Fragmenter
     // The root of a vertical flow is cut along its block axis, which the box's physical insets reach from either side, so an absolutely
     // positioned box whose containing block is the initial containing block is not carried along by breaks in the flow.
     private bool AnchoredToFirstPage(Box box, int c, int pi) =>
-        BlockEndOffsets && _kind == FragmentationKind.Page && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
+        _kind == FragmentationKind.Page && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute && (BlockEndOffsets || HasTopOffset(box) || HasBottomOffset(box))
         && !ParentIsFlexOrGrid(c) && !HasPositionedAncestor(pi);
 
     private bool HasPositionedAncestor(int pi)

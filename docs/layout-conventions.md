@@ -136,6 +136,14 @@ a set height ends, not where that block ends (Multicol 1 section 7, Break 3 sect
 **Floats at a forced page break.** A float whose margin box starts before a forced break and ends within that page stays on the page,
 also when its border box lies below the break (Break 3 section 4.1: parallel flows).
 
+**Monolithic overflow on pages.** Content that cannot break and runs past a page keeps its own positions: the pages it runs over are
+cut at their full height, and neither repeated table headers and footers nor cloned borders keep room there (the repeats are drawn
+over it). Where the overflow ends higher than the repeated header on its last page, what follows starts below the header. A table
+row that no page holds below the header stays under it and overflows.
+
+**Positioned boxes and forced breaks.** A box placed against the initial containing block with a top or bottom offset is put on the
+page that offset falls on with pages laid end to end at their full height, however much of a page a forced break left empty.
+
 ## Custom properties
 
 **`@property` registrations.** The cascade library applies `@property` rules (CSS Properties and Values API 1 §2): an unset registered property has its `initial-value`, one with `inherits: false` does not inherit, and a value that does not match the syntax is invalid at computed-value time. A style sheet that adds, changes or removes a rule restyles the page in place. Animation reads the same rules for the syntax and inheritance it interpolates by. Evidence: `tailwind/flowbite-components` (Tailwind 4 declares `--tw-border-style: solid` this way, so without it every `border` utility draws no border).
