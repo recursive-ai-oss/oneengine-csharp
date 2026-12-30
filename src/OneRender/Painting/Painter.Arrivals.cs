@@ -94,14 +94,15 @@ public sealed partial class Painter
             float gapX = item.ImageTileGapX, gapY = item.ImageTileGapY;
             bool tiled = item.IsTiledImage;
             ImageSampling sampling = item.Sampling;
+            float zoom = item.ImageZoom;
             list.BeginRewrite(i, 1, retained.Damage);
             if (tiled)
             {
-                list.DrawImageTiled(id, next, source, destination, area, gapX, gapY, sampling);
+                list.DrawImageTiled(id, next, source, destination, area, gapX, gapY, sampling, zoom);
             }
             else
             {
-                list.DrawImage(id, next, source, destination, sampling);
+                list.DrawImage(id, next, source, destination, sampling, zoom);
             }
 
             if (!list.EndRewrite())

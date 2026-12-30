@@ -21,6 +21,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
 ### Security
 
+- A `color-mix()` or relative color of `currentColor` on an element of an inline `svg` is drawn, not transparent.
+- `currentColor` in an inline `svg` inside a visited link is the visited color.
+- `zoom` scales an SVG picture as a whole, `non-scaling-stroke` widths included. `DisplayItem.ImageZoom` carries it (display list format 1.10).
 - A `filter: url()` is not applied to a frame element that shows another origin's document, when the host says so with `IFrameHost.ShowsCrossOriginContent`.
 - A frame of an animated inline `svg` draws it as a full paint does: size attributes that CSS overrides do not scale it.
 
