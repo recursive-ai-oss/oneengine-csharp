@@ -6,102 +6,55 @@ using RecursiveAI.OneHtml.Mutation;
 namespace OneRender.Interaction;
 
 // Undo, redo and execCommand for editing hosts (HTML §6.8, UI Events / Input Events Level 2 §5). The history is the host's own: each edit
-// keeps the host's markup and the selection from before and after it, and undo or redo writes one of them back. A page that edits with its
-// own model cancels the history* beforeinput event and never reaches this code. An edit made by anything but the host's keys (a script) is
-// detected by comparing the markup, and ends the history instead of restoring a stale copy.
+// keeps the changes it made to the DOM, and undo takes them back node by node, redo makes them again. A page that edits with its own model
+// cancels the history* beforeinput event and never reaches this code. Where a script has changed the DOM since, the step still acts on the
+// nodes it changed, wherever they are now (observed in Chrome).
 public sealed partial class InteractivePage
 {
     private const int MaxHostHistory = 100;
-    private const int MaxHostHistoryChars = 1 << 20;
+    private const int MaxHostHistoryChanges = 20_000;
 
-    private readonly record struct HostSel(int[]? Anchor, int AnchorOffset, int[]? Focus, int FocusOffset);
+    private readonly record struct HostSel(DomPoint Anchor, DomPoint Focus);
 
-    private sealed class HostHistoryEntry(MutableNode host, string type, string before, HostSel beforeSel)
+    // One node put in or taken out, or one value replaced.
+    private readonly record struct HostChange(MutationRecordType Type, MutableNode Target, MutableNode Node, MutableNode Next, bool Added,
+        string? Name, string? Namespace, string? Old, string? New);
+
+    private sealed class HostHistoryEntry(MutableNode host, string type, HostSel beforeSel, MutationObserver observer)
     {
         public MutableNode Host { get; } = host;
 
         public string Type { get; } = type;
 
-        public string Before { get; } = before;
-
         public HostSel BeforeSel { get; } = beforeSel;
 
-        public string After { get; set; } = string.Empty;
-
         public HostSel AfterSel { get; set; }
+
+        public MutationObserver Observer { get; } = observer;
+
+        public List<HostChange> Changes { get; } = [];
     }
 
     private readonly List<HostHistoryEntry> _undoStack = [];
     private readonly List<HostHistoryEntry> _redoStack = [];
     private HostHistoryEntry? _compEntry;
 
-    private static int[]? PathFrom(MutableNode node, MutableNode host)
-    {
-        if (node.IsNull)
-        {
-            return null;
-        }
-
-        var steps = new List<int>();
-        MutableNode n = node;
-        for (int guard = 0; !n.Equals(host); guard++)
-        {
-            if (n.IsNull || guard > 100_000)
-            {
-                return null;
-            }
-
-            steps.Add(HostDom.IndexOf(n));
-            n = n.Parent;
-        }
-
-        steps.Reverse();
-        return [.. steps];
-    }
-
-    private static DomPoint Resolve(MutableNode host, int[]? path, int offset)
-    {
-        MutableNode n = host;
-        if (path is not null)
-        {
-            foreach (int i in path)
-            {
-                MutableNode c = HostDom.ChildAt(n, i);
-                if (c.IsNull)
-                {
-                    break;
-                }
-
-                n = c;
-            }
-        }
-
-        return new DomPoint(n, Math.Clamp(offset, 0, HostDom.Length(n)));
-    }
-
-    private HostSel TakeHostSelection(MutableNode host)
+    private HostSel TakeHostSelection()
     {
         if (_selAnchor.IsNull || _selFocus.IsNull || _snap is null || !_snap.Contains(_snap.ToMutable(_selAnchor)) || !_snap.Contains(_snap.ToMutable(_selFocus)))
         {
             return default;
         }
 
-        int[]? a = PathFrom(_snap.ToMutable(_selAnchor), host), f = PathFrom(_snap.ToMutable(_selFocus), host);
-        return a is null || f is null ? default : new HostSel(a, _selAnchorOffset, f, _selFocusOffset);
+        return new HostSel(new DomPoint(_snap.ToMutable(_selAnchor), _selAnchorOffset), new DomPoint(_snap.ToMutable(_selFocus), _selFocusOffset));
     }
 
-    // The entry for an edit about to be made at the host, or null when the host is too large to keep copies of.
-    private HostHistoryEntry? BeginHostHistory(MutableNode host, string inputType)
+    // The entry for an edit about to be made at the host, which watches what the edit changes.
+    private HostHistoryEntry BeginHostHistory(MutableNode host, string inputType)
     {
-        string html = host.GetHtml();
-        if (html.Length > MaxHostHistoryChars)
-        {
-            _undoStack.Clear();
-            _redoStack.Clear();
-            return null;
-        }
-
-        return new HostHistoryEntry(host, inputType, html, TakeHostSelection(host));
+        var observer = new MutationObserver(static (_, _) => { });
+        observer.Observe(host, new MutationObserverInit { ChildList = true, Subtree = true, AttributeOldValue = true, CharacterDataOldValue = true });
+        return new HostHistoryEntry(host, inputType, TakeHostSelection(), observer);
     }
 
     // Records the edit once the page shows it. Typing in a row at one host is one step, as in browsers.
@@ -112,21 +65,59 @@ public sealed partial class InteractivePage
             return;
         }
 
-        string html = e.Host.GetHtml();
-        if (string.Equals(html, e.Before, StringComparison.Ordinal))
+        IReadOnlyList<MutationRecord> records = e.Observer.TakeRecords();
+        e.Observer.Disconnect();
+        if (records.Count == 0)
         {
             return;
         }
 
-        e.After = html;
-        e.AfterSel = TakeHostSelection(e.Host);
+        if (records.Count > MaxHostHistoryChanges)
+        {
+            _undoStack.Clear();
+            _redoStack.Clear();
+            return;
+        }
+
+        // A record has the value from before its change; the value after it is what the next one found, or what is there now.
+        var later = new Dictionary<(MutableNode, string?, string?), string?>();
+        for (int i = records.Count - 1; i >= 0; i--)
+        {
+            MutationRecord r = records[i];
+            if (r.Type == MutationRecordType.ChildList)
+            {
+                for (int j = r.AddedNodes.Count - 1; j >= 0; j--)
+                {
+                    e.Changes.Add(new HostChange(r.Type, r.Target, r.AddedNodes[j], j + 1 < r.AddedNodes.Count ? r.AddedNodes[j + 1] : r.NextSibling, true, null, null, null, null));
+                }
+
+                for (int j = r.RemovedNodes.Count - 1; j >= 0; j--)
+                {
+                    e.Changes.Add(new HostChange(r.Type, r.Target, r.RemovedNodes[j], j + 1 < r.RemovedNodes.Count ? r.RemovedNodes[j + 1] : r.NextSibling, false, null, null, null, null));
+                }
+
+                continue;
+            }
+
+            var key = (r.Target, r.AttributeName, r.AttributeNamespace);
+            if (!later.TryGetValue(key, out string? value))
+            {
+                value = r.Type == MutationRecordType.CharacterData ? r.Target.Data : r.Target.GetAttributeNS(r.AttributeNamespace, r.AttributeName!);
+            }
+
+            later[key] = r.OldValue;
+            e.Changes.Add(new HostChange(r.Type, r.Target, default, default, false, r.AttributeName, r.AttributeNamespace, r.OldValue, value));
+        }
+
+        e.Changes.Reverse();
+        e.AfterSel = TakeHostSelection();
         _redoStack.Clear();
         if (_undoStack.Count > 0 && e.Type == "insertText")
         {
             HostHistoryEntry last = _undoStack[^1];
-            if (last.Type == "insertText" && last.Host.Equals(e.Host) && string.Equals(last.After, e.Before, StringComparison.Ordinal))
+            if (last.Type == "insertText" && last.Host.Equals(e.Host) && last.AfterSel == e.BeforeSel && last.Changes.Count + e.Changes.Count <= MaxHostHistoryChanges)
             {
-                last.After = e.After;
+                last.Changes.AddRange(e.Changes);
                 last.AfterSel = e.AfterSel;
                 return;
             }
@@ -138,6 +129,72 @@ public sealed partial class InteractivePage
             _undoStack.RemoveAt(0);
         }
     }
+
+    // Takes one change back (undo), or makes it again. A node or value that a script has since changed out of reach is left alone.
+    private static void Replay(in HostChange c, bool redo)
+    {
+        if (c.Target.IsStale || (!c.Node.IsNull && c.Node.IsStale))
+        {
+            return;
+        }
+
+        if (c.Type == MutationRecordType.ChildList)
+        {
+            if (c.Added != redo)
+            {
+                if (!c.Node.Parent.IsNull)
+                {
+                    c.Node.Parent.RemoveChild(c.Node);
+                }
+            }
+            else if (!HostDom.IsInclusiveAncestor(c.Node, c.Target))
+            {
+                c.Target.InsertBefore(c.Node, !c.Next.IsNull && !c.Next.IsStale && c.Next.Parent.Equals(c.Target) ? c.Next : default);
+            }
+
+            return;
+        }
+
+        string? from = redo ? c.Old : c.New, to = redo ? c.New : c.Old;
+        if (c.Type == MutationRecordType.CharacterData)
+        {
+            // Only the stretch the edit replaced is put back, so that what a script added elsewhere in the text stays.
+            from ??= string.Empty;
+            to ??= string.Empty;
+            int head = 0, tail = 0, most = Math.Min(from.Length, to.Length);
+            while (head < most && from[head] == to[head])
+            {
+                head++;
+            }
+
+            while (tail < most - head && from[^(tail + 1)] == to[^(tail + 1)])
+            {
+                tail++;
+            }
+
+            string data = c.Target.Data;
+            int length = from.Length - head - tail;
+            if (head + length <= data.Length && data.AsSpan(head, length).SequenceEqual(from.AsSpan(head, length)))
+            {
+                c.Target.ReplaceData(head, length, to.Substring(head, to.Length - head - tail));
+            }
+        }
+        else if (c.Target.GetAttributeNS(c.Namespace, c.Name!) == from)
+        {
+            if (to is null)
+            {
+                c.Target.RemoveAttributeNS(c.Namespace, c.Name!);
+            }
+            else
+            {
+                c.Target.SetAttributeNS(c.Namespace, c.Name!, to);
+            }
+        }
+    }
+
+    private static bool Within(DomPoint p, MutableNode host) => !p.Node.IsNull && !p.Node.IsStale && HostDom.IsInclusiveAncestor(host, p.Node);
+
+    private static DomPoint Clamped(DomPoint p) => new(p.Node, Math.Clamp(p.Offset, 0, HostDom.Length(p.Node)));
 
     private static bool HasHostHistory(List<HostHistoryEntry> from, MutableNode host)
     {
@@ -216,24 +273,21 @@ public sealed partial class InteractivePage
         }
 
         HostHistoryEntry e = from[at];
-        string expect = redo ? e.Before : e.After, target = redo ? e.After : e.Before;
-        if (!string.Equals(c.Host.GetHtml(), expect, StringComparison.Ordinal))
-        {
-            _undoStack.Clear();
-            _redoStack.Clear();
-            return InputOutcome.None;
-        }
-
         from.RemoveAt(at);
         to.Add(e);
         MutableNode host = c.Host;
-        host.SetInnerHtml(target);
+        for (int i = 0; i < e.Changes.Count; i++)
+        {
+            HostChange change = e.Changes[redo ? i : e.Changes.Count - 1 - i];
+            Replay(in change, redo);
+        }
+
         HostSel sel = redo ? e.AfterSel : e.BeforeSel;
         _hostActivity = time;
         InputOutcome outcome = InputOutcome.EditChanged | Flush(ct);
-        if (sel.Anchor is not null && sel.Focus is not null)
+        if (Within(sel.Anchor, host) && Within(sel.Focus, host))
         {
-            DomPoint a = Resolve(host, sel.Anchor, sel.AnchorOffset), f = Resolve(host, sel.Focus, sel.FocusOffset);
+            DomPoint a = Clamped(sel.Anchor), f = Clamped(sel.Focus);
             SetBaseAndExtent(a.Node, a.Offset, f.Node, f.Offset);
         }
         else

@@ -184,8 +184,11 @@ public sealed partial class InteractivePage
 
         // A command acts on the selection whether or not its host has focus (execCommand draft, "active range"),
         // unless the focus is in a text control, which the command is then about.
-        return _scriptCommand > 0 && (_focused.IsNull || !FocusRules.IsTextEntry(_focused));
+        // The clipboard keys act on the selection too (observed in Chrome).
+        return (_scriptCommand > 0 || _clipboardKey) && (_focused.IsNull || !FocusRules.IsTextEntry(_focused));
     }
+
+    private bool _clipboardKey;
 
     // Above zero while execCommand or one of its queries is running.
     private int _scriptCommand;
@@ -388,6 +391,7 @@ public sealed partial class InteractivePage
         DropStaleOverrides();
         HostHistoryEntry? history = BeginHostHistory(host, inputType);
         _editedSinceLayout = true;
+        c.Dom.TypesText = inputType == "insertText";
         DomPoint caret = edit(c.Dom, c.Start, c.End);
         if (inputType == "insertText" && data is { Length: > 0 } && _editing.Any && !c.Dom.Plain)
         {
@@ -483,8 +487,29 @@ public sealed partial class InteractivePage
         }, ct);
 
     // A plaintext-only host has no paragraphs: Enter is a line break there, as browsers report it.
-    private InputOutcome HostInsertParagraph(double time, CancellationToken ct) =>
-        HostEdit(TryHostContext(out HostCtx hc) && hc.Dom.Plain ? "insertLineBreak" : "insertParagraph", null, time, (d, s, e) => d.InsertParagraph(ReplaceSelection(d, s, e)), ct);
+    // The line Enter starts is written in the style of the text it was pressed after (execCommand draft, "record the current states and
+    // values" and "restore states and values").
+    private InputOutcome HostInsertParagraph(double time, CancellationToken ct)
+    {
+        bool context = TryHostContext(out HostCtx hc);
+        TypingStyle? style = null;
+        InputOutcome outcome = HostEdit(context && hc.Dom.Plain ? "insertLineBreak" : "insertParagraph", null, time, (d, s, e) =>
+        {
+            d.KeepsNoBreakSpaces = true;
+            DomPoint at = ReplaceSelection(d, s, e);
+            TypingStyle? carried = d.Plain ? null : new EditingCommands(_mutable!, d.Host, _editing, StyledValues(), ct).StyleAt(at.Node);
+            DomPoint after = d.InsertParagraph(at);
+            style = d.IsEmptyLine(after) ? carried : null;
+            return after;
+        }, ct);
+        if (style is { } typed)
+        {
+            typed.AddTo(_editing);
+            _editing.At = SelectionKey();
+        }
+
+        return outcome;
+    }
 
     private InputOutcome HostInsertLineBreak(double time, CancellationToken ct) =>
         HostEdit("insertLineBreak", null, time, (d, s, e) => d.InsertLineBreak(ReplaceSelection(d, s, e)), ct);
@@ -503,6 +528,20 @@ public sealed partial class InteractivePage
             type = forward ? "deleteWordForward" : "deleteWordBackward";
         }
 
+        if (!forward && c.Collapsed && c.Dom.BlockOf(c.Focus.Node) is var heading && IsEmptyFirstHeading(heading, c.Host))
+        {
+            return HostEdit(type, null, time, (d, s, e) =>
+            {
+                heading.Parent.RemoveChild(heading);
+                if (d.Host.FirstChild.IsNull)
+                {
+                    d.Host.AppendChild(_mutable!.CreateElement("br"));
+                }
+
+                return new DomPoint(d.Host, 0);
+            }, ct);
+        }
+
         if (c.Collapsed)
         {
             DomPoint to = word ? c.Dom.StepWord(c.Focus, forward) : c.Dom.Step(c.Focus, forward);
@@ -517,22 +556,60 @@ public sealed partial class InteractivePage
 
         return HostEdit(type, null, time, (d, s, e) =>
         {
-            if (!s.Node.Equals(e.Node) || s.Offset != e.Offset)
+            d.HoldsEmptiedLines = true;
+            if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
-                return d.DeleteRange(s, e);
+                DomPoint to = word ? d.StepWord(s, forward) : d.Step(s, forward);
+                (s, e) = forward ? (s, to) : (to, s);
             }
 
-            DomPoint to = word ? d.StepWord(s, forward) : d.Step(s, forward);
-            return d.DropCollapsedLead(forward ? d.DeleteRange(s, to) : d.DeleteRange(to, s));
+            d.KeepsNoBreakSpaces = d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
+            return d.DropCollapsedLead(d.DeleteRange(s, e));
         }, ct);
+    }
+
+    private static bool IsEmptyFirstHeading(MutableNode block, MutableNode host)
+    {
+        if (block.IsNull || block.Kind != NodeKind.Element || block.LocalName is not ("h1" or "h2" or "h3" or "h4" or "h5" or "h6") || !block.Parent.Equals(host))
+        {
+            return false;
+        }
+
+        for (MutableNode p = block.PreviousSibling; !p.IsNull; p = p.PreviousSibling)
+        {
+            if (p.Kind != NodeKind.Text || p.Data.AsSpan().Trim().Length > 0)
+            {
+                return false;
+            }
+        }
+
+        return block.FirstChild.IsNull || (block.FirstChild.Equals(block.LastChild) && block.FirstChild.Kind == NodeKind.Element && block.FirstChild.LocalName == "br");
     }
 
     // ------------------------------------------------------------------ keys
 
     private bool TryHostKey(in KeyInput input, CancellationToken ct, out InputOutcome outcome)
     {
+        try
+        {
+            return HostKey(input, ct, out outcome);
+        }
+        finally
+        {
+            _clipboardKey = false;
+        }
+    }
+
+    private bool HostKey(in KeyInput input, CancellationToken ct, out InputOutcome outcome)
+    {
         outcome = InputOutcome.None;
-        if (!input.Down || _mutable is null || Active() is not null || !TryHostContext(out HostCtx c))
+        if (!input.Down || _mutable is null || Active() is not null)
+        {
+            return false;
+        }
+
+        _clipboardKey = (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && input.ShortcutKey.ToLowerInvariant() is "c" or "x" or "v";
+        if (!TryHostContext(out HostCtx c))
         {
             return false;
         }
@@ -707,6 +784,45 @@ public sealed partial class InteractivePage
         return true;
     }
 
+    // A pasted span that only repeats what the elements around the caret already declare is unwrapped: kept, a size given in em would
+    // apply twice (observed in Chrome).
+    private static void DropStylesInEffect(List<MutableNode> nodes, MutableNode at)
+    {
+        var declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (MutableNode a = at; !a.IsNull; a = a.Parent)
+        {
+            if (a.Kind == NodeKind.Element)
+            {
+                foreach ((string name, string value) in EditingCommands.Declarations(a))
+                {
+                    declared.TryAdd(name, Weight(value));
+                }
+            }
+        }
+
+        for (int i = 0; i < nodes.Count && declared.Count > 0; i++)
+        {
+            MutableNode span = nodes[i];
+            if (span.Kind != NodeKind.Element || span.LocalName != "span" || span.AttributeCount != 1 || span.GetAttribute("style") is null
+                || !EditingCommands.Declarations(span).TrueForAll(d => declared.TryGetValue(d.Name, out string? v) && v.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            nodes.RemoveAt(i);
+            while (!span.FirstChild.IsNull)
+            {
+                MutableNode child = span.FirstChild;
+                span.RemoveChild(child);
+                nodes.Insert(i++, child);
+            }
+
+            i--;
+        }
+
+        static string Weight(string value) => value == "bold" ? "700" : value;
+    }
+
     private InputOutcome HostPaste(double time, CancellationToken ct, bool asPlainText = false)
     {
         if (!TryHostContext(out HostCtx c))
@@ -752,6 +868,7 @@ public sealed partial class InteractivePage
             DomPoint at = ReplaceSelection(d, s, e);
             if (nodes is not null)
             {
+                DropStylesInEffect(nodes, at.Node);
                 return d.InsertNodes(at, nodes, splitParagraph: nodes.Exists(n => n.Kind == NodeKind.Element && IsBlockTag(n.LocalName)));
             }
 
@@ -1047,6 +1164,11 @@ public sealed partial class InteractivePage
 
     private DomPoint MoveToLineEdge(HostCtx c, bool end)
     {
+        if (c.Dom.HoldsOnlyObjects())
+        {
+            return new DomPoint(c.Host, end ? HostDom.ChildCount(c.Host) : 0);
+        }
+
         if (!TryCaretViewportRect(c.Focus, out Rect r))
         {
             return end ? c.Dom.End() : c.Dom.Start();
@@ -1088,6 +1210,9 @@ public sealed partial class InteractivePage
         _upstreamSetNow = true;
         return new DomPoint(p.Node, o);
     }
+
+    private static bool IsEmptyContainer(Node n) => n.IsElement && n.FirstChild.IsNull
+        && n.LocalName is "span" or "b" or "i" or "u" or "s" or "em" or "strong" or "font" or "a" or "code" or "mark" or "small" or "big" or "sub" or "sup";
 
     private bool PointInHost(HostCtx c, double x, double y, out DomPoint p)
     {
@@ -1139,7 +1264,11 @@ public sealed partial class InteractivePage
             onText = !belowText;
         }
 
-        if (!onText)
+        if (!onText && !belowText && IsEmptyContainer(target) && !target.Equals(host) && HostOf(target).Equals(host))
+        {
+            (tn, off) = (target, 0);
+        }
+        else if (!onText)
         {
             // Beside or below the text: the caret goes to the nearest end of the host.
             Rect hb = _queries.GetBoundingClientRect(host);
@@ -1266,6 +1395,7 @@ public sealed partial class InteractivePage
         _compHost = c.Host;
         _compNode = default;
         _compStart = _compLen = 0;
+        _compEntry?.Observer.Disconnect();
         _compEntry = BeginHostHistory(c.Host, "insertCompositionText");
         _lastTime = Math.Max(_lastTime, time);
         FireHostComposition("compositionstart", GetDocumentSelectionText(), c.HostNode, time);
