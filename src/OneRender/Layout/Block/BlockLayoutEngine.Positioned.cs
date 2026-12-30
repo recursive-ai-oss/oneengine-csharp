@@ -819,12 +819,17 @@ public sealed partial class BlockLayoutEngine
             kept.AutoIsZero.Remove(_boxes.NodeIndexOf(a.Box));
         }
 
+        int inherited = _ovCount;
         if (anchored)
         {
             _anCbFrag = a.Cb;
             _anFrame = cbFrame;
             _anIsFixed = a.Fixed;
             AnchorBegin(a.Box, an!, tactics, ref anchoredCopy, ref cbx, ref cby, ref cbw, ref cbh, cbRtl);
+            if (an!.Exprs is not null)
+            {
+                inherited = OverrideInheritingResolved(c, an, in anchoredCopy);
+            }
         }
 
         double pl = Pad(v.PaddingLeft, cbw), pr = Pad(v.PaddingRight, cbw), pt = BlockPad(v.PaddingTop, cbw), pb = BlockPad(v.PaddingBottom, cbw);
@@ -1319,6 +1324,8 @@ public sealed partial class BlockLayoutEngine
         FillOrigins(Math.Max(before, 0), _out.Count);
         _cbOf[a.Frag] = a.Fixed || (a.Cb < 0 && _aloneRun) ? -2 : (a.Cb >= 0 ? a.Cb : 0);
         MoveToEffectInline(a, frag);
+
+        RestoreOverrides(inherited);
     }
 
     // Position 3 section 3.5.1: with both insets auto, the inset-modified containing block runs from the static position to the far edge of the

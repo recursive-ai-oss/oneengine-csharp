@@ -25,7 +25,7 @@ public sealed partial class BlockLayoutEngine
         public uint Declared; // bits of TryProperties the option's @position-try rule sets
     }
 
-    private readonly Dictionary<(int Style, int Option), OptionStyle?> _optionCache = new();
+    private readonly Dictionary<(int Style, int Option, uint Kept), OptionStyle?> _optionCache = new();
 
     private static double GridLine(int i, double c0, double c1, double a0, double a1) => i switch
     {
@@ -717,7 +717,7 @@ public sealed partial class BlockLayoutEngine
         }
         else
         {
-            int overrides = os.Declared != 0 ? OverrideInheritingDescendants(c, os) : 0;
+            int overrides = os.Declared != 0 ? OverrideInheritingDescendants(c, in os.V, os.Declared) : _ovCount;
             ResolveCore(e, in os.V, os.An, os.Tactics);
             RestoreOverrides(overrides);
         }
@@ -854,7 +854,7 @@ public sealed partial class BlockLayoutEngine
     // CSS Cascade 5 §7.3: a descendant that sets a property to `inherit` takes the value of its parent, which under a fallback option is
     // the option's value. The cascade ran before layout chose the option, so the boxes that say `inherit` for a property the option's
     // rule sets get styles with the option's value for the duration of the trial. Returns the mark for RestoreOverrides.
-    private int OverrideInheritingDescendants(Box c, OptionStyle os)
+    private int OverrideInheritingDescendants(Box c, in ComputedValues used, uint declared)
     {
         int mark = _ovCount;
         StyledTree st = _boxes.Styled;
@@ -864,7 +864,7 @@ public sealed partial class BlockLayoutEngine
         while (work > 0)
         {
             int p = _ovWork[--work];
-            ComputedValues pv = p == c.Index ? os.V : _boxes.Styled.Styles[_boxes.StyleOf(p)];
+            ComputedValues pv = p == c.Index ? used : _boxes.Styled.Styles[_boxes.StyleOf(p)];
             for (int ch = _boxes.FirstChildOf(p); ch >= 0; ch = _boxes.NextSiblingOf(ch))
             {
                 int ni = _boxes.NodeIndexOf(ch);
@@ -885,7 +885,7 @@ public sealed partial class BlockLayoutEngine
                 bool any = false;
                 for (int pi = 0; pi < TryProperties.Length; pi++)
                 {
-                    if ((os.Declared & (1u << pi)) != 0 && cs.IsExplicitInherit(TryPropertyNames[pi]))
+                    if ((declared & (1u << pi)) != 0 && cs.IsExplicitInherit(TryPropertyNames[pi]))
                     {
                         _boxes.Styled.Styles.CopyProperty(TryProperties[pi], ref cv, in pv);
                         any = true;
@@ -914,6 +914,71 @@ public sealed partial class BlockLayoutEngine
         return mark;
     }
 
+    // CSS Anchor Positioning 1 §3.4: anchor() and anchor-size() compute to the length they resolve to, so that is what a descendant
+    // inherits. The cascade can only hand on the function, to be read against the descendant's own anchors.
+    private int OverrideInheritingResolved(Box c, AnchorStyle an, in ComputedValues resolved)
+    {
+        uint declared = 0;
+        for (int i = 0; i < TryProperties.Length; i++)
+        {
+            if (AnchorStyle.SlotOf(TryProperties[i]) is { } written && an.ExprOf(written) is not null)
+            {
+                declared |= 1u << i;
+            }
+        }
+
+        if (declared == 0 || !MayInherit(c.Index, declared))
+        {
+            return _ovCount;
+        }
+
+        ComputedValues used = resolved;
+        AnchorStyle plain = an.Clone();
+        plain.Exprs = null;
+        used.AnchorData = plain;
+        for (int s = 0; s < AnchoredValues.Slots; s++)
+        {
+            AnchorSlot slot = MapSlot(_anFrame, (AnchorSlot)s);
+            if (slot <= AnchorSlot.Left && an.ExprOf((AnchorSlot)s) is not null)
+            {
+                AnchoredValues.Put(ref used, slot, double.IsNaN(_anInset[(int)slot]) ? Length.Auto : Length.FromPx(_anInset[(int)slot]));
+            }
+        }
+
+        return OverrideInheritingDescendants(c, in used, declared);
+    }
+
+    // Whether a child could say `inherit` for one of these properties; asked first, so that a box without one costs nothing more.
+    private bool MayInherit(int box, uint declared)
+    {
+        for (int ch = _boxes.FirstChildOf(box); ch >= 0; ch = _boxes.NextSiblingOf(ch))
+        {
+            int ni = _boxes.NodeIndexOf(ch);
+            if (ni < 0)
+            {
+                if (_boxes.FirstChildOf(ch) >= 0)
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (_boxes.Styled.ComputedSourceOf(ni) is { } cs)
+            {
+                for (int pi = 0; pi < TryProperties.Length; pi++)
+                {
+                    if ((declared & (1u << pi)) != 0 && cs.IsExplicitInherit(TryPropertyNames[pi]))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     private void PushWork(ref int work, int box)
     {
         if (work == _ovWork.Length)
@@ -937,15 +1002,22 @@ public sealed partial class BlockLayoutEngine
     {
         StyleId sid = _boxes.StyleOf(c.Index);
         PositionTryRules? rules = _boxes.Styled.PositionTryRules;
-        if (_optionCache.TryGetValue((sid.Index, index), out OptionStyle? cached) && ReferenceEquals(cached?.Rules, rules)
+        TryOption option = an.Fallbacks![index];
+        PositionTryRule? read = null;
+        if (option.Name is not null)
+        {
+            rules?.TryGet(option.Name, out read);
+        }
+
+        uint kept = read is null ? 0 : KeptFromOptions(c, read);
+        if (_optionCache.TryGetValue((sid.Index, index, kept), out OptionStyle? cached) && ReferenceEquals(cached?.Rules, rules)
             && (cached is null || ComputedValues.ValueEquals(in cached.Base, in c.Values)))
         {
             return cached;
         }
 
-        TryOption option = an.Fallbacks![index];
-        OptionStyle? built = BuildOption(c, sid, an, option, rules);
-        if (option.Name is not null && rules is not null && rules.TryGet(option.Name, out PositionTryRule? read) && read.UsesVar)
+        OptionStyle? built = BuildOption(c, sid, an, option, rules, kept);
+        if (read is { UsesVar: true })
         {
             // Boxes of one style can have other custom properties.
             return built;
@@ -956,11 +1028,37 @@ public sealed partial class BlockLayoutEngine
             _optionCache.Clear();
         }
 
-        _optionCache[(sid.Index, index)] = built;
+        _optionCache[(sid.Index, index, kept)] = built;
         return built;
     }
 
-    private OptionStyle? BuildOption(Box c, StyleId sid, AnchorStyle baseAn, TryOption opt, PositionTryRules? rules)
+    // The option's origin is below !important declarations and animations (CSS Anchor Positioning 1 §6.4; animations are held by the
+    // style itself), and a `revert` in it keeps what a lower origin than the author's declared. Bits of TryProperties.
+    private uint KeptFromOptions(Box c, PositionTryRule rule)
+    {
+        int node = _boxes.NodeIndexOf(c.Index);
+        if (node < 0 || _boxes.Styled.ComputedSourceOf(node) is not { } cascaded)
+        {
+            return 0;
+        }
+
+        // The rule's reverted properties are known once its source has been read for the box's writing mode.
+        ComputedValues own = _boxes.ViewsOn ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : c.Values;
+        rule.GetSource(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar ? _boxes.Styled.CustomOf(node) : null);
+        uint kept = 0;
+        for (int i = 0; i < TryProperties.Length; i++)
+        {
+            if (cascaded.GetSource(TryPropertyNames[i]) is { } source
+                && (source.IsImportant || (source.Origin != RecursiveAI.OneHtml.Css.StyleOrigin.Author && rule.Reverts(TryProperties[i]))))
+            {
+                kept |= 1u << i;
+            }
+        }
+
+        return kept;
+    }
+
+    private OptionStyle? BuildOption(Box c, StyleId sid, AnchorStyle baseAn, TryOption opt, PositionTryRules? rules, uint kept)
     {
         ComputedValues v = c.Values;
         AnchorStyle an = baseAn.Clone();
@@ -990,7 +1088,7 @@ public sealed partial class BlockLayoutEngine
                 for (int pi = 0; pi < TryProperties.Length; pi++)
                 {
                     PropertyId id = TryProperties[pi];
-                    if (rule.Declares(id))
+                    if ((kept & (1u << pi)) == 0 && rule.Declares(id))
                     {
                         declared |= 1u << pi;
                         _boxes.Styled.Styles.CopyProperty(id, ref target, in cv);

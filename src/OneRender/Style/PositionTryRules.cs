@@ -8,7 +8,7 @@ internal sealed class PositionTryRule
 {
     private StyleDeclaration? _declaration;
     private StyleDeclaration.Source? _source;
-    private readonly List<PropertyId> _unsetIds = new();
+    private readonly List<PropertyId> _unsetIds = new(), _revertIds = new();
 
     public PositionTryRule(string name, List<(string Property, string Value)> declarations)
     {
@@ -69,13 +69,14 @@ internal sealed class PositionTryRule
     public StyleDeclaration.Source GetSource(WritingModeKind mode, bool rtl, IReadOnlyDictionary<string, string>? custom = null)
     {
         bool plain = mode == WritingModeKind.HorizontalTb && !rtl && !UsesVar;
-        if (_source is not null && plain)
+        if (_source is not null && plain && ReferenceEquals(_declaration, _source.Declaration))
         {
             return _source;
         }
 
         var d = new StyleDeclaration();
         _unsetIds.Clear();
+        _revertIds.Clear();
         foreach ((string prop, string value) in Declarations)
         {
             string physical = PhysicalName(prop, mode, rtl);
@@ -85,6 +86,26 @@ internal sealed class PositionTryRule
                 if (replaced is null || !d.TrySet(physical, replaced))
                 {
                     NoteUnset(physical);
+                }
+
+                continue;
+            }
+
+            // The option's declarations form an origin of their own above the author's (CSS Anchor Positioning 1 §6.4), so rolling
+            // back one layer of it leaves the author's value, and `revert` goes back past the whole author origin (CSS Cascade 5 §7.3).
+            ReadOnlySpan<char> keyword = value.AsSpan().Trim();
+            if (keyword.Equals("revert-layer", StringComparison.OrdinalIgnoreCase) || keyword.Equals("revert-rule", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (keyword.Equals("revert", StringComparison.OrdinalIgnoreCase))
+            {
+                int before = _unsetIds.Count;
+                NoteUnset(physical);
+                for (int i = before; i < _unsetIds.Count; i++)
+                {
+                    _revertIds.Add(_unsetIds[i]);
                 }
 
                 continue;
@@ -111,6 +132,9 @@ internal sealed class PositionTryRule
 
     /// <summary>Whether the rule declared <paramref name="id"/> (built by <see cref="GetSource"/>).</summary>
     public bool Declares(PropertyId id) => _declaration is not null && (_declaration.Get(id, out _) != ValueOrigin.Unset || _unsetIds.Contains(id));
+
+    /// <summary>Whether the rule says <c>revert</c> for <paramref name="id"/> (built by <see cref="GetSource"/>).</summary>
+    public bool Reverts(PropertyId id) => _revertIds.Contains(id);
 
     private void NoteUnset(string name)
     {
@@ -175,6 +199,54 @@ internal sealed class PositionTryRule
     }
 }
 
+// The order in which cascade layers were first named (CSS Cascade 5 §6.4.3). A layer's rank is the position of each of its segments among
+// their siblings; where a rank ends, the rules are outside any further layer and come after all of them.
+internal sealed class LayerOrder
+{
+    private const int MaxLayers = 1024, MaxSegments = 16;
+    private readonly Dictionary<string, int> _order = new(StringComparer.Ordinal);
+    private int _anonymous;
+
+    public (int[] Rank, string Path) Enter(int[] rank, string path, string name)
+    {
+        foreach (string segment in (name.Length == 0 ? " " + _anonymous++ : name).Split('.'))
+        {
+            if (rank.Length >= MaxSegments)
+            {
+                break;
+            }
+
+            path = string.Concat(path, ".", segment);
+            if (!_order.TryGetValue(path, out int order))
+            {
+                order = _order.Count;
+                if (order < MaxLayers)
+                {
+                    _order.Add(path, order);
+                }
+            }
+
+            rank = [.. rank, order];
+        }
+
+        return (rank, path);
+    }
+
+    public static int Compare(int[] a, int[] b)
+    {
+        for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+        {
+            int x = i < a.Length ? a[i] : int.MaxValue, y = i < b.Length ? b[i] : int.MaxValue;
+            if (x != y)
+            {
+                return x.CompareTo(y);
+            }
+        }
+
+        return 0;
+    }
+}
+
 /// <summary>The <c>@position-try</c> rules of a document, by name (a later rule of the same name wins, as with <c>@keyframes</c>).</summary>
 internal sealed class PositionTryRules
 {
@@ -221,20 +293,33 @@ internal sealed class PositionTryRules
     public static PositionTryRules? Scan(DocumentStyles styles, MediaFeatures media, CancellationToken cancellationToken)
     {
         PositionTryRules? result = null;
-        var stack = new Stack<IEnumerator<CssNode>>();
+        bool any = false;
+        foreach (StyleSheetInfo info in styles.Sheets)
+        {
+            any |= info.Sheet.Mentions("position-try");
+        }
+
+        if (!any)
+        {
+            return null;
+        }
+
+        var layers = new LayerOrder();
+        var ranks = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        var stack = new Stack<(IEnumerator<CssNode> Rules, int[] Layer, string Path)>();
         foreach (StyleSheetInfo info in styles.Sheets)
         {
             // Most pages have no such rule, and walking every sheet for one reads each media query again.
-            if (!info.Sheet.Mentions("position-try"))
+            if (!info.Sheet.Mentions("position-try") && !info.Sheet.Mentions("@layer"))
             {
                 continue;
             }
 
-            stack.Push(((IEnumerable<CssNode>)info.Sheet.Rules).GetEnumerator());
+            stack.Push((((IEnumerable<CssNode>)info.Sheet.Rules).GetEnumerator(), [], string.Empty));
             while (stack.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                IEnumerator<CssNode> rules = stack.Peek();
+                (IEnumerator<CssNode> rules, int[] layer, string path) = stack.Peek();
                 if (!rules.MoveNext())
                 {
                     rules.Dispose();
@@ -252,17 +337,39 @@ internal sealed class PositionTryRules
                 {
                     if (node.HasBlock && stack.Count < MaxRuleDepth && MediaQueryList.Parse(node.Prelude.Trimmed()).Matches(media))
                     {
-                        stack.Push(node.Rules.GetEnumerator());
+                        stack.Push((node.Rules.GetEnumerator(), layer, path));
                     }
 
                     continue;
                 }
 
-                if (node.AtRuleKind is AtRuleKind.Layer or AtRuleKind.Supports)
+                if (node.AtRuleKind == AtRuleKind.Layer)
                 {
-                    if (node.HasBlock && stack.Count < MaxRuleDepth && (node.AtRuleKind == AtRuleKind.Layer || HtmlPage.SupportsHolds(node)))
+                    string names = node.PreludeText.Trim().ToString();
+                    if (node.HasBlock)
                     {
-                        stack.Push(node.Rules.GetEnumerator());
+                        if (stack.Count < MaxRuleDepth)
+                        {
+                            (int[] inner, string innerPath) = layers.Enter(layer, path, names);
+                            stack.Push((node.Rules.GetEnumerator(), inner, innerPath));
+                        }
+                    }
+                    else
+                    {
+                        foreach (string one in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            layers.Enter(layer, path, one);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (node.AtRuleKind == AtRuleKind.Supports)
+                {
+                    if (node.HasBlock && stack.Count < MaxRuleDepth && HtmlPage.SupportsHolds(node))
+                    {
+                        stack.Push((node.Rules.GetEnumerator(), layer, path));
                     }
 
                     continue;
@@ -302,7 +409,12 @@ internal sealed class PositionTryRules
                     decls.Add((d.Name, d.ValueText.Trim().ToString()));
                 }
 
-                result._rules[name] = new PositionTryRule(name, decls);
+                // A rule in a later layer, or in none, wins over one in an earlier layer; within a layer the last one wins (CSS Cascade 5 §6.4.1).
+                if (!ranks.TryGetValue(name, out int[]? held) || LayerOrder.Compare(layer, held) >= 0)
+                {
+                    ranks[name] = layer;
+                    result._rules[name] = new PositionTryRule(name, decls);
+                }
             }
         }
 
