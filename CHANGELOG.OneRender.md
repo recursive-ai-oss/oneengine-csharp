@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (typing style and trailing line feeds in editing hosts)
 
 - A style asked for at a caret (`execCommand("italic")`) holds over the paragraph or line break made next.
+- Deleting the last line of preformatted text keeps the empty line before it open with a `br`.
 
 ### Fixed (view transitions and layers under clips)
 
