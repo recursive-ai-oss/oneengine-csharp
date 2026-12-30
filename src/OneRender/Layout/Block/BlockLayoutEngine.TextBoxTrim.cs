@@ -84,9 +84,10 @@ public sealed partial class BlockLayoutEngine
             t.OvB -= startTrim;
         }
 
-        if ((t.Flags & FrameFlags.Bfc) != 0 && _bsp > 0 && !t.MemoHit)
+        if (_bsp > 0 && !t.MemoHit)
         {
-            ShiftTrimmedFloats(ref t, frag, startTrim, endTrim, lineEnd);
+            // Without a formatting context of its own only the box's initial letter moves: it belongs to the first line.
+            ShiftTrimmedFloats(ref t, frag, startTrim, endTrim, lineEnd, lettersOnly: (t.Flags & FrameFlags.Bfc) == 0);
         }
 
         cursor -= startTrim + endTrim;
@@ -135,7 +136,7 @@ public sealed partial class BlockLayoutEngine
     // The floats of a block formatting context root follow its trimmed content: all move up with the start trim, and those that come after
     // the last line (floats at the end of the content) also with the end trim, so they stay at the end edge the trim leaves. The float
     // list and the extents derived from it are brought along (css-inline text-box-trim out-of-flow-002).
-    private void ShiftTrimmedFloats(ref Frame t, int frag, double startTrim, double endTrim, double lineEnd)
+    private void ShiftTrimmedFloats(ref Frame t, int frag, double startTrim, double endTrim, double lineEnd, bool lettersOnly)
     {
         ref BfcState s = ref _bfcs[_bsp - 1];
         for (int ch = _out.FirstChildOf(frag); ch >= 0; ch = _out.NextSiblingOf(ch))
@@ -146,7 +147,7 @@ public sealed partial class BlockLayoutEngine
             }
 
             Box b = _boxes.Make(_out.BoxOf(ch));
-            if ((b.Flags & BoxTraits.OutOfFlow) == 0 || b.Values.Floating == FloatKind.None)
+            if ((b.Flags & BoxTraits.OutOfFlow) == 0 || b.Values.Floating == FloatKind.None || (lettersOnly && !(b.Values.Ext.InitialLetterSize >= 1)))
             {
                 continue;
             }
@@ -154,7 +155,7 @@ public sealed partial class BlockLayoutEngine
             Rect r = _out.BorderBoxOf(ch);
             double mt = b.Values.MarginTop.Kind == LengthKind.Px ? b.Values.MarginTop.Value : 0;
             double outerTop = r.Y - mt;
-            double shift = startTrim + (outerTop >= lineEnd - 0.001 ? endTrim : 0);
+            double shift = startTrim + (!lettersOnly && outerTop >= lineEnd - 0.001 ? endTrim : 0);
             if (shift == 0)
             {
                 continue;

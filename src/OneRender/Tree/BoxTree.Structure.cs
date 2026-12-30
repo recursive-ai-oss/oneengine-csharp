@@ -383,6 +383,11 @@ public sealed partial class BoxTree
             return false; // run-ins live in another box's subtree than their element's parent: see BoxTree.RunIn.cs
         }
 
+        if (HasRuby)
+        {
+            return false; // ruby wraps and regroups boxes of several elements together (BoxTree.Ruby.cs): made one by one they would differ
+        }
+
         if (++_markStamp == int.MaxValue)
         {
             Array.Clear(_mark);
