@@ -1344,9 +1344,21 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalDefault[idx] = true;
     }
 
-    // A missing side stays missing (NaN divided is NaN).
+    // The largest natural side a density can make: 2^25 px, where Chrome's sizes also stop.
+    private const double MaxNaturalSide = 1 << 25;
+
+    // HTML §4.8.4.3 and CSS Images 4 §2.4: a density divides the natural size. A missing side stays missing (NaN divided is NaN).
     internal void DivideNatural(int idx, double by)
     {
+        by = ImageSpec.ClampResolution(by);
+        double width = _naturalW[idx], height = _naturalH[idx];
+        double larger = width > height || double.IsNaN(height) ? width : height;
+        // Held back through the divisor, so the two sides keep their ratio.
+        if (larger / by > MaxNaturalSide)
+        {
+            by = larger / MaxNaturalSide;
+        }
+
         _naturalW[idx] /= by;
         _naturalH[idx] /= by;
     }

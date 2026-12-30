@@ -33,4 +33,20 @@ public class ColorComputedFormTests
         string text = "color-mix(in srgb, " + string.Join(", ", Enumerable.Repeat("red", 10_000)) + ")";
         Assert.False(CssColor.TryParse(text, out _));
     }
+
+    // Each alpha() takes its origin's channels as they are: parsing the origin again would double the work at every level.
+    [Fact]
+    public void Nested_alpha_does_not_multiply_the_work_of_its_origin()
+    {
+        string row = "color-mix(in srgb, " + string.Join(", ", Enumerable.Repeat("currentcolor", 30)) + ")";
+        string text = "color-mix(in srgb, " + string.Join(", ", Enumerable.Repeat(row, 30)) + ")";
+        for (int i = 0; i < 7; i++)
+        {
+            text = "alpha(from " + text + " / 0.5)";
+        }
+
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(CssColor.TryParse(text, out _));
+        Assert.True(System.GC.GetAllocatedBytesForCurrentThread() - before < 40_000_000);
+    }
 }

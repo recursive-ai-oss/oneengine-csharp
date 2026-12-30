@@ -291,16 +291,17 @@ internal static partial class CssColorParser
             ColorSpace.Srgb or ColorSpace.Hsl or ColorSpace.Hwb => "srgb",
             _ => ColorMath.SpaceName(origin.Space),
         };
-        string source = inner.Sub(at, inner.Next(at)).RawText();
+        // The channels of the origin as it stands, as a relative color. The origin is handed over parsed (the name in its place is
+        // never read): parsing it a second time would double the work at every level of nested alpha().
         string channels = space switch
         {
-            "srgb" => "rgb(from " + source + " r g b",
-            "lab" or "oklab" => space + "(from " + source + " l a b",
-            "lch" or "oklch" => space + "(from " + source + " l c h",
-            _ => "color(from " + source + " " + space + (space.StartsWith("xyz", StringComparison.Ordinal) ? " x y z" : " r g b"),
+            "srgb" => "rgb(from red r g b",
+            "lab" or "oklab" => space + "(from red l a b",
+            "lch" or "oklch" => space + "(from red l c h",
+            _ => "color(from red " + space + (space.StartsWith("xyz", StringComparison.Ordinal) ? " x y z" : " r g b"),
         };
         TokenRange relative = TokenRange.Of(CssTree.ParseComponentValueList(channels + given + ")").Values).Trim();
-        if (relative.IsEmpty || !TryFunction(relative, relative.From, opt, depth + 1, out CssColor made))
+        if (relative.IsEmpty || !TryComponents(relative, relative.Inner(relative.From), relative.IdentString(relative.From), opt, depth, out CssColor made, out _, origin))
         {
             return false;
         }
@@ -445,7 +446,7 @@ internal static partial class CssColorParser
     private static CssColor? Current(ColorParseOptions opt) => opt.CurrentColor is { DependsOnCurrentColor: false } c ? c : null;
 
     // `dependentOrigin` is the origin of a relative color that depends on an unknown currentcolor, else null.
-    private static bool TryComponents(TokenRange r, TokenRange inner, string fn, ColorParseOptions opt, int depth, out CssColor color, out CssColor? dependentOrigin)
+    private static bool TryComponents(TokenRange r, TokenRange inner, string fn, ColorParseOptions opt, int depth, out CssColor color, out CssColor? dependentOrigin, CssColor? parsedOrigin = null)
     {
         color = default;
         dependentOrigin = null;
@@ -467,7 +468,11 @@ internal static partial class CssColorParser
                 return false;
             }
 
-            if (!TryParseAt(inner, items[1], opt, depth + 1, out origin, out _))
+            if (parsedOrigin is { } known)
+            {
+                origin = known;
+            }
+            else if (!TryParseAt(inner, items[1], opt, depth + 1, out origin, out _))
             {
                 return false;
             }
