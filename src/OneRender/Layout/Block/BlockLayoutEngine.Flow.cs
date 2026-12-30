@@ -792,7 +792,12 @@ public sealed partial class BlockLayoutEngine
                 t.OvT = Math.Min(t.OvT, t.InflowStartY - padding.Top);
             }
 
-            if (startsRight && t.OvL < t.ContentLeft && t.InflowStartX < double.PositiveInfinity)
+            if (startsRight && !flex && t.InflowStartX < t.ContentLeft && bh - border.Top - border.Bottom - t.GutB > 0)
+            {
+                // As at the right edge: the padding follows where the flow put the boxes, even one a relative offset has since moved.
+                t.OvL = Math.Min(t.OvL, t.InflowStartX - padding.Left);
+            }
+            else if (startsRight && t.OvL < t.ContentLeft && t.InflowStartX < double.PositiveInfinity)
             {
                 t.OvL = t.OvL >= t.InflowStartX ? t.OvL - padding.Left : Math.Min(t.OvL, t.InflowStartX - padding.Left);
             }
