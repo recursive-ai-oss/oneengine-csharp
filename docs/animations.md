@@ -60,7 +60,9 @@ Everything else counts as visible: in particular a property that needs layout on
 Scroll-driven Animations 1. `animation-timeline` takes `scroll()`, `view()`, names and `none`; names come from `scroll-timeline`, `view-timeline` and `timeline-scope`.
 
 - **Sampling.** Timelines are read once a frame, from the layout the last frame left; a page that was never laid out with them is styled once more on its first build. A frame is asked for only when the layout or a scroll position changed.
-- **Positions** are layout positions: transforms do not move a timeline.
+- **Positions** are layout positions: transforms do not move a timeline. A view subject scrolls with its containing block.
+- **Script animations** on a progress timeline wait while it is inactive; `Play` aligns the start time with the attachment range. The end of an effect counts as inside it only at an end of the scroll range.
+- **Ranges** of a view timeline include `scroll`, the whole scroll range of its container.
 - **Sticky subjects.** Each end of a view range is the distance at which the sticky box, moved as it would be there, reaches it. Only the innermost sticky box around the subject is followed.
 - **Duration.** A CSS animation duration of `0s` counts as `auto` on a progress timeline, because the `animation` shorthand writes an omitted duration as `0s`.
 - **Source key.** `PageTimeline.SourceKey` is the key a frame commit gives the measured scroll container, so a compositor can drive an animation from its own scroll offset.

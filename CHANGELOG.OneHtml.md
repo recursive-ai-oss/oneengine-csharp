@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- `animation-range` and its longhands accept the `scroll` range name of view timelines.
+
 ### Added
 
 - `MediaFeatures.DeviceWidth` and `DeviceHeight`: `device-width`, `device-height` and `device-aspect-ratio` can answer with the screen's size instead of the viewport's.

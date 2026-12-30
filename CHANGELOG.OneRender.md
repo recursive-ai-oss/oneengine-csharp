@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (scroll and view timelines)
+
+- A script animation on an inactive timeline stays pending with no current time and no effect; `Play` and `Reverse` align its start with the attachment range again; `Reverse` throws while the timeline is inactive; a turned playback rate mirrors the start time; setting the timeline follows Web Animations 2.
+- The end of an effect counts as inside it only where the scroll position can go no further.
+- A view timeline's subject scrolls with its containing block; fieldsets are scroll containers; `Source` reflects pending style changes.
+- The `scroll` range of a view timeline is accepted, and no range of a sticky subject without a size is turned around.
+
 ### Fixed (writing modes)
 
 - Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
