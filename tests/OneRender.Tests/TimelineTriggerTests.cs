@@ -135,6 +135,15 @@ public class TimelineTriggerTests
     private static string List(int count, Func<int, string> item) => string.Join(',', Enumerable.Range(0, count).Select(item));
 
     // More triggers than a page may follow: the ones past the bound never start their animations.
+    [Theory]
+    [InlineData("--g play --h pause")]
+    [InlineData("--g play --g play")]
+    public void AnAnimationTakesOneTrigger(string value)
+    {
+        using var page = Page(".t{animation:grow 100ms linear both;animation-trigger:" + value + "}", "<div id=t class=t></div>");
+        Assert.Equal("none", ComputedStyleSerializer.Get(page.Page.Styled.FindBySource(page.Page.Document.GetElementById("t").Index), "animation-trigger"));
+    }
+
     [Fact]
     public void APageFollowsABoundedNumberOfTriggers()
     {
@@ -176,5 +185,21 @@ public class TimelineTriggerTests
         Assert.Equal(Names * Leaves, animations.Count);
         Assert.All(animations, a => Assert.Equal(AnimationPlayState.Paused, a.PlayState));
         Assert.False(page.IsAnimating);
+    }
+
+    // A state belongs to a name, not to its place in the list.
+    [Fact]
+    public void ARenamedTriggerDoesNotInheritAnActiveState()
+    {
+        using var page = Page("#v{timeline-trigger:--a view() contain 0% contain 100% / cover}#v.b{timeline-trigger-name:--b}#u{animation:grow 100ms linear both;animation-trigger:--a play}.t{animation:grow 100ms linear both;animation-trigger:--b play}",
+            Scroller + "<div id=t class=t></div><div id=u></div>");
+
+        // Inside the activation range under the old name, then in the active range only.
+        Scroll(page, 160);
+        Assert.Equal("200px", Width(page, "u"));
+        Scroll(page, 210);
+        page.SetAttribute(page.Page.Document.GetElementById("v"), "class", "b");
+        Scroll(page, 210);
+        Assert.Equal("100px", Width(page));
     }
 }

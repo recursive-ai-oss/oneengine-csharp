@@ -609,13 +609,15 @@ internal sealed partial class AnimationController
             // Leaving the effect (an animation without fill that ended or was cancelled) takes its values off the element.
             bool was = a.WasInEffect;
             a.WasInEffect = false;
-            return was ? a.Level : MotionLevel.None;
+            return Retracked(a, was ? a.Level : MotionLevel.None);
         }
 
         if (changed || !a.WasInEffect)
         {
             level = a.Level;
         }
+
+        level = Retracked(a, level);
 
         a.WasInEffect = true;
         var sample = new EffectSample(s.Phase, true, progress, s.Iteration, s.Reversed);
@@ -630,6 +632,18 @@ internal sealed partial class AnimationController
         }
 
         return level;
+    }
+
+    // A property whose track went away is back at the element's own value, which the level of the remaining tracks would not say.
+    private static MotionLevel Retracked(AnimationInstance a, MotionLevel level)
+    {
+        if (!a.Retracked)
+        {
+            return level;
+        }
+
+        a.Retracked = false;
+        return MotionLevel.Layout;
     }
 
     // CSS Transitions 2 section 5: the events follow from the phase at this frame and the phase at the last one.

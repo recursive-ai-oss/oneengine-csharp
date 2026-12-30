@@ -108,7 +108,7 @@ internal sealed partial class AnimationController
 
     private static bool CountsTree(ResolvedKeyframes resolved)
     {
-        foreach (ResolvedKeyframe frame in resolved.Keyframes)
+        foreach (ResolvedKeyframe frame in AllFrames(resolved))
         {
             foreach (KeyframeValue v in frame.Values)
             {

@@ -1,0 +1,2 @@
+entry 0%, contain 25%
+exit -20%, cover calc(50% - 1px)

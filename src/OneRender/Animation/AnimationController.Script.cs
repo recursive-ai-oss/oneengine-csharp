@@ -9,6 +9,9 @@ namespace OneRender.Animation;
 internal sealed class ScriptKeyframe
 {
     public double Offset;
+
+    /// <summary>The timeline range and percentage of a keyframe written on one; its offset is then NaN.</summary>
+    public (TimelineRangeName Range, double Percent) Range;
     public EasingFunction? Easing;
     public AnimationComposite? Composite;
     public StyleDeclaration Declaration = new();
@@ -743,86 +746,53 @@ internal sealed partial class AnimationController
         inst.KeyframeValues = values;
         inst.ContainerW = e.Base.ContainerW;
         inst.ContainerH = e.Base.ContainerH;
-        var tracks = new List<PropertyTrack>();
-        var offsets = new List<double>(count + 2);
-        var idx = new List<int>(count + 2);
-        var eas = new List<EasingFunction?>(count + 2);
-        var comps = new List<AnimationComposite>(count + 2);
-        MotionLevel level = MotionLevel.Compositor;
+        var plan = new KeyframePlan
+        {
+            Selectors = new (TimelineRangeName, double)[count],
+            Offsets = new double[count],
+            Known = new double[count],
+            Declared = declared,
+            Explicit = declared,
+            Implicit = new bool[count],
+            Skip = new bool[pc],
+            Easings = new EasingFunction?[count],
+            Composites = new AnimationComposite[count],
+            EdgeComposite = inst.Composite,
+        };
+        for (int b = 0; b < count; b++)
+        {
+            plan.Selectors[b] = frames[b].Range;
+            plan.Ranged |= frames[b].Range.Range != TimelineRangeName.Normal;
+            plan.Offsets[b] = plan.Known[b] = frames[b].Offset;
+            plan.Easings[b] = frames[b].Easing;
+            plan.Composites[b] = frames[b].Composite ?? inst.Composite;
+        }
+
         for (int p = 0; p < pc; p++)
         {
             var id = (PropertyId)p;
-            if (!PropertyAnimator.IsAnimatable(id) || (cascade is not null && IsImportantWinner(cascade, id)))
-            {
-                continue;
-            }
-
-            offsets.Clear();
-            idx.Clear();
-            eas.Clear();
-            comps.Clear();
-            for (int b = 0; b < count; b++)
-            {
-                if (!declared[(b * pc) + p])
-                {
-                    continue;
-                }
-
-                offsets.Add(frames[b].Offset);
-                idx.Add(b);
-                eas.Add(frames[b].Easing);
-                comps.Add(frames[b].Composite ?? inst.Composite);
-            }
-
-            if (offsets.Count == 0)
-            {
-                continue;
-            }
-
-            // Web Animations 1 §6.5.? : a property without a keyframe at 0 or 1 gets the underlying value there.
-            if (offsets[0] != 0)
-            {
-                offsets.Insert(0, 0);
-                idx.Insert(0, -1);
-                eas.Insert(0, null);
-                comps.Insert(0, inst.Composite);
-            }
-
-            if (offsets[^1] != 1)
-            {
-                offsets.Add(1);
-                idx.Add(-1);
-                eas.Add(null);
-                comps.Add(inst.Composite);
-            }
-
-            bool anyComposite = false;
-            foreach (AnimationComposite c in comps)
-            {
-                anyComposite |= c != AnimationComposite.Replace;
-            }
-
-            tracks.Add(new PropertyTrack { Property = id, Offsets = offsets.ToArray(), Values = idx.ToArray(), Easings = eas.ToArray(), Composites = anyComposite ? comps.ToArray() : null });
-            MotionLevel l = LevelOf(id);
-            if (l > level)
-            {
-                level = l;
-            }
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || (cascade is not null && IsImportantWinner(cascade, id));
         }
 
-        inst.Tracks = tracks.ToArray();
+        if (plan.Ranged)
+        {
+            KeepPlaces(inst.Ranged, plan);
+        }
+
+        BuildTracks(inst, plan);
+        inst.Ranged = plan.Ranged ? plan : null;
         List<CustomFrame>? custom = null;
         for (int b = 0; b < count; b++)
         {
-            if (frames[b].Custom.Count > 0)
+            // Custom properties on a timeline range keyframe are not animated.
+            if (frames[b].Custom.Count > 0 && frames[b].Range.Range == TimelineRangeName.Normal)
             {
                 (custom ??= []).Add(new CustomFrame(frames[b].Offset, frames[b].Easing, frames[b].Composite ?? inst.Composite, frames[b].Custom));
             }
         }
 
         inst.CustomTracks = custom is null ? [] : CustomTracksOf(custom);
-        inst.Level = level;
-        inst.Compositor = level == MotionLevel.Compositor && inst.CustomTracks.Length == 0;
+        inst.Compositor = inst.Level == MotionLevel.Compositor && inst.CustomTracks.Length == 0;
     }
 
     // ------------------------------------------------------------------------------------------------------------ operations that touch the style
