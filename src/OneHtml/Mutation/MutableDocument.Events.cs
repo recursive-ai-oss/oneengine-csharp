@@ -17,6 +17,7 @@ public sealed partial class MutableDocument
     // DOM "adopt" keeps the node, so its listeners go with it. Called while src still holds the old subtree.
     private void TransferListeners(MutableDocument src, System.Collections.Generic.List<(int Old, int New)> pairs)
     {
+        EventDispatcher.Adopted(src, pairs, this);
         if (src._events is not { } from)
         {
             return;

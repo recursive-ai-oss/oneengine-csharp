@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Mutation;
 
@@ -16,6 +17,30 @@ public static class EventDispatcher
 
     [ThreadStatic]
     private static TreePathItem<MutableNode>[]? t_scratch;
+
+    // The events being dispatched on this thread, innermost last.
+    [ThreadStatic]
+    private static List<DomEvent>? t_dispatching;
+
+    // Nodes were adopted, perhaps by a listener: the dispatches under way go on with the new handles.
+    internal static void Adopted(MutableDocument from, List<(int Old, int New)> pairs, MutableDocument to)
+    {
+        if (t_dispatching is not { Count: > 0 } events)
+        {
+            return;
+        }
+
+        var moved = new Dictionary<MutableNode, MutableNode>(pairs.Count);
+        foreach ((int old, int now) in pairs)
+        {
+            moved[from.Make(old)] = to.Make(now);
+        }
+
+        foreach (DomEvent e in events)
+        {
+            e.Adopted(moved);
+        }
+    }
 
     /// <summary>
     /// The DOM <c>dispatchEvent</c> steps (DOM 2.9): computes the path up front, so listeners may change the tree, commit, or dispatch
@@ -101,10 +126,11 @@ public static class EventDispatcher
         e.NonPassiveListenerInvoked = false;
         e.ResetPath();
         e.EventPhase = EventPhase.None;
-        MutableNode originalTargetNode = target.Node;
-        EventTargetRef activationTarget = default;
+        e.OriginalTarget = target.Node;
+        e.ActivationTarget = default;
         object? activationState = null;
         bool clearTargets = false;
+        (t_dispatching ??= []).Add(e);
         try
         {
             BuildPath(target, e, st);
@@ -125,7 +151,7 @@ public static class EventDispatcher
                     EventTargetRef inv = path[i].Invocation;
                     if (inv.IsNode && BuiltInActivation.Has(inv.Node, e, st) && (i == 0 || !path[i].ShadowAdjusted.IsNull || e.Bubbles))
                     {
-                        activationTarget = inv;
+                        e.ActivationTarget = inv;
                         break;
                     }
                 }
@@ -133,9 +159,9 @@ public static class EventDispatcher
 
             clearTargets = count > 0 ? ComputeClearTargets(e, count) : InShadowTree(e.RelatedTarget);
 
-            if (!activationTarget.IsNull)
+            if (!e.ActivationTarget.IsNull)
             {
-                activationState = BuiltInActivation.LegacyPre(activationTarget.Node, e, st!);
+                activationState = BuiltInActivation.LegacyPre(e.ActivationTarget.Node, e, st!);
             }
 
             for (int i = count - 1; i >= 0; i--)
@@ -169,6 +195,7 @@ public static class EventDispatcher
         {
             e.EventPhase = EventPhase.None;
             e.CurrentTarget = default;
+            t_dispatching!.RemoveAt(t_dispatching.Count - 1);
             e.ReleasePath();
             e.SetDispatching(false);
             e.ClearFlagsAfterDispatch();
@@ -181,15 +208,19 @@ public static class EventDispatcher
         }
 
         // A listener may have released the element. There is then nothing left to activate or to revert.
-        if (!activationTarget.IsNull && !activationTarget.Node.IsStale)
+        MutableNode activationTarget = e.ActivationTarget.Node, originalTarget = e.OriginalTarget.Node;
+        e.ActivationTarget = e.OriginalTarget = default;
+        if (!activationTarget.IsNull && !activationTarget.IsStale)
         {
+            // Of the document it is in now.
+            st = activationTarget.Document!.Events;
             if (!e.DefaultPrevented)
             {
-                BuiltInActivation.Activate(activationTarget.Node, e, originalTargetNode, hooks, st!, activationState);
+                BuiltInActivation.Activate(activationTarget, e, originalTarget, hooks, st, activationState);
             }
             else
             {
-                BuiltInActivation.LegacyCanceled(activationTarget.Node, e, activationState, st!);
+                BuiltInActivation.LegacyCanceled(activationTarget, e, activationState, st);
             }
         }
 

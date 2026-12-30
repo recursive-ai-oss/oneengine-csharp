@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using RecursiveAI.OneHtml.Mutation;
 
 namespace RecursiveAI.OneHtml.Events;
 
@@ -108,6 +110,10 @@ public class DomEvent
     /// <summary>The object whose listener is running, null outside dispatch.</summary>
     public EventTargetRef CurrentTarget { get; internal set; }
 
+    // What dispatch keeps outside the path, here so that adoption reaches it.
+    internal EventTargetRef ActivationTarget;
+    internal EventTargetRef OriginalTarget;
+
     /// <summary>
     /// The related target of a mouse, pointer, focus or drag event. The caller sets it before dispatch; the dispatcher retargets it for
     /// each path item and restores it afterwards, and does not dispatch when it retargets to the target itself (DOM 2.9).
@@ -177,6 +183,35 @@ public class DomEvent
     }
 
     internal PathItem[] PathArray => _path;
+
+    // DOM "adopt" keeps a node's identity; here it gets a new handle, so what a dispatch holds is moved to the new one.
+    internal void Adopted(Dictionary<MutableNode, MutableNode> moved)
+    {
+        EventTargetRef Now(EventTargetRef t) => t.IsNode && moved.TryGetValue(t.Node, out MutableNode now) ? now : t;
+
+        Target = Now(Target);
+        CurrentTarget = Now(CurrentTarget);
+        RelatedTarget = Now(RelatedTarget);
+        ActivationTarget = Now(ActivationTarget);
+        OriginalTarget = Now(OriginalTarget);
+        for (int i = 0; i < _pathCount; i++)
+        {
+            ref PathItem item = ref _path[i];
+            item.Invocation = Now(item.Invocation);
+            item.ShadowAdjusted = Now(item.ShadowAdjusted);
+            item.Related = Now(item.Related);
+        }
+
+        for (int i = 0; i < _touchPaths.Length; i++)
+        {
+            _touchPaths[i] = Now(_touchPaths[i]);
+        }
+
+        for (int i = 0; i < TouchTargetCount; i++)
+        {
+            SetTouchTarget(i, Now(GetTouchTarget(i)));
+        }
+    }
 
     internal int PathCount => _pathCount;
 

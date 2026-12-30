@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (adoption during dispatch)
+
+- A node adopted while its event is dispatched stays the event's target and current target, and keeps the listeners added to it afterwards; a `click` still activates it.
+
 ### Fixed (timeline shorthands)
 
 - `scroll-timeline`, `view-timeline` and `view-timeline-inset` serialize without the default axis and `auto` insets, and write equal insets once.
