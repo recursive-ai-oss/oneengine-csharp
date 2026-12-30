@@ -182,6 +182,7 @@ internal sealed partial class Fragmenter
 
         _rootHoldsAbsolutes = tree.BoxOf(root) < 0 || HoldsAbsolutes(_boxes.Make(tree.BoxOf(root)));
         _rootNode = tree.BoxOf(root) < 0 ? -1 : _boxes.NodeIndexOf(tree.BoxOf(root));
+        _againstParent = -1;
         int child = tree.DetachChildren(root);
         int row = 0;
         int spanNo = 0;
@@ -1034,7 +1035,7 @@ internal sealed partial class Fragmenter
                 // The column that lies there may be one the box's parent has no piece in: then the box hangs from the nearest ancestor
                 // that has one.
                 int lies = !_rPlan.Wrap && pi > 0 && _rH >= 1 ? (int)Math.Clamp(Math.Floor((cTop - rowStart + Eps) / _rH), _af[0].KStart, _af[0].KEnd) : k;
-                bool againstColumns = pi > 0 && AgainstColumns(box);
+                bool againstColumns = pi > 0 && (HasTopOffset(box) || HasInlineOffset(box)) && AgainstColumns(box);
                 if (againstColumns && HasTopOffset(box) && (lies < p.KStart || lies > p.KEnd))
                 {
                     colY = cTop - rowStart - (lies * _rH);
@@ -1597,6 +1598,10 @@ internal sealed partial class Fragmenter
 
     private int _rootNode;
 
+    // The last answer, which holds for every box with the same parent node.
+    private int _againstParent = -1;
+    private bool _against;
+
     // Whether the box's containing block is the multi-column container itself: nothing between the two, inline boxes that the box
     // tree has split apart included, establishes one (CSS Position 3 section 2.1).
     private bool AgainstColumns(in Box box)
@@ -1608,7 +1613,19 @@ internal sealed partial class Fragmenter
         }
 
         StyledTree tree = _boxes.Styled;
-        for (int n = tree.ParentOf(node); n >= 0; n = tree.ParentOf(n))
+        int parent = tree.ParentOf(node);
+        if (parent != _againstParent)
+        {
+            _againstParent = parent;
+            _against = ReachesColumns(tree, parent);
+        }
+
+        return _against;
+    }
+
+    private bool ReachesColumns(StyledTree tree, int parent)
+    {
+        for (int n = parent; n >= 0; n = tree.ParentOf(n))
         {
             if (n == _rootNode)
             {

@@ -1,5 +1,7 @@
+using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Layout;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -96,5 +98,55 @@ public class AnchorOptionCascadeTests
             "<div style='counter-reset:c 7'></div><div style='container-type:anchored;counter-increment:c'><div style='counter-increment:c'></div></div>" +
             "<div style='counter-increment:c'><span id=g></span></div><div style='counter-reset:c 3'><span id=t style='display:inline-block'>9</span></div>");
         Assert.Equal(Box(p, "t").W, Box(p, "g").W);
+    }
+
+    // What one more layout of the same boxes by the same engine allocates, once warm.
+    private static long RepeatLayoutBytes(string left)
+    {
+        InteractivePage p = Page(
+            "#a{direction:rtl}@position-try --pf{left:" + left + ";width:50px}",
+            "<div class=cb id=t><div class=abs id=a></div></div>");
+        HtmlPage hp = p.Page;
+        var engine = new BlockLayoutEngine();
+        var input = new LayoutInput(800, 600, hp.Options.Fonts) { Scrollbars = hp.Options.EffectiveScrollbars };
+        var output = new FragmentTree(hp.Boxes);
+        for (int i = 0; i < 20; i++)
+        {
+            engine.Layout(hp.Boxes, input, output);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 50; i++)
+        {
+            engine.Layout(hp.Boxes, input, output);
+        }
+
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [Fact]
+    public void ARevertInAnOptionCostsARepeatedLayoutNoAllocation()
+    {
+        Assert.Equal(RepeatLayoutBytes("auto"), RepeatLayoutBytes("revert"));
+    }
+
+    private static InteractivePage Inheriting(string content) => Page(
+        "#an{anchor-name:--a;width:60px;height:40px}#box{position:absolute;position-anchor:--a;height:anchor-size(height)}.in{height:inherit}",
+        "<div class=cb id=t><div id=an></div><div id=box>" + content + "</div></div>");
+
+    [Fact]
+    public void TheBoxesLookedAtForAnInheritedAnchorLengthAreBounded()
+    {
+        static string Chain(int depth) =>
+            string.Concat(Enumerable.Repeat("<div class=in>", depth)) + "<div class=in id=deep></div>" + string.Concat(Enumerable.Repeat("</div>", depth));
+
+        Assert.Equal(40d, Box(Inheriting(Chain(200)), "deep").H);
+
+        const int Count = 1500;
+        InteractivePage wide = Inheriting(string.Concat(Enumerable.Range(0, Count).Select(static i => "<div class=in id=s" + i + "></div>")));
+        Assert.Equal(40d, Box(wide, "s0").H);
+
+        // Past the budget a box reads the function against its own anchors, of which it has none.
+        Assert.Equal(0d, Box(wide, "s" + (Count - 1)).H);
     }
 }

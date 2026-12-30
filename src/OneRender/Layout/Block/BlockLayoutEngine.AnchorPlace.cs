@@ -717,9 +717,20 @@ public sealed partial class BlockLayoutEngine
         }
         else
         {
-            int overrides = os.Declared != 0 ? OverrideInheritingDescendants(c, in os.V, os.Declared) : _ovCount;
-            ResolveCore(e, in os.V, os.An, os.Tactics);
-            RestoreOverrides(overrides);
+            int overrides = _ovCount;
+            try
+            {
+                if (os.Declared != 0)
+                {
+                    OverrideInheritingDescendants(c, in os.V, os.Declared);
+                }
+
+                ResolveCore(e, in os.V, os.An, os.Tactics);
+            }
+            finally
+            {
+                RestoreOverrides(overrides);
+            }
         }
 
         _trialNesting -= always ? 0 : 1;
@@ -849,29 +860,35 @@ public sealed partial class BlockLayoutEngine
     private int[] _ovBox = new int[8];
     private int[] _ovOld = new int[8];
     private int _ovCount;
-    private int[] _ovWork = new int[8];
+    private (int Box, int From)[] _ovWork = new (int, int)[8];
+
+    internal const int MaxInheritingBoxes = 1024;
 
     // CSS Cascade 5 §7.3: a descendant that sets a property to `inherit` takes the value of its parent, which under a fallback option is
     // the option's value. The cascade ran before layout chose the option, so the boxes that say `inherit` for a property the option's
-    // rule sets get styles with the option's value for the duration of the trial. Returns the mark for RestoreOverrides.
-    private int OverrideInheritingDescendants(Box c, in ComputedValues used, uint declared)
+    // rule sets get styles with the option's value for the duration of the trial, until the caller restores them. At most
+    // MaxInheritingBoxes boxes are looked at for one box, so that positioned boxes inside each other stay linear.
+    private void OverrideInheritingDescendants(Box c, in ComputedValues used, uint declared)
     {
-        int mark = _ovCount;
         StyledTree st = _boxes.Styled;
-        int work = 0;
-        PushWork(ref work, c.Index);
+        int work = 0, left = MaxInheritingBoxes;
+        PushWork(ref work, c.Index, c.Index);
         // _ovWork holds boxes whose children are still to be visited; each carries the style (as a row) their children inherit from.
         while (work > 0)
         {
-            int p = _ovWork[--work];
-            ComputedValues pv = p == c.Index ? used : _boxes.Styled.Styles[_boxes.StyleOf(p)];
-            for (int ch = _boxes.FirstChildOf(p); ch >= 0; ch = _boxes.NextSiblingOf(ch))
+            (int p, int from) = _ovWork[--work];
+            ComputedValues pv = from == c.Index ? used : _boxes.Styled.Styles[_boxes.StyleOf(from)];
+            for (int ch = _boxes.FirstChildOf(p); ch >= 0 && left > 0; ch = _boxes.NextSiblingOf(ch), left--)
             {
                 int ni = _boxes.NodeIndexOf(ch);
                 if (ni < 0)
                 {
                     // An anonymous box passes the parent's values on to the boxes inside it.
-                    PushWork(ref work, ch);
+                    if (_boxes.FirstChildOf(ch) >= 0)
+                    {
+                        PushWork(ref work, ch, from);
+                    }
+
                     continue;
                 }
 
@@ -907,16 +924,14 @@ public sealed partial class BlockLayoutEngine
                 _ovBox[_ovCount] = ch;
                 _ovOld[_ovCount++] = _boxes.StyleOf(ch).Index;
                 _boxes.SetStyleRow(ch, ns);
-                PushWork(ref work, ch);
+                PushWork(ref work, ch, ch);
             }
         }
-
-        return mark;
     }
 
     // CSS Anchor Positioning 1 §3.4: anchor() and anchor-size() compute to the length they resolve to, so that is what a descendant
     // inherits. The cascade can only hand on the function, to be read against the descendant's own anchors.
-    private int OverrideInheritingResolved(Box c, AnchorStyle an, in ComputedValues resolved)
+    private void OverrideInheritingResolved(Box c, AnchorStyle an, in ComputedValues resolved)
     {
         uint declared = 0;
         for (int i = 0; i < TryProperties.Length; i++)
@@ -929,13 +944,12 @@ public sealed partial class BlockLayoutEngine
 
         if (declared == 0 || !MayInherit(c.Index, declared))
         {
-            return _ovCount;
+            return;
         }
 
+        // Without anchor data the copy takes the resolved lengths and no expression.
         ComputedValues used = resolved;
-        AnchorStyle plain = an.Clone();
-        plain.Exprs = null;
-        used.AnchorData = plain;
+        used.AnchorData = null;
         for (int s = 0; s < AnchoredValues.Slots; s++)
         {
             AnchorSlot slot = MapSlot(_anFrame, (AnchorSlot)s);
@@ -945,32 +959,36 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        return OverrideInheritingDescendants(c, in used, declared);
+        OverrideInheritingDescendants(c, in used, declared);
     }
 
-    // Whether a child could say `inherit` for one of these properties; asked first, so that a box without one costs nothing more.
+    // Whether a child could say `inherit` for one of these properties; asked first, so that a box without one costs nothing more. The
+    // children of anonymous boxes count as the box's own.
     private bool MayInherit(int box, uint declared)
     {
-        for (int ch = _boxes.FirstChildOf(box); ch >= 0; ch = _boxes.NextSiblingOf(ch))
+        int work = 0, left = MaxInheritingBoxes;
+        PushWork(ref work, box, box);
+        while (work > 0)
         {
-            int ni = _boxes.NodeIndexOf(ch);
-            if (ni < 0)
+            int p = _ovWork[--work].Box;
+            for (int ch = _boxes.FirstChildOf(p); ch >= 0 && left > 0; ch = _boxes.NextSiblingOf(ch), left--)
             {
-                if (_boxes.FirstChildOf(ch) >= 0)
+                int ni = _boxes.NodeIndexOf(ch);
+                if (ni < 0)
                 {
-                    return true;
-                }
-
-                continue;
-            }
-
-            if (_boxes.Styled.ComputedSourceOf(ni) is { } cs)
-            {
-                for (int pi = 0; pi < TryProperties.Length; pi++)
-                {
-                    if ((declared & (1u << pi)) != 0 && cs.IsExplicitInherit(TryPropertyNames[pi]))
+                    if (_boxes.FirstChildOf(ch) >= 0)
                     {
-                        return true;
+                        PushWork(ref work, ch, ch);
+                    }
+                }
+                else if (_boxes.Styled.ComputedSourceOf(ni) is { } cs)
+                {
+                    for (int pi = 0; pi < TryProperties.Length; pi++)
+                    {
+                        if ((declared & (1u << pi)) != 0 && cs.IsExplicitInherit(TryPropertyNames[pi]))
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -979,14 +997,14 @@ public sealed partial class BlockLayoutEngine
         return false;
     }
 
-    private void PushWork(ref int work, int box)
+    private void PushWork(ref int work, int box, int from)
     {
         if (work == _ovWork.Length)
         {
             Array.Resize(ref _ovWork, work * 2);
         }
 
-        _ovWork[work++] = box;
+        _ovWork[work++] = (box, from);
     }
 
     private void RestoreOverrides(int mark)
@@ -1042,27 +1060,40 @@ public sealed partial class BlockLayoutEngine
             return 0;
         }
 
-        // Which properties the rule reverts is known once it has been read for the box's writing mode.
-        bool reverts = rule.RevertsAny;
-        if (reverts)
+        // Asked for every option of every trial, so what a style says is read once.
+        if (!_cascadedMasks.TryGetValue(cascaded, out CascadedMasks? masks))
         {
-            ComputedValues own = _boxes.ViewsOn ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : c.Values;
-            rule.GetSource(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar ? _boxes.Styled.CustomOf(node) : null);
+            masks = new CascadedMasks();
+            for (int i = 0; i < TryProperties.Length; i++)
+            {
+                RecursiveAI.OneHtml.Css.SpecifiedValue said = cascaded.GetSpecified(TryPropertyNames[i]);
+                masks.Important |= said.IsImportant ? 1u << i : 0;
+                masks.BelowAuthor |= said.Kind != RecursiveAI.OneHtml.Css.SpecifiedKind.None && said.Origin != RecursiveAI.OneHtml.Css.StyleOrigin.Author ? 1u << i : 0;
+            }
+
+            _cascadedMasks.Add(cascaded, masks);
         }
 
-        uint kept = 0;
-        for (int i = 0; i < TryProperties.Length; i++)
+        uint kept = masks.Important;
+        if (masks.BelowAuthor != 0 && rule.RevertsAny)
         {
-            RecursiveAI.OneHtml.Css.SpecifiedValue said = cascaded.GetSpecified(TryPropertyNames[i]);
-            if (said.IsImportant || (reverts && said.Origin != RecursiveAI.OneHtml.Css.StyleOrigin.Author && rule.Reverts(TryProperties[i])
-                && said.Kind != RecursiveAI.OneHtml.Css.SpecifiedKind.None))
+            ComputedValues own = _boxes.ViewsOn ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : c.Values;
+            foreach (PropertyId id in rule.Reverted(own.WritingMode, own.Direction == DirectionKind.Rtl))
             {
-                kept |= 1u << i;
+                int i = Array.IndexOf(TryProperties, id);
+                kept |= i >= 0 ? masks.BelowAuthor & (1u << i) : 0;
             }
         }
 
         return kept;
     }
+
+    private sealed class CascadedMasks
+    {
+        public uint Important, BelowAuthor;
+    }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RecursiveAI.OneHtml.Css.ComputedStyle, CascadedMasks> _cascadedMasks = new();
 
     private OptionStyle? BuildOption(Box c, StyleId sid, AnchorStyle baseAn, TryOption opt, PositionTryRules? rules, uint kept)
     {
@@ -1086,15 +1117,15 @@ public sealed partial class BlockLayoutEngine
                 int node = _boxes.NodeIndexOf(c.Index);
                 bool framed = _boxes.ViewsOn;
                 ComputedValues own = framed ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : v;
-                StyleDeclaration.Source src = rule.GetSource(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar && node >= 0 ? _boxes.Styled.CustomOf(node) : null);
-                ComputedValues cv = _boxes.Styled.Styles.ComputeDetached(src, sid, true);
+                PositionTryRule.Reading said = rule.Read(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar && node >= 0 ? _boxes.Styled.CustomOf(node) : null);
+                ComputedValues cv = _boxes.Styled.Styles.ComputeDetached(said.Source, sid, true);
                 // The rule names physical sides, while layout reads the box through its flow frame; the rule is applied to the box's own
                 // style and the frame view is made again.
                 ComputedValues target = own;
                 for (int pi = 0; pi < TryProperties.Length; pi++)
                 {
                     PropertyId id = TryProperties[pi];
-                    if ((kept & (1u << pi)) == 0 && rule.Declares(id))
+                    if ((kept & (1u << pi)) == 0 && said.Declares(id))
                     {
                         declared |= 1u << pi;
                         _boxes.Styled.Styles.CopyProperty(id, ref target, in cv);

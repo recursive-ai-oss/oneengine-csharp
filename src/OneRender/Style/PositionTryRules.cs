@@ -6,9 +6,11 @@ namespace OneRender.Style;
 /// <summary>The declarations of one <c>@position-try</c> rule (CSS Anchor Positioning 1 §6.4).</summary>
 internal sealed class PositionTryRule
 {
-    private StyleDeclaration? _declaration;
-    private StyleDeclaration.Source? _source;
-    private readonly List<PropertyId> _unsetIds = new(), _revertIds = new();
+    // What the rule says for each writing mode and direction it has been asked for, and the properties it reverts there.
+    private readonly Reading?[] _readings = new Reading?[WritingPairs];
+    private readonly PropertyId[]?[] _reverted = new PropertyId[]?[WritingPairs];
+
+    private const int WritingPairs = 16;
 
     public PositionTryRule(string name, List<(string Property, string Value)> declarations)
     {
@@ -70,18 +72,28 @@ internal sealed class PositionTryRule
         return found is null ? null : Substitute(string.Concat(value.AsSpan(0, at), found, i < value.Length ? value.AsSpan(i + 1) : default), custom, depth + 1);
     }
 
-    /// <summary>The declarations as a style source; logical property names are turned into physical ones for the box's writing mode and direction.</summary>
-    public StyleDeclaration.Source GetSource(WritingModeKind mode, bool rtl, IReadOnlyDictionary<string, string>? custom = null)
+    /// <summary>The rule as read for one writing mode and direction.</summary>
+    internal sealed class Reading(StyleDeclaration declaration, List<PropertyId> unset)
     {
-        bool plain = mode == WritingModeKind.HorizontalTb && !rtl && !UsesVar;
-        if (_source is not null && plain && ReferenceEquals(_declaration, _source.Declaration))
+        public StyleDeclaration.Source Source { get; } = new() { Declaration = declaration };
+
+        /// <summary>Whether the rule declared <paramref name="id"/>.</summary>
+        public bool Declares(PropertyId id) => declaration.Get(id, out _) != ValueOrigin.Unset || unset.Contains(id);
+    }
+
+    private static int Pair(WritingModeKind mode, bool rtl) => (((int)mode * 2) + (rtl ? 1 : 0)) % WritingPairs;
+
+    /// <summary>The declarations for a box; logical property names are turned into physical ones for its writing mode and direction. Kept,
+    /// unless the rule reads custom properties.</summary>
+    public Reading Read(WritingModeKind mode, bool rtl, IReadOnlyDictionary<string, string>? custom = null)
+    {
+        if (!UsesVar && _readings[Pair(mode, rtl)] is { } kept)
         {
-            return _source;
+            return kept;
         }
 
         var d = new StyleDeclaration();
-        _unsetIds.Clear();
-        _revertIds.Clear();
+        var unset = new List<PropertyId>();
         foreach ((string prop, string value) in Declarations)
         {
             string physical = PhysicalName(prop, mode, rtl);
@@ -90,7 +102,7 @@ internal sealed class PositionTryRule
                 // Invalid at computed-value time reads as unset (CSS Variables 1 section 3.1).
                 if (replaced is null || !d.TrySet(physical, replaced))
                 {
-                    NoteUnset(physical);
+                    NoteUnset(unset, physical);
                 }
 
                 continue;
@@ -106,12 +118,7 @@ internal sealed class PositionTryRule
 
             if (keyword.Equals("revert", StringComparison.OrdinalIgnoreCase))
             {
-                int before = _unsetIds.Count;
-                NoteUnset(physical);
-                for (int i = before; i < _unsetIds.Count; i++)
-                {
-                    _revertIds.Add(_unsetIds[i]);
-                }
+                NoteUnset(unset, physical);
 
                 continue;
             }
@@ -121,47 +128,60 @@ internal sealed class PositionTryRule
             {
                 // A declared `unset` reads as not declared in the source, but it does remove what the base style set (§6.4: it is a
                 // declaration like any other), so the ids it names are kept apart.
-                NoteUnset(physical);
+                NoteUnset(unset, physical);
             }
         }
 
-        _declaration = d;
-        var s = new StyleDeclaration.Source { Declaration = d };
-        if (plain)
+        var reading = new Reading(d, unset);
+        if (!UsesVar)
         {
-            _source = s;
+            _readings[Pair(mode, rtl)] = reading;
         }
 
-        return s;
+        return reading;
     }
 
-    /// <summary>Whether the rule declared <paramref name="id"/> (built by <see cref="GetSource"/>).</summary>
-    public bool Declares(PropertyId id) => _declaration is not null && (_declaration.Get(id, out _) != ValueOrigin.Unset || _unsetIds.Contains(id));
+    /// <summary>The properties the rule says <c>revert</c> for, in a writing mode and direction.</summary>
+    public PropertyId[] Reverted(WritingModeKind mode, bool rtl)
+    {
+        if (_reverted[Pair(mode, rtl)] is { } kept)
+        {
+            return kept;
+        }
 
-    /// <summary>Whether the rule says <c>revert</c> for <paramref name="id"/> (built by <see cref="GetSource"/>).</summary>
-    public bool Reverts(PropertyId id) => _revertIds.Contains(id);
+        var ids = new List<PropertyId>();
+        foreach ((string prop, string value) in Declarations)
+        {
+            if (value.AsSpan().Trim().Equals("revert", StringComparison.OrdinalIgnoreCase))
+            {
+                NoteUnset(ids, PhysicalName(prop, mode, rtl));
+            }
+        }
 
-    private void NoteUnset(string name)
+        return _reverted[Pair(mode, rtl)] = [.. ids];
+    }
+
+    private static void NoteUnset(List<PropertyId> ids, string name)
     {
         switch (name.ToLowerInvariant())
         {
             case "inset":
-                _unsetIds.Add(PropertyId.Top);
-                _unsetIds.Add(PropertyId.Right);
-                _unsetIds.Add(PropertyId.Bottom);
-                _unsetIds.Add(PropertyId.Left);
+                ids.Add(PropertyId.Top);
+                ids.Add(PropertyId.Right);
+                ids.Add(PropertyId.Bottom);
+                ids.Add(PropertyId.Left);
                 return;
             case "margin":
-                _unsetIds.Add(PropertyId.MarginTop);
-                _unsetIds.Add(PropertyId.MarginRight);
-                _unsetIds.Add(PropertyId.MarginBottom);
-                _unsetIds.Add(PropertyId.MarginLeft);
+                ids.Add(PropertyId.MarginTop);
+                ids.Add(PropertyId.MarginRight);
+                ids.Add(PropertyId.MarginBottom);
+                ids.Add(PropertyId.MarginLeft);
                 return;
         }
 
         if (Properties.TryGet(name, out PropertyId id))
         {
-            _unsetIds.Add(id);
+            ids.Add(id);
         }
     }
 
@@ -214,14 +234,18 @@ internal sealed class LayerOrder
 
     public (int[] Rank, string Path) Enter(int[] rank, string path, string name)
     {
-        foreach (string segment in (name.Length == 0 ? " " + _anonymous++ : name).Split('.'))
+        if (name.Length == 0)
         {
-            if (rank.Length >= MaxSegments)
-            {
-                break;
-            }
+            name = " " + _anonymous++;
+        }
 
-            path = string.Concat(path, ".", segment);
+        // Segment by segment, so that a name of very many dots costs no more than the depth kept.
+        for (int at = 0; at <= name.Length && rank.Length < MaxSegments;)
+        {
+            int dot = name.IndexOf('.', at);
+            int end = dot < 0 ? name.Length : dot;
+            path = string.Concat(path, ".", name.AsSpan(at, end - at));
+            at = end + 1;
             if (!_order.TryGetValue(path, out int order))
             {
                 order = _order.Count;

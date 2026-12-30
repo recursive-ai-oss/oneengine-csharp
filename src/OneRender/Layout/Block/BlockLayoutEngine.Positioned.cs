@@ -697,6 +697,20 @@ public sealed partial class BlockLayoutEngine
 
     private void ResolveCore(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
     {
+        // Styles the layout of the box swaps in are put back even when it is cancelled.
+        int inherited = _ovCount;
+        try
+        {
+            ResolveCoreBody(e, in vIn, an, tactics);
+        }
+        finally
+        {
+            RestoreOverrides(inherited);
+        }
+    }
+
+    private void ResolveCoreBody(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
+    {
         AbsEntry a = _abs[e];
         Box c = _boxes.Make(a.Box);
         // An anchored box works on its own copy of the style: the anchor functions and the position area rewrite insets and alignment.
@@ -819,7 +833,6 @@ public sealed partial class BlockLayoutEngine
             kept.AutoIsZero.Remove(_boxes.NodeIndexOf(a.Box));
         }
 
-        int inherited = _ovCount;
         if (anchored)
         {
             _anCbFrag = a.Cb;
@@ -828,7 +841,7 @@ public sealed partial class BlockLayoutEngine
             AnchorBegin(a.Box, an!, tactics, ref anchoredCopy, ref cbx, ref cby, ref cbw, ref cbh, cbRtl);
             if (an!.Exprs is not null)
             {
-                inherited = OverrideInheritingResolved(c, an, in anchoredCopy);
+                OverrideInheritingResolved(c, an, in anchoredCopy);
             }
         }
 
@@ -1324,8 +1337,6 @@ public sealed partial class BlockLayoutEngine
         FillOrigins(Math.Max(before, 0), _out.Count);
         _cbOf[a.Frag] = a.Fixed || (a.Cb < 0 && _aloneRun) ? -2 : (a.Cb >= 0 ? a.Cb : 0);
         MoveToEffectInline(a, frag);
-
-        RestoreOverrides(inherited);
     }
 
     // Position 3 section 3.5.1: with both insets auto, the inset-modified containing block runs from the static position to the far edge of the
