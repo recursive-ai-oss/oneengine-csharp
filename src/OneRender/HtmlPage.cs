@@ -665,6 +665,9 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                 UserSheets = sheets.Count > 0 ? sheets : null,
                 BaseUrl = options.BaseUrl,
                 DeclarationValidator = document.Mode == QuirksMode.Quirks ? StyleValidation.QuirksValidator : StyleValidation.Validator,
+                // The cascade measures outside the operations that have the page's resolver in place, so it brings its own.
+                FontMetrics = new Style.LayoutCascadeFonts(options.Fonts, options.DevicePixelRatio, bytes is null ? null
+                    : new PageFontResolver(bytes, WithDocumentBase(document, options).BaseUrl, options.FontPending, options.FontBlocking, options.Replaced)),
                 Resolver = bytes is null ? null : url =>
                 {
                     byte[]? b = bytes(url);
@@ -797,6 +800,8 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
 
     /// <summary>Makes the markup of the inline svgs whose animated values changed again; <paramref name="noteChange"/> records it for the update in progress.</summary>
     internal bool RemakeSvgs(bool noteChange) => _front?.RemakeSvgs(Styled, noteChange) == true;
+
+    internal void ReachDrawn(HashSet<int> elements) => _front?.ReachDrawn(Styled, elements);
 
     private static HtmlPage BuildOnce(Document document, DocumentStyles styles, HtmlPageOptions options, ScrollState? scroll, ReferenceTable? references, CancellationToken cancellationToken,
         bool incremental = false, Animation.AnimationController? motion = null, StyledTree? previous = null, double now = 0, double sampleAt = double.NaN, Forms.FormState? form = null, Dictionary<int, string>? textOverrides = null, Dictionary<int, string>? contentOverrides = null)

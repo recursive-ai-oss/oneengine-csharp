@@ -204,10 +204,27 @@ public sealed partial class InteractivePage
         motion.AdvanceClock(_motionNow);
         _placedVersion = _seenVersion;
         bool changed = _waiting.Count > 0 || _changedPending.Count > 0;
+        HashSet<int>? targets = null;
+        foreach (AnimationInstance a in _changedPending)
+        {
+            PlaceAnimation(a);
+            AddTarget(ref targets, a);
+        }
+
+        foreach (AnimationInstance a in _waiting)
+        {
+            PlaceAnimation(a);
+            AddTarget(ref targets, a);
+        }
+
+        if (targets is not null)
+        {
+            _page.ReachDrawn(targets);
+        }
+
         foreach (AnimationInstance a in _changedPending)
         {
             a.ShowDeferred = false;
-            PlaceAnimation(a);
             motion.Reconcile(a);
         }
 
@@ -216,13 +233,22 @@ public sealed partial class InteractivePage
         {
             _anyUnplaced = false;
             motion.CollectUnplaced(_unplaced);
+            targets = null;
+            _unplaced.RemoveAll(a => !PlaceAnimation(a));
             foreach (AnimationInstance a in _unplaced)
             {
-                if (PlaceAnimation(a))
-                {
-                    motion.Reconcile(a);
-                    changed = true;
-                }
+                AddTarget(ref targets, a);
+            }
+
+            if (targets is not null)
+            {
+                _page.ReachDrawn(targets);
+            }
+
+            foreach (AnimationInstance a in _unplaced)
+            {
+                motion.Reconcile(a);
+                changed = true;
             }
 
             _unplaced.Clear();
@@ -231,7 +257,6 @@ public sealed partial class InteractivePage
         foreach (AnimationInstance a in _waiting)
         {
             a.Waiting = false;
-            PlaceAnimation(a);
             motion.Reconcile(a);
         }
 
@@ -239,6 +264,14 @@ public sealed partial class InteractivePage
         if (changed)
         {
             ShowMotion(motion);
+        }
+    }
+
+    private static void AddTarget(ref HashSet<int>? targets, AnimationInstance a)
+    {
+        if (a.WaitingNode.IsNull && a.Key >= 0 && !AnimationKeys.IsPseudo(a.Key))
+        {
+            (targets ??= []).Add(a.Key);
         }
     }
 
@@ -881,7 +914,7 @@ public sealed partial class InteractivePage
         {
             case AnimationInstance a:
             {
-                EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
+                EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.AtTimelineBoundary);
                 double progress = s.InEffect ? (a.EffectEasing is { } ee ? ee.Evaluate(s.Progress, s.BeforeFlag) : s.Progress) : double.NaN;
                 AnimationTiming t = TimingOf(a);
                 return new ComputedAnimationTiming(a.Delay, a.EndDelay, t.Fill == AnimationFill.Auto ? AnimationFill.None : t.Fill, a.IterationStart, a.Iterations, a.Duration,

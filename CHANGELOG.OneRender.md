@@ -7,12 +7,60 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (textarea keyword heights)
 
 - A `textarea` with `height: max-content`, `min-content` or `fit-content` is as tall as its text again when a horizontal scrollbar shows; the bar lies inside that height.
+### Fixed (anchor positioning)
+
+- A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.
+- `inherit` of a length written with `anchor()` or `anchor-size()` takes the resolved length.
+- A positioned box against a multi-column container keeps its offsets when its parent starts in a later column.
+- A `container-type: anchored` element contains its counters.
+
+### Changed
+
+- Breaking: a `Node` from an `InteractivePage` over a `MutableDocument` is valid until the next flush; keep a `MutableNode` across flushes. `Node.Index` is the node’s slot, not its place in tree order. The page writes each version of the document into arrays it reuses instead of building a new snapshot.
+### Fixed (incremental layout in shadow trees)
+
+- An edit inside a `display: none` part of a shadow tree (a closed menu) no longer builds the whole host again.
+### Added (scrolling a text field)
+
+- `ScrollTo` and `ScrollBy` on a single-line `input` scroll its text, with `scroll` and `scrollend`; `ScrollLeft` reads it and the field is painted scrolled. A field left shows its start again.
+
+### Fixed (copied pictures)
+
+- The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.
+### Fixed (memory)
+
+- Asking again for the colour scheme of a frame element without a box (`InteractivePage.GetFrameColorScheme`) no longer allocates the style arrays anew each time.
+
+### Fixed (scroll and view timelines)
+
+- A script animation on an inactive timeline stays pending with no current time and no effect; `Play` and `Reverse` align its start with the attachment range again; `Reverse` throws while the timeline is inactive; a turned playback rate mirrors the start time; setting the timeline follows Web Animations 2.
+- The end of an effect counts as inside it only where the scroll position can go no further.
+- A view timeline's subject scrolls with its containing block; fieldsets are scroll containers; `Source` reflects pending style changes.
+- The `scroll` range of a view timeline is accepted, and no range of a sticky subject without a size is turned around.
+### Fixed (font-relative units when a web font arrives)
+
+- Computed values in `ex`, `ch`, `cap`, `ic` and `lh` that the cascade answers by itself (elements and pseudo-elements with no box, font sizes) are computed again when a font arrives.
+
+### Fixed (selection by pointer and word)
+
+- A drag over `user-select: none` content leaves the selection where it was, a drag that leaves an editing host selects up to its edge, a drag from a `canvas` selects nothing, and word movement stops between Hangul, Chinese or Japanese writing and other letters.
+
+### Fixed (selection across shadow trees)
+
+- A selection that ends at the end of a shadow tree is painted up to there.
+
+### Added (rich copy and paste)
+
+- With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers, `javascript:` or `data:` links, form controls, `id` and `name`, any style beyond the text's look, or addresses that would load (images only as `data:image/`). A copy leaves out field values and what is not visible. `IDataClipboard.Write` now also receives these default copies.
 
 ### Fixed (writing modes)
 
 - Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
 ### Security
 
+- A `color-mix()` or relative color of `currentColor` on an element of an inline `svg` is drawn, not transparent.
+- `currentColor` in an inline `svg` inside a visited link is the visited color.
+- `zoom` scales an SVG picture as a whole, `non-scaling-stroke` widths included. `DisplayItem.ImageZoom` carries it (display list format 1.10).
 - A `filter: url()` is not applied to a frame element that shows another origin's document, when the host says so with `IFrameHost.ShowsCrossOriginContent`.
 - A frame of an animated inline `svg` draws it as a full paint does: size attributes that CSS overrides do not scale it.
 

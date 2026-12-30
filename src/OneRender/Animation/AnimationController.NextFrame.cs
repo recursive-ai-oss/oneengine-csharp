@@ -92,7 +92,7 @@ internal sealed partial class AnimationController
 
         double end = t.Delay + t.Duration;
         EffectPhase phase = EffectTiming.Sample(local, t.Delay, t.Duration, 1, Style.AnimationDirectionKind.Normal, Style.AnimationFillKind.Both).Phase;
-        if (phase != t.LastPhase || phase == EffectPhase.After)
+        if (phase != t.EventPhase || (phase == EffectPhase.After && !t.FillsForwards))
         {
             return now;
         }
@@ -123,13 +123,13 @@ internal sealed partial class AnimationController
         if (rate > 0 ? local >= end : local <= 0)
         {
             // Past its end and not yet told so: the finished state (and a fill, a removal, an event) waits for a tick.
-            return a.IsScript || !a.Finished || !a.EndSent ? now : double.PositiveInfinity;
+            return a.IsScript || !a.Finished || a.EventPhase != (rate > 0 ? EffectPhase.After : EffectPhase.Before) ? now : double.PositiveInfinity;
         }
 
         EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, rate < 0);
         if (a.Attached || !a.IsScript)
         {
-            if (s.Phase != a.LastPhase
+            if (s.Phase != a.EventPhase
                 || (!a.IsScript && s.Phase == EffectPhase.Active && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration))
             {
                 return now;

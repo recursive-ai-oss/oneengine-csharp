@@ -581,7 +581,9 @@ public sealed class TextShaper
         // emoji beats a text face that has only their first character.
         if (IsEmojiSequence(cps, count, baseIndex, baseCp))
         {
-            return 2;
+            // A keycap without U+FE0F on a base that is text by default is shown as text when font-variant-emoji asks for text or for the
+            // Unicode default (CSS Fonts 4 section 6.7).
+            return baseCp < 0x80 && (_emojiRequest == FontFeatureSettings.EmojiText || _emojiRequest == FontFeatureSettings.EmojiUnicode) ? 1 : 2;
         }
 
         if (!EmojiTables.Contains(EmojiTables.Emoji, baseCp))
@@ -914,8 +916,21 @@ public sealed class TextShaper
 
                 ShapingOptions? shapeOptions = upright ? VerticalOptionsOf(list) : WithDescriptor(face.Entry, list.Options);
                 ReadOnlySpan<char> piece = text.Slice(start, length);
-                TextShaping.ShapeRun(piece, face.Face, _shaped, rtl, shapeOptions);
-                if (!upright)
+                // A kashida that another font draws still joins the letters beside it (CSS Text 3 section 7.3, shaping across font fallback).
+                bool joinStart = !upright && TatweelJoins(text, start);
+                bool joinEnd = !upright && TatweelJoins(text, start + length);
+                if (joinStart || joinEnd)
+                {
+                    AddJoiners(piece, joinStart, joinEnd);
+                    TextShaping.ShapeRun(_vsText.AsSpan(0, _vsFiltered), face.Face, _shaped, rtl, shapeOptions);
+                    filtered = true;
+                }
+                else
+                {
+                    TextShaping.ShapeRun(piece, face.Face, _shaped, rtl, shapeOptions);
+                }
+
+                if (!upright && !filtered)
                 {
                     // A font that has no glyph for a variation selector (Noto Color Emoji has none for U+FE0F), or has one but forms its ligature
                     // over the sequence without it (a keycap over 1 U+20E3), still has the ligature for the sequence without the selector: shape
@@ -956,6 +971,10 @@ public sealed class TextShaper
                     int e = c.Start + c.Length;
                     cs = c.Start == 0 ? 0 : _vsMap[c.Start];
                     cl = (e >= _vsFiltered ? length : _vsMap[e]) - cs;
+                    if (cl == 0)
+                    {
+                        continue; // an added joiner that stayed a cluster of its own
+                    }
                 }
 
                 int clusterGlyphStart = run.GlyphCount;
@@ -1047,15 +1066,67 @@ public sealed class TextShaper
         return false;
     }
 
+    // Whether the boundary at this index lies between a tatweel and an Arabic letter, combining marks skipped.
+    private static bool TatweelJoins(ReadOnlySpan<char> text, int at)
+    {
+        int before = at - 1;
+        while (before >= 0 && IsArabicMark(text[before]))
+        {
+            before--;
+        }
+
+        if (before < 0 || at >= text.Length)
+        {
+            return false;
+        }
+
+        char a = text[before], b = text[at];
+        return (a == '\u0640' && IsArabicLetter(b)) || (b == '\u0640' && IsArabicLetter(a));
+    }
+
+    private static bool IsArabicLetter(char c) => c is >= '\u0620' and <= '\u064A' or >= '\u066E' and <= '\u06D3' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08C9';
+
+    private static bool IsArabicMark(char c) => c is >= '\u064B' and <= '\u065F' or '\u0670';
+
+    // Copies the piece with a zero width joiner at the chosen ends, remembering each character's place (the joiners map to the ends).
+    private void AddJoiners(ReadOnlySpan<char> piece, bool atStart, bool atEnd)
+    {
+        GrowFiltered(piece.Length + 2);
+        int n = 0;
+        if (atStart)
+        {
+            _vsMap[n] = 0;
+            _vsText[n++] = '\u200D';
+        }
+
+        for (int i = 0; i < piece.Length; i++)
+        {
+            _vsMap[n] = i;
+            _vsText[n++] = piece[i];
+        }
+
+        if (atEnd)
+        {
+            _vsMap[n] = piece.Length;
+            _vsText[n++] = '\u200D';
+        }
+
+        _vsFiltered = n;
+    }
+
+    private void GrowFiltered(int length)
+    {
+        if (_vsText.Length < length)
+        {
+            _vsText = new char[Math.Max(length, _vsText.Length * 2)];
+            _vsMap = new int[_vsText.Length + 1];
+        }
+    }
+
     // Copies the piece without U+FE00..FE0F and U+E0100..E01EF, remembering each kept character's place. False when it holds none.
     private bool FilterSelectors(ReadOnlySpan<char> piece)
     {
-        if (_vsText.Length < piece.Length)
-        {
-            _vsText = new char[Math.Max(piece.Length, _vsText.Length * 2)];
-            _vsMap = new int[_vsText.Length + 1];
-        }
-
+        GrowFiltered(piece.Length);
         int n = 0;
         bool any = false;
         for (int i = 0; i < piece.Length;)

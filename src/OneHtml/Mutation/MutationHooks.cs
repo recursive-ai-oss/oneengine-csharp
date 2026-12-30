@@ -71,6 +71,14 @@ public class MutationHooks
     /// </summary>
     public virtual bool ElementsOnly => false;
 
+    /// <summary>
+    /// Whether the attribute change steps are to run for an attribute of this local name that a new element arrives with: one of parsed
+    /// markup, or of a copy. A name every registration refuses costs nothing (its value is not made into a string). Later changes of the
+    /// attribute run the steps whatever this says. The answer must depend on the name alone. Default true.
+    /// </summary>
+    /// <param name="localName">The attribute's local name.</param>
+    public virtual bool WantsAppendedAttribute(string localName) => true;
+
     /// <summary>The insertion steps (DOM 4.2.3 "insert" step "run the insertion steps"): <paramref name="inserted"/> and each of its descendants, in tree order, once the node is in place and before the next inserted node is.</summary>
     /// <param name="inserted">An inserted node, or a descendant of one.</param>
     public virtual void InsertionSteps(MutableNode inserted)
@@ -758,6 +766,19 @@ public sealed partial class MutableDocument
         return false;
     }
 
+    private bool WantsAppended(int element, string localName)
+    {
+        foreach (HookReg r in AppendHooksFor(element))
+        {
+            if (HookMatches(r, element, MutationSteps.AttributeChange) && r.Hooks.WantsAppendedAttribute(localName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void FireAppendedAttributes(int element)
     {
         // With nobody to hear of this element, its values are not read.
@@ -772,9 +793,17 @@ public sealed partial class MutableDocument
         for (int k = 0; k < count; k++)
         {
             AttrRec a = AttrRecAt(_attrStart[element] + k);
+            string local = _names.NameOf(a.Name);
+            if (!WantsAppended(element, local))
+            {
+                continue;
+            }
+
             string? uri = a.Ns == AttributeNamespace.None ? null : AttrUriOfRow(a, 0);
-            _appended.Add((_names.NameOf(a.Name), a.Ns, SharedString(_pool.AsSpan(a.Off, a.Len)), uri));
+            _appended.Add((local, a.Ns, SharedString(_pool.AsSpan(a.Off, a.Len)), uri));
         }
+
+        count = _appended.Count - start;
 
         try
         {
@@ -788,7 +817,7 @@ public sealed partial class MutableDocument
 
                 foreach (HookReg r in AppendHooksFor(element))
                 {
-                    if (HookMatches(r, element, MutationSteps.AttributeChange))
+                    if (HookMatches(r, element, MutationSteps.AttributeChange) && r.Hooks.WantsAppendedAttribute(name))
                     {
                         r.Hooks.AttributeChangeSteps(Make(element), name, ns, null, value);
                         r.Hooks.AttributeChangeStepsNs(Make(element), name, uri ?? StandardAttributeUri(ns), null, value);

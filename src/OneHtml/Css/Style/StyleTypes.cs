@@ -118,6 +118,9 @@ public sealed class StyleSourceOptions
 
     private static long? NotNegative(long? value) => value is < 0 ? throw new ArgumentOutOfRangeException(nameof(value), "A limit cannot be negative.") : value;
 
+    // The fonts of the host, which font-relative units measure; null where there is no layout.
+    internal CascadeFontMetrics? FontMetrics { get; init; }
+
     // The most entries each cache of repeated work may hold while styles are computed; 0 turns them off, which tests compare against.
     internal int ValueCacheCapacity { get; init; } = 4096;
 

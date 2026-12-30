@@ -554,7 +554,7 @@ public sealed partial class InteractivePage
     {
         _orderCount = 0;
         _positiveCount = 0;
-        _startOrdinal = startPoint.IsNull ? -1 : startPoint.Index;
+        _startOrdinal = startPoint.IsNull ? -1 : startPoint.Document!.PlaceOf(startPoint.Index);
 
         // HTML §6.6.5: the flattened focus navigation scope of the document (shadow hosts and slots own scopes), positive tabindex values
         // first in ascending order, then the rest in tree order. OneHtml builds the order; the page says what is focusable in rendering.
@@ -575,7 +575,7 @@ public sealed partial class InteractivePage
         {
             Node n = DocumentSnapshots.Original(_tabScratch[i], _page.Document);
             _order[i] = n;
-            _orderOrdinal[i] = n.Index;
+            _orderOrdinal[i] = n.Document!.PlaceOf(n.Index);
             _orderTab[i] = FocusRules.TryGetTabIndex(n, out int ti) ? ti : 0;
         }
 

@@ -198,11 +198,17 @@ internal sealed partial class AnimationController
     /// <summary>Moves an animation's range after a script changed it, from the timeline as last read.</summary>
     internal static void UpdateRange(AnimationInstance a, ProgressBinding binding)
     {
+        ResolveRange(binding);
+        Normalize(a, binding);
+        Align(a, binding);
+    }
+
+    // The attachment range on the timeline as last read.
+    internal static void ResolveRange(ProgressBinding binding)
+    {
         TimelineRangeEdge from = binding.ScriptStart ?? binding.Start, to = binding.ScriptEnd ?? binding.End;
         binding.RangeStart = binding.Timeline?.Resolve(in from, start: true) ?? 0;
         binding.RangeEnd = binding.Timeline?.Resolve(in to, start: false) ?? 100;
-        Normalize(a, binding);
-        Align(a, binding);
     }
 
     // Web Animations 2, "normalize specified timing": on a progress timeline the whole effect fills the attachment range.
@@ -525,19 +531,29 @@ internal sealed partial class AnimationController
         {
             a.HoldTime = current;
         }
-        else
+        else if (!double.IsNaN(a.StartTime))
         {
             a.StartTime = Clock - a.TimelineOrigin - (a.Rate == 0 ? 0 : current / a.Rate);
+        }
+        else if (a.Pending != PendingKind.None)
+        {
+            a.HoldTime = 0;
         }
     }
 
     // CSS Animations 2 §5.1: on a progress timeline a scroll can cross any phase boundary in either direction.
     private void EmitProgressEvents(ElementEffects e, AnimationInstance a, in EffectSample s)
     {
-        EffectPhase was = a.EventPhase == EffectPhase.Idle ? EffectPhase.Before : a.EventPhase;
-        EffectPhase now = s.Phase == EffectPhase.Idle ? EffectPhase.Before : s.Phase;
         double active = EffectTiming.ActiveDuration(a.Duration, a.Iterations);
         double first = Math.Max(Math.Min(-a.Delay, active), 0);
+        if (s.Phase == EffectPhase.Idle)
+        {
+            EmitIdle(e, a, first);
+            return;
+        }
+
+        EffectPhase was = a.EventPhase == EffectPhase.Idle ? EffectPhase.Before : a.EventPhase;
+        EffectPhase now = s.Phase;
         if (was != now)
         {
             a.EventPhase = now;

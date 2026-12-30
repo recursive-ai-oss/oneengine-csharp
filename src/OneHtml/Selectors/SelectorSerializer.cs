@@ -135,7 +135,8 @@ internal static class SelectorSerializer
             }
 
             // CSSOM: a universal selector with no namespace is left out when other simple selectors follow it.
-            if (s.Kind == SimpleKind.Type && s.IsUniversal && s.Ns is NsKind.Unspecified or NsKind.Any && k.Parts.Length > 1)
+            if (s.Kind == SimpleKind.Type && s.IsUniversal && k.Parts.Length > 1
+                && (s.Ns == NsKind.Unspecified || (s.Ns == NsKind.Specific && s.NsPrefix is null)))
             {
                 continue;
             }
@@ -293,7 +294,7 @@ internal static class SelectorSerializer
     {
         switch (s.Ns)
         {
-            case NsKind.Any when !(s.Kind == SimpleKind.Type && s.IsUniversal):
+            case NsKind.Any:
                 sb.Append("*|");
                 break;
             case NsKind.None when s.Kind == SimpleKind.Type:

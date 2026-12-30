@@ -46,10 +46,10 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        BoundaryPoint(sn, so, out v.RangeStartSource, out v.RangeStartOffset);
-        BoundaryPoint(en, eo, out v.RangeEndSource, out v.RangeEndOffset);
-        v.RangeStartSource = sn.Document!.PlaceOf(v.RangeStartSource);
-        v.RangeEndSource = en.Document!.PlaceOf(v.RangeEndSource);
+        bool startAfter = BoundaryPoint(sn, so, out v.RangeStartSource, out v.RangeStartOffset);
+        bool endAfter = BoundaryPoint(en, eo, out v.RangeEndSource, out v.RangeEndOffset);
+        v.RangeStartSource = sn.Document!.PlaceOf(v.RangeStartSource) + (startAfter ? 1 : 0);
+        v.RangeEndSource = en.Document!.PlaceOf(v.RangeEndSource) + (endAfter ? 1 : 0);
         if (v.RangeStartSource == v.RangeEndSource && v.RangeStartOffset >= v.RangeEndOffset)
         {
             return false;
@@ -60,21 +60,22 @@ public sealed partial class InteractivePage
         return true;
     }
 
-    // A boundary point as (index of a text node, offset), or (index of the first node after the point in document order, 0).
-    private static void BoundaryPoint(Node node, int offset, out int source, out int sourceOffset)
+    // A boundary point as (index of a text node, offset), or (index of the first node after the point in document order, 0). True when the point
+    // is the place after the node returned, which ends a shadow tree and has no node of it following.
+    private static bool BoundaryPoint(Node node, int offset, out int source, out int sourceOffset)
     {
         sourceOffset = 0;
         if (node.Kind == NodeKind.Text)
         {
             source = node.Index;
             sourceOffset = offset;
-            return;
+            return false;
         }
 
         if (node.Kind is NodeKind.Comment or NodeKind.ProcessingInstruction)
         {
             source = node.Index;
-            return;
+            return false;
         }
 
         Node child = node.FirstChild;
@@ -86,7 +87,7 @@ public sealed partial class InteractivePage
         if (!child.IsNull)
         {
             source = child.Index;
-            return;
+            return false;
         }
 
         source = int.MaxValue;
@@ -102,15 +103,17 @@ public sealed partial class InteractivePage
             {
                 // Nothing follows in a shadow tree, and the range must not run on into the document: it ends after the node's last descendant.
                 Node last = node;
-                while (!last.LastChild.IsNull)
+                while (!last.LastChild.IsNull || last.IsShadowHost)
                 {
-                    last = last.LastChild;
+                    last = last.LastChild.IsNull ? last.ShadowRoot : last.LastChild;
                 }
 
-                source = last.Index + 1;
-                break;
+                source = last.Index;
+                return true;
             }
         }
+
+        return false;
     }
 
     private SelectionHighlight HighlightOf(StyledNode styled)

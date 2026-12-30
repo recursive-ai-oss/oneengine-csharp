@@ -22,6 +22,14 @@ public sealed partial class DocumentStyles
         return new DocumentStyles(document, context, options, new StyleEngine(document, context, db, options, earlier?._engine), null);
     }
 
+    // The same document and rules with no computed style kept: for when what the fonts measure has changed. Each is computed again when asked for.
+    internal DocumentStyles Remeasured()
+    {
+        DocumentStyles styles = Gathered(_doc, _context, _options, this);
+        styles._match.Custom = _match.Custom;
+        return styles;
+    }
+
     // No styles yet, over another state of the tree under the same rules: what the engine shares between elements stays.
     internal DocumentStyles Over(Document document, StyleContext context) => new(document, context, _options, _engine, null);
 

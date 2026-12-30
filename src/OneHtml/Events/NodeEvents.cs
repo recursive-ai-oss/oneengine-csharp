@@ -79,6 +79,7 @@ internal static class ListenerOps
             Key = k,
             Capture = o.Capture,
             Once = o.Once,
+            Observer = o.Observer,
             Passive = o.Passive ?? (passiveDefaultTarget && IsPassiveDefaultType(type)),
         };
         list.Add(e);

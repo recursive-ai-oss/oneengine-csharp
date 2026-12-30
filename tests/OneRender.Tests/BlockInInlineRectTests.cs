@@ -47,4 +47,20 @@ public class BlockInInlineRectTests
         MutableNode b = Body(md).FirstChild.LastChild;
         Assert.True(p.Layout.GetBoundingClientRect(p.NodeOf(b)).Y >= 80);
     }
+
+    [Theory]
+    [InlineData("slice", 0, 0)]
+    [InlineData("clone", 10, 10)]
+    public void APieceOfASplitInlineHasBothEdgesOnlyUnderClone(string mode, double firstEnd, double lastStart)
+    {
+        // CSS Break 3 section 5.4: clone wraps every fragment in its own border and padding; slice leaves the cut sides open.
+        MutableDocument md = MutableDocument.Parse(
+            "<!DOCTYPE html><body style='margin:0;font:20px monospace'><span style='border:solid;border-width:0 10px;box-decoration-break:" + mode + "'>a<div></div>b</span>");
+        InteractivePage p = Page(md);
+        var rects = new Rect[4];
+        Assert.Equal(3, p.Layout.GetClientRects(p.NodeOf(Body(md).FirstChild), rects));
+        double glyph = rects[0].Width - 10 - firstEnd;
+        Assert.True(glyph > 0);
+        Assert.Equal(glyph + 10 + lastStart, rects[2].Width, 3);
+    }
 }

@@ -7,6 +7,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (negations and the shadow host)
 
 - `:not()` matches a shadow host from inside its tree only when one of its arguments could be asked of the featureless host: `:not(.a:host)` no longer matches it.
+### Fixed (values the end of input cuts off)
+
+- `DeclarationSupport.IsSupported`, `Shorthands.Expand` and `TypedProperties` take a value whose functions, blocks or string are still open at its end, such as `translateX(40px`, as closed (CSS Syntax 3 section 5).
+
+### Fixed (disabled checkboxes and radio buttons)
+
+- A click a script dispatches at a disabled checkbox or radio button checks it and fires `input` and `change`, as in browsers.
+
+### Fixed
+
+- `animation-range` and its longhands accept the `scroll` range name of view timelines.
+
+### Added
+
+- `DocumentStyles.NodeOf` and `DocumentStyles.Version`: the node of a set of styles for a `MutableNode`, without a `Snapshot()`.
+- `ListenerOptions.Observer`: a host's own listener that does not keep the page's `mousewheel` (and `webkit` animation and transition) listeners from being called.
 
 ### Added
 
@@ -24,6 +40,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Selector serialization with `@namespace` follows CSSOM: `*|` is written only when a default namespace is declared, and a prefix of the default namespace is left out.
+- An `@namespace` rule with anything after its address is invalid, and `layer()` without a layer name in `@import` is read as part of the media query list.
 - A specified `d: path()` serializes with one command letter before each set of arguments.
 - The user-agent sheet computes `interactivity` for `inert` subtrees and modal dialogs.
 - Selectors follow the specifications in more places: a default namespace applies to compounds without a type selector, `|E` matches elements without a namespace, SVG links match `:link`, an empty `placeholder` is shown, `:dir()` takes any identifier, An+B values clamp to the integer range, and highlight and picker pseudo-elements parse as specified.

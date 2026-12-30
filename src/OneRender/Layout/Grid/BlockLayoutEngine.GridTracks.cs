@@ -42,7 +42,7 @@ public sealed partial class BlockLayoutEngine
             _out.SetGridTracks(cx.Frag, hasCols, cols.Before, hasCols ? cols.Explicit : colSpan, _trackSizes.AsSpan(0, nc), hasRows, rows.Before, hasRows ? rows.Explicit : rowSpan, _trackSizes.AsSpan(nc, nr));
         }
 
-        // Only items with a percentage margin are asked for their area's size.
+        // Every item keeps its area's block extent for fragmentation; only one with a percentage margin is asked for its inline size.
         for (int k = 0; k < L.CtxCount; k++)
         {
             ref GCtx cx = ref L.Ctx[k];
@@ -55,10 +55,8 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 ref readonly ComputedValues v = ref _boxes.Make(it.Box).Values;
-                if (v.MarginLeft.IsPercentage || v.MarginRight.IsPercentage || v.MarginTop.IsPercentage || v.MarginBottom.IsPercentage)
-                {
-                    _out.SetGridAreaBasis(it.Frag, it.AreaWidth);
-                }
+                bool percent = v.MarginLeft.IsPercentage || v.MarginRight.IsPercentage || v.MarginTop.IsPercentage || v.MarginBottom.IsPercentage;
+                _out.SetGridArea(it.Frag, percent ? it.AreaWidth : double.NaN, it.AreaOffset, it.AreaHeight);
             }
         }
     }

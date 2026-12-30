@@ -1420,6 +1420,7 @@ public static class TypedProperties
     {
         css = string.Empty;
         ArgumentNullException.ThrowIfNull(property);
+        EndOfInput.Close(ref value);
         string p = property.AsciiLower();
         switch (p)
         {
@@ -1513,6 +1514,7 @@ public static class TypedProperties
     public static bool IsValid(string property, ComponentValueList value)
     {
         ArgumentNullException.ThrowIfNull(property);
+        EndOfInput.Close(ref value);
         if (TrySerialize(property, value, out _))
         {
             return true;

@@ -547,6 +547,46 @@ public class MulticolTests
         Assert.Equal(2, l.Pieces("i").Length);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("height:10px;max-height:10px")]
+    public void ColumnsInATableCellAreCutByTheOuterColumns(string height)
+    {
+        // The cell starts 50px down a 100px outer column and its height is a minimum (CSS2 section 17.5.3): its columns fill the 50px left,
+        // then a row in the next outer column.
+        string body = "<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='height:50px'></div>"
+            + "<div id=cell style='display:table-cell;columns:2;column-gap:0;width:50px;" + height + "'><div id=a style='height:200px'></div></div></div>";
+        Lay l = Run(body, "");
+        Assert.Equal(2, l.Pieces("cell").Length);
+        Assert.Equal(4, l.Pieces("a").Length);
+    }
+
+    [Theory]
+    [InlineData("block")]
+    [InlineData("flex;flex-direction:column")]
+    public void ANestedSpannerThatMustStayWholeStartsTheNextOuterColumn(string display)
+    {
+        // 160px of content balances to 80px before the spanner, which does not fit the 20px left of the outer column; the two boxes
+        // after it follow it in the second column.
+        string css = "#o{columns:2;column-gap:0;column-fill:auto;width:100px;height:100px}#i{columns:2;column-gap:0;column-fill:auto}";
+        Lay l = Run("<div id=o><div style='display:" + display + "'><div id=i><div style='height:160px'></div><div id=s style='column-span:all;height:30px;break-inside:avoid'></div></div>"
+            + "<div id=a style='height:50px'></div></div></div>", css);
+        Assert.Equal(1, Assert.Single(l.PieceColumns("s")));
+        Assert.Equal(1, Assert.Single(l.PieceColumns("a")));
+    }
+
+    [Theory]
+    [InlineData("row")]
+    [InlineData("column")]
+    public void ABreakMovesContentInsideAFloatThatIsAllAFlexItemHolds(string direction)
+    {
+        // The 30px box cannot be cut and only 20px of the column is left below the 80px one, so it starts the second column.
+        Lay l = Run("<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='display:flex;flex-direction:" + direction
+            + "'><div><div style='float:left;width:50px'>" + Block("a", 80) + Block("b", 30) + "</div></div></div></div>", "");
+        Assert.Equal(0, Assert.Single(l.PieceColumns("a")));
+        Assert.Equal(1, Assert.Single(l.PieceColumns("b")));
+    }
+
     // ---------------------------------------------------------------- column-span, rules, gaps, direction
 
     [Fact]
@@ -1049,5 +1089,32 @@ public class MulticolTests
         Assert.Equal(2, l.Columns("m").Length);
         Assert.False(l.Columns("m")[1].FirstChild.IsNull);
         Assert.Equal(l["m"].X + 50, l["f"].X, 2);
+    }
+
+    [Fact]
+    public void GridRowsAreToldApartByTheirTracksWhenAnItemOverflowsItsRow()
+    {
+        // Grid 2 section 12: the first item overflows its 50px row, and only the second row, which cannot be cut, moves.
+        Lay l = Run("<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='display:grid;grid-template:50px 100px / 50px'><div id=a style='height:100px'></div><div id=b style='break-inside:avoid'></div></div></div>");
+        Assert.Equal(0, l["a"].Y, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+        Assert.Equal(l["a"].X + 50, l["b"].X, 2);
+    }
+
+    [Fact]
+    public void MonolithicBoxesInOnePixelColumnsOverflowOneColumnEach()
+    {
+        // Break 3 section 4.1: a box that cannot break and already starts its column overflows it, however short the column is.
+        string boxes = "";
+        for (int i = 0; i < 5; i++)
+        {
+            boxes += "<div id=c" + i + " style='contain:size;height:100px'></div>";
+        }
+
+        Lay l = Run("<div style='columns:5;column-gap:0;width:500px;height:1px'>" + boxes + "</div>");
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Equal(new Rect(i * 100, 0, 100, 100), l["c" + i]);
+        }
     }
 }
