@@ -251,10 +251,10 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         // adds or removes bars on boxes whose content moved).
         ScrollbarsBegin(boxes, in input);
         _keepMeasures = false;
-        // Only the first layout of a box tree keeps paragraphs: a later one allocates nothing.
-        var paragraphs = ReferenceEquals(_laidOut, boxes) ? null : _inline as InlineLayoutEngine;
+        // A layout that keeps nothing for later ones prepares paragraphs once only the first time it sees a tree: a later one allocates nothing.
+        var paragraphs = !input.Reuse && ReferenceEquals(_laidOut, boxes) ? null : _inline as InlineLayoutEngine;
         _laidOut = boxes;
-        paragraphs?.BeginLayout();
+        paragraphs?.BeginLayout(boxes, input.Reuse ? input.Fonts : null);
         bool guessed = GuessViewportBar(boxes, in input), retried = false;
         try
         {
