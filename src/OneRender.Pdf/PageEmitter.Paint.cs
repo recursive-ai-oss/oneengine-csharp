@@ -264,6 +264,12 @@ internal sealed partial class PageEmitter
             return;
         }
 
+        if (g.Repeating && !(stops[^1].T - stops[0].T > 0))
+        {
+            SolidArea(stops[^1], in area); // coinciding stops paint the last color, as for a screen
+            return;
+        }
+
         if (g.Repeating)
         {
             double tmin = double.MaxValue, tmax = double.MinValue;
@@ -301,6 +307,12 @@ internal sealed partial class PageEmitter
     {
         double cx = g.X0, cy = g.Y0, rx = g.X1, ry = g.Y1;
         if (!(rx > 1e-9) || !(ry > 1e-9))
+        {
+            SolidArea(stops[^1], in area);
+            return;
+        }
+
+        if (g.Repeating && !(stops[^1].T - stops[0].T > 0))
         {
             SolidArea(stops[^1], in area);
             return;
@@ -390,7 +402,7 @@ internal sealed partial class PageEmitter
             // CSS Images 4 §3.3: position is the angle minus the from-angle, in turns. Wedges are laid out in absolute angle, so shift back.
             double turns = t - (from / (2 * Math.PI));
             turns -= Math.Floor(turns);
-            double pos = g.Repeating && span > 1e-9 ? first + ((((turns - first) / span) - Math.Floor((turns - first) / span)) * span) : turns;
+            double pos = !g.Repeating ? turns : span > 0 ? first + ((((turns - first) / span) - Math.Floor((turns - first) / span)) * span) : double.PositiveInfinity;
             Stop c = ColorAt(stops, pos);
             if (c.A <= 0)
             {

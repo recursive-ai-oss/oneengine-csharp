@@ -148,17 +148,9 @@ internal sealed class GradientBrush : Brush
             double span = last - first;
             if (!(span > 0.0))
             {
-                // CSS Images 3 §3.5: a repeating gradient whose stops all coincide paints the average of the stop colors.
-                double r = 0, g = 0, b = 0, a = 0;
-                for (int k = 0; k < n; k++)
-                {
-                    r += _pr[k];
-                    g += _pg[k];
-                    b += _pb[k];
-                    a += _pa[k];
-                }
-
-                Emit(o, (float)(r / n), (float)(g / n), (float)(b / n), (float)(a / n));
+                // Stops that all coincide leave nothing to repeat: the last color everywhere, as browsers paint it and the
+                // css-images normalization reftests expect, although CSS Images 3 §3.3 asks for the average color.
+                Put(n - 1, o);
                 return;
             }
 
