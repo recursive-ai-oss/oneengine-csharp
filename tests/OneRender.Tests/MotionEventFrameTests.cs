@@ -71,4 +71,29 @@ public class MotionEventFrameTests
         page.Advance(16);
         Assert.Equal(["transitionrun", "transitionstart", "transitionend"], log);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellingOrDroppingTheTimelineIsNeverAnEnd(bool timeline)
+    {
+        (InteractivePage page, MutableNode t, List<string> log) = Make("animation: a 100s");
+        page.Events.AddEventListener(page.Page.Document.GetElementById("t"), "animationcancel", e => log.Add(e.Type));
+        page.Advance(16);
+        PageAnimation a = page.GetAnimations(t, false)[0];
+        a.CurrentTime = 50;
+        if (timeline)
+        {
+            a.ClearTimeline();
+        }
+        else
+        {
+            a.Cancel();
+        }
+
+        page.Flush();
+        page.Advance(32);
+        page.Advance(48);
+        Assert.Equal(["animationstart", "animationcancel"], log);
+    }
 }
