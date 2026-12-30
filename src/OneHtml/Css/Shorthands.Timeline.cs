@@ -245,10 +245,24 @@ public static partial class Shorthands
     // An end that the start already implies is left out.
     private static string RangeText(string start, string end, string open)
     {
+        start = WithoutOffset(start, "0%", "calc(0%)");
+        end = WithoutOffset(end, "100%", "calc(100%)");
+        if (open == "auto" && end == "auto")
+        {
+            return start;
+        }
+
         int space = start.IndexOf(' ');
         string first = space < 0 ? start : start[..space];
         bool named = first is "cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing" or "scroll";
         return (named ? end == first : end == open) ? start : start + " " + end;
+    }
+
+    // A range name's own end needs no offset.
+    private static string WithoutOffset(string edge, string offset, string calc)
+    {
+        int space = edge.IndexOf(' ');
+        return space > 0 && edge.AsSpan(space + 1) is var rest && (rest.SequenceEqual(offset) || rest.SequenceEqual(calc)) ? edge[..space] : edge;
     }
 
     // Scroll-driven Animations 1 sections 2.3.3 and 3.4.4: the name, then the axis and the insets where they are not the initial ones.

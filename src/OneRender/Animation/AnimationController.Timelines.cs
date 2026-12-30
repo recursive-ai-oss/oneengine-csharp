@@ -395,12 +395,12 @@ internal sealed partial class AnimationController
         int i = Array.LastIndexOf(style.ScrollNames, name);
         if (i >= 0)
         {
-            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[Math.Min(i, style.ScrollAxes.Length - 1)], Length.Auto, Length.Auto);
+            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
         }
 
         i = Array.LastIndexOf(style.ViewNames, name);
-        (Length start, Length end) = style.ViewInsets[Math.Min(i, style.ViewInsets.Length - 1)];
-        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree!, node), style.ViewAxes[Math.Min(i, style.ViewAxes.Length - 1)], start, end);
+        (Length start, Length end) = style.ViewInsets[i % style.ViewInsets.Length];
+        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree!, node), style.ViewAxes[i % style.ViewAxes.Length], start, end);
     }
 
     // Scroll-driven Animations 1 §4.2: the element's own declaration; else, where it scopes the name or is the root, the last one among its
@@ -535,7 +535,7 @@ internal sealed partial class AnimationController
             // Another timeline gives the animation its time a frame later (Web Animations 2, "set the timeline of an animation").
             if (!binding.TimelineFromScript && !binding.Named.Equals(named) && a.CssRunning && a.PlayState == PlayStateKind.Running)
             {
-                a.AwaitFrame(PendingKind.Play);
+                a.SchedulePlay();
             }
         }
 

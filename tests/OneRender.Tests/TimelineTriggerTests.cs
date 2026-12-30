@@ -290,6 +290,8 @@ public class TimelineTriggerTests
     [InlineData("--a none", "--a none")]
     [InlineData("--a view() contain 0% contain 100% / cover 0% cover 100%", "--a view() contain / cover")]
     [InlineData("--a 150px 200px", "--a 150px 200px")]
+    [InlineData("--a view() normal normal / cover auto", "--a view() / cover")]
+    [InlineData("--a view() entry 0% entry 100%", "--a view() entry")]
     public void TheShorthandTakesANameASourceOrBoth(string value, string written)
     {
         using var page = Page("#v{timeline-trigger:" + value + "}", "<div id=v></div>");
