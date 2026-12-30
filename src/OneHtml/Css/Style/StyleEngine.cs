@@ -1534,16 +1534,25 @@ internal sealed partial class StyleEngine
             return default;
         }
 
-        for (Node c = up.FlatFirstChild; !c.IsNull; c = c.FlatNextSibling)
+        // Only a summary can be the first summary, and it is when none comes before it. Looking backwards keeps the sum over all children of
+        // a details element linear: a later summary stops at the one before it.
+        if (!IsSummary(el))
         {
-            if (c.IsElement && c.Namespace == ElementNamespace.Html && c.LocalName == "summary")
+            return up;
+        }
+
+        for (Node c = el.FlatPreviousSibling; !c.IsNull; c = c.FlatPreviousSibling)
+        {
+            if (IsSummary(c))
             {
-                return c.Index == el.Index ? default : up;
+                return up;
             }
         }
 
-        return up;
+        return default;
     }
+
+    private static bool IsSummary(Node n) => n.IsElement && n.Namespace == ElementNamespace.Html && n.LocalName == "summary";
 
     /// <summary>
     /// Whether the element's style inherits from a <c>::details-content</c> style rather than its parent element's: rules style that box

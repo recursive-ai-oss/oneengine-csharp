@@ -262,4 +262,31 @@ public class DetailsContentTests
         Assert.Equal(fresh.GetResolvedValue(Ix.Id(fresh, "c"), "color"), p.GetResolvedValue(Ix.Id(p, "c"), "color"));
         Assert.Equal(Raster(fresh), Raster(p));
     }
+
+    [Fact]
+    public void ManyChildrenAndSummariesUnderTheBoxCascadeInLinearTime()
+    {
+        var html = new System.Text.StringBuilder("<style>details::details-content{color:green}</style><details open>");
+        for (int i = 0; i < 40_000; i++)
+        {
+            html.Append("<b></b>");
+        }
+
+        html.Append("<summary>first</summary>");
+        for (int i = 0; i < 40_000; i++)
+        {
+            html.Append("<summary></summary>");
+        }
+
+        Document doc = Document.Parse(html.Append("<i id=last>x</i></details>").ToString());
+        DocumentStyles styles = DocumentStyles.Create(doc);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (Node child in doc.GetElementById("last").ParentElement.Children)
+        {
+            styles.GetStyle(child);
+        }
+
+        Assert.Equal("green", styles.GetStyle(doc.GetElementById("last")).GetPropertyValue("color"));
+        Assert.True(watch.Elapsed.TotalSeconds < 60, watch.Elapsed.ToString());
+    }
 }

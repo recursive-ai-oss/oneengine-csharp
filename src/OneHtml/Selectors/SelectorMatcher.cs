@@ -1491,18 +1491,47 @@ internal static class SelectorMatcher
         }
     }
 
-    private static int SummaryOf(Document document, int details)
+    // How far back a hovered summary looks for an earlier one; past this it is taken to be the first. It bounds the work a match can cost.
+    private const int SummaryLookBack = 256;
+
+    // Whether the hovered or active node is in the details element's summary: its first summary child, which is not part of its content box.
+    private static bool OnSummary(ref MatchCtx c, PseudoKind kind, int details)
     {
-        for (Node child = new Node(document, details).FlatFirstChild; !child.IsNull; child = child.FlatNextSibling)
+        if (c.State is not { } state)
         {
-            if (child.IsElement && child.Namespace == ElementNamespace.Html && child.LocalName == "summary")
+            return false;
+        }
+
+        Node target = kind == PseudoKind.Hover ? state.Hover : state.Active;
+        if (target.IsNull || !ReferenceEquals(target.Document, c.Doc))
+        {
+            return false;
+        }
+
+        Node child = target;
+        for (int guard = 0; !child.IsNull && child.FlatParent.Index != details && guard < 1 << 20; guard++)
+        {
+            child = child.FlatParent;
+        }
+
+        if (child.IsNull || !IsSummary(child))
+        {
+            return false;
+        }
+
+        Node before = child.FlatPreviousSibling;
+        for (int i = 0; i < SummaryLookBack && !before.IsNull; i++, before = before.FlatPreviousSibling)
+        {
+            if (IsSummary(before))
             {
-                return child.Index;
+                return false;
             }
         }
 
-        return -1;
+        return true;
     }
+
+    private static bool IsSummary(Node n) => n.IsElement && n.Namespace == ElementNamespace.Html && n.LocalName == "summary";
 
     private static bool MatchCompound(ref MatchCtx c, Compound k, int el)
     {
@@ -1555,8 +1584,7 @@ internal static class SelectorMatcher
             }
 
             // The content box of a details element is hovered or active when the element is and the pointer is not on its summary.
-            if (afterContent && s.Kind == SimpleKind.PseudoClass && s.Pseudo is PseudoKind.Hover or PseudoKind.Active && SummaryOf(c.Doc, el) is var summary and >= 0
-                && PlainMatchSimple(ref c, s, summary))
+            if (afterContent && s.Kind == SimpleKind.PseudoClass && s.Pseudo is PseudoKind.Hover or PseudoKind.Active && OnSummary(ref c, s.Pseudo, el))
             {
                 return false;
             }
