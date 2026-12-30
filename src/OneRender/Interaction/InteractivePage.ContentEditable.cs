@@ -656,7 +656,7 @@ public sealed partial class InteractivePage
             }
 
             // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
-            d.PrunesEmptied = !word;
+            d.PrunesEmptied = true;
             d.JoinsBlocks = !d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
             d.HoldsEmptiedLines = !d.JoinsBlocks && !wholeLines
                 && (s.Node.Kind == NodeKind.Text ? !(s.Node.Equals(e.Node) && s.Node.Data.AsSpan(s.Offset, e.Offset - s.Offset).Contains('\n'))

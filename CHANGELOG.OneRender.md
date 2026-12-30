@@ -9,6 +9,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
 - `view-transition-name` and `view-transition-group` reject `default` and write their keywords in lower case.
 - A layer (opacity, isolation, blend mode or filter) under a rounded or shaped clip has a smooth edge in `.Image`, as a box painted straight under it does.
+### Fixed (word deletion)
+
+- Deleting a word removes the formatting elements and links it empties.
+
 ### Fixed (computed addresses)
 
 - A quote in a computed `url()` is escaped (`\"`) instead of percent encoded.
