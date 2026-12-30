@@ -76,4 +76,12 @@ public class PagedMonolithicOverflowTests
         Assert.Equal(body.Contains("break-before") ? 2 : 4, pages);
         Assert.Equal(pages, boxes.Count);
     }
+
+    [Fact]
+    public void AFixedBoxInsideAnOffsetBoxStillRepeats()
+    {
+        var marks = Boxes("<div style='height:250px'>a</div><div style='position:absolute;bottom:-100px'><div style='position:fixed;top:0;width:40px;height:10px;background:blue'></div>b</div>", 40, out int pages);
+        Assert.Equal(pages, marks.Count);
+        Assert.True(pages >= 3);
+    }
 }

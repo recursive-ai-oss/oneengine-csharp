@@ -141,8 +141,10 @@ cut at their full height, and neither repeated table headers and footers nor clo
 over it). Where the overflow ends higher than the repeated header on its last page, what follows starts below the header. A table
 row that no page holds below the header stays under it and overflows.
 
-**Positioned boxes and forced breaks.** A box placed against the initial containing block with a top or bottom offset is put on the
-page that offset falls on with pages laid end to end at their full height, however much of a page a forced break left empty.
+**Positioned boxes and forced breaks.** Some boxes placed against the initial containing block by an offset are put on the page that
+offset falls on with pages laid end to end at their full height, however much of a page a forced break left empty: a box with size
+containment and a top or bottom offset, and a box with only a bottom offset that lies within one such page. A box that holds a fixed
+box is not one of them. In a vertical root every positioned box of the initial containing block is placed so.
 
 ## Custom properties
 

@@ -16,7 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Content that cannot break and is taller than a page runs over pages of their full size; repeated table headers and footers are drawn over it, and cloned borders are left out at those page breaks.
 - A table row that no page can hold below the repeated header no longer leaves a page with only the header.
-- An absolutely positioned box placed from the page area with a top or bottom offset keeps its page across forced breaks.
+- An absolutely positioned box placed from the bottom of the page area, or one with size containment, keeps its page across forced breaks.
 - Printing counts the pages a positioned box with `overflow: clip` and size containment reaches.
 
 ### Fixed (balanced columns and floats at page breaks)

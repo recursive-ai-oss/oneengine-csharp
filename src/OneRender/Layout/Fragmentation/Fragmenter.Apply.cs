@@ -1531,9 +1531,65 @@ internal sealed partial class Fragmenter
 
     // The root of a vertical flow is cut along its block axis, which the box's physical insets reach from either side, so an absolutely
     // positioned box whose containing block is the initial containing block is not carried along by breaks in the flow.
-    private bool AnchoredToFirstPage(Box box, int c, int pi) =>
-        _kind == FragmentationKind.Page && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute && (BlockEndOffsets || HasTopOffset(box) || HasBottomOffset(box))
-        && !ParentIsFlexOrGrid(c) && !HasPositionedAncestor(pi);
+    private bool AnchoredToFirstPage(Box box, int c, int pi)
+    {
+        if (_kind != FragmentationKind.Page || box.IsNull || !IsAbsolute(box) || ParentIsFlexOrGrid(c) || HasPositionedAncestor(pi))
+        {
+            return false;
+        }
+
+        Rect r = _t.BorderBoxOf(c);
+        return SitsOnEndToEndPages(box, _af[pi].SrcTop + r.Y, r.Height);
+    }
+
+    // Whether an absolutely positioned box of the initial containing block is placed by its offset on pages laid end to end at their
+    // full height, whole. In a vertical root every such box is. Otherwise it is one that could not be fragmented differently by it: a
+    // box with size containment and an offset, or a box placed from the bottom that lies within one of those pages; and no box that
+    // holds a fixed one, which has to be found to be repeated.
+    private bool SitsOnEndToEndPages(Box box, double top, double height)
+    {
+        if (box.Values.Position != PositionKind.Absolute)
+        {
+            return false;
+        }
+
+        if (BlockEndOffsets)
+        {
+            return true;
+        }
+
+        bool fromTop = HasTopOffset(box);
+        if (box.Values.HasSizeContainment ? !fromTop && !HasBottomOffset(box)
+            : fromTop || !HasBottomOffset(box) || !(_avoidLimit >= 1 && _avoidLimit < 1e29) || Math.Floor((top + Eps) / _avoidLimit) != Math.Floor((top + height - Eps) / _avoidLimit))
+        {
+            return false;
+        }
+
+        return !MayHoldFixed(box);
+    }
+
+    // Looks at a bounded number of descendants; a larger subtree counts as holding one.
+    private static bool MayHoldFixed(Box box)
+    {
+        int left = 64;
+        for (Box c = box.FirstChild; !c.IsNull;)
+        {
+            if (c.Values.Position == PositionKind.Fixed || --left < 0)
+            {
+                return true;
+            }
+
+            Box next = c.FirstChild;
+            for (Box up = c; next.IsNull && up.Index != box.Index; up = up.Parent)
+            {
+                next = up.NextSibling;
+            }
+
+            c = next;
+        }
+
+        return false;
+    }
 
     private bool HasPositionedAncestor(int pi)
     {

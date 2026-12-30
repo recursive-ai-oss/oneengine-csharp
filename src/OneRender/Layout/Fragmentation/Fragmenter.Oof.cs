@@ -323,11 +323,11 @@ internal sealed partial class Fragmenter
         return end;
     }
 
-    // Whether Apply places this box by AnchoredToFirstPage, asked before the frames it reads exist.
-    private bool AnchoredToPages(Box b)
+    // Whether Apply places this box by AnchoredToFirstPage, asked before the frames that reads exist. A vertical root's boxes are
+    // counted in the strip.
+    private bool AnchoredToPages(Box b, double top, double height)
     {
-        if (_kind != FragmentationKind.Page || b.Values.Position != PositionKind.Absolute || (!BlockEndOffsets && !HasTopOffset(b) && !HasBottomOffset(b))
-            || (!b.Parent.IsNull && b.Parent.Context is FormattingContext.Flex or FormattingContext.Grid))
+        if (_kind != FragmentationKind.Page || BlockEndOffsets || (!b.Parent.IsNull && b.Parent.Context is FormattingContext.Flex or FormattingContext.Grid))
         {
             return false;
         }
@@ -341,7 +341,7 @@ internal sealed partial class Fragmenter
             }
         }
 
-        return true;
+        return SitsOnEndToEndPages(b, top, height);
     }
 
     // Walks every fragment once, in tree order with an explicit stack, tracking whether a positioned (or transformed) box is open.
@@ -406,7 +406,7 @@ internal sealed partial class Fragmenter
                         h = Math.Max(h, _t.OverflowOf(node).Bottom);
                     }
 
-                    if (abs && AnchoredToPages(b))
+                    if (abs && AnchoredToPages(b, nodeTop, r.Height))
                     {
                         _anchoredEnd = Math.Max(_anchoredEnd, nodeTop + h);
                     }
