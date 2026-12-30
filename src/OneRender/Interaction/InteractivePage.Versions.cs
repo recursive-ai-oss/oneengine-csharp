@@ -12,8 +12,9 @@ public sealed partial class InteractivePage
     private WorkingSnapshot? _madeVersion;
 
     // Arrays given up and not yet written again. The owner elements of gathered sheets stay on the arrays they were read from, so few
-    // are made and they are not dropped one for another.
-    private const int MostSpares = 2;
+    // are made and they are not dropped one for another. A dispatch holds every version its flushes replace until it is over: as many are
+    // kept as a keystroke's flushes take, so that each is written over an earlier one, not whole into new arrays.
+    private const int MostSpares = 6;
     private readonly Stack<SlotColumns> _spares = new(MostSpares);
 
     // The version of the document as it stands, committed.
