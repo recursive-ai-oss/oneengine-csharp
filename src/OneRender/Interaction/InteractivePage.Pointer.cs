@@ -1022,6 +1022,15 @@ public sealed partial class InteractivePage
     {
         int button = Math.Clamp(p.Button, 0, 4);
         bool chorded = !touch && OtherButtonsDown(in p);
+        InputOutcome released = InputOutcome.None;
+        if (button == 0 && !_active.IsNull)
+        {
+            // The element is no longer being actively pointed at once the button is up: :active is gone before any release listener runs.
+            _active = default;
+            MarkDirty();
+            released = FlushStates();
+        }
+
         ReleaseDefaultPrevented = !FirePointerOnly(chorded ? "pointermove" : "pointerup", true, true, target, in p, default);
         bool touchEndCanceled = touch && !FireTouch("touchend", slot, in p);
         // Only a tap is followed by the legacy mouse events and a click: not a contact that moved away, even one that came back.
@@ -1042,7 +1051,7 @@ public sealed partial class InteractivePage
             target = Renode(target);
         }
 
-        InputOutcome outcome = button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None;
+        InputOutcome outcome = released | (button == 0 ? LightDismiss(Renode(target), in p, default) : InputOutcome.None);
         Node down = _downTarget[button];
         _downTarget[button] = default;
 

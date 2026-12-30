@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
 - `InteractivePage.StartPendingAnimations` (new) ends a rendering update, so animations made in its frame callbacks start at the current frame.
+### Fixed (release, vertical ranges and joins in editing)
+
+- `:active` is gone before the `pointerup`, `mouseup` and `click` listeners run.
+- Range rectangles of vertical text run along the line: a collapsed range lies across its column, and `Selection.modify` by line moves between columns.
+- Deleting across two blocks keeps the `meta`, `link`, `base`, `script`, `style`, `title` and `template` elements between them that are not shown, and does not join a `script`, `style` or `title` shown as a block.
 
 ### Added (the pseudo-element of pointer events)
 
