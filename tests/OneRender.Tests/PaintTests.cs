@@ -167,6 +167,19 @@ public class PaintTests
     }
 
     [Fact]
+    public void TwoBoxesCentringAnImageOnTheSamePointDrawItOnTheSamePixels()
+    {
+        // Both place the 38.5px wide image at x = 68.25 and y = 70: the second covers the first, however the boxes' own edges snap.
+        static string At(string at, string size, string color) => "<div style='position:absolute;left:" + at + ";top:" + at + ";width:" + size
+            + ";height:" + size + ";background:linear-gradient(" + color + "," + color + ") no-repeat center / 38.5px 35px'></div>";
+        RgbaImage img = Render(At("43.75px", "87.5px", "red") + At("17.5px", "140px", "green"), 160);
+        Assert.Equal(White, Px(img, 67, 87));
+        Assert.Equal(Green, Px(img, 68, 70));
+        Assert.Equal(Green, Px(img, 106, 104));
+        Assert.Equal(White, Px(img, 107, 87));
+    }
+
+    [Fact]
     public void PositionedBoxesPaintOverInFlowContentWhateverTheTreeOrder()
     {
         // Step 8 comes after steps 4 and 7, so an earlier positioned box is still above a later in-flow one.
