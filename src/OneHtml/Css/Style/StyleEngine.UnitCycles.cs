@@ -178,7 +178,8 @@ internal sealed partial class StyleEngine
 
     /// <summary>Whether the declaration reads the parent's font: a font-relative unit in a <c>font-*</c> property other than <c>font-size</c>.</summary>
     internal static bool ReadsParentFont(int slot, StyleValue value) =>
-        TakesParentFontUnits[slot] && UsesUnitOf(value.Tokens, fontSize: true, root: false);
+        // An initial value has no tokens.
+        TakesParentFontUnits[slot] && !value.IsInitial && value.Tokens.TryGetBounds(out _, out _, out _) && UsesUnitOf(value.Tokens, fontSize: true, root: false);
 
     // What a root element's font-* units are of: the initial font (CSS Values 4 section 6.1.1).
     private LengthContext InitialFontLengths()
