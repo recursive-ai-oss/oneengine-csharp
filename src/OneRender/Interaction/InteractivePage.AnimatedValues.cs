@@ -30,6 +30,14 @@ public sealed partial class InteractivePage
             return null;
         }
 
+        // The two halves of border-spacing cascade as properties of their own but move as the one value the page lays out with.
+        if (property is "-webkit-border-horizontal-spacing" or "-webkit-border-vertical-spacing")
+        {
+            string? both = GetAnimatedValue(element, "border-spacing", pseudo);
+            int space = both?.IndexOf(' ', StringComparison.Ordinal) ?? -1;
+            return space < 0 ? both : property == "-webkit-border-horizontal-spacing" ? both![..space] : both![(space + 1)..];
+        }
+
         FlushPending();
         if (pseudo == PseudoElementTarget.None && SvgAnimatedProperty(motion, element, property) is { } timed)
         {

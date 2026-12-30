@@ -42,6 +42,13 @@ public class TableModelTests
     }
 
     [Fact]
+    public void ACellMinWidthWinsOverASmallerMaxWidth()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run("<table id=t><tr><td id=a style='width:200px;min-width:150px;max-width:100px'></td></tr></table>", Flat);
+        TableLayoutTests.Is(l, "t", 0, 0, 150, 0);
+    }
+
+    [Fact]
     public void ACellMinHeightDoesNotRaiseTheRow()
     {
         TableLayoutTests.Lay l = TableLayoutTests.Run("<table id=t><tr><td id=a style='min-height:80px'>" + Box(10, 10) + "</td></tr></table>", Flat);

@@ -110,9 +110,11 @@ public sealed partial class BlockLayoutEngine
             cell.Max = Math.Max(cell.Min, cell.Fixed);
         }
 
+        double minOuter = 0;
         if (cv.MinWidth.Kind == LengthKind.Px)
         {
             double mo = cv.BoxSizing == BoxSizingKind.BorderBox ? cv.MinWidth.Value : cv.MinWidth.Value + ph;
+            minOuter = mo;
             cell.Min = Math.Max(cell.Min, mo);
             cell.Max = Math.Max(cell.Max, cell.Min);
         }
@@ -121,7 +123,8 @@ public sealed partial class BlockLayoutEngine
         {
             // A cell's max-width caps both of its contributions, whatever they are (the table model leaves this open; browsers apply it).
             double xo = cv.BoxSizing == BoxSizingKind.BorderBox ? cv.MaxWidth.Value : cv.MaxWidth.Value + ph;
-            xo = Math.Max(xo, ph);
+            // CSS 2 section 10.4: where min-width and max-width cross, min-width wins.
+            xo = Math.Max(Math.Max(xo, ph), minOuter);
             cell.Min = Math.Min(cell.Min, xo);
             cell.Max = Math.Max(cell.Min, Math.Min(cell.Max, xo));
             if (!double.IsNaN(cell.Fixed))
@@ -518,7 +521,6 @@ public sealed partial class BlockLayoutEngine
     /// <summary>The min-content and max-content widths of a table box (content box), asked by shrink-to-fit parents (CSS Sizing 3 §5).</summary>
     private const double FixedPercentTableMaxContent = 1_000_000;
 
-    // Inside a cell the same request would widen the outer table's column without end, so it is not made there.
     private static bool InsideTableCell(Box table)
     {
         int depth = 0;
@@ -586,10 +588,10 @@ public sealed partial class BlockLayoutEngine
             }
 
             max = Math.Max(min, max);
-            if (table.Values.TableLayout == TableLayoutKind.Fixed && table.Values.Width.IsPercentage && !InsideTableCell(table))
+            if (table.Values.TableLayout == TableLayoutKind.Fixed && table.Values.Width.IsPercentage)
             {
-                // A fixed-layout table with a percentage width asks for all the room there is, as browsers have it, so a shrink-to-fit parent
-                // or a flex item around it does not collapse to the table's (often empty) content.
+                // A fixed-layout table with a percentage width asks for all the room there is, as browsers have it, so a shrink-to-fit parent,
+                // a flex item or a table cell around it does not collapse to the table's (often empty) content.
                 max = Math.Max(max, FixedPercentTableMaxContent);
             }
 
