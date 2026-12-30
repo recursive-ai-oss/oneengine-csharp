@@ -689,7 +689,15 @@ internal sealed partial class AnimationController
     // Losing its time is no end for an animation: what was waiting or running is cancelled (CSS Animations 2 section 4.2).
     private void EmitIdle(ElementEffects e, AnimationInstance a, double elapsed)
     {
-        if (a.EventPhase is EffectPhase.Before or EffectPhase.Active)
+        bool cancelled = a.EventPhase is EffectPhase.Before or EffectPhase.Active;
+        if (cancelled && InSkippedContents(e.Key))
+        {
+            // CSS Containment 2 section 4: held like any other event until the subtree shows again.
+            a.Finished = a.Progress is null;
+            return;
+        }
+
+        if (cancelled)
         {
             Emit(MotionEventKind.AnimationCancel, e.Key, a.Name, elapsed, Clock, a.Order, a);
         }
