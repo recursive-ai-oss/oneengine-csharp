@@ -76,6 +76,16 @@ public class ScrollableOverflowExtentTests
         Assert.Equal(210, ScrollHeight(display, "transform:translateY(150px);height:50px", "padding-bottom:40px;"));
     }
 
+    [Theory]
+    [InlineData("<span style='display:inline-block;width:70px'><span style='display:block;width:80px;height:10px'></span></span>", 100)]
+    [InlineData("<span style='display:inline-block;width:72px;height:10px'></span>", 102)]
+    public void EndPaddingFollowsTheLinesOwnContentNotWhatOverflowsIt(string content, int width)
+    {
+        // 100 px wide with 30 px of end padding: the line holds 70 px.
+        InteractivePage p = Ix.Page("<div id=s>" + content + "</div>", 400, 300, "#s{overflow:auto;width:70px;padding-right:30px}");
+        Assert.Equal(width, p.Layout.ScrollWidth(Ix.Id(p, "s")));
+    }
+
     [Fact]
     public void AFloatIsInFlowContentForTheEndPadding()
     {
