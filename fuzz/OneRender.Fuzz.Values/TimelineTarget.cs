@@ -134,7 +134,14 @@ internal static class TimelineTarget
             return;
         }
 
-        ComputedValues v = p.Page.Styled.FindBySource(n.Index).Values;
+        // An element with no styled node has no computed values.
+        var styled = p.Page.Styled.FindBySource(n.Index);
+        if (styled.IsNull)
+        {
+            return;
+        }
+
+        ComputedValues v = styled.Values;
         for (PropertyId property = PropertyId.AnimationTimeline; property <= PropertyId.TriggerScope; property++)
         {
             _ = ComputedValueText.Get(property, v);
