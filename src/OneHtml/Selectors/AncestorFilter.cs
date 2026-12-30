@@ -35,8 +35,9 @@ internal sealed class AncestorFilter
     // and for an element a cascade has tried selectors on its own names.
     private sealed class Block
     {
-        public readonly ulong[]?[] Under = new ulong[]?[BlockSize];
-        public readonly ulong[] Own = new ulong[BlockSize];
+        // Each made when first written: a stretch of the arena is often asked for only one of the two.
+        public ulong[]?[]? Under;
+        public ulong[]? Own;
     }
 
     // The set above an element that has no element above it.
@@ -139,9 +140,9 @@ internal sealed class AncestorFilter
     public ulong OwnNames(int element)
     {
         // Read and written whole: half of a word would reject what matches.
-        if (_blocks[element >> BlockShift] is { } block)
+        if (_blocks[element >> BlockShift] is { Own: { } own })
         {
-            ulong names = Volatile.Read(ref block.Own[element & (BlockSize - 1)]);
+            ulong names = Volatile.Read(ref own[element & (BlockSize - 1)]);
             if (names != 0)
             {
                 return names;
@@ -163,13 +164,15 @@ internal sealed class AncestorFilter
             own.Add(Hash(_doc.Names.NameOf(a.AName[i]), AttributeSalt));
         }
 
-        Volatile.Write(ref BlockOf(element).Own[element & (BlockSize - 1)], names);
+        Volatile.Write(ref Made(ref BlockOf(element).Own)[element & (BlockSize - 1)], names);
         return names;
     }
 
     /// <summary>The bit <see cref="OwnNames"/> sets for an id, class or attribute name, each in any ASCII case.</summary>
     public static ulong BitOf(string name, SimpleKind kind) =>
         1UL << (int)(Hash(name, kind == SimpleKind.Id ? IdSalt : kind == SimpleKind.Class ? ClassSalt : AttributeSalt) % 63);
+
+    private static T[] Made<T>(ref T[]? array) => Volatile.Read(ref array) ?? Interlocked.CompareExchange(ref array, new T[BlockSize], null) ?? array!;
 
     private Block BlockOf(int node)
     {
@@ -189,7 +192,7 @@ internal sealed class AncestorFilter
         return a.Kind[p] == (byte)NodeKind.Element ? p : a.Kind[p] == (byte)NodeKind.ShadowRoot ? a.Aux[p] : -1;
     }
 
-    private ulong[]? Done(int node) => Volatile.Read(ref BlockOf(node).Under[node & (BlockSize - 1)]);
+    private ulong[]? Done(int node) => Volatile.Read(ref Made(ref BlockOf(node).Under)[node & (BlockSize - 1)]);
 
     // The names on an element and on its ancestors: what is above its children.
     private ulong[] Under(int element)
@@ -232,7 +235,7 @@ internal sealed class AncestorFilter
         var into = new IntoBits(bits);
         Visit(new Node(_doc, node), ref into);
         ulong[] under = bits.SequenceEqual(above) ? above : bits.ToArray();
-        Volatile.Write(ref BlockOf(node).Under[node & (BlockSize - 1)], under);
+        Volatile.Write(ref Made(ref BlockOf(node).Under)[node & (BlockSize - 1)], under);
         return under;
     }
 
