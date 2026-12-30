@@ -662,7 +662,9 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        string key = input.Key ?? string.Empty;
+        // In vertical text the arrows are read along the line and across the lines, as the page shows them.
+        KeyInput turned = input with { Key = TurnArrow(input.Key ?? string.Empty, FrameAt(c.Focus)) };
+        string key = turned.Key;
         bool ctrl = (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool alt = (input.Modifiers & KeyModifiers.Alt) != 0;
         bool shift = (input.Modifiers & KeyModifiers.Shift) != 0;
@@ -681,7 +683,7 @@ public sealed partial class InteractivePage
 
         if (ctrl && !alt)
         {
-            string shortcut = input.ShortcutKey;
+            string shortcut = turned.ShortcutKey;
             switch (shortcut.ToLowerInvariant())
             {
                 case "a":
@@ -959,6 +961,7 @@ public sealed partial class InteractivePage
         DomPoint target = c.Focus;
         _hostMoveScrolled = InputOutcome.None;
         bool keepGoal = false;
+        bool vertical = FrameAt(c.Focus) != FlowFrame.HorizontalTb;
         switch (key)
         {
             case "ArrowLeft":
@@ -979,7 +982,7 @@ public sealed partial class InteractivePage
 
             case "ArrowUp":
             case "ArrowDown":
-                target = MoveByLine(c, key == "ArrowDown");
+                target = vertical ? MoveByVerticalLine(c, key == "ArrowDown", true, ct) : MoveByLine(c, key == "ArrowDown");
                 keepGoal = true;
                 break;
             case "PageUp":
@@ -989,7 +992,8 @@ public sealed partial class InteractivePage
                 break;
             case "Home":
             case "End":
-                target = big ? (key == "End" ? c.Dom.End() : c.Dom.Start()) : MoveToLineEdge(c, key == "End");
+                target = big ? (key == "End" ? c.Dom.End() : c.Dom.Start())
+                    : vertical ? MoveByVerticalLine(c, key == "End", false, ct) : MoveToLineEdge(c, key == "End");
                 break;
         }
 
@@ -1122,6 +1126,46 @@ public sealed partial class InteractivePage
 
         element = n;
         return true;
+    }
+
+    private FlowFrame FrameOfElement(Node element)
+    {
+        StyledNode style = element.IsNull ? default : _page.Styled.FindBySource(element.Index);
+        return style.IsNull ? FlowFrame.HorizontalTb : style.Values.OwnFrame;
+    }
+
+    private FlowFrame FrameAt(DomPoint point) => FrameOfElement(SnapNode(HostDom.IsText(point.Node) ? point.Node.Parent : point.Node));
+
+    // The arrow of horizontal text that does what this one does in vertical text: the keys along the line move by character or word, those
+    // across it by line, towards the side the lines follow each other to.
+    private static string TurnArrow(string key, FlowFrame frame)
+    {
+        if (frame == FlowFrame.HorizontalTb)
+        {
+            return key;
+        }
+
+        bool up = frame == FlowFrame.SidewaysLr, leftwards = frame == FlowFrame.VerticalRl;
+        return key switch
+        {
+            "ArrowUp" => up ? "ArrowRight" : "ArrowLeft",
+            "ArrowDown" => up ? "ArrowLeft" : "ArrowRight",
+            "ArrowLeft" => leftwards ? "ArrowDown" : "ArrowUp",
+            "ArrowRight" => leftwards ? "ArrowUp" : "ArrowDown",
+            _ => key,
+        };
+    }
+
+    // Line moves and line ends of vertical text, found as Selection.modify finds them: in the line's own frame.
+    private DomPoint MoveByVerticalLine(HostCtx c, bool forward, bool nextLine, CancellationToken ct)
+    {
+        CaretText text = ReadCaretText(c.Host, c.Focus, out int at, ct);
+        if (at < 0 || text.Units.Count == 0)
+        {
+            return c.Focus;
+        }
+
+        return text.PointAt(LineDestination(text, at, forward, nextLine, c.Focus, ct));
     }
 
     private DomPoint MoveByLine(HostCtx c, bool down)
