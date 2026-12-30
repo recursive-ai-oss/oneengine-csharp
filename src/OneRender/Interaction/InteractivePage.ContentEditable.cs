@@ -819,8 +819,9 @@ public sealed partial class InteractivePage
         switch (key)
         {
             case "Enter":
-                // In a plaintext-only host the key is a line break, also inside a block; the insertParagraph command still splits one.
-                outcome = shift || c.Dom.Plain ? HostInsertLineBreak(t, ct) : HostInsertParagraph(t, ct);
+                // In a plaintext-only host the key is a line break, also inside a block (unless the whole document is being designed); the
+                // insertParagraph command still splits one.
+                outcome = shift || (c.Dom.Plain && !DesignMode) ? HostInsertLineBreak(t, ct) : HostInsertParagraph(t, ct);
                 return true;
             case "Backspace":
                 outcome = HostDelete(false, false, t, ct);
