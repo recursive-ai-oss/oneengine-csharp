@@ -60,6 +60,13 @@ public class FieldSizingTests
     }
 
     [Fact]
+    public void ASpecifiedWidthHoldsTheSpinButtons()
+    {
+        InteractivePage p = Load("<input id=a type=number style='width:20ch'><input id=b type=number class=c style='width:20ch' value=1234>");
+        Assert.Equal(Size(p, "a").W, Size(p, "b").W);
+    }
+
+    [Fact]
     public void ASpecifiedHeightIsKept()
     {
         InteractivePage p = Load("<input id=a class=c placeholder=text style='height:0;padding:0;border:0'>");
