@@ -22,6 +22,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A table row that no page can hold below the repeated header no longer leaves a page with only the header.
 - An absolutely positioned box placed from the bottom of the page area, or one with size containment, keeps its page across forced breaks.
 - Printing counts the pages a positioned box with `overflow: clip` and size containment reaches.
+### Fixed (deleting in editing hosts)
+
+- White space that does not show is taken with what is deleted or typed beside it, instead of turning into visible no-break spaces, and `getTargetRanges()` covers it.
+- Items of flex and grid containers are joined as blocks; hidden content is stepped over; `progress`, `meter` and loaded `object` elements are deleted whole.
+- Deleting selected list items leaves an empty item only where no other item follows, and Backspace in an empty nested item moves it up a level.
+- Text that a deletion moves out of a block keeps the colour, font and other text styles that block declared.
+- Text typed over all of a link's text stays in the link; over a selection that goes past the link's end it comes after it.
+- Backspace and Delete beside a horizontal rule remove the rule alone; an empty line before a block is deleted into the block.
+- Enter in a `plaintext-only` host breaks the line instead of splitting the block the caret is in.
+- `insertText` of a line feed alone is `insertParagraph`, so the typing style carries to the new line.
+- Backspace removes the last combining mark or Hangul jamo of a cluster, and `insertLineBreak` and pasted markup leave no emptied formatting behind.
 
 ### Fixed (balanced columns and floats at page breaks)
 

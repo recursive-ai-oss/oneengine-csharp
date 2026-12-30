@@ -87,7 +87,7 @@ public sealed partial class Painter
         Insets border = _tree.BorderOf(f);
         double x = Snap(_absX[f] + border.Left), y = Snap(_absY[f] + border.Top);
         double w = Math.Max(0, bb.Width - border.Horizontal), h = Math.Max(0, bb.Height - border.Vertical);
-        ScrollbarBits.Gutters(in v, bars, out double gl, out double gr, out double gb);
+        ScrollbarBits.PhysicalGuttersOf(_boxes, box, in v, out double gl, out double gr, out double gb);
         ScrollRange range = ScrollRange.Of(_tree, f, in v);
         ScrollbarGeometry.Place(bars, v.Direction == DirectionKind.Rtl, ScrollbarBits.Width(in v), ScrollbarBits.Height(in v), v.CustomScrollbar, x, y, w, h, gl, gr, gb, in range, out ScrollbarAxis vertical, out ScrollbarAxis horizontal);
         BarColors(in v, out PaintColor track, out PaintColor thumb);

@@ -187,7 +187,7 @@ public sealed partial class BoxTree : IStyleHolder
         {
             if (_node[c] >= 0 && (BoxKind)_kind[c] == BoxKind.Container && string.Equals(NodeOf(c).TagName, "body", StringComparison.OrdinalIgnoreCase))
             {
-                return new Box(this, c);
+                return HasEarlierBody(NodeOf(c)) ? default : new Box(this, c);
             }
 
             if (((BoxTraits)_flags[c] & BoxTraits.Anonymous) != 0 && _first[c] >= 0)
@@ -205,6 +205,25 @@ public sealed partial class BoxTree : IStyleHolder
         }
 
         return default;
+    }
+
+    // Only the first body element propagates (CSS Overflow 3 §3.3): when it has no box, a later body's box does not stand in for it.
+    private bool HasEarlierBody(StyledNode body)
+    {
+        if (Styled.SourceDocument is not { } document || body.SourceIndex < 0)
+        {
+            return false;
+        }
+
+        for (RecursiveAI.OneHtml.Node n = document.GetNode(body.SourceIndex).PreviousSibling; !n.IsNull; n = n.PreviousSibling)
+        {
+            if (n.IsElement && string.Equals(n.LocalName, "body", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal int ParentOf(int i) => _parent[i];

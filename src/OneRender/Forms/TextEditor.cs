@@ -66,6 +66,9 @@ internal sealed class TextEditor
     /// <summary>The value.</summary>
     public ReadOnlySpan<char> Text => new(_buf, 0, _len);
 
+    /// <summary>Counts the changes of the value.</summary>
+    internal int Revision { get; private set; }
+
     /// <summary>The number of code units in the value.</summary>
     public int Length => _len;
 
@@ -117,6 +120,7 @@ internal sealed class TextEditor
         Ensure(text.Length);
         text.CopyTo(_buf);
         _len = text.Length;
+        Revision++;
         Anchor = Focus = _len;
         ValueSets++;
         ClearHistory();
@@ -209,6 +213,7 @@ internal sealed class TextEditor
 
         text.CopyTo(_buf.AsSpan(start));
         _len += delta;
+        Revision++;
         // Insertion cut short by maxlength: the caret still goes after all the text that was offered, as far as the value reaches.
         Anchor = Focus = text.Length < offered ? Math.Min(start + offered, _len) : start + text.Length;
         if (_undoCount > 0)
@@ -361,6 +366,7 @@ internal sealed class TextEditor
 
         with.CopyTo(_buf.AsSpan(pos));
         _len += delta;
+        Revision++;
     }
 
     // ------------------------------------------------------------------ boundaries
@@ -395,8 +401,8 @@ internal sealed class TextEditor
 
     /// <summary>
     /// Where Backspace starts deleting from <paramref name="offset"/>: the start of the grapheme cluster, except that a combining mark on a
-    /// letter goes alone (the base letter stays), as in Chrome. Emoji sequences (joiners, variation selectors, skin tones, keycaps, tags)
-    /// and everything else go as a whole cluster.
+    /// letter and a Hangul jamo go alone (what is before them stays), as in Chrome. Emoji sequences (joiners, variation selectors, skin
+    /// tones, keycaps, tags) and everything else go as a whole cluster.
     /// </summary>
     /// <param name="offset">A caret offset.</param>
     /// <returns>The offset to delete back to.</returns>
@@ -404,12 +410,17 @@ internal sealed class TextEditor
     {
         int cluster = PreviousCluster(offset);
         offset = Math.Clamp(offset, 0, _len);
-        if (offset - cluster < 2)
+        return cluster + BackspaceStart(new ReadOnlySpan<char>(_buf, cluster, offset - cluster));
+    }
+
+    // Where in one grapheme cluster Backspace starts deleting.
+    internal static int BackspaceStart(ReadOnlySpan<char> text)
+    {
+        if (text.Length < 2)
         {
-            return cluster;
+            return 0;
         }
 
-        ReadOnlySpan<char> text = new(_buf, cluster, offset - cluster);
         int last = text.Length - 1;
         if (char.IsLowSurrogate(text[last]) && last > 0)
         {
@@ -418,13 +429,14 @@ internal sealed class TextEditor
 
         if (last == 0 || Rune.DecodeFromUtf16(text[last..], out Rune tail, out _) != System.Buffers.OperationStatus.Done)
         {
-            return cluster;
+            return 0;
         }
 
         UnicodeCategory cat = Rune.GetUnicodeCategory(tail);
-        if (cat is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.SpacingCombiningMark))
+        if (cat is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.SpacingCombiningMark)
+            && tail.Value is not (>= 0x1100 and <= 0x11FF))
         {
-            return cluster;
+            return 0;
         }
 
         foreach (Rune r in text.EnumerateRunes())
@@ -432,11 +444,11 @@ internal sealed class TextEditor
             int v = r.Value;
             if (v is 0x200D or 0xFE0F or 0x20E3 or (>= 0x1F3FB and <= 0x1F3FF) or (>= 0xE0020 and <= 0xE007F) || Rune.GetUnicodeCategory(r) == UnicodeCategory.OtherSymbol)
             {
-                return cluster;
+                return 0;
             }
         }
 
-        return cluster + last;
+        return last;
     }
 
     /// <summary>The offset of the grapheme cluster boundary after <paramref name="offset"/>.</summary>

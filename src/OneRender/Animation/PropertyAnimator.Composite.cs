@@ -59,7 +59,9 @@ internal static partial class PropertyAnimator
 
                 Length a = GetLength(in underlying, id), b = GetLength(in effect, id);
                 bool sized = IsSizingProperty(id) && CalcSizePair(a, b, underlying.Ext.InterpolateKeywords);
-                if (!sized && (!LengthLike(a, true) || !LengthLike(b, true)))
+                // `normal` is a zero to add to only where it is one for interpolation: not a gap, whose normal may be 1em.
+                bool zeroForNormal = id is PropertyId.LetterSpacing or PropertyId.WordSpacing;
+                if (!sized && (!LengthLike(a, zeroForNormal) || !LengthLike(b, zeroForNormal)))
                 {
                     break;
                 }
