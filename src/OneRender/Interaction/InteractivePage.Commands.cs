@@ -20,7 +20,11 @@ public sealed partial class InteractivePage
             TakesParagraphs = TakesParagraphs(mutableHost),
             ParagraphTag = _paragraphSeparator,
             AuthorWhiteSpace = AuthorStylesWhiteSpace,
+            IsItem = IsFlexOrGridItem,
         };
+
+    private bool IsFlexOrGridItem(MutableNode element) =>
+        StyledOfMutable(element.Parent) is { IsNull: false } parent && parent.Values.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid;
 
     // Elements whose content is phrasing hold no paragraph (HTML content models), and neither does a box laid out inline.
     private bool TakesParagraphs(MutableNode host)

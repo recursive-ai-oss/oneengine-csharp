@@ -919,7 +919,12 @@ public sealed partial class InteractivePage
             if (nodes is not null)
             {
                 DropStylesInEffect(nodes, at.Node);
-                return d.InsertNodes(at, nodes, splitParagraph: nodes.Exists(n => n.Kind == NodeKind.Element && IsBlockTag(n.LocalName)));
+                return RewriteStylesAfter(d.InsertNodes(at, nodes, splitParagraph: nodes.Exists(n => n.Kind == NodeKind.Element && IsBlockTag(n.LocalName))));
+            }
+
+            if (html is not null && !d.Plain && !asPlainText && text.IndexOf('\n') < 0)
+            {
+                return RewriteStylesAfter(d.InsertText(at, text));
             }
 
             if (d.Plain || (asPlainText && d.PreservesBreaks(at.Node)))
@@ -943,6 +948,21 @@ public sealed partial class InteractivePage
                 from = nl + 1;
             }
         }, ct, plain ? null : pasted, atSelection: true, transferHtml: html);
+    }
+
+    // After a paste of rich content Chrome writes the style attributes that follow it on the line out again in their serialized form.
+    private static DomPoint RewriteStylesAfter(DomPoint end)
+    {
+        for (MutableNode n = HostDom.IsText(end.Node) ? end.Node.NextSibling : default; !n.IsNull; n = n.NextSibling)
+        {
+            // A custom property's name keeps its case: such an attribute is left as it is.
+            if (n.Kind == NodeKind.Element && n.GetAttribute("style") is { } style && !style.Contains("--", StringComparison.Ordinal))
+            {
+                EditingCommands.Rewrite(n);
+            }
+        }
+
+        return end;
     }
 
     // ------------------------------------------------------------------ moving the caret
