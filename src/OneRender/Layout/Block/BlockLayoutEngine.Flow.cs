@@ -612,7 +612,7 @@ public sealed partial class BlockLayoutEngine
             bool fromItems = !double.IsNaN(t.InflowEnd) && context is FormattingContext.Grid or FormattingContext.Flex;
             double autoH = fromItems ? t.InflowEnd - t.ContentTop : cursor + StrutAtEnd(in t);
             ContentKeywordClamp(in t, ref contentH, context == FormattingContext.Flex && !(autoH > 0) ? contentH : autoH);
-            CalcSizeHeights(in t, ref contentH, context == FormattingContext.Flex && !(autoH > 0) ? contentH : autoH, 0);
+            CalcSizeContentLimits(in t, ref contentH, autoH);
             StrutClear();
         }
         else
@@ -1077,6 +1077,34 @@ public sealed partial class BlockLayoutEngine
         }
 
         if (v.MaxHeight.Kind == LengthKind.CalcSize && CalcSizeBlock(v.MaxHeight, autoH, pv, borderBox, basisPct, out double mx))
+        {
+            contentH = Math.Min(contentH, mx);
+        }
+    }
+
+    // A given height still has its minimum and maximum when they are calculated on a content keyword. A flex or grid item's size is its
+    // container's to give, and takes these into account there.
+    private void CalcSizeContentLimits(in Frame t, ref double contentH, double autoH)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
+        bool min = v.MinHeight.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.MinHeight);
+        bool max = v.MaxHeight.Kind == LengthKind.CalcSize && CalcSizeBasisIsContent(v.MaxHeight);
+        if (!(min || max) || v.Height.Kind == LengthKind.CalcSize
+            || (_boxes.ParentOf(t.Box) is var parent && parent >= 0 && _boxes.Make(parent).Context is FormattingContext.Flex or FormattingContext.Grid))
+        {
+            return;
+        }
+
+        double pv = t.ContentTop + t.BottomEdge;
+        bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
+        double basis = PercentBasisH(in t);
+        double percent = double.IsNaN(basis) ? 0 : basis;
+        if (min && CalcSizeBlock(v.MinHeight, autoH, pv, borderBox, percent, out double mn))
+        {
+            contentH = Math.Max(contentH, mn);
+        }
+
+        if (max && CalcSizeBlock(v.MaxHeight, autoH, pv, borderBox, percent, out double mx))
         {
             contentH = Math.Min(contentH, mx);
         }

@@ -482,8 +482,9 @@ public sealed partial class ComputedStyle
         }
 
         string math = SpecifiedValueText.Serialize(v.Tokens, LengthContextFor(FontSizePx));
-        return math.StartsWith("calc(", StringComparison.Ordinal) && math.EndsWith("%)", StringComparison.Ordinal)
-            && double.TryParse(math.AsSpan(5, math.Length - 7), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double percent)
+        ReadOnlySpan<char> number = math.StartsWith("calc(", StringComparison.Ordinal) ? math.AsSpan(5, math.Length - 6) : math;
+        return number.EndsWith("%")
+            && double.TryParse(number[..^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double percent)
             ? CssUnits.FormatNumber(Math.Max(0, percent)) + "%"
             : math;
     }
