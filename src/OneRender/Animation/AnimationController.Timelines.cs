@@ -209,7 +209,14 @@ internal sealed partial class AnimationController
         Normalize(a, binding);
         Align(a, binding);
         double now = a.CurrentTime;
-        changed |= !now.Equals(a.SampledTime);
+        if (!now.Equals(a.SampledTime))
+        {
+            // Web Animations 1 section 4.4.15: the timeline moving is what finishes an animation, or takes it back.
+            changed = true;
+            a.UpdateFinishedState(false, false);
+            now = a.CurrentTime;
+        }
+
         a.SampledTime = now;
         return changed;
     }
@@ -388,12 +395,12 @@ internal sealed partial class AnimationController
         int i = Array.LastIndexOf(style.ScrollNames, name);
         if (i >= 0)
         {
-            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[i % style.ScrollAxes.Length], Length.Auto, Length.Auto);
+            return SharedTimeline(ProgressTimelineKind.Scroll, KeyOf(_tree!, node), style.ScrollAxes[Math.Min(i, style.ScrollAxes.Length - 1)], Length.Auto, Length.Auto);
         }
 
         i = Array.LastIndexOf(style.ViewNames, name);
-        (Length start, Length end) = style.ViewInsets[i % style.ViewInsets.Length];
-        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree!, node), style.ViewAxes[i % style.ViewAxes.Length], start, end);
+        (Length start, Length end) = style.ViewInsets[Math.Min(i, style.ViewInsets.Length - 1)];
+        return SharedTimeline(ProgressTimelineKind.View, KeyOf(_tree!, node), style.ViewAxes[Math.Min(i, style.ViewAxes.Length - 1)], start, end);
     }
 
     // Scroll-driven Animations 1 §4.2: the element's own declaration; else, where it scopes the name or is the root, the last one among its
@@ -524,6 +531,12 @@ internal sealed partial class AnimationController
         {
             binding.DurationAuto = durationAuto;
             KeepTiming(a, binding);
+
+            // Another timeline gives the animation its time a frame later (Web Animations 2, "set the timeline of an animation").
+            if (!binding.TimelineFromScript && !binding.Named.Equals(named) && a.CssRunning && a.PlayState == PlayStateKind.Running)
+            {
+                a.AwaitFrame(PendingKind.Play);
+            }
         }
 
         // A timeline and a range that a script set stay (CSS Animations 2 section 2).
