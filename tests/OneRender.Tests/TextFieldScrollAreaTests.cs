@@ -39,3 +39,25 @@ public class TextFieldScrollAreaTests
         Assert.Equal((100, 0d), Scrolled("<input id=f placeholder='a placeholder far wider than the field'>", 1000));
     }
 }
+
+public class ScrollbarlessTextAreaAndLegacyClampTests
+{
+    [Fact]
+    public void ATextAreaWithNoScrollbarLeavesNoRoomForOne()
+    {
+        // CSS Scrollbars 1 §3.
+        InteractivePage p = Ix.Page("<textarea id=a style='scrollbar-width:none'></textarea><textarea id=b style='overflow:hidden'></textarea>", 400, 300);
+        Assert.Equal(p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).Width, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Width);
+    }
+
+    [Theory]
+    [InlineData("-webkit-box", 40)]
+    [InlineData("flow-root", 60)]
+    public void TheWebkitLineClampClampsOnlyAWebkitBox(string display, double height)
+    {
+        // CSS Overflow 4 §5.1.1.
+        InteractivePage p = Ix.Page("<div id=a>1<br>2<br>3</div>", 400, 300,
+            "#a{line-height:20px;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;display:" + display + "}");
+        Assert.Equal(height, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Height);
+    }
+}
