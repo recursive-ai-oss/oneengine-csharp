@@ -12,6 +12,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Changed (memory of blurs and drop shadows)
 
 - A single `filter: blur()` or `drop-shadow()` is drawn from the layer's pixels to the result's, holding only the rows its window covers instead of float copies of the whole layer. Layers whose size changes from tile to tile reuse kept arrays, and so do the results of filtered layers that are dropped. Output is unchanged.
+### Fixed (hit testing list markers)
+
+- A point anywhere in the line box of an outside `::marker` hits the list item, not only a point level with the marker's text.
+- A caret asked for at a point on a text marker is put at the start of the item's text.
+
 ### Fixed (fonts, ruby and line text)
 
 - Small capitals are not synthesized for a font that has the feature, and spaces and private-use characters do not by themselves synthesize subscripts or superscripts.
