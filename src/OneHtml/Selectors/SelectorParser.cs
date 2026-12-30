@@ -1629,6 +1629,12 @@ internal static class SelectorParser
                     return null;
                 }
 
+                // @supports does not count a list that has nothing valid left in it as supported (CSS Conditional 4 section 2).
+                if (st.SupportsCheck && kind == ListKind.Forgiving && !Array.Exists(sub.Items, x => !x.Invalid))
+                {
+                    return null;
+                }
+
                 // On a scrollbar pseudo-element Chrome forgives nothing: every item must be valid there.
                 if (st.Restrict == Restriction.AfterScrollbar && (sub.Count == 0 || Array.Exists(sub.Items, x => x.Invalid)))
                 {

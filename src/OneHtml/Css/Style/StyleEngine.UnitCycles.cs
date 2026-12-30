@@ -162,6 +162,32 @@ internal sealed partial class StyleEngine
         return names;
     }
 
+    // Every font-* property but font-size, whose units are resolved where the size is computed.
+    private static readonly bool[] TakesParentFontUnits = FontPropertiesButSize();
+
+    private static bool[] FontPropertiesButSize()
+    {
+        var of = new bool[PropertyIds.Count];
+        for (int i = 0; i < of.Length; i++)
+        {
+            of[i] = i != PropertyIds.FontSize && PropertyIds.Info[i].Name.StartsWith("font-", StringComparison.Ordinal);
+        }
+
+        return of;
+    }
+
+    /// <summary>Whether the declaration reads the parent's font: a font-relative unit in a <c>font-*</c> property other than <c>font-size</c>.</summary>
+    internal static bool ReadsParentFont(int slot, StyleValue value) =>
+        // An initial value has no tokens.
+        TakesParentFontUnits[slot] && !value.IsInitial && value.Tokens.TryGetBounds(out _, out _, out _) && UsesUnitOf(value.Tokens, fontSize: true, root: false);
+
+    // What a root element's font-* units are of: the initial font (CSS Values 4 section 6.1.1).
+    private LengthContext InitialFontLengths()
+    {
+        LengthContext context = BaseLength with { FontSize = 16, RootFontSize = 16 };
+        return Basis.FontMetrics is { } fonts ? fonts.Apply(in context, null, 16) : context;
+    }
+
     // The units that are computed from what is being computed: for font-size every font-relative unit of the element, for line-height lh. On the
     // root element the root-relative ones are its own as well.
     private static bool UsesUnitOf(ComponentValueList value, bool fontSize, bool root)

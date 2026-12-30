@@ -224,6 +224,9 @@ public sealed partial class HtmlPage
         return [.. compute];
     }
 
+    // The elements a change took out of the document and put back before the page was styled again, by their numbers before the change.
+    internal HashSet<int>? Reinserted { get; set; }
+
     /// <summary>Whether a mutation was applied in place, and why not when it was not.</summary>
     internal readonly record struct MutationResult(bool Applied, string? Reason);
 
@@ -762,6 +765,15 @@ public sealed partial class HtmlPage
             return Fail("counters");
         }
 
+        // What kept its styled node was not taken out of the document, unless it was removed and inserted again.
+        for (int i = 0; i < movedStyled.Length; i++)
+        {
+            if (movedStyled[i] >= 0 && st.ParentOf(movedStyled[i]) >= 0 && from.ToNode(changes.Moved[i].Node) is var was && Reinserted?.Contains(was.Index) != true)
+            {
+                st.NoteMoved(movedStyled[i]);
+            }
+        }
+
         // Changed characters.
         foreach ((int styled, MutableNode m) in textStyled)
         {
@@ -998,7 +1010,7 @@ public sealed partial class HtmlPage
         if (Motion is { } motion)
         {
             motion.KeyframesMayHaveChanged = newRules;
-            if (motion.RecalcPending(st, now, styles))
+            if (RecalcMotion(st, now, styles))
             {
                 _updater.InvalidateBoxes();
             }

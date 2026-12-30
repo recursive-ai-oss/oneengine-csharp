@@ -421,6 +421,23 @@ public sealed partial class ComputedStyle
     }
 
     // CSS Fonts 4 section 2.4: the named stretch keywords are percentages (normal is 100%).
+    // A math function computes to one percentage, not less than zero (CSS Values 4 section 10.9); a keyword to the percentage it names.
+    private string FontWidthText(StyleValue v)
+    {
+        string text = v.Text.Trim();
+        if (!text.EndsWith(')'))
+        {
+            return StretchText(text);
+        }
+
+        string math = SpecifiedValueText.Serialize(v.Tokens, LengthContextFor(FontSizePx));
+        ReadOnlySpan<char> number = math.StartsWith("calc(", StringComparison.Ordinal) && math.EndsWith(')') ? math.AsSpan(5, math.Length - 6) : math;
+        return number.EndsWith("%")
+            && double.TryParse(number[..^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double percent)
+            ? CssUnits.FormatNumber(Math.Max(0, percent)) + "%"
+            : math;
+    }
+
     private static string StretchText(string keyword) => keyword.AsciiLower() switch
     {
         "ultra-condensed" => "50%",
