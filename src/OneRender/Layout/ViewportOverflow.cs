@@ -68,25 +68,41 @@ internal static class ViewportOverflow
     /// from the root otherwise; the scrollable area then reaches the left but never the right of the start edge (CSSOM View section 6).
     /// </summary>
     /// <param name="boxes">The box tree.</param>
-    public static bool StartsAtRight(BoxTree boxes)
+    public static bool StartsAtRight(BoxTree boxes) => Principal(boxes, out ComputedValues v) && FlowsLeft(in v);
+
+    // Whether the content starts at the bottom edge: a vertical writing mode whose inline axis runs upward.
+    internal static bool StartsAtBottom(BoxTree boxes)
     {
-        Box root = boxes.Root;
-        if (root.IsNull)
+        if (!Principal(boxes, out ComputedValues v))
         {
             return false;
         }
 
-        ref readonly ComputedValues v = ref root.Values;
+        ScrollRange.Origin(in v, flexContainer: false, out _, out bool flowsUp);
+        return flowsUp;
+    }
+
+    // The style the viewport takes its writing mode and direction from: the body's under an html root that has one.
+    private static bool Principal(BoxTree boxes, out ComputedValues v)
+    {
+        Box root = boxes.Root;
+        if (root.IsNull)
+        {
+            v = default;
+            return false;
+        }
+
+        v = root.Values;
         if (!root.Node.IsNull && root.Node.TagName.Equals("html", StringComparison.OrdinalIgnoreCase))
         {
-            Box c = boxes.BodyBox();
-            if (!c.IsNull)
+            Box body = boxes.BodyBox();
+            if (!body.IsNull)
             {
-                return FlowsLeft(in c.Values);
+                v = body.Values;
             }
         }
 
-        return FlowsLeft(in v);
+        return true;
     }
 
     // A vertical-rl page starts at its right edge whatever its direction (CSSOM View section 6); a horizontal one by its direction.

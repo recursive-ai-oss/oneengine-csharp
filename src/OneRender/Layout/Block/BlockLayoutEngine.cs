@@ -441,6 +441,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         {
             // The root element can itself be positioned; its containing block is the initial containing block (CSS2 §10.1).
             EnqueueRoot(boxes.Root);
+            _rootMargins = default;
         }
         else
         {
@@ -448,6 +449,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
             FloatKind floating = boxes.Root.Values.Floating;
             _shrinkNext = floating != FloatKind.None;
             Fragment rootFrag = RunIndependent(boxes.Root, default, icb.AvailableWidth, icb.AvailableHeight, out Insets rootMargins);
+            _rootMargins = rootMargins;
             if (floating == FloatKind.Right && !rootFrag.IsNull)
             {
                 Rect rb = _out.BorderBoxOf(rootFrag.Index);

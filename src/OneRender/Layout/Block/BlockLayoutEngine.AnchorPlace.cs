@@ -69,9 +69,17 @@ public sealed partial class BlockLayoutEngine
 
         // Anchor Positioning 1 §2.4: a box with a default anchor element uses the scrollable containing block in place of a scroll
         // container's padding box, so the whole scrollable overflow area is there to position in.
-        if (_anCbFrag >= 0 && !_anIsFixed && ResolveDefaultAnchor() >= 0)
+        if (_anCbFrag >= -1 && !_anIsFixed && ResolveDefaultAnchor() >= 0)
         {
-            ScrollableContainingBlock(_anCbFrag, cbRtl, ref cbx, ref cby, ref cbw, ref cbh);
+            if (_anCbFrag >= 0)
+            {
+                ScrollableContainingBlock(_anCbFrag, cbRtl, ref cbx, ref cby, ref cbw, ref cbh);
+            }
+            else if (_anFrame == FlowFrame.HorizontalTb && box != 0 && _out.Count > 0)
+            {
+                RootScrollableContainingBlock(ref cbx, ref cby, ref cbw, ref cbh);
+            }
+
             _anCbX = cbx;
             _anCbY = cby;
             _anCbW = cbw;
@@ -751,6 +759,19 @@ public sealed partial class BlockLayoutEngine
     private double[] _scbDx = new double[64];
     private double[] _scbDy = new double[64];
     private const int MaxScbFragments = 100_000;
+
+    private Insets _rootMargins;
+
+    // The initial containing block of a box with a default anchor grows to hold the root element's margin box. Chrome 156 counts no
+    // overflow from below the root element here (docs/layout-conventions.md).
+    private void RootScrollableContainingBlock(ref double cbx, ref double cby, ref double cbw, ref double cbh)
+    {
+        Rect root = _out.BorderBoxOf(0);
+        double x0 = Math.Min(cbx, root.X - Math.Max(0, _rootMargins.Left)), y0 = Math.Min(cby, root.Y - Math.Max(0, _rootMargins.Top));
+        double x1 = Math.Max(cbx + cbw, root.X + root.Width + Math.Max(0, _rootMargins.Right));
+        double y1 = Math.Max(cby + cbh, root.Y + root.Height + Math.Max(0, _rootMargins.Bottom));
+        (cbx, cby, cbw, cbh) = (x0, y0, x1 - x0, y1 - y0);
+    }
 
     // The padding box of a scroll container grown to hold the in-flow content it overflows and the padding at the end of it (Overflow 3 §2.2),
     // in the container's frame. Relative offsets are taken back out: the area is the one the layout made, not where a box was moved to

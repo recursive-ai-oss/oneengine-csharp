@@ -65,6 +65,8 @@ Anchor names are tree-scoped (CSS Scoping 1 §3.1, Anchor Positioning 1 §2.1): 
 
 A box that has a default anchor and whose containing block is a scroll container (§2.4) is placed against the scrollable containing block instead of the padding box: the padding box grown to hold the in-flow content it overflows, plus the padding at the end of that content (Overflow 3 §2.2). Relative offsets are taken back out of the content's extent, so the area is the layout's own, not where a box was moved to afterwards; absolutely positioned boxes and what a nested clip or scroll container holds do not count. In a right-to-left container, or a reversed flex container, the area opens at the start edge.
 
+For the initial containing block the same box (absolutely positioned, with a default anchor) is placed against that block grown to hold the margin box of the root element. Chrome 156 does this: overflow from below the root element, and from other positioned boxes, is not counted, whether or not the viewport can be scrolled to it.
+
 ## Default scroll shift
 
 Layout measures a box's default anchor where scrolling and sticky positioning currently show it, so the position area, the fallback choice and `position-visibility` answer to the current scroll. The scroll offsets counted are those of scroll containers that move the anchor and not the box, the offsets of sticky boxes on the way, and for a fixed box the viewport's scroll (§3.5). The fragment records the anchor box, the axes the box is aligned to it in (a `position-area`, `anchor-center`, or an `anchor()` on that anchor in one of its insets there) and the displacement used.

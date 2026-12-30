@@ -419,11 +419,12 @@ public sealed partial class BlockLayoutEngine
         }
 
         // The container's content top in the outer container's strip (which starts at the outer content box).
-        double y = spacing - o.ContentTop;
+        // A frame's Y is measured from its parent's border box, so only the container's own content edge is added to the offsets.
+        double y = spacing - o.ContentTop + _frames[ti].ContentTop;
         for (int j = m + 1; j <= ti; j++)
         {
             // A frame without a box stands for a table row, which adds nothing for the first one.
-            y += _frames[j].Box < 0 ? 0 : _frames[j].Y + _frames[j].ContentTop;
+            y += _frames[j].Box < 0 ? 0 : _frames[j].Y;
         }
 
         double rem = y - (Math.Floor((y + Fragmenter.Eps) / h) * h);
@@ -516,10 +517,10 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        double y = _oofTop - _oy[holder] - contentTop + _frames[oof].ContentTop;
+        double y = _oofTop - _oy[holder] - contentTop + _frames[ti].ContentTop;
         for (int j = oof + 1; j <= ti; j++)
         {
-            y += _frames[j].Y + _frames[j].ContentTop;
+            y += _frames[j].Y;
         }
 
         if (y < first - Fragmenter.Eps)
