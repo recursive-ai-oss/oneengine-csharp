@@ -317,7 +317,15 @@ internal sealed partial class EditModel
         Array.Copy(s.AValLen, d.AValLen, a);
         d.AttrTotal = a;
         d.MovedAttributeRows = s.MovedAttributeRows;
-        d.AppendSide(s.Side.AsSpan(0, s.SideLen));
+        if (s.SideChunks is null)
+        {
+            d.AppendSide(s.Side.AsSpan(0, s.SideLen));
+        }
+        else
+        {
+            CopyPooledText(s, d);
+        }
+
         if (s.RefTargets is not null)
         {
             d.RefTargets = new Dictionary<int, string>(s.RefTargets);
@@ -329,6 +337,26 @@ internal sealed partial class EditModel
         }
 
         return d;
+    }
+
+    // The copy keeps its side text in one piece: each value a snapshot reads from its document's pool is appended to it.
+    private static void CopyPooledText(Arena s, Arena d)
+    {
+        for (int n = 0; n < s.Count; n++)
+        {
+            if ((s.Flags[n] & F.DataSide) != 0)
+            {
+                d.DataOff[n] = d.AppendSide(s.SideSpan(s.DataOff[n], s.DataLen[n]));
+            }
+
+            for (int row = s.AttrStart[n], end = row + s.AttrCount[n]; row < end; row++)
+            {
+                if ((s.AFlags[row] & AF.ValueSide) != 0)
+                {
+                    d.AValOff[row] = d.AppendSide(s.SideSpan(s.AValOff[row], s.AValLen[row]));
+                }
+            }
+        }
     }
 
     // ---- importing parsed fragments ----

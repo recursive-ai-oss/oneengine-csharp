@@ -720,8 +720,7 @@ public sealed partial class MutableDocument
         // What the snapshot knows of custom elements is read from the working tree again: it can differ with no node or attribute changed.
         CustomElementFacts? facts = LiveSerializable() ? null : CustomFactsOf(newKeys, count);
 
-        a.Side = _pool;
-        a.SideLen = _poolLen;
+        a.SideChunks = _pool.Chunks;
         var doc = new Document(a, NamesForSnapshot(), s_emptySource, _mode, before.IsFragment, before.DocumentElementIndex, before.DoctypeIndex, before.DoctypePublicId, before.DoctypeSystemId, [])
         {
             ScriptingEnabled = _scripting,
@@ -1343,8 +1342,7 @@ public sealed partial class MutableDocument
             Volatile.Write(ref _spareColumns, spare);
         }
 
-        a.Side = _pool;
-        a.SideLen = _poolLen;
+        a.SideChunks = _pool.Chunks;
         bool isFragment = _kind[root] == (byte)NodeKind.DocumentFragment;
         (string publicId, string systemId) = doctype >= 0 ? DoctypeIdsOf(order[doctype]) : _kind[root] == (byte)NodeKind.DocumentType ? DoctypeIdsOf(root) : (string.Empty, string.Empty);
         var doc = new Document(a, NamesForSnapshot(), s_emptySource, _mode, isFragment, documentElement, doctype, publicId, systemId, [])

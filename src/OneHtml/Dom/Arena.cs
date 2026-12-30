@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System;
+using RecursiveAI.OneEngine;
 
 namespace RecursiveAI.OneHtml.Dom;
 
@@ -64,6 +65,11 @@ internal sealed class Arena
     // Text the source does not hold verbatim: decoded character references, replaced characters, merged runs.
     public char[] Side = [];
     public int SideLen;
+
+    // A snapshot of a mutable document reads that document's character pool instead, at the pool's offsets.
+    public char[][]? SideChunks;
+
+    public ReadOnlySpan<char> SideSpan(int off, int len) => SideChunks is null ? Side.AsSpan(off, len) : CharPool.Read(SideChunks, off, len);
 
     // Shadow roots: the reference target (the shadowrootreferencetarget attribute, ShadowRoot.referenceTarget) of each root that has one,
     // by root index. A present but empty value is the empty string; a root without one is not in the table.
@@ -163,7 +169,7 @@ internal sealed class Arena
             AttrStart = AttrStart, AttrCount = AttrCount, SrcStart = SrcStart, SrcEnd = SrcEnd, EndStart = EndStart, EndEnd = EndEnd,
             DataOff = DataOff, DataLen = DataLen, Aux = Aux, AttrTotal = AttrTotal, AName = AName, AFlags = AFlags, ANameStart = ANameStart,
             ANameEnd = ANameEnd, AValStart = AValStart, AValEnd = AValEnd, AValOff = AValOff, AValLen = AValLen, Uris = Uris, NodeUri = NodeUri,
-            NodePrefix = NodePrefix, AttrUri = AttrUri, AttrPrefix = AttrPrefix, Side = Side, SideLen = SideLen, RefTargets = RefTargets, ParserForms = ParserForms,
+            NodePrefix = NodePrefix, AttrUri = AttrUri, AttrPrefix = AttrPrefix, Side = Side, SideLen = SideLen, SideChunks = SideChunks, RefTargets = RefTargets, ParserForms = ParserForms,
             AdoptedSpecs = AdoptedSpecs,
         };
         return a;
@@ -213,6 +219,7 @@ internal sealed class Arena
         AttrTotal = 0;
         MovedAttributeRows = 0;
         SideLen = 0;
+        SideChunks = null;
         RefTargets = null;
         ParserForms = null;
         AdoptedSpecs = null;

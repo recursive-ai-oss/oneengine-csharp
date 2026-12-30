@@ -348,7 +348,7 @@ public sealed partial class MutableDocument
         }
 
         int count = length - offset;
-        MutableNode created = CreateData(NodeKind.Text, new string(_pool, _dataOff[slot] + offset, count));
+        MutableNode created = CreateData(NodeKind.Text, _pool.ToString(_dataOff[slot] + offset, count));
         int parent = _parent[slot];
         if (parent >= 0)
         {

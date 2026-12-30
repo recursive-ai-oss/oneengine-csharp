@@ -610,7 +610,7 @@ public sealed partial class MutableDocument
                 string local = _names.NameOf(r.Name);
                 if ((ap == "xmlns" && local == prefix) || (ap is null && local == "xmlns" && prefix is null))
                 {
-                    return r.Len == 0 ? null : new string(_pool, r.Off, r.Len);
+                    return r.Len == 0 ? null : _pool.ToString(r.Off, r.Len);
                 }
             }
 

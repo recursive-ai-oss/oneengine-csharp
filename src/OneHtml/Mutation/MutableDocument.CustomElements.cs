@@ -249,7 +249,7 @@ public sealed partial class MutableDocument
             AttrRec r = AttrRecAt(_attrStart[s] + k);
             if (r.Name == atom && r.Ns == AttributeNamespace.None)
             {
-                return new string(_pool, r.Off, r.Len);
+                return _pool.ToString(r.Off, r.Len);
             }
         }
 
@@ -257,9 +257,28 @@ public sealed partial class MutableDocument
     }
 
     private CustomElementState CeDefaultState(int s) =>
-        _kind[s] == (byte)NodeKind.Element && _ns[s] == (byte)ElementNamespace.Html && TreeBuilder.IsValidCustomElementName(_names.NameOf(_name[s]))
+        _kind[s] == (byte)NodeKind.Element && _ns[s] == (byte)ElementNamespace.Html && CeIsCustomName(_name[s])
             ? CustomElementState.Undefined
             : CustomElementState.Uncustomized;
+
+    // Whether each name is a custom element's, by atom: 0 not asked, 1 no, 2 yes. Every version of a page asks for every element.
+    private byte[] _ceCustomNames = [];
+
+    private bool CeIsCustomName(int atom)
+    {
+        if (atom >= _ceCustomNames.Length)
+        {
+            Array.Resize(ref _ceCustomNames, Math.Max(atom + 1, _ceCustomNames.Length * 2));
+        }
+
+        ref byte known = ref _ceCustomNames[atom];
+        if (known == 0)
+        {
+            known = TreeBuilder.IsValidCustomElementName(_names.NameOf(atom)) ? (byte)2 : (byte)1;
+        }
+
+        return known == 2;
+    }
 
     private CeData? CeGet(int s) => _ceData is not null && _ceData.TryGetValue(s, out CeData? d) ? d : null;
 
@@ -1252,7 +1271,7 @@ public sealed partial class MutableDocument
         for (int k = 0; k < _attrCount[s]; k++)
         {
             AttrRec r = AttrRecAt(_attrStart[s] + k);
-            CeEnqueueAttributeChanged(s, _names.NameOf(r.Name), null, new string(_pool, r.Off, r.Len), AttrUriOfRow(r, 0));
+            CeEnqueueAttributeChanged(s, _names.NameOf(r.Name), null, _pool.ToString(r.Off, r.Len), AttrUriOfRow(r, 0));
         }
 
         if (IsConnectedSlot(s))
@@ -2124,9 +2143,16 @@ public sealed partial class MutableDocument
                 continue;
             }
 
-            CustomElementState st = CeState(s);
-            undefined[i] = st is not (CustomElementState.Uncustomized or CustomElementState.Custom);
             CeData? data = CeGet(s);
+            CustomElementState st = data?.State ?? CeDefaultState(s);
+            undefined[i] = st is not (CustomElementState.Uncustomized or CustomElementState.Custom);
+
+            // The rest is read from an element's own data, which few have.
+            if (data is null)
+            {
+                continue;
+            }
+
             if (CeIsFormAssociated(s))
             {
                 (faces ??= []).Add(i);
@@ -2142,7 +2168,7 @@ public sealed partial class MutableDocument
                 (registryAttrs ??= []).Add(i);
             }
 
-            if (data?.Internals is { } ints)
+            if (data.Internals is { } ints)
             {
                 if (ints.States.Count > 0)
                 {

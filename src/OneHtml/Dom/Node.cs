@@ -141,7 +141,7 @@ namespace RecursiveAI.OneHtml
                 }
 
                 return (A.Flags[Index] & Dom.F.DataSide) != 0
-                    ? A.Side.AsSpan(A.DataOff[Index], A.DataLen[Index])
+                    ? A.SideSpan(A.DataOff[Index], A.DataLen[Index])
                     : Document!.Source.Text.AsSpan(A.DataOff[Index], A.DataLen[Index]);
             }
         }
@@ -415,7 +415,7 @@ namespace RecursiveAI.OneHtml
             {
                 Dom.Arena a = _document.Arena;
                 return (a.AFlags[_index] & Dom.AF.ValueSide) != 0
-                    ? a.Side.AsSpan(a.AValOff[_index], a.AValLen[_index])
+                    ? a.SideSpan(a.AValOff[_index], a.AValLen[_index])
                     : _document.Source.Text.AsSpan(a.AValOff[_index], a.AValLen[_index]);
             }
         }
