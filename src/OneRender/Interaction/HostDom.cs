@@ -1023,6 +1023,13 @@ internal sealed class HostDom
         }
 
         after = after.IsNull ? TextBeside(before, forward: true) : after;
+        if (!TypesText && !after.IsNull && after.Equals(before.NextSibling) && before.Data.Length > 0 && after.Data.Length > 0
+            && IsSpace(before.Data[^1]) && IsSpace(after.Data[0]) && (before.Data[^1] == '\u00A0' || after.Data[0] == '\u00A0') && !PreservesSpaces(before.Parent))
+        {
+            NormalizeSplitRun(before, after);
+            return;
+        }
+
         if (!after.IsNull && after.Equals(before.NextSibling) && after.Data.StartsWith("\u00A0\u00A0", StringComparison.Ordinal) && !before.Data.EndsWith(' ') && !before.Data.EndsWith('\u00A0'))
         {
             NormalizeRun(after, 0);
@@ -1035,6 +1042,41 @@ internal sealed class HostDom
     }
 
     private static bool IsSpace(char c) => c is ' ' or '\u00A0';
+
+    // A run of spaces that a join left in two text nodes is written as the one run it shows as, without moving an offset in either.
+    private void NormalizeSplitRun(MutableNode before, MutableNode after)
+    {
+        string a = before.Data, b = after.Data;
+        int i = a.Length, e = 0;
+        while (i > 0 && IsSpace(a[i - 1]))
+        {
+            i--;
+        }
+
+        while (e < b.Length && IsSpace(b[e]))
+        {
+            e++;
+        }
+
+        int head = a.Length - i, n = head + e;
+        bool atStart = i == 0 && TouchesBlockEdge(before, atEnd: false);
+        bool atEnd = e == b.Length && TouchesBlockEdge(after, atEnd: true);
+        var run = new char[n];
+        for (int k = 0; k < n; k++)
+        {
+            run[k] = k % 2 == 0 || (atEnd && k == n - 1) || (atStart && k == 0) ? '\u00A0' : ' ';
+        }
+
+        if (!a.AsSpan(i).SequenceEqual(run.AsSpan(0, head)))
+        {
+            before.ReplaceData(i, head, new string(run, 0, head));
+        }
+
+        if (!b.AsSpan(0, e).SequenceEqual(run.AsSpan(head)))
+        {
+            after.ReplaceData(0, e, new string(run, head, e));
+        }
+    }
 
     // With <paramref name="ownEdges"/>, the text the caret is in counts its own ends as edges: a space there is written so that it shows
     // whatever comes beside it (observed in Chrome).
@@ -1157,7 +1199,7 @@ internal sealed class HostDom
     /// <summary>Inserts a line break element (or, in plain text, a line feed) and returns the point after it.</summary>
     public DomPoint InsertLineBreak(DomPoint p)
     {
-        if (Plain)
+        if (Plain && PlainTakesLineFeeds(p))
         {
             // Browsers keep the line feed as a text node of its own, so the caret lands at the start of the text that follows it.
             DomPoint split = SplitText(p);
@@ -1182,6 +1224,13 @@ internal sealed class HostDom
         }
 
         return Canonical(new DomPoint(parent, IndexOf(br) + 1));
+    }
+
+    // A plaintext-only host takes a line feed, which shows as a break unless the author's styles collapse it.
+    public bool PlainTakesLineFeeds(DomPoint p)
+    {
+        MutableNode n = IsText(p.Node) ? p.Node.Parent : p.Node;
+        return PreservesBreaks(n) || AuthorWhiteSpace?.Invoke(n, n) != true;
     }
 
     // Where line feeds are preserved, a line break is one, in the text it stands in.
