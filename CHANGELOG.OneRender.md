@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (calc-size() minimum widths)
 
 - A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.
+### Fixed (styles on the clipboard)
+
+- Copied markup carries computed values: a colour written with `var()` travels as `rgb()`.
+
 ### Fixed (typing style and trailing line feeds in editing hosts)
 
 - A style asked for at a caret (`execCommand("italic")`) holds over the paragraph or line break made next.
