@@ -2459,7 +2459,7 @@ public sealed partial class DocumentStyles
         // content inherits from it is asked again.
         if (!engine.NoRuleStyles(PseudoElementKind.DetailsContent) || !_engine.NoRuleStyles(PseudoElementKind.DetailsContent))
         {
-            foreach (Node e in AllElements(newDocument))
+            foreach (Node e in ConnectedNamed(newDocument, "details"))
             {
                 if (ElementState.IsDetails(e))
                 {
@@ -4692,6 +4692,42 @@ public sealed partial class DocumentStyles
     }
 
     /// <summary>Every element of every tree of the document (shadow trees included), in index order; the document tree's elements in document order when there are no roots.</summary>
+    // The elements of AllElements with a local name, found by scanning the name column rather than by walking the tree.
+    private static List<Node> ConnectedNamed(Document doc, string localName)
+    {
+        var found = new List<Node>();
+        int atom = doc.Names.Find(localName);
+        if (atom < 0)
+        {
+            return found;
+        }
+
+        Arena a = doc.Arena;
+        ReadOnlySpan<int> names = a.Name.AsSpan(0, a.Count);
+        for (int i = 0, at; (at = names[i..].IndexOf(atom)) >= 0; i += at + 1)
+        {
+            int e = i + at;
+            if (a.Kind[e] != (byte)NodeKind.Element)
+            {
+                continue;
+            }
+
+            // Up through shadow roots to their hosts; what ends elsewhere than at the document is detached or template content.
+            int up = e;
+            while (up > 0)
+            {
+                up = a.Parent[up] >= 0 ? a.Parent[up] : a.Kind[up] == (byte)NodeKind.ShadowRoot ? a.Aux[up] : -1;
+            }
+
+            if (up == 0)
+            {
+                found.Add(new Node(doc, e));
+            }
+        }
+
+        return found;
+    }
+
     internal static IEnumerable<Node> AllElements(Document doc)
     {
         if (!doc.Shadow.HasRoots)
