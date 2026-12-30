@@ -400,6 +400,11 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal(100, animation.StartTime);
         Assert.Equal(60, animation.CurrentTime);
 
+        animation.PlaybackRate = 0;
+        animation.Reverse();
+        Frames(page);
+        Assert.False(double.IsNegative(animation.PlaybackRate));
+
         animation.CurrentTime = 33;
         animation.Cancel();
         animation.PlaybackRate = 1;
@@ -509,6 +514,9 @@ private const string Plain = "<div id=s><div id=t></div><div style='height:190px
         Assert.Equal("s", timeline.Source.GetAttribute("id"));
         page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "off");
         Assert.Equal("o", timeline.Source.GetAttribute("id"));
+        page.SetAttribute(page.Page.Document.GetElementById("t"), "style", "display:none");
+        Assert.True(timeline.Source.IsNull);
+        Assert.Null(timeline.SourceKey);
     }
 
     [Fact]

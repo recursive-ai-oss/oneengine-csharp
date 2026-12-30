@@ -521,7 +521,7 @@ internal abstract class TimedAnimation
         }
 
         double original = PendingRate;
-        PendingRate = -EffectiveRate;
+        PendingRate = 0 - EffectiveRate; // never -0, which a script could tell from 0
         try
         {
             Play(true);

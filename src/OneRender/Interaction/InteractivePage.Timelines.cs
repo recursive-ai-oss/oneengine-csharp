@@ -97,7 +97,7 @@ public sealed partial class InteractivePage
     // The object of a timeline, made when a script first asks for the one a style sheet declared.
     private PageTimeline HandleOf(ProgressTimeline timeline) => timeline.Handle ??= new PageTimeline(this, timeline);
 
-    private Node NodeOfElementKey(int key) => key >= 0 ? _page.Document.GetNode(key) : AnimationKeys.IsPseudo(key) ? _page.Document.GetNode(AnimationKeys.ElementOf(key)) : default;
+    private Node NodeOfElementKey(int key) => key == ProgressTimeline.NoKey ? default : key >= 0 ? _page.Document.GetNode(key) : AnimationKeys.IsPseudo(key) ? _page.Document.GetNode(AnimationKeys.ElementOf(key)) : default;
 
     internal Node SubjectOf(PageTimeline timeline) =>
         timeline.Progress is { Kind: ProgressTimelineKind.View } p ? NodeOfElementKey(p.Key) : default;
