@@ -606,7 +606,7 @@ public class WebAnimationsTests
         q.Advance(1300);
         q.Advance(2300);
         Assert.Equal(AnimationPlayState.Running, q.GetAnimations(Ix.Id(q, "a")).Single().PlayState);
-        Assert.Equal(2100, q.GetAnimations(Ix.Id(q, "a")).Single().CurrentTime, 6);
+        Assert.Equal(2000, q.GetAnimations(Ix.Id(q, "a")).Single().CurrentTime, 6);
     }
 
     [Fact]

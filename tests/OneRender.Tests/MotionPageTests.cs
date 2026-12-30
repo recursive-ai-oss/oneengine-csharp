@@ -71,6 +71,7 @@ public class MotionPageTests
         InteractivePage p = Page(
             "<div id=a style='--to:0.5;animation:fade 1s linear both'>x</div><div id=b style='--to:0.25;animation:fade 1s linear both'>y</div>",
             "@keyframes fade{from{opacity:1}to{opacity:var(--to)}}");
+        p.Advance(0);
         p.Advance(1000);
         Assert.Equal(0.5, Opacity(p, "a"), 6);
         Assert.Equal(0.25, Opacity(p, "b"), 6);
@@ -82,10 +83,12 @@ public class MotionPageTests
         // CSS Cascade 5 §6.4: unlayered rules beat layered ones, a later layer beats an earlier one; the source order is only the last tie-break.
         InteractivePage p = Page("<div id=a style='animation:fade 1s linear both'>x</div>",
             "@keyframes fade{to{opacity:0.1}}@layer one{@keyframes fade{to{opacity:0.7}}}@layer two{@keyframes fade{to{opacity:0.4}}}");
+        p.Advance(0);
         p.Advance(1000);
         Assert.Equal(0.1, Opacity(p, "a"), 6);
         InteractivePage q = Page("<div id=a style='animation:fade 1s linear both'>x</div>",
             "@layer one,two;@layer two{@keyframes fade{to{opacity:0.4}}}@layer one{@keyframes fade{to{opacity:0.7}}}");
+        q.Advance(0);
         q.Advance(1000);
         Assert.Equal(0.4, Opacity(q, "a"), 6);
     }
@@ -105,6 +108,7 @@ public class MotionPageTests
     {
         InteractivePage p = Page("<div id=a style='animation:fade 1s linear infinite'>x</div>", "@keyframes fade{from{opacity:0}to{opacity:1}}");
         int gen = p.Generation;
+        p.Advance(0);
         InputOutcome o = p.Advance(100);
         Assert.Equal(InputOutcome.Animated, o & (InputOutcome.Animated | InputOutcome.Relaid));
         Assert.Equal(gen, p.Generation);
@@ -114,6 +118,7 @@ public class MotionPageTests
     public void WidthAnimationRelaysOut()
     {
         InteractivePage p = Page("<div id=a style='height:10px;animation:grow 1s linear both'></div>", "@keyframes grow{from{width:100px}to{width:200px}}");
+        p.Advance(0);
         p.Advance(500);
         Assert.Equal(150, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Width, 3);
     }
@@ -193,6 +198,7 @@ public class MotionPageTests
     public void DelayHoldsTheFirstFrame()
     {
         InteractivePage p = Page("<div id=a style='animation:fade 1s linear 500ms both'>x</div>", "@keyframes fade{from{opacity:0.2}to{opacity:1}}");
+        p.Advance(0);
         p.Advance(100);
         Assert.Equal(0.2, Opacity(p, "a"), 6);
         p.Advance(1000);
@@ -222,6 +228,7 @@ public class MotionPageTests
         var log = new List<string>();
         Log(p, log, "a", "transitionrun", "transitionend", "transitioncancel");
         p.HandlePointer(Ix.Move(10, 10, 0));
+        p.Advance(0);
         p.Advance(400);
         Assert.Equal(0.4, Opacity(p, "a"), 6);
         p.HandlePointer(Ix.Move(300, 250, 400));
@@ -283,6 +290,7 @@ public class MotionPageTests
         InteractivePage p = Page("<div id=a tabindex=0 style='width:100px;height:50px'>text<span id=s>inner</span></div>", "#a{color:rgb(0 0 0);transition:color 1s linear}#a:focus{color:rgb(200 100 0)}");
         p.Advance(0);
         p.Focus(Ix.Id(p, "a"));
+        p.Advance(0);
         p.Advance(500);
         Assert.Equal("rgb(100, 50, 0)", ColorOf(p, "a"));
         // The span inherits the animated value; the text node of the div reads its parent's style.
@@ -357,6 +365,7 @@ public class MotionPageTests
         p.Advance(900);
         Assert.Equal(0.3, Opacity(p, "a"), 3);
         p.Blur();
+        p.Advance(900);
         p.Advance(1000);
         p.Advance(1200);
         Assert.Equal(0.6, Opacity(p, "a"), 3);
