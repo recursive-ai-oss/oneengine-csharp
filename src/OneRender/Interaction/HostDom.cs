@@ -2426,6 +2426,8 @@ internal sealed partial class HostDom
             to.RemoveChild(to.LastChild);
         }
 
+        List<(string Name, string Value)> carried = Plain ? [] : CarriedStyle(from, to);
+        MutableNode tail = before.IsNull ? to.LastChild : before.PreviousSibling;
         var run = new List<MutableNode>();
         for (MutableNode move = first; count-- > 0 && !move.IsNull;)
         {
@@ -2455,6 +2457,7 @@ internal sealed partial class HostDom
         }
 
         MoveKeeping(run, source, to, before);
+        WriteCarried(carried, tail.IsNull ? to.FirstChild : tail.NextSibling, before);
 
         for (MutableNode up = from; !up.IsNull && !up.Equals(Host) && !IsInclusiveAncestor(up, to) && IsLeftOver(up) && !up.Parent.IsNull;)
         {

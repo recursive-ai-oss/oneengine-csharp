@@ -63,6 +63,9 @@ public class EditingDeletionTests
     [InlineData("foo<span style=\"display:none\">bar</span>|baz", "delete", "fobaz")]
     [InlineData("abc<progress>def</progress>|ghi", "delete", "abcghi")]
     [InlineData("abc|<object>def</object>", "forwardDelete", "abc<object>ef</object>")]
+    // Text moved out of a block by a join keeps that block's text styles.
+    [InlineData("<p style=\"color:blue\">foo</p><p style=\"color:brown; margin:0\">|bar</p>", "delete", "<p style=\"color:blue\">foo<span style=\"color: brown;\">bar</span></p>")]
+    [InlineData("<p style=\"color:blue\">foo</p><p style=\"color:#00f\">|bar</p>", "delete", "<p style=\"color:blue\">foobar</p>")]
     // Selected list items.
     [InlineData("<ul data-sel=\"0,1\"><li>abc</li></ul>", "delete", "<ul><li><br></li></ul>")]
     [InlineData("<ul data-sel=\"1,2\"><li>a</li><li>b</li><li>c</li></ul>", "delete", "<ul><li>a</li><li>c</li></ul>")]

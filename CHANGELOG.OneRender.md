@@ -27,6 +27,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - White space that does not show is taken with what is deleted or typed beside it, instead of turning into visible no-break spaces, and `getTargetRanges()` covers it.
 - Items of flex and grid containers are joined as blocks; hidden content is stepped over; `progress`, `meter` and loaded `object` elements are deleted whole.
 - Deleting selected list items leaves an empty item only where no other item follows, and Backspace in an empty nested item moves it up a level.
+- Text that a deletion moves out of a block keeps the colour, font and other text styles that block declared.
 - Backspace removes the last combining mark or Hangul jamo of a cluster, and `insertLineBreak` and pasted markup leave no emptied formatting behind.
 
 ### Fixed (balanced columns and floats at page breaks)
