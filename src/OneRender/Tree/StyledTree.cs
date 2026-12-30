@@ -15,7 +15,7 @@ namespace OneRender.Tree;
 /// </remarks>
 public sealed partial class StyledTree : IStyleHolder
 {
-    private static readonly string[] ReplacedTags = ["img", "video", "canvas", "iframe", "embed", "object", "svg"];
+    private static readonly string[] ReplacedTags = ["img", "video", "canvas", "iframe", "embed", "object", "svg", "frame"];
 
     private readonly StyleDeclaration.Source _builderSource = new();
     private readonly Dictionary<string, int> _tagIds = new(StringComparer.Ordinal);

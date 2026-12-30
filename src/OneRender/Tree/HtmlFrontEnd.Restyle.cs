@@ -18,6 +18,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         set
         {
             _current = value;
+            ForgetFrameCells();
             _columnStyles.Clear();
             _svgCopies.Clear();
         }
@@ -145,6 +146,14 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             StyleId old = tree.StyleOf(node);
             tree.ReplaceStyle(node, resolved);
             ApplyTableHints(element, node, tag);
+            resolved = tree.StyleOf(node);
+            tree.ReplaceStyle(node, old);
+        }
+        else if (element.Namespace == ElementNamespace.Html && IsFramesetPart(element, tag))
+        {
+            StyleId old = tree.StyleOf(node);
+            tree.ReplaceStyle(node, resolved);
+            ApplyFramesetHints(element, node, tag);
             resolved = tree.StyleOf(node);
             tree.ReplaceStyle(node, old);
         }
@@ -317,6 +326,11 @@ public sealed partial class HtmlFrontEnd : INodeStyler
 
                 ComputedValues tv = table[ts];
                 tv.Color = PlaceholderColor(element, parentStyle);
+                if (tree.IsPlaceholderNode(tree.ParentOf(node), node, parentStyle))
+                {
+                    ApplyPlaceholderFont(element, parentStyle, ref tv);
+                }
+
                 return table.Derive(ts, in tv);
             }
 

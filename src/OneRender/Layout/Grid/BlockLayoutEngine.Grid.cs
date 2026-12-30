@@ -1053,6 +1053,11 @@ public sealed partial class BlockLayoutEngine
             ax.AutoFit = false;
             int la = LogicalAxis(in cx, a);
             GridTrackList list = la == 0 ? v.GridTemplateColumns : v.GridTemplateRows;
+            if (!list.IsEmpty && b.Node.TagName == "frameset")
+            {
+                list = FramesetTracks(list, la == 0 ? cx.CW : cx.CH, la == 0 ? cx.Eff0 : cx.Eff1);
+            }
+
             bool sub = a == 0 ? cx.Sub0 : cx.Sub1;
             GridAreas areas = v.GridTemplateAreas;
             int areaCount = la == 0 ? areas.Columns : areas.Rows;
