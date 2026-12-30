@@ -437,9 +437,10 @@ internal sealed partial class StyleComputer
 
                 if (pp.Kind == ComponentValueKind.Function)
                 {
-                    // palette-mix() is not drawn; the font's normal palette stands in for it.
-                    _r.Ext.FontPalette = null;
-                    return pp.IsFunctionNamed("palette-mix");
+                    // palette-mix() is kept as its computed text. No @font-palette-values rule has that name, so text draws in the normal palette.
+                    bool mix = pp.IsFunctionNamed("palette-mix");
+                    _r.Ext.FontPalette = mix ? pp.Raw.ToString() : null;
+                    return mix;
                 }
 
                 if (!IsIdentPart(pp, out ReadOnlySpan<char> word))
@@ -567,7 +568,7 @@ internal sealed partial class StyleComputer
                     return false;
                 }
 
-                string tag = _parts[0].Token.Value.Trim();
+                string tag = _parts[0].Token.Value.TrimEnd(); // a leading space is part of the tag as written
                 if (tag.Length is < 1 or > 4)
                 {
                     return false;
@@ -1303,10 +1304,10 @@ internal sealed partial class StyleComputer
                 {
                     d = p.Token.NumberValue;
                 }
-                else if (CssQuantity.TryParse(ListOf(p), QuantityKinds.Number, out CssQuantity q) && q.Calc is not null)
+                else if (CssQuantity.TryParse(ListOf(p), QuantityKinds.Number, out CssQuantity q))
                 {
                     // CSS Values 4 section 10.12: a math function is rounded where an integer is wanted, and clamped to the range.
-                    d = q.Calc.Resolve(in _ctx, 0);
+                    d = q.Calc?.Resolve(in _ctx, 0) ?? q.Value;
                     d = Math.Max(1, haveSize ? Math.Floor(d + 0.5) : d);
                 }
                 else
