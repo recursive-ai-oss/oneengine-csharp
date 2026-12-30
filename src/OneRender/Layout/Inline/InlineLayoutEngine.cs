@@ -47,8 +47,9 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     private IFontProvider? _keptFonts;
     private int _keptEpoch, _keptFontVersion;
 
-    // How many fragments the kept lines had after the first layout that kept them, and a number for the layout running.
-    private int _linesAfterFirst, _serial;
+    // How many fragments the kept lines had after the first layout that kept them or the last time they were gathered again, and a number for the
+    // layout running.
+    private int _linesBase, _serial;
 
     // A later layout of a tree keeps a paragraph only once an earlier one has prepared it as it is now, so that a page changing from layout to layout
     // keeps, and allocates, nothing for what changes. By box: the dirty stamp and the layout that first prepared it.
@@ -96,14 +97,9 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
         {
             Forget();
         }
-        else if (_lines is not null && _lines.Count > (2 * _linesAfterFirst) + 4096)
+        else if (_lines is not null && _lines.Count > (2 * _linesBase) + 4096)
         {
-            // Lines of paragraphs that changed or were placed at other widths stay behind in the tree; start it again.
-            _lines.Clear();
-            foreach (InlineWorker.PreparedParagraph p in _prepared!.Values)
-            {
-                p.Copy = -1;
-            }
+            GatherLines(boxes);
         }
 
         if (_keptBoxes is null)
@@ -134,9 +130,48 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
         {
             Forget();
         }
-        else if (_linesAfterFirst == 0 && _lines is not null)
+        else if (_linesBase == 0 && _lines is not null)
         {
-            _linesAfterFirst = _lines.Count;
+            _linesBase = _lines.Count;
+        }
+    }
+
+    // Lines of paragraphs that changed or were placed at other widths stay behind in the tree: the ones still in use move to a new one, and
+    // paragraphs whose boxes changed, or left the tree, are dropped.
+    private void GatherLines(BoxTree boxes)
+    {
+        var gathered = new FragmentTree(boxes);
+        Fragment root = default;
+        foreach ((int box, InlineWorker.PreparedParagraph p) in _prepared!)
+        {
+            if (p.Stamp != boxes.DirtyStampOf(box))
+            {
+                _prepared.Remove(box);
+            }
+            else if (p.Copy >= 0)
+            {
+                if (root.IsNull)
+                {
+                    root = gathered.AddBox(default, boxes.Make(box), default);
+                }
+
+                int at = gathered.AddBox(root, boxes.Make(box), default).Index;
+                gathered.CopyDescendants(_lines!, p.Copy, at);
+                p.Copy = at;
+            }
+        }
+
+        _lines = gathered;
+        _linesBase = gathered.Count;
+    }
+
+    // As the block layout does (BlockLayoutEngine.AcceptFontVersion): the caller marks every box that can show the change of faces, so what is kept
+    // for the other boxes holds.
+    internal void AcceptFontVersion(int before, int now)
+    {
+        if (_keptFontVersion == before)
+        {
+            _keptFontVersion = now;
         }
     }
 
@@ -144,7 +179,7 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     {
         _prepared = null;
         _lines = null;
-        _linesAfterFirst = 0;
+        _linesBase = 0;
         _keptBoxes = null;
         _keptFonts = null;
     }

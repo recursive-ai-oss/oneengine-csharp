@@ -30,6 +30,33 @@ public class ParagraphReuseTests
             + "<div>a block</div>the text after the block</div><table><tr><td>a cell</td><td>another cell with more words in it</td></tr></table></div></div>").ToString();
     }
 
+    // Each new width adds a copy of every paragraph's lines, until the ones no longer in use are dropped.
+    [Fact]
+    public void PagesResizedOverAndOverMatchNewOnes()
+    {
+        var html = new StringBuilder("<!DOCTYPE html><body style='margin:0;font:14px/18px Liberation Sans'><div id=main>");
+        for (int i = 0; i < 400; i++)
+        {
+            html.Append("<p>paragraph <b>number</b> ").Append(i).Append(" with enough words to wrap when the column is narrow enough</p>");
+        }
+
+        MutableDocument md = MutableDocument.Parse(html.Append("</div>").ToString());
+        InteractivePage page = Build(md);
+        MutableNode main = md.GetElementById("main");
+        for (int i = 0; i < 12; i++)
+        {
+            main.SetAttribute("style", "width:" + (200 + (i % 3 * 100)) + "px");
+            if (i % 4 == 3)
+            {
+                main.FirstChild.SetInnerHtml("changed " + i);
+            }
+
+            page.Flush();
+            InteractivePage fresh = Build(MutableDocument.Create(md.Snapshot().Document));
+            Assert.Equal(StructuralEditEqualityTests.Describe(fresh), StructuralEditEqualityTests.Describe(page));
+        }
+    }
+
     [Fact]
     public void EditedPagesMatchNewOnes()
     {
