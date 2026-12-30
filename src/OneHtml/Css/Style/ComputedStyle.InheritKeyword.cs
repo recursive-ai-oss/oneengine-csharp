@@ -91,7 +91,10 @@ public sealed partial class ComputedStyle
 
     // The value's text with its relative lengths written as this element's pixels, or null when it has none. With fontMetrics the units that come from the
     // font's own metrics are written too, from the fallback ratios.
-    private string? InPixels(int slot, StyleValue value, bool fontMetrics)
+    private string? InPixels(int slot, StyleValue value, bool fontMetrics) => WritePixels(value, this, default, fontMetrics);
+
+    // The units are resolved against the given context, or against the style's own when there is one.
+    private static string? WritePixels(StyleValue value, ComputedStyle? style, in LengthContext without, bool fontMetrics)
     {
         TokenRange r = TokenRange.Of(value.Tokens);
         if (r.IsEmpty)
@@ -101,6 +104,11 @@ public sealed partial class ComputedStyle
 
         StringBuilder? sb = null;
         LengthContext? ctx = null;
+        if (style is null)
+        {
+            ctx = without;
+        }
+
         int cursor = r.Tree.Tokens[r.From].Start;
         for (int i = r.From; i < r.To; i++)
         {
@@ -108,7 +116,7 @@ public sealed partial class ComputedStyle
             if (r.Kind(i) == CssTokenKind.Dimension && r.TryUnit(i, out CssUnit unit) && IsRelativeLength(unit, fontMetrics)
                 && CssQuantity.TryParse(r, i, QuantityKinds.Length, null, out CssQuantity q, out _))
             {
-                px = q.Resolve(ctx ??= LengthContextFor(FontSizePx));
+                px = q.Resolve(ctx ??= style?.LengthContextFor(style.FontSizePx) ?? without);
             }
             else
             {
@@ -128,6 +136,24 @@ public sealed partial class ComputedStyle
         }
 
         return sb?.Append(r.Tree.Text, cursor, r.Tree.Tokens[r.To - 1].End - cursor).ToString();
+    }
+
+    /// <summary>
+    /// A value of a <c>font-*</c> property other than <c>font-size</c> with its font-relative lengths written as pixels of the parent's
+    /// font, which is what they are of (CSS Values 4 section 6.1.1); on the root element, of the initial font. Returns
+    /// <paramref name="value"/> itself when there is nothing to write.
+    /// </summary>
+    internal static StyleValue OfParentFont(int slot, StyleValue value, ComputedStyle? parent, in LengthContext initial)
+    {
+        LengthContext without = parent is null ? initial : default;
+        string? text = WritePixels(value, parent, in without, fontMetrics: true);
+        return text is null
+            ? value
+            : new StyleValue(slot, null, CssTree.ParseComponentValueList(text).Values, CssWideKeyword.None, value.Declaration, false, text)
+            {
+                IsInherited = value.IsInherited,
+                RolledBackFrom = value.RolledBackFrom,
+            };
     }
 
     /// <summary>Whether a length in the unit depends on where it is read: <paramref name="fontMetrics"/> adds the units that need a font's metrics.</summary>
