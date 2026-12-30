@@ -99,7 +99,8 @@ public class EditingCaretAndSpaceTests
     [Theory]
     [InlineData("<div id=h contenteditable></div>")]
     [InlineData("<input id=h>")]
-    public void PasteAsPlainTextOffersTheTextAlone(string markup)
+    [InlineData("<input id=h>", KeyModifiers.Alt)]
+    public void PasteAsPlainTextOffersTheTextAlone(string markup, KeyModifiers more = KeyModifiers.None)
     {
         MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><body>" + markup);
         InteractivePage p = Make(md);
@@ -109,7 +110,7 @@ public class EditingCaretAndSpaceTests
         p.Focus(h, FocusReason.Script);
         var seen = new List<string>();
         p.Events.AddEventListener(EventTarget.Of(p.FocusedElement), "paste", e => seen.Add(string.Join(",", ((ClipboardEvent)e).ClipboardData!.Types)));
-        p.HandleKey(Ix.Key("V", true, KeyModifiers.Control | KeyModifiers.Shift));
+        p.HandleKey(Ix.Key("V", true, KeyModifiers.Control | KeyModifiers.Shift | more));
         Assert.Equal(["text/plain"], seen);
     }
 
