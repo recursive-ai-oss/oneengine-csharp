@@ -37,11 +37,11 @@ internal static class DisplayListCopier
                 case ItemKind.Image:
                     if (it.IsTiledImage)
                     {
-                        target.DrawImageTiled(it.Id, it.Image, it.ImageSource, it.ImageDestination, it.ImageTileArea, it.ImageTileGapX, it.ImageTileGapY, it.Sampling);
+                        target.DrawImageTiled(it.Id, it.Image, it.ImageSource, it.ImageDestination, it.ImageTileArea, it.ImageTileGapX, it.ImageTileGapY, it.Sampling, it.ImageZoom);
                     }
                     else
                     {
-                        target.DrawImage(it.Id, it.Image, it.ImageSource, it.ImageDestination, it.Sampling);
+                        target.DrawImage(it.Id, it.Image, it.ImageSource, it.ImageDestination, it.Sampling, it.ImageZoom);
                     }
 
                     break;

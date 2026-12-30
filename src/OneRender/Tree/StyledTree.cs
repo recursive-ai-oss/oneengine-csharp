@@ -15,7 +15,7 @@ namespace OneRender.Tree;
 /// </remarks>
 public sealed partial class StyledTree : IStyleHolder
 {
-    private static readonly string[] ReplacedTags = ["img", "video", "canvas", "iframe", "embed", "object", "svg"];
+    private static readonly string[] ReplacedTags = ["img", "video", "canvas", "iframe", "embed", "object", "svg", "frame"];
 
     private readonly StyleDeclaration.Source _builderSource = new();
     private readonly Dictionary<string, int> _tagIds = new(StringComparer.Ordinal);
@@ -596,6 +596,7 @@ public sealed partial class StyledTree : IStyleHolder
         {
             _oldStyle[i] = _style[i];
             _oldCustom[i] = _custom[i];
+            _oldCascade[i] = _custom[i];
         }
 
         _style[i] = style.Index;
@@ -1473,6 +1474,7 @@ public sealed partial class StyledTree : IStyleHolder
         Array.Resize(ref _oldStyle, n);
         Array.Resize(ref _custom, n);
         Array.Resize(ref _oldCustom, n);
+        Array.Resize(ref _oldCascade, n);
         Array.Resize(ref _chg, n);
         if (_focusDecl is not null)
         {

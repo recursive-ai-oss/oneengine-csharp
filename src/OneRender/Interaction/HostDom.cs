@@ -1200,7 +1200,7 @@ internal sealed class HostDom
     /// Inserts parsed content at a point (<c>insertHTML</c>, <c>insertImage</c>) and returns the point after it. Markup goes outside the
     /// formatting elements around the point; text alone stays inside them.
     /// </summary>
-    public DomPoint InsertNodes(DomPoint p, List<MutableNode> nodes)
+    public DomPoint InsertNodes(DomPoint p, List<MutableNode> nodes, bool splitParagraph = false)
     {
         if (nodes.Count == 0)
         {
@@ -1221,7 +1221,8 @@ internal sealed class HostDom
         if (markup)
         {
             MutableNode top = parent;
-            while (!top.IsNull && !top.Equals(Host) && IsFormatting(top))
+            // Pasted blocks do not nest in a paragraph or a heading either: it is split around them.
+            while (!top.IsNull && !top.Equals(Host) && (IsFormatting(top) || (splitParagraph && IsElement(top) && top.LocalName is "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6")))
             {
                 top = top.Parent;
             }
@@ -1234,6 +1235,23 @@ internal sealed class HostDom
         }
 
         MutableNode before = ChildAt(parent, index);
+        if (splitParagraph)
+        {
+            // A half the split left with nothing goes.
+            if (!before.IsNull && IsElement(before) && before.LocalName == "p" && before.FirstChild.IsNull)
+            {
+                MutableNode next = before.NextSibling;
+                parent.RemoveChild(before);
+                before = next;
+            }
+
+            MutableNode last0 = before.IsNull ? parent.LastChild : before.PreviousSibling;
+            if (!last0.IsNull && IsElement(last0) && last0.LocalName == "p" && last0.FirstChild.IsNull)
+            {
+                parent.RemoveChild(last0);
+            }
+        }
+
         foreach (MutableNode node in nodes)
         {
             parent.InsertBefore(node, before);

@@ -592,6 +592,7 @@ internal sealed partial class AnimationController
         StyleTable table = tree.Styles;
         bool transitions = HasTransitionsConfigured(in after);
         _propStampValue++;
+        double cascadedFont = after.FontSize;
         for (int a = tree.ParentOf(node), steps = 1; a >= 0; a = tree.ParentOf(a), steps++)
         {
             if (!IsAnimatable(tree.KindOf(a)) || !_effects.TryGetValue(KeyOf(tree, a), out ElementEffects? e) || !e.HasRow)
@@ -627,6 +628,44 @@ internal sealed partial class AnimationController
                     table.CopyProperty(id, ref before, in table[e.Row]);
                 }
             }
+        }
+
+        if (!after.FontSize.Equals(cascadedFont))
+        {
+            ResolveFontUnits(tree, node, ref after);
+        }
+    }
+
+    // CSS Transitions 1 section 3: a change that only reaches an element through an ancestor's running font size is no change of its own, so
+    // its values in font-relative units are computed against the size it inherits now, not the one the ancestor is heading for.
+    private void ResolveFontUnits(StyledTree tree, int node, ref ComputedValues after)
+    {
+        if (_styles.IsNull || tree.KindOf(node) != (byte)StyledNodeKind.Element || CascadeStyleOf(tree, node) is not { } style)
+        {
+            return;
+        }
+
+        var ids = new int[PropertyTable.Count];
+        int count = style.CopySetPropertyIds(ids);
+        ComputedValues resolved = default;
+        bool computed = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (ids[i] == PropertyIds.FontSize || style.GetValue(ids[i]) is not { } value || !ReadsFontUnit(value)
+                || !Properties.TryGet(PropertyIds.Info[ids[i]].Name, out PropertyId id))
+            {
+                continue;
+            }
+
+            if (!computed)
+            {
+                var declarations = new OneHtmlSource();
+                declarations.Reset(style, inheritUndeclared: true);
+                resolved = tree.Styles.ComputeDetached(declarations, tree.StyleOf(tree.ParentOf(node)), true);
+                computed = true;
+            }
+
+            tree.Styles.CopyProperty(id, ref after, in resolved);
         }
     }
 
@@ -801,6 +840,11 @@ internal sealed partial class AnimationController
             return true;
         }
 
+        if (ReadsRunningFont(tree, node, id))
+        {
+            return true;
+        }
+
         if (!Properties.IsInherited(id))
         {
             return false;
@@ -813,6 +857,22 @@ internal sealed partial class AnimationController
                 && (i >= 64 || (e.FollowerMasks[f] & (1UL << i)) != 0))
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    // CSS Values 4 section 6.1: a value in font-relative units follows a running font size, on the element itself or one above it (the root's
+    // for rem), though no effect writes the property.
+    private bool ReadsRunningFont(StyledTree tree, int node, PropertyId id)
+    {
+        for (int a = node; a >= 0; a = tree.ParentOf(a))
+        {
+            if (_effects.TryGetValue(KeyOf(tree, a), out ElementEffects? e) && Array.IndexOf(e.Touched, PropertyId.FontSize) >= 0)
+            {
+                return tree.KindOf(node) == (byte)StyledNodeKind.Element && !_styles.IsNull
+                    && CascadeStyleOf(tree, node)?.GetValue(Properties.NameOf(id)) is { } value && ReadsFontUnit(value);
             }
         }
 

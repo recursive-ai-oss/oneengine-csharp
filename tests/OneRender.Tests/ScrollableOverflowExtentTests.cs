@@ -30,6 +30,15 @@ public class ScrollableOverflowExtentTests
         public int ScrollHeightOf(string id) => _p.Layout.ScrollHeight(Ix.Id(_p, id));
     }
 
+    [Fact]
+    public void AnEmptyBlockMovedByARelativeOffsetDoesNotWidenTheScrollableArea()
+    {
+        InteractivePage p = Ix.Page("<div id=s class=s><div class=e></div></div>", 400, 300,
+            ".s{overflow:auto;width:200px;height:100px}.e{position:relative;left:50px;top:200px}");
+        Assert.Equal(200, p.Layout.ScrollWidth(Ix.Id(p, "s")));
+        Assert.Equal(100, p.Layout.ScrollHeight(Ix.Id(p, "s")));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("display:flex;flex-direction:column;")]

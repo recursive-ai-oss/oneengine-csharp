@@ -104,6 +104,7 @@ public sealed partial class HtmlFrontEnd
         _inSubtree = false;
         _counted.Clear();
         _tree.Clear();
+        ForgetFrameCells();
         _resetsAtBuild = _tree.Styles.Resets;
         _generatedStale = false;
         _cellPadding.Clear();
@@ -433,6 +434,7 @@ public sealed partial class HtmlFrontEnd
         _styles = styles;
         _current = styles;
         _gc?.UseStyles(styles.ToSnapshot());
+        ForgetFrameCells();
         _columnStyles.Clear();
         _svgCopies.Clear();
         // Item numbers count from the start of the list being built; a node slot a list used before must not carry its count over.
@@ -860,10 +862,15 @@ public sealed partial class HtmlFrontEnd
         {
             ApplyTableHints(element, idx, tag);
         }
+        else if (element.Namespace == ElementNamespace.Html && IsFramesetPart(element, tag))
+        {
+            ApplyFramesetHints(element, idx, tag);
+        }
         else if (element.Namespace == ElementNamespace.Html && tag.Equals("iframe", StringComparison.Ordinal))
         {
             ApplyFrameHints(element, idx);
-        }        else if (element.Namespace == ElementNamespace.Html && tag.Equals("hr", StringComparison.Ordinal))
+        }
+        else if (element.Namespace == ElementNamespace.Html && tag.Equals("hr", StringComparison.Ordinal))
         {
             ApplyRuleHints(element, idx);
         }
@@ -974,7 +981,7 @@ public sealed partial class HtmlFrontEnd
             ReadOnlySpan<char> src = contentImage.Kind != ImageSourceKind.None ? (contentImage.Kind == ImageSourceKind.Url ? contentImage.Url.AsSpan() : default)
                 : refused ? default : ImageSourceOf(element, replaced);
             // The address of a frame the host runs stays on the node, for a document the frame host leaves to the engine, but no lookup is made.
-            bool hostsDocument = _tree.HostRunsFrames && contentImage.Kind == ImageSourceKind.None && tag.Equals("iframe", StringComparison.Ordinal);
+            bool hostsDocument = _tree.HostRunsFrames && contentImage.Kind == ImageSourceKind.None && tag is "iframe" or "frame";
             _tree.SetDefaultNaturalSize(idx, replaced, src, askHost: !refused && !hostsDocument);
             if (replaced == ReplacedKind.Image && _tree.Styles[_tree.StyleOf(idx)].BrokenImage == 2)
             {
@@ -987,6 +994,12 @@ public sealed partial class HtmlFrontEnd
             }
 
             UseStoredOrientationSize(idx, replaced, src);
+            // CSS Images 4 section 2.4: an image-set() candidate's resolution divides the natural size.
+            if (contentImage.Kind == ImageSourceKind.Url && contentImage.Resolution != 1)
+            {
+                _tree.DivideNatural(idx, contentImage.Resolution);
+            }
+
             _tree.SetReplacedSource(idx, src);
             ApplySizeAttributes(element, idx, replaced);
             if (replaced == ReplacedKind.Canvas)
