@@ -375,7 +375,8 @@ public static class DeclarationSupport
         }
 
         // CSS Values 5, tree-counting functions: they take no argument and are integers, so the value is judged with each written as one.
-        if (AttrFunction.TreeCountingProbe(r) is { } counted)
+        // calc-mix() is not read here, so the type of a value with one is not judged by that.
+        if (AttrFunction.TreeCountingProbe(r) is { } counted && (counted.Length == 0 || !counted.Contains("calc-mix(", StringComparison.OrdinalIgnoreCase)))
         {
             return counted.Length > 0 && Check(property, CssTree.ParseComponentValueList(counted).Values, strict);
         }

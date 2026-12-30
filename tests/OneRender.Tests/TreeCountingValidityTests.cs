@@ -14,6 +14,7 @@ public class TreeCountingValidityTests
     [InlineData("z-index", "sibling-count()", true)]
     [InlineData("z-index", "sibling-count(1)", false)]
     [InlineData("z-index", "sibling-index(100px)", false)]
+    [InlineData("scale", "calc-mix(1 0%, 5 * sibling-index() 0%)", true)]
     [InlineData("transition-timing-function", "steps(sibling-index(), jump-none)", true)]
     public void SupportsKnowsTheArguments(string property, string value, bool valid) =>
         Assert.Equal(valid, DeclarationSupport.IsSupported(property, CssTree.ParseComponentValueList(value).Values));
