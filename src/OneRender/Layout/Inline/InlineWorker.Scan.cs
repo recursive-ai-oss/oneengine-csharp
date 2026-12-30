@@ -431,7 +431,8 @@ internal sealed partial class InlineWorker
                             || (wrap && _t[pos] == '\u3000' && V(el.Box).WhiteSpaceCollapse != WhiteSpaceCollapseKind.BreakSpaces)));
                         // After a collapsible space, an ideographic space that does not fit starts the next line: the break after the space comes
                         // first (UAX 14), as browsers do.
-                        if (hang && !collapsible && _t[pos] == '\u3000' && pos > 1 && _t[pos - 1] == ' ' && _t[pos - 2] is not (' ' or '\u3000') && w + adv > avail + Eps)
+                        if (hang && !collapsible && _t[pos] == '\u3000' && pos > 1 && _t[pos - 1] == ' ' && _t[pos - 2] is not (' ' or '\u3000') && w + adv > avail + Eps
+                            && V(el.Box).WhiteSpaceCollapse is WhiteSpaceCollapseKind.Collapse or WhiteSpaceCollapseKind.PreserveBreaks)
                         {
                             hang = false;
                         }
