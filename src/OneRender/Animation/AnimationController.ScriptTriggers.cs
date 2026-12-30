@@ -90,7 +90,7 @@ internal sealed partial class AnimationController
     }
 
     // Called each pass: nothing is allocated while no trigger changes.
-    private bool UpdateScriptTriggers(ITimelineGeometry geometry)
+    private bool UpdateScriptTriggers(ITimelineGeometry geometry, bool ready = false)
     {
         bool changed = false;
         for (int i = 0; i < _scriptTriggers.Count; i++)
@@ -103,6 +103,11 @@ internal sealed partial class AnimationController
                 if (Act(a, binding, trigger.Active))
                 {
                     handle.OverridePlayState();
+                    if (ready)
+                    {
+                        ReadyNow(a);
+                    }
+
                     Reconcile(a);
                     changed = true;
                 }
