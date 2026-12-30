@@ -156,6 +156,7 @@ public sealed partial class BlockLayoutEngine
     // stays good for the rest. The next layout has to reach every marked box: it is not one of a single subtree.
     internal void AcceptFontVersion(int before, int now)
     {
+        (_inline as InlineLayoutEngine)?.AcceptFontVersion(before, now);
         if (_memoFontVersion == before && before != now)
         {
             _memoFontVersion = now;

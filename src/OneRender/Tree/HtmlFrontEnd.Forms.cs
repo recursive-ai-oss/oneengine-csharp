@@ -1241,8 +1241,10 @@ public sealed partial class HtmlFrontEnd
                 // The bar that scrolls the lines takes room along them, whenever it may show; the other one takes room across them only when it
                 // always shows (HTML section 15.5.17: cols and rows size the text, and scrollbars are outside it).
                 bool vertical = IsVertical(in v);
-                bool bar = (vertical ? v.OverflowX : v.OverflowY) is OverflowKind.Auto or OverflowKind.Scroll;
-                double across = (vertical ? v.OverflowY : v.OverflowX) == OverflowKind.Scroll ? FormMetrics.ScrollbarWidth : 0;
+                // CSS Scrollbars 1 §3: with scrollbar-width: none there is no bar to leave room for.
+                bool bars = v.ScrollbarWidth != ScrollbarWidthKind.None;
+                bool bar = bars && (vertical ? v.OverflowX : v.OverflowY) is OverflowKind.Auto or OverflowKind.Scroll;
+                double across = bars && (vertical ? v.OverflowY : v.OverflowX) == OverflowKind.Scroll ? FormMetrics.ScrollbarWidth : 0;
                 IosFieldPadding(element, ref v);
                 if (v.Ext.FieldSizingContent)
                 {

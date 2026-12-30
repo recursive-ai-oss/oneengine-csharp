@@ -309,7 +309,7 @@ internal static class MediaQueryParser
             ["prefers-contrast"] = Kw(f => f.Contrast switch { PrefersContrast.More => "more", PrefersContrast.Less => "less", PrefersContrast.Custom => "custom", _ => "no-preference" }, "no-preference", "more", "less", "custom"),
             ["forced-colors"] = Kw(f => f.ForcedColors ? "active" : "none", "none", "active"),
             ["scripting"] = Kw(f => f.Scripting, "none", "initial-only", "enabled"),
-            ["display-mode"] = Kw(_ => "browser", "fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture", "window-controls-overlay"),
+            ["display-mode"] = Kw(_ => "browser", "fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture", "window-controls-overlay", "unframed"),
             ["dynamic-range"] = Kw(_ => "standard", "standard", "high"),
             ["video-dynamic-range"] = Kw(_ => "standard", "standard", "high"),
             ["inverted-colors"] = Kw(_ => "none", "none", "inverted"),
@@ -1017,7 +1017,8 @@ internal static class MediaQueryParser
                 number = q.Resolve(lc);
                 text = q.ToCss();
                 quantity = q;
-                return number >= d.Min && number <= d.Max;
+                // A division by a viewport unit has no value before there is a viewport; it is worked out when the query is evaluated.
+                return (number >= d.Min && number <= d.Max) || (double.IsNaN(number) && ReadsViewport(v, v.From, v.To));
             }
         }
     }
@@ -1134,6 +1135,11 @@ internal static class MediaQueryParser
         return cur == f.PlainWord ? Tri.True : Tri.False;
     }
 
+    // Equality of a feature's value with one worked out by a math function, whose arithmetic on units is not exact in binary.
+    // An infinity equals only itself: its difference from anything else is infinite, and so would the tolerance be.
+    private static bool SameLength(double value, double asked) =>
+        value == asked || (double.IsFinite(value) && double.IsFinite(asked) && Math.Abs(value - asked) <= Math.Max(1, Math.Abs(asked)) * 1e-9);
+
     // A numeric feature against its current value. What the query was written against is as resolved when it was parsed (a container query's length
     // context is known then); EvalFeature resolves a media query's viewport lengths again.
     internal static Tri EvalNumber(MqFeature f, double v) => EvalNumber(f, v, null, default);
@@ -1152,7 +1158,7 @@ internal static class MediaQueryParser
             {
                 < 0 => v >= plain,
                 > 0 => v <= plain,
-                _ => v == plain || (double.IsPositiveInfinity(v) && double.IsPositiveInfinity(plain)),
+                _ => SameLength(v, plain),
             };
             return ok ? Tri.True : Tri.False;
         }

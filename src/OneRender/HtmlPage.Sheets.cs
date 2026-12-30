@@ -137,7 +137,7 @@ public sealed partial class HtmlPage
             return false;
         }
 
-        if (Motion?.RecalcPending(st, now, styles) == true)
+        if (RecalcMotion(st, now, styles))
         {
             _updater.InvalidateBoxes();
         }

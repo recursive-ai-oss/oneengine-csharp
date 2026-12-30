@@ -159,6 +159,9 @@ public sealed partial class HtmlTokenizer
         _streamTotal = total;
     }
 
+    // Makes room ahead of characters that will be appended in pieces.
+    internal void Reserve(int length) => EnsureRoom(length);
+
     // Makes room for `extra` more characters at the end, dropping the text already read when that frees enough.
     private void EnsureRoom(int extra)
     {

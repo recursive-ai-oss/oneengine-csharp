@@ -595,7 +595,8 @@ internal sealed partial class InlineWorker
         e.Outer = margin;
         e.W = margin + inner;
         e.OutMarker = (b.Flags & BoxTraits.OutsideRichMarker) != 0;
-        _widthBound |= e.OutMarker || DependsOnRoom(in v);
+        // An outside marker takes back the first line's indent (ApplyOutsideMarkers), which only a percentage makes depend on the room.
+        _widthBound |= (e.OutMarker && _container.Values.TextIndent.Kind != LengthKind.Px) || DependsOnRoom(in v);
         if ((b.Flags & BoxTraits.Continuation) != 0 && v.BoxDecorationBreak != BoxDecorationBreakKind.Clone)
         {
             // A later piece of an inline box split around a block continues the box: no start edge (CSS2 §9.2.1.1, slice). Under

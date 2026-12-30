@@ -428,7 +428,9 @@ public sealed partial class PagedDocument
         {
             bool right = IsRightPage(i, firstRight);
             PageStyle ps = rules.Resolve(pr.Names[i], i, right, pr.Blank[i]);
-            double regionW = pr.Widths is { } ws && i < ws.Length ? ws[i] : cw;
+            // A vertical flow is cut across the page, each page to its own width, so its region is that wide.
+            double regionW = page.Fragments.DeferredRootFrame != FlowFrame.HorizontalTb ? Math.Min(ps.Geometry.ContentWidth, stride)
+                : pr.Widths is { } ws && i < ws.Length ? ws[i] : cw;
             pages[i] = new PageInfo(i + 1, ps.Geometry, pr.Blank[i], pr.Names[i], right, new RectF((float)(i * stride), 0, (float)regionW, (float)ps.Geometry.ContentHeight));
         }
 

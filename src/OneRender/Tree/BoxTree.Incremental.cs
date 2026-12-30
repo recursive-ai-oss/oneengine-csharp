@@ -200,6 +200,29 @@ public sealed partial class BoxTree
 
     internal bool IsDirty(int box) => _dirty[box] != 0;
 
+    private int[] _dirtyStamp = [];
+
+    // Counts how often the box was marked dirty. What is derived from a box's subtree and kept across layouts holds while this stays as it was, however the
+    // layouts in between used the marks.
+    internal int DirtyStampOf(int box) => box < _dirtyStamp.Length ? _dirtyStamp[box] : 0;
+
+    private void ListDirty(int box)
+    {
+        _dirty[box] = 1;
+        if (box >= _dirtyStamp.Length)
+        {
+            Array.Resize(ref _dirtyStamp, Math.Max(box + 1, _dirty.Length));
+        }
+
+        _dirtyStamp[box]++;
+        if (_dirtyCount == _dirtyList.Length)
+        {
+            Array.Resize(ref _dirtyList, _dirtyList.Length * 2);
+        }
+
+        _dirtyList[_dirtyCount++] = box;
+    }
+
     internal byte HazardOf(int box) => _hazard[box];
 
     /// <summary>Forgets the dirty marks once layout has used them.</summary>
@@ -343,13 +366,7 @@ public sealed partial class BoxTree
 
         for (int b = box; b >= 0 && _dirty[b] == 0; b = _parent[b])
         {
-            _dirty[b] = 1;
-            if (_dirtyCount == _dirtyList.Length)
-            {
-                Array.Resize(ref _dirtyList, _dirtyList.Length * 2);
-            }
-
-            _dirtyList[_dirtyCount++] = b;
+            ListDirty(b);
         }
     }
 

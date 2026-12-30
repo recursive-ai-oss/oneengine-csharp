@@ -1100,6 +1100,20 @@ public sealed partial class BlockLayoutEngine
                 size = max;
             }
 
+            if (a == 1 && !double.IsNaN(size))
+            {
+                // CSS2 §10.7: the used height is held by max-height, then by min-height, which wins over it.
+                if (size > max)
+                {
+                    size = max;
+                }
+
+                if (size < min)
+                {
+                    size = min;
+                }
+            }
+
             if (a == 0 && double.IsNaN(size) && list.HasAutoRepeat)
             {
                 // Grid 2 §7.2.3.2: with an indefinite inline size, a definite max-width gives the space to fill, else a definite
@@ -1107,7 +1121,7 @@ public sealed partial class BlockLayoutEngine
                 ColumnRepeatBounds(in _boxes.Make(cx.Box).Values, cx.Box, out min, out max);
                 if (!double.IsNaN(max))
                 {
-                    size = max;
+                    size = max < min ? min : max;
                 }
             }
 

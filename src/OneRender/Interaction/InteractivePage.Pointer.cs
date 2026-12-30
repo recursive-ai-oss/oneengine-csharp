@@ -742,6 +742,7 @@ public sealed partial class InteractivePage
     private const double FrameMs = 16;
     private double _scrollHoverTime = double.NegativeInfinity;
     private bool _scrollHoverPending;
+    private bool _hoverAfterQuery;
 
     // Pointer Events 3 lets the boundary events a layout change causes wait, for performance. Scrolls that come faster than frames
     // look under the pointer once more at the next frame, not once each. An input without a later time than the last is not held back.
@@ -788,6 +789,13 @@ public sealed partial class InteractivePage
         if (!_lastPointerTouch && FindSlot(1) is { HasTarget: true } captured && Renode(captured.Target) is { IsNull: false } holder)
         {
             target = holder;
+        }
+
+        // A style query gets no boundary events either: the pointer moves onto what is under it now with the next frame.
+        if (_answeringStyle && !target.Equals(_hovered))
+        {
+            _hoverAfterQuery = true;
+            return InputOutcome.None;
         }
 
         var p = new PointerInput { Action = PointerAction.Move, X = _lastX, Y = _lastY, Buttons = _lastButtons, Modifiers = _lastModifiers, Time = _lastTime };
