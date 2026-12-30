@@ -26,6 +26,18 @@ internal sealed class ElementNames
     private readonly HashSet<string> _classes = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _attributes = new(StringComparer.OrdinalIgnoreCase);
 
+    // Whether text that came or went is a form control's value or an option's, which :valid and the like read.
+    private bool _textIsValue;
+
+    /// <summary>Notes an element whose child list changed, for the states that read its text.</summary>
+    public void NoteTextParent(Node parent)
+    {
+        for (Node e = parent; !_textIsValue && !e.IsNull && e.IsElement; e = e.Parent)
+        {
+            _textIsValue = e.LocalName is "textarea" or "option" or "optgroup" or "select";
+        }
+    }
+
     public void Add(Node element)
     {
         _types.Add(element.LocalName);
@@ -144,11 +156,18 @@ internal sealed class ElementNames
         // While the state stays where it was, it answers the same for every element that was there, and no new element is in it.
         SelectorDependencies reads = item.Deps & ~Interaction;
 
-        // Text that comes or goes leaves every element where it stands.
+        // Text that comes or goes leaves every element where it stands, so it turns only what reads text: :empty, a direction taken from the
+        // text, and where it is a control's value the states of that control. A nested :has() is asked through the same flags.
         bool elements = _types.Count > 0;
         if (!elements)
         {
-            reads &= ~(SelectorDependencies.Structural | SelectorDependencies.SiblingCombinator);
+            SelectorDependencies ofText = SelectorDependencies.Has | SelectorDependencies.Empty | SelectorDependencies.LangOrDir;
+            if (_textIsValue)
+            {
+                ofText |= SelectorDependencies.FormState | SelectorDependencies.ScriptFormState;
+            }
+
+            reads &= ofText;
         }
 
         // A pseudo-class may read state that follows from elsewhere in the tree (a radio group, a disabled fieldset, a slot).

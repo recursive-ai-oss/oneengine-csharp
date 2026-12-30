@@ -26,6 +26,15 @@ public sealed partial class Document
         _order = null;
     }
 
+    /// <summary>Takes over the earlier snapshot's slot assignments, when it built them; for a later version that slots the same.</summary>
+    internal void InheritShadow(Document earlier)
+    {
+        if (Volatile.Read(ref earlier._shadow) is { HasRoots: true } s)
+        {
+            _shadow = s.Over(Arena);
+        }
+    }
+
     /// <summary>The slot assignments and flat tree navigation of this snapshot; built on first use.</summary>
     internal ShadowData Shadow
     {

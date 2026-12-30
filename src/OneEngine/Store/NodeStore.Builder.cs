@@ -10,6 +10,7 @@ public sealed partial class NodeStore
     private Stack<int>? _releasing;
     private int _textLength; // the end of the text written to Pool
     private int _textDead; // room given up before it
+    private int _textLimit = 256; // past this the live texts are packed again
 
     /// <summary>A new detached element.</summary>
     public int CreateElement(Atom name, byte ns = 0)
@@ -195,31 +196,33 @@ public sealed partial class NodeStore
             _textDead += AttrCaps[slot];
             AttrCaps[slot] = 0;
             DataLens[slot] = 0;
-            if (_textLength + room > Pool.Length)
+            if (_textLength + room > _textLimit)
             {
                 MakeTextRoom(room);
             }
 
-            DataOffs[slot] = _textLength;
+            DataOffs[slot] = ReserveText(Pool, room);
             AttrCaps[slot] = room;
             _textLength += room;
         }
 
-        text.CopyTo(Pool.AsSpan(DataOffs[slot]));
+        text.CopyTo(Pool.Writable(DataOffs[slot], text.Length));
         DataLens[slot] = text.Length;
     }
 
-    // Packs the live texts into a new pool, twice their size.
+    // Packs the live texts into a new pool, with as much room again.
     private void MakeTextRoom(int extra)
     {
-        var pool = new char[Math.Max(256, checked((_textLength - _textDead + extra) * 2))];
+        _textLimit = Math.Max(256, checked((_textLength - _textDead + extra) * 2));
+        var pool = new CharPool();
         int end = 0;
         for (int s = 0; s < Count; s++)
         {
             if (Kinds[s] == KindText && AttrCaps[s] > 0)
             {
-                Pool.AsSpan(DataOffs[s], DataLens[s]).CopyTo(pool.AsSpan(end));
-                DataOffs[s] = end;
+                int off = ReserveText(pool, AttrCaps[s]);
+                Pool.AsSpan(DataOffs[s], DataLens[s]).CopyTo(pool.Writable(off, DataLens[s]));
+                DataOffs[s] = off;
                 end += AttrCaps[s];
             }
         }
@@ -228,4 +231,7 @@ public sealed partial class NodeStore
         _textLength = end;
         _textDead = 0;
     }
+
+    private static int ReserveText(CharPool pool, int room) =>
+        pool.TryReserve(room) is >= 0 and int off ? off : throw new InvalidOperationException("The character pool is full.");
 }
