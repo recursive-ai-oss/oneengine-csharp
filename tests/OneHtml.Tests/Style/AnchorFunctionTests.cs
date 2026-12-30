@@ -244,11 +244,11 @@ public class AnchorFunctionTests
     }
 
     [Fact]
-    public void An_unclosed_function_at_the_end_of_the_value_is_invalid()
+    public void The_end_of_the_value_closes_a_function_left_open()
     {
-        Assert.False(Supported("top", "anchor(--foo top, auto"));
-        Assert.False(Supported("top", "anchor(--foo top"));
-        Assert.False(Supported("width", "anchor-size(--foo width"));
+        Assert.True(Supported("top", "anchor(--foo top"));
+        Assert.True(Supported("width", "anchor-size(--foo width"));
+        Assert.False(Supported("top", "anchor(--foo"));
     }
 
     [Fact]

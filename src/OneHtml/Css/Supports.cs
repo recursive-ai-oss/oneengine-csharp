@@ -337,6 +337,7 @@ public static class DeclarationSupport
             return false;
         }
 
+        EndOfInput.Close(ref value);
         LegacyValues.RewriteForm(property, ref value);
         TokenRange r = TokenRange.Of(value).Trim();
         if (r.IsEmpty)

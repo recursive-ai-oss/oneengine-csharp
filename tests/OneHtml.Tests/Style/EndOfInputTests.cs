@@ -47,6 +47,34 @@ public class EndOfInputTests
         Assert.Equal(Attribute("", "transform"), Attribute("transform: translateX(40px !important", "transform"));
     }
 
+    // What a setter or CSS.supports() asks of a value the end of the text cut off.
+    [Theory]
+    [InlineData("transform", "translateX(40px", "translateX(40px)")]
+    [InlineData("filter", "blur(1px", "blur(1px)")]
+    [InlineData("clip-path", "circle(1px", "circle(1px)")]
+    [InlineData("background-image", "linear-gradient(red, blue", "linear-gradient(red, blue)")]
+    [InlineData("background-image", "url(\"a.png\"", "url(\"a.png\")")]
+    [InlineData("grid-template-columns", "repeat(2, 1px", "repeat(2, 1px)")]
+    [InlineData("content", "counter(a", "counter(a)")]
+    [InlineData("content", "\"a", "\"a\"")]
+    [InlineData("top", "anchor(top", "anchor(top)")]
+    [InlineData("width", "calc-size(auto, size", "calc-size(auto, size)")]
+    [InlineData("width", "calc(1px + 2px /* ", "calc(3px)")]
+    public void ASetValueTheEndLeavesOpenIsTaken(string property, string value, string text)
+    {
+        ComponentValueList values = CssTree.ParseComponentValueList(value).Values;
+        Assert.True(DeclarationSupport.IsSupported(property, values));
+        Assert.Equal(text, SpecifiedValueText.Serialize(property, values));
+    }
+
+    [Fact]
+    public void ASetShorthandTheEndLeavesOpenIsExpanded()
+    {
+        ShorthandExpansion expansion = Shorthands.Expand("margin", CssTree.ParseComponentValueList("1px calc(2px").Values);
+        Assert.Equal(ShorthandStatus.Expanded, expansion.Status);
+        Assert.Equal("calc(2px)", CssSerializer.Serialize(expansion.Longhands[1].Value).Trim());
+    }
+
     // A custom property computes to its text as written; where it is used, the end of the substituted value closes it.
     [Fact]
     public void ACustomPropertyKeepsItsTextAndItsUseIsClosed()
