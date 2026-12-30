@@ -176,6 +176,12 @@ internal sealed class AnimationInstance : TimedAnimation
     public int SiblingIndex;
     public int SiblingCount;
     public PropertyTrack[] Tracks = [];
+
+    /// <summary>Set while some keyframes are written on a timeline range, to make the tracks again as their places move.</summary>
+    public KeyframePlan? Ranged;
+
+    /// <summary>The tracks were made again: the next sample reports a change of layout.</summary>
+    public bool Retracked;
     public ComputedValues[] KeyframeValues = [];
 
     /// <summary>The query container size the keyframe values were computed against (-1 for none): container units in them follow it.</summary>

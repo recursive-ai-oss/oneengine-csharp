@@ -11,8 +11,8 @@ internal sealed partial class AnimationController
     /// <summary>The most trigger declarations in use at once on a page; an animation naming another one is never triggered.</summary>
     internal const int MaxTriggers = 10_000;
 
-    // By the element that declares the trigger and its place in the element's timeline-trigger-name.
-    private readonly Dictionary<(int, int), TriggerState> _triggers = new();
+    // By the element that declares the trigger and the trigger's name, so that a renamed list hands no state on.
+    private readonly Dictionary<(int, string), TriggerState> _triggers = new();
     private readonly Dictionary<(int, string), int> _triggerLookups = new();
     private readonly Dictionary<(int, string), int> _triggerDeclarers = new();
     private int _triggersPrunedPass;
@@ -77,7 +77,7 @@ internal sealed partial class AnimationController
 
         TimelineStyle style = TimelineStyleOf(declarer)!;
         int index = Array.LastIndexOf(style.TriggerNames, binding.Use.Name);
-        var at = (KeyOf(_tree!, declarer), index);
+        var at = (KeyOf(_tree!, declarer), binding.Use.Name!);
         if (!_triggers.TryGetValue(at, out TriggerState? state))
         {
             // Once a pass: a page past the number would otherwise search every state for every animation.

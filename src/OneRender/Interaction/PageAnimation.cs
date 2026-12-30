@@ -364,10 +364,21 @@ public sealed class PageAnimation
     public IReadOnlyList<AnimationKeyframe> GetKeyframes()
     {
         _page.PrepareTimingRead(_core);
-        List<AnimationKeyframe> keyframes = InteractivePage.KeyframesOf(_core);
+        List<AnimationKeyframe> keyframes = _page.KeyframesWithRangesOf(_core);
         _page.CompleteViewTransitionKeyframes(_core, keyframes);
         return keyframes;
     }
+
+    /// <summary>
+    /// For a host that drives this animation along a progress timeline with its own clock: puts the keyframes written on timeline ranges
+    /// (<see cref="AnimationKeyframe.TimelineOffset"/>) where the timeline and the attachment range have them. Without a call they are left
+    /// out. Nothing changes for an animation that has its own <see cref="Timeline"/> or no such keyframe.
+    /// </summary>
+    /// <param name="timeline">The progress timeline the host follows, or null for none.</param>
+    /// <param name="rangeStart">Where the attachment range begins, in percent of the timeline.</param>
+    /// <param name="rangeEnd">Where it ends, in percent of the timeline.</param>
+    public void PlaceTimelineKeyframes(PageTimeline? timeline, double rangeStart, double rangeEnd) =>
+        _page.PlaceTimelineKeyframes(_core, timeline, rangeStart, rangeEnd);
 
     /// <summary>
     /// Replaces the effect's keyframes (<c>setKeyframes()</c>). A CSS animation then ignores later changes to its <c>@keyframes</c> rule and

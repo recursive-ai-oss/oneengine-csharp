@@ -68,6 +68,16 @@ Scroll-driven Animations 1. `animation-timeline` takes `scroll()`, `view()`, nam
 - **Source key.** `PageTimeline.SourceKey` is the key a frame commit gives the measured scroll container, so a compositor can drive an animation from its own scroll offset.
 - **Limits** keep a frame bounded. Style sheets get at most 10,000 timelines on a page, and scripts 10,000 more; past that an animation has an inactive timeline. Sticky view subjects share a search of 20,000 levels of box nesting a frame (the sum of their depths), and those past it are inactive. A name is searched for in at most 2,000,000 elements between two changes of styles or the tree. A range or inset that overflows is taken as the start or end of the timeline, and places are kept within ±1,000,000,000 percent.
 
+## Keyframes on timeline ranges
+
+Scroll-driven Animations 1, named timeline range keyframe selectors (`entry 25%` in `@keyframes`, `AnimationKeyframe.TimelineOffset` from script):
+
+- A keyframe's offset is where its range percentage falls inside the animation's attachment range, so it may lie below 0 or above 1. Without a progress timeline, on an inactive one, or with an attachment range of no length it has none and is left out.
+- A property with no keyframe at or before 0, or at or after 1, takes the element's own value there.
+- `getKeyframes()` lists the range keyframes after the others: by computed offset when the timeline places all of them, else in rule order.
+- A timeline that goes inactive keeps the end keyframes `getKeyframes()` had added.
+- Custom properties and SVG-only attributes on a range keyframe are not animated.
+
 ## Timeline triggers
 
 Animation Triggers 1: `timeline-trigger`, `animation-trigger` and `trigger-scope`. Choices where the draft leaves room or the WPT tests differ from it:

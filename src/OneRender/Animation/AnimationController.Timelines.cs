@@ -155,6 +155,18 @@ internal sealed partial class AnimationController
         }
     }
 
+    // Where a script asks about keyframes on ranges before any frame has read the animation's own timeline.
+    internal void ResolveRangeKeyframes(AnimationInstance a)
+    {
+        if (a.Ranged is null || a.Progress is not { TimelineFromScript: true } binding || ReferenceBoxes is not ITimelineGeometry geometry || _tree is null)
+        {
+            return;
+        }
+
+        _timelinePass++;
+        Refresh(geometry, null, a, binding);
+    }
+
     // Once a pass for each timeline.
     private void Read(ITimelineGeometry geometry, ProgressTimeline timeline)
     {
@@ -187,6 +199,7 @@ internal sealed partial class AnimationController
         changed |= !start.Equals(binding.RangeStart) || !end.Equals(binding.RangeEnd);
         binding.RangeStart = start;
         binding.RangeEnd = end;
+        changed |= PlaceRangeKeyframes(e, a, timeline, start, end);
         Normalize(a, binding);
         Align(a, binding);
         double now = a.CurrentTime;
@@ -519,6 +532,7 @@ internal sealed partial class AnimationController
     {
         double fraction = a.CurrentTime / a.EffectEnd;
         a.Progress = null;
+        PlaceRangeKeyframes(null, a, null, 0, 0);
         if (!timingWritten)
         {
             a.Delay = binding.Delay;
