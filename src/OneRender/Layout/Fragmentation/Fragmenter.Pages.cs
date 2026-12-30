@@ -139,7 +139,7 @@ internal sealed partial class Fragmenter
         };
         var row = new RowRecord { FkStart = _pN, ColBase = 0, H = Math.Max(1, maxH), OutY = 0 };
         truncated = false;
-        if (RowHasChildren(0) || _oofEnd > 0)
+        if (RowHasChildren(0) || _oofEnd > 0 || _anchoredEnd > 0)
         {
             double end = RowHasChildren(0) ? Math.Max(0, RowLast(0)) : 0;
             ClearRecord();
@@ -148,6 +148,25 @@ internal sealed partial class Fragmenter
             _inEnd = end;
             // The first page starts at the top of the strip, so the margin above the first box is on the page.
             SliceResult sr = Slice(0, CandidateCount, 0, sliceEnd, sizes, int.MaxValue, true);
+            if (_anchoredEnd > 0 && _fkN > 0)
+            {
+                // How far the strip has fallen behind pages laid end to end by the start of the last page.
+                double behind = -_fkYs[_fkN - 1];
+                for (int i = 0; i < _fkN - 1; i++)
+                {
+                    behind += _cyclic && sizes.Length >= 2 && i >= sizes.Length ? sizes[sizes.Length - 2 + ((i - sizes.Length) & 1)] : sizes[Math.Min(i, sizes.Length - 1)];
+                }
+
+                if (_anchoredEnd - behind > sliceEnd + Eps)
+                {
+                    ClearRecord();
+                    double flow = _oofEnd;
+                    _oofEnd = _anchoredEnd - behind;
+                    sr = Slice(0, CandidateCount, 0, _oofEnd, sizes, int.MaxValue, true);
+                    _oofEnd = flow;
+                }
+            }
+
             _inEnd = double.PositiveInfinity;
             truncated = sr.Truncated;
             if (_pBlank.Length < _pN + _fkN)

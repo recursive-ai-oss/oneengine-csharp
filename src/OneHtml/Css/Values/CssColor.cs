@@ -293,6 +293,11 @@ public sealed class ColorParseOptions
     /// outside a function stays the keyword either way.
     /// </summary>
     public CssColor? CurrentColor { get; init; }
+
+    // What relative units inside a calculation are measured against, asked only when a calculation needs it; null takes the initial font size.
+    internal Func<LengthContext>? Lengths { get; init; }
+
+    internal LengthContext LengthContext => Lengths?.Invoke() ?? LengthContext.Default;
 }
 
 internal static class ColorSerializer

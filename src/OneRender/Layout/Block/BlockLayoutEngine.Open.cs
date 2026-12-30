@@ -957,7 +957,7 @@ public sealed partial class BlockLayoutEngine
             OvR = scrollC || v.HasLayoutOrPaintContainment ? double.NegativeInfinity : borderW,
             OvB = scrollC ? double.NegativeInfinity : 0,
             // In a fieldset that is a containing block, the anonymous content box takes that over, below the legend (observed in Chrome).
-            CbFrag = (v.IsFieldsetContent && f.CbFrag == f.Frag) || v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || v.HasLayoutOrPaintContainment || _aloneRun)) ? frag.Index : f.CbFrag,
+            CbFrag = (v.IsFieldsetContent && f.CbFrag == f.Frag) || v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || v.HasLayoutOrPaintContainment || _aloneRun)) ? frag.Index : InheritedContainingBlock(in v, outOfFlow),
             CbInlinePlus1 = v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock ? 0 : cbInline,
             TfFrag = (v.IsFieldsetContent && f.TfFrag == f.Frag) || v.CreatesTransformContext || (v.CreatesFilterContainingBlock && (frag.Index != 0 || v.HasLayoutOrPaintContainment || _aloneRun)) ? frag.Index : f.TfFrag,
             RelDx = relDx,
@@ -1216,6 +1216,8 @@ public sealed partial class BlockLayoutEngine
                 t.OvT = Math.Min(t.OvT, r.OverflowTop);
                 t.OvR = Math.Max(t.OvR, r.OverflowRight);
                 t.OvB = Math.Max(t.OvB, r.OverflowBottom);
+                t.InflowStartX = Math.Min(t.InflowStartX, r.InflowStartX);
+                t.InflowEndX = Math.Max(t.InflowEndX, r.InflowEndX);
             }
         }
     }

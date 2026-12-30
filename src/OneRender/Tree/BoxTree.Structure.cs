@@ -383,6 +383,11 @@ public sealed partial class BoxTree
             return false; // run-ins live in another box's subtree than their element's parent: see BoxTree.RunIn.cs
         }
 
+        if (HasRuby)
+        {
+            return false; // ruby wraps and regroups boxes of several elements together (BoxTree.Ruby.cs): made one by one they would differ
+        }
+
         if (++_markStamp == int.MaxValue)
         {
             Array.Clear(_mark);
@@ -579,13 +584,7 @@ public sealed partial class BoxTree
             int b = _created[i];
             if (_fresh[b] == 1 && _dirty[b] == 0)
             {
-                _dirty[b] = 1;
-                if (_dirtyCount == _dirtyList.Length)
-                {
-                    Array.Resize(ref _dirtyList, _dirtyList.Length * 2);
-                }
-
-                _dirtyList[_dirtyCount++] = b;
+                ListDirty(b);
                 MarkOwnOnly(b);
             }
         }

@@ -189,7 +189,7 @@ internal static partial class CanonicalValueText
         TokenRange inner = r.Inner(i);
         switch (name)
         {
-            case "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color":
+            case "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color" or "alpha":
                 // Only the value's own colour: inside a mix the written space says which components are powerless.
                 return depth == 0 ? Color(r, i) : null;
             case "scale" or "scale3d" or "scalex" or "scaley" or "scalez":
@@ -250,7 +250,9 @@ internal static partial class CanonicalValueText
 
                 if (name == "color-mix")
                 {
-                    changed |= ColorMix(items);
+                    // Written again item by item, so that the spacing is the serialized one.
+                    ColorMix(items);
+                    changed = true;
                 }
 
                 if (name.EndsWith("-gradient", StringComparison.Ordinal))
@@ -395,7 +397,16 @@ internal static partial class CanonicalValueText
         List<List<Item>> parts = Layers(items);
         // The interpolation method may be left out.
         int colorsAt = parts[0].Count > 0 && parts[0][0].Word == "in" ? 1 : 0;
-        if (parts.Count != colorsAt + 2 || parts[colorsAt].Count is < 1 or > 2 || parts[colorsAt + 1].Count is < 1 or > 2)
+        int count = parts.Count - colorsAt;
+        for (int c = colorsAt; c < parts.Count; c++)
+        {
+            if (parts[c].Count is < 1 or > 2)
+            {
+                return false;
+            }
+        }
+
+        if (count < 1)
         {
             return false;
         }
@@ -409,13 +420,13 @@ internal static partial class CanonicalValueText
             parts = Layers(items);
         }
 
-        var colors = new Item[2];
-        var written = new string?[2];
-        var percentages = new double?[2];
+        var colors = new Item[count];
+        var written = new string?[count];
+        var percentages = new double?[count];
         bool plain = true;
-        for (int c = 0; c < 2; c++)
+        for (int c = 0; c < count; c++)
         {
-            List<Item> part = parts[parts.Count - 2 + c];
+            List<Item> part = parts[parts.Count - count + c];
             int at = part.FindIndex(x => x.Kind == CssTokenKind.Percentage || (x.Kind == CssTokenKind.Function && x.Word is "calc" or "min" or "max" or "clamp"));
             if (part.Count == 2 && at < 0)
             {
@@ -448,7 +459,7 @@ internal static partial class CanonicalValueText
             }
         }
 
-        if (plain && (written[0] is not null || written[1] is not null))
+        if (plain && count == 2 && (written[0] is not null || written[1] is not null))
         {
             double first = percentages[0] ?? (100 - percentages[1]!.Value), second = percentages[1] ?? (100 - percentages[0]!.Value);
             bool halves = first == 50 && second == 50;
@@ -459,6 +470,12 @@ internal static partial class CanonicalValueText
             }
         }
 
+        if (colorsAt == 1 && parts[0].Count >= 2 && parts[0][1].Word == "xyz")
+        {
+            int xyz = items.FindIndex(x => x.Word == "xyz");
+            items[xyz] = new Item("xyz-d65", CssTokenKind.Ident, "xyz-d65");
+        }
+
         // oklab is what a mix without a method uses.
         if (colorsAt == 1 && parts[0].Count == 2 && parts[0][1].Word == "oklab")
         {
@@ -466,7 +483,7 @@ internal static partial class CanonicalValueText
         }
 
         items.RemoveRange(colorsAt * parts[0].Count, items.Count - (colorsAt * parts[0].Count));
-        for (int c = 0; c < 2; c++)
+        for (int c = 0; c < count; c++)
         {
             if (items.Count > 0)
             {
@@ -488,11 +505,11 @@ internal static partial class CanonicalValueText
     private static string? Legacy(Item item) =>
         (item.Kind == CssTokenKind.Hash || item.Word is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "color")
         && !item.Text.Contains("var(", StringComparison.OrdinalIgnoreCase) && !item.Text.Contains("calc(", StringComparison.OrdinalIgnoreCase)
-        && !item.Text.Contains("from ", StringComparison.OrdinalIgnoreCase) && CssColor.TryParse(item.Text, out CssColor color) ? ReadBack(color) : null;
+        && !item.Text.Contains("from ", StringComparison.OrdinalIgnoreCase) && CssColor.TryParse(item.Text, out CssColor color) ? ReadBack(color, item.Text) : null;
 
     // The serialized form of a colour that is read again to compute a mix or a relative colour: null where reading it back would lose a
     // "none" (rgb() has no hue to leave out) or round a channel.
-    private static string? ReadBack(in CssColor color)
+    private static string? ReadBack(in CssColor color, string source)
     {
         string text = color.ToCss();
         if (!CssColor.TryParse(text, out CssColor read) || read.MissingMask != color.MissingMask)
@@ -502,62 +519,170 @@ internal static partial class CanonicalValueText
 
         (double r, double g, double b, double a) = color.ToSrgb();
         (double r2, double g2, double b2, double a2) = read.ToSrgb();
-        return Math.Abs(r - r2) < 1e-5 && Math.Abs(g - g2) < 1e-5 && Math.Abs(b - b2) < 1e-5 && Math.Abs(a - a2) < 1e-5 ? text : null;
-    }
-
-    // CSS Color 5 section 4: a relative colour keeps what was written, but an origin that is a colour of constants takes its specified form.
-    // rgb(), hsl() and hwb() whose math functions are constants are written as the colour they come to.
-    private static string? RelativeOrCalculated(TokenRange r, int i)
-    {
-        TokenRange inner = r.Inner(i);
-        int first = inner.SkipWs(inner.From);
-        if (first < inner.To && inner.IsIdent(first, "from"))
-        {
-            int at = inner.SkipWs(inner.Next(first));
-            if (at >= inner.To || inner.Kind(at) is not (CssTokenKind.Hash or CssTokenKind.Function or CssTokenKind.Ident))
-            {
-                return null;
-            }
-
-            string origin = inner.Sub(at, inner.Next(at)).RawText();
-            string word = inner.Kind(at) == CssTokenKind.Function ? inner.IdentOfFunction(at).AsciiLower() : string.Empty;
-            // Keywords are written in lower case.
-            string? form = inner.Kind(at) == CssTokenKind.Ident ? origin.AsciiLower() : Legacy(new Item(origin, inner.Kind(at), word));
-            if (form is null || form == origin)
-            {
-                return null;
-            }
-
-            string all = r.Sub(i, r.Next(i)).RawText();
-            int where = all.IndexOf(origin, StringComparison.Ordinal);
-            return where < 0 ? null : string.Concat(all.AsSpan(0, where), form, all.AsSpan(where + origin.Length));
-        }
-
-        if (r.IdentOfFunction(i).AsciiLower() is not ("rgb" or "rgba" or "hsl" or "hsla" or "hwb"))
+        // CSS Color 4 section 15.2: a legacy color is written with 8 bits a channel, so half a step of rounding is its specified value.
+        // A gray keeps what was written: rgb() would forget the hue hsl() or hwb() gave it.
+        if (r == g && g == b && text.StartsWith("rgb", StringComparison.Ordinal) && (source.StartsWith("hsl", StringComparison.OrdinalIgnoreCase) || source.StartsWith("hwb", StringComparison.OrdinalIgnoreCase)))
         {
             return null;
         }
 
-        bool calculated = false;
-        for (int k = inner.From; k < inner.To; k++)
+        const double Step = 0.51 / 255;
+        return Math.Abs(r - r2) < Step && Math.Abs(g - g2) < Step && Math.Abs(b - b2) < Step && Math.Abs(a - a2) < Step ? text : null;
+    }
+
+    // CSS Color 5 section 4: a relative colour keeps what was written, under the function's current name, but an origin that is a colour of
+    // constants takes its specified form, and "xyz" is written as the space it stands for.
+    private static string? Relative(TokenRange r, int i, string name)
+    {
+        TokenRange inner = r.Inner(i);
+        int at = inner.SkipWs(inner.Next(inner.SkipWs(inner.From)));
+        if (at >= inner.To || inner.Kind(at) is not (CssTokenKind.Hash or CssTokenKind.Function or CssTokenKind.Ident))
         {
-            CssTokenKind kind = inner.Kind(k);
-            if (kind == CssTokenKind.Function)
+            return null;
+        }
+
+        string all = r.Sub(i, r.Next(i)).RawText();
+        string origin = inner.Sub(at, inner.Next(at)).RawText();
+        string word = inner.Kind(at) == CssTokenKind.Function ? inner.IdentOfFunction(at).AsciiLower() : string.Empty;
+        // Keywords are written in lower case.
+        string form = (inner.Kind(at) == CssTokenKind.Ident ? origin.AsciiLower() : Legacy(new Item(origin, inner.Kind(at), word))) ?? origin;
+        int where = all.IndexOf(origin, StringComparison.Ordinal);
+        if (where < 0)
+        {
+            return null;
+        }
+
+        string rest = all[(where + origin.Length)..];
+        int space = inner.SkipWs(inner.Next(at));
+        if (name == "color" && space < inner.To && inner.IsIdent(space, "xyz"))
+        {
+            int xyz = rest.IndexOf("xyz", StringComparison.OrdinalIgnoreCase);
+            rest = xyz < 0 ? rest : string.Concat(rest.AsSpan(0, xyz), "xyz-d65", rest.AsSpan(xyz + 3));
+        }
+
+        string head = name switch { "rgba" => "rgb", "hsla" => "hsl", _ => name };
+        string text = string.Concat(head + all[all.IndexOf('(', StringComparison.Ordinal)..where], form, rest);
+        return text == all ? null : text;
+    }
+
+    // A colour with math in its arguments. rgb(), hsl() and hwb() whose calculations are constants are written as the colour they come to;
+    // otherwise (CSS Color 4 section 15) the modern syntax, the calculations kept in their serialized form and the other arguments as numbers
+    // within their ranges.
+    private static string? Calculated(TokenRange r, int i, string name)
+    {
+        TokenRange inner = r.Inner(i);
+        bool legacy = name is "rgb" or "rgba" or "hsl" or "hsla" or "hwb";
+        var arguments = new List<int>(6);
+        bool constant = true;
+        for (int k = inner.SkipWs(inner.From); k < inner.To; k = inner.SkipWs(inner.Next(k)))
+        {
+            if (inner.Kind(k) == CssTokenKind.Function)
             {
-                if (inner.IdentOfFunction(k).AsciiLower() is not ("calc" or "min" or "max" or "clamp"))
+                if (!CalcParser.IsMathFunctionName(inner.Name(k, out _)) || !CalcParser.TryParse(inner, k, null, out CalcParser.Result result))
                 {
                     return null;
                 }
 
-                calculated = true;
+                constant &= result.IsConstant;
             }
-            else if (kind == CssTokenKind.Dimension)
+
+            if (inner.Kind(k) != CssTokenKind.Comma && !inner.IsDelim(k, '/'))
             {
-                return null;
+                if (arguments.Count == 5)
+                {
+                    return null;
+                }
+
+                arguments.Add(k);
             }
         }
 
-        return calculated && CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color) ? ReadBack(color) : null;
+        if (!CssColor.TryParse(r.Sub(i, r.Next(i)).ToList(), out CssColor color))
+        {
+            return null;
+        }
+
+        if (legacy && constant)
+        {
+            return color.ToCss();
+        }
+
+        int first = name == "color" ? 1 : 0;
+        if (arguments.Count - first is not (3 or 4))
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder(name switch { "rgba" => "rgb", "hsla" => "hsl", _ => name }).Append('(');
+        if (first == 1)
+        {
+            string space = inner.IdentString(arguments[0]).AsciiLower();
+            sb.Append(space == "xyz" ? "xyz-d65" : space).Append(' ');
+        }
+
+        for (int k = first; k < arguments.Count; k++)
+        {
+            int c = k - first;
+            // What 100% is, and the range a constant is held to, of each channel and of alpha.
+            (double percent, double min, double max) = c == 3 ? (1, 0, 1) : name switch
+            {
+                "rgb" or "rgba" => (255, 0, 255),
+                "hsl" or "hsla" or "hwb" => (100, c == 0 ? double.MinValue : 0, double.MaxValue),
+                "lab" => c == 0 ? (100, 0, 100) : (125, double.MinValue, double.MaxValue),
+                "lch" => c == 0 ? (100, 0, 100) : (150, c == 1 ? 0 : double.MinValue, double.MaxValue),
+                "oklab" => c == 0 ? (1, 0, 1) : (0.4, double.MinValue, double.MaxValue),
+                "oklch" => c == 0 ? (1, 0, 1) : (0.4, c == 1 ? 0 : double.MinValue, double.MaxValue),
+                _ => (1.0, double.MinValue, double.MaxValue),
+            };
+            int a = arguments[k];
+            string? text;
+            switch (inner.Kind(a))
+            {
+                case CssTokenKind.Function:
+                    if (!SpecifiedValueText.TryMath(inner, a, out text))
+                    {
+                        return null;
+                    }
+
+                    break;
+                case CssTokenKind.Ident:
+                    text = inner.IdentString(a).AsciiLower();
+                    break;
+                case CssTokenKind.Number:
+                    text = ColorSerializer.Num(Math.Clamp(inner.Number(a), min, max));
+                    break;
+                case CssTokenKind.Percentage:
+                    text = ColorSerializer.Num(Math.Clamp(inner.Number(a) / 100 * percent, min, max));
+                    break;
+                default:
+                    if (!CssQuantity.TryParse(inner, a, QuantityKinds.Angle, null, out CssQuantity angle, out _))
+                    {
+                        return null;
+                    }
+
+                    text = ColorSerializer.Num(angle.Value * CssUnits.GetCanonicalFactor(angle.Unit));
+                    break;
+            }
+
+            if (c == 3)
+            {
+                if (text == "1")
+                {
+                    continue;
+                }
+
+                sb.Append(" /");
+            }
+
+            if (c > 0)
+            {
+                sb.Append(' ');
+            }
+
+            sb.Append(text);
+        }
+
+        return sb.Append(')').ToString();
     }
 
     // CSS Color 4 section 15: a colour with only constant arguments is written in its serialized form. Relative colours and arguments that
@@ -565,11 +690,18 @@ internal static partial class CanonicalValueText
     private static string? Color(TokenRange r, int i)
     {
         TokenRange inner = r.Inner(i);
+        string name = r.IdentOfFunction(i).AsciiLower();
+        int first = inner.SkipWs(inner.From);
+        if (first < inner.To && inner.IsIdent(first, "from"))
+        {
+            return Relative(r, i, name);
+        }
+
         for (int k = inner.From; k < inner.To; k++)
         {
-            if (inner.Kind(k) == CssTokenKind.Function || inner.IsIdent(k, "from"))
+            if (inner.Kind(k) == CssTokenKind.Function)
             {
-                return RelativeOrCalculated(r, i);
+                return Calculated(r, i, name);
             }
         }
 
@@ -808,10 +940,28 @@ internal static partial class CanonicalValueText
         for (int i = 0; i < options.Count; i++)
         {
             sb.Append(i == 0 ? "" : ", ");
+            bool resolved = options[i].Exists(x => x.Kind == CssTokenKind.Dimension || (x.Kind == CssTokenKind.Function && CalcParser.IsMathFunctionName(x.Word)));
             for (int k = 0; k < options[i].Count; k++)
             {
                 Item item = options[i][k];
-                sb.Append(k == 0 ? "" : " ").Append(k == 0 && item.Kind == CssTokenKind.QuotedString ? "url(" + item.Text + ")" : item.Text);
+                string text = item.Text;
+                if (k == 0)
+                {
+                    // CSS Images 4 section 2.4: a string is a url, and a url is written quoted; a candidate without a resolution has 1x.
+                    text = item.Kind == CssTokenKind.QuotedString ? "url(" + text + ")"
+                        : text.StartsWith("url(", StringComparison.OrdinalIgnoreCase) && text.Length > 5 && text[4] is not ('"' or '\'') ? "url(" + CssSerializer.SerializeString(text[4..^1].Trim()) + ")"
+                        : text;
+                }
+                else if (item.Word == "type" && text.Contains('\'', StringComparison.Ordinal))
+                {
+                    text = text.Replace('\'', '"');
+                }
+
+                sb.Append(k == 0 ? "" : " ").Append(text);
+                if (k == 0 && !resolved)
+                {
+                    sb.Append(" 1x");
+                }
             }
         }
 

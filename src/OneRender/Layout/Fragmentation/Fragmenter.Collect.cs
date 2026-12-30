@@ -169,6 +169,9 @@ internal sealed partial class Fragmenter
 
     // Floats reaching below the in-flow block that contains them (strip coordinates by fragment): the block's fragmentainer range grows to hold them.
     private readonly Dictionary<int, double> _floatReach = new();
+
+    // The lowest bottom edge of in-flow boxes that overflow their parent block, in strip coordinates: balanced columns hold it too.
+    private double _overflowReach;
     private Walk[] _walk = new Walk[32];
     private int[] _fo = new int[16];
     private int _foN;
@@ -281,6 +284,7 @@ internal sealed partial class Fragmenter
         _fn = 0;
         _flN = 0;
         _floatReach.Clear();
+        _overflowReach = 0;
         _spanTmpN = 0;
         _repeats.Clear();
         _pageTables.Clear();
@@ -1114,6 +1118,10 @@ internal sealed partial class Fragmenter
         {
             NoteRowChild(cTop, cBot);
         }
+        else if (_kind == FragmentationKind.Column && v.Position != PositionKind.Relative && cBot > _walk[wi].Top + _t.BorderBoxOf(_walk[wi].Frag).Height + Eps)
+        {
+            _overflowReach = Math.Max(_overflowReach, cBot);
+        }
 
         if (_walk[wi].PrevFrag < 0 && _walk[wi].Overlapping && !_walk[wi].IsRoot && _boxes.Make(_t.BoxOf(_walk[wi].Frag)).Context == FormattingContext.Flex && !_walk[wi].KeptWhole && !_walk[wi].RowUp)
         {
@@ -1688,7 +1696,30 @@ internal sealed partial class Fragmenter
             ye -= _t.LineEdgeOf(prevLine).Under;
         }
 
+        // A first row that no page can hold below a repeated header gains nothing from a break after the header: the next page starts
+        // with the same header. It stays where it is and overflows (CSS Break 3 section 4.4: progress must be made).
+        if (!forced && _kind == FragmentationKind.Page && HeaderLeavesNoRoom(w.PrevFrag, c))
+        {
+            return;
+        }
+
         Add(ye, ys, in w, level, forced, false, bits);
+    }
+
+    private bool HeaderLeavesNoRoom(int header, int next)
+    {
+        Box head = _boxes.Make(_t.BoxOf(header));
+        if (head.Context != FormattingContext.TableHeaderGroup || !AvoidInside(head.Values.BreakInside) || _t.BorderBoxOf(header).Height > _repeatLimit + Eps)
+        {
+            return false;
+        }
+
+        if (_boxes.Make(_t.BoxOf(next)).Context == FormattingContext.TableRowGroup && _t.FirstChildOf(next) is int row and >= 0)
+        {
+            next = row;
+        }
+
+        return !FitsAPage(_t.BorderBoxOf(header).Height + _t.BorderBoxOf(next).Height);
     }
 
     // The first (or last) line box of a block through blocks with no border or padding on that side, or -1.

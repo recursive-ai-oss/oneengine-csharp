@@ -4,6 +4,59 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes that escape a scroller in columns)
+
+- A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.
+
+### Fixed (printing vertical documents)
+
+- A later page of a vertical document that is wider than the first shows its whole page area.
+
+### Fixed (positioned boxes in column spanners)
+
+- An absolutely positioned box in a `column-span: all` box no longer takes a positioned box between the spanner and the multi-column container as its containing block.
+
+### Fixed (printing tall content that cannot break)
+
+- Content that cannot break and is taller than a page runs over pages of their full size; repeated table headers and footers are drawn over it, and cloned borders are left out at those page breaks.
+- A table row that no page can hold below the repeated header no longer leaves a page with only the header.
+- An absolutely positioned box placed from the bottom of the page area, or one with size containment, keeps its page across forced breaks.
+- Printing counts the pages a positioned box with `overflow: clip` and size containment reaches.
+
+### Fixed (balanced columns and floats at page breaks)
+
+- Balanced columns share out what overflows a box of a set height.
+- A float that begins before a forced page break and fits its page is no longer moved to a later page or lost.
+
+### Changed (memory of blurs and drop shadows)
+
+- A single `filter: blur()` or `drop-shadow()` is drawn from the layer's pixels to the result's, holding only the rows its window covers instead of float copies of the whole layer. Layers whose size changes from tile to tile reuse kept arrays, and so do the results of filtered layers that are dropped. Output is unchanged.
+### Fixed (hit testing list markers)
+
+- A point anywhere in the line box of an outside `::marker` hits the list item, not only a point level with the marker's text.
+- A caret asked for at a point on a text marker is put at the start of the item's text.
+
+### Fixed (fonts, ruby and line text)
+
+- Small capitals are not synthesized for a font that has the feature, and spaces and private-use characters do not by themselves synthesize subscripts or superscripts.
+- A variation sequence is drawn with the first listed font that has the sequence, and the optical size of a face follows its `size-adjust`.
+- Ruby parts inserted by script lay out as in a fresh page.
+- `ruby-overhang` does not overlap a bracket the font sets at half width, a raised initial letter stays raised under `text-box-trim`, and a full stop or comma keeps its width at the end of a line.
+
+### Fixed (containers with progress timelines)
+
+- A page with a query container and a scroll or view timeline animation no longer throws `IndexOutOfRangeException` when a later frame measures its containers.
+
+### Added (timeline triggers from script)
+
+- `InteractivePage.CreateTimelineTrigger()`, `PageTimelineTrigger`, `PageTriggerRange` and `AnimationTriggerAction`: start, pause or reverse animations as a timeline enters and leaves a range. A trigger takes one range and at most 1,000 animations.
+### Fixed (vertical arrow keys, paragraphs, replaced selections)
+
+- Arrow keys in vertical text move along the line and across the lines, in fields and editing hosts.
+- `insertParagraph` ends a list from an empty item, keeps formatting on an empty line, follows a heading with a paragraph, breaks preformatted text with `br`, splits an item along with its paragraph and drops spaces that never showed.
+- Text typed over a selection is formatted as its start was; deleting removes formatting and links it empties.
+- A rich paste writes the style attributes after it out again, as Chrome does.
+
 ### Fixed (animation start times)
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).

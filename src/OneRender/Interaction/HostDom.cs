@@ -34,6 +34,23 @@ internal sealed class HostDom
     /// <summary><c>contenteditable="plaintext-only"</c>: text only, line breaks are characters.</summary>
     public bool Plain { get; }
 
+    /// <summary>Whether a node lies in an item of a flex or grid container in the host, which stays when it is emptied.</summary>
+    public bool InsideItem(MutableNode node)
+    {
+        for (MutableNode e = node.Parent; !e.IsNull && !e.Equals(Host); e = e.Parent)
+        {
+            if (IsItem(e))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether an element is an item of a flex or grid container.</summary>
+    public Func<MutableNode, bool> IsItem { get; init; } = static _ => false;
+
     /// <summary>Set for a deletion that joins two blocks.</summary>
     public bool JoinsBlocks { get; set; }
 
@@ -1586,6 +1603,13 @@ internal sealed class HostDom
 
     public DomPoint InsertParagraph(DomPoint p)
     {
+        // A caret inside an element that takes no content stands before it, and ends no list from there.
+        bool inVoid = IsElement(p.Node) && p.Node.LocalName is "br" or "wbr" or "img" or "embed" or "input" or "hr" && !p.Node.Equals(Host);
+        if (inVoid)
+        {
+            p = new DomPoint(p.Node.Parent, IndexOf(p.Node));
+        }
+
         // A plaintext-only host takes no new element of its own, but a block already in it splits as any block does.
         MutableNode block = BlockOf(p.Node);
         if (block.Equals(Host) && (Plain || !TakesParagraphs))
@@ -1593,8 +1617,36 @@ internal sealed class HostDom
             return InsertLineBreak(p);
         }
 
+        // A flex or grid item splits on its own.
+        for (MutableNode e = p.Node; !e.IsNull && !e.Equals(block) && !e.Equals(Host); e = e.Parent)
+        {
+            if (IsElement(e) && IsItem(e))
+            {
+                block = e;
+                break;
+            }
+        }
+
+        // Preformatted text takes a break, not a second element.
+        if (!block.Equals(Host) && block.LocalName is "pre" or "listing")
+        {
+            return BreakPreformatted(p);
+        }
+
+        if (!inVoid && !block.Equals(Host) && block.LocalName == "li" && !HasText(block) && IsList(block.Parent) && !block.Parent.Equals(Host))
+        {
+            return LeaveList(block);
+        }
+
         DomPoint pos = SplitText(p);
-        // Split the inline elements between the point and the block.
+        // Split the inline elements between the point and the block. Formatting is split even at its edge, so that the empty line keeps
+        // it, but not that of a link's text: the empty line is no part of the link.
+        bool linked = false;
+        for (MutableNode e = pos.Node; !e.IsNull && !e.Equals(block); e = e.Parent)
+        {
+            linked |= IsElement(e) && e.LocalName == "a";
+        }
+
         int guard = 0;
         while (!pos.Node.Equals(block) && guard++ < MaxSteps)
         {
@@ -1606,17 +1658,19 @@ internal sealed class HostDom
             }
 
             int count = ChildCount(el);
-            if (pos.Offset <= 0)
+            bool carries = !linked && IsFormatting(el);
+            if (pos.Offset <= 0 && !carries)
             {
                 pos = new DomPoint(parent, IndexOf(el));
             }
-            else if (pos.Offset >= count)
+            else if (pos.Offset >= count && !carries)
             {
                 pos = new DomPoint(parent, IndexOf(el) + 1);
             }
             else
             {
                 MutableNode clone = el.CloneNode(false);
+                clone.RemoveAttribute("id");
                 MutableNode move = ChildAt(el, pos.Offset);
                 parent.InsertBefore(clone, el.NextSibling);
                 while (!move.IsNull)
@@ -1640,23 +1694,25 @@ internal sealed class HostDom
             return Canonical(new DomPoint(Host, 1));
         }
 
+        MutableNode m = ChildAt(block, pos.Offset);
+        bool ends = true;
+        for (MutableNode x = m; ends && !x.IsNull; x = x.NextSibling)
+        {
+            ends = !HasText(x);
+        }
+
         if (block.Equals(Host))
         {
             made = _doc.CreateElement(ParagraphTag);
-        }
-        else
-        {
-            made = block.CloneNode(false);
-            made.RemoveAttribute("id");
-        }
-
-        MutableNode m = ChildAt(block, pos.Offset);
-        if (block.Equals(Host))
-        {
             block.AppendChild(made);
         }
         else
         {
+            // After a heading comes a paragraph, and a term and its description follow each other.
+            string name = block.LocalName;
+            string next = !ends ? name : name is "h1" or "h2" or "h3" or "h4" or "h5" or "h6" ? ParagraphTag : name == "dt" ? "dd" : name == "dd" ? "dt" : name;
+            made = next == name ? block.CloneNode(false) : _doc.CreateElement(next);
+            made.RemoveAttribute("id");
             block.Parent.InsertBefore(made, block.NextSibling);
         }
 
@@ -1667,14 +1723,253 @@ internal sealed class HostDom
             m = next;
         }
 
+        if (!PreservesBreaks(block))
+        {
+            // Spaces the split leaves at the edge of a line with nothing else beside them never showed, and go.
+            bool nothingAfter = !HasVisibleText(made), nothingBefore = !block.Equals(Host) && !HasVisibleText(block);
+            if (nothingAfter && !block.Equals(Host))
+            {
+                TrimEdge(block, atStart: false);
+            }
+
+            if (nothingAfter || nothingBefore)
+            {
+                TrimEdge(made, atStart: true);
+            }
+        }
+
+        // A line that starts right after a break inside loose text of the host has its empty predecessor as a break of its own.
+        if (block.Equals(Host) && made.PreviousSibling is { IsNull: false } broke && IsBr(broke) && HasText(made))
+        {
+            Host.InsertBefore(_doc.CreateElement("br"), made);
+        }
+
         if (!block.Equals(Host))
         {
-            EnsurePlaceholder(block);
+            CloseSplitHalf(block, atStart: false);
+        }
+
+        MutableNode caret = CloseSplitHalf(made, atStart: true);
+
+        // A paragraph that is a list item's own splits the item with it.
+        if (!block.Equals(Host) && block.LocalName is "p" or "div" && block.Parent is var item && !item.Equals(Host) && IsElement(item) && item.LocalName is "li" or "dt" or "dd")
+        {
+            MutableNode second = item.CloneNode(false);
+            second.RemoveAttribute("id");
+            item.Parent.InsertBefore(second, item.NextSibling);
+            for (MutableNode x = made; !x.IsNull;)
+            {
+                MutableNode next = x.NextSibling;
+                second.AppendChild(x);
+                x = next;
+            }
+        }
+
+        return Canonical(new DomPoint(caret, 0));
+    }
+
+    // Ends one half of a split block. A half with nothing to show keeps a break, inside the formatting it was split with; in the other, the
+    // empty halves of split elements go. Returns where a caret at the start of the half is.
+    private MutableNode CloseSplitHalf(MutableNode half, bool atStart)
+    {
+        if (!HasText(half))
+        {
+            // A break that stayed outside the formatting the half was split with goes inside it.
+            MutableNode only = half.LastChild;
+            while (!only.IsNull && IsElement(only) && !IsBr(only) && !only.LastChild.IsNull)
+            {
+                only = only.LastChild;
+            }
+
+            if (!only.IsNull && IsBr(only) && only.PreviousSibling is { IsNull: false } empty && !HasContent(empty) && IsFormatting(empty))
+            {
+                only.Remove();
+            }
+
+            if (HasContent(half))
+            {
+                return half;
+            }
+
+            MutableNode inner = half;
+            while (true)
+            {
+                MutableNode edge = atStart ? inner.FirstChild : inner.LastChild;
+                if (edge.IsNull || !IsElement(edge) || !IsFormatting(edge))
+                {
+                    break;
+                }
+
+                inner = edge;
+            }
+
+            inner.AppendChild(_doc.CreateElement("br"));
+            return inner;
+        }
+
+        for (MutableNode x = atStart ? half.FirstChild : half.LastChild; !x.IsNull && IsElement(x) && !IsAtomic(x) && !IsBr(x) && x.LocalName != "wbr";)
+        {
+            if (HasContent(x))
+            {
+                x = atStart ? x.FirstChild : x.LastChild;
+                continue;
+            }
+
+            MutableNode parent = x.Parent;
+            parent.RemoveChild(x);
+            x = atStart ? parent.FirstChild : parent.LastChild;
+        }
+
+        return half;
+    }
+
+    // Whether there is anything but breaks to show under or at a node.
+    private static bool HasText(MutableNode n)
+    {
+        if (IsText(n))
+        {
+            return n.Data.Length > 0;
+        }
+
+        if (!IsElement(n) || IsBr(n))
+        {
+            return false;
+        }
+
+        if (IsAtomic(n))
+        {
+            return true;
+        }
+
+        for (MutableNode c = n.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (HasText(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasVisibleText(MutableNode n)
+    {
+        if (IsText(n))
+        {
+            return n.Data.AsSpan().IndexOfAnyExcept(" \t\r\n") >= 0;
+        }
+
+        if (IsAtomic(n))
+        {
+            return true;
+        }
+
+        for (MutableNode c = n.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (HasVisibleText(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void TrimEdge(MutableNode block, bool atStart)
+    {
+        MutableNode t = atStart ? FirstTextLeaf(block, forward: true) : FirstTextLeaf(block, forward: false);
+        if (t.IsNull)
+        {
+            return;
+        }
+
+        string data = t.Data, trimmed = atStart ? data.TrimStart(' ', '\t', '\r', '\n') : data.TrimEnd(' ', '\t', '\r', '\n');
+        if (trimmed.Length != data.Length)
+        {
+            t.ReplaceData(0, data.Length, trimmed);
+        }
+    }
+
+    // Enter in preformatted text is a break element; at the end of the text a second one makes the new line show.
+    private DomPoint BreakPreformatted(DomPoint p)
+    {
+        DomPoint pos = SplitText(p);
+        MutableNode br = _doc.CreateElement("br"), next = ChildAt(pos.Node, pos.Offset);
+        pos.Node.InsertBefore(br, next);
+        if (next.IsNull && br.Parent.Equals(BlockOf(br.Parent)) || (!next.IsNull && IsText(next) && next.Data.Length == 0))
+        {
+            pos.Node.InsertBefore(_doc.CreateElement("br"), next);
+        }
+
+        return Canonical(new DomPoint(pos.Node, pos.Offset + 1));
+    }
+
+    private static bool IsList(MutableNode n) => !n.IsNull && IsElement(n) && n.LocalName is "ul" or "ol";
+
+    // Enter in an empty list item ends the list there: the item becomes a paragraph, or an item of the list around.
+    private DomPoint LeaveList(MutableNode item)
+    {
+        MutableNode list = item.Parent, outer = list.Parent;
+        if (!item.NextSibling.IsNull && HasText(list) && HasElementAfter(item))
+        {
+            MutableNode rest = list.CloneNode(false);
+            rest.RemoveAttribute("id");
+            outer.InsertBefore(rest, list.NextSibling);
+            while (!item.NextSibling.IsNull)
+            {
+                rest.AppendChild(item.NextSibling);
+            }
+        }
+
+        MutableNode made = item;
+        bool nested = IsList(outer) || (IsElement(outer) && outer.LocalName == "li" && !outer.Equals(Host));
+        if (!nested)
+        {
+            made = _doc.CreateElement(ParagraphTag);
+            while (!item.FirstChild.IsNull)
+            {
+                made.AppendChild(item.FirstChild);
+            }
+
+            item.Remove();
+        }
+
+        if (IsList(outer))
+        {
+            outer.InsertBefore(made, list.NextSibling);
+        }
+        else if (nested)
+        {
+            outer.Parent.InsertBefore(made, outer.NextSibling);
+        }
+        else
+        {
+            outer.InsertBefore(made, list.NextSibling);
+        }
+
+        if (!HasElementChild(list))
+        {
+            list.Remove();
         }
 
         EnsurePlaceholder(made);
         return Canonical(new DomPoint(made, 0));
     }
+
+    private static bool HasElementAfter(MutableNode n)
+    {
+        for (MutableNode s = n.NextSibling; !s.IsNull; s = s.NextSibling)
+        {
+            if (IsElement(s))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasElementChild(MutableNode n) => !n.FirstChild.IsNull && (IsElement(n.FirstChild) || HasElementAfter(n.FirstChild));
 
     /// <summary>Whether the block at the point holds no more than the break that keeps it open.</summary>
     public bool IsEmptyLine(DomPoint p)
@@ -1742,6 +2037,88 @@ internal sealed class HostDom
     /// moves into the first. Returns the point where the caret goes.
     /// </summary>
     public DomPoint DeleteRange(DomPoint a, DomPoint b)
+    {
+        // The formatting and links around the two ends go when the deletion leaves them nothing to hold.
+        List<MutableNode> around = [];
+        foreach (MutableNode end in (MutableNode[])[a.Node, b.Node])
+        {
+            for (MutableNode e = IsText(end) ? end.Parent : end; !e.IsNull && !e.Equals(Host); e = e.Parent)
+            {
+                if (PrunesEmptied && (IsFormatting(e) || (IsElement(e) && e.LocalName == "a" && !IsBlock(e))) && !IsItem(e) && !InsideItem(e) && HasContent(e))
+                {
+                    around.Add(e);
+                }
+            }
+        }
+
+        DomPoint caret = DeleteBetween(a, b);
+        foreach (MutableNode e in around)
+        {
+            if (e.Parent.IsNull || HasContent(e) || (KeepsTypingPlace && e.LocalName != "a" && (IsInclusiveAncestor(e, caret.Node) || IsInclusiveAncestor(e, a.Node))))
+            {
+                continue;
+            }
+
+            MutableNode parent = e.Parent;
+            if (IsInclusiveAncestor(e, caret.Node))
+            {
+                caret = new DomPoint(parent, IndexOf(e));
+            }
+            else if (parent.Equals(caret.Node) && IndexOf(e) < caret.Offset)
+            {
+                caret = new DomPoint(caret.Node, caret.Offset - 1);
+            }
+
+            e.Remove();
+            EnsurePlaceholder(BlockOf(parent));
+        }
+
+        return caret;
+    }
+
+    /// <summary>Set for typing over a selection and for deleting: formatting and links left empty go.</summary>
+    public bool PrunesEmptied { get; set; }
+
+    /// <summary>Set while text is typed over a selection: it goes where the selection started, inside what formatted it.</summary>
+    public bool KeepsTypingPlace { get; set; }
+
+    /// <summary>
+    /// Where the first of the selected text is, for a selection that starts just before it (at the end of the text before, or beside its
+    /// formatting elements); else <paramref name="s"/>.
+    /// </summary>
+    public DomPoint TypingStart(DomPoint s, DomPoint e)
+    {
+        MutableNode next;
+        if (IsText(s.Node))
+        {
+            if (s.Offset < s.Node.Data.Length || s.Node.Equals(e.Node))
+            {
+                return s;
+            }
+
+            next = s.Node.NextSibling;
+        }
+        else
+        {
+            next = ChildAt(s.Node, s.Offset);
+        }
+
+        while (!next.IsNull && IsElement(next) && !IsAtomic(next) && IsFormatting(next))
+        {
+            next = next.FirstChild;
+        }
+
+        // The text has to be part of the selection: the end lies in it or after it.
+        if (next.IsNull || !IsText(next) || next.Data.Length == 0 || (next.Equals(e.Node) && e.Offset == 0)
+            || (!IsText(e.Node) && !e.Node.Equals(next) && IsInclusiveAncestor(e.Node, next) && IndexOf(TopChild(e.Node, next)) >= e.Offset))
+        {
+            return s;
+        }
+
+        return new DomPoint(next, 0);
+    }
+
+    private DomPoint DeleteBetween(DomPoint a, DomPoint b)
     {
         WithinBody(ref a, ref b);
         if (a.Node.Equals(b.Node))
@@ -1849,7 +2226,11 @@ internal sealed class HostDom
 
         if (!blockA.IsNull)
         {
-            EnsurePlaceholder(blockA);
+            // Text about to be typed over the selection fills the line.
+            if (!KeepsTypingPlace || !IsText(a.Node))
+            {
+                EnsurePlaceholder(blockA);
+            }
         }
 
         DomPoint caret = Settle(a, blockA);
@@ -2291,6 +2672,11 @@ internal sealed class HostDom
     private DomPoint Settle(DomPoint a, MutableNode block)
     {
         DomPoint p = a;
+        if (KeepsTypingPlace && IsText(p.Node) && p.Node.Data.Length == 0)
+        {
+            return p;
+        }
+
         if (IsText(p.Node) && p.Node.Data.Length == 0 && !p.Node.Parent.IsNull)
         {
             MutableNode parent = p.Node.Parent;

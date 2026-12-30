@@ -479,12 +479,27 @@ public sealed partial class InteractivePage
             }
             else if (!d.TryTypeOverInLink(s, e, text, out after))
             {
-                after = d.InsertText(ReplaceSelection(d, s, e), text);
+                after = d.InsertText(TypeOver(d, s, e), text);
             }
 
             _typedEnd = after;
             return after;
         }, ct);
+
+    // Deletes a selection that text is about to replace, leaving the place to type where the selection started and as it was formatted.
+    private static DomPoint TypeOver(HostDom d, DomPoint s, DomPoint e)
+    {
+        if (d.Plain || (s.Node.Equals(e.Node) && s.Offset == e.Offset))
+        {
+            return ReplaceSelection(d, s, e);
+        }
+
+        s = d.TypingStart(s, e);
+        d.KeepsTypingPlace = d.PrunesEmptied = true;
+        DomPoint at = d.DeleteRange(s, e);
+        d.KeepsTypingPlace = false;
+        return at;
+    }
 
     // A plaintext-only host has no paragraphs: Enter is a line break there, as browsers report it.
     // The line Enter starts is written in the style of the text it was pressed after (execCommand draft, "record the current states and
@@ -520,6 +535,11 @@ public sealed partial class InteractivePage
         {
             return InputOutcome.None;
         }
+
+        // What is typed after a selection is deleted looks as its start did (execCommand draft, "record the current states and values").
+        MutableNode lead = c.Collapsed || c.Dom.Plain ? default : c.Dom.TypingStart(c.Start, c.End).Node;
+        TypingStyle? removed = lead.IsNull || !HostDom.IsText(lead) || c.Dom.InsideItem(lead) ? null
+            : new EditingCommands(_mutable!, c.Host, _editing, StyledValues(), ct).StyleAt(lead);
 
         string type = (forward ? "deleteContent" : "deleteContent") + (forward ? "Forward" : "Backward");
         // A selection is what is deleted, whatever the key would reach from a caret.
@@ -566,7 +586,7 @@ public sealed partial class InteractivePage
             }
         }
 
-        return HostEdit(type, null, time, (d, s, e) =>
+        InputOutcome deleted = HostEdit(type, null, time, (d, s, e) =>
         {
             if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
@@ -575,12 +595,21 @@ public sealed partial class InteractivePage
             }
 
             // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
+            d.PrunesEmptied = !word;
             d.JoinsBlocks = !d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
             d.HoldsEmptiedLines = !d.JoinsBlocks
                 && (s.Node.Kind == NodeKind.Text ? !(s.Node.Equals(e.Node) && s.Node.Data.AsSpan(s.Offset, e.Offset - s.Offset).Contains('\n'))
                     : HostDom.ChildAt(s.Node, s.Offset) is not { IsNull: false, Kind: NodeKind.Element, LocalName: "br" });
             return d.DropCollapsedLead(d.DeleteRange(s, e));
         }, ct);
+        // Where some of the start's text is left, what is typed goes beside it as it stands.
+        if (removed is not null && (lead.Parent.IsNull || lead.Data.Length == 0))
+        {
+            removed.AddTo(_editing);
+            _editing.At = SelectionKey();
+        }
+
+        return deleted;
     }
 
     private static MutableNode SoleNestedList(MutableNode item, MutableNode host)
@@ -662,7 +691,9 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        string key = input.Key ?? string.Empty;
+        // In vertical text the arrows are read along the line and across the lines, as the page shows them.
+        KeyInput turned = input with { Key = TurnArrow(input.Key ?? string.Empty, FrameAt(c.Focus)) };
+        string key = turned.Key;
         bool ctrl = (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool alt = (input.Modifiers & KeyModifiers.Alt) != 0;
         bool shift = (input.Modifiers & KeyModifiers.Shift) != 0;
@@ -681,7 +712,7 @@ public sealed partial class InteractivePage
 
         if (ctrl && !alt)
         {
-            string shortcut = input.ShortcutKey;
+            string shortcut = turned.ShortcutKey;
             switch (shortcut.ToLowerInvariant())
             {
                 case "a":
@@ -917,7 +948,12 @@ public sealed partial class InteractivePage
             if (nodes is not null)
             {
                 DropStylesInEffect(nodes, at.Node);
-                return d.InsertNodes(at, nodes, splitParagraph: nodes.Exists(n => n.Kind == NodeKind.Element && IsBlockTag(n.LocalName)));
+                return RewriteStylesAfter(d.InsertNodes(at, nodes, splitParagraph: nodes.Exists(n => n.Kind == NodeKind.Element && IsBlockTag(n.LocalName))));
+            }
+
+            if (html is not null && !d.Plain && !asPlainText && text.IndexOf('\n') < 0)
+            {
+                return RewriteStylesAfter(d.InsertText(at, text));
             }
 
             if (d.Plain || (asPlainText && d.PreservesBreaks(at.Node)))
@@ -943,6 +979,21 @@ public sealed partial class InteractivePage
         }, ct, plain ? null : pasted, atSelection: true, transferHtml: html);
     }
 
+    // After a paste of rich content Chrome writes the style attributes that follow it on the line out again in their serialized form.
+    private static DomPoint RewriteStylesAfter(DomPoint end)
+    {
+        for (MutableNode n = HostDom.IsText(end.Node) ? end.Node.NextSibling : default; !n.IsNull; n = n.NextSibling)
+        {
+            // A custom property's name keeps its case: such an attribute is left as it is.
+            if (n.Kind == NodeKind.Element && n.GetAttribute("style") is { } style && !style.Contains("--", StringComparison.Ordinal))
+            {
+                EditingCommands.Rewrite(n);
+            }
+        }
+
+        return end;
+    }
+
     // ------------------------------------------------------------------ moving the caret
 
     private InputOutcome MoveHostCaret(HostCtx c, string key, bool big, bool shift, double time, CancellationToken ct)
@@ -959,6 +1010,7 @@ public sealed partial class InteractivePage
         DomPoint target = c.Focus;
         _hostMoveScrolled = InputOutcome.None;
         bool keepGoal = false;
+        bool vertical = FrameAt(c.Focus) != FlowFrame.HorizontalTb;
         switch (key)
         {
             case "ArrowLeft":
@@ -979,7 +1031,7 @@ public sealed partial class InteractivePage
 
             case "ArrowUp":
             case "ArrowDown":
-                target = MoveByLine(c, key == "ArrowDown");
+                target = vertical ? MoveByVerticalLine(c, key == "ArrowDown", true, ct) : MoveByLine(c, key == "ArrowDown");
                 keepGoal = true;
                 break;
             case "PageUp":
@@ -989,7 +1041,8 @@ public sealed partial class InteractivePage
                 break;
             case "Home":
             case "End":
-                target = big ? (key == "End" ? c.Dom.End() : c.Dom.Start()) : MoveToLineEdge(c, key == "End");
+                target = big ? (key == "End" ? c.Dom.End() : c.Dom.Start())
+                    : vertical ? MoveByVerticalLine(c, key == "End", false, ct) : MoveToLineEdge(c, key == "End");
                 break;
         }
 
@@ -1122,6 +1175,46 @@ public sealed partial class InteractivePage
 
         element = n;
         return true;
+    }
+
+    private FlowFrame FrameOfElement(Node element)
+    {
+        StyledNode style = element.IsNull ? default : _page.Styled.FindBySource(element.Index);
+        return style.IsNull ? FlowFrame.HorizontalTb : style.Values.OwnFrame;
+    }
+
+    private FlowFrame FrameAt(DomPoint point) => FrameOfElement(SnapNode(HostDom.IsText(point.Node) ? point.Node.Parent : point.Node));
+
+    // The arrow of horizontal text that does what this one does in vertical text: the keys along the line move by character or word, those
+    // across it by line, towards the side the lines follow each other to.
+    private static string TurnArrow(string key, FlowFrame frame)
+    {
+        if (frame == FlowFrame.HorizontalTb)
+        {
+            return key;
+        }
+
+        bool up = frame == FlowFrame.SidewaysLr, leftwards = frame == FlowFrame.VerticalRl;
+        return key switch
+        {
+            "ArrowUp" => up ? "ArrowRight" : "ArrowLeft",
+            "ArrowDown" => up ? "ArrowLeft" : "ArrowRight",
+            "ArrowLeft" => leftwards ? "ArrowDown" : "ArrowUp",
+            "ArrowRight" => leftwards ? "ArrowUp" : "ArrowDown",
+            _ => key,
+        };
+    }
+
+    // Line moves and line ends of vertical text, found as Selection.modify finds them: in the line's own frame.
+    private DomPoint MoveByVerticalLine(HostCtx c, bool forward, bool nextLine, CancellationToken ct)
+    {
+        CaretText text = ReadCaretText(c.Host, c.Focus, out int at, ct);
+        if (at < 0 || text.Units.Count == 0)
+        {
+            return c.Focus;
+        }
+
+        return text.PointAt(LineDestination(text, at, forward, nextLine, c.Focus, ct));
     }
 
     private DomPoint MoveByLine(HostCtx c, bool down)

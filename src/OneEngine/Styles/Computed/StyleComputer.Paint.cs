@@ -348,9 +348,13 @@ internal sealed partial class StyleComputer
     // ---- small value parsers ----
 
     // The environment colors are parsed in: light-dark() picks by the element's used color scheme (CSS Color 5 §4).
-    private static readonly ColorParseOptions DarkColorOptions = new() { DarkScheme = true };
+    // One pair per computer, so that parsing a color allocates no options; they read this element's units when a calculation asks.
+    private ColorParseOptions? _lightColorOptions;
+    private ColorParseOptions? _darkColorOptions;
 
-    private ColorParseOptions ColorOptions => _r.DarkScheme ? DarkColorOptions : ColorParseOptions.Default;
+    private ColorParseOptions ColorOptions => _r.DarkScheme
+        ? _darkColorOptions ??= new() { DarkScheme = true, Lengths = () => _ctx }
+        : _lightColorOptions ??= new() { Lengths = () => _ctx };
 
     // A parsed color as a computed one. A system color keyword takes its value under the element's used scheme (CSS Color Adjust 1 §2.2).
     private ColorValue ToColorValue(in CssColor c)
@@ -366,23 +370,15 @@ internal sealed partial class StyleComputer
         }
 
         (double r, double g, double b, double a) = c.ToSrgb();
-        if (!c.IsLegacy && c.Space is not (ColorSpace.Hsl or ColorSpace.Hwb) && !(_legacyFunction && c.MissingMask != 0))
+        if (!c.IsLegacy && (c.Space is not (ColorSpace.Hsl or ColorSpace.Hwb) || c.MissingMask != 0))
         {
-            // CSS Color 4 §15: a color written in a modern space keeps its components in the serialization.
+            // CSS Color 4 §15: a color written in a modern space keeps its components in the serialization, and so does one
+            // with a missing component, which rgb() cannot say: rgb() then reads as color(srgb ...), hsl() and hwb() as themselves.
             return new ColorValue((float)r, (float)g, (float)b, (float)a, (byte)((int)c.Space + 1), (float)c.C1, (float)c.C2, (float)c.C3, c.MissingMask);
         }
 
-        // A `none` component written in rgb(), hsl() or hwb() still serializes as the legacy form but the color is no longer a legacy color for
-        // interpolation (CSS Color 4 §12.1), so the mask stays with it.
-        return c.MissingMask == 0 ? new ColorValue((float)r, (float)g, (float)b, (float)a)
-            : new ColorValue((float)r, (float)g, (float)b, (float)a, 0, 0, 0, 0, (byte)(c.MissingMask | (_legacyFunction ? 0 : ColorValue.FromHslMask)));
+        return new ColorValue((float)r, (float)g, (float)b, (float)a);
     }
-
-    // CSS Color 4 §15.1: rgb() with a none component still serializes as the legacy rgb(), as hsl() and hwb() always do.
-    private bool _legacyFunction;
-
-    private static bool IsLegacyFunction(ComponentValue p) =>
-        p.Kind == ComponentValueKind.Function && (p.IsFunctionNamed("rgb") || p.IsFunctionNamed("rgba"));
 
     private bool TryColorPart(ComponentValue p, out ColorValue color)
     {
@@ -392,9 +388,7 @@ internal sealed partial class StyleComputer
             return false;
         }
 
-        _legacyFunction = IsLegacyFunction(p);
         color = c.IsCurrentColor ? ColorValue.CurrentColor : ToColorValue(in c);
-        _legacyFunction = false;
         return true;
     }
 

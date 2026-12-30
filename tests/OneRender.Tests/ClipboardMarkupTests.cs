@@ -49,6 +49,20 @@ public class ClipboardMarkupTests
         p.HandleKey(Ix.Key("v", m: KeyModifiers.Control));
     }
 
+    // Chrome writes the styles that follow a paste on its line out again; what follows is all still there.
+    [Fact]
+    public void APasteKeepsWhatFollowsItAndWritesItsStylesOutAgain()
+    {
+        var (md, p, _) = Open("<div id=h contenteditable><p>ab cd <span contenteditable=false style='color:red'>no</span> after</p></div>");
+        MutableNode host = md.GetElementById("h"), text = host.FirstChild.FirstChild;
+        p.Focus(host, FocusReason.Script);
+        Assert.True(p.SetBaseAndExtent(text, 0, text, 2));
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.True(p.SetBaseAndExtent(text, 3, text, 3));
+        p.HandleKey(Ix.Key("v", m: KeyModifiers.Control));
+        Assert.Equal("<p>ab abcd <span contenteditable=\"false\" style=\"color: red;\">no</span> after</p>", host.GetHtml());
+    }
+
     [Theory]
     [InlineData("<span id=copy style='font-weight:bold'>copy this</span>", "<span style=\"font-weight: 700;\">copy this</span>")]
     [InlineData("<b id=copy>rich</b>", "<b>rich</b>")]
