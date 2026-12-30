@@ -1603,6 +1603,13 @@ internal sealed class HostDom
 
     public DomPoint InsertParagraph(DomPoint p)
     {
+        // A caret inside an element that takes no content stands before it, and ends no list from there.
+        bool inVoid = IsElement(p.Node) && p.Node.LocalName is "br" or "wbr" or "img" or "embed" or "input" or "hr" && !p.Node.Equals(Host);
+        if (inVoid)
+        {
+            p = new DomPoint(p.Node.Parent, IndexOf(p.Node));
+        }
+
         // A plaintext-only host takes no new element of its own, but a block already in it splits as any block does.
         MutableNode block = BlockOf(p.Node);
         if (block.Equals(Host) && (Plain || !TakesParagraphs))
@@ -1610,10 +1617,10 @@ internal sealed class HostDom
             return InsertLineBreak(p);
         }
 
-        // A flex or grid item, and a paragraph a style made inline, split on their own.
+        // A flex or grid item splits on its own.
         for (MutableNode e = p.Node; !e.IsNull && !e.Equals(block) && !e.Equals(Host); e = e.Parent)
         {
-            if (IsElement(e) && (e.LocalName is "div" or "p" || IsItem(e)))
+            if (IsElement(e) && IsItem(e))
             {
                 block = e;
                 break;
@@ -1626,7 +1633,7 @@ internal sealed class HostDom
             return BreakPreformatted(p);
         }
 
-        if (!block.Equals(Host) && block.LocalName == "li" && !HasText(block) && IsList(block.Parent) && !block.Parent.Equals(Host))
+        if (!inVoid && !block.Equals(Host) && block.LocalName == "li" && !HasText(block) && IsList(block.Parent) && !block.Parent.Equals(Host))
         {
             return LeaveList(block);
         }
@@ -1800,7 +1807,7 @@ internal sealed class HostDom
             return inner;
         }
 
-        for (MutableNode x = atStart ? half.FirstChild : half.LastChild; !x.IsNull && IsElement(x) && !IsAtomic(x) && !IsBr(x);)
+        for (MutableNode x = atStart ? half.FirstChild : half.LastChild; !x.IsNull && IsElement(x) && !IsAtomic(x) && !IsBr(x) && x.LocalName != "wbr";)
         {
             if (HasContent(x))
             {
@@ -2096,7 +2103,7 @@ internal sealed class HostDom
             next = ChildAt(s.Node, s.Offset);
         }
 
-        while (!next.IsNull && IsElement(next) && IsFormatting(next))
+        while (!next.IsNull && IsElement(next) && !IsAtomic(next) && IsFormatting(next))
         {
             next = next.FirstChild;
         }
@@ -2219,7 +2226,11 @@ internal sealed class HostDom
 
         if (!blockA.IsNull)
         {
-            EnsurePlaceholder(blockA);
+            // Text about to be typed over the selection fills the line.
+            if (!KeepsTypingPlace || !IsText(a.Node))
+            {
+                EnsurePlaceholder(blockA);
+            }
         }
 
         DomPoint caret = Settle(a, blockA);

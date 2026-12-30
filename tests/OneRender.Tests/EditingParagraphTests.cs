@@ -53,6 +53,21 @@ public class EditingParagraphTests
         Assert.Equal(expected, h.GetHtml());
     }
 
+    // A caret inside an element without content, or a selection of all a block's children, as WPT places them.
+    [Theory]
+    [InlineData("<div><wbr>abc</div>", "insertParagraph", "<div><br></div><div><wbr>abc</div>")]
+    [InlineData("<ol><li><br></li></ol>", "insertParagraph", "<ol><li><br></li><li><br></li></ol>")]
+    [InlineData("<p>abc</p>", "insertText", "<p>X</p>")]
+    public void PositionsBetweenElements(string markup, string command, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Make(markup);
+        MutableNode block = h.FirstChild;
+        MutableNode at = block.LocalName == "ol" ? block.FirstChild.FirstChild : block.FirstChild;
+        Assert.True(command == "insertText" ? p.SetBaseAndExtent(block, 0, block, 1) : p.SetBaseAndExtent(at, 0, at, 0));
+        p.ExecCommand(command, "X");
+        Assert.Equal(expected, h.GetHtml());
+    }
+
     [Theory]
     [InlineData("<p>foo<i>|bar|</i>baz</p>", "insertText", "<p>foo<i>X</i>baz</p>")]
     [InlineData("<p>foo<i>|bar|</i>baz</p>", "delete", "<p>foobaz</p>")]
