@@ -5003,6 +5003,14 @@ public sealed partial class DocumentStyles
         Document newDoc = view._doc;
         Arena na = newDoc.Arena;
         Arena oa = _doc.Arena;
+
+        // A version that slots as the one before leaves every node that stayed under its flat parent, but for one a move brought, which is
+        // restyled with all below it already.
+        if (inPlace && newDoc.Shadow.SharesTreesWith(_doc.Shadow))
+        {
+            return;
+        }
+
         int[]? oldToNew = null;
         if (newToOld is not null)
         {
