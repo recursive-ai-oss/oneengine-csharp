@@ -305,7 +305,7 @@ internal static partial class CssColorParser
             return false;
         }
 
-        color = new CssColor(made, new DeferredColor(r, fi, opt.DarkScheme, "alpha(from " + DeferredColor.Argument(origin) + shown + ")"));
+        color = new CssColor(made, new DeferredColor(r, fi, opt, "alpha(from " + DeferredColor.Argument(origin) + shown + ")"));
         return true;
     }
 
@@ -336,7 +336,7 @@ internal static partial class CssColorParser
 
                 if (origin is { } from)
                 {
-                    color = new CssColor(color, new DeferredColor(r, fi, opt.DarkScheme, DeferredColor.Relative(inner, name, from)));
+                    color = new CssColor(color, new DeferredColor(r, fi, opt, DeferredColor.Relative(inner, name, from)));
                 }
 
                 return true;
@@ -354,7 +354,7 @@ internal static partial class CssColorParser
 
                 if (css is not null)
                 {
-                    color = new CssColor(color, new DeferredColor(r, fi, opt.DarkScheme, css));
+                    color = new CssColor(color, new DeferredColor(r, fi, opt, css));
                 }
 
                 return true;
@@ -371,7 +371,7 @@ internal static partial class CssColorParser
 
                 if (argument is { } unknown)
                 {
-                    color = new CssColor(color, new DeferredColor(r, fi, opt.DarkScheme, DeferredColor.Contrast(unknown)));
+                    color = new CssColor(color, new DeferredColor(r, fi, opt, DeferredColor.Contrast(unknown)));
                 }
 
                 return true;
@@ -639,7 +639,7 @@ internal static partial class CssColorParser
         bool[] isPercent = new bool[3];
         for (int k = 0; k < 3; k++)
         {
-            if (!ReadChannel(inner, ch[k], specs[k], symbols, legacySyntax, out v[k], out bool none, out isPercent[k]))
+            if (!ReadChannel(inner, ch[k], specs[k], symbols, legacySyntax, opt, out v[k], out bool none, out isPercent[k]))
             {
                 return false;
             }
@@ -658,7 +658,7 @@ internal static partial class CssColorParser
         double alpha = 1;
         if (alphaItem >= 0)
         {
-            if (!ReadAlpha(inner, alphaItem, symbols, legacySyntax, out alpha, out bool alphaNone))
+            if (!ReadAlpha(inner, alphaItem, symbols, legacySyntax, opt, out alpha, out bool alphaNone))
             {
                 return false;
             }
@@ -671,6 +671,7 @@ internal static partial class CssColorParser
         else if (relative && symbols is not null)
         {
             alpha = symbols["alpha"];
+            missing |= symbols.ContainsKey("?alpha") ? (byte)8 : (byte)0;
         }
 
         if (legacySyntax)
@@ -837,7 +838,7 @@ internal static partial class CssColorParser
         }
     }
 
-    private static bool ReadChannel(TokenRange r, int i, ChannelSpec spec, Dictionary<string, double>? symbols, bool legacy, out double value, out bool none, out bool percent)
+    private static bool ReadChannel(TokenRange r, int i, ChannelSpec spec, Dictionary<string, double>? symbols, bool legacy, ColorParseOptions opt, out double value, out bool none, out bool percent)
     {
         value = 0;
         none = false;
@@ -851,7 +852,7 @@ internal static partial class CssColorParser
                 return !legacy;
             }
 
-            if (symbols is not null && symbols.TryGetValue(id.AsciiLower(), out double sv) && id != "alpha")
+            if (symbols is not null && symbols.TryGetValue(id.AsciiLower(), out double sv))
             {
                 value = sv;
                 none = symbols.ContainsKey("?" + id.AsciiLower());
@@ -862,27 +863,59 @@ internal static partial class CssColorParser
         }
 
         QuantityKinds kinds = QuantityKinds.Number | (spec.IsHue ? QuantityKinds.Angle : QuantityKinds.Percentage);
-        if (!CssQuantity.TryParse(r, i, kinds, symbols, out CssQuantity q, out int next) || q.Calc is not null || next != r.Next(i))
+        if (!CssQuantity.TryParse(r, i, kinds, symbols, out CssQuantity q, out int next) || next != r.Next(i))
         {
             return false;
         }
 
-        switch (q.Unit)
+        if (q.Calc is { } calc)
         {
-            case CssUnit.Percent:
-                percent = true;
-                value = q.Value * spec.PercentRef / 100;
-                return true;
-            case CssUnit.None:
-                value = q.Value;
-                return true;
-            default:
-                value = q.Value * CssUnits.GetCanonicalFactor(q.Unit);
-                return true;
+            // 100% of a channel is a number, so a percentage cannot be added to a length, inside sign() either.
+            if (MixesPercentAndLength(calc))
+            {
+                return false;
+            }
+
+            // A calculation that depends on the element (sign() of a font-relative length): the computed value resolves it.
+            percent = calc.Dimension == CssDimension.Percent;
+            value = calc.Resolve(opt.LengthContext, spec.PercentRef);
         }
+        else
+        {
+            switch (q.Unit)
+            {
+                case CssUnit.Percent:
+                    percent = true;
+                    value = q.Value * spec.PercentRef / 100;
+                    break;
+                case CssUnit.None:
+                    value = q.Value;
+                    break;
+                default:
+                    value = q.Value * CssUnits.GetCanonicalFactor(q.Unit);
+                    break;
+            }
+        }
+
+        // CSS Values 4 section 10.9: NaN from a calculation is censored to 0.
+        value = double.IsNaN(value) ? 0 : value;
+        return true;
     }
 
-    private static bool ReadAlpha(TokenRange r, int i, Dictionary<string, double>? symbols, bool legacy, out double alpha, out bool none)
+    private static bool MixesPercentAndLength(CalcExpression calc)
+    {
+        foreach (CalcNode node in calc.Nodes)
+        {
+            if (node.Type.HasPercentHint)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ReadAlpha(TokenRange r, int i, Dictionary<string, double>? symbols, bool legacy, ColorParseOptions opt, out double alpha, out bool none)
     {
         alpha = 1;
         none = false;
@@ -895,22 +928,29 @@ internal static partial class CssColorParser
                 return true;
             }
 
-            if (symbols is not null && id.Equals("alpha", StringComparison.OrdinalIgnoreCase))
+            // CSS Color 5 section 4.1: every channel keyword of the origin, alpha included, may stand in any position.
+            if (symbols is not null && symbols.TryGetValue(id.AsciiLower(), out double sv))
             {
-                alpha = symbols["alpha"];
-                none = symbols.ContainsKey("?alpha");
+                alpha = Math.Clamp(sv, 0, 1);
+                none = symbols.ContainsKey("?" + id.AsciiLower());
                 return true;
             }
 
             return false;
         }
 
-        if (!CssQuantity.TryParse(r, i, QuantityKinds.Number | QuantityKinds.Percentage, symbols, out CssQuantity q, out _) || q.Calc is not null)
+        if (!CssQuantity.TryParse(r, i, QuantityKinds.Number | QuantityKinds.Percentage, symbols, out CssQuantity q, out _))
         {
             return false;
         }
 
-        alpha = Math.Clamp(q.Unit == CssUnit.Percent ? q.Value / 100 : q.Value, 0, 1);
+        if (q.Calc is { } mixed && MixesPercentAndLength(mixed))
+        {
+            return false;
+        }
+
+        double value = q.Calc is { } calc ? calc.Resolve(opt.LengthContext, 1) : q.Unit == CssUnit.Percent ? q.Value / 100 : q.Value;
+        alpha = double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
         return true;
     }
 
@@ -925,7 +965,7 @@ internal static partial class CssColorParser
             return false;
         }
 
-        // Comma-separated groups: an optional "in <space> [<hue> hue]?" (oklab when left out), then two "<color> <percentage>?" groups.
+        // Comma-separated groups: an optional "in <space> [<hue> hue]?" (oklab when left out), then "<color> <percentage>?" groups.
         var groups = new List<List<int>> { new() };
         foreach (int it in items)
         {
@@ -945,7 +985,7 @@ internal static partial class CssColorParser
 
         ColorSpace space = ColorSpace.Oklab;
         int hueMethod = 0;
-        if (groups.Count == 3 && groups[0].Count > 0 && inner.IsIdent(groups[0][0], "in"))
+        if (groups.Count > 1 && groups[0].Count > 0 && inner.IsIdent(groups[0][0], "in"))
         {
             List<int> method = groups[0];
             if (method.Count is not (2 or 4) || inner.Kind(method[1]) != CssTokenKind.Ident || !TryColorSpace(inner.IdentString(method[1]), out space))
@@ -973,65 +1013,67 @@ internal static partial class CssColorParser
             groups.RemoveAt(0);
         }
 
-        if (groups.Count != 2)
+        var colors = new CssColor[groups.Count];
+        var percents = new double?[groups.Count];
+        double specified = 0;
+        int omitted = 0;
+        bool unknown = false;
+        for (int i = 0; i < colors.Length; i++)
         {
-            return false;
-        }
-
-        if (!TryMixOperand(inner, groups[0], opt, depth, out CssColor c1, out double? p1) || !TryMixOperand(inner, groups[1], opt, depth, out CssColor c2, out double? p2))
-        {
-            return false;
-        }
-
-        double a1, a2;
-        if (p1 is null && p2 is null)
-        {
-            a1 = a2 = 50;
-        }
-        else if (p1 is null)
-        {
-            a2 = p2!.Value;
-            a1 = 100 - a2;
-        }
-        else if (p2 is null)
-        {
-            a1 = p1.Value;
-            a2 = 100 - a1;
-        }
-        else
-        {
-            a1 = p1.Value;
-            a2 = p2.Value;
-        }
-
-        double sum = a1 + a2;
-        if (sum <= 0)
-        {
-            return false;
-        }
-
-        double alphaMult = sum < 100 ? sum / 100 : 1;
-        double t = a2 / sum;
-        CssColor x = c1, y = c2;
-        if (x.DependsOnCurrentColor || y.DependsOnCurrentColor)
-        {
-            if (Current(opt) is { } current)
+            if (!TryMixOperand(inner, groups[i], opt, depth, out colors[i], out percents[i]))
             {
-                x = x.Resolve(current);
-                y = y.Resolve(current);
+                return false;
+            }
+
+            specified += percents[i] ?? 0;
+            omitted += percents[i] is null ? 1 : 0;
+            unknown |= colors[i].DependsOnCurrentColor;
+        }
+
+        // CSS Color 5 section 3.1: what the percentages leave of 100% is shared by the colors without one; a total below 100% makes the
+        // result that much transparent, and percentages that add to 0 mix equal shares.
+        double share = omitted > 0 ? Math.Max(0, 100 - specified) / omitted : 0;
+        double sum = specified + (share * omitted);
+        double alphaMult = sum < 100 ? sum / 100 : 1;
+
+        if (unknown && Current(opt) is null)
+        {
+            deferred = DeferredColor.Mix(space, hueMethod, colors, percents);
+        }
+
+        // Mixed pairwise from the first, each color weighing what it brings against those before it. One color alone is mixed with itself.
+        CssColor result = default;
+        double weight = 0;
+        for (int i = 0; i < colors.Length; i++)
+        {
+            CssColor next = colors[i];
+            if (next.DependsOnCurrentColor)
+            {
+                next = Current(opt) is { } current ? next.Resolve(current) : next.IsCurrentColor ? CssColor.Transparent : next;
+            }
+
+            double own = sum > 0 ? percents[i] ?? share : 1;
+            // With nothing to weigh by, each step mixes half and half.
+            weight += own;
+            double t = sum <= 0 ? 0.5 : weight > 0 ? own / weight : 0;
+            if (i == 0)
+            {
+                result = next;
+                if (colors.Length == 1)
+                {
+                    result = ColorMath.Mix(next, next, 0, space, hueMethod);
+                }
             }
             else
             {
-                deferred = DeferredColor.Mix(space, hueMethod, c1, p1, c2, p2);
-                x = x.IsCurrentColor ? CssColor.Transparent : x;
-                y = y.IsCurrentColor ? CssColor.Transparent : y;
+                result = ColorMath.Mix(result, next, t, space, hueMethod);
             }
         }
 
-        CssColor m = ColorMath.Mix(x, y, t, space, hueMethod);
-        if (m.Space is ColorSpace.Hsl or ColorSpace.Hwb)
+        CssColor m = result;
+        if (m.Space is ColorSpace.Hsl or ColorSpace.Hwb && m.MissingMask == 0)
         {
-            // Color 5 §3.4: a mix in a legacy polar space is returned in sRGB.
+            // Color 5 §3.4: a mix in a legacy polar space is returned in sRGB; with a missing component it keeps its own function, which can say so.
             m = m.ConvertTo(ColorSpace.Srgb);
         }
 
@@ -1057,12 +1099,13 @@ internal static partial class CssColorParser
                 // clamps a calculation to the range instead of rejecting it).
                 if (percent is not null
                     || !CssQuantity.TryParse(inner, g, QuantityKinds.Percentage, null, out CssQuantity pq, out _)
-                    || pq.Calc is not null || pq.Unit != CssUnit.Percent)
+                    || (pq.Calc is null && pq.Unit != CssUnit.Percent))
                 {
                     return false;
                 }
 
-                percent = Math.Clamp(pq.Value, 0, 100);
+                double share = pq.Calc is { } calc ? calc.Resolve(opt.LengthContext, 100) : pq.Value;
+                percent = double.IsNaN(share) ? 0 : Math.Clamp(share, 0, 100);
             }
             else if (inner.Kind(g) == CssTokenKind.Percentage)
             {

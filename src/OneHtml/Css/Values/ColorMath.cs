@@ -83,20 +83,10 @@ internal static class ColorMath
         return a >= 1.0 / 512.0 ? Sgn(v) * Math.Pow(a, 1 / 1.8) : 16.0 * v;
     }
 
-    private const double Alpha2020 = 1.09929682680944;
-    private const double Beta2020 = 0.018053968510807;
+    // CSS Color 4, rec2020: the BT.1886 transfer function, a gamma of 2.4, extended to negative values.
+    private static double R2020ToLinear(double v) => Sgn(v) * Math.Pow(Math.Abs(v), 2.4);
 
-    private static double R2020ToLinear(double v)
-    {
-        double a = Math.Abs(v);
-        return a < Beta2020 * 4.5 ? v / 4.5 : Sgn(v) * Math.Pow((a + Alpha2020 - 1) / Alpha2020, 1 / 0.45);
-    }
-
-    private static double LinearToR2020(double v)
-    {
-        double a = Math.Abs(v);
-        return a >= Beta2020 ? Sgn(v) * ((Alpha2020 * Math.Pow(a, 0.45)) - (Alpha2020 - 1)) : 4.5 * v;
-    }
+    private static double LinearToR2020(double v) => Sgn(v) * Math.Pow(Math.Abs(v), 1 / 2.4);
 
     internal static double[] HslToSrgb(double h, double s, double l)
     {
@@ -177,8 +167,13 @@ internal static class ColorMath
     {
         double[] hsl = SrgbToHsl(r, g, b);
         double w = Math.Min(r, Math.Min(g, b));
-        double bl = 1 - Math.Max(r, Math.Max(g, b));
-        return [hsl[0], w * 100, bl * 100];
+        double max = Math.Max(r, Math.Max(g, b));
+        double bl = 1 - max;
+        // Outside the sRGB gamut HSL may turn the hue half way round to keep its saturation positive; HWB has no saturation to sign, and
+        // whiteness and blackness give the color back only with the hue as it is.
+        double lightness = (w + max) / 2;
+        double hue = max != w && (max - lightness) / Math.Min(lightness, 1 - lightness) < 0 ? (hsl[0] + 180) % 360 : hsl[0];
+        return [hue, w * 100, bl * 100];
     }
 
     private static double[] LabToXyz50(double l, double a, double b)
@@ -627,6 +622,11 @@ internal static class ColorMath
             else if (alpha != 0)
             {
                 o[i] = ((va * aa * (1 - t)) + (vb * ba * t)) / alpha;
+            }
+            else if (!aAlphaMissing || !bAlphaMissing)
+            {
+                // Color 4 section 12.3: with no alpha to divide by, the premultiplied components stand, and they are 0.
+                o[i] = 0;
             }
             else
             {
