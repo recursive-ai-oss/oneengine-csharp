@@ -54,6 +54,9 @@ internal sealed partial class HostDom
     /// <summary>Whether an element is not shown (<c>display: none</c>).</summary>
     public Func<MutableNode, bool> IsHidden { get; init; } = static _ => false;
 
+    /// <summary>Set for a deletion from a caret, not of a selection.</summary>
+    public bool FromCaret { get; set; }
+
     /// <summary>Set for a deletion that joins two blocks.</summary>
     public bool JoinsBlocks { get; set; }
 
@@ -424,7 +427,7 @@ internal sealed partial class HostDom
                     if (crossed && BreakBefore(cur.Parent, cur))
                     {
                         // An empty line: its only content is the break that holds it open.
-                        return new DomPoint(container, IsBlock(container.FirstChild) || container.Equals(Host) ? IndexOf(cur) : 0);
+                        return new DomPoint(container, IndexOf(cur));
                     }
 
                     cur = forward ? cur.NextSibling : cur.PreviousSibling;
@@ -444,7 +447,8 @@ internal sealed partial class HostDom
             MutableNode child = forward ? cur.FirstChild : cur.LastChild;
             if (child.IsNull)
             {
-                if (IsBlock(cur))
+                // A block that holds nothing takes no line, so a step past a block's edge goes on; list items and cells show without content.
+                if (IsBlock(cur) && !(crossed && cur.LocalName is "div" or "p" && cur.GetAttribute("style") is null && cur.GetAttribute("class") is null && cur.GetAttribute("id") is null))
                 {
                     return new DomPoint(cur, 0);
                 }
@@ -2260,7 +2264,8 @@ internal sealed partial class HostDom
 
         if (merge)
         {
-            JoinFirstLine(blockA, blockB, lineStart);
+            // A deletion from the start of the line after a break leaves that break: what joins starts that line.
+            JoinFirstLine(blockA, blockB, lineStart, keepBreak: FromCaret && !IsText(a.Node) && a.Offset > 0 && ChildAt(a.Node, a.Offset - 1) is { IsNull: false } broken && IsBr(broken));
         }
 
         if (emptiesBlock && !HasContent(blockA) && !IsTablePart(blockA) && !blockA.Parent.IsNull)
@@ -2387,7 +2392,7 @@ internal sealed partial class HostDom
     // Moves the first line of `from`, starting at its child `first`, to the end of the line in `to`: up to a line break (which is
     // removed), a preserved line feed (removed too) or a block. Where the two blocks treat white space differently, the moved
     // content keeps its own treatment on a span.
-    private void JoinFirstLine(MutableNode to, MutableNode from, MutableNode first)
+    private void JoinFirstLine(MutableNode to, MutableNode from, MutableNode first, bool keepBreak = false)
     {
         if (first.IsNull || !first.Parent.Equals(from))
         {
@@ -2461,7 +2466,7 @@ internal sealed partial class HostDom
         int end = SplitUp(stopAt, from);
         MutableNode before = !to.Equals(from) && IsInclusiveAncestor(to, from) ? TopChild(to, from) : default;
         int count = first.IsNull || !first.Parent.Equals(from) ? 0 : end - IndexOf(first);
-        if (count > 0 && before.IsNull && !to.LastChild.IsNull && IsBr(to.LastChild))
+        if (count > 0 && before.IsNull && !keepBreak && !to.LastChild.IsNull && IsBr(to.LastChild))
         {
             // The break that ended the line, or held an empty one, gives way to what joins it.
             to.RemoveChild(to.LastChild);

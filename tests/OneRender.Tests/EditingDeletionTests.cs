@@ -66,6 +66,8 @@ public class EditingDeletionTests
     // Text moved out of a block by a join keeps that block's text styles.
     [InlineData("<p style=\"color:blue\">foo</p><p style=\"color:brown; margin:0\">|bar</p>", "delete", "<p style=\"color:blue\">foo<span style=\"color: brown;\">bar</span></p>")]
     [InlineData("<p style=\"color:blue\">foo</p><p style=\"color:#00f\">|bar</p>", "delete", "<p style=\"color:blue\">foobar</p>")]
+    // Backspace from the block after an empty line takes that line, not the text before it.
+    [InlineData("<p>foo<br><br></p><p>|bar</p>", "delete", "<p>foo<br>bar</p>")]
     // Selected list items.
     [InlineData("<ul data-sel=\"0,1\"><li>abc</li></ul>", "delete", "<ul><li><br></li></ul>")]
     [InlineData("<ul data-sel=\"1,2\"><li>a</li><li>b</li><li>c</li></ul>", "delete", "<ul><li>a</li><li>c</li></ul>")]
@@ -119,6 +121,15 @@ public class EditingDeletionTests
         p.HandleKey(Ix.Key("Delete"));
         p.ExecCommand("insertText", "X");
         Assert.Equal("<div>Xdef</div>", h.GetHtml());
+    }
+
+    [Fact]
+    public void TextTypedAfterDeletingAWholeFormattedElementKeepsItsFormat()
+    {
+        (InteractivePage p, MutableNode h) = Make("<div data-sel=\"1,2\">abc<b>def</b>ghi</div>");
+        p.ExecCommand("delete");
+        p.ExecCommand("insertText", "d");
+        Assert.Equal("<div>abc<b>d</b>ghi</div>", h.GetHtml());
     }
 
     [Fact]

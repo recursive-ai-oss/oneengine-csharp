@@ -625,6 +625,7 @@ public sealed partial class InteractivePage
             if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
                 (s, e) = d.DeleteStep(s, forward, word);
+                d.FromCaret = true;
             }
             else if (!d.Plain)
             {
@@ -644,7 +645,7 @@ public sealed partial class InteractivePage
             return d.DropCollapsedLead(d.DeleteRange(s, e));
         }, ct);
         // Where some of the start's text is left, what is typed goes beside it as it stands.
-        if (removed is not null && (lead.Parent.IsNull || lead.Data.Length == 0))
+        if (removed is not null && (!HostDom.IsInclusiveAncestor(c.Host, lead) || lead.Data.Length == 0))
         {
             removed.AddTo(_editing);
             _editing.At = SelectionKey();
