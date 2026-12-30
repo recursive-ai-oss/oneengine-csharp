@@ -479,12 +479,27 @@ public sealed partial class InteractivePage
             }
             else if (!d.TryTypeOverInLink(s, e, text, out after))
             {
-                after = d.InsertText(ReplaceSelection(d, s, e), text);
+                after = d.InsertText(TypeOver(d, s, e), text);
             }
 
             _typedEnd = after;
             return after;
         }, ct);
+
+    // Deletes a selection that text is about to replace, leaving the place to type where the selection started and as it was formatted.
+    private static DomPoint TypeOver(HostDom d, DomPoint s, DomPoint e)
+    {
+        if (d.Plain || (s.Node.Equals(e.Node) && s.Offset == e.Offset))
+        {
+            return ReplaceSelection(d, s, e);
+        }
+
+        s = d.TypingStart(s, e);
+        d.KeepsTypingPlace = d.PrunesEmptied = true;
+        DomPoint at = d.DeleteRange(s, e);
+        d.KeepsTypingPlace = false;
+        return at;
+    }
 
     // A plaintext-only host has no paragraphs: Enter is a line break there, as browsers report it.
     // The line Enter starts is written in the style of the text it was pressed after (execCommand draft, "record the current states and
@@ -520,6 +535,11 @@ public sealed partial class InteractivePage
         {
             return InputOutcome.None;
         }
+
+        // What is typed after a selection is deleted looks as its start did (execCommand draft, "record the current states and values").
+        MutableNode lead = c.Collapsed || c.Dom.Plain ? default : c.Dom.TypingStart(c.Start, c.End).Node;
+        TypingStyle? removed = lead.IsNull || !HostDom.IsText(lead) || c.Dom.InsideItem(lead) ? null
+            : new EditingCommands(_mutable!, c.Host, _editing, StyledValues(), ct).StyleAt(lead);
 
         string type = (forward ? "deleteContent" : "deleteContent") + (forward ? "Forward" : "Backward");
         // A selection is what is deleted, whatever the key would reach from a caret.
@@ -566,7 +586,7 @@ public sealed partial class InteractivePage
             }
         }
 
-        return HostEdit(type, null, time, (d, s, e) =>
+        InputOutcome deleted = HostEdit(type, null, time, (d, s, e) =>
         {
             if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
@@ -575,12 +595,21 @@ public sealed partial class InteractivePage
             }
 
             // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
+            d.PrunesEmptied = !word;
             d.JoinsBlocks = !d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
             d.HoldsEmptiedLines = !d.JoinsBlocks
                 && (s.Node.Kind == NodeKind.Text ? !(s.Node.Equals(e.Node) && s.Node.Data.AsSpan(s.Offset, e.Offset - s.Offset).Contains('\n'))
                     : HostDom.ChildAt(s.Node, s.Offset) is not { IsNull: false, Kind: NodeKind.Element, LocalName: "br" });
             return d.DropCollapsedLead(d.DeleteRange(s, e));
         }, ct);
+        // Where some of the start's text is left, what is typed goes beside it as it stands.
+        if (removed is not null && (lead.Parent.IsNull || lead.Data.Length == 0))
+        {
+            removed.AddTo(_editing);
+            _editing.At = SelectionKey();
+        }
+
+        return deleted;
     }
 
     private static MutableNode SoleNestedList(MutableNode item, MutableNode host)

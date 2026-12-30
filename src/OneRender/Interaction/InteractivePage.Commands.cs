@@ -156,7 +156,7 @@ public sealed partial class InteractivePage
     private InputOutcome HostInsertCommandText(string text, double time, CancellationToken ct) =>
         HostEdit("insertText", text, time, (d, s, e) =>
         {
-            DomPoint p = ReplaceSelection(d, s, e);
+            DomPoint p = TypeOver(d, s, e);
             if (d.Plain || !text.Contains('\n', StringComparison.Ordinal))
             {
                 return d.InsertText(p, text);

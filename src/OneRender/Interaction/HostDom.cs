@@ -34,6 +34,20 @@ internal sealed class HostDom
     /// <summary><c>contenteditable="plaintext-only"</c>: text only, line breaks are characters.</summary>
     public bool Plain { get; }
 
+    /// <summary>Whether a node lies in an item of a flex or grid container in the host, which stays when it is emptied.</summary>
+    public bool InsideItem(MutableNode node)
+    {
+        for (MutableNode e = node.Parent; !e.IsNull && !e.Equals(Host); e = e.Parent)
+        {
+            if (IsItem(e))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether an element is an item of a flex or grid container.</summary>
     public Func<MutableNode, bool> IsItem { get; init; } = static _ => false;
 
@@ -2017,6 +2031,88 @@ internal sealed class HostDom
     /// </summary>
     public DomPoint DeleteRange(DomPoint a, DomPoint b)
     {
+        // The formatting and links around the two ends go when the deletion leaves them nothing to hold.
+        List<MutableNode> around = [];
+        foreach (MutableNode end in (MutableNode[])[a.Node, b.Node])
+        {
+            for (MutableNode e = IsText(end) ? end.Parent : end; !e.IsNull && !e.Equals(Host); e = e.Parent)
+            {
+                if (PrunesEmptied && (IsFormatting(e) || (IsElement(e) && e.LocalName == "a" && !IsBlock(e))) && !IsItem(e) && !InsideItem(e) && HasContent(e))
+                {
+                    around.Add(e);
+                }
+            }
+        }
+
+        DomPoint caret = DeleteBetween(a, b);
+        foreach (MutableNode e in around)
+        {
+            if (e.Parent.IsNull || HasContent(e) || (KeepsTypingPlace && e.LocalName != "a" && (IsInclusiveAncestor(e, caret.Node) || IsInclusiveAncestor(e, a.Node))))
+            {
+                continue;
+            }
+
+            MutableNode parent = e.Parent;
+            if (IsInclusiveAncestor(e, caret.Node))
+            {
+                caret = new DomPoint(parent, IndexOf(e));
+            }
+            else if (parent.Equals(caret.Node) && IndexOf(e) < caret.Offset)
+            {
+                caret = new DomPoint(caret.Node, caret.Offset - 1);
+            }
+
+            e.Remove();
+            EnsurePlaceholder(BlockOf(parent));
+        }
+
+        return caret;
+    }
+
+    /// <summary>Set for typing over a selection and for deleting: formatting and links left empty go.</summary>
+    public bool PrunesEmptied { get; set; }
+
+    /// <summary>Set while text is typed over a selection: it goes where the selection started, inside what formatted it.</summary>
+    public bool KeepsTypingPlace { get; set; }
+
+    /// <summary>
+    /// Where the first of the selected text is, for a selection that starts just before it (at the end of the text before, or beside its
+    /// formatting elements); else <paramref name="s"/>.
+    /// </summary>
+    public DomPoint TypingStart(DomPoint s, DomPoint e)
+    {
+        MutableNode next;
+        if (IsText(s.Node))
+        {
+            if (s.Offset < s.Node.Data.Length || s.Node.Equals(e.Node))
+            {
+                return s;
+            }
+
+            next = s.Node.NextSibling;
+        }
+        else
+        {
+            next = ChildAt(s.Node, s.Offset);
+        }
+
+        while (!next.IsNull && IsElement(next) && IsFormatting(next))
+        {
+            next = next.FirstChild;
+        }
+
+        // The text has to be part of the selection: the end lies in it or after it.
+        if (next.IsNull || !IsText(next) || next.Data.Length == 0 || (next.Equals(e.Node) && e.Offset == 0)
+            || (!IsText(e.Node) && !e.Node.Equals(next) && IsInclusiveAncestor(e.Node, next) && IndexOf(TopChild(e.Node, next)) >= e.Offset))
+        {
+            return s;
+        }
+
+        return new DomPoint(next, 0);
+    }
+
+    private DomPoint DeleteBetween(DomPoint a, DomPoint b)
+    {
         WithinBody(ref a, ref b);
         if (a.Node.Equals(b.Node))
         {
@@ -2565,6 +2661,11 @@ internal sealed class HostDom
     private DomPoint Settle(DomPoint a, MutableNode block)
     {
         DomPoint p = a;
+        if (KeepsTypingPlace && IsText(p.Node) && p.Node.Data.Length == 0)
+        {
+            return p;
+        }
+
         if (IsText(p.Node) && p.Node.Data.Length == 0 && !p.Node.Parent.IsNull)
         {
             MutableNode parent = p.Node.Parent;

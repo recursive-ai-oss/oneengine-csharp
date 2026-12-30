@@ -18,6 +18,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added (timeline triggers from script)
 
 - `InteractivePage.CreateTimelineTrigger()`, `PageTimelineTrigger`, `PageTriggerRange` and `AnimationTriggerAction`: start, pause or reverse animations as a timeline enters and leaves a range. A trigger takes one range and at most 1,000 animations.
+### Fixed (vertical arrow keys, paragraphs, replaced selections)
+
+- Arrow keys in vertical text move along the line and across the lines, in fields and editing hosts.
+- `insertParagraph` ends a list from an empty item, keeps formatting on an empty line, follows a heading with a paragraph, breaks preformatted text with `br`, splits an item along with its paragraph and drops spaces that never showed.
+- Text typed over a selection is formatted as its start was; deleting removes formatting and links it empties.
+- A rich paste writes the style attributes after it out again, as Chrome does.
+
 ### Fixed (animation start times)
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
