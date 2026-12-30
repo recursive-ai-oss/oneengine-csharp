@@ -540,12 +540,12 @@ public sealed partial class BlockLayoutEngine
                 RecordTop(pi, fragment, t.MarginTop, t.MarginRight, t.MarginBottom, t.MarginLeft);
                 if (t.W > 0 && !_boxes.Make(t.Box).IsAnonymous)
                 {
-                    // CSS Overflow 3 §2.2: an empty block with a width still reaches across its containing block's scrollable area.
-                    double left = t.X + t.RelDx, top = y + t.RelDy;
-                    pp.OvL = Math.Min(pp.OvL, left);
-                    pp.OvT = Math.Min(pp.OvT, top);
-                    pp.OvR = Math.Max(pp.OvR, left + t.W);
-                    pp.OvB = Math.Max(pp.OvB, top);
+                    // CSS Overflow 3 §2.2: an empty block with a width still reaches across its containing block's scrollable area, where the
+                    // flow put it: a box with no area that is relatively positioned reaches nowhere it is moved to (Chrome, black box).
+                    pp.OvL = Math.Min(pp.OvL, t.X);
+                    pp.OvT = Math.Min(pp.OvT, y);
+                    pp.OvR = Math.Max(pp.OvR, t.X + t.W);
+                    pp.OvB = Math.Max(pp.OvB, y);
                     // As for a box with content, a specified margin counts where an over-constrained one was dropped in placing the box.
                     ref readonly ComputedValues ev = ref _boxes.Make(t.Box).Values;
                     pp.InflowEndX = Math.Max(pp.InflowEndX, t.X + t.W + (ev.MarginRight.Kind == LengthKind.Px ? ev.MarginRight.Value : t.MarginRight));
