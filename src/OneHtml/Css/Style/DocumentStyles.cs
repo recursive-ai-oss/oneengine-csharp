@@ -2502,7 +2502,7 @@ public sealed partial class DocumentStyles
         // A gather makes a new engine: the rules may differ. Without one, only the listed elements can have other pseudo-element styles.
         if (ReferenceEquals(engine, _engine))
         {
-            view._pseudo = _pseudo.Carry(oldToNew, pseudoAffected is null ? changed : pseudoList, newDocument.Shadow.HasRoots ? i => !PseudoNames.InShadowScope(newDocument, i) : null);
+            view._pseudo = _pseudo.Carry(oldToNew, pseudoAffected is null ? changed : pseudoList, newDocument.Shadow.HasRoots ? i => !PseudoNames.InShadowScope(newDocument, i) : null, newDocument.Shadow.Hosts);
         }
 
         // Nothing keeps a set: what is handed on was copied from them.
