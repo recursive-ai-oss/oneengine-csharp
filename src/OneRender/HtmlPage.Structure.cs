@@ -902,7 +902,8 @@ public sealed partial class HtmlPage
                     st.MarkStyleDirty(sn.Index);
                 }
 
-                if (!sn.IsNull && st.KindOf(sn.Index) == (byte)StyledNodeKind.Element && ComparePseudoBoxes(st, styles, sn.Index, edited?.Contains(index) == true) == PseudoChange.Rebuild)
+                if (!sn.IsNull && st.KindOf(sn.Index) == (byte)StyledNodeKind.Element && (ComparePseudoBoxes(st, styles, sn.Index, edited?.Contains(index) == true) == PseudoChange.Rebuild
+                    || CompareDetailsContent(st, styles, sn.Index) == PseudoChange.Rebuild))
                 {
                     (stalePseudo ??= []).Add(sn.Index);
                 }
@@ -1060,7 +1061,7 @@ public sealed partial class HtmlPage
         foreach (MutableNode m in changes.ChildListChanged)
         {
             if (to.ToNode(m) is { IsNull: false, IsElement: true, LocalName: "details" } details && st.FindBySource(details.Index) is { IsNull: false } owner
-                && HasEmptyContentWrapper(st, owner.Index))
+                && (HasEmptyContentWrapper(st, owner.Index) || HasContentBoxes(doc, details)))
             {
                 (again2 ??= []).Add(owner.Index);
             }
@@ -1615,6 +1616,10 @@ public sealed partial class HtmlPage
         Scroll.Unpark(st);
         return !_front.NeedsCounters || Fail("counters");
     }
+
+    // Generated boxes inside the content box stay first and last among its children only when the element is built again.
+    private bool HasContentBoxes(Document document, Node details) => _front!.CurrentStyles is { IsNull: false } styles && ReferenceEquals(styles.Document, document)
+        && (styles.GetPseudoStyle(details, PseudoElementKind.DetailsContentBefore) is not null || styles.GetPseudoStyle(details, PseudoElementKind.DetailsContentAfter) is not null);
 
     private bool HasEmptyContentWrapper(StyledTree st, int details)
     {

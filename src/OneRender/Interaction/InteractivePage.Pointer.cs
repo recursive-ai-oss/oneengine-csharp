@@ -158,6 +158,9 @@ public sealed partial class InteractivePage
             found = true;
         }
 
+        // Only an input that lands on a pseudo-element pays for the further hit tests that name it on the events (a listener may remove it).
+        _inputOnPseudoElement = found && hit.PseudoElement != PseudoElementTarget.None;
+
         if (input.Action == PointerAction.Down && input.Button == 0 && hitFragment >= 0 && ResizePress(in input, hitFragment))
         {
             return outcome | FlushStates(cancellationToken);
@@ -1302,7 +1305,7 @@ public sealed partial class InteractivePage
         e.Ctx ??= _bridge;
         e.Reset(type, bubbles, cancelable, p.Time);
         FillPointer(e, in p, detail, related);
-        return _events.Dispatch(e, TargetOf(target));
+        return DispatchOnPseudoElement(e, target, in p);
     }
 
     private void FillPointer(PointerEvent e, in PointerInput p, int detail, Node related)
@@ -1342,7 +1345,9 @@ public sealed partial class InteractivePage
         e.Ctx ??= _bridge;
         e.Reset("click", true, true, p.Time);
         FillPointer(e, in p, detail, default);
+        EventPseudo outer = NotePseudoElement(e, target, in p);
         bool notCanceled = DispatchClick(target, e, ref outcome, default);
+        _eventPseudo = outer;
         if (notCanceled && p.Button == 0 && ScrollPartAt(p.X, p.Y) is var part and >= 0 && ActivateScrollPart(part))
         {
             outcome |= InputOutcome.Scrolled;
@@ -1426,7 +1431,7 @@ public sealed partial class InteractivePage
         e.Ctx ??= _bridge;
         e.Reset(type, bubbles, cancelable, p.Time);
         FillMouse(e, in p, detail, related);
-        return _events.Dispatch(e, TargetOf(target));
+        return DispatchOnPseudoElement(e, target, in p);
     }
 
     private void FillMouse(MouseEvent e, in PointerInput p, int detail, Node related)

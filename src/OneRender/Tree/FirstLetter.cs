@@ -12,21 +12,21 @@ namespace OneRender.Tree;
 // letter is an inline (or floated) box like ::before.
 public sealed partial class HtmlFrontEnd
 {
-    private void AddFirstLetter(StyleSource styles, Node owner, int ownerIdx)
+    private void AddFirstLetter(StyleSource styles, Node owner, int ownerIdx, PseudoElementKind letter = PseudoElementKind.FirstLetter, PseudoElementKind firstLine = PseudoElementKind.FirstLine)
     {
         if (owner.IsNull || owner.Kind != NodeKind.Element || ownerIdx < 0)
         {
             return;
         }
 
-        ComputedStyle? fl = styles.GetPseudoStyle(owner, PseudoElementKind.FirstLetter);
+        ComputedStyle? fl = styles.GetPseudoStyle(owner, letter);
         if (fl is null)
         {
             return;
         }
 
         // Text is split and styled apart from its element, so a change inside it builds this element again.
-        _tree.AddLineOwner(ownerIdx, fl, styles.GetPseudoStyle(owner, PseudoElementKind.FirstLine));
+        _tree.AddLineOwner(ownerIdx, fl, styles.GetPseudoStyle(owner, firstLine));
 
         // Only block containers have a first formatted line (CSS Pseudo-Elements 4 section 2.2).
         ref readonly ComputedValues ov = ref _tree.Styles[_tree.StyleOf(ownerIdx)];
@@ -53,7 +53,7 @@ public sealed partial class HtmlFrontEnd
             {
                 // CSS Pseudo-Elements 4 section 2.2: the letter is part of the first line and inherits from ::first-line, so a colour it
                 // takes from its parent is the first-line colour.
-                if (Takes(fl, "color") && styles.GetPseudoStyle(owner, PseudoElementKind.FirstLine) is { } lineRules && lineRules.IsDeclared("color"))
+                if (Takes(fl, "color") && styles.GetPseudoStyle(owner, firstLine) is { } lineRules && lineRules.IsDeclared("color"))
                 {
                     var lineColor = _tree.Styles[Resolve(lineRules, _tree.StyleOf(ownerIdx), true, false)].Color;
                     ComputedValues cv = _tree.Styles[sid];

@@ -189,6 +189,21 @@ public enum PseudoElementKind : byte
 
     /// <summary><c>::checkmark</c> (CSS Forms 1 section 4.3), the mark of a selected <c>option</c>; null for any other element.</summary>
     Checkmark = 45,
+
+    /// <summary>
+    /// <c>::details-content::before</c> (CSS Pseudo-Elements 4 section 4.3), the <c>::before</c> box of a <c>details</c> element's content box. It inherits from the
+    /// <see cref="DetailsContent"/> style, or from the element when no rule styles <c>::details-content</c>; null for any other element.
+    /// </summary>
+    DetailsContentBefore = 46,
+
+    /// <summary><c>::details-content::after</c>. Like <see cref="DetailsContentBefore"/>.</summary>
+    DetailsContentAfter = 47,
+
+    /// <summary><c>::details-content::first-letter</c>, the first letter of the content box of a <c>details</c> element. Like <see cref="DetailsContentBefore"/>.</summary>
+    DetailsContentFirstLetter = 48,
+
+    /// <summary><c>::details-content::first-line</c>, the first line of the content box of a <c>details</c> element. Like <see cref="DetailsContentBefore"/>.</summary>
+    DetailsContentFirstLine = 49,
 }
 
 /// <summary>Why a restyle recomputed every style instead of only those a change could reach.</summary>
@@ -667,7 +682,23 @@ public sealed partial class DocumentStyles
         return VisitedPass.GetStyle(element);
     }
 
-    private DocumentStyles VisitedPass => _visitedPass ??= Create(_doc, _context with { VisitedPass = true }, _options);
+    // The same document under the same rules: only which links match :link and :visited differs, so nothing is gathered again.
+    private DocumentStyles VisitedPass
+    {
+        get
+        {
+            if (_visitedPass is null)
+            {
+                StyleContext context = _context with { VisitedPass = true };
+                var engine = new StyleEngine(_doc, context, _engine.Db, _options, _engine);
+                engine.SetFrame(_doc, _engine.FrameOf(_doc));
+                _visitedPass = new DocumentStyles(_doc, context, _options, engine, null);
+                _visitedPass._match.Custom = _match.Custom;
+            }
+
+            return _visitedPass;
+        }
+    }
 
     // A highlight pseudo-element's style where links the host accepts match :visited. It paints only: nothing script can read comes from it.
     internal ComputedStyle GetVisitedHighlightStyle(Node element, string name) => VisitedPass.GetHighlightStyle(element, name);
@@ -778,6 +809,8 @@ public sealed partial class DocumentStyles
                     ? GetPseudoStyle(element, PseudoElementKind.WebkitColorSwatchWrapper) ?? StyleOf(element.Index)
                 : kind is PseudoElementKind.BeforeMarker or PseudoElementKind.AfterMarker
                     ? GetPseudoStyle(element, kind == PseudoElementKind.BeforeMarker ? PseudoElementKind.Before : PseudoElementKind.After)
+                    : kind is >= PseudoElementKind.DetailsContentBefore and <= PseudoElementKind.DetailsContentFirstLine
+                        ? GetPseudoStyle(element, PseudoElementKind.DetailsContent) ?? StyleOf(element.Index)
                     : kind is PseudoElementKind.ColumnScrollMarker or PseudoElementKind.ColumnScrollMarkerGroup
                         ? GetPseudoStyle(element, PseudoElementKind.Column) ?? StyleOf(element.Index)
                         : StyleOf(element.Index);
@@ -2419,6 +2452,26 @@ public sealed partial class DocumentStyles
             else
             {
                 inherit = every;
+            }
+        }
+
+        // A rule for ::details-content can start or stop matching with any change around the details element, whose own style stays: what its
+        // content inherits from it is asked again.
+        if (!engine.NoRuleStyles(PseudoElementKind.DetailsContent) || !_engine.NoRuleStyles(PseudoElementKind.DetailsContent))
+        {
+            foreach (Node e in AllElements(newDocument))
+            {
+                if (ElementState.IsDetails(e))
+                {
+                    pseudoAffected?.Add(e.Index);
+                    foreach (Node c in e.Children)
+                    {
+                        if (c.IsElement)
+                        {
+                            affected.Add(c.Index);
+                        }
+                    }
+                }
             }
         }
 
@@ -4460,7 +4513,7 @@ public sealed partial class DocumentStyles
                 && !(linkHints && a.Kind[idx] == (byte)NodeKind.Element && new Node(_doc, idx).LocalName is "a" or "area"))
             {
                 old = _fallback!.StyleOf(idx);
-                fresh = _engine.Reparent(old, parent, _match);
+                fresh = _engine.InheritsFromDetailsContent(new Node(_doc, idx)) ? null : _engine.Reparent(old, parent, _match);
             }
 
             RestyleWork.Cascaded++;

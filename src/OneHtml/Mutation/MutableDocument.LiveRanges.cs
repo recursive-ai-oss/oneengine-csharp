@@ -289,6 +289,8 @@ public sealed partial class MutableDocument
         }
     }
 
+    private HashSet<int>? _lrGone;
+
     // A released node must not leave a registered point on a recycled slot: ranges go back to the document start, iterators stop.
     private void LrRelease(List<int> released)
     {
@@ -298,7 +300,10 @@ public sealed partial class MutableDocument
             return;
         }
 
-        var gone = new HashSet<int>(released);
+        // Kept between calls: a page with a selection releases many small trees.
+        HashSet<int> gone = _lrGone ??= [];
+        gone.Clear();
+        gone.UnionWith(released);
         foreach (LiveRange r in set.Ranges)
         {
             if (gone.Contains(r.SS))

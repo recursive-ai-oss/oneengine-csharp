@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (negations and the shadow host)
+
+- `:not()` matches a shadow host from inside its tree only when one of its arguments could be asked of the featureless host: `:not(.a:host)` no longer matches it.
 ### Fixed (values the end of input cuts off)
 
 - `DeclarationSupport.IsSupported`, `Shorthands.Expand` and `TypedProperties` take a value whose functions, blocks or string are still open at its end, such as `translateX(40px`, as closed (CSS Syntax 3 section 5).
@@ -15,6 +18,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - `animation-range` and its longhands accept the `scroll` range name of view timelines.
+
+### Added
+
+- `PseudoElementKind.DetailsContentBefore`, `DetailsContentAfter`, `DetailsContentFirstLetter` and `DetailsContentFirstLine`: the pseudo-elements after `::details-content`.
+- The children of a `details` element other than its first `summary` inherit from the `::details-content` style, and `::details-content:hover` and `:active` restyle the content.
 
 ### Added
 
