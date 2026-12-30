@@ -8,15 +8,16 @@ namespace RecursiveAI.OneHtml.Events;
 // What touches the outside world (following a link, submitting, popups) goes through EventHostHooks.
 internal static class BuiltInActivation
 {
-    public static bool Has(MutableNode n, EventState st)
+    public static bool Has(MutableNode n, DomEvent e, EventState st)
     {
         if (n.Kind != NodeKind.Element)
         {
             return false;
         }
 
-        // HTML 4.10.18.5: a disabled form control has no activation behaviour (no toggling, no submit, no label forwarding).
-        if (IsDisabled(n))
+        // HTML 4.10.18.5: a disabled form control has no activation behaviour (no submit, no label forwarding). A disabled checkbox or radio
+        // button is still toggled by a click a script dispatches (HTML 4.10.5.5, input activation behaviour); the user's clicks do not reach it.
+        if (IsDisabled(n) && (e.IsTrusted || n.LocalName != "input" || InputType(n) is not ("checkbox" or "radio")))
         {
             return false;
         }

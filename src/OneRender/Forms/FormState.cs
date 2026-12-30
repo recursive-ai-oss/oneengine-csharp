@@ -1,3 +1,4 @@
+using System.Linq;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Selectors;
 
@@ -34,6 +35,33 @@ internal sealed class FormState
 
     /// <summary>What the painter draws over the control being edited, or null.</summary>
     internal TextEditView? ActiveView { get; set; }
+
+    private bool _scrolledFields;
+
+    internal void FieldScrolled()
+    {
+        _scrolledFields = true;
+        Version++;
+    }
+
+    // The fields a script scrolled that are not being edited, by the element's index, for the painter.
+    internal IEnumerable<(int Element, double ScrollX)> ScrolledFields()
+    {
+        if (!_scrolledFields)
+        {
+            yield break;
+        }
+
+        foreach (KeyValuePair<int, TextEditSession> kv in _text)
+        {
+            if (kv.Value.View.ScrollX > 0 && kv.Value.View != ActiveView)
+            {
+                yield return (kv.Key, kv.Value.View.ScrollX);
+            }
+        }
+    }
+
+    internal bool HasScrolledFields => _scrolledFields && ScrolledFields().Any();
 
     /// <summary>What the painter draws for the editing host being edited, or null.</summary>
     internal HostEditView? HostView { get; set; }

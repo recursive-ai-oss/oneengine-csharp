@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (incremental layout in shadow trees)
 
 - An edit inside a `display: none` part of a shadow tree (a closed menu) no longer builds the whole host again.
+### Added (scrolling a text field)
+
+- `ScrollTo` and `ScrollBy` on a single-line `input` scroll its text, with `scroll` and `scrollend`; `ScrollLeft` reads it and the field is painted scrolled. A field left shows its start again.
 
 ### Fixed (copied pictures)
 
