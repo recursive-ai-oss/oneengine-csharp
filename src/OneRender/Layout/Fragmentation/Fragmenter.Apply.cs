@@ -181,6 +181,7 @@ internal sealed partial class Fragmenter
         }
 
         _rootHoldsAbsolutes = tree.BoxOf(root) < 0 || HoldsAbsolutes(_boxes.Make(tree.BoxOf(root)));
+        _rootNode = tree.BoxOf(root) < 0 ? -1 : _boxes.NodeIndexOf(tree.BoxOf(root));
         int child = tree.DetachChildren(root);
         int row = 0;
         int spanNo = 0;
@@ -1594,13 +1595,14 @@ internal sealed partial class Fragmenter
             || v.HasLayoutOrPaintContainment;
     }
 
+    private int _rootNode;
+
     // Whether the box's containing block is the multi-column container itself: nothing between the two, inline boxes that the box
     // tree has split apart included, establishes one (CSS Position 3 section 2.1).
     private bool AgainstColumns(in Box box)
     {
-        int root = _af[0].Src >= 0 ? _boxes.NodeIndexOf(_t.BoxOf(_af[0].Src)) : -1;
         int node = _boxes.NodeIndexOf(box.Index);
-        if (!_rootHoldsAbsolutes || root < 0 || node < 0)
+        if (!_rootHoldsAbsolutes || _rootNode < 0 || node < 0)
         {
             return false;
         }
@@ -1608,7 +1610,7 @@ internal sealed partial class Fragmenter
         StyledTree tree = _boxes.Styled;
         for (int n = tree.ParentOf(node); n >= 0; n = tree.ParentOf(n))
         {
-            if (n == root)
+            if (n == _rootNode)
             {
                 return true;
             }
