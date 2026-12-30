@@ -18,6 +18,10 @@ internal sealed class PseudoStyleCache
     private readonly long[]?[] _absent = new long[]?[KindCount];
     private readonly long[]?[] _boxless = new long[]?[KindCount];
 
+    // The elements a test of Carry has passed, and what its answers hold for: a later carry under the same need not ask about them again.
+    private long[]? _passed;
+    private object? _passedFor;
+
     /// <summary>Whether the key was recorded as generating no box, its style not computed.</summary>
     public bool IsBoxless(long key) => IsSet(_boxless, key);
 
@@ -61,7 +65,8 @@ internal sealed class PseudoStyleCache
     /// <param name="oldToNew">Where each old element is now, -1 for one that is gone; null when indices are the same.</param>
     /// <param name="distrust">The elements whose entries are left behind.</param>
     /// <param name="keep">A further test of a new index, or null.</param>
-    public PseudoStyleCache Carry(int[]? oldToNew, IEnumerable<int> distrust, Func<int, bool>? keep)
+    /// <param name="answersFor">What the test's answers depend on, for an element that stays and is not distrusted; null when they are not to be kept.</param>
+    public PseudoStyleCache Carry(int[]? oldToNew, IEnumerable<int> distrust, Func<int, bool>? keep, object? answersFor = null)
     {
         var carried = new PseudoStyleCache();
         long[] dropped = [];
@@ -76,19 +81,73 @@ internal sealed class PseudoStyleCache
             dropped[w] |= 1L << (element & 63);
         }
 
+        // Elements mostly move together, a whole stretch by the same distance, so their bits are moved a run at a time.
+        List<(int Old, int New, int Count)>? runs = oldToNew is null ? null : RunsOf(oldToNew);
+
         // The elements the test refuses are dropped too; each is asked about once, however many kinds it has entries of.
+        long[] passed = [];
         if (keep is not null)
         {
-            keep = Once(keep);
+            if (answersFor is not null && ReferenceEquals(answersFor, _passedFor) && _passed is { } before)
+            {
+                passed = Moved(before);
+            }
+
+            Func<int, bool> test = keep;
+            long[] refused = [];
+            keep = element =>
+            {
+                if (Has(passed, element))
+                {
+                    return true;
+                }
+
+                if (Has(refused, element))
+                {
+                    return false;
+                }
+
+                bool answer = test(element);
+                Mark(ref answer ? ref passed : ref refused, element);
+                return answer;
+            };
         }
 
         carried._present.CarryFrom(_present, oldToNew, dropped, keep);
-
-        // Elements mostly move together, a whole stretch by the same distance, so their bits are moved a run at a time.
-        List<(int Old, int New, int Count)>? runs = oldToNew is null ? null : RunsOf(oldToNew);
         CarryBits(_absent, carried._absent);
         CarryBits(_boxless, carried._boxless);
+        if (keep is not null && answersFor is not null)
+        {
+            carried._passed = passed;
+            carried._passedFor = answersFor;
+        }
+
         return carried;
+
+        // The bits at the new indices, without the distrusted.
+        long[] Moved(long[] words)
+        {
+            long[] target;
+            if (runs is null)
+            {
+                target = (long[])words.Clone();
+            }
+            else
+            {
+                target = new long[words.Length];
+                foreach ((int old, int moved, int count) in runs)
+                {
+                    CopyBits(words, old, ref target, moved, count);
+                }
+            }
+
+            for (int w = Math.Min(target.Length, dropped.Length) - 1; w >= 0; w--)
+            {
+                target[w] &= ~dropped[w];
+            }
+
+            return target;
+        }
 
         void CarryBits(long[]?[] from, long[]?[] to)
         {
@@ -100,30 +159,12 @@ internal sealed class PseudoStyleCache
                     continue;
                 }
 
-                long[] target;
-                if (runs is null)
-                {
-                    target = (long[])words.Clone();
-                }
-                else
-                {
-                    target = new long[words.Length];
-                    foreach ((int old, int moved, int count) in runs)
-                    {
-                        CopyBits(words, old, ref target, moved, count);
-                    }
-                }
-
-                for (int w = Math.Min(target.Length, dropped.Length) - 1; w >= 0; w--)
-                {
-                    target[w] &= ~dropped[w];
-                }
-
+                long[] target = Moved(words);
                 if (keep is not null)
                 {
                     for (int w = 0; w < target.Length; w++)
                     {
-                        for (ulong bits = (ulong)target[w]; bits != 0; bits &= bits - 1)
+                        for (ulong bits = (ulong)target[w] & (w < passed.Length ? ~(ulong)passed[w] : ulong.MaxValue); bits != 0; bits &= bits - 1)
                         {
                             if (!keep((w << 6) + BitOperations.TrailingZeroCount(bits)))
                             {
@@ -138,18 +179,16 @@ internal sealed class PseudoStyleCache
         }
     }
 
-    private static Func<int, bool> Once(Func<int, bool> keep)
-    {
-        var answers = new Dictionary<int, bool>();
-        return element =>
-        {
-            if (!answers.TryGetValue(element, out bool kept))
-            {
-                answers[element] = kept = keep(element);
-            }
+    private static bool Has(long[] words, int element) => element >> 6 < words.Length && (words[element >> 6] & (1L << (element & 63))) != 0;
 
-            return kept;
-        };
+    private static void Mark(ref long[] words, int element)
+    {
+        if (element >> 6 >= words.Length)
+        {
+            Array.Resize(ref words, Math.Max((element >> 6) + 1, words.Length * 2));
+        }
+
+        words[element >> 6] |= 1L << (element & 63);
     }
 
     // The stretches of elements that are still there and moved by one distance.

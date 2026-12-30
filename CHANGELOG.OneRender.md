@@ -11,6 +11,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Ruby parts inserted by script lay out as in a fresh page.
 - `ruby-overhang` does not overlap a bracket the font sets at half width, a raised initial letter stays raised under `text-box-trim`, and a full stop or comma keeps its width at the end of a line.
 
+### Fixed (containers with progress timelines)
+
+- A page with a query container and a scroll or view timeline animation no longer throws `IndexOutOfRangeException` when a later frame measures its containers.
+
+### Added (timeline triggers from script)
+
+- `InteractivePage.CreateTimelineTrigger()`, `PageTimelineTrigger`, `PageTriggerRange` and `AnimationTriggerAction`: start, pause or reverse animations as a timeline enters and leaves a range. A trigger takes one range and at most 1,000 animations.
 ### Fixed (animation start times)
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).

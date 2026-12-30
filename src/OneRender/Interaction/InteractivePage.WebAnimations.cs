@@ -603,6 +603,7 @@ public sealed partial class InteractivePage
             return;
         }
 
+        motion.Disarm(core);
         motion.ScriptCancel(core);
         AnimationChanged(core);
     }
