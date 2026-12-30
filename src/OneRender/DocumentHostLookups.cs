@@ -8,7 +8,7 @@ namespace OneRender;
 // The host's lookups seen from a document with an address of its own (a base element, or a nested document): relative addresses are made
 // absolute against it before the host sees them, which would otherwise resolve them against the page address. Every member of both
 // interfaces is passed on, so none falls back to its default and changes what the document shows.
-internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images, IResourceResolver? resolver, bool nested) : IImageSource, IResourceResolver
+internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images, IResourceResolver? resolver, bool nested) : IImageSource, IResourceResolver, Painting.IImageDensity
 {
     // Addresses the host chose for img elements. They are the host's own names, not references written in the document, so they go back as
     // they are.
@@ -58,6 +58,8 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
         (_chosen ??= new HashSet<string>(StringComparer.Ordinal)).Add(address);
         return true;
     }
+
+    public double DensityOf(Node element) => !nested && images is Painting.IImageDensity chosen ? chosen.DensityOf(element) : 1;
 
     public bool AllowsEmbeddedResource(Node element, string address)
     {

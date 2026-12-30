@@ -940,10 +940,28 @@ internal static partial class CanonicalValueText
         for (int i = 0; i < options.Count; i++)
         {
             sb.Append(i == 0 ? "" : ", ");
+            bool resolved = options[i].Exists(x => x.Kind == CssTokenKind.Dimension || (x.Kind == CssTokenKind.Function && CalcParser.IsMathFunctionName(x.Word)));
             for (int k = 0; k < options[i].Count; k++)
             {
                 Item item = options[i][k];
-                sb.Append(k == 0 ? "" : " ").Append(k == 0 && item.Kind == CssTokenKind.QuotedString ? "url(" + item.Text + ")" : item.Text);
+                string text = item.Text;
+                if (k == 0)
+                {
+                    // CSS Images 4 section 2.4: a string is a url, and a url is written quoted; a candidate without a resolution has 1x.
+                    text = item.Kind == CssTokenKind.QuotedString ? "url(" + text + ")"
+                        : text.StartsWith("url(", StringComparison.OrdinalIgnoreCase) && text.Length > 5 && text[4] is not ('"' or '\'') ? "url(" + CssSerializer.SerializeString(text[4..^1].Trim()) + ")"
+                        : text;
+                }
+                else if (item.Word == "type" && text.Contains('\'', StringComparison.Ordinal))
+                {
+                    text = text.Replace('\'', '"');
+                }
+
+                sb.Append(k == 0 ? "" : " ").Append(text);
+                if (k == 0 && !resolved)
+                {
+                    sb.Append(" 1x");
+                }
             }
         }
 
