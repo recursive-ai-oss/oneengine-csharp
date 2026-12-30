@@ -49,7 +49,7 @@ internal static class AttrFunction
     }
 
     /// <summary>
-    /// The text of <paramref name="r"/> with each tree-counting function written as the integer <c>calc(1)</c>; empty when one of them has an argument,
+    /// The text of <paramref name="r"/> with each tree-counting function written as the integer <c>calc(2)</c> (two, so that a range that starts above one, as of <c>steps(n, jump-none)</c>, is not judged by it); empty when one of them has an argument,
     /// and null when there is none. One pass over the tokens.
     /// </summary>
     internal static string? TreeCountingProbe(TokenRange r)
@@ -70,7 +70,7 @@ internal static class AttrFunction
             }
 
             int next = r.Next(i);
-            (sb ??= new()).Append(text, copied, r.Tree.Tokens[i].Start - copied).Append("calc(1)");
+            (sb ??= new()).Append(text, copied, r.Tree.Tokens[i].Start - copied).Append("calc(2)");
             copied = r.Tree.Tokens[next - 1].End;
             i = next - 1;
         }
