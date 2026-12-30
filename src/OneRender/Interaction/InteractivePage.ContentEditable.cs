@@ -1065,8 +1065,9 @@ public sealed partial class InteractivePage
         {
             Rect b = _queries.GetBoundingClientRect(refElement);
             StyledNode rs = _page.Styled.FindBySource(refElement.Index);
-            double h = !rs.IsNull && rs.Values.Display.IsInlineLevel ? b.Height : LineHeightOf(n);
-            rect = new Rect(after ? b.Right : b.X, b.Y, 0, h);
+            bool vertical = !rs.IsNull && rs.Values.OwnFrame != FlowFrame.HorizontalTb;
+            double h = !rs.IsNull && rs.Values.Display.IsInlineLevel ? (vertical ? b.Width : b.Height) : LineHeightOf(n);
+            rect = vertical ? new Rect(b.X, after ? b.Bottom : b.Y, h, 0) : new Rect(after ? b.Right : b.X, b.Y, 0, h);
             return h > 0;
         }
 

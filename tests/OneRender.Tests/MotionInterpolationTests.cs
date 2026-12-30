@@ -16,6 +16,7 @@ public class MotionInterpolationTests
         string css = extraCss + "@keyframes k{from{" + prop + ":" + from + "}to{" + prop + ":" + to + "}}#t{animation:k 1s linear both}";
         string html = Ix.Head.Replace("</style>", css + "</style>", StringComparison.Ordinal) + "<div id=t></div></body></html>";
         InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 }, new InteractionOptions { AnimationStartTime = 0 });
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(progress * 1000);
         StyledNodeAccess(p, out var values);
         Assert.True(Properties.TryGet(prop, out PropertyId id));

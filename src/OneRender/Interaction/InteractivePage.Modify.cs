@@ -265,6 +265,12 @@ public sealed partial class InteractivePage
             return forward ? text.Units.Count : 0;
         }
 
+        // Lines are compared in their own frame: x along the line, y from one line to the next.
+        Node holder = SnapNode(HostDom.IsText(focus.Node) ? focus.Node.Parent : focus.Node);
+        StyledNode style = holder.IsNull ? default : _page.Styled.FindBySource(holder.Index);
+        FlowFrame frame = style.IsNull ? FlowFrame.HorizontalTb : style.Values.OwnFrame;
+        caret = AlongLine(caret, frame);
+
         int step = forward ? 1 : -1, edge = at, best = -1;
         Rect line = default;
         double distance = double.MaxValue;
@@ -276,6 +282,7 @@ public sealed partial class InteractivePage
                 continue;
             }
 
+            r = AlongLine(r, frame);
             double middle = r.Y + (r.Height / 2);
             bool sameLine = best < 0 && middle > caret.Y && middle < caret.Bottom;
             if (sameLine)
@@ -308,6 +315,14 @@ public sealed partial class InteractivePage
 
         return !nextLine ? edge : best >= 0 ? best : forward ? text.Units.Count : 0;
     }
+
+    private static Rect AlongLine(Rect r, FlowFrame frame) => frame switch
+    {
+        FlowFrame.VerticalLr => new Rect(r.Y, r.X, r.Height, r.Width),
+        FlowFrame.VerticalRl => new Rect(r.Y, -r.Right, r.Height, r.Width),
+        FlowFrame.SidewaysLr => new Rect(-r.Bottom, r.X, r.Height, r.Width),
+        _ => r,
+    };
 
     // The text of a subtree as a caret sees it, and where the point falls in it.
     private CaretText ReadCaretText(MutableNode root, DomPoint point, out int at, CancellationToken ct)

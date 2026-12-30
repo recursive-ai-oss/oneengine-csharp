@@ -438,7 +438,7 @@ public sealed partial class MutableDocument
     internal string? GetAttributeNs(int e, string? uri, string local)
     {
         int i = FindAttrNs(e, string.IsNullOrEmpty(uri) ? null : uri, local);
-        return i < 0 ? null : new string(_pool, AttrRecAt(i).Off, AttrRecAt(i).Len);
+        return i < 0 ? null : _pool.ToString(AttrRecAt(i).Off, AttrRecAt(i).Len);
     }
 
     internal void SetAttributeNs(int e, string? uri, string qualifiedName, string value)
@@ -582,7 +582,7 @@ public sealed partial class MutableDocument
     internal string AttrValueOfNode(int idx)
     {
         int row = AttrRowOf(idx);
-        return row >= 0 ? new string(_pool, AttrRecAt(row).Off, AttrRecAt(row).Len) : _aext[idx].Value ?? string.Empty;
+        return row >= 0 ? _pool.ToString(AttrRecAt(row).Off, AttrRecAt(row).Len) : _aext[idx].Value ?? string.Empty;
     }
 
     internal void SetAttrNodeValue(int idx, string value)
@@ -816,7 +816,7 @@ public sealed partial class MutableDocument
             AttrRec r = AttrRecAt(st + k);
             if (r.Ext != 0)
             {
-                ExtDetach(r.Ext, r, new string(_pool, r.Off, r.Len));
+                ExtDetach(r.Ext, r, _pool.ToString(r.Off, r.Len));
             }
         }
     }

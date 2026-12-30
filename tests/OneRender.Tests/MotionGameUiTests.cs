@@ -90,6 +90,7 @@ public partial class MotionGameUiTests
     public void AnimatedWidthAndColorTickWithoutBytesOnceWarm()
     {
         InteractivePage p = Create(Hud(0, true));
+        p.Advance(0);
         var painter = new Painter();
         var retained = new RetainedDisplayList();
         var options = new PaintOptions(GameUiScene.Width, GameUiScene.Height) { Scroll = p.Page.Scroll };
@@ -117,6 +118,7 @@ public partial class MotionGameUiTests
     {
         string html = Hud(40, true);
         InteractivePage p = Create(html);
+        p.Advance(0);
         var painter = new Painter();
         var retained = new RetainedDisplayList();
         var options = new PaintOptions(GameUiScene.Width, GameUiScene.Height) { Scroll = p.Page.Scroll };

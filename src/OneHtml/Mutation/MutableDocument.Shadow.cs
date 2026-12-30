@@ -239,7 +239,7 @@ public sealed partial class MutableDocument
     private string AttrOrEmpty(int e, int atom)
     {
         int i = FindAttr(e, AttributeNamespace.None, atom);
-        return i < 0 ? string.Empty : new string(_pool, _aOff[i], _aLen[i]);
+        return i < 0 ? string.Empty : _pool.ToString(_aOff[i], _aLen[i]);
     }
 
     // The slot name of a slot, or the slottable name of a slottable (DOM 4.2.2.1).
