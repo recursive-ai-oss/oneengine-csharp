@@ -308,7 +308,7 @@ internal static class HtmlSerializer
 
             sb.Append(local).Append("=\"");
             ReadOnlySpan<char> value = (a.AFlags[at] & AF.ValueSide) != 0
-                ? a.Side.AsSpan(a.AValOff[at], a.AValLen[at])
+                ? a.SideSpan(a.AValOff[at], a.AValLen[at])
                 : doc.Source.Text.AsSpan(a.AValOff[at], a.AValLen[at]);
             Escape(value, attributeMode: true, sb);
             sb.Append('"');
@@ -339,7 +339,7 @@ internal static class HtmlSerializer
     private static void WriteLeaf(Document doc, Arena a, int n, bool scripting, MarkupWriter sb)
     {
         ReadOnlySpan<char> data = (a.Flags[n] & F.DataSide) != 0
-            ? a.Side.AsSpan(a.DataOff[n], a.DataLen[n])
+            ? a.SideSpan(a.DataOff[n], a.DataLen[n])
             : doc.Source.Text.AsSpan(a.DataOff[n], a.DataLen[n]);
         switch ((NodeKind)a.Kind[n])
         {

@@ -110,6 +110,16 @@ public sealed partial class BoxTree
         return d.IsRubyInternal || d.Inside == InnerDisplay.Ruby;
     }
 
+    // CSS Ruby 1 section 2.2: ruby containers take any ruby part, base containers take bases and annotation containers annotations. A part
+    // anywhere else, a base or annotation included, is misparented and gets an anonymous ruby container of its own.
+    private bool HoldsRubyPart(int parent, InnerDisplay part) => Styled.Styles[new StyleId(_style[parent])].Display.Inside switch
+    {
+        InnerDisplay.Ruby => true,
+        InnerDisplay.RubyBaseContainer => part == InnerDisplay.RubyBase,
+        InnerDisplay.RubyTextContainer => part == InnerDisplay.RubyText,
+        _ => false,
+    };
+
     // CSS Ruby 1 section 2.2: a run of ruby parts (and the white space between them) outside any ruby container is wrapped in an anonymous one.
     private void WrapOrphanRuby(int parent)
     {

@@ -312,6 +312,13 @@ internal sealed partial class Fragmenter
             if (RowHasChildren(r))
             {
                 double cs = RowFirst(r), ce = Math.Max(cs, RowLast(r));
+                // The end trim of the container's last line (CSS Inline 3 section 6.2) has shortened the strip; the line box still reaches past it,
+                // and the last column ends where the trimmed content does.
+                if (last && (_boxes.Make(_t.BoxOf(inp.Frag)).Values.Ext.TextBoxTrim & 2) != 0)
+                {
+                    ce = Math.Max(cs, Math.Min(ce, inp.StripH));
+                }
+
                 double overflowEnd = double.NaN;
                 if (!last && RowOverflowsInto(SpannerAt(r).Frag, out double above))
                 {

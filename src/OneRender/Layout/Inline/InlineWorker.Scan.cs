@@ -181,7 +181,7 @@ internal sealed partial class InlineWorker
             switch (el.Kind)
             {
                 case EK.Open:
-                    if (ink && placed > 0 && _opp[el.Start] != OppNone && el.Start != candPos && !HoldsShy(el.Start - 1, el.Box))
+                    if (ink && placed > 0 && _opp[el.Start] != OppNone && el.Start != candPos && !HoldsShy(el.Start - 1, el.Box) && !IsEmptyBoxAfterSpace(e))
                     {
                         if (el.Start > 0 && (_cf[el.Start - 1] & CfShy) != 0 && _opp[el.Start] == OppAllowed && V(el.Box).Hyphens != HyphensKind.None)
                         {
@@ -545,6 +545,40 @@ internal sealed partial class InlineWorker
 
         Box parent = b.Parent;
         return !parent.IsNull && !parent.Node.IsNull && parent.Node.Kind == StyledNodeKind.Marker;
+    }
+
+    // Whether element `open` starts inline boxes that hold nothing and take no room, right after a collapsible space. They stay on the line
+    // the space ends, as browsers place them: the line breaks before what follows them.
+    private bool IsEmptyBoxAfterSpace(int open)
+    {
+        int at = _el[open].Start;
+        if (at == 0 || (_cf[at - 1] & CfCollapsible) == 0)
+        {
+            return false;
+        }
+
+        int depth = 0;
+        for (int k = open, looked = 0; k < _elN && looked < 64; k++, looked++)
+        {
+            ref Elem el = ref _el[k];
+            if (el.Kind == EK.Open && el.W == 0)
+            {
+                depth++;
+            }
+            else if (el.Kind == EK.Close && el.W == 0)
+            {
+                if (--depth == 0)
+                {
+                    return true;
+                }
+            }
+            else if (el.Kind != EK.Text || el.Len != 0)
+            {
+                break;
+            }
+        }
+
+        return false;
     }
 
     private void SetEnd(int e, int c, bool forced, bool hyphen, double lineW)

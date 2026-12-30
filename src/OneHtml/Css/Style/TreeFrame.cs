@@ -143,7 +143,8 @@ internal sealed class TreeFrame
     public static bool TryFollow(Document before, TreeFrame? earlier, Document now, int[]? oldToNew, RuleDatabase db, StyleSourceOptions options, out TreeFrame? frame)
     {
         frame = earlier;
-        if (oldToNew is null)
+        // A later page version that carried the earlier one's slot data over has the same trees at the same indices.
+        if (oldToNew is null || now.Shadow.SharesTreesWith(before.Shadow))
         {
             return true;
         }

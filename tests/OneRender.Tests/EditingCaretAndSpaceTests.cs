@@ -29,6 +29,56 @@ public class EditingCaretAndSpaceTests
         p.HandleKey(Ix.Key(key, down: false));
     }
 
+    // In vertical text a caret lies across its line, and a move by line goes to the column beside it.
+    [Theory]
+    [InlineData("vertical-lr", true)]
+    [InlineData("vertical-rl", false)]
+    public void VerticalTextHasCaretsAcrossItsColumnsAndMovesByLineBetweenThem(string mode, bool rightwards)
+    {
+        (InteractivePage p, MutableNode h) = Host("text1<br>text2", "contenteditable style='writing-mode:" + mode + ";height:200px'");
+        MutableNode first = h.FirstChild, second = h.LastChild;
+        var rects = new Rect[2];
+        Assert.Equal(1, p.Layout.GetRangeClientRects(first, 3, first, 3, rects));
+        Rect one = rects[0];
+        Assert.Equal(1, p.Layout.GetRangeClientRects(second, 3, second, 3, rects));
+        Rect two = rects[0];
+        Assert.True(one.Width > 0 && one.Height == 0 && one.Y > 10, $"{one.X},{one.Y} {one.Width}x{one.Height}");
+        Assert.Equal((one.Y, one.Width, one.Height), (two.Y, two.Width, two.Height));
+        Assert.Equal(rightwards, two.X > one.X);
+
+        Assert.True(p.SetBaseAndExtent(first, 3, first, 3));
+        Assert.True(p.ModifySelection(SelectionAlteration.Move, SelectionModifyDirection.Forward, SelectionGranularity.Line));
+        Assert.True(p.TryGetMutableSelection(out MutableNode node, out int offset, out _, out _));
+        Assert.Equal((second, 3), (node, offset));
+        Assert.True(p.ModifySelection(SelectionAlteration.Move, SelectionModifyDirection.Backward, SelectionGranularity.Line));
+        Assert.True(p.TryGetMutableSelection(out node, out offset, out _, out _));
+        Assert.Equal((first, 3), (node, offset));
+    }
+
+    [Theory]
+    [InlineData("<meta>", "<div>abcdef</div><meta>")]
+    [InlineData("<template></template>", "<div>abcdef</div><template></template>")]
+    [InlineData("<style style='display:none'></style>", "<div>abcdef</div><style style=\"display:none\"></style>")]
+    public void AJoinKeepsWhatADocumentCarriesWithoutShowingIt(string between, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Host("<div>abc</div>" + between + "<div>def</div>");
+        MutableNode text = h.LastChild.FirstChild;
+        Assert.True(p.SetBaseAndExtent(text, 0, text, 0));
+        Press(p, "Backspace");
+        Assert.Equal(expected, h.GetHtml());
+    }
+
+    [Fact]
+    public void AStyleShownAsABlockIsNotJoinedWithItsNeighbour()
+    {
+        const string Markup = "<div>abc</div><style style=\"display:block\">def</style>";
+        (InteractivePage p, MutableNode h) = Host(Markup);
+        MutableNode text = h.LastChild.FirstChild;
+        Assert.True(p.SetBaseAndExtent(text, 0, text, 0));
+        Press(p, "Backspace");
+        Assert.Equal(Markup, h.GetHtml());
+    }
+
     [Fact]
     public void ArrowDownCrossesMarginsAndReachesItemsThatStartFurtherRight()
     {

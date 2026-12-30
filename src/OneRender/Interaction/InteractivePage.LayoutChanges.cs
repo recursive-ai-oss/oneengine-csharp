@@ -31,7 +31,14 @@ public sealed partial class InteractivePage
     /// True when the box is fixed or sticky or inside a transformed or scrolling box: where it is on the screen is then not told by these
     /// rectangles, and a host that needs it asks <c>GetBoundingClientRect</c>.
     /// </param>
-    public readonly record struct LayoutChange(MutableNode Node, bool HadBox, Rect Before, bool HasBox, Rect After, bool Visible, bool HiddenByOpacity, bool MayShowElsewhere);
+    public readonly record struct LayoutChange(MutableNode Node, bool HadBox, Rect Before, bool HasBox, Rect After, bool Visible, bool HiddenByOpacity, bool MayShowElsewhere)
+    {
+        /// <summary>
+        /// In <see cref="LayoutChangeLog.MovedPseudoElements"/>, which pseudo-element of <see cref="Node"/> moved; <see cref="PseudoElementTarget.None"/>
+        /// for an entry about the node itself.
+        /// </summary>
+        public PseudoElementTarget PseudoElement { get; init; }
+    }
 
     /// <summary>
     /// Starts a record of which boxes change, for a host that reports layout shifts or first paints and would otherwise have to ask for every
@@ -152,7 +159,8 @@ public sealed partial class InteractivePage
         /// <summary>
         /// The <c>::before</c> and <c>::after</c> boxes that changed position or size between the last two reads, in a log made to follow them;
         /// empty otherwise. <see cref="LayoutChange.Node"/> is the element the pseudo-element belongs to, and the rectangles are the
-        /// pseudo-element's own. A box that appeared or went away is not listed.
+        /// pseudo-element's own, told apart by <see cref="LayoutChange.PseudoElement"/>. A box that appeared or went away is not listed. Where
+        /// <see cref="LayoutChange.MayShowElsewhere"/> is set, ask <see cref="LayoutQueries.TryGetPseudoElementRect(MutableNode, PseudoElementTarget, out Rect)"/>.
         /// </summary>
         public IReadOnlyList<LayoutChange> MovedPseudoElements => _movedPseudos;
 
@@ -630,7 +638,8 @@ public sealed partial class InteractivePage
                         paint = Mix(paint, boxHash);
                         if (_pseudos is not null && kind is StyledNodeKind.Before or StyledNodeKind.After)
                         {
-                            SeePseudo((key, kind), e.Node, rect);
+                            SeePseudo((key, kind), e.Node, rect, below.Uncertain || v.Position is PositionKind.Fixed or PositionKind.Sticky
+                                || !v.Transform.IsNone || !v.Translate.IsNone || !v.Rotate.IsNone || !v.Scale.IsNone);
                         }
                     }
                 }
@@ -664,12 +673,15 @@ public sealed partial class InteractivePage
             _below[i] = below;
         }
 
-        private void SeePseudo((ulong, StyledNodeKind) pseudo, MutableNode element, Rect rect)
+        private void SeePseudo((ulong, StyledNodeKind Kind) pseudo, MutableNode element, Rect rect, bool mayShowElsewhere)
         {
             ref (MutableNode Element, Rect Rect, int Pass) seen = ref CollectionsMarshal.GetValueRefOrAddDefault(_pseudos!, pseudo, out bool known);
             if (known && seen.Rect != rect)
             {
-                _movedPseudos.Add(new LayoutChange(element, true, seen.Rect, true, rect, true, false, false));
+                _movedPseudos.Add(new LayoutChange(element, true, seen.Rect, true, rect, true, false, mayShowElsewhere)
+                {
+                    PseudoElement = pseudo.Kind == StyledNodeKind.Before ? PseudoElementTarget.Before : PseudoElementTarget.After,
+                });
             }
 
             seen = (element, rect, _pass);

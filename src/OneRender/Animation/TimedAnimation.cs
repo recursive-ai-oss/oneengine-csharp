@@ -91,7 +91,23 @@ internal abstract class TimedAnimation
     public double TimelineOrigin;
 
     /// <summary>The timeline time at which the current time is zero; NaN while unresolved (idle, paused, waiting for ready).</summary>
-    public double StartTime = double.NaN;
+    public double StartTime
+    {
+        get => _startTime;
+        set
+        {
+            _startTime = value;
+            if (StartUnreported)
+            {
+                _startSetAt = TimelineTime;
+            }
+        }
+    }
+
+    private double _startTime = double.NaN;
+
+    // The timeline time when a play the style made last placed the start time: until the animation is ready its current time waits there.
+    private double _startSetAt;
 
     /// <summary>The held current time; NaN when the current time follows the timeline.</summary>
     public double HoldTime = double.NaN;
@@ -599,6 +615,7 @@ internal abstract class TimedAnimation
     {
         Pending = kind;
         StartUnreported = kind == PendingKind.Play;
+        _startSetAt = TimelineTime;
         Owner.AddPending(this);
     }
 
@@ -626,6 +643,17 @@ internal abstract class TimedAnimation
         }
 
         Pending = PendingKind.None;
+        // Web Animations 1 §4.4.8: the start time is counted from the ready time. A play the style made was timed from the moment it was
+        // made so that it shows at once; the time that passed since, waiting for a frame, is not part of the animation.
+        if (kind == PendingKind.Play && StartUnreported)
+        {
+            StartUnreported = false;
+            if (Progress is null && double.IsNaN(HoldTime) && ready > _startSetAt)
+            {
+                StartTime += ready - _startSetAt;
+            }
+        }
+
         // Web Animations 2, "calculating an auto-aligned start time": a pause that holds no time yet takes it from the aligned start.
         if (Progress is { AutoAlign: true } aligned && (kind == PendingKind.Play || double.IsNaN(HoldTime)))
         {

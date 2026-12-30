@@ -442,6 +442,22 @@ public class PointerEventOrderTests
     }
 
     [Fact]
+    public void ActiveStateIsGoneBeforeTheReleaseListenersRun()
+    {
+        InteractivePage p = Ix.Page("<div id=a style='width:100px;height:100px'></div>", extraStyle: "#a:active{background-color:rgb(255,0,0)}");
+        var seen = new List<string>();
+        foreach (string type in (string[])["mousedown", "pointerup", "mouseup", "click"])
+        {
+            p.Events.AddEventListener(EventTarget.Of(Ix.Id(p, "a")), type, e =>
+                seen.Add($"{e.Type} {!p.ActiveElement.IsNull} {p.Page.Styled.FindBySource(Ix.Id(p, "a").Index).Values.BackgroundColor.R}"));
+        }
+
+        p.HandlePointer(Ix.Down(10, 10, 1));
+        p.HandlePointer(Ix.Up(10, 10, 2));
+        Assert.Equal(["mousedown True 1", "pointerup False 0", "mouseup False 0", "click False 0"], seen);
+    }
+
+    [Fact]
     public void AnInstalledHandlerReceivesTheChangesInsteadOfAFullRestyle()
     {
         InteractivePage p = Ix.Page("<div id=a style='width:100px;height:100px'></div>", extraStyle: "#a:hover{background-color:rgb(0,128,0)}");

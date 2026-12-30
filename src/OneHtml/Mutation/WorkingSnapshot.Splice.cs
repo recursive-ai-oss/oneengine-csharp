@@ -468,8 +468,7 @@ public sealed partial class MutableDocument
             a2.Flags[i] = flags;
         }
 
-        a2.Side = _pool;
-        a2.SideLen = _poolLen;
+        a2.SideChunks = _pool.Chunks;
         CopyRootTables(a2, idx, newKeys);
         int de = before.DocumentElementIndex, dt = before.DoctypeIndex;
         var doc = new Document(a2, NamesForSnapshot(), s_emptySource, _mode, before.IsFragment, After(de), After(dt), before.DoctypePublicId, before.DoctypeSystemId, [])

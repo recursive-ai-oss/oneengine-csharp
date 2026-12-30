@@ -51,6 +51,7 @@ public class ContainerAnimationQueryTests
         InteractivePage page = Open(md);
         md.GetElementById("c").SetAttribute("style", "width:100px");
         page.Flush();
+        page.Advance(0);
         Assert.Equal("rgb(0, 0, 0) 0px", Read(page, md));
 
         page.Advance(8000);
@@ -58,6 +59,7 @@ public class ContainerAnimationQueryTests
 
         md.GetElementById("c").SetAttribute("style", "width:300px");
         page.Flush();
+        page.Advance(8000);
         page.Advance(20000);
         Assert.Equal("rgb(0, 0, 0) 0px", Read(page, md));
     }
