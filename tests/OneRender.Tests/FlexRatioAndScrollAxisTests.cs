@@ -71,4 +71,17 @@ public class FlexRatioAndScrollAxisTests
             + "'><div id=a style='grid-row:-2'></div></div>");
         Assert.Equal(50, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Y);
     }
+
+    // Box Alignment 3 section 9.3: a spanning box shares baselines in the column its own block flow starts in.
+    [Theory]
+    [InlineData("baseline", 100)]
+    [InlineData("last baseline", 10)]
+    public void ASpanningOrthogonalItemSharesTheBaselineOfItsStartColumn(string align, double x)
+    {
+        string margin = align == "baseline" ? "margin-right:10px" : "margin-left:10px";
+        InteractivePage p = Page("<div style='display:grid;grid-template:50px 50px/50px 50px 50px;width:200px;line-height:20px'>"
+            + "<div style='writing-mode:vertical-rl;justify-self:" + align + ";grid-row:1;grid-column:" + (align == "baseline" ? 3 : 1) + ";" + margin + "'>a<br>b</div>"
+            + "<div id=a style='writing-mode:vertical-rl;justify-self:" + align + ";grid-row:2;grid-column:span 3'>a<br>b</div></div>");
+        Assert.Equal(x, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).X);
+    }
 }

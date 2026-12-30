@@ -578,8 +578,8 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 bool firstPref = content ? it.CBX == 1 : it.JB;
-                int key = firstPref ? it.O0 : it.O0 + Math.Max(it.Span0, 1) - 1;
-                if (key < 0 || key >= tracks)
+                int last = it.O0 + Math.Max(it.Span0, 1) - 1;
+                if (it.O0 < 0 || last >= tracks)
                 {
                     it.JB = it.JL = false;
                     it.CBX = 0;
@@ -587,6 +587,10 @@ public sealed partial class BlockLayoutEngine
                 }
 
                 double d = InlineBaselineOffset(L, direct >= 0 ? direct + i : L.SizeMap[i], ref it, out bool flowsRl, content);
+                // Box Alignment 3 §9.3: a spanning box shares in its start-most column (end-most for last baseline) along its own block
+                // flow, which for a box whose blocks stack against the grid's inline direction starts at the grid's end.
+                bool against = flowsRl != L.Ctx[it.Ctx].Rtl;
+                int key = firstPref != against ? it.O0 : last;
                 if (content)
                 {
                     key = key * 2 + (flowsRl ? 1 : 0);
