@@ -541,7 +541,7 @@ internal sealed partial class Fragmenter
             };
         }
 
-        if (n2 == 0)
+        if (n2 == 0 || StacksColumns(fFrag, in fv))
         {
             return 0;
         }
@@ -1527,10 +1527,11 @@ internal sealed partial class Fragmenter
             return; // an empty box is cut anywhere without anything moving
         }
 
+        int cutRoot = CutRoot(it.Frag);
         _subCollect = true;
         try
         {
-            CollectCore(_t, it.Frag, 0, _kind, false, default, true, _uCt);
+            CollectCore(_t, cutRoot, 0, _kind, false, default, true, _uCt);
         }
         finally
         {
@@ -1544,7 +1545,7 @@ internal sealed partial class Fragmenter
         }
 
         double rs = RowFirst(0), re = Math.Max(rs, RowLast(0));
-        Insets ib = _t.BorderOf(it.Frag), ip = _t.PaddingOf(it.Frag);
+        Insets ib = _t.BorderOf(cutRoot), ip = _t.PaddingOf(cutRoot);
         it.ContentEnd = re + ib.Bottom + ip.Bottom;
         _sz[0] = Math.Max(1, avail0 - rs);
         _sz[1] = Math.Max(1, _uH);
@@ -1560,11 +1561,31 @@ internal sealed partial class Fragmenter
         ClearRecord();
     }
 
+    // An item that holds nothing but a float at its top is cut inside the float: a break moves the float's content, and the item with
+    // it (CSS Break 3 section 5.1: a float's content breaks like any other).
+    private int CutRoot(int item)
+    {
+        int only = _t.FirstChildOf(item);
+        if (only < 0 || _t.NextSiblingOf(only) >= 0 || !IsFloatBox(only) || Math.Abs(_t.BorderBoxOf(only).Y) > Eps)
+        {
+            return item;
+        }
+
+        Box b = _boxes.Make(_t.BoxOf(only));
+        return IsMono(only, b) || b.Values.HasSizeContainment ? item : only;
+    }
+
     // Moves the content after each cut down to where the next fragmentainer begins. The cut offsets are local to the item (or to the
     // container, for a track); anchor is the strip offset of that origin. Returns how much the end of the content moved.
     private double ApplyCuts(int parent, ReadOnlySpan<int> only, double anchor, int start, int count)
     {
         double cs = 0;
+        int item = parent;
+        if (only.Length == 0 && count > 0)
+        {
+            parent = CutRoot(item);
+        }
+
         for (int j = 0; j < count; j++)
         {
             double ye = _ucYe[start + j], ys = _ucYs[start + j];
@@ -1585,6 +1606,14 @@ internal sealed partial class Fragmenter
                 _uOpened = true;
                 cs += OpenGap(parent, only, ye + cs, ys + cs, d);
             }
+        }
+
+        if (parent != item && Math.Abs(cs) > Eps)
+        {
+            // The float the cuts went into grows with what they moved.
+            Rect r = _t.BorderBoxOf(parent);
+            NoteMove(parent, cs);
+            _t.SetBorderBox(new Fragment(_t, parent), new Rect(r.X, r.Y, r.Width, r.Height + cs));
         }
 
         return cs;
