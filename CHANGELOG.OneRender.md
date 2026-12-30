@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (the pseudo-element of pointer events)
+
+- `HitResult.PseudoElement` and `HitResult.PseudoElementOwner` name the `::before`, `::after`, `::marker` or `::backdrop` a point is on.
+- `InteractivePage.TryGetEventPseudoElement` answers the same for a pointer, mouse or click event while the page dispatches it (`event.pseudoTarget`).
+
+### Fixed (textarea keyword heights)
+
+- A `textarea` with `height: max-content`, `min-content` or `fit-content` is as tall as its text again when a horizontal scrollbar shows; the bar lies inside that height.
 ### Fixed (anchor positioning)
 
 - A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.

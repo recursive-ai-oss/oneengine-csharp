@@ -83,6 +83,74 @@ public readonly struct HitResult
             return doc is null || src < 0 ? default : doc.GetNode(src);
         }
     }
+
+    /// <summary>
+    /// The pseudo-element the point is on (CSS Pseudo-Elements 4 section 4): <see cref="PseudoElementTarget.Before"/>,
+    /// <see cref="PseudoElementTarget.After"/>, <see cref="PseudoElementTarget.Marker"/> or <see cref="PseudoElementTarget.Backdrop"/> when
+    /// the box hit is that pseudo-element's, or a box inside it; <see cref="PseudoElementTarget.None"/> otherwise. <see cref="Element"/> stays the
+    /// originating element. Valid as long as <see cref="Fragment"/> is.
+    /// </summary>
+    public PseudoElementTarget PseudoElement => FindPseudoElement(out _);
+
+    /// <summary>
+    /// When <see cref="PseudoElement"/> is the <c>::marker</c> of a <c>::before</c> or <c>::after</c> that is a list item: that pseudo-element
+    /// (CSS Lists 3 section 3.1); <see cref="PseudoElementTarget.None"/> otherwise.
+    /// </summary>
+    public PseudoElementTarget PseudoElementOwner
+    {
+        get
+        {
+            FindPseudoElement(out PseudoElementTarget owner);
+            return owner;
+        }
+    }
+
+    private PseudoElementTarget FindPseudoElement(out PseudoElementTarget owner)
+    {
+        owner = PseudoElementTarget.None;
+        if (Fragment.IsNull)
+        {
+            return PseudoElementTarget.None;
+        }
+
+        Box box = Fragment.Box;
+        while (!box.IsNull && box.Node.IsNull)
+        {
+            box = box.Parent;
+        }
+
+        if (box.IsNull)
+        {
+            return PseudoElementTarget.None;
+        }
+
+        // CSS Position 4: a ::backdrop is its own box beside the element it backs.
+        if (Style.TopLayerRank.IsBackdrop(box.Values.TopLayerOrder))
+        {
+            return PseudoElementTarget.Backdrop;
+        }
+
+        for (StyledNode n = box.Node; !n.IsNull && n.Kind != StyledNodeKind.Element; n = n.Parent)
+        {
+            if (n.Kind == StyledNodeKind.Marker)
+            {
+                owner = n.Parent.Kind switch
+                {
+                    StyledNodeKind.Before => PseudoElementTarget.Before,
+                    StyledNodeKind.After => PseudoElementTarget.After,
+                    _ => PseudoElementTarget.None,
+                };
+                return PseudoElementTarget.Marker;
+            }
+
+            if (n.Kind is StyledNodeKind.Before or StyledNodeKind.After)
+            {
+                return n.Kind == StyledNodeKind.Before ? PseudoElementTarget.Before : PseudoElementTarget.After;
+            }
+        }
+
+        return PseudoElementTarget.None;
+    }
 }
 
 /// <summary>

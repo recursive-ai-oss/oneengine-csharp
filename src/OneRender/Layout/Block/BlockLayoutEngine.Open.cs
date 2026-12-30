@@ -682,6 +682,11 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
+        // CSS Sizing 4 §5: a textarea with an intrinsic keyword height is as tall as its text, and a horizontal bar lies inside that
+        // height as it lies inside the height its rows give.
+        bool barInside = double.IsNaN(specH) && v.Control == Forms.ControlKind.TextArea
+            && v.Height.Kind is LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent;
+
         RelativeOffset(in v, w, PercentBasisH(in f), rtl, out double relDx, out double relDy, borderW);
         // CSS2 §9.4.3: a relatively positioned inline box that a block split moves the block with the rest of its content.
         int cbInline = f.CbInlinePlus1;
@@ -920,7 +925,7 @@ public sealed partial class BlockLayoutEngine
             W = borderW,
             ContentLeft = bl + pl + gutL,
             ContentTop = bt + pt,
-            BottomEdge = bb + pb + gutB,
+            BottomEdge = bb + pb + (barInside ? 0 : gutB),
             GutL = gutL,
             GutR = gutR,
             GutB = gutB,
