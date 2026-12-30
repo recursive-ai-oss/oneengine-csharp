@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (calc-size() minimum widths)
+
+- A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.
+
 ### Fixed (view transitions and layers under clips)
 
 - What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
