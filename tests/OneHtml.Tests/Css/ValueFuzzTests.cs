@@ -42,6 +42,8 @@ public partial class ValueFuzzTests
             "var(--a, var(--b, red))\n--a: var(--b)\n--b: var(--a)", "calc(1px + calc(2px * (3 + 4)))", "(width >= 400px) and (prefers-color-scheme: dark), print",
             "color-mix(in oklch longer hue, hsl(none 50% 50%) 30%, lab(50 20 20 / .5))", "rgb(from hsl(from red h s l) r g b / alpha)",
             "supports(selector(a:has(b)))", "clamp(none, 1px, 2px)", "10px 2em 3% auto",
+            "color-mix(in hsl, red calc(50% * sign(100em - 1px)), blue 0%, green 0%)", "rgb(calc(NaN) calc(1% * sign(1cqw - 1px)) none / calc(infinity))",
+            "alpha(from lch(50% 20 30) / calc(alpha * 0.5))", "lab(from color(xyz 1 2 3) l a a / b)",
         })
         {
             seeds.Add(Encoding.UTF8.GetBytes("\0" + s));
