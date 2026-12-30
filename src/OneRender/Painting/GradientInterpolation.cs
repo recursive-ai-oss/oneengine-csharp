@@ -57,10 +57,8 @@ internal static class GradientInterpolation
     {
         if (c.SpaceCode == 0)
         {
-            // A legacy function written with `none` keeps its mask.
             CssColor plain = CssColor.Create(ColorSpace.Srgb, c.R, c.G, c.B, c.A);
-            // The component bits of an hsl() or hwb() are not rgb: only its alpha counts, the converted channels already hold 0 for `none`.
-            mask = (c.Missing & ColorValue.FromHslMask) != 0 ? (byte)(c.Missing & 8) : ColorInterpolation.Carry(ColorSpace.Srgb, c.Missing, target);
+            mask = ColorInterpolation.Carry(ColorSpace.Srgb, c.Missing, target);
             if (target == ColorSpace.Srgb)
             {
                 return plain;

@@ -2354,7 +2354,7 @@ public sealed partial class Painter
             bool missingComponent = false;
             for (int i = 0; i < m; i++)
             {
-                missingComponent |= (_stopColor[i].Missing & 7) != 0 && (_stopColor[i].Missing & ColorValue.FromHslMask) == 0;
+                missingComponent |= (_stopColor[i].Missing & 7) != 0;
             }
 
             space = missingComponent ? space : (byte)0;

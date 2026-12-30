@@ -76,9 +76,6 @@ public readonly struct ColorValue : IEquatable<ColorValue>
     // Bit i set: component i was written as `none` (CSS Color 4 §4.4), kept so the serialization says so.
     internal byte Missing { get; }
 
-    // Set in Missing of a legacy color that came from hsl() or hwb() with a `none`: its component bits are not red, green and blue.
-    internal const byte FromHslMask = 0x10;
-
     internal float C1 { get; }
 
     internal float C2 { get; }
@@ -124,33 +121,11 @@ public readonly struct ColorValue : IEquatable<ColorValue>
 
         if (SpaceCode != 0)
         {
-            string text = RecursiveAI.OneHtml.Css.CssColor.Create((RecursiveAI.OneHtml.Css.ColorSpace)(SpaceCode - 1), C1, C2, C3, A).ToCss();
-            return Missing == 0 ? text : WithNone(text, Missing);
+            var space = (RecursiveAI.OneHtml.Css.ColorSpace)(SpaceCode - 1);
+            return new RecursiveAI.OneHtml.Css.CssColor(space, C1, C2, C3, Math.Clamp(A, 0, 1), Missing, false).ToCss();
         }
 
         return RecursiveAI.OneHtml.Css.CssColor.FromRgb(Channel(R), Channel(G), Channel(B), A).ToCss();
-    }
-
-    // Replaces the components flagged in <paramref name="missing"/> by the keyword none in "lab(a b c / alpha)" or "color(space a b c)".
-    private static string WithNone(string text, byte missing)
-    {
-        int open = text.IndexOf('(', StringComparison.Ordinal);
-        int slash = text.IndexOf(" / ", StringComparison.Ordinal);
-        int end = slash >= 0 ? slash : text.Length - 1;
-        string[] parts = text.Substring(open + 1, end - open - 1).Split(' ');
-        int offset = parts.Length == 4 ? 1 : 0;
-        for (int i = 0; i < 3 && offset + i < parts.Length; i++)
-        {
-            if ((missing & (1 << i)) != 0)
-            {
-                parts[offset + i] = "none";
-            }
-        }
-
-        // A missing alpha (bit 3) is none as well.
-        return (missing & 8) != 0 && slash >= 0
-            ? string.Concat(text.AsSpan(0, open + 1), string.Join(' ', parts), " / none)")
-            : string.Concat(text.AsSpan(0, open + 1), string.Join(' ', parts), text.AsSpan(end));
     }
 
     // A half rounds up also when single-precision interpolation left it a hair below.

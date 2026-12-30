@@ -2,6 +2,13 @@ using RecursiveAI.OneHtml;
 
 namespace OneRender.Painting;
 
+// An image source that chose among srcset candidates itself says which density it chose. A host that chooses for itself reports natural sizes
+// already corrected, so this is not part of IImageSource.
+internal interface IImageDensity
+{
+    double DensityOf(Node element);
+}
+
 /// <summary>An image the host can supply: its handle in the display list and its natural size.</summary>
 /// <param name="Handle">The name the display list uses for the image; the host maps it to pixels when it draws.</param>
 /// <param name="Width">Natural width in CSS px; 0 or less when the image has no intrinsic width.</param>
