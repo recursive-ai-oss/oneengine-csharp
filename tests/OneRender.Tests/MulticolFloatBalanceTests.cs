@@ -64,3 +64,18 @@ public class NestedMulticolAfterFloatTests
         Assert.Equal((50, 75), (rects[0].X, rects[1].X));
     }
 }
+
+/// <summary>Multicol 1 section 7 and Fragmentation 3 section 5.1: balanced columns hold what overflows a box of a set height.</summary>
+public class MulticolOverflowBalanceTests
+{
+    [Fact]
+    public void ContentOverflowingAFixedHeightBlockIsSharedAmongTheColumns()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0}</style><div id=m style='columns:2;column-gap:0;width:100px'>"
+            + "<div style='height:20px'><div id=c style='height:200px'></div></div></div>", 800, 600);
+        Assert.Equal(100, p.Layout.GetBoundingClientRect(Ix.Id(p, "m")).Height, 1);
+        var rects = new Layout.Rect[8];
+        Assert.Equal(2, p.Layout.GetClientRects(Ix.Id(p, "c"), rects));
+        Assert.Equal((50, 0, 100), (rects[1].X, rects[1].Y, rects[1].Height));
+    }
+}

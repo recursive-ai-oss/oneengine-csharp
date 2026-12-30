@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (balanced columns and floats at page breaks)
+
+- Balanced columns share out what overflows a box of a set height.
+- A float that begins before a forced page break and fits its page is no longer moved to a later page or lost.
+
 ### Changed (memory of blurs and drop shadows)
 
 - A single `filter: blur()` or `drop-shadow()` is drawn from the layer's pixels to the result's, holding only the rows its window covers instead of float copies of the whole layer. Layers whose size changes from tile to tile reuse kept arrays, and so do the results of filtered layers that are dropped. Output is unchanged.
