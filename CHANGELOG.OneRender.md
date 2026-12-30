@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `::details-content::before`, `::after`, `::first-letter` and `::first-line` are laid out, and `::details-content:hover` restyles the content box.
+
 ### Fixed (selection by pointer and word)
 
 - A drag over `user-select: none` content leaves the selection where it was, a drag that leaves an editing host selects up to its edge, a drag from a `canvas` selects nothing, and word movement stops between Hangul, Chinese or Japanese writing and other letters.

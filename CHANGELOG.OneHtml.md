@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `PseudoElementKind.DetailsContentBefore`, `DetailsContentAfter`, `DetailsContentFirstLetter` and `DetailsContentFirstLine`: the pseudo-elements after `::details-content`.
+- The children of a `details` element other than its first `summary` inherit from the `::details-content` style, and `::details-content:hover` and `:active` restyle the content.
+
+### Added
+
 - `ListenerOptions.Observer`: a host's own listener that does not keep the page's `mousewheel` (and `webkit` animation and transition) listeners from being called.
 
 ### Added

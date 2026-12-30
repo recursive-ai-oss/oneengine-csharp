@@ -50,6 +50,12 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
+    // The element whose first-line and first-letter rules a box takes: its own, or for the content box of a details element that element's
+    // ::details-content rules.
+    private (Node Node, PseudoElementKind Letter, PseudoElementKind Line) LineOwnerOf(StyleSource styles, int i) => IsDetailsContent(i)
+        ? (NodeOfStyled(styles, _tree.ParentOf(i)), PseudoElementKind.DetailsContentFirstLetter, PseudoElementKind.DetailsContentFirstLine)
+        : (NodeOfStyled(styles, i), PseudoElementKind.FirstLetter, PseudoElementKind.FirstLine);
+
     private void ApplyFirstLine(StyleSource styles, int i)
     {
         if (_tree.IsFreeSlot(i) || (StyledNodeKind)_tree.KindOf(i) != StyledNodeKind.Element || _tree.HasFirstLine(i))
@@ -57,14 +63,14 @@ public sealed partial class HtmlFrontEnd
             return;
         }
 
-        Node node = NodeOfStyled(styles, i);
-        ComputedStyle? line = node.IsNull || !node.IsElement ? null : styles.GetPseudoStyle(node, PseudoElementKind.FirstLine);
+        (Node node, PseudoElementKind letter, PseudoElementKind first) = LineOwnerOf(styles, i);
+        ComputedStyle? line = node.IsNull || !node.IsElement ? null : styles.GetPseudoStyle(node, first);
         if (line is null)
         {
             return;
         }
 
-        _tree.AddLineOwner(i, styles.GetPseudoStyle(node, PseudoElementKind.FirstLetter), line);
+        _tree.AddLineOwner(i, styles.GetPseudoStyle(node, letter), line);
         AssignFirstLine(styles, i, default);
     }
 
@@ -76,14 +82,14 @@ public sealed partial class HtmlFrontEnd
         ComputedStyle? pathRules = null;
         while (container >= 0)
         {
-            Node node = NodeOfStyled(styles, container);
+            (Node node, _, PseudoElementKind lineKind) = LineOwnerOf(styles, container);
             ref readonly ComputedValues ov = ref _tree.Styles[_tree.StyleOf(container)];
             if (node.IsNull || !IsBlockContainer(in ov) || _tree.ReplacedOf(container) != ReplacedKind.None || Classify(node) != ControlKind.None)
             {
                 return;
             }
 
-            ComputedStyle? rules = styles.GetPseudoStyle(node, PseudoElementKind.FirstLine) ?? pathRules;
+            ComputedStyle? rules = styles.GetPseudoStyle(node, lineKind) ?? pathRules;
             if (rules is null)
             {
                 return;

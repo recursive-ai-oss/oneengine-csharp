@@ -356,7 +356,7 @@ public sealed class CustomPropertyOverrides
             {
                 var node = new Node(doc, idx);
                 List<(StyleValue Value, bool Transition)>? own = For(idx);
-                if (own is null && parent is not null)
+                if (own is null && parent is not null && !engine.InheritsFromDetailsContent(node))
                 {
                     // Nothing declared here changed: only what it inherits did, so the winning declarations are the plain style's.
                     built = engine.Reparent(baseStyle(idx), parent, match);

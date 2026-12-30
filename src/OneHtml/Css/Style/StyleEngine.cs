@@ -1522,9 +1522,44 @@ internal sealed partial class StyleEngine
     // Told the selectors that matched each element it cascades.
     internal Action<Node, List<RuleSel>>? Matched;
 
+    /// <summary>
+    /// The <c>details</c> element whose <c>::details-content</c> box holds this element, or the null node: a child in the flat tree that is not
+    /// the first <c>summary</c> child (HTML §15.5.5).
+    /// </summary>
+    private static Node DetailsOfContent(Node el)
+    {
+        Node up = el.Document!.Shadow.HasRoots ? el.FlatParent : el.Parent;
+        if (up.IsNull || !up.IsElement || !ElementState.IsDetails(up) || up.IsShadowHost)
+        {
+            return default;
+        }
+
+        for (Node c = up.FlatFirstChild; !c.IsNull; c = c.FlatNextSibling)
+        {
+            if (c.IsElement && c.Namespace == ElementNamespace.Html && c.LocalName == "summary")
+            {
+                return c.Index == el.Index ? default : up;
+            }
+        }
+
+        return up;
+    }
+
+    /// <summary>
+    /// Whether the element's style inherits from a <c>::details-content</c> style rather than its parent element's: rules style that box
+    /// somewhere and the element is in one. Such a style is not moved to a new parent style without a cascade.
+    /// </summary>
+    public bool InheritsFromDetailsContent(Node el) => !NoRuleStyles(PseudoElementKind.DetailsContent) && !DetailsOfContent(el).IsNull;
+
     // knownMode is the element's writing mode when a first pass had to work it out from var(), else -1.
     private ComputedStyle CascadeElement(Node el, ComputedStyle? parent, SelectorMatchOptions? options, NodeSlots<RuleSel[]?>? staticMatches, List<(StyleValue Value, bool Transition)>? overrides, int knownMode)
     {
+        // CSS Pseudo-Elements 4 section 4.3: a details element's content inherits through its ::details-content box.
+        if (parent is not null && options is not null && !NoRuleStyles(PseudoElementKind.DetailsContent) && DetailsOfContent(el) is { IsNull: false } details)
+        {
+            parent = CascadePseudo(details, "details-content", parent, options, false, null, false, false, -1, out _, out _) ?? parent;
+        }
+
         ComputedStyle style = CascadeRules(el, parent, options, staticMatches, overrides, knownMode, false);
         return HasBaseSelectAppearance(el, style) ? CascadeRules(el, parent, options, staticMatches, overrides, knownMode, true) : style;
     }
@@ -1748,10 +1783,10 @@ internal sealed partial class StyleEngine
     // that is completely gathered, and nothing writes PseudoIndex or ScopedPseudoRules afterwards, so the table is built once.
     private sealed class KindRules
     {
-        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.Checkmark + 1];
+        public readonly RuleIndex?[] Index = new RuleIndex?[(int)PseudoElementKind.DetailsContentFirstLine + 1];
 
         /// <summary>For each <c>::scroll-button()</c> kind, whether a rule of a shadow tree that styles an element of another tree names it.</summary>
-        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.Checkmark + 1];
+        public readonly bool[] Scoped = new bool[(int)PseudoElementKind.DetailsContentFirstLine + 1];
 
         /// <summary>Whether any rule can give an element a <c>::scroll-button()</c> box.</summary>
         public bool ScrollButtonBoxes;
@@ -1906,7 +1941,7 @@ internal sealed partial class StyleEngine
         bool inherits = highlight && (highlightParent is not null || force);
 
         // ::first-line and ::first-letter take a limited set of properties.
-        int formatted = pseudo == "first-line" ? 1 : pseudo == "first-letter" ? 2 : 0;
+        int formatted = pseudo is "first-line" or "details-content::first-line" ? 1 : pseudo is "first-letter" or "details-content::first-letter" ? 2 : 0;
         CascadeScratch s = GetScratch();
         s.Buckets.Clear();
         s.Matched.Clear();

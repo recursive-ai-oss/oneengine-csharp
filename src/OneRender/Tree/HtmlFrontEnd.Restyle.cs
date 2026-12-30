@@ -264,6 +264,12 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         }
 
         int owner = tree.ParentOf(node);
+        bool ofContent = owner >= 0 && IsDetailsContent(owner);
+        if (ofContent)
+        {
+            owner = tree.ParentOf(owner);
+        }
+
         if (styles.IsNull || doc is null || owner < 0 || tree.SourceIndexOf(owner) < 0)
         {
             return tree.StyleOf(node);
@@ -291,7 +297,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
             case StyledNodeKind.Before:
             case StyledNodeKind.After:
             {
-                var kind = (StyledNodeKind)tree.KindOf(node) == StyledNodeKind.Before ? PseudoElementKind.Before : PseudoElementKind.After;
+                var kind = ofContent ? tree.PseudoOf(node) : (StyledNodeKind)tree.KindOf(node) == StyledNodeKind.Before ? PseudoElementKind.Before : PseudoElementKind.After;
                 ComputedStyle? ps = styles.GetPseudoStyle(element, kind);
                 tree.SetComputedSource(node, ps);
                 if (ps is not null)

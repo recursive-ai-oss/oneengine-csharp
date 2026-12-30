@@ -1491,6 +1491,19 @@ internal static class SelectorMatcher
         }
     }
 
+    private static int SummaryOf(Document document, int details)
+    {
+        for (Node child = new Node(document, details).FlatFirstChild; !child.IsNull; child = child.FlatNextSibling)
+        {
+            if (child.IsElement && child.Namespace == ElementNamespace.Html && child.LocalName == "summary")
+            {
+                return child.Index;
+            }
+        }
+
+        return -1;
+    }
+
     private static bool MatchCompound(ref MatchCtx c, Compound k, int el)
     {
         if (k.HasPseudoElement && !c.IgnoreTrailingPseudo)
@@ -1502,10 +1515,12 @@ internal static class SelectorMatcher
         bool mentionsHost = false;
         bool afterPart = false;
         bool afterButton = false;
+        bool afterContent = false;
         foreach (Simple s in k.Parts)
         {
             if (s.Kind == SimpleKind.PseudoElement)
             {
+                afterContent |= s.Name == "details-content";
                 afterButton |= s.Name is "scroll-button" or "scroll-marker" or "scroll-marker-group";
                 // ::-webkit-meter-*-value is the meter's fill in one region only, and the ::-webkit-meter-* names style only a meter.
                 if (s.Name.StartsWith("-webkit-meter-", StringComparison.Ordinal))
@@ -1537,6 +1552,13 @@ internal static class SelectorMatcher
                 }
 
                 continue;
+            }
+
+            // The content box of a details element is hovered or active when the element is and the pointer is not on its summary.
+            if (afterContent && s.Kind == SimpleKind.PseudoClass && s.Pseudo is PseudoKind.Hover or PseudoKind.Active && SummaryOf(c.Doc, el) is var summary and >= 0
+                && PlainMatchSimple(ref c, s, summary))
+            {
+                return false;
             }
 
             if (afterPart)

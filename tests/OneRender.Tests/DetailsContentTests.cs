@@ -1,4 +1,6 @@
-using System.Linq;
+﻿using System.Linq;
+using OneRender.Painting;
+using RecursiveAI.OneHtml.Mutation;
 using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Style;
@@ -167,5 +169,97 @@ public class DetailsContentTests
         Assert.Equal(closed + 100, Height());
         Click(12);
         Assert.Equal(closed, Height());
+    }
+
+    private static byte[] Raster(InteractivePage p)
+    {
+        var list = new DisplayList();
+        p.Page.Paint(list);
+        return DisplayListRasterizer.Render(list, 400, 300).Pixels;
+    }
+
+    [Fact]
+    public void ElementsInTheContentInheritFromTheBox()
+    {
+        InteractivePage p = Ix.Page("<style>details::details-content{color:green}</style><details open><summary id=s>S</summary><div id=c><span id=d>x</span></div></details>");
+        Assert.Equal("rgb(0, 128, 0)", p.GetResolvedValue(Ix.Id(p, "c"), "color"));
+        Assert.Equal("rgb(0, 128, 0)", p.GetResolvedValue(Ix.Id(p, "d"), "color"));
+        Assert.Equal("rgb(0, 0, 0)", p.GetResolvedValue(Ix.Id(p, "s"), "color"));
+    }
+
+    [Theory]
+    [InlineData("details::details-content::before{content:'[before]'}details::details-content::after{content:'[after]'}", " contents ", "", "[before] contents [after]")]
+    [InlineData("details::details-content::before{content:'[before]'}", "", "", "[before]")]
+    [InlineData("details::details-content::first-letter{font-size:2em}details::details-content::first-line{font-weight:bold}", "The contents<br>are here",
+        ".x::first-letter{font-size:2em}.x::first-line{font-weight:bold}", "<div class=x>The contents<br>are here</div>")]
+    public void TheBoxTakesGeneratedContentAndItsFirstLine(string rules, string content, string referenceRules, string reference)
+    {
+        InteractivePage a = Ix.Page("<style>" + rules + "</style><details open><summary>summary</summary>" + content + "</details>");
+        InteractivePage b = Ix.Page("<style>" + referenceRules + "</style><details open><summary>summary</summary>" + reference + "</details>");
+        Assert.Equal(Raster(b), Raster(a));
+    }
+
+    [Fact]
+    public void TheBoxIsHoveredWhenThePointerIsOnTheContentAndNotOnTheSummary()
+    {
+        InteractivePage p = Ix.Page("<style>details{width:200px;height:100px}summary{height:30px}details::details-content:hover{color:green}"
+            + "details::details-content:hover::before{content:'!'}</style><details open><summary>summary</summary><div id=i>contents</div></details>");
+        string? Colour() => p.GetResolvedValue(Ix.Id(p, "i"), "color");
+        foreach ((double x, double y, string colour) in new[]
+        {
+            (300.0, 35.0, "rgb(0, 0, 0)"), (100.0, 35.0, "rgb(0, 128, 0)"), (100.0, 10.0, "rgb(0, 0, 0)"), (100.0, 35.0, "rgb(0, 128, 0)"),
+            (100.0, 70.0, "rgb(0, 128, 0)"), (300.0, 35.0, "rgb(0, 0, 0)"),
+        })
+        {
+            p.HandlePointer(Ix.Move(x, y));
+            Assert.Equal((x, y, colour), (x, y, Colour()));
+        }
+    }
+
+    [Theory]
+    [InlineData("class")]
+    [InlineData("ancestor")]
+    [InlineData("append")]
+    [InlineData("summary")]
+    [InlineData("empty")]
+    public void AChangeAroundTheBoxEqualsAFreshPage(string change)
+    {
+        const string html = "<style>.on details::details-content, details.on::details-content{color:green;font-size:30px}"
+            + "details.on::details-content::before{content:'['}details.on::details-content::after{content:']'}details.gen::details-content::before{content:'+'}"
+            + "</style><div id=w><details id=d class=gen open><summary>S</summary><div id=c>body</div>tail</details></div>";
+        HtmlPageOptions Options() => new(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 };
+        MutableDocument md = MutableDocument.Parse(html), changed = MutableDocument.Parse(html);
+        InteractivePage p = InteractivePage.Create(md, Options());
+        foreach (MutableDocument doc in (MutableDocument[])[md, changed])
+        {
+            MutableNode d = doc.GetElementById("d");
+            switch (change)
+            {
+                case "class":
+                    d.SetAttribute("class", "on");
+                    break;
+                case "ancestor":
+                    doc.GetElementById("w").SetAttribute("class", "on");
+                    break;
+                case "append":
+                    MutableNode made = doc.CreateElement("p");
+                    made.AppendChild(doc.CreateTextNode("more"));
+                    d.AppendChild(made);
+                    break;
+                case "summary":
+                    doc.GetElementById("w").SetAttribute("class", "on");
+                    MutableNode summary = doc.CreateElement("summary");
+                    summary.AppendChild(doc.CreateTextNode("first"));
+                    d.InsertBefore(summary, d.FirstChild);
+                    break;
+                case "empty":
+                    d.SetAttribute("class", "");
+                    break;
+            }
+        }
+
+        InteractivePage fresh = InteractivePage.Create(changed, Options());
+        Assert.Equal(fresh.GetResolvedValue(Ix.Id(fresh, "c"), "color"), p.GetResolvedValue(Ix.Id(p, "c"), "color"));
+        Assert.Equal(Raster(fresh), Raster(p));
     }
 }
