@@ -115,8 +115,10 @@ public class PlacelessStyleEditTests
                 }
             }
 
-            // Past the end of any transition, so that the page has the values a build of it has.
+            // Past the end of any transition, so that the page has the values a build of it has. A transition a style change starts begins at the
+            // next frame (Web Animations 1 section 4.4.8), so one frame starts it and a later one is past its end.
             p.Flush();
+            p.Advance((step * 100_000) + 50_000);
             p.Advance((step + 1) * 100_000);
             p.Flush();
             p.Repaint(painter, retained, in options);

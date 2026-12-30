@@ -78,6 +78,14 @@ public class CustomPropertyEditEqualityTests
         }
     }
 
+    // A transition a style change starts begins at the next frame (Web Animations 1 section 4.4.8), so one frame starts it and a later one is
+    // past its end.
+    private static void PastTransitions(InteractivePage p, double later)
+    {
+        p.Advance(later - 50_000);
+        p.Advance(later);
+    }
+
     // What is drawn must match too: a value computed from the parent's, such as a flex item's display, is in no cascaded style.
     private static void SameList(InteractivePage p, MutableDocument md, string where)
     {
@@ -181,7 +189,7 @@ public class CustomPropertyEditEqualityTests
                 p.Flush();
                 kept += p.LastKeptStyles;
                 double later = 100_000 * ((seed * 100) + step + 1);
-                StructuralEditEqualityTests.AssertSameAsFresh(p, md, where, Options(), motion ? x => x.Advance(later) : null);
+                StructuralEditEqualityTests.AssertSameAsFresh(p, md, where, Options(), motion ? x => PastTransitions(x, later) : null);
                 SameSources(p, md, where);
                 SameList(p, md, where);
             }
@@ -245,7 +253,7 @@ public class CustomPropertyEditEqualityTests
 
                 // A transition a change starts runs on the followed page only, so both are taken past its end.
                 double later = 100_000 * ((seed * 100) + step + 1);
-                StructuralEditEqualityTests.AssertSameAsFresh(p, md, where.ToString(), Options(), motion ? x => x.Advance(later) : null);
+                StructuralEditEqualityTests.AssertSameAsFresh(p, md, where.ToString(), Options(), motion ? x => PastTransitions(x, later) : null);
                 SameSources(p, md, where.ToString());
                 SameList(p, md, where.ToString());
             }

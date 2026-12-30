@@ -1843,7 +1843,9 @@ public sealed partial class MutableDocument
         return list;
     }
 
-    internal bool CeIsFormAssociated(int s) => CeGet(s) is { State: CustomElementState.Custom or CustomElementState.Precustomized, Def.CapturedFormAssociated: true };
+    internal bool CeIsFormAssociated(int s) => CeGet(s) is { } data && CeIsFormAssociated(data);
+
+    private static bool CeIsFormAssociated(CeData data) => data is { State: CustomElementState.Custom or CustomElementState.Precustomized, Def.CapturedFormAssociated: true };
 
     internal MutableNode CeFormOwnerHandle(int s)
     {
@@ -2089,11 +2091,11 @@ public sealed partial class MutableDocument
     // HTML 13.3: whether serialization writes customelementregistry on an element whose registry is not the one it would be given.
     internal bool CeWritesRegistry(int s)
     {
-        if (_ceData is null || _ns[s] != (byte)ElementNamespace.Html || CeGet(s) is not { } data)
-        {
-            return false;
-        }
+        return _ns[s] == (byte)ElementNamespace.Html && CeGet(s) is { } data && CeWritesRegistry(s, data);
+    }
 
+    private bool CeWritesRegistry(int s, CeData data)
+    {
         RegSel mine = new(data.Mode, data.Scoped);
         if (IsDocDefault(mine) && CeInheritedSel(s).Mode == _ceDocMode)
         {
@@ -2103,6 +2105,97 @@ public sealed partial class MutableDocument
         RegSel inherited = CeInheritedSel(s);
         bool same = mine.Mode == inherited.Mode && ReferenceEquals(mine.Scoped, inherited.Scoped);
         return !same && mine.Mode is RegMode.Null or RegMode.Scoped && AttrValueOf(s, "customelementregistry") is null;
+    }
+
+    // What facts hold beyond whether an element is defined; most documents have none of it.
+    private struct CeListed
+    {
+        public Dictionary<int, string[]>? States;
+        public Dictionary<int, KeyValuePair<string, string>[]>? Aria;
+        public Dictionary<int, string>? IsValues;
+        public HashSet<int>? RegistryAttributes;
+        public HashSet<int>? FormAssociated;
+
+        public readonly CustomElementFacts Facts(System.Collections.BitArray undefined) =>
+            new(undefined, States, Aria, IsValues, RegistryAttributes, FormAssociated);
+    }
+
+    // HTML 13.3: the shadowrootcustomelementregistry attribute is written unless the root and its document both use the global registry, or both null.
+    private void CeListRoot(int s, int i, ref CeListed listed)
+    {
+        RegSel docSel = CeInTemplateContent(s) ? RegSel.Null : DocSel;
+        RegSel rootSel = CeSelOf(s);
+        bool bothNull = docSel.Mode == RegMode.Null && rootSel.Mode == RegMode.Null;
+        bool bothGlobal = docSel.Mode == RegMode.Global && rootSel.Mode == RegMode.Global;
+        if (!bothNull && !bothGlobal)
+        {
+            (listed.RegistryAttributes ??= []).Add(i);
+        }
+    }
+
+    // What is read from an element's own data, which few have.
+    private void CeListElement(int s, int i, CeData data, ref CeListed listed)
+    {
+        if (CeIsFormAssociated(data))
+        {
+            (listed.FormAssociated ??= []).Add(i);
+        }
+
+        if (data.IsValue is not null && CeWrittenIsValue(s) is { } iv)
+        {
+            (listed.IsValues ??= [])[i] = iv;
+        }
+
+        if (CeWritesRegistry(s, data))
+        {
+            (listed.RegistryAttributes ??= []).Add(i);
+        }
+
+        if (data.Internals is { } ints)
+        {
+            if (ints.States.Count > 0)
+            {
+                (listed.States ??= [])[i] = [.. ints.States];
+            }
+
+            if (ints.AriaDefaults.Count > 0)
+            {
+                (listed.Aria ??= [])[i] = [.. ints.AriaDefaults];
+            }
+        }
+    }
+
+    private static bool CeIsUndefined(CustomElementState state) => state is not (CustomElementState.Uncustomized or CustomElementState.Custom);
+
+    // The facts of a page's version, numbered by slot, at the cost of the elements that have data and the shadow roots: what the rest are is
+    // kept with the version's arrays.
+    private CustomElementFacts CeVersionFacts(SlotColumns c, int places)
+    {
+        var words = new int[(places + 63) / 64 * 2];
+        System.Runtime.InteropServices.MemoryMarshal.AsBytes(c.Undefined.AsSpan()).CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(words.AsSpan()));
+        var undefined = new System.Collections.BitArray(words);
+        CeListed listed = default;
+        foreach (int root in c.Roots)
+        {
+            if (c.IndexOfSlot[root] >= 0 && _kind[root] == (byte)NodeKind.ShadowRoot)
+            {
+                CeListRoot(root, root, ref listed);
+            }
+        }
+
+        if (_ceData is not null)
+        {
+            foreach ((int s, CeData data) in _ceData)
+            {
+                if ((uint)s < (uint)c.IndexOfSlot.Length && c.IndexOfSlot[s] >= 0 && _kind[s] == (byte)NodeKind.Element && _ns[s] == (byte)ElementNamespace.Html)
+                {
+                    undefined[s] = CeIsUndefined(data.State);
+                    CeListElement(s, s, data, ref listed);
+                }
+            }
+        }
+
+        return listed.Facts(undefined);
     }
 
     internal CustomElementFacts? CeBuildFacts(List<int>? order, int slots = 0, int places = 0)
@@ -2115,26 +2208,13 @@ public sealed partial class MutableDocument
         // Without an order the index of a node is its slot.
         int count = order?.Count ?? slots;
         var undefined = new System.Collections.BitArray(Math.Max(count, places));
-        Dictionary<int, string[]>? states = null;
-        Dictionary<int, KeyValuePair<string, string>[]>? aria = null;
-        Dictionary<int, string>? isValues = null;
-        HashSet<int>? registryAttrs = null;
-        HashSet<int>? faces = null;
+        CeListed listed = default;
         for (int i = 0; i < count; i++)
         {
             int s = order is null ? i : order[i];
             if (_kind[s] == (byte)NodeKind.ShadowRoot)
             {
-                // HTML 13.3: the shadowrootcustomelementregistry attribute is written unless the root and its document both use the global registry, or both null.
-                RegSel docSel = CeInTemplateContent(s) ? RegSel.Null : DocSel;
-                RegSel rootSel = CeSelOf(s);
-                bool bothNull = docSel.Mode == RegMode.Null && rootSel.Mode == RegMode.Null;
-                bool bothGlobal = docSel.Mode == RegMode.Global && rootSel.Mode == RegMode.Global;
-                if (!bothNull && !bothGlobal)
-                {
-                    (registryAttrs ??= []).Add(i);
-                }
-
+                CeListRoot(s, i, ref listed);
                 continue;
             }
 
@@ -2144,44 +2224,13 @@ public sealed partial class MutableDocument
             }
 
             CeData? data = CeGet(s);
-            CustomElementState st = data?.State ?? CeDefaultState(s);
-            undefined[i] = st is not (CustomElementState.Uncustomized or CustomElementState.Custom);
-
-            // The rest is read from an element's own data, which few have.
-            if (data is null)
+            undefined[i] = CeIsUndefined(data?.State ?? CeDefaultState(s));
+            if (data is not null)
             {
-                continue;
-            }
-
-            if (CeIsFormAssociated(s))
-            {
-                (faces ??= []).Add(i);
-            }
-
-            if (CeWrittenIsValue(s) is { } iv)
-            {
-                (isValues ??= [])[i] = iv;
-            }
-
-            if (CeWritesRegistry(s))
-            {
-                (registryAttrs ??= []).Add(i);
-            }
-
-            if (data.Internals is { } ints)
-            {
-                if (ints.States.Count > 0)
-                {
-                    (states ??= [])[i] = [.. ints.States];
-                }
-
-                if (ints.AriaDefaults.Count > 0)
-                {
-                    (aria ??= [])[i] = [.. ints.AriaDefaults];
-                }
+                CeListElement(s, i, data, ref listed);
             }
         }
 
-        return new CustomElementFacts(undefined, states, aria, isValues, registryAttrs, faces);
+        return listed.Facts(undefined);
     }
 }

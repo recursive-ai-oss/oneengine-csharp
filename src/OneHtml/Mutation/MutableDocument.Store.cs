@@ -83,10 +83,11 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
 
     private void CopyAttrRows(int from, int to, int count)
     {
-        Array.Copy(_aName, from, _aName, to, count);
-        Array.Copy(_aFlags, from, _aFlags, to, count);
-        Array.Copy(_aOff, from, _aOff, to, count);
-        Array.Copy(_aLen, from, _aLen, to, count);
+        Array.Copy(_aName.Read, from, _aName.Read, to, count);
+        Array.Copy(_aFlags.Read, from, _aFlags.Read, to, count);
+        Array.Copy(_aOff.Read, from, _aOff.Read, to, count);
+        Array.Copy(_aLen.Read, from, _aLen.Read, to, count);
+        OneEngine.Tracked<int>.Mark(_store.RowsWritten, to, count);
         if (_aExt is not null)
         {
             Array.Copy(_aExt, from, _aExt, to, count);
@@ -133,39 +134,39 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     // The tree's columns, attribute rows and character pool are the store's; these are views of them.
     private readonly OneEngine.NodeStore _store;
 
-    private byte[] _kind => _store.Kinds;
+    private ref OneEngine.Tracked<byte> _kind => ref _store.TrackedKinds;
 
-    private byte[] _ns => _store.Namespaces;
+    private ref OneEngine.Tracked<byte> _ns => ref _store.TrackedNamespaces;
 
-    private ushort[] _flags => _store.Flags;
+    private ref OneEngine.Tracked<ushort> _flags => ref _store.TrackedFlags;
 
-    private int[] _name => _store.Names;
+    private ref OneEngine.Tracked<int> _name => ref _store.TrackedNames;
 
-    private int[] _parent => _store.Parents;
+    private ref OneEngine.Tracked<int> _parent => ref _store.TrackedParents;
 
-    private int[] _first => _store.Firsts;
+    private ref OneEngine.Tracked<int> _first => ref _store.TrackedFirsts;
 
-    private int[] _last => _store.Lasts;
+    private ref OneEngine.Tracked<int> _last => ref _store.TrackedLasts;
 
-    private int[] _next => _store.Nexts;
+    private ref OneEngine.Tracked<int> _next => ref _store.TrackedNexts;
 
-    private int[] _prev => _store.Prevs;
+    private ref OneEngine.Tracked<int> _prev => ref _store.TrackedPrevs;
 
-    private int[] _attrStart => _store.AttrStarts;
+    private ref OneEngine.Tracked<int> _attrStart => ref _store.TrackedAttrStarts;
 
-    private int[] _attrCount => _store.AttrCounts;
+    private ref OneEngine.Tracked<int> _attrCount => ref _store.TrackedAttrCounts;
 
     private int[] _attrCap => _store.AttrCaps;
 
-    private int[] _dataOff => _store.DataOffs;
+    private ref OneEngine.Tracked<int> _dataOff => ref _store.TrackedDataOffs;
 
-    private int[] _dataLen => _store.DataLens;
+    private ref OneEngine.Tracked<int> _dataLen => ref _store.TrackedDataLens;
 
-    private int[] _aux => _store.Auxes;
+    private ref OneEngine.Tracked<int> _aux => ref _store.TrackedAuxes;
 
-    private int[] _owner => _store.Owners;
+    private ref OneEngine.Tracked<int> _owner => ref _store.TrackedOwners;
 
-    private int[] _gen => _store.Gens;
+    private ref OneEngine.Tracked<int> _gen => ref _store.TrackedGens;
 
     private int[] _height => _store.Heights;
 
@@ -180,17 +181,9 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     private readonly HashSet<ulong> _releasedWithSheet = [];
     private int _sheetNodes;
 
-    private int[] _aName
-    {
-        get => _store.AttrNames;
-        set => _store.AttrNames = value;
-    }
+    private ref OneEngine.Tracked<int> _aName => ref _store.TrackedAttrNames;
 
-    private byte[] _aFlags
-    {
-        get => _store.AttrFlags;
-        set => _store.AttrFlags = value;
-    }
+    private ref OneEngine.Tracked<byte> _aFlags => ref _store.TrackedAttrFlags;
 
     private int[]? _aExt
     {
@@ -210,19 +203,14 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         set => _store.AttrPrefixes = value;
     }
 
-    private int[] _aOff
-    {
-        get => _store.AttrValueOffs;
-        set => _store.AttrValueOffs = value;
-    }
+    private ref OneEngine.Tracked<int> _aOff => ref _store.TrackedAttrValueOffs;
 
-    private int[] _aLen
-    {
-        get => _store.AttrValueLens;
-        set => _store.AttrValueLens = value;
-    }
+    private ref OneEngine.Tracked<int> _aLen => ref _store.TrackedAttrValueLens;
 
     private int _attrLen;
+
+    // Counts the compactions of the attribute rows.
+    private int _rowsEpoch;
     private long _attrDead;
     private int _attrLive;
     private CharPool _pool
@@ -735,6 +723,8 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
                 Array.Resize(ref _store.AttrUris, cap);
                 Array.Resize(ref _store.AttrPrefixes, cap);
             }
+
+            _store.WrapRows();
         }
     }
 
@@ -762,10 +752,10 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
                 continue;
             }
 
-            Array.Copy(_aName, _attrStart[s], freshName, len, _attrCount[s]);
-            Array.Copy(_aFlags, _attrStart[s], freshFlags, len, _attrCount[s]);
-            Array.Copy(_aOff, _attrStart[s], freshOff, len, _attrCount[s]);
-            Array.Copy(_aLen, _attrStart[s], freshLen, len, _attrCount[s]);
+            Array.Copy(_aName.Read, _attrStart[s], freshName, len, _attrCount[s]);
+            Array.Copy(_aFlags.Read, _attrStart[s], freshFlags, len, _attrCount[s]);
+            Array.Copy(_aOff.Read, _attrStart[s], freshOff, len, _attrCount[s]);
+            Array.Copy(_aLen.Read, _attrStart[s], freshLen, len, _attrCount[s]);
             if (freshExt is not null)
             {
                 Array.Copy(_aExt!, _attrStart[s], freshExt, len, _attrCount[s]);
@@ -778,15 +768,20 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
             len += _attrCount[s];
         }
 
-        _aName = freshName;
-        _aFlags = freshFlags;
-        _aOff = freshOff;
-        _aLen = freshLen;
+        _store.AttrNames = freshName;
+        _store.AttrFlags = freshFlags;
+        _store.AttrValueOffs = freshOff;
+        _store.AttrValueLens = freshLen;
         _aExt = freshExt;
         _aUri = freshUri;
         _aPfx = freshPfx;
         _attrLen = len;
         _attrDead = 0;
+
+        // Every row moved: no earlier version's rows stand.
+        _store.RowsWritten = new byte[OneEngine.Tracked<int>.Blocks(freshCap)];
+        _store.WrapRows();
+        _rowsEpoch++;
     }
 
     // ---- names ----

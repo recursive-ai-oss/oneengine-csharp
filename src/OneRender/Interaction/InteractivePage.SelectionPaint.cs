@@ -12,8 +12,8 @@ namespace OneRender.Interaction;
 // this page keeps up to date; the host repaints after `SelectionChanged`, the same way it repaints after any other change.
 public sealed partial class InteractivePage
 {
-    // What a browser draws for text no `::selection` rule reaches: a blue fill with white glyphs.
-    private static readonly PaintColor s_defaultHighlight = new(51 / 255f, 103 / 255f, 209 / 255f, 1f);
+    // What a browser draws for text no `::selection` rule reaches: the Highlight system color, a translucent blue, with white glyphs.
+    private static readonly PaintColor s_defaultHighlight = new(0f, 65 / 255f, 198 / 255f, 0.8f);
 
     private Func<StyledNode, SelectionHighlight>? _highlightOf;
     private bool _highlightSelection = true;

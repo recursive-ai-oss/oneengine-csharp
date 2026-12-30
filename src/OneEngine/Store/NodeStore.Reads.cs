@@ -407,6 +407,7 @@ public sealed partial class NodeStore
 
         // Reads to the DOM as a free slot does, so nothing that walks every slot takes it for a node.
         pseudo = AllocateSlot();
+        MarkSlot(pseudo);
         Kinds[pseudo] = KindComment;
         Flags[pseudo] = 0;
         Parents[pseudo] = Firsts[pseudo] = Lasts[pseudo] = Nexts[pseudo] = Prevs[pseudo] = Auxes[pseudo] = Owners[pseudo] = -1;
@@ -437,6 +438,7 @@ public sealed partial class NodeStore
             _pseudoOwners!.Remove(pseudo);
             ClearSlot(pseudo);
             Gens[pseudo]++;
+            MarkSlot(pseudo);
             Free.Push(pseudo);
         }
     }
