@@ -1595,7 +1595,7 @@ internal sealed partial class HostDom
         return true;
     }
 
-    private MutableNode LinkAround(MutableNode n)
+    public MutableNode LinkAround(MutableNode n)
     {
         for (; !n.IsNull && !n.Equals(Host); n = n.Parent)
         {
@@ -2061,7 +2061,7 @@ internal sealed partial class HostDom
         DomPoint caret = DeleteBetween(a, b);
         foreach (MutableNode e in around)
         {
-            if (e.Parent.IsNull || HasContent(e) || (KeepsTypingPlace && e.LocalName != "a" && (IsInclusiveAncestor(e, caret.Node) || IsInclusiveAncestor(e, a.Node))))
+            if (e.Parent.IsNull || HasContent(e) || e.Equals(KeptLink) || (KeepsTypingPlace && e.LocalName != "a" && (IsInclusiveAncestor(e, caret.Node) || IsInclusiveAncestor(e, a.Node))))
             {
                 continue;
             }
@@ -2081,6 +2081,40 @@ internal sealed partial class HostDom
         }
 
         return caret;
+    }
+
+    /// <summary>A link that typing over its text leaves in place while it is empty.</summary>
+    public MutableNode KeptLink { get; set; }
+
+    /// <summary>Whether a selection ending at a point takes nothing that lies after an element.</summary>
+    public static bool EndsIn(MutableNode element, DomPoint end)
+    {
+        if (IsInclusiveAncestor(element, end.Node))
+        {
+            return true;
+        }
+
+        MutableNode before;
+        if (!IsText(end.Node) && end.Offset > 0)
+        {
+            before = ChildAt(end.Node, end.Offset - 1);
+        }
+        else if (end.Offset == 0)
+        {
+            MutableNode n = end.Node;
+            while (n.PreviousSibling.IsNull && !n.Parent.IsNull && !n.Parent.Equals(element.Parent))
+            {
+                n = n.Parent;
+            }
+
+            before = n.PreviousSibling;
+        }
+        else
+        {
+            return false;
+        }
+
+        return before.Equals(element);
     }
 
     /// <summary>Set for typing over a selection and for deleting: formatting and links left empty go.</summary>
@@ -2110,7 +2144,7 @@ internal sealed partial class HostDom
             next = ChildAt(s.Node, s.Offset);
         }
 
-        while (!next.IsNull && IsElement(next) && !IsAtomic(next) && IsFormatting(next))
+        while (!next.IsNull && IsElement(next) && !IsAtomic(next) && (IsFormatting(next) || next.LocalName == "a"))
         {
             next = next.FirstChild;
         }

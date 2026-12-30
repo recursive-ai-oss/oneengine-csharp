@@ -89,6 +89,29 @@ public class EditingDeletionTests
         Assert.Equal(expected, h.GetHtml());
     }
 
+    // Typed over all of a link's text the link stays; over a selection that goes on past it the text comes after it, and an emptied link goes.
+    [Theory]
+    [InlineData("<a href=\"x\">|abcd|</a>f", "<a href=\"x\">XY</a>f")]
+    [InlineData("z<a data-sel=\"0,1\" href=\"x\">abcd</a>f", "z<a href=\"x\">XY</a>f")]
+    public void TypingOverTheTextOfALink(string markup, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Make(markup);
+        p.ExecCommand("insertText", "XY");
+        Assert.Equal(expected, h.GetHtml());
+    }
+
+    [Theory]
+    [InlineData(2, 2, "<a href=\"x\">ab</a>XYf")]
+    [InlineData(0, 2, "zXYf")]
+    public void TypingOverASelectionThatLeavesALink(int start, int end, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Make(start == 0 ? "z<a href=\"x\">|abcd</a>ef" : "<a href=\"x\">ab|cd</a>def");
+        MutableNode link = h.FirstChild.Kind == NodeKind.Element ? h.FirstChild : h.FirstChild.NextSibling;
+        Assert.True(p.SetBaseAndExtent(link.FirstChild, start, link.NextSibling, end - (start == 0 ? 1 : 0)));
+        p.ExecCommand("insertText", "XY");
+        Assert.Equal(expected, h.GetHtml());
+    }
+
     [Fact]
     public void TextTypedBesideCollapsedSpaceDropsIt()
     {

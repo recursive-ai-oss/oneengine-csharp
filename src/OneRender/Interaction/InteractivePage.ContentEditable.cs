@@ -503,11 +503,17 @@ public sealed partial class InteractivePage
             return ReplaceSelection(d, s, e);
         }
 
+        // Text typed over a selection inside a link stays in the link, also when all the link's text is selected; over a selection that
+        // goes on past the link's end it goes after the link.
         s = d.TypingStart(s, e);
+        MutableNode link = d.LinkAround(s.Node);
+        bool within = !link.IsNull && HostDom.EndsIn(link, e);
+        d.KeptLink = within ? link : default;
         d.KeepsTypingPlace = d.PrunesEmptied = true;
         DomPoint at = d.DeleteRange(s, e);
         d.KeepsTypingPlace = false;
-        return at;
+        d.KeptLink = default;
+        return !link.IsNull && !within ? d.OutOfLink(at) : at;
     }
 
     // A plaintext-only host has no paragraphs: Enter is a line break there, as browsers report it.
