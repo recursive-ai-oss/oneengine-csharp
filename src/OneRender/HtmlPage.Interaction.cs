@@ -116,7 +116,7 @@ public sealed partial class HtmlPage
         }
         else
         {
-            foreach (int index in changed)
+            foreach (int index in InTreeOrder(styles.Document, changed))
             {
                 StyledNode n = st.FindBySource(index);
                 if (!n.IsNull)
@@ -290,6 +290,32 @@ public sealed partial class HtmlPage
         _updater.UpdateBoxesAndLayout(cancellationToken);
         SettleTopLayer(styles);
         return true;
+    }
+
+    // Motion takes what was marked in this order and needs a parent ahead of its children, which ascending indices are not where nodes
+    // are numbered by slot.
+    private static ReadOnlySpan<int> InTreeOrder(Document document, ReadOnlySpan<int> elements)
+    {
+        int last = int.MinValue, at = 0;
+        for (; at < elements.Length && document.PlaceOf(elements[at]) is var place && place >= last; at++)
+        {
+            last = place;
+        }
+
+        if (at == elements.Length)
+        {
+            return elements;
+        }
+
+        int[] ordered = elements.ToArray();
+        var places = new int[ordered.Length];
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            places[i] = document.PlaceOf(ordered[i]);
+        }
+
+        Array.Sort(places, ordered);
+        return ordered;
     }
 
     private bool CountsDifferently(StyledTree st, StyleSource styles, ReadOnlySpan<int> changed)

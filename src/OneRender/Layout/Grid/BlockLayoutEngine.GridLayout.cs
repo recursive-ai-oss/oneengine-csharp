@@ -391,6 +391,8 @@ public sealed partial class BlockLayoutEngine
         double localX = cx.PadL + px;
         double localY = cx.PadT + (it.Y - oy1);
         RelativeOffset(in v, aw, basisH, cx.Rtl, out double relDx, out double relDy);
+        it.AreaOffset = cx.Swap ? double.NaN : cx.PadT + (areaTop - oy1) - (localY + relDy);
+        it.AreaHeight = areaH;
         var parent = new Fragment(_out, cx.Frag);
         Fragment frag;
         if (it.Child >= 0)

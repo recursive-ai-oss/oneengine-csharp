@@ -102,6 +102,7 @@ public static partial class Shorthands
         }
 
         info = PropertyTable.ResolveAlias(info);
+        EndOfInput.Close(ref value);
         LegacyValues.RewriteForm(name, ref value);
         CssWideKeyword kw = CssWideKeywords.Detect(value);
         if (kw != CssWideKeyword.None)

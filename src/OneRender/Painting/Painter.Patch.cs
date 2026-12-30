@@ -283,7 +283,7 @@ public sealed partial class Painter
         o.ViewportWidth == _journalOptions.ViewportWidth && o.ViewportHeight == _journalOptions.ViewportHeight
         && ReferenceEquals(o.Scroll, _journalOptions.Scroll) && ReferenceEquals(o.Images, _journalOptions.Images)
         && ReferenceEquals(o.Fonts, _journalOptions.Fonts) && o.DevicePixelRatio == _journalOptions.DevicePixelRatio && o.FormTheme == _journalOptions.FormTheme
-        && !o.Tags && SameEditing(o.Editing) && SameHostView(o.HostEditing) && o.Spelling is null && !_journalSpelling && string.Equals(o.BaseUrl, _journalOptions.BaseUrl, StringComparison.Ordinal);
+        && !o.Tags && SameEditing(o.Editing) && SameHostView(o.HostEditing) && o.Spelling is null && !_journalSpelling && _scrolledFields.Count == 0 && o.Form?.HasScrolledFields != true && string.Equals(o.BaseUrl, _journalOptions.BaseUrl, StringComparison.Ordinal);
 
     // The editing view may come and go while only the selected range is on it: the painter keeps what the last paint drew, so a patch can start from it.
     // A caret, an IME preedit or an editing host's highlight on either side needs the page painted again.

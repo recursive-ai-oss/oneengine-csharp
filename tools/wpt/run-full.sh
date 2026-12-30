@@ -12,6 +12,7 @@
 #
 # Environment (defaults):
 #   ONERENDER_HOME  worker state: caches, build output, results             ($HOME/onerender)
+#   WPT_DIR         a web-platform-tests checkout already at the pinned commit, used instead of fetching one (unset)
 #   TAG             names this run's results directory                       (run)
 #   SET             module set: core (the original thirty), css (the rest of css/), or all   (all)
 #   MODULES         comma-separated module ids instead of SET                (unset)
@@ -22,6 +23,8 @@
 #   ONLY            rerun stage: a file of test ids to judge again (default: every failure)
 #   EXTRA           more runner arguments, for example "--include-manual"
 # Results: $ONERENDER_HOME/wpt-results/$TAG/<commit>/<renderer>/<module>.json and the report beside them.
+#
+# Windows: run the onerender and report stages through run-windows.ps1 (Git Bash; Chrome is fetched for Linux only, so set CHROME=0 for setup).
 set -euo pipefail
 stage="${1:?stage: setup | onerender | chrome | rerun | report}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,6 +50,13 @@ export TMPDIR="${TMPDIR:-$home/tmp}"
 mkdir -p "$TMPDIR" "$results"
 runner="$ONERENDER_ARTIFACTS/bin/OneRender.WptRunner/release/OneRender.WptRunner.dll"
 wpt="$ONERENDER_CACHE/wpt/$commit"
+if [ -n "${WPT_DIR:-}" ]; then
+  wpt="$WPT_DIR"
+  if [ -e "$wpt/.git" ]; then
+    head="$(git -C "$wpt" rev-parse HEAD)"
+    [ "$head" = "$commit" ] || { echo "WPT_DIR is at $head, not the pinned $commit" >&2; exit 2; }
+  fi
+fi
 
 select_args=()
 if [ -n "${MODULES:-}" ]; then select_args+=(--module "$MODULES")
@@ -56,14 +66,14 @@ extra=(${EXTRA:-})
 
 case "$stage" in
   setup)
-    "$here/fetch-wpt.sh"
+    [ -n "${WPT_DIR:-}" ] || "$here/fetch-wpt.sh"
     [ "${CHROME:-1}" = 1 ] && "$here/fetch-chrome.sh"
     dotnet build tools/OneRender.WptRunner -c Release -v quiet -clp:NoSummary
     ;;
   onerender)
     [ -f "$runner" ] || { echo "run '$0 setup' first" >&2; exit 2; }
     code=0
-    dotnet "$runner" run --wpt "$wpt" --renderer onerender --out "$results" --resume --budget-min "$budget" \
+    dotnet "$runner" run --wpt "$wpt" --commit "$commit" --renderer onerender --out "$results" --resume --budget-min "$budget" \
       --scrollbars "$scrollbars" --timeout "$timeout_s" --parallel "${PARALLEL:-8}" ${select_args[@]+"${select_args[@]}"} ${extra[@]+"${extra[@]}"} || code=$?
     exit "$code"
     ;;
@@ -72,7 +82,7 @@ case "$stage" in
     chrome="$("$here/fetch-chrome.sh")"
     conf="$("$here/wpt-fontconfig.sh" "$wpt" "$home/cache/wpt-fonts.conf")"
     code=0
-    dotnet "$runner" run --wpt "$wpt" --renderer chrome --chrome "$chrome" --fontconfig "$conf" --out "$results" --resume \
+    dotnet "$runner" run --wpt "$wpt" --commit "$commit" --renderer chrome --chrome "$chrome" --fontconfig "$conf" --out "$results" --resume \
       --budget-min "$budget" --scrollbars "$scrollbars" --timeout "$timeout_s" --parallel "${PARALLEL:-6}" ${select_args[@]+"${select_args[@]}"} ${extra[@]+"${extra[@]}"} || code=$?
     exit "$code"
     ;;
@@ -81,7 +91,7 @@ case "$stage" in
     [ -f "$runner" ] || { echo "run '$0 setup' first" >&2; exit 2; }
     chrome="$("$here/fetch-chrome.sh")"
     conf="$("$here/wpt-fontconfig.sh" "$wpt" "$home/cache/wpt-fonts.conf")"
-    dotnet "$runner" run --wpt "$wpt" --renderer chrome --chrome "$chrome" --fontconfig "$conf" --out "$results" --rerun-failures "${RERUNS:-2}" ${ONLY:+--only "$ONLY"} \
+    dotnet "$runner" run --wpt "$wpt" --commit "$commit" --renderer chrome --chrome "$chrome" --fontconfig "$conf" --out "$results" --rerun-failures "${RERUNS:-2}" ${ONLY:+--only "$ONLY"} \
       --scrollbars "$scrollbars" --timeout "$timeout_s" --parallel 1 ${select_args[@]+"${select_args[@]}"} ${extra[@]+"${extra[@]}"}
     ;;
   report)

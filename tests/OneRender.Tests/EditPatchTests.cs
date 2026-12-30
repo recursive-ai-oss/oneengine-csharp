@@ -50,6 +50,8 @@ public class EditPatchTests
             return Patches > before;
         }
 
+        public byte[] Picture() => DisplayListRasterizer.Render(List.Current, W, H, new RasterOptions()).ToPng();
+
         public void Blink()
         {
             _time = Page.NextCaretBlinkTime(_time);
@@ -216,5 +218,44 @@ public class EditPatchTests
         // The damage is the caret and the spinner's own area, nothing like the page.
         Assert.False(s.List.Damage.IsEmpty);
         Assert.True(s.List.Damage.Bounds.Width < 450 && s.List.Damage.Bounds.Height < 60, $"damage {s.List.Damage.Bounds}");
+    }
+
+    [Fact]
+    public void AScriptScrollsASingleLineFieldAndItsTextIsPaintedScrolled()
+    {
+        var s = new Surface("<!DOCTYPE html><input id=f style='width:120px' value='qwertyuiopasdfghjklzxcvbnmqwertyuiopasdfghjklzxcvbnm'>");
+        InteractivePage p = s.Page;
+        Node f = default;
+        for (var stack = new System.Collections.Generic.Stack<Node>([p.Page.Document.DocumentElement]); stack.Count > 0;)
+        {
+            Node n = stack.Pop();
+            f = n.IsElement && n.LocalName == "input" ? n : f;
+            for (Node c = n.FirstChild; !c.IsNull; c = c.NextSibling)
+            {
+                stack.Push(c);
+            }
+        }
+
+        var log = new System.Collections.Generic.List<string>();
+        foreach (string type in new[] { "scroll", "scrollend" })
+        {
+            p.Events.AddEventListener(EventTarget.Of(f), type, e => log.Add(e.Type), new EventListenerOptions());
+        }
+
+        byte[] plain = s.Picture();
+        s.Step(() => Assert.True(p.ScrollTo(f, new ScrollToOptions { Left = 40 })), "scrolled");
+        Assert.Equal(40, p.Layout.ScrollLeft(f));
+        Assert.NotEqual(plain, s.Picture());
+        s.Step(() => Assert.True(p.ScrollBy(f, new ScrollToOptions { Left = 1e6 })), "to the end");
+        Assert.Equal(p.Layout.ScrollWidth(f) - p.Layout.ClientWidth(f), p.Layout.ScrollLeft(f));
+        s.Step(() => Assert.True(p.ScrollTo(f, new ScrollToOptions { Left = 0 })), "back");
+        Assert.Equal(plain, s.Picture());
+        Assert.Contains("scroll", log);
+        Assert.Contains("scrollend", log);
+
+        s.Step(() => p.ScrollTo(f, new ScrollToOptions { Left = 40 }), "again");
+        s.Step(() => p.Focus(f, FocusReason.Script), "focused");
+        s.Step(() => p.Focus(default(Node), FocusReason.Script), "left");
+        Assert.Equal(0, p.Layout.ScrollLeft(f));
     }
 }

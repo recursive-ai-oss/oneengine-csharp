@@ -79,7 +79,7 @@ internal sealed class TreeFrame
 
     /// <summary>
     /// Whether the sources of style sheets (style elements, style sheet links, and hosts of shadow trees with adopted sheets) stand in the same
-    /// order in <paramref name="now"/> as before. Arena order is shadow-including tree order, the order sheets are gathered in; a host that moved
+    /// order in <paramref name="now"/> as before. Sheets are gathered in shadow-including tree order; a host that moved
     /// takes the sheets of its tree with it. A tree's adopted sheets follow its content, but only its host's place among other sources can change.
     /// </summary>
     public static bool KeepsSheetOrder(Document before, Document now, int[]? oldToNew, StyleSourceOptions options)
@@ -92,20 +92,23 @@ internal sealed class TreeFrame
         Arena na = now.Arena;
         var adopted = options.ShadowAdoptedStyleSheets;
         int last = -1;
-        for (int o = 0; o < before.Arena.Count; o++)
+        var order = before.InTreeOrder;
+        for (int at = 0; at < order.Count; at++)
         {
+            int o = order[at].Index;
             int n = before.Arena.Kind[o] == (byte)NodeKind.Element ? oldToNew[o] : -1;
             if (n < 0 || n >= na.Count || na.Kind[n] != (byte)NodeKind.Element || !IsSheetSource(now, n, adopted))
             {
                 continue;
             }
 
-            if (n < last)
+            int place = now.PlaceOf(n);
+            if (place < last)
             {
                 return false;
             }
 
-            last = n;
+            last = place;
         }
 
         return true;
@@ -151,14 +154,16 @@ internal sealed class TreeFrame
         var keyOfRoot = new Dictionary<int, int>();
         int next = Math.Max(db.NextTreeId, earlier?.RootOfKey.Length ?? 0);
         int last = -1;
-        for (int o = 0; o < oa.Count; o++)
+        var order = before.InTreeOrder;
+        for (int at = 0; at < order.Count; at++)
         {
+            int o = order[at].Index;
             if (oa.Kind[o] != (byte)NodeKind.ShadowRoot)
             {
                 continue;
             }
 
-            // Old roots are visited in index order, so their new indices have to rise too.
+            // Old roots are visited in tree order, so their new places have to rise too.
             int n = oldToNew[o];
             int key = earlier?.KeyOf(o) ?? -1;
             if (n < 0)
@@ -173,12 +178,12 @@ internal sealed class TreeFrame
                 continue;
             }
 
-            if (n <= last || na.Kind[n] != (byte)NodeKind.ShadowRoot)
+            if (na.Kind[n] != (byte)NodeKind.ShadowRoot || now.PlaceOf(n) <= last)
             {
                 return false;
             }
 
-            last = n;
+            last = now.PlaceOf(n);
             int oldTree = Node.RootIndex(oa, oa.Aux[o]);
             int newTree = Node.RootIndex(na, na.Aux[n]);
             if (oa.Kind[oldTree] != na.Kind[newTree] || (oa.Kind[oldTree] == (byte)NodeKind.ShadowRoot && oldToNew[oldTree] != newTree))

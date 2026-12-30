@@ -168,7 +168,8 @@ public sealed partial class Painter
         int rBox = _tree.BoxOf(r);
         if (r == 0 || r == _skipBackground || rBox < 0 || (_phaseOf[r] >> 40) != 4 || (_jflags[r] & (JUnpatchable | JSpecial | JBelow | JDecoration)) != 0
             || _hid[r] != 0 || (_flags[r] & (FlagScroller | FlagSticky | FlagAnchor)) != 0 || _contentLater[r] || _bordersLater[r]
-            || _tree.HasGapRules || _tree.HasTableBorders || boxes.Styled.Styles.HasVertical || _edit is not null || options.Editing is not null || _journalEditView is not null)
+            || _tree.HasGapRules || _tree.HasTableBorders || boxes.Styled.Styles.HasVertical || _edit is not null || options.Editing is not null || _journalEditView is not null
+            || _scrolledFields.Count > 0 || options.Form?.HasScrolledFields == true)
         {
             return Decline(1310);
         }

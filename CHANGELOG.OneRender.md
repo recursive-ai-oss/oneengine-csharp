@@ -4,9 +4,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (anchor positioning)
+
+- A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.
+- `inherit` of a length written with `anchor()` or `anchor-size()` takes the resolved length.
+- A positioned box against a multi-column container keeps its offsets when its parent starts in a later column.
+- A `container-type: anchored` element contains its counters.
+
+### Changed
+
+- Breaking: a `Node` from an `InteractivePage` over a `MutableDocument` is valid until the next flush; keep a `MutableNode` across flushes. `Node.Index` is the node’s slot, not its place in tree order. The page writes each version of the document into arrays it reuses instead of building a new snapshot.
+### Fixed (incremental layout in shadow trees)
+
+- An edit inside a `display: none` part of a shadow tree (a closed menu) no longer builds the whole host again.
+### Added (scrolling a text field)
+
+- `ScrollTo` and `ScrollBy` on a single-line `input` scroll its text, with `scroll` and `scrollend`; `ScrollLeft` reads it and the field is painted scrolled. A field left shows its start again.
+
 ### Fixed (copied pictures)
 
 - The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.
+### Fixed (memory)
+
+- Asking again for the colour scheme of a frame element without a box (`InteractivePage.GetFrameColorScheme`) no longer allocates the style arrays anew each time.
 
 ### Fixed (scroll and view timelines)
 
@@ -14,6 +34,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The end of an effect counts as inside it only where the scroll position can go no further.
 - A view timeline's subject scrolls with its containing block; fieldsets are scroll containers; `Source` reflects pending style changes.
 - The `scroll` range of a view timeline is accepted, and no range of a sticky subject without a size is turned around.
+### Fixed (font-relative units when a web font arrives)
+
+- Computed values in `ex`, `ch`, `cap`, `ic` and `lh` that the cascade answers by itself (elements and pseudo-elements with no box, font sizes) are computed again when a font arrives.
+
 ### Fixed (selection by pointer and word)
 
 - A drag over `user-select: none` content leaves the selection where it was, a drag that leaves an editing host selects up to its edge, a drag from a `canvas` selects nothing, and word movement stops between Hangul, Chinese or Japanese writing and other letters.
