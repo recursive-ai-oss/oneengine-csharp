@@ -36,6 +36,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (state-preserving moves)
 
 - A style change made by `moveBefore` starts CSS transitions.
+- A style query (`InteractivePage.FlushStyles`) no longer moves a stationary pointer onto other content; the next frame does.
 
 ### Fixed (balanced columns and floats at page breaks)
 

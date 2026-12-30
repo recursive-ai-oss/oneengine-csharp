@@ -1439,6 +1439,12 @@ public sealed partial class InteractivePage
             return;
         }
 
+        if (_answeringStyle)
+        {
+            _hoverAfterQuery = true;
+            return;
+        }
+
         _hoverDetached = false;
         if (!_havePointer || _hovered.IsNull)
         {

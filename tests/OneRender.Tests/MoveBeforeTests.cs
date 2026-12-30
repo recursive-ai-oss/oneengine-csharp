@@ -6,7 +6,7 @@ using Xunit;
 
 namespace OneRender.Tests;
 
-/// <summary>A state-preserving move changes styles like any other change (CSS Transitions 1 section 3).</summary>
+/// <summary>A state-preserving move changes styles like any other change (CSS Transitions 1 section 3), and hover follows with the next frame.</summary>
 public class MoveBeforeTests
 {
     private static InteractivePage Make(string html, out MutableDocument doc)
@@ -67,5 +67,32 @@ public class MoveBeforeTests
         p.Advance(32);
         Assert.Empty(log);
         Assert.Equal("400px", p.GetResolvedValue(item, "margin-left"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStyleQueryDoesNotPutAStationaryPointerOverANewElement(bool frameBetween)
+    {
+        InteractivePage p = Make("<!DOCTYPE html><style>body{margin:0}.c{width:100px;height:100px;color:blue}.i:hover .c{color:red}</style>"
+            + "<body><div id=w><div class=i><div class=c id=a></div></div></div>", out MutableDocument doc);
+        p.Advance(0);
+        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 5, Y = 5, Time = 1 });
+        Assert.Equal("rgb(255, 0, 0)", p.GetResolvedValue(doc.GetElementById("a"), "color"));
+
+        MutableNode body = doc.GetElementById("w").Parent;
+        doc.GetElementById("w").Remove();
+        if (frameBetween)
+        {
+            p.Advance(10);
+        }
+
+        body.SetInnerHtml("<div><div class=i><div class=c id=b></div></div></div>");
+        MutableNode b = doc.GetElementById("b");
+        var styles = p.FlushStyles();
+        Assert.Equal("blue", styles.GetStyle(styles.Document.GetElementById("b")).GetPropertyValue("color"));
+
+        p.Advance(20);
+        Assert.Equal("rgb(255, 0, 0)", p.GetResolvedValue(b, "color"));
     }
 }
