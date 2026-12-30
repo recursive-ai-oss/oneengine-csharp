@@ -181,6 +181,8 @@ internal sealed partial class Fragmenter
         }
 
         _rootHoldsAbsolutes = tree.BoxOf(root) < 0 || HoldsAbsolutes(_boxes.Make(tree.BoxOf(root)));
+        _rootNode = tree.BoxOf(root) < 0 ? -1 : _boxes.NodeIndexOf(tree.BoxOf(root));
+        _againstParent = -1;
         int child = tree.DetachChildren(root);
         int row = 0;
         int spanNo = 0;
@@ -990,6 +992,10 @@ internal sealed partial class Fragmenter
             }
 
             bool physical = PhysicalAbsolute(box, c, pi) && ((_rH >= 1 && _rH < 1e29) || (_rPlan.Wrap && _rPlan.PerRow > 0 && _rH >= 0 && _rH < 1e29 && _rH + _rPlan.RowGap >= 1));
+            // How far a box that hangs from an ancestor piece, not its parent's, lies from where its parent would have held it; and
+            // whether its inline offset is measured from its column, which a box deeper than the column's own children must be told.
+            double pastParent = 0;
+            bool fromColumn = false;
             if (physical)
             {
                 // Multicol 1 section 7 / Break 3 section 5.1: a box positioned against the multicol container itself with an explicit
@@ -1026,7 +1032,23 @@ internal sealed partial class Fragmenter
                     colY = cTop - rowStart;
                 }
 
-                parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+                // The column that lies there may be one the box's parent has no piece in: then the box hangs from the nearest ancestor
+                // that has one.
+                int lies = !_rPlan.Wrap && pi > 0 && _rH >= 1 ? (int)Math.Clamp(Math.Floor((cTop - rowStart + Eps) / _rH), _af[0].KStart, _af[0].KEnd) : k;
+                bool againstColumns = pi > 0 && (HasTopOffset(box) || HasInlineOffset(box)) && AgainstColumns(box);
+                if (againstColumns && HasTopOffset(box) && (lies < p.KStart || lies > p.KEnd))
+                {
+                    colY = cTop - rowStart - (lies * _rH);
+                    k = lies;
+                    parentPiece = AncestorPiece(pi, k, out double xOff, out _);
+                    pastParent = parentPiece == _pieces[_af[0].PiecesBase + (k - _af[0].KStart)] ? xOff - _af[0].XShift : xOff;
+                    fromColumn = true;
+                }
+                else
+                {
+                    parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
+                    fromColumn = againstColumns;
+                }
             }
 
             if (PositionedOutside(box, c, pi))
@@ -1048,7 +1070,7 @@ internal sealed partial class Fragmenter
             if (physical && HasInlineOffset(box))
             {
                 // The offset is measured from the container's edge, so inside a column it is taken from that column's own left edge.
-                newX = r.X - _t.BorderBoxOf(parentPiece).X;
+                newX = fromColumn ? r.X + pastParent - _t.BorderBoxOf(_pieces[_af[0].PiecesBase + (k - _af[0].KStart)]).X : r.X - _t.BorderBoxOf(parentPiece).X;
             }
 
             var nr = new Rect(newX, newY, r.Width, r.Height);
@@ -1107,6 +1129,17 @@ internal sealed partial class Fragmenter
         int rs = oof ? _af[0].KStart : p.KStart, re = oof ? _af[0].KEnd : p.KEnd;
         AFrame rangeFrame = oof ? default : p;
         int kS = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p);
+        if (oof && r.Y < 0 && kS < p.KStart && !p.Oof && _t.FirstChildOf(c) is int text and >= 0 && (FragmentKind)_t.KindOf(text) == FragmentKind.Line
+            && cTop + _t.BorderBoxOf(text).Bottom > YsV(p.KStart, in rangeFrame) + Eps && Math.Abs(YsV(p.KStart, in rangeFrame) - p.SrcTop) <= Eps)
+        {
+            // The box reaches above a containing block which a break put at the top of a fragmentainer, and its first line does not
+            // fit before that break: a line is not cut (Break 3 section 4.1), so the box starts at the top with its containing block.
+            kS = p.KStart;
+            double at = YsV(kS, in rangeFrame);
+            cBot += at - cTop;
+            cTop = at;
+        }
+
         bool staticMoved = false;
         if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && StaticInBlockAxis(box)
             && !ParentIsFlexOrGrid(c) && cTop >= p.LastFlowBottom - Eps)
@@ -1561,6 +1594,53 @@ internal sealed partial class Fragmenter
         ref readonly ComputedValues v = ref box.Values;
         return v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock
             || v.HasLayoutOrPaintContainment;
+    }
+
+    private int _rootNode;
+
+    // The last answer, which holds for every box with the same parent node.
+    private int _againstParent = -1;
+    private bool _against;
+
+    // Whether the box's containing block is the multi-column container itself: nothing between the two, inline boxes that the box
+    // tree has split apart included, establishes one (CSS Position 3 section 2.1).
+    private bool AgainstColumns(in Box box)
+    {
+        int node = _boxes.NodeIndexOf(box.Index);
+        if (!_rootHoldsAbsolutes || _rootNode < 0 || node < 0)
+        {
+            return false;
+        }
+
+        StyledTree tree = _boxes.Styled;
+        int parent = tree.ParentOf(node);
+        if (parent != _againstParent)
+        {
+            _againstParent = parent;
+            _against = ReachesColumns(tree, parent);
+        }
+
+        return _against;
+    }
+
+    private bool ReachesColumns(StyledTree tree, int parent)
+    {
+        for (int n = parent; n >= 0; n = tree.ParentOf(n))
+        {
+            if (n == _rootNode)
+            {
+                return true;
+            }
+
+            ComputedValues v = tree.Styles[tree.StyleOf(n)];
+            if (v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock
+                || v.HasLayoutOrPaintContainment)
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     private bool PositionedOutside(Box box, int c, int pi) =>

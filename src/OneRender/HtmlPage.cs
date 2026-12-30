@@ -665,6 +665,9 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                 UserSheets = sheets.Count > 0 ? sheets : null,
                 BaseUrl = options.BaseUrl,
                 DeclarationValidator = document.Mode == QuirksMode.Quirks ? StyleValidation.QuirksValidator : StyleValidation.Validator,
+                // The cascade measures outside the operations that have the page's resolver in place, so it brings its own.
+                FontMetrics = new Style.LayoutCascadeFonts(options.Fonts, options.DevicePixelRatio, bytes is null ? null
+                    : new PageFontResolver(bytes, WithDocumentBase(document, options).BaseUrl, options.FontPending, options.FontBlocking, options.Replaced)),
                 Resolver = bytes is null ? null : url =>
                 {
                     byte[]? b = bytes(url);

@@ -224,7 +224,7 @@ public sealed partial class InteractivePage
         }
 
         // The edits since the last flush cancelled out, so the page kept its snapshot; the caller still gets styles of the document's current one.
-        WorkingSnapshot to = md.Snapshot(cancellationToken);
+        WorkingSnapshot to = VersionNow(cancellationToken);
         _styleStep = NextStep(null, to, md.ChangesSince(_snap!), cancellationToken);
         return _styleStep.Styles;
     }
@@ -313,7 +313,7 @@ public sealed partial class InteractivePage
         while (true)
         {
             md.Commit();
-            WorkingSnapshot to = md.Snapshot(ct);
+            WorkingSnapshot to = VersionNow(ct);
             if (Feed.HasPending(_bridge.Doc, to))
             {
                 return null;
@@ -389,8 +389,7 @@ public sealed partial class InteractivePage
         IReadOnlyList<int> customOnly = full ? [] : rs.CustomPropertiesOnly;
         if (prior is not null && !full)
         {
-            var map = new int[from.Document.NodeCount];
-            from.MapTo(to, map);
+            int[] map = from.MapToShared(to);
             customOnly = CustomOnlySince(restyled, customOnly, prior, map);
             restyled = Union(restyled, prior.Restyled, map);
             pseudo = prior.PseudoMayDiffer is null ? pseudo : Union(pseudo ?? [], prior.PseudoMayDiffer, map);

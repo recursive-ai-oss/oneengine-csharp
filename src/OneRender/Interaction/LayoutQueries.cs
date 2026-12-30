@@ -1174,7 +1174,7 @@ public sealed partial class LayoutQueries
         if (_owner is not null && !element.IsNull)
         {
             // A single-line field being edited scrolls its text inside itself (HTML §15.5.1); that offset is its scrollLeft.
-            double editing = _owner.EditScrollLeft(element);
+            double editing = _owner.FieldScrollLeft(element);
             if (editing >= 0)
             {
                 return (editing / Z(s), 0);

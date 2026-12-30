@@ -697,6 +697,20 @@ public sealed partial class BlockLayoutEngine
 
     private void ResolveCore(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
     {
+        // Styles the layout of the box swaps in are put back even when it is cancelled.
+        int inherited = _ovCount;
+        try
+        {
+            ResolveCoreBody(e, in vIn, an, tactics);
+        }
+        finally
+        {
+            RestoreOverrides(inherited);
+        }
+    }
+
+    private void ResolveCoreBody(int e, in ComputedValues vIn, AnchorStyle? an, byte[] tactics)
+    {
         AbsEntry a = _abs[e];
         Box c = _boxes.Make(a.Box);
         // An anchored box works on its own copy of the style: the anchor functions and the position area rewrite insets and alignment.
@@ -825,6 +839,10 @@ public sealed partial class BlockLayoutEngine
             _anFrame = cbFrame;
             _anIsFixed = a.Fixed;
             AnchorBegin(a.Box, an!, tactics, ref anchoredCopy, ref cbx, ref cby, ref cbw, ref cbh, cbRtl);
+            if (an!.Exprs is not null)
+            {
+                OverrideInheritingResolved(c, an, in anchoredCopy);
+            }
         }
 
         double pl = Pad(v.PaddingLeft, cbw), pr = Pad(v.PaddingRight, cbw), pt = BlockPad(v.PaddingTop, cbw), pb = BlockPad(v.PaddingBottom, cbw);

@@ -461,6 +461,11 @@ internal sealed partial class StyleEngine
         _parse = options.ParseOptions ?? CssParseOptions.Default;
         _validator = options.DeclarationValidator;
         LengthContext baseLength = context.CreateLengthContext();
+        if (options.FontMetrics is { } fonts)
+        {
+            baseLength = fonts.Apply(in baseLength, null, 16);
+        }
+
         // A change of the sheets makes a new engine. What depends on text alone goes on with it; the custom property sets do not, since they are made of
         // one engine's parent sets and declarations, and would keep the old sheets alive.
         bool carry = earlier is not null && earlier._substituted.Capacity == options.ValueCacheCapacity;
@@ -470,7 +475,7 @@ internal sealed partial class StyleEngine
         _styles = new(options.ValueCacheCapacity);
         _known = options.ValueCacheCapacity == 0 ? null : new(options.ValueCacheCapacity);
         _winners = new(options.ValueCacheCapacity);
-        Basis = new StyleBasis(baseLength, PropertyRegistry.Create(context.RegisteredProperties, db.PropertyRules, baseLength, _computedValues), context, PageColorScheme.Of(doc));
+        Basis = new StyleBasis(baseLength, PropertyRegistry.Create(context.RegisteredProperties, db.PropertyRules, baseLength, _computedValues), context, PageColorScheme.Of(doc)) { FontMetrics = options.FontMetrics };
         RuleSummary sum = db.Summary!;
         UsesBulkCaches = sum.UsesBulkCaches;
         UsesHas = sum.UsesHas;
@@ -3965,6 +3970,8 @@ internal sealed class StyleBasis(LengthContext baseLength, PropertyRegistry? reg
     public byte PageSchemes { get; } = pageSchemes;
 
     public LengthContext BaseLength { get; } = baseLength;
+
+    public CascadeFontMetrics? FontMetrics { get; init; }
 
     // Whether typed values come out the same under both, as between an engine and the one made when the sheets were gathered again.
     // Registered properties are not looked at: a change of them recomputes everything.

@@ -256,20 +256,30 @@ public sealed partial class ComputedStyle
     internal LengthContext LengthContextFor(double fontSizePx)
     {
         LengthContext context = ContextWithoutLineHeight(fontSizePx);
-        return context with { LineHeight = InContext(LineHeightPx), RootLineHeight = InContext(Root.LineHeightPx) };
+        // A normal line height is 0 here, which reads as 1.2 times the size; with fonts it is what the font says.
+        return Basis.FontMetrics is null
+            ? context with { LineHeight = InContext(LineHeightPx), RootLineHeight = InContext(Root.LineHeightPx) }
+            : context with { LineHeight = LineHeightOrFallback, RootLineHeight = Root.LineHeightOrFallback };
     }
 
     private LengthContext ContextWithoutLineHeight(double fontSizePx)
     {
         ComputedStyle root = Root;
-        return WithContainer(Basis.BaseLength with
+        LengthContext context = Basis.BaseLength with
         {
             FontSize = fontSizePx,
             // On the root element too, rem is its own computed size; only its font-size reads the initial value (CSS Values 4 section 6.1.1),
             // and that is worked out in FontSizePx.
             RootFontSize = ReferenceEquals(root, this) ? fontSizePx : root.FontSizePx,
             VerticalWritingMode = (_mode >> 1) != 0,
-        });
+        };
+        if (Basis.FontMetrics is { } fonts)
+        {
+            CascadeFontRatios of = fonts.Measure(root, context.RootFontSize);
+            context = fonts.Apply(in context, this, fontSizePx) with { RootExRatio = of.Ex, RootChRatio = of.Ch, RootCapRatio = of.Cap, RootIcRatio = of.Ic };
+        }
+
+        return WithContainer(context);
     }
 
     /// <summary>The computed <c>font-size</c> in px: keywords, <c>em</c>, <c>rem</c>, percentages and <c>calc()</c> resolved along the parent chain, from a 16px medium.</summary>
@@ -318,6 +328,12 @@ public sealed partial class ComputedStyle
                             RootFontSize = st.Parent is null ? 16 : st.Root._fontSize is var r && !double.IsNaN(r) ? r : 16,
                             VerticalWritingMode = (st._mode >> 1) != 0,
                         });
+                        // In font-size, the units of a font are of the parent's, and on the root element of the initial one.
+                        if (st.Basis.FontMetrics is { } fonts)
+                        {
+                            ctx = fonts.Apply(in ctx, st.Parent, parentPx);
+                        }
+
                         if (v.UsesLineHeightUnit)
                         {
                             ctx = st.WithParentLineHeights(ctx);

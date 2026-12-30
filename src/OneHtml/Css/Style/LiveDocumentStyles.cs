@@ -342,6 +342,17 @@ public sealed class LiveDocumentStyles
         return d;
     }
 
+    private int ElementDepthOf(int i)
+    {
+        int d = 0;
+        for (int p = _a.Parent[i]; p >= 0 && _a.Kind[p] == (byte)NodeKind.Element && d < 1 << 20; p = _a.Parent[p])
+        {
+            d++;
+        }
+
+        return d;
+    }
+
     private LiveDocumentStyles(DocumentStyles snapshot, LiveDocumentStyles? previous = null)
     {
         _snapshot = snapshot;
@@ -428,7 +439,8 @@ public sealed class LiveDocumentStyles
                 }
 
                 int p = _flat ? _doc.Shadow.FlatParent(_a, i) : _a.Parent[i];
-                depths[i - first] = _flat ? FlatDepthOf(i) : (p >= 0 && _a.Kind[p] == (byte)NodeKind.Element ? (p >= first ? depths[p - first] : _depth[p]) + 1 : 0);
+                // A parent numbered after its child (slot order is not tree order) has no depth yet.
+                depths[i - first] = _flat ? FlatDepthOf(i) : p < 0 || _a.Kind[p] != (byte)NodeKind.Element ? 0 : p > i ? ElementDepthOf(i) : (p >= first ? depths[p - first] : _depth[p]) + 1;
                 styles[i - first] = snapshot.StyleOf(i);
             }
 

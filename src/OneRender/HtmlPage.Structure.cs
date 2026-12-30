@@ -848,7 +848,7 @@ public sealed partial class HtmlPage
 
         if (!everyNode)
         {
-            foreach (int index in compute)
+            foreach (int index in InTreeOrder(styles.Document, compute))
             {
                 StyledNode sn = st.FindBySource(index);
                 if (!sn.IsNull && st.KindOf(sn.Index) == (byte)StyledNodeKind.Element)
@@ -1945,13 +1945,28 @@ public sealed partial class HtmlPage
 
     // Whether the flat tree shows the children of a node otherwise than the document has them (CSS Scoping 2.2): a host, a slot, a shadow root, or
     // content that no flat tree places (a child of a host that no slot takes). Every other element in a shadow tree has its own children, in order.
-    private static bool RearrangesChildren(StyledTree st, Node parent) =>
-        parent.IsShadowRoot || parent.IsShadowHost || parent.IsSlot || (st.FindBySource(parent.Index).IsNull && !InLightTree(parent));
+    private bool RearrangesChildren(StyledTree st, Node parent) =>
+        parent.IsShadowRoot || parent.IsShadowHost || parent.IsSlot || (st.FindBySource(parent.Index).IsNull && !InLightTree(parent) && !InHidden(st, parent));
+
+    // Whether the closest node at or above that is styled is display: none, so nothing below it is shown, in a shadow tree or out of one.
+    private bool InHidden(StyledTree st, Node node)
+    {
+        for (Node a = node; !a.IsNull; a = ParentOrHost(a))
+        {
+            StyledNode s = st.FindBySource(a.Index);
+            if (!s.IsNull)
+            {
+                return a.IsElement && _front!.CascadedDisplayIsNone(s.Index);
+            }
+        }
+
+        return false;
+    }
 
     // Where a node came, went or moved somewhere the flat tree differs from the light tree (CSS Scoping 2.2), the host above is built again.
-    private static void AddHostsAboveChanges(SortedSet<int> set, StyledTree st, DocumentChanges changes, WorkingSnapshot from, WorkingSnapshot to, ReadOnlySpan<int> oldToNew)
+    private void AddHostsAboveChanges(SortedSet<int> set, StyledTree st, DocumentChanges changes, WorkingSnapshot from, WorkingSnapshot to, ReadOnlySpan<int> oldToNew)
     {
-        static void AddNew(SortedSet<int> set, StyledTree st, Node parent)
+        void AddNew(SortedSet<int> set, StyledTree st, Node parent)
         {
             if (!parent.IsNull && RearrangesChildren(st, parent) && ClosestHost(parent) is { IsNull: false } host)
             {
@@ -1960,7 +1975,7 @@ public sealed partial class HtmlPage
         }
 
         // A place in the old tree: the host above it, or what became of one of that host's ancestors.
-        static void AddOld(SortedSet<int> set, StyledTree st, Node parent, WorkingSnapshot to, ReadOnlySpan<int> oldToNew)
+        void AddOld(SortedSet<int> set, StyledTree st, Node parent, WorkingSnapshot to, ReadOnlySpan<int> oldToNew)
         {
             if (parent.IsNull || InLightTree(parent))
             {

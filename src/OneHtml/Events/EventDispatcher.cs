@@ -123,7 +123,7 @@ public static class EventDispatcher
                 for (int i = 0; i < count; i++)
                 {
                     EventTargetRef inv = path[i].Invocation;
-                    if (inv.IsNode && BuiltInActivation.Has(inv.Node, st) && (i == 0 || !path[i].ShadowAdjusted.IsNull || e.Bubbles))
+                    if (inv.IsNode && BuiltInActivation.Has(inv.Node, e, st) && (i == 0 || !path[i].ShadowAdjusted.IsNull || e.Bubbles))
                     {
                         activationTarget = inv;
                         break;

@@ -73,6 +73,12 @@ internal sealed class Arena
     public Dictionary<int, int>? ParserForms;
 
     /// <summary>The reference target of a shadow root, or null.</summary>
+    // Whether the node links, names and shadow roots of the first Count nodes are those of another arena.
+    public bool SameLinks(Arena other) =>
+        Kind.AsSpan(0, Count).SequenceEqual(other.Kind.AsSpan(0, Count)) && Name.AsSpan(0, Count).SequenceEqual(other.Name.AsSpan(0, Count))
+        && First.AsSpan(0, Count).SequenceEqual(other.First.AsSpan(0, Count)) && Next.AsSpan(0, Count).SequenceEqual(other.Next.AsSpan(0, Count))
+        && Aux.AsSpan(0, Count).SequenceEqual(other.Aux.AsSpan(0, Count));
+
     public string? RefTargetOf(int root) => RefTargets is not null && RefTargets.TryGetValue(root, out string? v) ? v : null;
 
     /// <summary>Sets or (with null) clears the reference target of a root. Only used while the arena is being built.</summary>

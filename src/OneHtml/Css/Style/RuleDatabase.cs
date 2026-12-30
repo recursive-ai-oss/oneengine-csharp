@@ -1661,6 +1661,12 @@ internal sealed partial class RuleGatherer
 
     public RuleGatherer(Document doc, StyleContext ctx, StyleSourceOptions opts, CancellationToken ct)
     {
+        // The rules keep their owner elements, which are read after a page has given this version up.
+        if (doc.Recycled)
+        {
+            doc.KeepsOwners = true;
+        }
+
         _doc = doc;
         _ctx = ctx;
         _opts = opts;
@@ -4325,7 +4331,8 @@ internal sealed partial class RuleGatherer
         var documents = new Dictionary<Document, int>(ReferenceEqualityComparer.Instance);
         foreach (GatherSegment s in before.Segments)
         {
-            if (s.Owner.Document is { } d && !ReferenceEquals(d, _doc))
+            // A page's versions share a few sets of arrays, so holding on to one of them keeps nothing alive.
+            if (s.Owner.Document is { Recycled: false } d && !ReferenceEquals(d, _doc))
             {
                 documents[d] = documents.GetValueOrDefault(d) + s.Rules.Length + 1;
             }

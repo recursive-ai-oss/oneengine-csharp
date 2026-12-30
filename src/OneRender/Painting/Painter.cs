@@ -595,6 +595,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _vpRange = _scroll is null ? default : ScrollState.GetViewportRange(_tree, _vw, _vh);
 
         ResolveEditing(in options);
+        ResolveScrolledFields(in options);
         ResolveHostEditing(in options);
         ResolveSpelling(in options);
         ResolveHighlights(in options);

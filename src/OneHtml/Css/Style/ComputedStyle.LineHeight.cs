@@ -82,11 +82,13 @@ public sealed partial class ComputedStyle
     {
         if (Parent is not { } parent)
         {
-            return context with { LineHeight = 1.2 * 16, RootLineHeight = 1.2 * 16 };
+            double initial = Basis.FontMetrics is { } fonts ? fonts.Measure(null, 16).NormalLine * 16 : 1.2 * 16;
+            return context with { LineHeight = initial, RootLineHeight = initial };
         }
 
         return context with { LineHeight = parent.LineHeightOrFallback, RootLineHeight = Root.LineHeightOrFallback };
     }
 
-    private double LineHeightOrFallback => LineHeightPx is var px && px < 0 ? 1.2 * FontSizePx : InContext(px);
+    private double LineHeightOrFallback => LineHeightPx is var px && px >= 0 ? InContext(px)
+        : Basis.FontMetrics is { } fonts ? InContext(fonts.Measure(this, FontSizePx).NormalLine * FontSizePx) : 1.2 * FontSizePx;
 }

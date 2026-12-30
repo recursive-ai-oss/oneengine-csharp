@@ -487,7 +487,7 @@ public sealed partial class HtmlFrontEnd
 
     // The declarations of one box that reach counters or quotation marks. The display matters only for a box that counts, or a generated
     // one, so that showing and hiding other elements stays in place.
-    private readonly record struct Counting(string? Reset, string? Increment, string? Set, bool ListItem, string Type, string Contain, string ContentVisibility, string? Display, string? Content, string? Quotes)
+    private readonly record struct Counting(string? Reset, string? Increment, string? Set, bool ListItem, string Type, string Contain, string ContainerType, string ContentVisibility, string? Display, string? Content, string? Quotes)
     {
         private static readonly CascadeProperty CounterReset = new("counter-reset");
         private static readonly CascadeProperty CounterIncrement = new("counter-increment");
@@ -495,6 +495,7 @@ public sealed partial class HtmlFrontEnd
         private static readonly CascadeProperty DisplayProperty = new("display");
         private static readonly CascadeProperty ListStyleType = new("list-style-type");
         private static readonly CascadeProperty ContainProperty = new("contain");
+        private static readonly CascadeProperty ContainerTypeProperty = new("container-type");
         private static readonly CascadeProperty ContentVisibilityProperty = new("content-visibility");
         private static readonly CascadeProperty ContentProperty = new("content");
         private static readonly CascadeProperty QuotesProperty = new("quotes");
@@ -505,7 +506,7 @@ public sealed partial class HtmlFrontEnd
             string display = DisplayProperty.TextIn(cs);
             bool listItem = display.Contains("list-item", StringComparison.Ordinal);
             bool counts = generated || listItem || reset is not null || increment is not null || set is not null;
-            return new Counting(reset, increment, set, listItem, ListStyleType.TextIn(cs), ContainProperty.TextIn(cs), ContentVisibilityProperty.TextIn(cs),
+            return new Counting(reset, increment, set, listItem, ListStyleType.TextIn(cs), ContainProperty.TextIn(cs), ContainerTypeProperty.TextIn(cs), ContentVisibilityProperty.TextIn(cs),
                 counts ? display : null, generated ? ContentProperty.TextIn(cs) : null, generated ? QuotesProperty.TextIn(cs) : null);
         }
 
