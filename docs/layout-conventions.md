@@ -379,3 +379,18 @@ CSS Sizing 4 section 5.2.1, with these choices:
 - `align-content` of a block container keeps content that is taller than the box at the start unless the value says `unsafe`. Inside
   columns it applies only to a box that `break-inside: avoid` keeps in one column (observed in Chrome 156).
 - A table inside a cell does not pass what its percentage columns ask for on to the outer column, but its own width follows them.
+
+## Line wrapping at spaces (CSS Text 3 section 5.1)
+
+- A line may wrap after any U+0020 that wraps, also before marks UAX #14 keeps with what precedes them across a space (`!`, `)`, `,`, `/`,
+  U+3002) and after an opening mark followed by a space (observed in Chrome 156). No break is added before other white space or a forced
+  break.
+- Inline boxes with nothing in them and no width, right after a collapsible space, stay on the line that space ends (observed in Chrome
+  156).
+- `text-wrap-style: balance` leaves the first lines of a block alone when its `::first-line` style measures text differently (font,
+  letter or word spacing): counting every line with that style could add a line. Chrome 156 does balance such a block.
+
+## Web font collections (CSS Fonts 4 section 4.3.2)
+
+- An `@font-face` `url()` naming a TrueType or OpenType collection loads the face whose PostScript name is the URL's fragment, else the
+  first face. A fragment that names none of the first 256 faces fails the source. WOFF2 collections are not read.
