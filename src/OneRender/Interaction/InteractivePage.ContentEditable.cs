@@ -672,7 +672,7 @@ public sealed partial class InteractivePage
         }
 
         // Paste as plain text is Ctrl+Shift+V, with Alt as well where a page follows another platform's chord; all that is pasted here is text.
-        if (ctrl && alt && shift && input.ShortcutKey.Equals("v", StringComparison.OrdinalIgnoreCase))
+        if (ctrl && shift && input.ShortcutKey.Equals("v", StringComparison.OrdinalIgnoreCase))
         {
             outcome = HostPaste(t, ct, asPlainText: true);
             return true;

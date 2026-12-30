@@ -26,6 +26,9 @@ public sealed partial class InteractivePage
         }
 
         // Like a pointer input: a listener's commit renumbers the page, and the key's own default action still holds nodes of the numbering it started with.
+        // Paste as plain text (Ctrl+Shift+V, with Alt as well in another platform's chord) offers the page and the edit the text alone.
+        _pastesPlainText = input.Down && (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 && (input.Modifiers & KeyModifiers.Shift) != 0
+            && input.ShortcutKey.Equals("v", StringComparison.OrdinalIgnoreCase);
         _holdReplaced++;
         _keyDepth++;
         InputOutcome result;
@@ -36,6 +39,7 @@ public sealed partial class InteractivePage
         finally
         {
             _keyDepth--;
+            _pastesPlainText = false;
             if (--_holdReplaced == 0 && _events.Depth == 0)
             {
                 _replacedInDispatch.Clear();

@@ -95,4 +95,36 @@ public class EditingCaretAndSpaceTests
         Assert.True(p.TryGetMutableSelection(out MutableNode node, out int start, out MutableNode end, out int offset));
         Assert.Equal((image.Parent, 1, image.Parent, 2), (node, start, end, offset));
     }
+
+    [Theory]
+    [InlineData("<div id=h contenteditable></div>")]
+    [InlineData("<input id=h>")]
+    public void PasteAsPlainTextOffersTheTextAlone(string markup)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><body>" + markup);
+        InteractivePage p = Make(md);
+        var clipboard = new Both();
+        p.Clipboard = clipboard;
+        MutableNode h = md.GetElementById("h");
+        p.Focus(h, FocusReason.Script);
+        var seen = new List<string>();
+        p.Events.AddEventListener(EventTarget.Of(p.FocusedElement), "paste", e => seen.Add(string.Join(",", ((ClipboardEvent)e).ClipboardData!.Types)));
+        p.HandleKey(Ix.Key("V", true, KeyModifiers.Control | KeyModifiers.Shift));
+        Assert.Equal(["text/plain"], seen);
+    }
+
+    private sealed class Both : IDataClipboard
+    {
+        public string? GetText() => "abc";
+
+        public void SetText(string text)
+        {
+        }
+
+        public void Read(DataTransfer data) => data.SetData("text/html", "<b>abc</b>");
+
+        public void Write(DataTransfer data)
+        {
+        }
+    }
 }
