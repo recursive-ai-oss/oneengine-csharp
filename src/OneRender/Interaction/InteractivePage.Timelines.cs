@@ -128,6 +128,13 @@ public sealed partial class InteractivePage
                 MotionOf(core)?.ResolveRangeKeyframes(a);
             }
         }
+
+        // Keyframes replaced since the last frame have no place yet.
+        if (core is AnimationInstance { Ranged: { } plan, Progress: not null } placed && Array.Exists(plan.Offsets, double.IsNaN))
+        {
+            PrepareAnimationOperation();
+            MotionOf(core)?.ResolveRangeKeyframes(placed);
+        }
     }
 
     private int TimelineKeyOf(ProgressTimelineKind kind, Node element) =>
