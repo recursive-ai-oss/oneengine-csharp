@@ -184,32 +184,42 @@ internal sealed partial class AnimationController
 
     // ------------------------------------------------------------------------------------------------------------ frame step
 
+    /// <summary>
+    /// Runs the tasks that wait for a frame, with the current time of each timeline as their ready time (Web Animations 1 §4.4.8, §4.4.9).
+    /// </summary>
+    internal void RunPendingTasks()
+    {
+        if (_pendingTasks.Count == 0)
+        {
+            return;
+        }
+
+        int waiting = 0;
+        for (int i = 0; i < _pendingTasks.Count; i++)
+        {
+            TimedAnimation t = _pendingTasks[i];
+
+            // An animation whose progress timeline is inactive stays pending until the timeline has a time.
+            if (t.Progress is { } p && double.IsNaN(p.Time) && t.Pending != PendingKind.None)
+            {
+                _pendingTasks[waiting++] = t;
+                continue;
+            }
+
+            t.InPendingList = false;
+            t.RunPendingTask();
+        }
+
+        _pendingTasks.RemoveRange(waiting, _pendingTasks.Count - waiting);
+        _parkedTasks = waiting;
+    }
+
     // Web Animations 1 §4.4.18 "update animations and send events", without the dispatching: tasks that waited for the first frame run,
     // finished states update, replaced animations go, and animations with no effect leave the element.
     private MotionLevel RunFrameStep()
     {
         MotionLevel level = MotionLevel.None;
-        if (_pendingTasks.Count > 0)
-        {
-            int waiting = 0;
-            for (int i = 0; i < _pendingTasks.Count; i++)
-            {
-                TimedAnimation t = _pendingTasks[i];
-
-                // An animation whose progress timeline is inactive stays pending until the timeline has a time.
-                if (t.Progress is { } p && double.IsNaN(p.Time) && t.Pending != PendingKind.None)
-                {
-                    _pendingTasks[waiting++] = t;
-                    continue;
-                }
-
-                t.InPendingList = false;
-                t.RunPendingTask();
-            }
-
-            _pendingTasks.RemoveRange(waiting, _pendingTasks.Count - waiting);
-            _parkedTasks = waiting;
-        }
+        RunPendingTasks();
 
         for (int i = 0; i < _registry.Count; i++)
         {

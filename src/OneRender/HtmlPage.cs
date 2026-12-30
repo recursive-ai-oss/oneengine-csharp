@@ -838,6 +838,12 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
 
         if (motion is not null && sampleAt > now)
         {
+            if (previous is null)
+            {
+                // A page rendered once at a later time had its first frame at the clock's start.
+                motion.RunPendingTasks();
+            }
+
             motion.Tick(sampleAt);
         }
 

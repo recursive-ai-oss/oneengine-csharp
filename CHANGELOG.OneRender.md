@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (animation start times)
+
+- A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
+- `InteractivePage.StartPendingAnimations` (new) ends a rendering update, so animations made in its frame callbacks start at the current frame.
+
 ### Fixed (anchor positioning)
 
 - A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.

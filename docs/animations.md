@@ -21,6 +21,16 @@ Normative notes for the behavior in `Animation/` where the specifications leave 
 
 The controller keeps every animation as the timing state of Web Animations 1 §4.4 (start time, hold time, playback rate, pending task) shared by CSS animations, CSS transitions and script animations, so the same procedures serve all three; `script-runtime.md` lists the public operations. Order of effects within a property: base style, transitions, CSS animations by `animation-name`, script animations by creation. An animation is sampled with its local time = current time, so a CSS animation paused by `animation-play-state` is an animation with a hold time and no start time.
 
+## Start times
+
+A new CSS animation or transition, and a play or pause that waits to be ready, becomes ready at a frame (Web Animations 1 §4.4.8, §4.4.9), and its start time is counted from that frame's timeline time:
+
+- what is made between frames, or before the first one (the page load), is ready at the next `Advance`, so it starts at that frame;
+- what is made or played during a rendering update, after `Advance` (a host's animation frame callbacks, and the styles they change), is ready when the host calls `StartPendingAnimations` before painting, so it starts at the current frame. A host without such callbacks need not call it;
+- a page rendered once at a later time (`HtmlPageOptions.AnimationTime`) had its first frame at the clock's start.
+
+Until it is ready a new animation shows its first moment and script reads no start time.
+
 ## Scheduling frames
 
 `IsAnimating` is true while anything changes over time, seen or not. `NextAnimationFrameTime` says when a frame is needed, in the clock of `Advance`:
