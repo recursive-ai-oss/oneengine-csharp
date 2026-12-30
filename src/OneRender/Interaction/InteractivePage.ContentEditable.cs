@@ -230,7 +230,7 @@ public sealed partial class InteractivePage
             StyledNode s = _page.Styled.FindBySource(n.Index);
             if (!s.IsNull)
             {
-                return !s.Values.Display.IsInlineLevel && !s.Values.Display.IsNone && !s.Values.Display.IsContents;
+                return !s.Values.Display.IsNone && !s.Values.Display.IsContents && (!s.Values.Display.IsInlineLevel || IsFlexOrGridItem(m));
             }
         }
 
@@ -431,19 +431,23 @@ public sealed partial class InteractivePage
         }
 
         DomPoint from = c.Start, to = c.End;
-        if (c.Collapsed && inputType.StartsWith("delete", StringComparison.Ordinal) && inputType != "deleteByCut")
+        bool deletes = inputType.StartsWith("delete", StringComparison.Ordinal);
+        if (c.Collapsed && inputType is "deleteContentBackward" or "deleteContentForward"
+            && c.Dom.RuleBeside(c.Focus, inputType.EndsWith("Forward", StringComparison.Ordinal)) is { IsNull: false } rule)
+        {
+            int at = HostDom.IndexOf(rule);
+            return [new(new BoundaryPoint(rule.Parent, at), new BoundaryPoint(rule.Parent, at + 1))];
+        }
+
+        if (c.Collapsed && deletes && inputType != "deleteByCut")
         {
             bool forward = inputType.EndsWith("Forward", StringComparison.Ordinal);
             bool word = inputType.StartsWith("deleteWord", StringComparison.Ordinal);
-            DomPoint step = word ? c.Dom.StepWord(c.Focus, forward) : c.Dom.Step(c.Focus, forward);
-            if (forward)
-            {
-                to = step;
-            }
-            else
-            {
-                from = step;
-            }
+            (from, to) = c.Dom.DeleteStep(c.Focus, forward, word);
+        }
+        else if (!c.Collapsed && deletes)
+        {
+            c.Dom.DeletedSpan(ref from, ref to);
         }
 
         if (from.Node.IsNull || to.Node.IsNull)
@@ -456,10 +460,25 @@ public sealed partial class InteractivePage
             c.Dom.ShapeDeleteRange(ref from, ref to);
         }
 
+        if (deletes)
+        {
+            c.Dom.EndBeforeBlock(ref from, ref to);
+        }
+
         return new StaticRange[] { new(new BoundaryPoint(from.Node, from.Offset), new BoundaryPoint(to.Node, to.Offset)) };
     }
 
-    private static DomPoint ReplaceSelection(HostDom d, DomPoint s, DomPoint e) => s.Node.Equals(e.Node) && s.Offset == e.Offset ? s : d.DeleteRange(s, e);
+    // Formatting the selection leaves empty goes with it.
+    private static DomPoint ReplaceSelection(HostDom d, DomPoint s, DomPoint e)
+    {
+        if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
+        {
+            return s;
+        }
+
+        d.PrunesEmptied = !d.Plain;
+        return d.DeleteRange(s, e);
+    }
 
     // Where the last typed text ended: typing goes on from there, also at the end of a link.
     private DomPoint _typedEnd;
@@ -475,7 +494,9 @@ public sealed partial class InteractivePage
 
             if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
-                after = d.InsertText(s.Node.Equals(_typedEnd.Node) && s.Offset == _typedEnd.Offset ? s : d.OutOfLink(s), text);
+                bool goesOn = s.Node.Equals(_typedEnd.Node) && s.Offset == _typedEnd.Offset;
+                DomPoint at = inputType == "insertText" ? d.DropCollapsedAt(s) : s;
+                after = d.InsertText(goesOn ? at : d.OutOfLink(at), text);
             }
             else if (!d.TryTypeOverInLink(s, e, text, out after))
             {
@@ -494,11 +515,17 @@ public sealed partial class InteractivePage
             return ReplaceSelection(d, s, e);
         }
 
+        // Text typed over a selection inside a link stays in the link, also when all the link's text is selected; over a selection that
+        // goes on past the link's end it goes after the link.
         s = d.TypingStart(s, e);
+        MutableNode link = d.LinkAround(s.Node);
+        bool within = !link.IsNull && HostDom.EndsIn(link, e);
+        d.KeptLink = within ? link : default;
         d.KeepsTypingPlace = d.PrunesEmptied = true;
         DomPoint at = d.DeleteRange(s, e);
         d.KeepsTypingPlace = false;
-        return at;
+        d.KeptLink = default;
+        return !link.IsNull && !within ? d.OutOfLink(at) : at;
     }
 
     // A plaintext-only host has no paragraphs: Enter is a line break there, as browsers report it.
@@ -527,7 +554,14 @@ public sealed partial class InteractivePage
     }
 
     private InputOutcome HostInsertLineBreak(double time, CancellationToken ct) =>
-        HostEdit("insertLineBreak", null, time, (d, s, e) => d.InsertLineBreak(ReplaceSelection(d, s, e)), ct);
+        HostEdit("insertLineBreak", null, time, (d, s, e) =>
+        {
+            // The break goes inside the formatting the selection started in.
+            d.KeepsTypingPlace = true;
+            DomPoint at = ReplaceSelection(d, s, e);
+            d.KeepsTypingPlace = false;
+            return d.InsertLineBreak(at);
+        }, ct);
 
     private InputOutcome HostDelete(bool forward, bool word, double time, CancellationToken ct)
     {
@@ -574,10 +608,28 @@ public sealed partial class InteractivePage
             }, ct);
         }
 
+        if (c.Collapsed && !word && c.Dom.RuleBeside(c.Focus, forward) is { IsNull: false } rule)
+        {
+            // A rule goes alone: the blocks around it stay apart, and the caret stays where it is.
+            return HostEdit(type, null, time, (d, s, e) =>
+            {
+                MutableNode parent = rule.Parent;
+                int at = HostDom.IndexOf(rule);
+                parent.RemoveChild(rule);
+                return s.Node.Equals(parent) && s.Offset > at ? new DomPoint(parent, s.Offset - 1) : s;
+            }, ct);
+        }
+
+        if (!forward && c.Collapsed && !word && c.Dom.EmptyNestedItem(c.Focus) is { IsNull: false } empty)
+        {
+            // Backspace in an empty item of a nested list moves the item up a level.
+            return HostEdit(type, null, time, (d, s, e) => d.Outdent(empty), ct);
+        }
+
         if (c.Collapsed)
         {
-            DomPoint to = word ? c.Dom.StepWord(c.Focus, forward) : c.Dom.Step(c.Focus, forward);
-            if (to.Node.Equals(c.Focus.Node) && to.Offset == c.Focus.Offset)
+            (DomPoint a, DomPoint b) = c.Dom.DeleteStep(c.Focus, forward, word);
+            if (a.Equals(b))
             {
                 // Nothing lies that way (the edge of the host): browsers still ask with a beforeinput over an empty range, and no input follows.
                 _lastTime = Math.Max(_lastTime, time);
@@ -588,22 +640,31 @@ public sealed partial class InteractivePage
 
         InputOutcome deleted = HostEdit(type, null, time, (d, s, e) =>
         {
+            bool wholeLines = false;
             if (s.Node.Equals(e.Node) && s.Offset == e.Offset)
             {
-                DomPoint to = word ? d.StepWord(s, forward) : d.Step(s, forward);
-                (s, e) = forward ? (s, to) : (to, s);
+                (s, e) = d.DeleteStep(s, forward, word);
+                d.FromCaret = true;
+            }
+            else if (!d.Plain)
+            {
+                wholeLines = d.IsWholeLines(s, e);
+                if (!wholeLines)
+                {
+                    d.DeletedSpan(ref s, ref e);
+                }
             }
 
             // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
             d.PrunesEmptied = !word;
             d.JoinsBlocks = !d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
-            d.HoldsEmptiedLines = !d.JoinsBlocks
+            d.HoldsEmptiedLines = !d.JoinsBlocks && !wholeLines
                 && (s.Node.Kind == NodeKind.Text ? !(s.Node.Equals(e.Node) && s.Node.Data.AsSpan(s.Offset, e.Offset - s.Offset).Contains('\n'))
                     : HostDom.ChildAt(s.Node, s.Offset) is not { IsNull: false, Kind: NodeKind.Element, LocalName: "br" });
             return d.DropCollapsedLead(d.DeleteRange(s, e));
         }, ct);
         // Where some of the start's text is left, what is typed goes beside it as it stands.
-        if (removed is not null && (lead.Parent.IsNull || lead.Data.Length == 0))
+        if (removed is not null && (!HostDom.IsInclusiveAncestor(c.Host, lead) || lead.Data.Length == 0))
         {
             removed.AddTo(_editing);
             _editing.At = SelectionKey();
@@ -758,7 +819,9 @@ public sealed partial class InteractivePage
         switch (key)
         {
             case "Enter":
-                outcome = shift ? HostInsertLineBreak(t, ct) : HostInsertParagraph(t, ct);
+                // In a plaintext-only host the key is a line break, also inside a block (unless the whole document is being designed); the
+                // insertParagraph command still splits one.
+                outcome = shift || (c.Dom.Plain && !DesignMode) ? HostInsertLineBreak(t, ct) : HostInsertParagraph(t, ct);
                 return true;
             case "Backspace":
                 outcome = HostDelete(false, false, t, ct);

@@ -421,4 +421,38 @@ public class ScrollbarGutterTests
             Assert.Equal(15, r.X, 6);
         }
     }
+
+    [Theory]
+    [InlineData("stable")]
+    [InlineData("stable both-edges")]
+    public void AVerticalFlowsGutterAtTheInlineEdgesDoesNotShortenTheBarAlongTheBlockAxis(string gutter)
+    {
+        // CSS Overflow 4 §3: the gutters are at the inline edges, so the horizontal bar of a vertical-rl box runs its full width.
+        static byte[] BarRow(string extra)
+        {
+            HtmlPage page = HtmlPage.Create(Head + "#s{writing-mode:vertical-rl;width:200px;height:200px;overflow-x:scroll;" + extra + "}</style></head><body><div id=s><div style='width:400px;height:100%'></div></div></body></html>", Options());
+            var list = new DisplayList();
+            new Painter().Paint(page.Fragments, list, new PaintOptions(500, 400) { Scroll = page.Scroll });
+            RgbaImage image = DisplayListRasterizer.Render(list, 500, 400, new RasterOptions { Background = PaintColor.White });
+            Assert.True(page.Fragments.TryGetBorderBox(page.Document.GetElementById("s"), out Rect r));
+            return image.Pixels.AsSpan(((int)(r.Y + r.Height - 8) * 500 + (int)r.X) * 4, 200 * 4).ToArray();
+        }
+
+        Assert.Equal(BarRow(string.Empty), BarRow("scrollbar-gutter:" + gutter));
+    }
+
+    [Fact]
+    public void AStableBothEdgesViewportGutterStartsTheInitialContainingBlockAndAddsNoScroll()
+    {
+        // CSS Overflow 4 §3: positioned boxes of the initial containing block start past the start gutter, as the root box does.
+        InteractivePage p = InteractivePage.Create(
+            Head + ":root{scrollbar-gutter:stable both-edges}body{margin:0}div{position:absolute;width:100px;height:50px}</style></head><body>"
+            + "<div id=a style='left:-20px'></div><div id=b style='right:0'></div><div id=c style='position:fixed;left:0'></div>"
+            + "<div id=d style='position:static;width:auto'></div></body></html>",
+            Options(), null);
+        double Left(string id) => p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById(id)).X;
+        Assert.Equal((-5d, 385d, 15d, 15d), (Left("a"), Left("b"), Left("c"), Left("d")));
+        Assert.Equal(470, p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById("d")).Width);
+        Assert.Equal(0, ScrollState.GetViewportRange(p.Page.Fragments, 500, 400).MaxX);
+    }
 }

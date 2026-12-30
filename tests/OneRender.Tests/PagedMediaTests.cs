@@ -570,3 +570,18 @@ public class PagedMediaTests
         Assert.True(onSecond);
     }
 }
+
+/// <summary>Paged Media 3 with a vertical root: pages of different widths each show the whole of their own page area.</summary>
+public class PagedVerticalRootWidthTests
+{
+    [Fact]
+    public void AWiderLaterPageHasARegionAsWideAsItsPageArea()
+    {
+        PagedDocument doc = PagedDocument.Create(
+            "<!DOCTYPE html><style>@page{margin-right:50px}@page :first{margin-right:100px}:root{writing-mode:vertical-rl}body{margin:0}</style>"
+            + "<div>a</div><div style='break-before:page'>b</div>",
+            new PagedOptions(FontProviders.CreateDefault()) { DefaultPage = new PageGeometry(600, 400, 0, 0, 0, 0) });
+        Assert.Equal(500, doc.GetPage(0).ContentRegion.Width);
+        Assert.Equal(550, doc.GetPage(1).ContentRegion.Width);
+    }
+}

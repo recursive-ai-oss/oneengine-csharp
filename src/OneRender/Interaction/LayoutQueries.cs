@@ -978,6 +978,17 @@ public sealed partial class LayoutQueries
         }
 
         int client = ClientWidth(element);
+        // CSSOM View §6: a replaced element has no scrolling box (the clip the user agent sheet gives svg is not one), so its area is its padding box.
+        if (!IsRoot(s) && f.Box.Kind == BoxKind.Replaced)
+        {
+            return client;
+        }
+
+        if (TryFieldExtent(s, f, horizontal: true, out double text))
+        {
+            return Math.Max(client, Round(text / Z(s)));
+        }
+
         if (!IsRoot(s) && s.Values.SkipsContents)
         {
             // CSS Containment 2 §4: there is nothing in the box to scroll to, though its contents are laid out so that they can be measured.
@@ -1027,7 +1038,12 @@ public sealed partial class LayoutQueries
         if (_hits.IsScrollContainer(f.Index) && ScrollbarBits.Applies(in s.Values))
         {
             Box sb = f.Box;
-            ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out leftGutter, out _, out _);
+            ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out leftGutter, out double besideGutter, out _);
+            if (sb.Values.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl)
+            {
+                // The content of a vertical right-to-left frame stands beside the right-hand scrollbar; the recorded overflow does not.
+                reach -= besideGutter;
+            }
         }
 
         double zoom = Z(s);
@@ -1054,6 +1070,17 @@ public sealed partial class LayoutQueries
         }
 
         int client = ClientHeight(element);
+        // CSSOM View §6: a replaced element has no scrolling box (the clip the user agent sheet gives svg is not one), so its area is its padding box.
+        if (!IsRoot(s) && f.Box.Kind == BoxKind.Replaced)
+        {
+            return client;
+        }
+
+        if (TryFieldExtent(s, f, horizontal: false, out double text))
+        {
+            return Math.Max(client, Round(text / Z(s)));
+        }
+
         if (!IsRoot(s) && s.Values.SkipsContents)
         {
             return client;
@@ -1079,9 +1106,67 @@ public sealed partial class LayoutQueries
             reach = ReachOf(f, horizontal: false, IsViewportElement(element, s));
         }
 
+        if (s.Values.WritingMode == WritingModeKind.SidewaysLr && _hits.IsScrollContainer(f.Index) && ScrollbarBits.Applies(in s.Values))
+        {
+            // The content stands above the bottom scrollbar; the recorded overflow does not.
+            Box sb = f.Box;
+            ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out _, out _, out double bottomGutter);
+            reach -= bottomGutter;
+        }
+
         double zoom = Z(s);
         int height = Math.Max(client, Round((reach - f.Border.Top) / zoom));
         return height;
+    }
+
+    // HTML §15.5.1: a single-line text field scrolls its text along the line inside its content box, so in that axis its scrolling area is
+    // the text alone, without the padding, wherever alignment or direction put it.
+    private static bool TryFieldExtent(StyledNode control, Fragment f, bool horizontal, out double extent)
+    {
+        extent = 0;
+        Box box = f.Box;
+        if (box.Values.Control is not (Forms.ControlKind.TextField or Forms.ControlKind.Password)
+            || (box.Values.WritingMode is WritingModeKind.HorizontalTb) != horizontal)
+        {
+            return false;
+        }
+
+        // A placeholder is not part of the value and cannot be scrolled to.
+        for (StyledNode c = control.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (c.Kind == StyledNodeKind.Text)
+            {
+                if (c.Text.IsEmpty)
+                {
+                    return true;
+                }
+
+                break;
+            }
+        }
+
+        double start = double.MaxValue, end = double.MinValue;
+        TextSpan(f, 0, 0, horizontal, 0, ref start, ref end);
+        extent = Math.Max(0, end - start);
+        return true;
+    }
+
+    // A field's content is a line box holding its text, a few levels at most.
+    private static void TextSpan(Fragment f, double ox, double oy, bool horizontal, int depth, ref double start, ref double end)
+    {
+        for (Fragment c = f.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            Rect r = c.BorderBox;
+            if (c.Kind == FragmentKind.Text)
+            {
+                start = Math.Min(start, horizontal ? ox + r.X : oy + r.Y);
+                end = Math.Max(end, horizontal ? ox + r.Right : oy + r.Bottom);
+            }
+            else if (depth < 8)
+            {
+                TextSpan(c, ox + r.X, oy + r.Y, horizontal, depth + 1, ref start, ref end);
+            }
+        }
     }
 
     // How far the content of a box that does not scroll reaches. Measuring it reads the box's subtree, so the answer is kept until layout or
@@ -1209,8 +1294,7 @@ public sealed partial class LayoutQueries
         if (_owner is not null && !element.IsNull)
         {
             // A single-line field being edited scrolls its text inside itself (HTML §15.5.1); that offset is its scrollLeft.
-            double editing = _owner.FieldScrollLeft(element);
-            if (editing >= 0)
+            if (_owner.FieldScrollLeft(element) is { } editing)
             {
                 return (editing / Z(s), 0);
             }

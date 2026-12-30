@@ -97,6 +97,10 @@ internal sealed partial class Fragmenter
     private double _fillerTallTop;
     private double _fillerEnd;
 
+    // Where the fragmentainer after a monolithic overflow resumes when what is left of it is lower than the repeated head there, or NaN.
+    private double _fillerResume;
+    private double _fillerResumeTop;
+
     private bool FindFiller(double limit, double start, double h, int k, out double y, out double cloneTop, out double cloneBottom, out bool inRow, out double rowBottom)
     {
         y = 0;
@@ -105,6 +109,7 @@ internal sealed partial class Fragmenter
         _fillerAvoidMono = false;
         _fillerTrailMargin = false;
         _fillerBeforeTail = false;
+        _fillerResume = double.NaN;
         inRow = false;
         rowBottom = 0;
         cloneTop = cloneBottom = 0;
@@ -137,7 +142,10 @@ internal sealed partial class Fragmenter
                 continue;
             }
 
-            double cut = limit - f.CloneBottom;
+            // Monolithic content taller than a page is not shortened by what each page repeats (a table's header and footer, cloned
+            // borders): it runs on through the pages at their full size, and the repeated boxes are drawn over it.
+            bool unreduced = _kind == FragmentationKind.Page && f.Mono && !f.Float && !f.Avoidable;
+            double cut = unreduced ? limit : limit - f.CloneBottom;
             // Monolithic content that fits a fragmentainer is moved, never cut. A box that is taller than the column it already starts is
             // not cut either: it overflows, and the flow goes on at the first break after it (CSS Break 4 section 4.1).
             if (f.Mono && ((_kind == FragmentationKind.Column && !f.Avoidable && (k + 1 >= _maxCols || _nestMode)) || (_kind == FragmentationKind.Column && !f.Avoidable && !f.Float && f.Top <= start + Eps) || (!f.BreakableFloat && Math.Max(f.Bottom - f.Top, f.Span) <= Math.Max(h, _monoH) + Eps)))
@@ -172,11 +180,29 @@ internal sealed partial class Fragmenter
                 rowBottom = f.RowBottom;
                 cloneTop = f.CloneTop;
                 cloneBottom = f.CloneBottom;
+                if (unreduced)
+                {
+                    Unreduced(cut, f.Bottom, ref cloneTop, ref cloneBottom);
+                }
+
                 return true;
             }
         }
 
         return false;
+    }
+
+    // The fragmentainer after a monolithic overflow cut at y repeats nothing while the overflow covers the repeated head; when it ends
+    // higher than that, what follows starts below the head.
+    private void Unreduced(double y, double end, ref double cloneTop, ref double cloneBottom)
+    {
+        if (end > y + Eps && end - y < cloneTop - Eps)
+        {
+            _fillerResume = end;
+            _fillerResumeTop = cloneTop;
+        }
+
+        cloneTop = cloneBottom = 0;
     }
 
     // Where to cut a fragmentainer that starts at start at its full height (limit) without cutting an unbreakable box that can move
@@ -390,6 +416,13 @@ internal sealed partial class Fragmenter
                         filler = true;
                         fy = limit;
                         res.Overflow = true;
+                        _fillerResume = double.NaN;
+                        double end = n < c1 ? _c[n].Ye : rowEnd;
+                        if (n < c1 && end - limit < _c[n].CloneTop - Eps)
+                        {
+                            _fillerResume = end;
+                            _fillerResumeTop = _c[n].CloneTop;
+                        }
                     }
                     else if (n < c1)
                     {
@@ -438,6 +471,11 @@ internal sealed partial class Fragmenter
 
                 nt = fT;
                 nb = fB;
+                if (!double.IsNaN(_fillerResume) && _kind == FragmentationKind.Page)
+                {
+                    ys = _fillerResume;
+                    nt = _fillerResumeTop;
+                }
             }
             else
             {

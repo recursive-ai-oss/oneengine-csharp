@@ -867,7 +867,57 @@ public sealed partial class ComputedStyle
     public bool ValueEquals(ComputedStyle other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return FirstDifference(other) is null;
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        // FirstDifference asks for every property there is. In one writing mode only the inherited ones and those one side declares can differ; the rest
+        // read their initial value on both.
+        if (_mode != other._mode)
+        {
+            return FirstDifference(other) is null;
+        }
+
+        for (int i = 0; i < _inherited.Length; i++)
+        {
+            StyleValue? a = _inherited[i];
+            StyleValue? b = other._inherited[i];
+            int id = PropertyIds.InheritedIds[i];
+            if (!ReferenceEquals(a, b) && IsCompared(id) && (a ?? InitialOf(id)).Text != (b ?? InitialOf(id)).Text)
+            {
+                return false;
+            }
+        }
+
+        // Both lists of declared properties are in order of the id.
+        for (int i = 0, j = 0; i < _ownIds.Length || j < other._ownIds.Length;)
+        {
+            int mine = i < _ownIds.Length ? _ownIds[i] : int.MaxValue;
+            int theirs = j < other._ownIds.Length ? other._ownIds[j] : int.MaxValue;
+            int id = Math.Min(mine, theirs);
+            StyleValue? a = mine == id ? _ownValues[i++] : null;
+            StyleValue? b = theirs == id ? other._ownValues[j++] : null;
+            if (!ReferenceEquals(a, b) && IsCompared(id) && (a ?? InitialOf(id)).Text != (b ?? InitialOf(id)).Text)
+            {
+                return false;
+            }
+        }
+
+        if (_custom.Values.Count != other._custom.Values.Count)
+        {
+            return false;
+        }
+
+        foreach (KeyValuePair<string, string> kv in _custom.Values)
+        {
+            if (!other._custom.Values.TryGetValue(kv.Key, out string? value) || value != kv.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -957,6 +1007,9 @@ public sealed partial class ComputedStyle
 
         return ReferenceEquals(_custom, other._custom) || (_custom.Values.SameAs(other._custom.Values) && SameNames(_custom.Tainted, other._custom.Tainted));
     }
+
+    // Whether a property is one a comparison reads: not an alias, and not a logical name, which Get turns into a physical one.
+    private bool IsCompared(int id) => PropertyIds.Info[id].LegacyAliasOf is null && LogicalMap.Physical(id, _mode) < 0;
 
     // The values of every property that is not custom. What an em or a percentage resolves to is then the same too, if the same holds up the tree.
     internal bool StandardValuesEqual(ComputedStyle other)

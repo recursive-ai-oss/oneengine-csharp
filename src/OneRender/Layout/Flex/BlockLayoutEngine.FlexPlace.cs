@@ -113,6 +113,18 @@ public sealed partial class BlockLayoutEngine
             if ((it.Flags & NeedCrossTrial) != 0)
             {
                 it.HypoCross = Math.Max(it.PBCross, it.TrialH);
+                if ((it.Flags & ReplacedFlag) != 0 && double.IsNaN(it.CrossStyle))
+                {
+                    // Flexbox §9.4 step 7: a replaced item with a natural ratio takes its height from the flexed width, not from the size it
+                    // had before flexing, and that height is held by its own min and max.
+                    Box k = _boxes.Make(it.Box);
+                    ref readonly ComputedValues iv = ref k.Values;
+                    double ratio = (!(iv.AspectRatio > 0) || iv.AspectRatioAuto) && iv.Frame == FlowFrame.HorizontalTb && !iv.HasInlineSizeContainment
+                        ? NaturalRatioOf(k)
+                        : 0;
+                    double inner = ratio > 0 ? it.Target / ratio : it.HypoCross - it.PBCross;
+                    it.HypoCross = Clamp(inner, it.MinC, it.MaxC) + it.PBCross;
+                }
             }
         }
 
@@ -535,7 +547,9 @@ public sealed partial class BlockLayoutEngine
                 it.X = physMain;
                 it.Y = physCross;
                 it.FinalW = mainBB;
-                it.FinalH = (it.Flags & StretchFlag) != 0 ? it.Cross : double.NaN;
+                it.FinalH = (it.Flags & StretchFlag) != 0 || ((it.Flags & ReplacedFlag) != 0 && (it.Flags & NeedCrossTrial) != 0 && double.IsNaN(it.CrossStyle))
+                    ? it.Cross
+                    : double.NaN;
             }
             else
             {

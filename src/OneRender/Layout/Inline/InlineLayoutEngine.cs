@@ -31,17 +31,52 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     {
     }
 
-    // Frees the workers' per-box tables; the next inline layout makes them again. Between layouts only.
+    // Frees the workers' per-box tables and the kept paragraphs; the next inline layout makes them again. Between layouts only.
     internal void ReleaseWorkers()
     {
         Array.Clear(_workers);
-        _prepared = null;
-        _lines = null;
+        Forget();
     }
 
     private Dictionary<int, InlineWorker.PreparedParagraph>? _prepared;
     private FragmentTree? _lines;
     private bool _keepPrepared;
+
+    // What the kept paragraphs were prepared from.
+    private BoxTree? _keptBoxes;
+    private IFontProvider? _keptFonts;
+    private int _keptEpoch, _keptFontVersion;
+
+    // How many fragments the kept lines had after the first layout that kept them or the last time they were gathered again, and a number for the
+    // layout running.
+    private int _linesBase, _serial;
+
+    // A later layout of a tree keeps a paragraph only once an earlier one has prepared it as it is now, so that a page changing from layout to layout
+    // keeps, and allocates, nothing for what changes. By box: the dirty stamp and the layout that first prepared it.
+    private (int Stamp, int Serial)[] _seen = [];
+    private int _firstSerial;
+
+    internal bool WorthKeeping(BoxTree boxes, int box, int stamp)
+    {
+        if (_serial == _firstSerial)
+        {
+            return true;
+        }
+
+        if (box >= _seen.Length)
+        {
+            Array.Resize(ref _seen, Math.Max(boxes.Count, box + 1) * 2);
+        }
+
+        ref (int Stamp, int Serial) seen = ref _seen[box];
+        if (seen.Serial > _firstSerial && seen.Stamp == stamp)
+        {
+            return seen.Serial != _serial;
+        }
+
+        seen = (stamp, _serial);
+        return false;
+    }
 
     // Off only for the test that compares the two.
     internal static bool ReusePreparedParagraphs { get => !t_reusePreparedParagraphsOff; set => t_reusePreparedParagraphsOff = !value; }
@@ -49,33 +84,112 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     [System.ThreadStatic]
     private static bool t_reusePreparedParagraphsOff;
 
-    // Between these two the box tree is one layout's: paragraphs prepared once are placed from what was kept.
-    internal void BeginLayout()
+    // Between these two the box tree does not change: paragraphs prepared once are placed from what was kept. With fonts, what is kept holds for later
+    // layouts of the same tree with the same faces, for each paragraph whose box was not marked dirty since; without, for this layout only.
+    internal void BeginLayout(BoxTree boxes, IFontProvider? fonts)
     {
         _keepPrepared = ReusePreparedParagraphs;
-        _prepared = null;
-        _lines = null;
+        _serial++;
+        int version = fonts?.Catalog.Version ?? 0;
+        // A box in a vertical writing mode is laid out through a view of its style that only lasts for the layout.
+        if (!_keepPrepared || fonts is null || !ReferenceEquals(_keptBoxes, boxes) || _keptEpoch != boxes.Epoch || !ReferenceEquals(_keptFonts, fonts) || _keptFontVersion != version
+            || boxes.Styled.Styles.HasVertical)
+        {
+            Forget();
+        }
+        else if (_lines is not null && _lines.Count > (2 * _linesBase) + 4096)
+        {
+            GatherLines(boxes);
+        }
+
+        if (_keptBoxes is null)
+        {
+            _firstSerial = _serial;
+        }
+
+        _keptBoxes = boxes;
+        _keptFonts = fonts;
+        _keptEpoch = boxes.Epoch;
+        _keptFontVersion = version;
     }
 
     internal void EndLayout()
     {
         _keepPrepared = false;
-        _prepared = null;
-        _lines = null;
         foreach (InlineWorker? worker in _workers)
         {
             if (worker is not null)
             {
                 worker.Prepared = null;
                 worker.Lines = null;
+                worker.Owner = null;
             }
         }
+
+        if (_keptFonts is null)
+        {
+            Forget();
+        }
+        else if (_linesBase == 0 && _lines is not null)
+        {
+            _linesBase = _lines.Count;
+        }
+    }
+
+    // Lines of paragraphs that changed or were placed at other widths stay behind in the tree: the ones still in use move to a new one, and
+    // paragraphs whose boxes changed, or left the tree, are dropped.
+    private void GatherLines(BoxTree boxes)
+    {
+        var gathered = new FragmentTree(boxes);
+        Fragment root = default;
+        foreach ((int box, InlineWorker.PreparedParagraph p) in _prepared!)
+        {
+            if (p.Stamp != boxes.DirtyStampOf(box))
+            {
+                _prepared.Remove(box);
+            }
+            else if (p.Copy >= 0)
+            {
+                if (root.IsNull)
+                {
+                    root = gathered.AddBox(default, boxes.Make(box), default);
+                }
+
+                int at = gathered.AddBox(root, boxes.Make(box), default).Index;
+                gathered.CopyDescendants(_lines!, p.Copy, at);
+                p.Copy = at;
+            }
+        }
+
+        _lines = gathered;
+        _linesBase = gathered.Count;
+    }
+
+    // As the block layout does (BlockLayoutEngine.AcceptFontVersion): the caller marks every box that can show the change of faces, so what is kept
+    // for the other boxes holds.
+    internal void AcceptFontVersion(int before, int now)
+    {
+        if (_keptFontVersion == before)
+        {
+            _keptFontVersion = now;
+        }
+    }
+
+    private void Forget()
+    {
+        _prepared = null;
+        _lines = null;
+        _linesBase = 0;
+        _keptBoxes = null;
+        _keptFonts = null;
     }
 
     private InlineWorker Worker(BoxTree? boxes)
     {
         InlineWorker worker = _workers[_depth] ??= new InlineWorker();
         worker.Prepared = _keepPrepared ? _prepared ??= [] : null;
+        worker.Serial = _serial;
+        worker.Owner = this;
         worker.Lines = _keepPrepared && boxes is not null ? (_lines?.Boxes == boxes ? _lines : _lines = new FragmentTree(boxes)) : null;
         return worker;
     }

@@ -341,6 +341,30 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    // The containing block of absolutely positioned boxes that a child of the top frame hands on when it sets none itself. A spanner's
+    // containing block is the multi-column container, so the ancestors between the two are passed over (CSS Multicol 1 section 6).
+    private int InheritedContainingBlock(in ComputedValues v, bool outOfFlow)
+    {
+        if (_mcOpen > 0 && !outOfFlow && v.ColumnSpan == ColumnSpanKind.All)
+        {
+            for (int j = _sp - 1; j >= 0 && _frames[j].Box >= 0; j--)
+            {
+                if ((_frames[j].Flags & FrameFlags.Multicol) != 0)
+                {
+                    return _frames[j].CbFrag;
+                }
+
+                // Anything with a formatting context of its own between the two keeps the box from spanning.
+                if (_boxes.Make(_frames[j].Box).Context != FormattingContext.Block)
+                {
+                    break;
+                }
+            }
+        }
+
+        return _frames[_sp - 1].CbFrag;
+    }
+
     private void EnqueueRoot(Box root)
     {
         Fragment placeholder = _out.AddBox(default, root, default);
@@ -732,6 +756,11 @@ public sealed partial class BlockLayoutEngine
             cbw = _icbH;
             cbh = _icbW;
         }
+        else
+        {
+            // CSS Overflow 4 §3: the initial containing block starts past a gutter the viewport keeps at its start edge.
+            cbx = _boxes.ViewportGutterLeft;
+        }
 
         bool cbRtl = _boxes.Root.Values.Direction == DirectionKind.Rtl;
         if (a.Cb < 0 && !a.Fixed && _outerCb >= 0)
@@ -1108,7 +1137,7 @@ public sealed partial class BlockLayoutEngine
             sizeH = !double.IsNaN(specH) ? specH : (!double.IsNaN(ratioH) ? ratioH : double.NaN);
             // CSS Sizing 4 §5.2: the content-based minimum size of a box with a preferred aspect ratio holds its height up, so the
             // layout finds the height itself from the ratio and its content instead of being forced to the ratio's.
-            heightFromRatio = double.IsNaN(specH) && !double.IsNaN(ratioH) && v.MinHeight.Kind == LengthKind.Auto && !v.IsScrollContainer && v.Height.Kind == LengthKind.Auto;
+            heightFromRatio = double.IsNaN(specH) && !double.IsNaN(ratioH) && v.MinHeight.Kind == LengthKind.Auto && !ScrollsIn(v.OverflowY) && v.Height.Kind == LengthKind.Auto;
         }
 
         // Grid 2 §10.2: with auto insets the static position rectangle of a box with a grid placement is its grid area.
