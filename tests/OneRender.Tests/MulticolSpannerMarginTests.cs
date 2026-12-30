@@ -30,3 +30,15 @@ public class MulticolSpannerMarginTests
         Assert.Equal(100, Box(p, "b").Y, 2);
     }
 }
+
+/// <summary>Multicol 1 section 6: a spanner's containing block is the multi-column container.</summary>
+public class MulticolSpannerContainingBlockTests
+{
+    [Fact]
+    public void APositionedBoxInASpannerPassesOverThePositionedBoxAroundTheSpanner()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0}</style><div style='height:40px'></div><div style='columns:3;width:300px'>"
+            + "<div style='position:relative'><div style='column-span:all;height:50px'><div id=a style='position:absolute;top:0;left:0;width:10px;height:10px'></div></div></div></div>", 800, 600);
+        Assert.Equal(0, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Y, 1);
+    }
+}

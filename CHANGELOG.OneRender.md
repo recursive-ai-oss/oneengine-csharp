@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in column spanners)
+
+- An absolutely positioned box in a `column-span: all` box no longer takes a positioned box between the spanner and the multi-column container as its containing block.
+
 ### Fixed (printing tall content that cannot break)
 
 - Content that cannot break and is taller than a page runs over pages of their full size; repeated table headers and footers are drawn over it, and cloned borders are left out at those page breaks.
