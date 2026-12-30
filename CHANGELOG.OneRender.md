@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (scrolling a text field)
+
+- `ScrollTo` and `ScrollBy` on a single-line `input` scroll its text, with `scroll` and `scrollend`; `ScrollLeft` reads it and the field is painted scrolled. A field left shows its start again.
+
 ### Fixed (copied pictures)
 
 - The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.

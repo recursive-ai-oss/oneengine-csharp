@@ -102,7 +102,7 @@ public class FormStateTests
         Assert.True(m2.Checked);
     }
 
-    [Fact] // HTML 4.10.18.5: a disabled control has no activation behaviour
+    [Fact] // HTML 4.10.18.5: click() and a label do nothing for a disabled control; a click dispatched at its checkbox still toggles it
     public void Disabled_controls_do_not_toggle_or_forward()
     {
         MutableDocument d = EV.Doc("<input id=c type=checkbox disabled><label id=l for=c>x</label><fieldset disabled><input id=f type=checkbox></fieldset><input id=e type=checkbox>");
@@ -114,19 +114,22 @@ public class FormStateTests
             n.AddEventListener("change", _ => log.Add("change:" + id));
         }
 
-        Click(d, "c");
-        Click(d, "f");
+        EV.In(d, "c").Click();
+        EV.In(d, "f").Click();
         Click(d, "l");
         Assert.False(EV.In(d, "c").Checked);
         Assert.False(EV.In(d, "f").Checked);
-        Assert.DoesNotContain("change:c", log);
-        Assert.DoesNotContain("change:f", log);
+        Assert.Empty(log);
 
-        // The label forwarded nothing: the only click events are the two dispatched directly.
-        Assert.Equal(2, log.FindAll(x => x.StartsWith("click:", System.StringComparison.Ordinal)).Count);
+        Click(d, "c");
+        Click(d, "f");
+        Assert.True(EV.In(d, "c").Checked);
+        Assert.True(EV.In(d, "f").Checked);
+        Assert.Equal("click:c,change:c,click:f,change:f", string.Join(",", log));
 
         // Enabling the control (an override, as the host's DOM property would) makes the label work.
         d.SetDisabledOverride(EV.In(d, "c"), false);
+        EV.In(d, "c").Checked = false;
         log.Clear();
         Click(d, "l");
         Assert.True(EV.In(d, "c").Checked);
@@ -135,7 +138,7 @@ public class FormStateTests
         // A fieldset override disables its controls.
         MutableNode e = EV.In(d, "e");
         d.SetDisabledOverride(e, true);
-        Click(d, "e");
+        e.Click();
         Assert.False(e.Checked);
     }
 

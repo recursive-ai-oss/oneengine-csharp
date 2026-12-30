@@ -31,6 +31,56 @@ public sealed partial class Painter
     private PaintColor _recolorColor;
     private ItemId _recolorId;
 
+    // The text boxes of single-line fields a script scrolled, with the field and how far.
+    private readonly List<(int TextBox, StyledNode Control, StyledNode Text, double ScrollX)> _scrolledFields = [];
+
+    private void ResolveScrolledFields(in PaintOptions options)
+    {
+        _scrolledFields.Clear();
+        if (options.Form is not { } form)
+        {
+            return;
+        }
+
+        StyledTree styled = _boxes.Styled;
+        foreach ((int element, double x) in form.ScrolledFields())
+        {
+            StyledNode control = styled.FindBySource(element);
+            StyledNode text = control.IsNull ? default : TextControls.ValueNode(control);
+            if (!text.IsNull && _boxes.PrincipalBox(text) is { IsNull: false } box)
+            {
+                _scrolledFields.Add((box.Index, control, text, x));
+            }
+        }
+    }
+
+    private bool PaintScrolledFieldText(int f)
+    {
+        int box = _tree.BoxOf(f);
+        foreach ((int textBox, StyledNode control, StyledNode text, double x) in _scrolledFields)
+        {
+            TextGeometry g;
+            if (textBox != box || _scopes + 2 >= MaxScopes || !(g = new TextGeometry(_tree, control, text, 0, false)).TryContentRect(out Rect content))
+            {
+                continue;
+            }
+
+            // A shorter value since the scroll leaves less to scroll over.
+            double sx = g.TryCaret(text.Text.Length, out double end, out _, out _) ? Math.Min(x, Math.Max(0, Math.Ceiling(end - content.X - content.Width - 1))) : x;
+            _list.PushClipRect(ControlId(f, EditPart), SnapRect(content.X, content.Y, content.Width, content.Height));
+            _list.PushTransform(ControlId(f, EditPart + 1), Matrix3x2.CreateTranslation(-(float)sx, 0));
+            _scopes += 2;
+            PaintTextSpelled(f);
+            _list.PopTransform();
+            _list.PopClip();
+            _scopes -= 2;
+            _noPatch = true;
+            return true;
+        }
+
+        return false;
+    }
+
     private void ResolveEditing(in PaintOptions options)
     {
         _edit = null;
@@ -103,6 +153,11 @@ public sealed partial class Painter
 
         if (_edit is null || _editTextBox < 0 || _tree.BoxOf(f) != _editTextBox || _recolor)
         {
+            if (_scrolledFields.Count > 0 && PaintScrolledFieldText(f))
+            {
+                return;
+            }
+
             PaintTextSpelled(f);
 
             // The caret of an empty field is drawn over its placeholder, so it follows the placeholder's last fragment.
