@@ -1372,6 +1372,11 @@ public sealed partial class BlockLayoutEngine
         ref readonly ComputedValues v = ref c.Values;
         double a = _minContent[c.Index], b = _maxContent[c.Index];
         double ph = FixedPadding(c.Index, in v);
+        if (IgnoresPadding(in v) && c.Index < _tableEdges.Length)
+        {
+            ph += _tableEdges[c.Index];
+        }
+
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
         // What a given width holds besides the content: padding and border in the border box, and the scrollbar either way.
         double bar = GutterWidth(c.Index, in v);

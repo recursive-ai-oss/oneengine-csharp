@@ -266,4 +266,15 @@ public class TableModelTests
         new BlockLayoutEngine().Layout(p.Boxes, new LayoutInput(800, double.NaN, OneRender.Image.FontProviders.CreateDefault()), f);
         Assert.Equal(width, f.BorderBoxOf(f.FragmentOf(p.Boxes.PrincipalBox(p.Styled.FindBySource(p.Document.GetElementById("t").Index))).Index).Width, 3);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("border:10px solid")]
+    public void AShrunkToFitCollapsingTableKeepsItsOuterBorders(string tableBorder)
+    {
+        string table = "<table style='border-collapse:collapse;" + tableBorder + "'><tr><td id=a style='width:100px;border:4px solid'></td></tr></table>";
+        TableLayoutTests.Lay flow = TableLayoutTests.Run(table, "td{padding:0}");
+        TableLayoutTests.Lay shrunk = TableLayoutTests.Run("<div style='position:absolute'>" + table + "</div>", "td{padding:0}");
+        Assert.Equal(flow["a"].Width, shrunk["a"].Width, 3);
+    }
 }

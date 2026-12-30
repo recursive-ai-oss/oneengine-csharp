@@ -521,6 +521,10 @@ public sealed partial class BlockLayoutEngine
     /// <summary>The min-content and max-content widths of a table box (content box), asked by shrink-to-fit parents (CSS Sizing 3 §5).</summary>
     private const double FixedPercentTableMaxContent = 1_000_000;
 
+    // CSS2 §17.6.2: a collapsing table's borders are half the outer ones of its grid. What this adds to the border widths of the table's own
+    // style, by box, for the table's contribution to what holds it.
+    private double[] _tableEdges = [];
+
     private static bool InsideTableCell(Box table)
     {
         int depth = 0;
@@ -588,6 +592,16 @@ public sealed partial class BlockLayoutEngine
             }
 
             max = Math.Max(min, max);
+            if (L.Collapse)
+            {
+                if (table.Index >= _tableEdges.Length)
+                {
+                    Array.Resize(ref _tableEdges, Math.Max(table.Index + 1, _minContent.Length));
+                }
+
+                _tableEdges[table.Index] = L.Bl + L.Br - table.Values.BorderLeftWidth - table.Values.BorderRightWidth;
+            }
+
             if (table.Values.TableLayout == TableLayoutKind.Fixed && table.Values.Width.IsPercentage)
             {
                 // A fixed-layout table with a percentage width asks for all the room there is, as browsers have it, so a shrink-to-fit parent,
