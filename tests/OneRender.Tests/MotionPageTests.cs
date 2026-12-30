@@ -170,6 +170,26 @@ public class MotionPageTests
     }
 
     [Fact]
+    public void ASkippedSubtreeHearsOfALostTimelineOnceItShows()
+    {
+        InteractivePage p = Page("<div id=c><div id=a style='animation:fade 100s'>x</div></div>", "@keyframes fade{from{opacity:0}to{opacity:1}}");
+        var log = new List<string>();
+        Log(p, log, "a", "animationstart", "animationend", "animationcancel");
+        p.Advance(0);
+        p.Advance(100);
+        p.SetAttribute(Ix.Id(p, "c"), "style", "content-visibility:hidden");
+        p.Advance(200);
+        p.GetAnimations(Ix.Id(p, "a"))[0].ClearTimeline();
+        p.Advance(300);
+        p.Advance(400);
+        Assert.Equal(["animationstart:fade"], log);
+        p.SetAttribute(Ix.Id(p, "c"), "style", "");
+        p.Advance(500);
+        p.Advance(600);
+        Assert.Equal(["animationstart:fade", "animationcancel:fade"], log);
+    }
+
+    [Fact]
     public void DelayHoldsTheFirstFrame()
     {
         InteractivePage p = Page("<div id=a style='animation:fade 1s linear 500ms both'>x</div>", "@keyframes fade{from{opacity:0.2}to{opacity:1}}");

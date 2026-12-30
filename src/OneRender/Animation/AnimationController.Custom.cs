@@ -598,6 +598,8 @@ internal sealed partial class AnimationController
         return result;
     }
 
+    private ColorValue CurrentColorOf(ElementEffects e) => _tree is { } tree && e.NodeIndex >= 0 ? tree.Styles[tree.StyleOf(e.NodeIndex)].Color : default;
+
     // The value one keyframe stands for: the underlying value for an implicit keyframe, else the keyframe's own, added to or accumulated
     // on the underlying value as its composite operation says (Web Animations 1 section 5.4.4).
     private string KeyframeText(ElementEffects e, CustomTrack track, int index, RecursiveAI.OneHtml.Node node, string underlying, bool script)
@@ -615,7 +617,7 @@ internal sealed partial class AnimationController
             if (inherit)
             {
                 RecursiveAI.OneHtml.Node parent = node.IsNull ? default : node.Parent;
-                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null);
+                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null, CurrentColorOf(e));
             }
 
             if (text.Equals("initial", StringComparison.OrdinalIgnoreCase) || text.Equals("unset", StringComparison.OrdinalIgnoreCase))
@@ -631,7 +633,15 @@ internal sealed partial class AnimationController
                 text = SvgValues.Initial(track.Name);
             }
 
-            if (track.Name is not ("fill" or "stroke"))
+            // CSS Color 4 section 4.4: currentcolor mixes as the element's colour, the running one, whatever the keyframe's other end is.
+            if (track.Name is "fill" or "stroke")
+            {
+                if (text.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+                {
+                    text = SvgSerializer.Rgb(CurrentColorOf(e));
+                }
+            }
+            else
             {
                 double fontSize = 0;
                 if (_tree is { } t && e.NodeIndex >= 0)
@@ -640,7 +650,7 @@ internal sealed partial class AnimationController
                     fontSize = style.Zoom > 0 ? style.FontSize / style.Zoom : style.FontSize;
                 }
 
-                text = SvgValues.Normalize(track.Name, text, null, fontSize, default, false);
+                text = SvgValues.Normalize(track.Name, text, null, fontSize, CurrentColorOf(e), false);
             }
 
             return track.Composites[index] == AnimationComposite.Replace ? text : SvgValues.Add(track.Name, underlying, text);
@@ -769,7 +779,7 @@ internal sealed partial class AnimationController
             if (own.Length == 0 && track.Name[0] != '-' && !node.IsNull)
             {
                 // Outside a drawing the cascade alone has the element's value.
-                own = SvgValues.Underlying(track.Name, _styles.GetStyle(node).GetValue(track.Name)?.Text);
+                own = SvgValues.Underlying(track.Name, _styles.GetStyle(node).GetValue(track.Name)?.Text, CurrentColorOf(e));
             }
         }
 

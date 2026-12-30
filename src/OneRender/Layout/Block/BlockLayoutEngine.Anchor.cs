@@ -367,6 +367,13 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
+        // Anchor Positioning 1 section 2.3: the top layer is laid out after the document and in its own order, so an anchor in it serves only
+        // boxes in the same top-layer element or in one added later.
+        if (TopLayerOrderOf(anchor) > TopLayerOrderOf(query))
+        {
+            return false;
+        }
+
         // Laid out strictly before: an anchor that is positioned (or sits in a positioned box) counts only once that box is placed, and
         // never when it is the box itself or sits inside it.
         // What the positioned box's containing block is in, or is, moves both alike and need not be placed yet.
@@ -409,6 +416,21 @@ public sealed partial class BlockLayoutEngine
         }
 
         return true;
+    }
+
+    // The top-layer position of the nearest ancestor-or-self that is in the top layer, 0 for none.
+    private int TopLayerOrderOf(int box)
+    {
+        for (int x = box; x >= 0; x = _boxes.ParentOf(x))
+        {
+            int order = _boxes.Make(x).Values.TopLayerOrder;
+            if (order > 0)
+            {
+                return order;
+            }
+        }
+
+        return 0;
     }
 
     // The box that generates the containing block a box was laid out in: the abs containing block of a positioned box, else the nearest
@@ -896,11 +918,16 @@ public sealed partial class BlockLayoutEngine
             for (int f = _out.FirstFragmentOfBox(piece); f >= 0; f = _out.NextOfBoxOf(f))
             {
                 Rect bb = _out.BorderBoxOf(f);
-                double x = _ox[f], y = _oy[f];
+                double x = _ox[f], y = _oy[f], right = x + bb.Width, bottom = y + bb.Height;
+                if (_anFrame != FlowFrame.HorizontalTb)
+                {
+                    FromOrthogonalFlow(f, ref x, ref y, ref right, ref bottom);
+                }
+
                 l = Math.Min(l, x);
                 t = Math.Min(t, y);
-                r = Math.Max(r, x + bb.Width);
-                b = Math.Max(b, y + bb.Height);
+                r = Math.Max(r, right);
+                b = Math.Max(b, bottom);
                 any = true;
             }
 
@@ -917,6 +944,39 @@ public sealed partial class BlockLayoutEngine
         }
 
         return any;
+    }
+
+    // Inside a vertical flow, what a horizontal flow root holds has already been turned into the page's axes (Writing Modes 4 section 7),
+    // while the root's own rectangle is still in the outer flow's frame: a rectangle from inside it is turned back about the root.
+    private void FromOrthogonalFlow(int fragment, ref double l, ref double t, ref double r, ref double b)
+    {
+        int root = -1;
+        for (int f = _out.ParentOf(fragment), steps = 0; f >= 0 && f != _anCbFrag && steps < 4096; f = _out.ParentOf(f), steps++)
+        {
+            int box = _out.BoxOf(f);
+            if (box >= 0 && _boxes.Make(box).Values is { OwnFrame: FlowFrame.HorizontalTb, Frame: not FlowFrame.HorizontalTb })
+            {
+                root = f;
+            }
+        }
+
+        if (root < 0)
+        {
+            return;
+        }
+
+        Rect own = _out.BorderBoxOf(root);
+        double x = l - _ox[root], y = t - _oy[root], w = r - l, h = b - t;
+        (double fx, double fy) = _anFrame switch
+        {
+            FlowFrame.VerticalRl => (y, own.Height - x - w),
+            FlowFrame.VerticalLr => (y, x),
+            _ => (own.Width - y - h, x),
+        };
+        l = _ox[root] + fx;
+        t = _oy[root] + fy;
+        r = l + h;
+        b = t + w;
     }
 
     // The blocks laid out between two pieces of a split inline box sit beside the pieces' outermost ancestors under one block container.

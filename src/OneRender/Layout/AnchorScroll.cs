@@ -38,6 +38,8 @@ internal static class AnchorScroll
         BoxTree boxes = tree.Boxes;
         Span<int> sticky = stackalloc int[MaxSticky];
         int stickies = 0;
+        // The linear part of the transforms each sticky box's offset is carried through on its way to the screen.
+        Span<System.Numerics.Matrix3x2> carried = stackalloc System.Numerics.Matrix3x2[MaxSticky];
         bool underFixed = false;
         bool inside = false;
         for (int f = anchor, steps = 0; f >= 0 && steps < MaxSteps; f = tree.ParentOf(f), steps++)
@@ -62,8 +64,10 @@ internal static class AnchorScroll
                 continue; // what moves from here up moves both boxes; only a fixed box further up still matters
             }
 
+            int below = stickies; // a box's own transform does not apply to its own sticky offset
             if (v.Position == PositionKind.Sticky && stickies < MaxSticky)
             {
+                carried[stickies] = System.Numerics.Matrix3x2.Identity;
                 sticky[stickies++] = f;
             }
 
@@ -77,13 +81,17 @@ internal static class AnchorScroll
 
             // Transforms 1 §2: what moved inside a transformed box moves on screen by the same distance carried through its transform
             // (its linear part; the translation and origin move both ends alike). The anchor's own transform does not apply to where it sits.
-            if (f != anchor && v.HasTransform && (dx != 0 || dy != 0))
+            if (f != anchor && v.HasTransform && (dx != 0 || dy != 0 || below > 0))
             {
                 Rect own = tree.BorderBoxOf(f);
                 var area = new RectF(0, 0, (float)own.Width, (float)own.Height);
                 if (TransformGeometry.Compute(in v, in area, in area, out System.Numerics.Matrix4x4 m))
                 {
                     (dx, dy) = ((m.M11 * dx) + (m.M21 * dy), (m.M12 * dx) + (m.M22 * dy));
+                    for (int i = 0; i < below; i++)
+                    {
+                        carried[i] *= new System.Numerics.Matrix3x2(m.M11, m.M12, m.M21, m.M22, 0, 0);
+                    }
                 }
             }
 
@@ -107,16 +115,20 @@ internal static class AnchorScroll
         depends |= stickies > 0;
 
         // Outermost first, so a sticky box inside another is measured where the outer one has carried it.
-        double bx = 0, by = 0;
+        double bx = 0, by = 0, carriedX = 0, carriedY = 0;
         Span<double> stuckX = stackalloc double[stickies], stuckY = stackalloc double[stickies];
         for (int i = stickies - 1; i >= 0; i--)
         {
+            double outerX = bx, outerY = by;
             Sticky(tree, scroll, sticky[i], vpSource, vw, vh, sticky[(i + 1)..stickies], stuckX[(i + 1)..], stuckY[(i + 1)..], ref bx, ref by);
+            double ownX = bx - outerX, ownY = by - outerY;
+            carriedX += (carried[i].M11 * ownX) + (carried[i].M21 * ownY);
+            carriedY += (carried[i].M12 * ownX) + (carried[i].M22 * ownY);
             (stuckX[i], stuckY[i]) = (bx, by);
         }
 
-        dx += bx;
-        dy += by;
+        dx += carriedX;
+        dy += carriedY;
         if (fixedBox && !underFixed)
         {
             // While the tree is being laid out its overflow is not known yet, and clamping to it would cut the scroll short; the position was

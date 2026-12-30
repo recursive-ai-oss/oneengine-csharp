@@ -472,12 +472,13 @@ public sealed partial class Painter
         return true;
     }
 
-    // The box paints nothing that reaches past itself and nothing the rest of the list depends on.
+    // The box paints nothing that reaches past itself and nothing the rest of the list depends on. A box made for no node (an anonymous
+    // flex item, a part of a popup) is painted: nothing here says what it draws.
     private bool LeftOutAlone(int entry)
     {
         Box box = _boxes.Make(_tree.BoxOf(entry));
         ref readonly ComputedValues v = ref box.Values;
-        return box.Kind is BoxKind.Container or BoxKind.Inline or BoxKind.Replaced && box.Node.Replaced is ReplacedKind.None or ReplacedKind.Svg
+        return box.Kind is BoxKind.Container or BoxKind.Inline or BoxKind.Replaced && !box.Node.IsNull && box.Node.Replaced is ReplacedKind.None or ReplacedKind.Svg
             && v.Position is not (PositionKind.Sticky or PositionKind.Fixed) && !v.CreatesEffectContext && !v.IsMulticol && !SvgSpills(box)
             && ((_flags[entry] & FlagStackingContext) == 0 || _tree.FirstChildOf(entry) < 0)
             && ShadowsStayNear(v.BoxShadow) && ShadowsStayNear(v.TextShadow) && !v.HasOutline && !IsTopLayer(entry) && !MovedIntoFixed(entry)

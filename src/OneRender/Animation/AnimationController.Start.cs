@@ -171,7 +171,6 @@ internal sealed partial class AnimationController
 
             // A change of timing can bring a finished animation back to life (CSS Animations 1 §3 (a change of the animation properties)).
             inst.Finished = false;
-            inst.EndSent = false;
             if (inst.Handle is not null)
             {
                 inst.UpdateFinishedState(false, false);
