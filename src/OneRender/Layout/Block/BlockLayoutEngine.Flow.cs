@@ -612,6 +612,7 @@ public sealed partial class BlockLayoutEngine
             bool fromItems = !double.IsNaN(t.InflowEnd) && context is FormattingContext.Grid or FormattingContext.Flex;
             double autoH = fromItems ? t.InflowEnd - t.ContentTop : cursor + StrutAtEnd(in t);
             ContentKeywordClamp(in t, ref contentH, context == FormattingContext.Flex && !(autoH > 0) ? contentH : autoH);
+            CalcSizeHeights(in t, ref contentH, context == FormattingContext.Flex && !(autoH > 0) ? contentH : autoH, 0);
             StrutClear();
         }
         else
@@ -1068,7 +1069,9 @@ public sealed partial class BlockLayoutEngine
             contentH = hv;
         }
 
-        if (v.MinHeight.Kind == LengthKind.CalcSize && CalcSizeBlock(v.MinHeight, autoMin, pv, borderBox, basisPct, out double mn))
+        // An automatic minimum is not the content height (CSS Sizing 3 section 5.1); a minimum calculated on a content keyword is.
+        if (v.MinHeight.Kind == LengthKind.CalcSize
+            && CalcSizeBlock(v.MinHeight, CalcSizeBasisIsAuto(v.MinHeight) ? autoMin : autoH, pv, borderBox, basisPct, out double mn))
         {
             contentH = Math.Max(contentH, mn);
         }

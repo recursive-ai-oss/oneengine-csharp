@@ -1930,6 +1930,21 @@ public sealed partial class BlockLayoutEngine
         && !(cb.Values.Position is PositionKind.Absolute or PositionKind.Fixed && !cb.Values.Top.IsAuto && !cb.Values.Bottom.IsAuto)
         && cb.Values.Position is PositionKind.Absolute or PositionKind.Fixed;
 
+    private static bool CalcSizeBasisIsAuto(Length l)
+    {
+        for (int depth = 0; l.Kind == LengthKind.CalcSize && depth < 16; depth++)
+        {
+            if (l.CalcSize!.Any)
+            {
+                return false;
+            }
+
+            l = l.CalcSize.Basis;
+        }
+
+        return l.Kind == LengthKind.Auto;
+    }
+
     /// <summary>True when the innermost basis of a calc-size() is a content keyword, which only the box's own layout can measure.</summary>
     private static bool CalcSizeBasisIsContent(Length l)
     {
