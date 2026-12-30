@@ -47,8 +47,11 @@ internal sealed partial class InlineWorker
 
     // The word-separator characters that are not the space (CSS Text 3 section 8.1): no-break space, Ethiopic wordspace, the Aegean word
     // separator line and dot, the Ugaritic word divider and the Phoenician word separator.
+    private static bool CarriesMark(ReadOnlySpan<char> s, int i) => i + 1 < s.Length
+        && char.GetUnicodeCategory(s[i + 1]) is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.EnclosingMark;
+
     private static bool IsWordSeparator(ReadOnlySpan<char> s, int i) =>
-        s[i] is '\u00A0' or '\u1361'
+        s[i] is ' ' or '\u00A0' or '\u1361'
         || char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])
         && char.ConvertToUtf32(s[i], s[i + 1]) is 0x10100 or 0x10101 or 0x1039F or 0x1091F;
 

@@ -1728,7 +1728,7 @@ public sealed partial class HtmlFrontEnd
 
     // The baseline of a line of the control's text, from the top of its content box: the rounded ascent, moved by half the difference
     // between the used line height and the face's line spacing. Probe: 12 px below the content top for Arial 13.33 px (input baseline 15).
-    private static double InnerBaselineOf(Layout.IFontProvider? fonts, in ComputedValues v, bool menulist)
+    internal static double InnerBaselineOf(Layout.IFontProvider? fonts, in ComputedValues v, bool menulist)
     {
         if (fonts is null)
         {

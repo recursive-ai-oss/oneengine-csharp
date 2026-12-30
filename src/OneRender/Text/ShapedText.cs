@@ -354,7 +354,7 @@ public sealed class ShapedText
     /// own over <paramref name="pieceText"/> (those characters). A run shaped with neighbouring text around it keeps the joining and
     /// contextual forms the neighbours give; the piece keeps them while the caller lays it out apart from them. Null when a cluster
     /// crosses either edge (a ligature spanning the boundary) or a glyph of the piece is missing. With <paramref name="splitLigatures"/> a
-    /// left-to-right cluster that crosses an edge is kept whole by the piece holding its first character; the other piece covers its
+    /// cluster that crosses an edge is kept whole by the piece holding its first character; the other piece covers its
     /// characters with an empty cluster.
     /// </summary>
     internal ShapedText? Slice(int textStart, int textEnd, ReadOnlySpan<char> pieceText, bool allowJoiners = false, bool splitLigatures = false)
@@ -377,7 +377,7 @@ public sealed class ShapedText
             {
                 // A cluster that reaches past the piece only by zero width joiners (put there to give the piece its joining forms) still
                 // belongs to it, cut to the piece's own characters.
-                if (!(splitLigatures && !RightToLeft) && (!allowJoiners || !OnlyJoinersOutside(k, textStart, textEnd)))
+                if (!splitLigatures && (!allowJoiners || !OnlyJoinersOutside(k, textStart, textEnd)))
                 {
                     return null;
                 }

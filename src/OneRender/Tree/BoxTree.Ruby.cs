@@ -778,6 +778,7 @@ public sealed partial class BoxTree
     {
         StyledTree st = Styled;
         StyleId tableStyle = st.Styles.GetAnonymous(rubyStyle, new DisplayType(OuterDisplay.Inline, InnerDisplay.Table));
+        tableStyle = TurnedLikeLine(tableStyle);
         int table = NewBox(BoxKind.Container, BoxLevel.Inline, FormattingContext.Table, BoxTraits.Anonymous | BoxTraits.RubyPart | BoxTraits.RubyColumn, tableStyle, -1, ruby);
         if (table < 0)
         {
@@ -863,9 +864,24 @@ public sealed partial class BoxTree
         }
     }
 
+    // Lines of vertical-lr text have their over side on the right (CSS Writing Modes 4 section 6.4), so a ruby column among them stacks
+    // its rows as in vertical-rl: annotations over the base lie to its right.
+    private StyleId TurnedLikeLine(StyleId style)
+    {
+        ComputedValues v = Styled.Styles[style];
+        if (v.WritingMode != WritingModeKind.VerticalLr)
+        {
+            return style;
+        }
+
+        v.WritingMode = WritingModeKind.VerticalRl;
+        return Styled.Styles.Derive(style, in v);
+    }
+
     private int NewRubyRow(int table, StyleId rubyStyle, BoxTraits extra)
     {
         StyleId rowStyle = Styled.Styles.GetAnonymous(rubyStyle, new DisplayType(OuterDisplay.TableInternal, InnerDisplay.TableRow));
+        rowStyle = TurnedLikeLine(rowStyle);
         int row = NewBox(BoxKind.Container, BoxLevel.Block, FormattingContext.TableRow, BoxTraits.Anonymous | BoxTraits.RubyPart | extra, rowStyle, -1, table);
         if (row >= 0)
         {
@@ -886,7 +902,7 @@ public sealed partial class BoxTree
 
         if (level.Span)
         {
-            PlaceCell(row, rubyStyle, level.Units.Count > 0 ? level.Units[0].Box : -1, span);
+            PlaceCell(row, rubyStyle, level.Units.Count > 0 ? level.Units[0].Box : -1, span, annotation: true);
             return;
         }
 
@@ -904,7 +920,7 @@ public sealed partial class BoxTree
                 n = null;
             }
 
-            PlaceCell(row, rubyStyle, n is { } ne ? ne.Box : -1, 1);
+            PlaceCell(row, rubyStyle, n is { } ne ? ne.Box : -1, 1, annotation: true);
         }
     }
 
@@ -943,14 +959,30 @@ public sealed partial class BoxTree
         return sb.ToString();
     }
 
+    // The padding that also holds a positive margin, for the lengths that add without a calculation.
+    private static Length WithMargin(Length padding, Length margin)
+    {
+        if (margin.Kind is not (LengthKind.Px or LengthKind.Percent) || margin.Value <= 0)
+        {
+            return padding;
+        }
+
+        if (padding.Kind == LengthKind.Px && padding.Value == 0)
+        {
+            return margin;
+        }
+
+        return padding.Kind == LengthKind.Px && margin.Kind == LengthKind.Px ? Length.FromPx(padding.Value + margin.Value) : padding;
+    }
+
     // Puts a base or annotation (box -1: an empty placeholder) into a row as a table cell.
-    private void PlaceCell(int row, StyleId rubyStyle, int box, int colSpan)
+    private void PlaceCell(int row, StyleId rubyStyle, int box, int colSpan, bool annotation = false)
     {
         StyledTree st = Styled;
         int cell = box;
         if (cell < 0)
         {
-            StyleId blank = st.Styles.GetAnonymous(rubyStyle, CellDisplay);
+            StyleId blank = TurnedLikeLine(st.Styles.GetAnonymous(rubyStyle, CellDisplay));
             cell = NewBox(BoxKind.Container, BoxLevel.Block, FormattingContext.TableCell, BoxTraits.Anonymous | BoxTraits.RubyPart, blank, -1, row);
             if (cell < 0)
             {
@@ -984,6 +1016,17 @@ public sealed partial class BoxTree
             cv.ContentVisibility = ContentVisibilityKind.Visible;
         }
 
+        if (annotation)
+        {
+            // A table cell takes no margins, but an annotation's margins hold it apart from the base and from its neighbours, as
+            // room around its text does.
+            cv.PaddingTop = WithMargin(cv.PaddingTop, cv.MarginTop);
+            cv.PaddingRight = WithMargin(cv.PaddingRight, cv.MarginRight);
+            cv.PaddingBottom = WithMargin(cv.PaddingBottom, cv.MarginBottom);
+            cv.PaddingLeft = WithMargin(cv.PaddingLeft, cv.MarginLeft);
+            cv.MarginTop = cv.MarginRight = cv.MarginBottom = cv.MarginLeft = Length.Zero;
+        }
+
         cv.Display = CellDisplay;
         cv.VerticalAlign = VerticalAlignKind.Baseline;
         cv.VerticalAlignOffset = Length.Zero;
@@ -1011,6 +1054,11 @@ public sealed partial class BoxTree
         cv.Translate = TransformSpec.None;
         cv.Rotate = TransformSpec.None;
         cv.Scale = TransformSpec.None;
+        if (cv.WritingMode == WritingModeKind.VerticalLr)
+        {
+            cv.WritingMode = WritingModeKind.VerticalRl;
+        }
+
         _style[cell] = st.Styles.Derive(new StyleId(_style[cell]), in cv).Index;
         if (colSpan > 1)
         {

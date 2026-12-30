@@ -135,7 +135,8 @@ internal static partial class PropertyAnimator
             case PropertyId.FontStyle:
                 // CSS Fonts 4 section 2.4: oblique 0deg is normal.
                 v.FontStyle = c[0].Value == 0 ? FontStyleKind.Normal : FontStyleKind.Oblique;
-                v.ObliqueAngle = c[0].Value == 0 ? 14 : c[0].Value;
+                // An angle past a right angle is held to it (CSS Fonts 4 section 2.4).
+                v.ObliqueAngle = c[0].Value == 0 ? 14 : Math.Clamp(c[0].Value, -90, 90);
                 break;
         }
     }
