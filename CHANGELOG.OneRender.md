@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline triggers and progress timelines)
+
+- Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.
+- A CSS animation finishes when its scroll or view timeline passes its end, and stays pending after its style names another timeline or pauses it at the end.
+- `PageTimelineTrigger.Ranges` and `AddAnimation` throw `ObjectDisposedException` after the page is disposed.
+
 ### Fixed (positioned boxes that escape a scroller in columns)
 
 - A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.

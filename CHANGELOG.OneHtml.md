@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline trigger values)
+
+- `timeline-trigger` takes a name, a source or both; `animation-trigger` and `timeline-trigger-source` reject invalid values.
+- `timeline-trigger`, its activation and active ranges, `scroll-timeline` and `view-timeline` serialize from their longhands in the shortest form.
+
 ### Fixed (timeline shorthands)
 
 - `scroll-timeline`, `view-timeline` and `view-timeline-inset` serialize without the default axis and `auto` insets, and write equal insets once.
