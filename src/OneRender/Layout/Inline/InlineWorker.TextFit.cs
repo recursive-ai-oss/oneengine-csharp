@@ -18,12 +18,15 @@ internal sealed partial class InlineWorker
     // The style at the used font size. The result is only good until the next call.
     private ref readonly ComputedValues Fitted(in ComputedValues v)
     {
-        _fitValues = v;
-        if (_fit != 1)
+        // Nothing to fit: the values are read where they are. The struct is large and holds references, so copying it for every
+        // box of every line costs more than reading it.
+        if (_fit == 1)
         {
-            _fitValues.FontSize *= _fit;
+            return ref v;
         }
 
+        _fitValues = v;
+        _fitValues.FontSize *= _fit;
         return ref _fitValues;
     }
 

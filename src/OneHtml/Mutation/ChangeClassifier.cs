@@ -873,12 +873,12 @@ public sealed partial class MutableDocument
                 matched[oi] = true;
                 if (!_pool.AsSpan(r.Off, r.Len).SequenceEqual(old[oi].Value))
                 {
-                    (list ??= []).Add(new AttributeDelta(r.Ns, local, old[oi].Value, new string(_pool, r.Off, r.Len)) { NamespaceUri = r.Ns == AttributeNamespace.Other ? AttrUriOfRow(r, 0) : null });
+                    (list ??= []).Add(new AttributeDelta(r.Ns, local, old[oi].Value, _pool.ToString(r.Off, r.Len)) { NamespaceUri = r.Ns == AttributeNamespace.Other ? AttrUriOfRow(r, 0) : null });
                 }
             }
             else
             {
-                (list ??= []).Add(new AttributeDelta(r.Ns, local, null, new string(_pool, r.Off, r.Len)) { NamespaceUri = r.Ns == AttributeNamespace.Other ? AttrUriOfRow(r, 0) : null });
+                (list ??= []).Add(new AttributeDelta(r.Ns, local, null, _pool.ToString(r.Off, r.Len)) { NamespaceUri = r.Ns == AttributeNamespace.Other ? AttrUriOfRow(r, 0) : null });
             }
         }
 

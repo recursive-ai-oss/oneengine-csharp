@@ -270,7 +270,7 @@ public sealed partial class MutableDocument
                 {
                     if (oldValue is null && oldOffset >= 0)
                     {
-                        oldValue = new string(_pool, oldOffset, oldLength);
+                        oldValue = _pool.ToString(oldOffset, oldLength);
                     }
 
                     interested[at] = (reg.Observer, oldValue);

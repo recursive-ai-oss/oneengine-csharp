@@ -636,7 +636,7 @@ public readonly partial struct Node
     {
         Arena a = Ar;
         return (a.AFlags[attrIndex] & AF.ValueSide) != 0
-            ? a.Side.AsSpan(a.AValOff[attrIndex], a.AValLen[attrIndex])
+            ? a.SideSpan(a.AValOff[attrIndex], a.AValLen[attrIndex])
             : Document!.Source.Text.AsSpan(a.AValOff[attrIndex], a.AValLen[attrIndex]);
     }
 

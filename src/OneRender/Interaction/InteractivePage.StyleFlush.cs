@@ -638,7 +638,9 @@ public sealed partial class InteractivePage
 
             foreach (PseudoElementKind kind in (ReadOnlySpan<PseudoElementKind>)[PseudoElementKind.Before, PseudoElementKind.After])
             {
-                if (Starts(earlier.Styles.GetPseudoStyle(old, kind), step.Styles.GetPseudoStyle(n, kind)) && !SameAsShown(earlier, old, shown, kind))
+                // Without a box nothing starts, and finding that out costs less than the two styles.
+                if (step.Styles.HasGeneratedContent(n, kind)
+                    && Starts(earlier.Styles.GetPseudoStyle(old, kind), step.Styles.GetPseudoStyle(n, kind)) && !SameAsShown(earlier, old, shown, kind))
                 {
                     return true;
                 }

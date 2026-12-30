@@ -438,13 +438,14 @@ public class InteractionResizeTests
 
         p.Advance(0);
         p.SetAttribute(Ix.Id(p, "b"), "class", "on");
+        // The transition is pending until the next frame (Web Animations 1 section 4.4), so it starts at 10, not at the style change.
         p.Advance(10);
         p.Advance(400);
         Assert.Contains("animationstart", log);
         double Left() => p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).X;
         double Width() => p.Layout.GetBoundingClientRect(Ix.Id(p, "b")).Width;
         Assert.Equal(40, Left(), 3);
-        Assert.Equal(100 + 400 * 0.2, Width(), 3);
+        Assert.Equal(100 + (400 - 10) * 0.2, Width(), 3);
         log.Clear();
 
         p.Resize(700, 500);
@@ -454,7 +455,7 @@ public class InteractionResizeTests
         Assert.Empty(log); // nothing restarted or cancelled
         p.Advance(700);
         Assert.Equal(70, Left(), 3);
-        Assert.Equal(100 + 700 * 0.2, Width(), 3);
+        Assert.Equal(100 + (700 - 10) * 0.2, Width(), 3);
         p.Advance(1100);
         Assert.Equal(100, Left(), 3);
         Assert.Equal(300, Width(), 3);

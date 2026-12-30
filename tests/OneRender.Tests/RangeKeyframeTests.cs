@@ -135,6 +135,14 @@ public class RangeKeyframeTests
         Assert.Equal(1024, Assert.Single(page.GetAnimations()).GetKeyframes().Count(f => f.TimelineOffset is not null));
     }
 
+    // The page is styled a second time for its timelines, and keeps what was measured of its containers.
+    [Fact]
+    public void APageWithAContainerAndAProgressTimelineSettles()
+    {
+        using var page = Page(".sp{container-type:inline-size}@keyframes k{from,to{opacity:.5;width:30px}}#v{animation:k linear;animation-timeline:view()}");
+        Assert.Equal(0.5, Opacity(page, 160), 0.01);
+    }
+
     // The keyframes' places move only when the timeline does; a frame that only scrolls them along allocates nothing.
     [Fact]
     public void ScrolledFramesWithRangeKeyframesAllocateNothing()

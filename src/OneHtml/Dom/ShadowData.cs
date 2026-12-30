@@ -46,6 +46,27 @@ internal sealed class ShadowData
     {
     }
 
+    // The data of an earlier version over the columns of a later one that slots the same: the tables are never written once built.
+    private ShadowData(ShadowData earlier, Arena arena)
+    {
+        _a = arena;
+        _assigned = earlier._assigned.Sized(arena.Count);
+        _next = earlier._next.Sized(arena.Count);
+        _prev = earlier._prev.Sized(arena.Count);
+        _head = earlier._head.Sized(arena.Count);
+        _tail = earlier._tail.Sized(arena.Count);
+        HasRoots = true;
+        Hosts = earlier.Hosts;
+        Slots = earlier.Slots;
+        PartElements = earlier.PartElements;
+    }
+
+    /// <summary>The same data over a later version's columns, where no host, root, slot, slottable or part came, went, moved or was renamed in between.</summary>
+    public ShadowData Over(Arena arena) => HasRoots ? new ShadowData(this, arena) : this;
+
+    /// <summary>Whether this data was carried over from the other's, or the other's from it: the same hosts, in the same order, at the same indices.</summary>
+    public bool SharesTreesWith(ShadowData other) => HasRoots && ReferenceEquals(Hosts, other.Hosts);
+
     private ShadowData(Document doc, IReadOnlyDictionary<int, int[]>? manual)
     {
         Arena a = _a = doc.Arena;
@@ -166,17 +187,33 @@ internal sealed class ShadowData
         private const int Mask = (1 << Shift) - 1;
 
         private readonly int[]?[] _pieces = new int[]?[(length + Mask) >> Shift];
+        private readonly int _absent = absent;
+
+        private Sparse(int[]?[] pieces, int absent)
+            : this(0, absent) => _pieces = pieces;
+
+        // The same numbers for a table of another length: the pieces are shared.
+        public Sparse Sized(int length)
+        {
+            int[]?[] pieces = _pieces;
+            if (pieces.Length != (length + Mask) >> Shift)
+            {
+                Array.Resize(ref pieces, (length + Mask) >> Shift);
+            }
+
+            return new Sparse(pieces, _absent);
+        }
 
         public int this[int node]
         {
-            get => _pieces[node >> Shift] is { } piece ? piece[node & Mask] : absent;
+            get => _pieces[node >> Shift] is { } piece ? piece[node & Mask] : _absent;
             set
             {
                 int[]? piece = _pieces[node >> Shift];
                 if (piece is null)
                 {
                     piece = _pieces[node >> Shift] = new int[1 << Shift];
-                    piece.AsSpan().Fill(absent);
+                    piece.AsSpan().Fill(_absent);
                 }
 
                 piece[node & Mask] = value;

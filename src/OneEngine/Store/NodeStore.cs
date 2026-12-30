@@ -75,7 +75,7 @@ public sealed partial class NodeStore : IStyleHolder
     internal int[]? AttrPrefixes;
     internal int[] AttrValueOffs = new int[16];
     internal int[] AttrValueLens = new int[16];
-    internal char[] Pool = new char[256];
+    internal CharPool Pool = new();
 
     internal int Count;
     internal readonly Stack<int> Free = new();

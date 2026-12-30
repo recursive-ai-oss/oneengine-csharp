@@ -1031,11 +1031,11 @@ public class PatchedSnapshotTests
             {
                 int a = w.AttrStart[i] + k, b = g.AttrStart[i] + k;
                 Assert.True(b < g.AttrTotal && w.AName[a] == g.AName[b] && w.AFlags[a] == g.AFlags[b], "attribute " + k + " of node " + i);
-                Assert.True(w.Side.AsSpan(w.AValOff[a], w.AValLen[a]).SequenceEqual(g.Side.AsSpan(g.AValOff[b], g.AValLen[b])), "value " + k + " of node " + i);
+                Assert.True(w.SideSpan(w.AValOff[a], w.AValLen[a]).SequenceEqual(g.SideSpan(g.AValOff[b], g.AValLen[b])), "value " + k + " of node " + i);
             }
             if ((w.Flags[i] & F.DataSide) != 0)
             {
-                Assert.True(w.Side.AsSpan(w.DataOff[i], w.DataLen[i]).SequenceEqual(g.Side.AsSpan(g.DataOff[i], g.DataLen[i])), "data of node " + i);
+                Assert.True(w.SideSpan(w.DataOff[i], w.DataLen[i]).SequenceEqual(g.SideSpan(g.DataOff[i], g.DataLen[i])), "data of node " + i);
             }
         }
 
