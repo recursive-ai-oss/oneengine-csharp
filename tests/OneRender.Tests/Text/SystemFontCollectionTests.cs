@@ -1,3 +1,4 @@
+using OneFont;
 using System.Buffers.Binary;
 using System.Linq;
 using OneRender.TestSupport;
@@ -141,16 +142,52 @@ public sealed class SystemFontCollectionTests
         Assert.Contains(c.Diagnostics.Items, d => d.Kind == TextDiagnosticKind.FontLoadFailed);
     }
 
-    [Fact]
-    public void WebFontCollectionsStayRejected()
+    // CSS Fonts 4 section 4.3.2: a rule loads one face of a collection, the one the URL's fragment names, else the first.
+    [Theory]
+    [InlineData("url(c.ttc)", "Liberation Sans")]
+    [InlineData("url(c.ttc) format(\"collection\")", "Liberation Sans")]
+    [InlineData("url(c.ttc#{serif})", "Liberation Serif")]
+    public void WebFontRulesLoadOneFaceOfACollection(string source, string expected)
     {
         byte[] ttc = Collection(Sans, Serif);
-        Assert.Equal(FontLoadStatus.UnsupportedFormat, FontLoader.Load(ttc).Status);
-        var resolver = new MapResolver().Add("c.ttc", ttc);
-        FontCatalog c = TestFonts.Defaults(resolver);
-        c.AddFontFace(TestFonts.Rule("W", "url(c.ttc)"));
+        string serif = FontFace.Load(Serif, 0).PostScriptName!;
+        FontCatalog c = TestFonts.Defaults(new MapResolver().Add("c.ttc", ttc).Add("c.ttc#" + serif, ttc));
+        c.AddFontFace(TestFonts.Rule("W", source.Replace("{serif}", serif, StringComparison.Ordinal)));
+        Assert.Equal(expected, new TextShaper(c).Shape("x", TestFonts.Request("W")).Segments[0].Face.Face.FamilyName);
+    }
+
+    [Theory]
+    [InlineData(8)]  // the name table's offset
+    [InlineData(12)] // its length
+    public void ADamagedNameTableGivesNoName(int field)
+    {
+        byte[] ttc = Collection(Sans);
+        string name = FontFace.Load(Sans, 0).PostScriptName!;
+        int directory = BinaryPrimitives.ReadInt32BigEndian(ttc.AsSpan(12));
+        for (int record = directory + 12; ; record += 16)
+        {
+            if (ttc.AsSpan(record, 4).SequenceEqual("name"u8))
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(ttc.AsSpan(record + field), uint.MaxValue);
+                break;
+            }
+        }
+
+        FontCatalog c = TestFonts.Defaults(new MapResolver().Add("c.ttc#" + name, ttc));
+        c.AddFontFace(TestFonts.Rule("W", "url(c.ttc#" + name + ")"));
         new TextShaper(c).Shape("x", TestFonts.Request("W"));
-        Assert.Contains(c.Diagnostics.Items, d => d.Kind == TextDiagnosticKind.FontLoadFailed && d.Detail!.Contains("collections", StringComparison.Ordinal));
+        Assert.Contains(c.Diagnostics.Items, d => d.Kind == TextDiagnosticKind.FontLoadFailed && d.Detail!.Contains("PostScript", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AFragmentNamingNoFaceLoadsNothing()
+    {
+        byte[] ttc = Collection(Sans, Serif);
+        Assert.Equal(FontLoadStatus.UnsupportedFormat, FontLoader.Load(ttc).Status); // fonts registered as bytes stay single
+        FontCatalog c = TestFonts.Defaults(new MapResolver().Add("c.ttc#NoSuchFace", ttc));
+        c.AddFontFace(TestFonts.Rule("W", "url(c.ttc#NoSuchFace)"));
+        new TextShaper(c).Shape("x", TestFonts.Request("W"));
+        Assert.Contains(c.Diagnostics.Items, d => d.Kind == TextDiagnosticKind.FontLoadFailed && d.Detail!.Contains("PostScript", StringComparison.Ordinal));
     }
 
     [Fact]
