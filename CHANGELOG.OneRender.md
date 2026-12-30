@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (backgrounds)
+
+- A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.
+- The background of a `body` with `display: inline` is propagated to the canvas.
+
 ### Fixed (view transitions and layers under clips)
 
 - What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.

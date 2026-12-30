@@ -264,7 +264,7 @@ public sealed partial class Painter
 
     // A box of the element's own stretched over its scrollable area.
     private static RectF Scrollable(in RectF r, in ScrollRange range) =>
-        new(r.X + C(range.MinX), r.Y, r.Width + C(range.MaxX - range.MinX), r.Height + C(range.MaxY));
+        new(r.X + C(range.MinX), r.Y + C(range.MinY), r.Width + C(range.MaxX - range.MinX), r.Height + C(range.MaxY - range.MinY));
 
     private void PushLocalClip(ItemId id, in RectF r, in CornerRadii radii)
     {
