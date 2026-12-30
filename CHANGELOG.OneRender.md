@@ -13,6 +13,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `:active` is gone before the `pointerup`, `mouseup` and `click` listeners run.
 - Range rectangles of vertical text run along the line: a collapsed range lies across its column, and `Selection.modify` by line moves between columns.
 - Deleting across two blocks keeps the `meta`, `link`, `base`, `script`, `style`, `title` and `template` elements between them that are not shown, and does not join a `script`, `style` or `title` shown as a block.
+### Added (pseudo-element geometry and values)
+
+- `LayoutQueries.TryGetPseudoElementRect`: the border box of a `::before`, `::after`, `::marker`, `::backdrop` or `select` part box.
+- `InteractivePage.GetResolvedValue` answers for `PseudoElementTarget.FirstLetter`, with used values where the letter has a box and absolute image addresses.
+- `LayoutChange.PseudoElement` says which pseudo-element a `MovedPseudoElements` entry is, and `MayShowElsewhere` is set for one inside a scrolling or transformed box.
+
+### Fixed (image addresses)
+
+- A resolved `background-image`, `list-style-image`, `border-image-source` or `mask-image` read from the cascade (an element with no box) has absolute addresses.
 
 ### Added (the pseudo-element of pointer events)
 

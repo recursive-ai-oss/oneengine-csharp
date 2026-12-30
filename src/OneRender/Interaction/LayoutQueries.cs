@@ -283,6 +283,34 @@ public sealed partial class LayoutQueries
         return s.IsNull && TrySvgRect(element, out Rect svgRect, out _) ? svgRect : SyncedBoundingClientRect(s);
     }
 
+    /// <summary>
+    /// The border box of a pseudo-element's box, in viewport coordinates as <see cref="GetBoundingClientRect(Node)"/> gives an element's, with
+    /// scrolling and transforms: the union of its fragments. For <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::backdrop</c> and the
+    /// <c>select</c> parts.
+    /// </summary>
+    /// <param name="element">The element the pseudo-element belongs to.</param>
+    /// <param name="pseudo">Which pseudo-element.</param>
+    /// <param name="rect">The rectangle; empty at the origin when there is no box.</param>
+    /// <returns>False when the element has no such box, and for <see cref="PseudoElementTarget.None"/> and pseudo-elements that have no box here.</returns>
+    public bool TryGetPseudoElementRect(Node element, PseudoElementTarget pseudo, out Rect rect)
+    {
+        rect = default;
+        StyledNode s = StyledOf(element);
+        if (s.IsNull || !Animation.AnimationKeys.HasBox(pseudo))
+        {
+            return false;
+        }
+
+        StyledNode box = _styled.FindPseudoBox(s, pseudo);
+        if (box.IsNull || FirstFragment(box).IsNull)
+        {
+            return false;
+        }
+
+        rect = SyncedBoundingClientRect(box);
+        return true;
+    }
+
     // An element inside an inline svg has no box of its own: its rectangle is the bounding box of its shapes (SVG 2 §8.9, getBBox) carried
     // through the transforms down to the svg's content box, then into the viewport. A tspan is the box of the text it holds.
     private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner, bool stroke = false, bool clip = false)

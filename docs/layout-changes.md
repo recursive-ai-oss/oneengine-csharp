@@ -40,6 +40,14 @@ previous read and now (`Before`, `After`, in the same coordinates), whether it h
 box): ask `GetBoundingClientRect` for these. A host that reports layout shifts then needs no query for the other boxes. Both forms of `Read`
 share one starting point.
 
+## Pseudo-element boxes
+
+`TrackLayoutChanges(true)` also fills `MovedPseudoElements` after each read: the `::before` and `::after` boxes that moved or changed size,
+each with its element, `PseudoElement` saying which of the two, and the pseudo-element's own `Before` and `After`.
+
+`page.Layout.TryGetPseudoElementRect(element, PseudoElementTarget.Before, out Rect rect)` gives such a box as `GetBoundingClientRect` would,
+with scrolling and transforms. It returns false when there is no box.
+
 ## Cost
 
 A page that was never asked keeps nothing and does nothing. A read after no change costs next to nothing. A read after a change is one pass

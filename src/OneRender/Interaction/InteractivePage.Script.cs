@@ -8,7 +8,7 @@ using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Interaction;
 
-/// <summary>The generated box of an element that <c>getComputedStyle(element, pseudo)</c> asks about.</summary>
+/// <summary>The pseudo-element of an element that <c>getComputedStyle(element, pseudo)</c> asks about.</summary>
 public enum PseudoElementTarget : byte
 {
     /// <summary>The element itself.</summary>
@@ -40,6 +40,12 @@ public enum PseudoElementTarget : byte
 
     /// <summary><c>::backdrop</c>: the box painted under an element in the top layer (CSS Position 4). Its box exists while the element is in the top layer.</summary>
     Backdrop,
+
+    /// <summary>
+    /// <c>::first-letter</c> of a block container (CSS Pseudo-Elements 4 §2.2), for resolved values only: it cannot be animated from script,
+    /// hit testing does not name it and <c>LayoutQueries.TryGetPseudoElementRect</c> does not answer for it.
+    /// </summary>
+    FirstLetter,
 }
 
 /// <summary>The viewport a page is laid out in: what <c>innerWidth</c>, <c>innerHeight</c> and <c>devicePixelRatio</c> report.</summary>
@@ -150,7 +156,12 @@ public sealed partial class InteractivePage
         StyledNode s = _page.Styled.FindBySource(element.Index);
         // A marker or backdrop answers with its cascaded value unless something animates its box.
         bool boxed = AnimationKeys.HasBox(pseudo);
-        if (!s.IsNull && boxed)
+        if (pseudo == PseudoElementTarget.FirstLetter)
+        {
+            s = FirstLetterBox(element, s);
+            boxed = !s.IsNull;
+        }
+        else if (!s.IsNull && boxed)
         {
             s = _page.Styled.FindPseudoBox(s, pseudo);
             if (pseudo is PseudoElementTarget.Marker or PseudoElementTarget.Backdrop && (s.IsNull || _page.Motion?.Animates(_page.Styled, s.Index) != true))
@@ -166,7 +177,10 @@ public sealed partial class InteractivePage
             return animated;
         }
 
-        if (!s.IsNull && (pseudo == PseudoElementTarget.None || boxed) && _queries.GetResolvedValue(s, property) is { } used)
+        // A letter box keeps no cascade of its own to read custom properties from.
+        if (!s.IsNull && (pseudo == PseudoElementTarget.None || boxed)
+            && !(pseudo == PseudoElementTarget.FirstLetter && property.StartsWith("--", StringComparison.Ordinal))
+            && _queries.GetResolvedValue(s, property) is { } used)
         {
             return used;
         }
@@ -193,6 +207,7 @@ public sealed partial class InteractivePage
                 PseudoElementTarget.Checkmark => PseudoElementKind.Checkmark,
                 PseudoElementTarget.Marker => PseudoElementKind.Marker,
                 PseudoElementTarget.Backdrop => PseudoElementKind.Backdrop,
+                PseudoElementTarget.FirstLetter => PseudoElementKind.FirstLetter,
                 _ => throw new ArgumentOutOfRangeException(nameof(pseudo)),
             });
         if (pseudo == PseudoElementTarget.Marker && styles.GetStyle(element) is { } item
@@ -201,7 +216,7 @@ public sealed partial class InteractivePage
             return MarkerValue(element, item, computed, property);
         }
 
-        if (computed is null && pseudo is PseudoElementTarget.Placeholder or PseudoElementTarget.Selection)
+        if (computed is null && pseudo is PseudoElementTarget.Placeholder or PseudoElementTarget.Selection or PseudoElementTarget.FirstLetter)
         {
             return UnstyledPseudoValue(styles.GetStyle(element), property);
         }
@@ -211,7 +226,39 @@ public sealed partial class InteractivePage
             return used2;
         }
 
-        return computed?.GetComputedValue(property) ?? string.Empty;
+        return computed is null ? string.Empty : WithAbsoluteImages(property, computed.GetComputedValue(property));
+    }
+
+    // The box of the element's ::first-letter; the null node when no rule styles one or the element has no letter of its own.
+    private StyledNode FirstLetterBox(Node element, StyledNode s)
+    {
+        if (s.IsNull)
+        {
+            return default;
+        }
+
+        StyleSource styles = _live is not null ? new StyleSource(_live) : new StyleSource(_view);
+        return styles.GetPseudoStyle(element, PseudoElementKind.FirstLetter) is null ? default : _page.Styled.FindFirstLetter(s);
+    }
+
+    // CSS Values 4 section 4.5: the address in a computed url() is absolute. The cascade gives it as written.
+    private string WithAbsoluteImages(string property, string value)
+    {
+        if (!(property.Equals("background-image", StringComparison.OrdinalIgnoreCase) || property.Equals("list-style-image", StringComparison.OrdinalIgnoreCase)
+            || property.Equals("border-image-source", StringComparison.OrdinalIgnoreCase) || property.Equals("mask-image", StringComparison.OrdinalIgnoreCase)))
+        {
+            return value;
+        }
+
+        ComputedValueText.UrlBase = _page.Styled.DocumentBaseUrl;
+        try
+        {
+            return ComputedValueText.AbsoluteUrls(value);
+        }
+        finally
+        {
+            ComputedValueText.UrlBase = null;
+        }
     }
 
     // The ::marker of a list item: its box's size, and what the user agent gives it, which the cascade does not hold (CSS Lists 3

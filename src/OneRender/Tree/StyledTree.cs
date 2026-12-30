@@ -683,6 +683,45 @@ public sealed partial class StyledTree : IStyleHolder
         return c;
     }
 
+    // The first letter box inside an element (CSS Pseudo-Elements 4 section 2.2), found along the content of its first line; the null node
+    // when other text comes first. Out-of-flow boxes are not part of that line.
+    internal StyledNode FindFirstLetter(StyledNode owner)
+    {
+        StyledNode n = owner.FirstChild;
+        while (!n.IsNull)
+        {
+            if (n.Kind == StyledNodeKind.FirstLetter)
+            {
+                return n;
+            }
+
+            bool skip = n.Kind == StyledNodeKind.Marker
+                || (n.Kind != StyledNodeKind.Text && (n.Values.Floating != FloatKind.None || n.Values.Position is PositionKind.Absolute or PositionKind.Fixed));
+            if (!skip)
+            {
+                if (!TextOf(n.Index).IsWhiteSpace())
+                {
+                    return default;
+                }
+
+                if (!n.FirstChild.IsNull)
+                {
+                    n = n.FirstChild;
+                    continue;
+                }
+            }
+
+            while (n.NextSibling.IsNull && !n.Parent.IsNull && !n.Parent.Equals(owner))
+            {
+                n = n.Parent;
+            }
+
+            n = n.NextSibling;
+        }
+
+        return default;
+    }
+
     internal void SetPseudo(int i, RecursiveAI.OneHtml.Css.PseudoElementKind k) => _pseudo[i] = (byte)k;
 
     internal void SetComputedSource(int i, RecursiveAI.OneHtml.Css.ComputedStyle? cs) => _computed[i] = cs;
