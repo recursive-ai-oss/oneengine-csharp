@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (incremental layout in shadow trees)
+
+- An edit inside a `display: none` part of a shadow tree (a closed menu) no longer builds the whole host again.
+
 ### Fixed (copied pictures)
 
 - The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.
