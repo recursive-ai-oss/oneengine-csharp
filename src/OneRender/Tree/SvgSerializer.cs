@@ -1464,7 +1464,7 @@ internal static class SvgSerializer
             return value;
         }
 
-        SubstitutionResult result = VarSubstitution.Substitute(CssTree.ParseComponentValueList(value), style.CustomProperties);
+        SubstitutionResult result = VarSubstitution.Substitute(CssTree.ParseComponentValueList(value).Values, style.CustomProperties);
         return result.Status == SubstitutionStatus.Ok && result.Text is { } text ? text.Trim() : value;
     }
 
