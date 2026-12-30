@@ -933,9 +933,11 @@ internal sealed class GeneratedContent
         StyleValue? visibility = ContentVisibilityProperty.ValueIn(cs);
         bool skippable = visibility is not null && !visibility.IsInitial && (visibility.Text.Equals("hidden", StringComparison.OrdinalIgnoreCase) || visibility.Text.Equals("auto", StringComparison.OrdinalIgnoreCase));
 
-        // CSS Conditional 5 section 4: a size query container has style containment too.
+        // CSS Conditional 5 section 4: a size query container has style containment too, and so has an anchored one (CSS Anchor
+        // Positioning 2 section 2.1).
         StyleValue? type = ContainerTypeProperty.ValueIn(cs);
-        bool container = type is not null && !type.IsInitial && type.Text.Contains("size", StringComparison.OrdinalIgnoreCase);
+        bool container = type is not null && !type.IsInitial
+            && (type.Text.Contains("size", StringComparison.OrdinalIgnoreCase) || type.Text.Contains("anchored", StringComparison.OrdinalIgnoreCase));
         if (!contain && !container && !skippable)
         {
             return false;

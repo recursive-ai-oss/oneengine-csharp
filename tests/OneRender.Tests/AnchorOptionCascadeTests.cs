@@ -87,4 +87,14 @@ public class AnchorOptionCascadeTests
             "<div id=t><div style='height:60px'></div><div><div style='height:5px'></div><div id=q></div></div></div>");
         Assert.Equal((x, y, 10d, 10d), Box(p, "q"));
     }
+
+    [Fact]
+    public void AnAnchoredContainerContainsTheCountersOfItsContents()
+    {
+        InteractivePage p = Page(
+            "#g::before{content:counter(c)}#g{display:inline-block}",
+            "<div style='counter-reset:c 7'></div><div style='container-type:anchored;counter-increment:c'><div style='counter-increment:c'></div></div>" +
+            "<div style='counter-increment:c'><span id=g></span></div><div style='counter-reset:c 3'><span id=t style='display:inline-block'>9</span></div>");
+        Assert.Equal(Box(p, "t").W, Box(p, "g").W);
+    }
 }
