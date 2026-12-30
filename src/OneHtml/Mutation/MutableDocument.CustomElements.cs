@@ -2086,22 +2086,24 @@ public sealed partial class MutableDocument
         return !same && mine.Mode is RegMode.Null or RegMode.Scoped && AttrValueOf(s, "customelementregistry") is null;
     }
 
-    internal CustomElementFacts? CeBuildFacts(List<int> order)
+    internal CustomElementFacts? CeBuildFacts(List<int>? order, int slots = 0)
     {
         if ((_ceData is null || _ceData.Count == 0) && _ceDocMode != RegMode.Scoped)
         {
             return null;
         }
 
-        var undefined = new System.Collections.BitArray(order.Count);
+        // Without an order the index of a node is its slot.
+        int count = order?.Count ?? slots;
+        var undefined = new System.Collections.BitArray(count);
         Dictionary<int, string[]>? states = null;
         Dictionary<int, KeyValuePair<string, string>[]>? aria = null;
         Dictionary<int, string>? isValues = null;
         HashSet<int>? registryAttrs = null;
         HashSet<int>? faces = null;
-        for (int i = 0; i < order.Count; i++)
+        for (int i = 0; i < count; i++)
         {
-            int s = order[i];
+            int s = order is null ? i : order[i];
             if (_kind[s] == (byte)NodeKind.ShadowRoot)
             {
                 // HTML 13.3: the shadowrootcustomelementregistry attribute is written unless the root and its document both use the global registry, or both null.

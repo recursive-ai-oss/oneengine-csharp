@@ -12,6 +12,31 @@ public class CssModelTests
 
     private static string Slice(string text, CssRange r) => text.Substring(r.Start, r.Length);
 
+    [Theory]
+    [InlineData("@namespace foo url(x) bar;")]
+    [InlineData("@namespace url(x) extra;")]
+    [InlineData("@namespace foo bar;")]
+    public void A_namespace_rule_with_more_than_a_prefix_and_an_address_names_nothing(string css)
+    {
+        CssNode rule = Assert.Single(CssTree.ParseStylesheet(css).Root.Rules.ToArray());
+
+        Assert.Null(rule.AsNamespace()!.Value.Uri);
+    }
+
+    [Theory]
+    [InlineData("layer()")]
+    [InlineData("layer(a b)")]
+    [InlineData("layer(a.)")]
+    [InlineData("layer(inherit)")]
+    public void A_layer_function_with_no_layer_name_is_part_of_the_media_query(string clause)
+    {
+        CssNode rule = Assert.Single(CssTree.ParseStylesheet("@import 'x.css' " + clause + " screen;").Root.Rules.ToArray());
+        ImportRule import = rule.AsImport()!.Value;
+
+        Assert.False(import.HasLayer);
+        Assert.Equal(clause + " screen", import.MediaText);
+    }
+
     [Fact]
     public void Declaration_parts_have_exact_ranges()
     {

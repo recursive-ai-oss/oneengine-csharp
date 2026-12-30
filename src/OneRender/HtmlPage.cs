@@ -798,6 +798,8 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
     /// <summary>Makes the markup of the inline svgs whose animated values changed again; <paramref name="noteChange"/> records it for the update in progress.</summary>
     internal bool RemakeSvgs(bool noteChange) => _front?.RemakeSvgs(Styled, noteChange) == true;
 
+    internal void ReachDrawn(HashSet<int> elements) => _front?.ReachDrawn(Styled, elements);
+
     private static HtmlPage BuildOnce(Document document, DocumentStyles styles, HtmlPageOptions options, ScrollState? scroll, ReferenceTable? references, CancellationToken cancellationToken,
         bool incremental = false, Animation.AnimationController? motion = null, StyledTree? previous = null, double now = 0, double sampleAt = double.NaN, Forms.FormState? form = null, Dictionary<int, string>? textOverrides = null, Dictionary<int, string>? contentOverrides = null)
     {

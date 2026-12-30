@@ -298,6 +298,12 @@ public readonly partial struct DisplayItem
     /// <summary>The sampling of an image item.</summary>
     public ImageSampling Sampling => Rec.Kind == ItemKind.Image ? (ImageSampling)(Rec.Flags & 1) : ImageSampling.Smooth;
 
+    /// <summary>
+    /// The CSS <c>zoom</c> an image item is drawn under (format 1.10), 1 when none. A vector image is drawn at the destination's size divided
+    /// by it and scaled up, so lengths that do not follow the drawing's own transforms grow with the zoom; pixels are not affected.
+    /// </summary>
+    public float ImageZoom => Rec.Kind == ItemKind.Image && (Rec.Flags & 4) != 0 ? Num[(Rec.Flags & 2) != 0 ? 14 : 8] : 1f;
+
     /// <summary>True for an <see cref="ItemKind.Image"/> item made by <c>DrawImageTiled</c>: <see cref="ImageDestination"/> is then one tile.</summary>
     public bool IsTiledImage => Rec.Kind == ItemKind.Image && (Rec.Flags & 2) != 0;
 

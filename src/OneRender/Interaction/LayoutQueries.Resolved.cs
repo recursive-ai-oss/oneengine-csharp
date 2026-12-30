@@ -109,6 +109,9 @@ public sealed partial class LayoutQueries
         {
             LengthKind.Px => SerializedText.Px(l.Value),
             LengthKind.Percent => l.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%",
+            // Anchor Positioning 1 section 3.2: an anchor function with nothing to refer to and no fallback leaves the property at its initial
+            // value; the automatic minimum of a positioned box is zero.
+            LengthKind.Auto when s is AnchorSlot.MinWidth or AnchorSlot.MinHeight && node.Values.AnchorData?.ExprOf(s) is not null => "0px",
             _ => null,
         };
     }

@@ -224,7 +224,7 @@ public sealed partial class InteractivePage
         }
 
         // The edits since the last flush cancelled out, so the page kept its snapshot; the caller still gets styles of the document's current one.
-        WorkingSnapshot to = md.Snapshot(cancellationToken);
+        WorkingSnapshot to = VersionNow(cancellationToken);
         _styleStep = NextStep(null, to, md.ChangesSince(_snap!), cancellationToken);
         return _styleStep.Styles;
     }
@@ -313,7 +313,7 @@ public sealed partial class InteractivePage
         while (true)
         {
             md.Commit();
-            WorkingSnapshot to = md.Snapshot(ct);
+            WorkingSnapshot to = VersionNow(ct);
             if (Feed.HasPending(_bridge.Doc, to))
             {
                 return null;

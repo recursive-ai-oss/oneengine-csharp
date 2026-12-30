@@ -1,4 +1,5 @@
 using OneRender.Style;
+using OneRender.Text;
 using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Animation;
@@ -71,6 +72,7 @@ internal static partial class PropertyAnimator
         ColorPair,
         CornerShape,
         BorderShape,
+        FontVariations,
     }
 
     private static readonly Kind[] Kinds = BuildKinds();
@@ -148,6 +150,7 @@ internal static partial class PropertyAnimator
         Set(Kind.BorderShape, PropertyId.BorderShape);
         Set(Kind.Transform, PropertyId.Transform, PropertyId.Translate, PropertyId.Rotate, PropertyId.Scale);
         Set(Kind.Visibility, PropertyId.Visibility);
+        Set(Kind.FontVariations, PropertyId.FontVariationSettings);
         Set(Kind.LineHeight, PropertyId.LineHeight);
         Set(Kind.VerticalAlign, PropertyId.VerticalAlign);
         k[(int)PropertyId.BaselineShift] = Kind.None; // shares vertical-align's computed fields, which animate through vertical-align
@@ -308,7 +311,7 @@ internal static partial class PropertyAnimator
             case PropertyId.FlexShrink: v.FlexShrink = Math.Max(0, value); break;
             case PropertyId.FontWeight: v.FontWeight = Math.Clamp(value, 1, 1000); break;
             case PropertyId.FontStretch: v.FontStretch = Math.Max(0, value); break;
-            case PropertyId.FontSizeAdjust: v.Ext.FontSizeAdjust = Math.Max(0, value); break;
+            case PropertyId.FontSizeAdjust: v.Ext.FontSizeAdjust = Math.Max(double.Epsilon, value); break; // 0 is none; the smallest value is the number 0
             case PropertyId.Order: v.Order = ToInt(value); break;
             case PropertyId.ColumnCount: v.ColumnCount = Math.Max(1, ToInt(value)); break;
             case PropertyId.Orphans: v.Orphans = Math.Max(1, ToInt(value)); break;
@@ -579,6 +582,8 @@ internal static partial class PropertyAnimator
             case Kind.Color:
                 // caret-color and accent-color: `auto` is a keyword and does not interpolate with a color (CSS UI 4).
                 return !ColorAuto(in a, id) && !ColorAuto(in b, id);
+            case Kind.FontVariations:
+                return SameAxes(a.FontVariationSettings, b.FontVariationSettings);
             case Kind.ColorPair:
                 // CSS Scrollbars 1 §2: the thumb and track colors interpolate; `auto` does not.
                 return !a.ScrollbarColorAuto && !b.ScrollbarColorAuto;
@@ -749,6 +754,9 @@ internal static partial class PropertyAnimator
                 return true;
             }
 
+            case Kind.FontVariations:
+                result.FontVariationSettings = CombineAxes(from.FontVariationSettings!, to.FontVariationSettings!, 1 - progress, progress);
+                return true;
             case Kind.ColorPair:
                 result.ScrollbarColorAuto = false;
                 result.ScrollbarThumbColor = LerpColor(from.ScrollbarThumbColor.Resolve(context.CurrentColor), to.ScrollbarThumbColor.Resolve(context.CurrentColor), progress);
@@ -964,5 +972,51 @@ internal static partial class PropertyAnimator
         }
 
         return t < 0.5 ? a : b;
+    }
+
+    // CSS Fonts 4 section 8.2: two settings interpolate axis by axis when they name the same axes; otherwise the change is discrete.
+    private static bool SameAxes(FontVariationSettings? a, FontVariationSettings? b)
+    {
+        if (a is null || b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (AxisValue(b, a.TagAt(i)) is null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static float? AxisValue(FontVariationSettings settings, string tag)
+    {
+        for (int i = 0; i < settings.Count; i++)
+        {
+            if (string.Equals(settings.TagAt(i), tag, StringComparison.Ordinal))
+            {
+                return settings.ValueAt(i);
+            }
+        }
+
+        return null;
+    }
+
+    private static FontVariationSettings CombineAxes(FontVariationSettings a, FontVariationSettings b, double weightA, double weightB)
+    {
+        var tags = new string[a.Count];
+        var values = new float[a.Count];
+        for (int i = 0; i < tags.Length; i++)
+        {
+            tags[i] = a.TagAt(i);
+            double value = (a.ValueAt(i) * weightA) + (AxisValue(b, tags[i])!.Value * weightB);
+            values[i] = (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
+        }
+
+        return new FontVariationSettings(tags, values);
     }
 }

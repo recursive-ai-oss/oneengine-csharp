@@ -39,6 +39,10 @@ internal sealed partial class Fragmenter
         public double Right;
         public double MTop;
         public double MBottom;
+
+        /// <summary>The block extent the item's line is told by: its margin box, or for a grid item its grid area.</summary>
+        public double LineTop;
+        public double LineBottom;
         public bool AutoHeight;
 
         /// <summary>Where the item's own content ends, from its border-box top, with its bottom padding and border; 0 when not measured.</summary>
@@ -52,6 +56,12 @@ internal sealed partial class Fragmenter
 
         /// <summary>The item has no break points of its own (CSS Break 3 section 4.1).</summary>
         public bool Monolithic;
+
+        /// <summary>The item is unbreakable and would fit the next fragmentainer whole.</summary>
+        public bool Movable;
+
+        /// <summary>The item is unbreakable and taller than a fragmentainer.</summary>
+        public bool Tall;
     }
 
     private const int MaxUnfolds = 64;
@@ -541,11 +551,12 @@ internal sealed partial class Fragmenter
             };
         }
 
-        if (n2 == 0)
+        if (n2 == 0 || StacksColumns(fFrag, in fv))
         {
             return 0;
         }
 
+        TellLines(tree, n2, grid && !lanes);
         bool column = lanes || (!grid && fv.FlexDirection is FlexDirectionKind.Column or FlexDirectionKind.ColumnReverse);
         bool wrap = grid || fv.FlexWrap != FlexWrapKind.NoWrap;
         if (lanes && (painted || !LanesApart(n2) || HasPositionedChild(tree, fFrag) || HasLanesItem(n2)))
@@ -750,7 +761,7 @@ internal sealed partial class Fragmenter
             // Insets are resolved against the container's rectangle after the plan, which already includes the growth; only a
             // static position was fixed during the flex layout.
             double shift = 0;
-            if (ab.Values.Top.Kind == LengthKind.Auto && ab.Values.Bottom.Kind == LengthKind.Auto)
+            if (StaticInBlockAxis(ab))
             {
                 if (Math.Abs(r.Bottom - g.ContentBottom) <= Eps)
                 {
@@ -768,15 +779,41 @@ internal sealed partial class Fragmenter
         return r;
     }
 
+    // Grid rows are told apart by the items' grid areas, which layout records: an item that overflows its row does not reach into
+    // the next one for this (Grid 2 section 12). Flex lines, and a grid with an item whose area is unknown, go by the margin boxes.
+    private void TellLines(FragmentTree tree, int n, bool grid)
+    {
+        for (int i = 0; i < n && grid; i++)
+        {
+            grid = tree.TryGridArea(_ui[i].Frag, out double offset, out double height);
+            if (grid)
+            {
+                _ui[i].LineTop = _ui[i].Top + offset;
+                _ui[i].LineBottom = _ui[i].LineTop + height;
+            }
+        }
+
+        if (grid)
+        {
+            return;
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            _ui[i].LineTop = _ui[i].Top - _ui[i].MTop;
+            _ui[i].LineBottom = _ui[i].Bottom + _ui[i].MBottom;
+        }
+    }
+
     private void SortItems(int n, bool byLeft)
     {
         // Insertion sort keeps tree order for equal keys; the lists are short.
         for (int i = 1; i < n; i++)
         {
             UItem x = _ui[i];
-            double key = byLeft ? x.Left : x.Top - x.MTop;
+            double key = byLeft ? x.Left : x.LineTop;
             int j = i - 1;
-            while (j >= 0 && (byLeft ? _ui[j].Left : _ui[j].Top - _ui[j].MTop) > key + Eps)
+            while (j >= 0 && (byLeft ? _ui[j].Left : _ui[j].LineTop) > key + Eps)
             {
                 _ui[j + 1] = _ui[j];
                 j--;
@@ -970,18 +1007,18 @@ internal sealed partial class Fragmenter
     private int GroupLine(int i0, int n, bool wrap, out double ly, out double lb)
     {
         int i1 = i0 + 1;
-        ly = _ui[i0].Top - _ui[i0].MTop;
-        lb = _ui[i0].Bottom + _ui[i0].MBottom;
+        ly = _ui[i0].LineTop;
+        lb = _ui[i0].LineBottom;
         while (i1 < n)
         {
-            double itop = _ui[i1].Top - _ui[i1].MTop;
+            double itop = _ui[i1].LineTop;
             if (wrap && itop >= lb - Eps && lb - ly > Eps)
             {
                 break;
             }
 
             ly = Math.Min(ly, itop);
-            lb = Math.Max(lb, _ui[i1].Bottom + _ui[i1].MBottom);
+            lb = Math.Max(lb, _ui[i1].LineBottom);
             i1++;
         }
 
@@ -997,8 +1034,8 @@ internal sealed partial class Fragmenter
             double lowestTop = double.NegativeInfinity, highestBottom = double.PositiveInfinity;
             for (int k = i0; k < i1; k++)
             {
-                lowestTop = Math.Max(lowestTop, _ui[k].Top - _ui[k].MTop);
-                highestBottom = Math.Min(highestBottom, _ui[k].Bottom + _ui[k].MBottom);
+                lowestTop = Math.Max(lowestTop, _ui[k].LineTop);
+                highestBottom = Math.Min(highestBottom, _ui[k].LineBottom);
             }
 
             if (lowestTop > highestBottom + Eps)
@@ -1032,14 +1069,15 @@ internal sealed partial class Fragmenter
         for (int k = 0; k < n; k++)
         {
             ItemCuts(ref _ui[k], fs + _ui[k].Top);
-            if (_ui[k].Over)
+            if ((_ui[k].Over && !_ui[k].Movable) || (_ui[k].Tall && AvoidInside(_boxes.Make(_t.BoxOf(_ui[k].Frag)).Values.BreakInside)))
             {
                 _ufTooTall = true;
                 grows = false;
                 break;
             }
 
-            grows |= _ui[k].CutCount > 0;
+            // An unbreakable item moves to the next fragmentainer and its row with it, as does a row after a forced break.
+            grows |= _ui[k].CutCount > 0 || _ui[k].Over || (_ui[k].LineTop > _ui[0].LineTop + Eps && ItemBreaksForced(in _ui[k], true));
         }
 
         _ucN = 0;
@@ -1082,20 +1120,7 @@ internal sealed partial class Fragmenter
         int prevLo = 0, prevHi = 0;
         while (i0 < n)
         {
-            int i1 = i0 + 1;
-            double ly = _ui[i0].Top - _ui[i0].MTop, lb = _ui[i0].Bottom + _ui[i0].MBottom;
-            while (i1 < n)
-            {
-                double itop = _ui[i1].Top - _ui[i1].MTop;
-                if (wrap && itop >= lb - Eps && lb - ly > Eps)
-                {
-                    break;
-                }
-
-                ly = Math.Min(ly, itop);
-                lb = Math.Max(lb, _ui[i1].Bottom + _ui[i1].MBottom);
-                i1++;
-            }
+            int i1 = GroupLine(i0, n, wrap, out double ly, out double lb);
 
             double lh = lb - ly;
             double lyS = fs + ly + s;
@@ -1208,6 +1233,9 @@ internal sealed partial class Fragmenter
                 }
 
                 double hn = _ui[k].Bottom - _ui[k].Top;
+                double had = hn;
+                // What a grid item already overflows its row by is not the row's to grow for.
+                double excess = Math.Max(0, _ui[k].Bottom + _ui[k].MBottom - lb);
                 if (_ui[k].AutoHeight && cs != 0)
                 {
                     // A stretched item is taller than its content; only content that now reaches past it makes it taller.
@@ -1215,10 +1243,15 @@ internal sealed partial class Fragmenter
                 }
 
                 _ui[k].Bottom = _ui[k].Top + hn;
-                lineEnd = Math.Max(lineEnd, yi + hn + _ui[k].MBottom);
+                bool moved = _ui[k].Push > Eps || Math.Abs(hn - had) > Eps;
+                if (moved)
+                {
+                    lineEnd = Math.Max(lineEnd, yi + hn + _ui[k].MBottom - excess);
+                }
+
                 if (_ui[k].Push > Eps)
                 {
-                    pushedEnd = Math.Max(pushedEnd, yi + hn + _ui[k].MBottom);
+                    pushedEnd = Math.Max(pushedEnd, yi + hn + _ui[k].MBottom - excess);
                 }
             }
 
@@ -1499,6 +1532,8 @@ internal sealed partial class Fragmenter
         it.CutCount = 0;
         it.Over = false;
         it.ContentEnd = 0;
+        it.Movable = false;
+        it.Tall = false;
         double lim = Limit(yi);
         double avail0 = lim - yi;
         double hgt = it.Bottom - it.Top;
@@ -1519,6 +1554,8 @@ internal sealed partial class Fragmenter
         {
             // Unbreakable: it moves whole to the next fragmentainer when it would fit there.
             it.Over = hgt > avail0 + Eps && hgt <= _uH + Eps;
+            it.Movable = it.Over;
+            it.Tall = hgt > _uH + Eps;
             return;
         }
 
@@ -1527,10 +1564,11 @@ internal sealed partial class Fragmenter
             return; // an empty box is cut anywhere without anything moving
         }
 
+        int cutRoot = CutRoot(it.Frag);
         _subCollect = true;
         try
         {
-            CollectCore(_t, it.Frag, 0, _kind, false, default, true, _uCt);
+            CollectCore(_t, cutRoot, 0, _kind, false, default, true, _uCt);
         }
         finally
         {
@@ -1544,7 +1582,7 @@ internal sealed partial class Fragmenter
         }
 
         double rs = RowFirst(0), re = Math.Max(rs, RowLast(0));
-        Insets ib = _t.BorderOf(it.Frag), ip = _t.PaddingOf(it.Frag);
+        Insets ib = _t.BorderOf(cutRoot), ip = _t.PaddingOf(cutRoot);
         it.ContentEnd = re + ib.Bottom + ip.Bottom;
         _sz[0] = Math.Max(1, avail0 - rs);
         _sz[1] = Math.Max(1, _uH);
@@ -1560,11 +1598,31 @@ internal sealed partial class Fragmenter
         ClearRecord();
     }
 
+    // An item that holds nothing but a float at its top is cut inside the float: a break moves the float's content, and the item with
+    // it (CSS Break 3 section 5.1: a float's content breaks like any other).
+    private int CutRoot(int item)
+    {
+        int only = _t.FirstChildOf(item);
+        if (only < 0 || _t.NextSiblingOf(only) >= 0 || !IsFloatBox(only) || Math.Abs(_t.BorderBoxOf(only).Y) > Eps)
+        {
+            return item;
+        }
+
+        Box b = _boxes.Make(_t.BoxOf(only));
+        return IsMono(only, b) || b.Values.HasSizeContainment ? item : only;
+    }
+
     // Moves the content after each cut down to where the next fragmentainer begins. The cut offsets are local to the item (or to the
     // container, for a track); anchor is the strip offset of that origin. Returns how much the end of the content moved.
     private double ApplyCuts(int parent, ReadOnlySpan<int> only, double anchor, int start, int count)
     {
         double cs = 0;
+        int item = parent;
+        if (only.Length == 0 && count > 0)
+        {
+            parent = CutRoot(item);
+        }
+
         for (int j = 0; j < count; j++)
         {
             double ye = _ucYe[start + j], ys = _ucYs[start + j];
@@ -1585,6 +1643,14 @@ internal sealed partial class Fragmenter
                 _uOpened = true;
                 cs += OpenGap(parent, only, ye + cs, ys + cs, d);
             }
+        }
+
+        if (parent != item && Math.Abs(cs) > Eps)
+        {
+            // The float the cuts went into grows with what they moved.
+            Rect r = _t.BorderBoxOf(parent);
+            NoteMove(parent, cs);
+            _t.SetBorderBox(new Fragment(_t, parent), new Rect(r.X, r.Y, r.Width, r.Height + cs));
         }
 
         return cs;

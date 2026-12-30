@@ -345,7 +345,9 @@ internal sealed partial class InlineWorker
                             continue; // CSS Text 3 §4.1.2: collapsible spaces at the start of a line are removed
                         }
 
-                        if (placed > 0 && wrap && _soft[pos] != 0 && _opp[pos] == OppNone && pos != softPos)
+                        // A break given back to save a line from overflowing does not make the min-content width narrower than the longest
+                        // word or phrase (CSS Text 4 word-break: keep-all and auto-phrase).
+                        if (placed > 0 && wrap && !_measureMin && _soft[pos] != 0 && _opp[pos] == OppNone && pos != softPos)
                         {
                             softE = e; softC = i; softPos = pos; softW = wTrim - trailAuto;
                         }
@@ -427,6 +429,14 @@ internal sealed partial class InlineWorker
                         // The spaces at the edges of a ruby base or annotation stay in it (CSS Ruby 1 section 3.2: it is not a line of its own).
                         bool hang = collapsible || ((_container.Flags & BoxTraits.RubyPart) == 0 && (((fl & CfPreserved) != 0 && wrap && (fl & CfBreakSpace) == 0 && !markerText)
                             || (wrap && _t[pos] == '\u3000' && V(el.Box).WhiteSpaceCollapse != WhiteSpaceCollapseKind.BreakSpaces)));
+                        // After a collapsible space, an ideographic space that does not fit starts the next line: the break after the space comes
+                        // first (UAX 14), as browsers do.
+                        if (hang && !collapsible && _t[pos] == '\u3000' && pos > 1 && _t[pos - 1] == ' ' && _t[pos - 2] is not (' ' or '\u3000') && w + adv > avail + Eps
+                            && V(el.Box).WhiteSpaceCollapse is WhiteSpaceCollapseKind.Collapse or WhiteSpaceCollapseKind.PreserveBreaks)
+                        {
+                            hang = false;
+                        }
+
                         if (hang)
                         {
                             w += adv;

@@ -339,6 +339,32 @@ public sealed partial class DocumentStyles
     /// <summary>The document.</summary>
     public Document Document => _doc;
 
+    /// <summary>The version of the working document these styles are of, or null for those of a document that is none.</summary>
+    public long? Version => _doc.Of?.Version;
+
+    /// <summary>
+    /// The node of <see cref="Document"/> for a node of the working document these styles are of, or the null node when it is not in
+    /// the tree.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The styles are of no version of the node's document.</exception>
+    public Node NodeOf(Mutation.MutableNode node) => node.IsNull ? default
+        : _doc.Of is { } version && ReferenceEquals(version.Source, node.Document) ? version.ToNode(node)
+        : throw new InvalidOperationException("The styles are of no version of the node's document.");
+
+    // These styles over a later version of the same numbering, sharing what was computed. The views below a restyled one are read, and
+    // compute what they lack, after the arrays of their own document were written again.
+    private DocumentStyles Rebased(Document document, StyleContext context, StyleEngine engine)
+    {
+        var view = new DocumentStyles(document, context, _options, engine, _fallback?.Rebased(document, context, engine))
+        {
+            _styles = _styles,
+            _overlay = _overlay,
+            _pseudo = _pseudo,
+        };
+        view._match.Budget = _match.Budget;
+        return view;
+    }
+
     // The page's supported color schemes, as ColorSchemes bits for a renderer's style table.
     internal global::OneRender.Style.ColorSchemes PageSchemes => (global::OneRender.Style.ColorSchemes)_engine.Basis.PageSchemes;
 
@@ -2133,11 +2159,15 @@ public sealed partial class DocumentStyles
 
             fallback = Remapped(newDocument, newContext, engine, newToOld, oldToNew);
         }
+        else if (_doc.Recycled)
+        {
+            fallback = Rebased(newDocument, newContext, engine);
+        }
 
         // The old rules are also matched against the new document. A tree has one number in both rule sets, so the view's map of numbers to
         // roots serves them both.
         var view = new DocumentStyles(newDocument, newContext, options, engine, fallback);
-        if (!ReferenceEquals(fallback, this))
+        if (oldToNew is not null)
         {
             // The styles carried to new indices compute what they lack as part of this restyle.
             view._match.Budget = fallback._match.Budget;

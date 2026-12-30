@@ -169,7 +169,7 @@ public sealed partial class ComputedStyle
     {
         int space = start.IndexOf(' ');
         string first = space < 0 ? start : start[..space];
-        bool named = first is "cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing";
+        bool named = first is "cover" or "contain" or "entry" or "exit" or "entry-crossing" or "exit-crossing" or "scroll";
         return (named ? end == first : end == open) ? start : start + " " + end;
     }
 

@@ -30,6 +30,9 @@ public sealed partial class Document
         return index < places.Length ? places[index] : int.MaxValue;
     }
 
+    // Takes over the tree order of a version with the same links.
+    internal void InheritOrder(Document previous) => _order = previous._order;
+
     private Order TreeOrder()
     {
         if (_order is { } known)

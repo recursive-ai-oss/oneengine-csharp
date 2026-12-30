@@ -158,6 +158,12 @@ public sealed partial class BlockLayoutEngine
                     {
                         at = SynthesizedBaseline(in it, it.HypoCross, in v);
                     }
+                    else if (vertical && InlineWorker.CentralBaseline(in v))
+                    {
+                        // Half of an odd em box is half a pixel. Aligned on whole ones, a line's central baseline meets the one a box of
+                        // its size synthesizes (Box Alignment 3 section 9.1). The pixel goes to the line's over side, its right edge.
+                        at = SnapCentral(at, v.WritingMode == WritingModeKind.VerticalLr);
+                    }
                 }
                 else
                 {
@@ -168,6 +174,10 @@ public sealed partial class BlockLayoutEngine
                         // In a horizontal container the left edge stands for a first baseline and the right edge for a last one; a vertical
                         // one shares central baselines.
                         at = vertical && InlineWorker.CentralBaseline(in v) ? it.HypoCross / 2 : last ? it.HypoCross : 0;
+                    }
+                    else if (!vertical && _boxes.Make(it.Box).Values is var item && InlineWorker.CentralBaseline(in item))
+                    {
+                        at = SnapCentral(at, true);
                     }
                 }
 
@@ -537,6 +547,13 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
+    // A central baseline rounded to a whole device pixel, down or up along the axis it is measured on.
+    private double SnapCentral(double at, bool down)
+    {
+        double dpr = _boxes.Styled.Styles.DevicePixelRatio;
+        return (down ? Math.Floor((at * dpr) + 1e-9) : Math.Ceiling((at * dpr) - 1e-9)) / dpr;
+    }
+
     // Box Alignment 3 section 9.1 and Writing Modes 3 section 5.2.1: an item with no baseline of its own gets one from its border box on the
     // container's dominant baseline, which is the central one (the middle of the box across the lines) in a vertical writing mode whose text
     // is not sideways and the alphabetic one (the end edge) otherwise.
@@ -723,8 +740,10 @@ public sealed partial class BlockLayoutEngine
             // The main axis takes its overflow position from justify-content and the cross axis from the item's own alignment; the fallback is
             // the writing mode's start edge whichever way the flex flow runs.
             bool safeMain = c.Values.JustifyContentOverflow == AlignOverflowKind.Safe, safeCross = crossOv == AlignOverflowKind.Safe;
-            e.SafeX = fx.Row ? safeMain : safeCross;
-            e.SafeY = fx.Row ? safeCross : safeMain;
+            e.SafeX = !fx.Row && safeCross;
+            e.SafeY = fx.Row && safeCross;
+            e.ContentSafeX = fx.Row && safeMain;
+            e.ContentSafeY = !fx.Row && safeMain;
             e.StartRight = e.ParentRtl;
         }
     }

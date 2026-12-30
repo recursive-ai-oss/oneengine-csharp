@@ -104,8 +104,25 @@ internal static class WordStops
             return forward || i < 2 || KindOf(text, i - 2) != Kind.Word;
         }
 
+        // Chrome also stops where Hangul, or Chinese and Japanese writing, meets letters and digits of another kind.
+        if (ka == Kind.Word && kb == Kind.Word && a != '_' && b != '_' && ScriptOf(a) != ScriptOf(b) && !IsMark(b))
+        {
+            return false;
+        }
+
         return ka == kb || (a == '_' && kb == Kind.Word) || (b == '_' && ka == Kind.Word);
     }
+
+    private static bool IsMark(char c) =>
+        CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
+    // 1 for Hangul, 2 for Han and kana, 0 for the rest.
+    private static int ScriptOf(char c) => c switch
+    {
+        (>= '\u1100' and <= '\u11FF') or (>= '\u3130' and <= '\u318F') or (>= '\uA960' and <= '\uA97F') or (>= '\uAC00' and <= '\uD7FF') => 1,
+        (>= '\u3040' and <= '\u30FF') or (>= '\u3400' and <= '\u4DBF') or (>= '\u4E00' and <= '\u9FFF') or (>= '\uF900' and <= '\uFAFF') => 2,
+        _ => 0,
+    };
 
     private static Kind KindOf(ReadOnlySpan<char> text, int i)
     {

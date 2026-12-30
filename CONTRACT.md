@@ -59,6 +59,13 @@ Who writes and who reads the types in `src/OneEngine` and `src/OneEngine.Layout`
 - `IStyleEngine.Flush` reads the record from `StyleCursor`, invalidates by the rules, restyles and moves the cursor, even when it restyles only part (the rest stays in `Dirt`). Layout flushes style first; a container query has style and layout call each other per container.
 - An unchanged frame allocates and submits nothing.
 
+**Page versions.** The nodes and styles an `InteractivePage` over a `MutableDocument` gives out are of a version of it numbered by slot (`Node.Index` is the slot, not a place in tree order; slots outside the tree read as empty comments).
+
+- A `Node` from the page is good until the page next flushes (a style-only flush included). What outlives that holds a `MutableNode`. The page writes later versions into the same arrays; with `DEBUG` defined, reading a given-up version throws.
+- `MutableDocument.Snapshot()` is the page's version when it has one. What it returns is pinned: never written again, at the price of a new copy for the next version. A host that asks at every change uses `DocumentStyles.NodeOf` instead.
+- The owner element of a gathered sheet keeps its slot in a later version. Its `Node` may read what that version wrote there.
+- Once a page has made a version of a document, every later `Snapshot()` of it is numbered by slot, also after the page is gone.
+
 ## 6. Bindings and other repositories
 
 - Other repositories use the public members above; there is no `InternalsVisibleTo` across repositories.

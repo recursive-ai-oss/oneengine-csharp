@@ -347,9 +347,20 @@ public sealed partial class BlockLayoutEngine
                     a.FracY = v.OwnFrame == FlowFrame.SidewaysLr ? 1 - inlineFrac : inlineFrac;
                     a.ParentRtl = false;
                     bool inlineEnd = a.StartRight, blockEnd = a.StartBottom;
-                    (a.SafeX, a.SafeY) = (a.SafeY, a.SafeX);
+                    (a.ContentSafeX, a.ContentSafeY) = (a.ContentSafeY, a.ContentSafeX);
                     a.StartRight = v.OwnFrame == FlowFrame.VerticalRl ? !blockEnd : blockEnd;
                     a.StartBottom = v.OwnFrame == FlowFrame.SidewaysLr ? !inlineEnd : inlineEnd;
+                    if (v.Frame == FlowFrame.HorizontalTb && c.Context == FormattingContext.Flex && a.Parent == r.Index)
+                    {
+                        // A vertical flex container in a horizontal one: browsers leave `safe` on align-self with the axes the
+                        // container's own frame names, so it guards the other physical axis, measured from the page's start edges
+                        // (the css-flexbox safe static-position tests expect this; Flexbox issue 11934).
+                        (a.StartRight, a.StartBottom) = (false, false);
+                    }
+                    else
+                    {
+                        (a.SafeX, a.SafeY) = (a.SafeY, a.SafeX);
+                    }
                 }
 
                 continue;

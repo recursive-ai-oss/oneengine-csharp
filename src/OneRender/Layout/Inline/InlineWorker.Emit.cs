@@ -131,7 +131,14 @@ internal sealed partial class InlineWorker
                 continue;
             }
 
-            RoundMetrics(segs[i].Face.GetMetrics(st.Size), out double fa, out double fd, out double fg);
+            // font-size-adjust changes the used size of each face (CSS Fonts 5 section 2.5), so its line metrics are those of that size.
+            float adjust = segs[i].SizeScale / segs[i].Face.SizeAdjust;
+            if (!(adjust > 0))
+            {
+                continue;
+            }
+
+            RoundMetrics(segs[i].Face.GetMetrics(adjust == 1 ? st.Size : st.Size * adjust), out double fa, out double fd, out double fg);
             double fl = Math.Floor((fg * _boxes.Styled.Styles.DevicePixelRatio / 2) + 1e-9) / _boxes.Styled.Styles.DevicePixelRatio;
             top = Math.Max(top, fa + fl);
             bottom = Math.Max(bottom, fd + fg - fl);
@@ -176,7 +183,6 @@ internal sealed partial class InlineWorker
         }
 
         double l = LineHeightOf(in v, a, d, gap);
-        double dpr = _boxes.Styled.Styles.DevicePixelRatio;
         ref BM m = ref _bm[b];
         m.Stamp = _stamp;
         m.A = a;
@@ -186,42 +192,29 @@ internal sealed partial class InlineWorker
         {
             // CSS Inline 3 §3.2 (dominant-baseline: auto): upright and mixed vertical text sits on the central baseline, the middle of the
             // em box, so a box extends equally to both sides of it and its glyphs' alphabetic baseline lies below it.
-            // Half of an odd em box is half a pixel: the over side takes it, so that the content area stays on whole pixels and the
-            // central baseline falls where a box of the line's size synthesizes it (Box Alignment 3 section 9.1).
-            m.A = Math.Ceiling(((a + d) * dpr / 2) - 1e-9) / dpr;
-            m.D = a + d - m.A;
-            m.Central = a - m.A;
+            m.A = m.D = (a + d) / 2;
+            m.Central = (a - d) / 2;
         }
 
         // Half-leading: the top half is rounded down to a whole device pixel and the bottom half takes the rest.
         double leading = l - (a + d);
+        double dpr = _boxes.Styled.Styles.DevicePixelRatio;
         m.HL = Math.Floor((leading * dpr / 2) + 1e-9) / dpr;
         m.HB = leading - m.HL;
-        if (v.Ext.EmphasisShape != 0 && v.OwnFrame != FlowFrame.HorizontalTb)
+        if (v.Ext.EmphasisShape != 0 && (_container.Flags & BoxTraits.CombinedText) == 0)
         {
-            // CSS Text Decoration 4 section 3.4: the marks take the place of a ruby annotation. In vertical text the annotation row belongs to
-            // the line (in horizontal text it hangs outside, as ruby does), so the line grows by the row: half the font size at line-height 1.
-            if (TextExt.EmphasisOver(in v))
-            {
-                m.HL += v.FontSize / 2;
-            }
-            else
-            {
-                m.HB += v.FontSize / 2;
-            }
-        }
-        else if (v.Ext.EmphasisShape != 0 && (_container.Flags & BoxTraits.CombinedText) == 0)
-        {
-            // A combined upright cell takes no row of its own: its mark sits beside the vertical line (CSS Writing Modes 4 section 9.1).
-            // Horizontal text: the mark row sits against the content area, inside the half-leading, so the line grows only by what the row
-            // needs beyond it (CSS Text Decoration 4 section 3.4, CSS Ruby 1 section 3.6).
-            bool chinese = (v.Ext.EmphasisPosition & TextExt.EmphasisAuto) != 0 && _boxes.Styled.LanguageOf(bx.Node.Index).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+            // The mark row sits against the content area, inside the half-leading, as a ruby annotation does, so the line grows only by what the
+            // row needs beyond it (CSS Text Decoration 4 section 3.4, CSS Ruby 1 section 3.6). A combined upright cell takes no row of its own:
+            // its mark sits beside the vertical line (CSS Writing Modes 4 section 9.1).
+            bool horizontal = v.OwnFrame == FlowFrame.HorizontalTb;
+            bool chinese = horizontal && (v.Ext.EmphasisPosition & TextExt.EmphasisAuto) != 0 && _boxes.Styled.LanguageOf(bx.Node.Index).StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             if (TextExt.EmphasisOver(in v, chinese))
             {
-                // The row's bottom edge lies 0.8 em above the baseline (as for a ruby annotation), a little inside the content area, and it
-                // may use what the previous line leaves below its text, or overflow a block's start, as ruby annotations do (RubyOverlap).
+                // In horizontal text the row's bottom edge lies 0.8 em above the baseline (as for a ruby annotation), a little inside the content
+                // area. The row may use what the previous line leaves below its text, or overflow a block's start, as ruby annotations do (RubyOverlap).
                 double room = _lineFirst ? FirstLineRoom() : Math.Max(0, m.HB);
-                m.HL = Math.Max(m.HL, (v.FontSize / 2) - (a - (Math.Round(v.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr)) - room);
+                double inset = horizontal ? a - (Math.Round(v.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr) : 0;
+                m.HL = Math.Max(m.HL, (v.FontSize / 2) - inset - room);
             }
             else
             {
@@ -712,7 +705,7 @@ internal sealed partial class InlineWorker
                 // Only text sets the edge: a base row made taller by an atomic inline has its own top, which the rows sit on.
                 Fragment colFrag = _out.Make(el.Frag);
                 bool textRow = FindRubyBaseRow(colFrag, out _, out _, out _, out double rowH) && rowH <= Math.Max(ob.A + ob.D + ob.HL + ob.HB, LineHeightOf(in av, ra, rd, rgap)) + 0.001;
-                double inset = !textRow || HoldsRubyColumn(colFrag) ? 0 : ra - (Math.Round(av.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr);
+                double inset = !textRow || av.OwnFrame != FlowFrame.HorizontalTb || HoldsRubyColumn(colFrag) ? 0 : ra - (Math.Round(av.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr);
                 double room = !textRow ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
                 // Under rows hang from the content area's bottom edge, also when an atomic inline in the base makes the base row taller.
                 double under = BaseAtomicBottom(colFrag) > 0 ? rowH - (ob.HL + ob.A + ob.D) : ob.HB;

@@ -944,6 +944,7 @@ internal sealed partial class AnimationController : IStyleHolder
         ComputedValues before = default;
         bool hasBefore = false;
         IReadOnlyDictionary<string, string>? beforeCustom = null;
+        ComputedStyle? beforeCascade = null;
         if (kept is { Table: { } keptTable } was)
         {
             before = was.Shown is { } shown ? shown.Value : keptTable[was.Style];
@@ -957,6 +958,7 @@ internal sealed partial class AnimationController : IStyleHolder
             {
                 before = previous.Styles[previous.StyleOf(prevNode)];
                 beforeCustom = previous.CustomOf(prevNode);
+                beforeCascade = previous.CascadeOf(prevNode);
                 hasBefore = true;
             }
         }
@@ -964,6 +966,7 @@ internal sealed partial class AnimationController : IStyleHolder
         {
             before = tree.Styles[oldStyle];
             beforeCustom = tree.OldCustomOf(i);
+            beforeCascade = tree.OldCascadeOf(i);
             hasBefore = true;
         }
 
@@ -1013,9 +1016,11 @@ internal sealed partial class AnimationController : IStyleHolder
             }
         }
 
+        _beforeCascade = beforeCascade;
         _skipSlots = KeepForLayout(tree, i, in before, hasBefore, in baseValues, wantsTransitions);
         UpdateTransitions(tree, e, i, beforeCustom, in before, hasBefore, in baseValues, wantsTransitions, now);
         _skipSlots = false;
+        _beforeCascade = null;
         FinishRecalc(tree, e, i, hadRow, now);
     }
 
@@ -1054,6 +1059,7 @@ internal sealed partial class AnimationController : IStyleHolder
             return true;
         }
 
+        ComputedStyle? cascadeWas = prevNode >= 0 ? previous!.CascadeOf(prevNode) : tree.OldCascadeOf(i);
         foreach (TransitionTarget t in after.TransitionProperty)
         {
             switch (t.Kind)
@@ -1087,6 +1093,11 @@ internal sealed partial class AnimationController : IStyleHolder
                     break;
                 case TransitionTargetKind.Unknown:
                     if (!customStayed && t.Name.StartsWith("--", StringComparison.Ordinal) && ValueOf(beforeCustom, t.Name) != ValueOf(afterCustom, t.Name))
+                    {
+                        return false;
+                    }
+
+                    if (IsBoxText(t.Name) && BoxText(cascadeWas, t.Name, in before) != BoxText(tree.CascadeOf(i), t.Name, in after))
                     {
                         return false;
                     }
@@ -1251,6 +1262,10 @@ internal sealed partial class AnimationController : IStyleHolder
     /// <returns>The most expensive kind of change made; <see cref="ChangedNodes"/> lists the elements.</returns>
     public MotionLevel Tick(double now) => Tick(now, true);
 
+    // Set while a frame samples the effects: events are read from what changed since the last frame, so a sample that a script's change
+    // asks for queues none (CSS Animations 1 section 4.2, CSS Transitions 2 section 5).
+    private bool _frameSample;
+
     /// <summary>
     /// Moves every live transition and animation to <paramref name="now"/>. A <paramref name="frame"/> is a step of the page's frame
     /// loop: tasks that waited for the first frame run and finished states update first (Web Animations 1 §4.4.18). Without it the
@@ -1277,6 +1292,7 @@ internal sealed partial class AnimationController : IStyleHolder
         _movedBoxes = false;
         MotionLevel level = frame ? RunFrameStep() : MotionLevel.None;
         _changedBesideEffects = level != MotionLevel.None || _opsLevel != MotionLevel.None;
+        _frameSample = frame;
         for (int a = _active.Count - 1; a >= 0; a--)
         {
             ElementEffects e = _active[a];
@@ -1371,6 +1387,7 @@ internal sealed partial class AnimationController : IStyleHolder
             }
         }
 
+        _frameSample = false;
         if (_opsLevel > level)
         {
             // Script attached or detached an animation (or the frame step did): those elements changed in more than transform and opacity.

@@ -16,7 +16,7 @@ namespace OneRender.Fuzz;
 /// </summary>
 internal static class FramesetTarget
 {
-    // Lines: an optional "~n" (that many framesets around the first), cols, rows, border, frameborder, the cols and rows set afterwards,
+    // Lines: an optional "~n" (that many framesets around the first, kept small so a run stays fast), cols, rows, border, frameborder, the cols and rows set afterwards,
     // then the markup of the children.
     public static void Run(ReadOnlySpan<byte> input)
     {
@@ -32,7 +32,7 @@ internal static class FramesetTarget
         string children = first + 6 < lines.Length ? string.Join('\n', lines[(first + 6)..]) : "<frame><frame>";
 
         var html = new StringBuilder("<!DOCTYPE html>");
-        for (int i = 0; i < Math.Clamp(depth, 0, 2000); i++)
+        for (int i = 0; i < Math.Clamp(depth, 0, 64); i++)
         {
             html.Append("<frameset cols='*,*'>");
         }

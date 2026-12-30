@@ -325,6 +325,248 @@ public class ScrollTimelineTests
         Assert.False(page.IsAnimating);
     }
 
+private const string Plain = "<div id=s><div id=t></div><div style='height:190px'></div></div>";
+
+    private static void Frames(InteractivePage page, int count = 1)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            page.Advance(page.AnimationTime + 16);
+        }
+    }
+
+    private static PageAnimation Grow(InteractivePage page, PageTimeline timeline, bool play = true, AnimationTiming? timing = null) =>
+        page.Animate(page.Page.Document.GetElementById("t"), [Frame("100px"), Frame("200px")], timing, timeline: timeline, play: play);
+
+    private static PageTimeline OnScroller(InteractivePage page) => page.CreateScrollTimeline(page.Page.Document.GetElementById("s"));
+
+    [Fact]
+    public void AnAnimationWaitsWhileItsTimelineIsInactive()
+    {
+        using var page = Page("#s.off{overflow:visible}", Plain);
+        Node scroller = page.Page.Document.GetElementById("s");
+        PageTimeline timeline = OnScroller(page);
+        page.SetAttribute(scroller, "class", "off");
+        Frames(page, 2);
+        PageAnimation animation = Grow(page, timeline);
+        Frames(page, 2);
+        Assert.True(animation.Pending);
+        Assert.Equal(AnimationPlayState.Running, animation.PlayState);
+        Assert.True(double.IsNaN(timeline.CurrentTime));
+        Assert.True(double.IsNaN(animation.CurrentTime));
+        Assert.True(double.IsNaN(animation.StartTime));
+        Assert.Equal("50px", Width(page));
+        Assert.Throws<AnimationStateException>(animation.Reverse);
+
+        // A pause holds no time either until there is one.
+        animation.Pause();
+        Frames(page);
+        Assert.True(animation.Pending);
+        Assert.True(double.IsNaN(animation.CurrentTime));
+        animation.Play();
+
+        page.SetAttribute(scroller, "class", string.Empty);
+        Frames(page, 3);
+        Assert.False(animation.Pending);
+        Assert.Equal(0, animation.StartTime);
+        Assert.Equal("100px", Width(page));
+
+        page.SetAttribute(scroller, "class", "off");
+        Frames(page, 2);
+        Assert.Equal(AnimationPlayState.Running, animation.PlayState);
+        Assert.True(double.IsNaN(animation.CurrentTime));
+        Assert.Equal("50px", Width(page));
+        animation.CurrentTime = 50;
+        Assert.True(double.IsNaN(animation.StartTime));
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Fact]
+    public void PlayAndReverseAlignTheStartWithTheRangeAgain()
+    {
+        using var page = Page(string.Empty, Plain);
+        PageAnimation animation = Grow(page, OnScroller(page));
+        Frames(page);
+        Scroll(page, 40);
+        animation.StartTime = 10;
+        Assert.Equal(30, animation.CurrentTime);
+        animation.Play();
+        Frames(page);
+        Assert.Equal(0, animation.StartTime);
+        Assert.Equal(40, animation.CurrentTime);
+
+        animation.Reverse();
+        Frames(page);
+        Assert.Equal(100, animation.StartTime);
+        Assert.Equal(60, animation.CurrentTime);
+
+        animation.PlaybackRate = 0;
+        animation.Reverse();
+        Frames(page);
+        Assert.False(double.IsNegative(animation.PlaybackRate));
+
+        animation.CurrentTime = 33;
+        animation.Cancel();
+        animation.PlaybackRate = 1;
+        animation.Play();
+        Frames(page);
+        Assert.Equal(40, animation.CurrentTime);
+
+        animation.Cancel();
+        animation.Finish();
+        Assert.Equal(AnimationPlayState.Finished, animation.PlayState);
+        Assert.Equal(100, animation.CurrentTime);
+    }
+
+    [Fact]
+    public void ATurnedRateMirrorsTheStartTimeInTheRange()
+    {
+        using var page = Page(string.Empty, Plain);
+        PageAnimation animation = Grow(page, OnScroller(page));
+        Frames(page);
+        Scroll(page, 40);
+        animation.PlaybackRate = 0.5;
+        Assert.Equal(20, animation.CurrentTime);
+        animation.PlaybackRate = -1;
+        Assert.Equal(100, animation.StartTime);
+        Assert.Equal(60, animation.CurrentTime);
+    }
+
+    [Fact]
+    public void TheEndIsInclusiveOnlyWhereTheScrollCanGoNoFurther()
+    {
+        using var page = Page("#t{animation:grow linear;animation-timeline:scroll();animation-range:0% 80%}", Plain);
+        Scroll(page, 80);
+        Assert.Equal("50px", Width(page));
+        Scroll(page, 100);
+        Assert.Equal("50px", Width(page));
+
+        // A view range that ends inside the scroll range: the end of its cover range is after the effect.
+        using var view = Page("#t{height:100px;animation:grow linear;animation-timeline:view()}",
+            "<div id=s><div style='height:200px'></div><div id=t></div><div style='height:400px'></div></div>");
+        Scroll(view, 300);
+        Assert.Equal("50px", Width(view));
+        Scroll(view, 250);
+        Assert.Equal("175px", Width(view));
+    }
+
+    [Theory]
+    [InlineData("40px", "70px")]
+    [InlineData("calc(30% + 10px)", "calc(80% - 10px)")]
+    public void LengthsBoundAScrollRange(string start, string end)
+    {
+        using var css = Page($"#t{{animation:grow linear;animation-timeline:scroll();animation-range:{start} {end}}}", Plain);
+        Scroll(css, 55);
+        Assert.Equal("150px", Width(css));
+
+        using var page = Page(string.Empty, Plain);
+        PageAnimation animation = Grow(page, OnScroller(page));
+        animation.RangeStart = start;
+        animation.RangeEnd = end;
+        Frames(page);
+        Scroll(page, 55);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Fact]
+    public void TheTimelineOfAnAnimationCanBeSet()
+    {
+        using var page = Page(string.Empty, Plain);
+        PageTimeline timeline = OnScroller(page);
+        Scroll(page, 10);
+        PageAnimation animation = Grow(page, page.DocumentTimeline, timing: new AnimationTiming { Duration = 100_000 });
+        Frames(page);
+        animation.Timeline = timeline;
+        Assert.True(animation.Pending);
+        Frames(page);
+        Assert.Equal(10, animation.CurrentTime);
+
+        animation.Pause();
+        Frames(page);
+        animation.Timeline = page.DocumentTimeline;
+        Assert.Equal(AnimationPlayState.Paused, animation.PlayState);
+        Assert.Equal(10_000, animation.CurrentTime, 3);
+        animation.Timeline = timeline;
+        Assert.Equal(AnimationPlayState.Paused, animation.PlayState);
+        Assert.Equal(10, animation.CurrentTime, 6);
+
+        PageAnimation idle = Grow(page, page.DocumentTimeline, play: false);
+        idle.Timeline = timeline;
+        Assert.Equal(AnimationPlayState.Idle, idle.PlayState);
+    }
+
+    [Fact]
+    public void AViewSubjectScrollsWithItsContainingBlock()
+    {
+        using var page = Page("#o{position:relative;overflow:hidden;height:100px;width:200px}#s{position:static}#t{position:absolute;top:200px;height:100px}",
+            "<div id=o><div id=s><div id=t></div><div style='height:900px'></div></div><div style='height:500px'></div></div>");
+        PageTimeline timeline = page.CreateViewTimeline(page.Page.Document.GetElementById("t"));
+        Assert.Equal("o", timeline.Source.GetAttribute("id"));
+        Assert.Equal(100, timeline.StartOffset);
+        Assert.Equal(300, timeline.EndOffset);
+    }
+
+    [Fact]
+    public void TheSourceFollowsTheCurrentStyles()
+    {
+        using var page = Page("#o{overflow:hidden;height:100px}#s.off{overflow:visible}", "<div id=o>" + Plain + "<div style='height:500px'></div></div>");
+        PageTimeline timeline = page.CreateViewTimeline(page.Page.Document.GetElementById("t"));
+        Assert.Equal("s", timeline.Source.GetAttribute("id"));
+        page.SetAttribute(page.Page.Document.GetElementById("s"), "class", "off");
+        Assert.Equal("o", timeline.Source.GetAttribute("id"));
+        page.SetAttribute(page.Page.Document.GetElementById("t"), "style", "display:none");
+        Assert.True(timeline.Source.IsNull);
+        Assert.Null(timeline.SourceKey);
+    }
+
+    [Fact]
+    public void AFieldsetIsAScrollContainer()
+    {
+        using var page = Page("fieldset{overflow:hidden;height:100px;border:0;margin:0;padding:0}",
+            "<fieldset id=f><div id=t></div><div style='height:400px'></div></fieldset>");
+        PageTimeline view = page.CreateViewTimeline(page.Page.Document.GetElementById("t"));
+        Assert.Equal("f", view.Source.GetAttribute("id"));
+        Assert.True(page.CreateScrollTimeline(page.Page.Document.GetElementById("f")).EndOffset > 0);
+    }
+
+    [Fact]
+    public void TheScrollRangeOfAViewTimelineCanBeSet()
+    {
+        using var page = Page("#t{height:100px}", "<div id=s><div style='height:200px'></div><div id=t></div><div style='height:400px'></div></div>");
+        PageAnimation animation = Grow(page, page.CreateViewTimeline(page.Page.Document.GetElementById("t")));
+        Frames(page);
+        animation.RangeStart = "scroll 10%";
+        animation.RangeEnd = "scroll 90%";
+        Scroll(page, 300);
+        Assert.Equal("scroll 10%", animation.RangeStart);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Theory]
+    [InlineData("cover")]
+    [InlineData("contain")]
+    [InlineData("entry")]
+    [InlineData("exit")]
+    [InlineData("entry-crossing")]
+    [InlineData("exit-crossing")]
+    public void NoRangeOfAStuckSubjectWithoutASizeIsTurnedAround(string range)
+    {
+        using var page = Page("#s{height:500px;overflow:auto}.g{height:550px}#k{position:sticky;top:400px;height:200px}#t{height:0}",
+            "<div id=s><div class=g></div><div class=g><div style='height:150px'></div><div id=k><div id=t></div></div></div><div class=g></div></div>");
+        PageTimeline timeline = page.CreateViewTimeline(page.Page.Document.GetElementById("t"));
+        PageAnimation animation = Grow(page, timeline);
+        animation.RangeEnd = "scroll 100%";
+        double At(string offset)
+        {
+            animation.RangeStart = range + " " + offset;
+            animation.Play();
+            Frames(page, 2);
+            return animation.StartTime;
+        }
+
+        Assert.True(At("0%") <= At("100%") + 1e-6);
+    }
+
     private static AnimationKeyframe Frame(string width)
     {
         var frame = new AnimationKeyframe();

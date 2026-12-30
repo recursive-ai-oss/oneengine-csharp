@@ -116,6 +116,11 @@ public sealed partial class Painter
 
         // A control being edited keeps its selection and caret fragments, which the patch paints again from the view; fragments that are new in it
         // would have to be painted with that view as well.
+        if (_scrolledFields.Count > 0 || options.Form?.HasScrolledFields == true)
+        {
+            return MFail();
+        }
+
         ResolveEditing(in options);
         if (_edit is not null || _journalEditView is not null)
         {

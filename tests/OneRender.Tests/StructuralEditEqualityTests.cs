@@ -130,10 +130,13 @@ public class StructuralEditEqualityTests
             for (double x = 5; x < 500; x += 61)
             {
                 bool ha = p.Hits.HitTest(x, y, out HitResult ra), hb = fresh.Hits.HitTest(x, y, out HitResult rb);
-                Assert.True(ha == hb && (!ha || ra.Node.Index == rb.Node.Index), $"{where}: hit test at {x},{y}");
+                Assert.True(ha == hb && (!ha || Place(ra.Node) == Place(rb.Node)), $"{where}: hit test at {x},{y}");
             }
         }
     }
+
+    // A node's place in the tree, which pages that number their nodes differently agree on.
+    private static int Place(Node node) => node.IsNull ? -1 : node.Document!.PlaceOf(node.Index);
 
     private static int Count(MutableNode n)
     {
@@ -264,6 +267,59 @@ public class StructuralEditEqualityTests
                 break;
             }
         }
+    }
+
+    [Fact]
+    public void ASnapshotTakenBetweenACommitAndTheFlushKeepsThePagesNumbering()
+    {
+        MutableDocument md = MutableDocument.Parse(Head + Body);
+        var p = InteractivePage.Create(md, Options());
+        p.FlushStyles();
+        MutableNode rows = Find(md, "rows");
+        rows.SetAttribute("title", "t");
+        p.FlushStyles();
+        MutableNode added = md.CreateElement("div");
+        rows.InsertBefore(added, rows.FirstChild);
+        md.Commit();
+        RecursiveAI.OneHtml.Mutation.WorkingSnapshot held = md.Snapshot();
+        Assert.Equal(added.Slot, held.ToNode(added).Index);
+        var styles = p.FlushStyles();
+        Assert.Equal(md.Version, styles.Version);
+        Assert.Equal(added.Slot, styles.NodeOf(added).Index);
+        AssertSameAsFresh(p, md, "inserted");
+
+        // What was handed out is not written again.
+        for (int i = 0; i < 4; i++)
+        {
+            rows.InsertBefore(md.CreateElement("div"), default);
+            p.FlushStyles();
+        }
+
+        Assert.Equal(added.Slot, held.ToNode(added).Index);
+        Assert.True(held.ToNode(added).NextSibling.IsElement);
+        AssertSameAsFresh(p, md, "appended");
+    }
+
+    [Fact]
+    public void StylesFollowAStateWhenAParentIsNumberedFarAfterItsChild()
+    {
+        MutableDocument md = MutableDocument.Parse(Head + Body);
+        var p = InteractivePage.Create(md, Options());
+        MutableNode rows = Find(md, "rows");
+        for (int i = 0; i < 1500; i++)
+        {
+            rows.AppendChild(md.CreateTextNode(" "));
+        }
+
+        p.FlushStyles();
+        MutableNode wrapper = md.CreateElement("div");
+        rows.Parent.InsertBefore(wrapper, rows);
+        wrapper.AppendChild(rows);
+        p.FlushStyles();
+        rows.SetAttribute("tabindex", "0");
+        p.Focus(rows);
+        p.Focus(default(MutableNode));
+        AssertSameAsFresh(p, md, "wrapped");
     }
 
     [Fact]

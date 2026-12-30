@@ -111,6 +111,10 @@ public class EmojiSequenceTests
         Assert.Equal(0, Colored("&#x2764;", ""));
         Assert.True(Colored("&#x2764;&#xFE0F;", "font-variant-emoji:text") > 300); // the selector wins
         Assert.True(Colored("&#x1F600;", "font-variant-emoji:unicode") > 300);
+        // A keycap without U+FE0F on a digit follows the property too.
+        Assert.Equal(0, Colored("1&#x20E3;", "font-variant-emoji:text"));
+        Assert.Equal(0, Colored("1&#x20E3;", "font-variant-emoji:unicode"));
+        Assert.True(Colored("1&#x20E3;", "font-variant-emoji:emoji") > 0);
         
     }
 
