@@ -1,4 +1,6 @@
 using OneRender.Image;
+using OneRender.Layout;
+using OneRender.Tests.Support;
 using OneRender.Painting;
 using Xunit;
 
@@ -205,5 +207,63 @@ public class TableModelTests
         }
 
         Assert.True(green >= 1);
+    }
+
+    [Fact]
+    public void ABaselineCellsOwnHeightCoversTheShiftInsteadOfAddingToIt()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table id=t><tr><td id=a style='height:200px'>" + Box(10, 20) + "</td><td>" + Box(10, 100) + "</td></tr></table>",
+            "table{border-spacing:0}td{padding:0;vertical-align:baseline}");
+        TableLayoutTests.Is(l, "t", 0, 0, 20, 200);
+    }
+
+    [Fact]
+    public void PercentContentLinesUpByTheHeightItEndsUpWith()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table id=t style='height:100px'><tr><td><div id=a style='width:10px;height:50%'></div></td><td><div id=b style='width:10px;height:80%'></div></td></tr></table>",
+            "table{border-spacing:0}td{padding:0;vertical-align:baseline}");
+        Assert.Equal(30, l["a"].Y - l["b"].Y, 3);
+    }
+
+    [Theory]
+    [InlineData("hidden", 66.667)]
+    [InlineData("auto", 0)]
+    public void OnlyAScrollerCountsAsNothingWhileRowsAreMeasured(string overflow, double first)
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table id=t style='height:100px'><tr id=r><td><div style='height:100%;overflow:" + overflow + "'>" + Box(10, 40) + "</div></td></tr><tr><td>" + Box(10, 20) + "</td></tr></table>",
+            Flat);
+        Assert.Equal(first, l["r"].Height, 2);
+    }
+
+    [Fact]
+    public void PercentContentFillsARowThatOutgrowsItsCellsOwnHeight()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table><tr><td style='height:20px'><div id=a style='height:50%'></div></td><td>" + Box(10, 100) + "</td></tr></table>", Flat);
+        Assert.Equal(50, l["a"].Height, 3);
+    }
+
+    [Fact]
+    public void AFixedPercentageTableInACellAsksForAllTheRoom()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<div style='width:600px'><table id=t><tr><td><table style='table-layout:fixed;width:100%'><tr><td></td></tr></table></td></tr></table></div>", Flat);
+        Assert.Equal(600, l["t"].Width, 3);
+    }
+
+    [Theory]
+    [InlineData("", 150)]
+    [InlineData("<!DOCTYPE html>", 100)]
+    public void ImagesInAnAutoCellDoNotBreakInQuirksMode(string doctype, double width)
+    {
+        string image = "<img style='width:50px;height:10px' src='data:,'>";
+        Pipeline p = Pipeline.FromHtml(doctype + "<style>table{border-spacing:0;width:100px}td{padding:0}img{display:inline}</style><table id=t><tr><td>"
+            + image + image + image + "</td></tr></table>", 800, 600, userAgentSheet: true);
+        var f = new FragmentTree(p.Boxes);
+        new BlockLayoutEngine().Layout(p.Boxes, new LayoutInput(800, double.NaN, OneRender.Image.FontProviders.CreateDefault()), f);
+        Assert.Equal(width, f.BorderBoxOf(f.FragmentOf(p.Boxes.PrincipalBox(p.Styled.FindBySource(p.Document.GetElementById("t").Index))).Index).Width, 3);
     }
 }
