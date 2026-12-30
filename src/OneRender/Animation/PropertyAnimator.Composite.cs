@@ -1,6 +1,7 @@
 using System.Numerics;
 using OneRender.Interaction;
 using OneRender.Style;
+using OneRender.Text;
 using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Animation;
@@ -67,6 +68,15 @@ internal static partial class PropertyAnimator
 
                 return;
             }
+
+            case Kind.FontVariations:
+                if (!SameAxes(underlying.FontVariationSettings, effect.FontVariationSettings))
+                {
+                    break;
+                }
+
+                result.FontVariationSettings = CombineAxes(underlying.FontVariationSettings!, effect.FontVariationSettings!, 1, 1);
+                return;
 
             case Kind.Components:
                 if (!ComponentsInterpolable(id, in underlying, in effect))

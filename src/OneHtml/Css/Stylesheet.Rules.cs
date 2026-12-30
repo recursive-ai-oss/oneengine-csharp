@@ -644,9 +644,12 @@ public sealed partial class Stylesheet
         foreach (Part part in root.Parts)
         {
             CssNode n = part.Node;
-            if (n.AsNamespace() is { } ns && ns.Uri is not null)
+            if (n.AsNamespace() is { } ns)
             {
-                (namespaces ??= new(StringComparer.Ordinal))[ns.Prefix ?? string.Empty] = ns.Uri;
+                if (ns.Uri is not null)
+                {
+                    (namespaces ??= new(StringComparer.Ordinal))[ns.Prefix ?? string.Empty] = ns.Uri;
+                }
             }
             else if (n.AtRuleKind != AtRuleKind.Import && !IsLayerStatement(n))
             {

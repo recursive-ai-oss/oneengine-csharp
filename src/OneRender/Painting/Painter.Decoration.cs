@@ -1625,13 +1625,13 @@ public sealed partial class Painter
             var tile = new RectF(C(firstX), C(firstY), C(tw), C(th));
             if (nx == 1 && ny == 1)
             {
-                _list.DrawImage(Id2(f, 1, i << 12), info.Handle, default, tile, sampling);
+                _list.DrawImage(Id2(f, 1, i << 12), info.Handle, default, tile, sampling, (float)v.Zoom);
             }
             else
             {
                 // One item for the whole repetition (display list 1.1); the area is limited to the rows or columns that repeat.
                 RectF cover = RectF.Intersect(area, new RectF(C(repX ? area.X : firstX), C(repY ? area.Y : firstY), C(repX ? area.Width : tw), C(repY ? area.Height : th)));
-                _list.DrawImageTiled(Id2(f, 1, i << 12), info.Handle, default, tile, cover, C(gapX), C(gapY), sampling);
+                _list.DrawImageTiled(Id2(f, 1, i << 12), info.Handle, default, tile, cover, C(gapX), C(gapY), sampling, (float)v.Zoom);
             }
         }
         else if (image.Kind == ImageSourceKind.CrossFade)

@@ -1278,12 +1278,14 @@ internal static class SvgSerializer
                 continue;
             }
 
-            if (visited is not null && name is "fill" or "stroke" && VisitedPaint(name, style, visited, isRoot && !element.HasAttribute(name), dark) is { } visitedText)
+            // color too: it is what currentColor means to the drawing.
+            if (visited is not null && name is "fill" or "stroke" or "color" && VisitedPaint(name, style, visited, isRoot && !element.HasAttribute(name), dark) is { } visitedText)
             {
                 sb.Append(open ? ";" : " style=\"").Append(name).Append(':');
                 open = true;
                 Escape(sb, visitedText, true);
                 (decided ??= []).Add(name);
+                colorWritten |= name == "color";
                 continue;
             }
 
@@ -1321,6 +1323,12 @@ internal static class SvgSerializer
                 }
                 else
                 {
+                    // CSS Color 5: a color-mix() or relative color of currentcolor is computed with the element's own color.
+                    if (parsed.DependsOnCurrentColor && name != "color")
+                    {
+                        parsed = parsed.Resolve(style.Color);
+                    }
+
                     text = Rgb(ToColorValue(in parsed, dark));
                 }
             }

@@ -93,7 +93,7 @@ public sealed partial class Painter
             {
                 if (TryImage(item.Image.Url!, out ImageInfo info, storedOrientation))
                 {
-                    _list.DrawImage(drawId, info.Handle, default, tile, sampling);
+                    _list.DrawImage(drawId, info.Handle, default, tile, sampling, (float)_boxes.Make(_tree.BoxOf(f)).Values.Zoom);
                 }
             }
             else if (item.Image.Kind == ImageSourceKind.Gradient)

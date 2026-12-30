@@ -81,12 +81,20 @@ public static class ComputedStyleSerializer
                 return writtenContain.Length == 0 ? "none" : writtenContain;
             }
 
-            // CSS Display 3 §2.7: the display of an item of a flex or grid container is blockified in the computed value.
-            if (property == "display" && node.Kind == StyledNodeKind.Element && node.Parent is { IsNull: false } container
-                && container.Values.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes
-                && !values.Display.IsNone && !values.Display.IsContents)
+            // CSS Display 3 §2.7: the display of an item of a flex or grid container is blockified in the computed value. An element with
+            // display: contents makes no box, so the container is the nearest ancestor that does.
+            if (property == "display" && node.Kind == StyledNodeKind.Element && !values.Display.IsNone && !values.Display.IsContents)
             {
-                text = values.Display.Blockified().ToCss();
+                var container = node.Parent;
+                while (!container.IsNull && container.Values.Display.IsContents)
+                {
+                    container = container.Parent;
+                }
+
+                if (!container.IsNull && container.Values.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes)
+                {
+                    text = values.Display.Blockified().ToCss();
+                }
             }
 
             if (property == "font-size-adjust")

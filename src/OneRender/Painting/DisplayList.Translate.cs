@@ -112,7 +112,7 @@ public sealed partial class DisplayList
                 case ItemKind.Image:
                     // The source rectangle is in the image's pixels and stays; the destination moves.
                     Move(n + 4, dx, dy);
-                    HashNums(n, 8);
+                    HashNums(n, (r.Flags & FlagZoomed) != 0 ? 9 : 8);
                     H((ulong)(uint)r.A);
                     H((ulong)r.Flags);
                     break;

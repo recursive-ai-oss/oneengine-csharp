@@ -248,32 +248,80 @@ internal sealed partial class AnimationController
                 continue;
             }
 
-            string beforeText = ValueOf(beforeCustom, name);
-            TransitionInstance? running = null;
-            int runningIndex = -1;
-            for (int r = 0; r < e.Transitions.Count; r++)
-            {
-                if (string.Equals(e.Transitions[r].CustomName, name, StringComparison.Ordinal))
-                {
-                    running = e.Transitions[r];
-                    runningIndex = r;
-                    break;
-                }
-            }
-
-            if (running is not null)
-            {
-                // The before-change style shows the running transition at its current value.
-                beforeText = CustomValueAt(running, now);
-            }
-
-            string afterText = ValueOf(afterCustom, name);
-            bool allowDiscrete = Pick(after.TransitionBehavior, ti);
-            double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, ti) * 1000);
-            double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, ti) * 1000);
-            EasingFunction easing = Pick(after.TransitionTimingFunction, ti);
-            ConsiderCustom(e, name, beforeText, afterText, durationMs, delayMs, easing, allowDiscrete, running, runningIndex, now);
+            ConsiderListed(e, name, ValueOf(beforeCustom, name), ValueOf(afterCustom, name), ti, in after, now);
         }
+    }
+
+    // Starts or replaces the transition of one value kept as text, with the timing of the list entry that names it.
+    private void ConsiderListed(ElementEffects e, string name, string beforeText, string afterText, int entry, in ComputedValues after, double now)
+    {
+        TransitionInstance? running = null;
+        int runningIndex = -1;
+        for (int r = 0; r < e.Transitions.Count; r++)
+        {
+            if (string.Equals(e.Transitions[r].CustomName, name, StringComparison.Ordinal))
+            {
+                running = e.Transitions[r];
+                runningIndex = r;
+                break;
+            }
+        }
+
+        if (running is not null)
+        {
+            // The before-change style shows the running transition at its current value.
+            beforeText = CustomValueAt(running, now);
+        }
+
+        bool allowDiscrete = Pick(after.TransitionBehavior, entry);
+        double durationMs = EffectTiming.ClampTime(Pick(after.TransitionDuration, entry) * 1000);
+        double delayMs = EffectTiming.ClampTime(Pick(after.TransitionDelay, entry) * 1000);
+        EasingFunction easing = Pick(after.TransitionTimingFunction, entry);
+        ConsiderCustom(e, name, beforeText, afterText, durationMs, delayMs, easing, allowDiscrete, running, runningIndex, now);
+    }
+
+    // A property no box draws (those of SVG 2 and a few others). Outside a drawing only getComputedStyle() shows it, so its transitions are
+    // followed where the list names it, not under all.
+    private static bool IsBoxText(string name) => SvgValues.IsName(name) && !Properties.TryGet(name, out _);
+
+    private static string BoxText(ComputedStyle? cascade, string name, in ComputedValues v)
+    {
+        if (cascade is null)
+        {
+            return string.Empty;
+        }
+
+        double fontSize = v.Zoom > 0 ? v.FontSize / v.Zoom : v.FontSize;
+        return cascade.GetValue(name)?.Text is { } text ? SvgValues.Normalize(name, text, null, fontSize, v.Color, v.DarkScheme) : SvgValues.Initial(name);
+    }
+
+    private void UpdateBoxTextTransitions(ElementEffects e, ComputedStyle was, ComputedStyle? cascade, in ComputedValues before, in ComputedValues after, double now)
+    {
+        TransitionTarget[] targets = after.TransitionProperty;
+        for (int k = 0; k < targets.Length; k++)
+        {
+            TransitionTarget t = targets[k];
+            if (t.Kind != TransitionTargetKind.Unknown || !IsBoxText(t.Name) || NamedLater(targets, k))
+            {
+                continue;
+            }
+
+            ConsiderListed(e, t.Name, BoxText(was, t.Name, in before), BoxText(cascade, t.Name, in after), k, in after, now);
+        }
+    }
+
+    // Whether a later entry of the list names the same property and so decides its timing.
+    private static bool NamedLater(TransitionTarget[] targets, int index)
+    {
+        for (int k = index + 1; k < targets.Length; k++)
+        {
+            if (targets[k].Kind == TransitionTargetKind.Unknown && string.Equals(targets[k].Name, targets[index].Name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string ValueOf(IReadOnlyDictionary<string, string>? values, string name) =>
@@ -550,6 +598,8 @@ internal sealed partial class AnimationController
         return result;
     }
 
+    private ColorValue CurrentColorOf(ElementEffects e) => _tree is { } tree && e.NodeIndex >= 0 ? tree.Styles[tree.StyleOf(e.NodeIndex)].Color : default;
+
     // The value one keyframe stands for: the underlying value for an implicit keyframe, else the keyframe's own, added to or accumulated
     // on the underlying value as its composite operation says (Web Animations 1 section 5.4.4).
     private string KeyframeText(ElementEffects e, CustomTrack track, int index, RecursiveAI.OneHtml.Node node, string underlying, bool script)
@@ -567,7 +617,7 @@ internal sealed partial class AnimationController
             if (inherit)
             {
                 RecursiveAI.OneHtml.Node parent = node.IsNull ? default : node.Parent;
-                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null);
+                return SvgValues.Underlying(track.Name, parent.IsElement ? _styles.GetStyle(parent).GetValue(track.Name)?.Text : null, CurrentColorOf(e));
             }
 
             if (text.Equals("initial", StringComparison.OrdinalIgnoreCase) || text.Equals("unset", StringComparison.OrdinalIgnoreCase))
@@ -583,7 +633,15 @@ internal sealed partial class AnimationController
                 text = SvgValues.Initial(track.Name);
             }
 
-            if (track.Name is not ("fill" or "stroke"))
+            // CSS Color 4 section 4.4: currentcolor mixes as the element's colour, the running one, whatever the keyframe's other end is.
+            if (track.Name is "fill" or "stroke")
+            {
+                if (text.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+                {
+                    text = SvgSerializer.Rgb(CurrentColorOf(e));
+                }
+            }
+            else
             {
                 double fontSize = 0;
                 if (_tree is { } t && e.NodeIndex >= 0)
@@ -592,7 +650,7 @@ internal sealed partial class AnimationController
                     fontSize = style.Zoom > 0 ? style.FontSize / style.Zoom : style.FontSize;
                 }
 
-                text = SvgValues.Normalize(track.Name, text, null, fontSize, default, false);
+                text = SvgValues.Normalize(track.Name, text, null, fontSize, CurrentColorOf(e), false);
             }
 
             return track.Composites[index] == AnimationComposite.Replace ? text : SvgValues.Add(track.Name, underlying, text);
@@ -721,7 +779,7 @@ internal sealed partial class AnimationController
             if (own.Length == 0 && track.Name[0] != '-' && !node.IsNull)
             {
                 // Outside a drawing the cascade alone has the element's value.
-                own = SvgValues.Underlying(track.Name, _styles.GetStyle(node).GetValue(track.Name)?.Text);
+                own = SvgValues.Underlying(track.Name, _styles.GetStyle(node).GetValue(track.Name)?.Text, CurrentColorOf(e));
             }
         }
 

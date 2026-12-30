@@ -1599,6 +1599,42 @@ internal sealed partial class Fragmenter
         return (_boxes.Make(_t.BoxOf(n)).Values.WritingMode == WritingModeKind.HorizontalTb) != rootHorizontal;
     }
 
+    // The top margin of a box as it stands collapsed with those of the first in-flow boxes inside it (CSS 2 section 8.3.1): a box whose
+    // border-box top is its parent's, with no border or padding between them, has its margin outside the parent.
+    private double CollapsedMarginTop(int frag, in ComputedValues v, double width)
+    {
+        double positive = 0, negative = 0;
+        Length margin = v.MarginTop;
+        for (int cur = frag; ;)
+        {
+            double m = margin.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? margin.Resolve(width) : 0;
+            positive = Math.Max(positive, double.IsNaN(m) ? 0 : m);
+            negative = Math.Min(negative, double.IsNaN(m) ? 0 : m);
+            Insets border = _t.BorderOf(cur), padding = _t.PaddingOf(cur);
+            if (border.Top + padding.Top != 0 || _boxes.Make(_t.BoxOf(cur)).Context != FormattingContext.Block)
+            {
+                break;
+            }
+
+            int next = _t.FirstChildOf(cur);
+            while (next >= 0 && (FragmentKind)_t.KindOf(next) == FragmentKind.Box && !InFlowBox(next))
+            {
+                next = _t.NextSiblingOf(next);
+            }
+
+            if (next < 0 || (FragmentKind)_t.KindOf(next) != FragmentKind.Box || Math.Abs(_t.BorderBoxOf(next).Y) > Eps)
+            {
+                break;
+            }
+
+            width = _t.BorderBoxOf(cur).Width - border.Left - border.Right - padding.Left - padding.Right;
+            margin = _boxes.Make(_t.BoxOf(next)).Values.MarginTop;
+            cur = next;
+        }
+
+        return positive + negative;
+    }
+
     private void ClassA(int wi, int c, double cTop, in ComputedValues cv)
     {
         ref Walk w = ref _walk[wi];
@@ -1630,12 +1666,7 @@ internal sealed partial class Fragmenter
         if (forced)
         {
             // §5.2: the margin before a forced break is truncated, the margin after it is kept.
-            Length ml = cv.MarginTop;
-            double m = ml.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? ml.Resolve(w.ContentW) : 0;
-            if (double.IsNaN(m))
-            {
-                m = 0;
-            }
+            double m = CollapsedMarginTop(c, in cv, w.ContentW);
 
             // A negative margin after the break is kept too: the next fragmentainer starts at the margin edge, so the border box starts above it.
             ys = m < 0 ? cTop - m : cTop - Math.Clamp(m, 0, Math.Max(0, ys - ye));

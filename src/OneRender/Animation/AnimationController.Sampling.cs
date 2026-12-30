@@ -492,29 +492,17 @@ internal sealed partial class AnimationController
         double local = t.LocalTime(now);
         EffectSample s = EffectTiming.Sample(local, t.Delay, t.Duration, 1, AnimationDirectionKind.Normal, AnimationFillKind.Both);
         double activeMs = t.Duration;
-        if (!t.RunSent)
+        if (_frameSample)
         {
-            t.RunSent = true;
-            Emit(MotionEventKind.TransitionRun, e.Key, t.Name, Math.Max(Math.Min(-t.Delay, activeMs), 0), t.StartTime, t.Order, t);
-        }
-
-        if (s.Phase != EffectPhase.Before && !t.StartSent)
-        {
-            t.StartSent = true;
-            Emit(MotionEventKind.TransitionStart, e.Key, t.Name, Math.Max(Math.Min(-t.Delay, activeMs), 0), t.StartTime + Math.Max(t.Delay, 0), t.Order, t);
+            EmitTransitionEvents(e, t, s.Phase);
         }
 
         double eased;
         if (s.Phase == EffectPhase.After)
         {
             eased = 1;
-            if (!t.EndSent)
-            {
-                t.EndSent = true;
-                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, activeMs, t.StartTime + t.Delay + activeMs, t.Order, t);
-            }
-
-            done = !t.FillsForwards;
+            // Until a frame has told of the end, the transition keeps its place.
+            done = _frameSample && !t.FillsForwards;
         }
         else
         {
@@ -584,7 +572,14 @@ internal sealed partial class AnimationController
         }
 
         EffectSample s = EffectTiming.Sample(local, a.Delay, a.Duration, a.Iterations, a.Direction, a.Fill, a.EndDelay, a.IterationStart, a.Rate < 0, a.Progress?.AtBoundary == true);
-        if (!a.IsScript)
+        if (a.IsScript)
+        {
+            if (_frameSample)
+            {
+                a.EventPhase = s.Phase;
+            }
+        }
+        else if (_frameSample)
         {
             // A triggered animation can be played both ways, so its events follow the phase as on a progress timeline.
             if (a.Progress is null && a.Trigger is null)
@@ -637,18 +632,101 @@ internal sealed partial class AnimationController
         return level;
     }
 
+    // CSS Transitions 2 section 5: the events follow from the phase at this frame and the phase at the last one.
+    private void EmitTransitionEvents(ElementEffects e, TransitionInstance t, EffectPhase phase)
+    {
+        double first = Math.Max(Math.Min(-t.Delay, t.Duration), 0);
+        if (!t.RunSent)
+        {
+            t.RunSent = true;
+            Emit(MotionEventKind.TransitionRun, e.Key, t.Name, first, t.StartTime, t.Order, t);
+        }
+
+        // No time at all is a cancel, never an end (the table of CSS Transitions 2 section 5).
+        if (phase == EffectPhase.Idle)
+        {
+            if (t.EventPhase is EffectPhase.Before or EffectPhase.Active)
+            {
+                Emit(MotionEventKind.TransitionCancel, e.Key, t.Name, first, Clock, t.Order, t);
+            }
+
+            t.EventPhase = phase;
+            return;
+        }
+
+        EffectPhase was = t.EventPhase == EffectPhase.Idle ? EffectPhase.Before : t.EventPhase;
+        EffectPhase now = phase;
+        t.EventPhase = phase;
+        if (was == now)
+        {
+            return;
+        }
+
+        double startAt = t.StartTime + Math.Max(t.Delay, 0), endAt = t.StartTime + t.Delay + t.Duration;
+        if (was == EffectPhase.Before)
+        {
+            Emit(MotionEventKind.TransitionStart, e.Key, t.Name, first, startAt, t.Order, t);
+            if (now == EffectPhase.After)
+            {
+                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, t.Duration, endAt, t.Order, t);
+            }
+        }
+        else if (was == EffectPhase.After)
+        {
+            Emit(MotionEventKind.TransitionStart, e.Key, t.Name, t.Duration, endAt, t.Order, t);
+            if (now == EffectPhase.Before)
+            {
+                Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, first, startAt, t.Order, t);
+            }
+        }
+        else
+        {
+            bool back = now == EffectPhase.Before;
+            Emit(MotionEventKind.TransitionEnd, e.Key, t.Name, back ? first : t.Duration, back ? startAt : endAt, t.Order, t);
+        }
+    }
+
+    // Losing its time is no end for an animation: what was waiting or running is cancelled (CSS Animations 2 section 4.2).
+    private void EmitIdle(ElementEffects e, AnimationInstance a, double elapsed)
+    {
+        bool cancelled = a.EventPhase is EffectPhase.Before or EffectPhase.Active;
+        if (cancelled && InSkippedContents(e.Key))
+        {
+            // CSS Containment 2 section 4: held like any other event until the subtree shows again.
+            a.Finished = a.Progress is null;
+            return;
+        }
+
+        if (cancelled)
+        {
+            Emit(MotionEventKind.AnimationCancel, e.Key, a.Name, elapsed, Clock, a.Order, a);
+        }
+
+        a.EventPhase = EffectPhase.Idle;
+        a.LastIteration = double.NaN;
+        a.Finished = a.Progress is null;
+    }
+
+    // CSS Animations 1 section 4.2: the same, with an event at each new iteration.
     private void EmitCssAnimationEvents(ElementEffects e, AnimationInstance a, in EffectSample s)
     {
         double active = EffectTiming.ActiveDuration(a.Duration, a.Iterations);
+        double first = Math.Max(Math.Min(-a.Delay, active), 0);
         if (!double.IsNaN(a.StartTime))
         {
             a.LastStart = a.StartTime;
         }
 
         double startAt = a.LastStart + a.Delay;
-        bool due = (s.Phase is not (EffectPhase.Before or EffectPhase.Idle) && !a.StartSent)
-            || (s.Phase == EffectPhase.Active && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration)
-            || (s.Phase == EffectPhase.After && !a.EndSent);
+        if (s.Phase == EffectPhase.Idle)
+        {
+            EmitIdle(e, a, first);
+            return;
+        }
+
+        EffectPhase was = a.EventPhase == EffectPhase.Idle ? EffectPhase.Before : a.EventPhase;
+        EffectPhase now = s.Phase;
+        bool due = was != now || (now == EffectPhase.Active && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration);
         if (due && InSkippedContents(e.Key))
         {
             // CSS Containment 2 section 4: a skipped subtree hears nothing; what is due is sent once it shows again.
@@ -656,28 +734,38 @@ internal sealed partial class AnimationController
             return;
         }
 
-        if (s.Phase != EffectPhase.Before && s.Phase != EffectPhase.Idle && !a.StartSent)
+        a.EventPhase = s.Phase;
+        if (was != now)
         {
-            a.StartSent = true;
-            Emit(MotionEventKind.AnimationStart, e.Key, a.Name, Math.Max(Math.Min(-a.Delay, active), 0), startAt, a.Order, a);
-            a.LastIteration = s.Phase == EffectPhase.Active ? s.Iteration : double.NaN;
+            if (was == EffectPhase.Before)
+            {
+                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, first, startAt, a.Order, a);
+                if (now == EffectPhase.After)
+                {
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, startAt + active, a.Order, a);
+                }
+            }
+            else if (was == EffectPhase.After)
+            {
+                Emit(MotionEventKind.AnimationStart, e.Key, a.Name, active, startAt + active, a.Order, a);
+                if (now == EffectPhase.Before)
+                {
+                    Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, first, startAt, a.Order, a);
+                }
+            }
+            else
+            {
+                bool back = now == EffectPhase.Before;
+                Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, back ? first : active, back ? startAt : startAt + active, a.Order, a);
+            }
         }
-        else if (s.Phase == EffectPhase.Active && a.StartSent && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration)
+        else if (now == EffectPhase.Active && !double.IsNaN(a.LastIteration) && s.Iteration != a.LastIteration)
         {
-            // CSS Animations 1 §4.2: animationiteration when the current iteration changes while active; elapsed time is the iteration boundary.
+            // The elapsed time is the iteration boundary.
             Emit(MotionEventKind.AnimationIteration, e.Key, a.Name, s.Iteration * a.Duration, startAt + (s.Iteration * a.Duration), a.Order, a);
-            a.LastIteration = s.Iteration;
-        }
-        else if (s.Phase == EffectPhase.Active && double.IsNaN(a.LastIteration))
-        {
-            a.LastIteration = s.Iteration;
         }
 
-        if (s.Phase == EffectPhase.After && !a.EndSent)
-        {
-            a.EndSent = true;
-            Emit(MotionEventKind.AnimationEnd, e.Key, a.Name, active, startAt + active, a.Order, a);
-        }
+        a.LastIteration = now == EffectPhase.Active ? s.Iteration : double.NaN;
 
         a.Finished = a.Progress is null && s.Phase is EffectPhase.After or EffectPhase.Idle;
     }
@@ -795,10 +883,11 @@ internal sealed partial class AnimationController
 
     private void CancelTransition(ElementEffects e, TransitionInstance t, double now)
     {
-        if (t.RunSent && !t.EndSent)
+        if (t.RunSent && t.EventPhase != EffectPhase.After)
         {
             double local = t.LocalTime(now);
             Emit(MotionEventKind.TransitionCancel, e.Key, t.Name, Math.Max(Math.Min(local - t.Delay, t.Duration), 0), now, t.Order, t);
+            t.EventPhase = EffectPhase.Idle;
         }
 
         if (t.Handle is not null && t.PlayState != PlayStateKind.Idle)
@@ -813,11 +902,12 @@ internal sealed partial class AnimationController
     {
         _keyframeBlocks -= a.KeyframeBlocks;
         a.KeyframeBlocks = 0;
-        if (a.LastPhase != EffectPhase.Idle && !a.EndSent)
+        if (a.EventPhase is EffectPhase.Before or EffectPhase.Active)
         {
             double local = a.CurrentTimeAt(now);
             double active = EffectTiming.ActiveDuration(a.Duration, a.Iterations);
             Emit(MotionEventKind.AnimationCancel, e.Key, a.Name, Math.Max(Math.Min((double.IsNaN(local) ? 0 : local) - a.Delay, active), 0), now, a.Order, a);
+            a.EventPhase = EffectPhase.Idle;
         }
 
         if (a.Handle is not null && !a.IsScript)
