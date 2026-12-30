@@ -394,6 +394,8 @@ internal static partial class ValueGrammar
         ["rotate"] = "none | <angle-strict> | [ x | y | z | <number>{3} ] && <angle-strict>",
         ["hyphenate-limit-chars"] = "[ auto | <integer [1,\u221E]> ]{1,3}",
         ["view-transition-class"] = "none | <ident-not:none>+",
+        ["view-transition-group"] = "normal | contain | nearest | <custom-ident>",
+        ["view-transition-name"] = "none | match-element | auto | <custom-ident>",
         // CSS Gap Decorations 1: the longhands take lists, the insets lengths.
         ["column-rule-inset-cap-start"] = "<inset-value>",
         ["column-rule-inset-cap-end"] = "<inset-value>",
