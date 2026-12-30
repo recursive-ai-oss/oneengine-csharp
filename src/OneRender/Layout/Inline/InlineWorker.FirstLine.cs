@@ -57,6 +57,15 @@ internal sealed partial class InlineWorker
         _flOn = true;
     }
 
+    // Whether the first line's text is measured differently from the rest. Balancing counts and narrows lines with the styles in place, so it
+    // would count every line with the first line's widths and could add a line, which CSS Text 4 section 5.2 does not allow.
+    private bool FirstLineMeasuresApart()
+    {
+        ref readonly ComputedValues normal = ref _container.Values;
+        ref readonly ComputedValues firstLine = ref V(_flRoot);
+        return !SameShaping(in normal, in firstLine) || !normal.LetterSpacing.Equals(firstLine.LetterSpacing) || !normal.WordSpacing.Equals(firstLine.WordSpacing);
+    }
+
     // The margin, border and padding of an inline box's start or end edge, read again from the style the box has now: with a first-line
     // style an `em` there is relative to the first-line font size (CSS Pseudo-Elements 4 section 2.1).
     private void RefreshEdge(ref Elem e)

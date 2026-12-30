@@ -104,6 +104,45 @@ public class RangeKeyframeTests
         Assert.All(animation.GetKeyframes(), f => Assert.False(double.IsNaN(f.ComputedOffset)));
     }
 
+    [Fact]
+    public void ReplacedKeyframesKnowWhereTheyAreBeforeAFrame()
+    {
+        using var page = Page("");
+        var target = page.Page.Document.GetElementById("v");
+        PageAnimation animation = page.Animate(target, [new AnimationKeyframe { TimelineOffset = "contain 25%" }.Set("opacity", "0")],
+            new AnimationTiming { Fill = AnimationFill.Both }, timeline: page.CreateViewTimeline(target));
+        animation.RangeStart = "contain 0%";
+        animation.RangeEnd = "contain 100%";
+        Opacity(page, 160);
+        animation.SetKeyframes([new AnimationKeyframe { TimelineOffset = "cover 0%" }.Set("opacity", "0"), new AnimationKeyframe { TimelineOffset = "cover 100%" }.Set("opacity", "1")]);
+
+        // Cover reaches beyond contain at both ends.
+        double[] offsets = animation.GetKeyframes().Select(f => f.ComputedOffset).ToArray();
+        Assert.True(offsets[0] < 0 && offsets[1] > 1, string.Join(' ', offsets));
+    }
+
+    [Fact]
+    public void GetKeyframesReportsNoMoreRangeKeyframesThanAreAnimated()
+    {
+        var rule = new System.Text.StringBuilder("@keyframes k{");
+        for (int i = 0; i < 1500; i++)
+        {
+            rule.Append("cover ").Append(i).Append("%{opacity:0}");
+        }
+
+        using var page = Page(rule.Append("}#v{animation:k linear both;animation-timeline:view()}").ToString());
+        Opacity(page, 160);
+        Assert.Equal(1024, Assert.Single(page.GetAnimations()).GetKeyframes().Count(f => f.TimelineOffset is not null));
+    }
+
+    // The page is styled a second time for its timelines, and keeps what was measured of its containers.
+    [Fact]
+    public void APageWithAContainerAndAProgressTimelineSettles()
+    {
+        using var page = Page(".sp{container-type:inline-size}@keyframes k{from,to{opacity:.5;width:30px}}#v{animation:k linear;animation-timeline:view()}");
+        Assert.Equal(0.5, Opacity(page, 160), 0.01);
+    }
+
     // The keyframes' places move only when the timeline does; a frame that only scrolls them along allocates nothing.
     [Fact]
     public void ScrolledFramesWithRangeKeyframesAllocateNothing()

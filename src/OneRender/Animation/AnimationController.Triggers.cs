@@ -23,6 +23,12 @@ internal sealed partial class AnimationController
     // Gives a CSS animation the trigger its style names at this place of animation-name, or takes it away again.
     private void BindTrigger(AnimationInstance a, TimelineStyle? style, int index, bool created)
     {
+        // A script's trigger stays over what the style says.
+        if (a.Trigger?.Source is not null)
+        {
+            return;
+        }
+
         TriggerUse use = style is null ? default : style.AnimationTriggers[index % style.AnimationTriggers.Length];
         if (use.Name is null)
         {
@@ -107,20 +113,11 @@ internal sealed partial class AnimationController
         }
 
         state.Stamp = _timelinePass;
-        if (state.Active == binding.Applied)
+        if (!Act(a, binding, state.Active))
         {
             return false;
         }
 
-        binding.Applied = state.Active;
-        TriggerAction action = state.Active ? binding.Use.Enter : binding.Use.Exit;
-        if (action == TriggerAction.None)
-        {
-            return false;
-        }
-
-        Apply(a, binding, action);
-        EffectsMayChange();
         if (!_active.Contains(e))
         {
             _active.Add(e);
@@ -151,21 +148,48 @@ internal sealed partial class AnimationController
             return;
         }
 
+        state.Active = InTriggerRange(
+            timeline, state.Active,
+            style.ActivationStart[index % style.ActivationStart.Length], style.ActivationEnd[index % style.ActivationEnd.Length],
+            style.ActiveStart[index % style.ActiveStart.Length], style.ActiveEnd[index % style.ActiveEnd.Length]);
+    }
+
+    // Whether the trigger is active: it activates inside the activation range and stays so while inside the active range.
+    private static bool InTriggerRange(
+        ProgressTimeline timeline, bool active, in TimelineRangeEdge startEdge, in TimelineRangeEdge endEdge, in TimelineRangeEdge from, in TimelineRangeEdge to)
+    {
         const double Rounding = 1e-6;
         double time = timeline.Current;
-        TimelineRangeEdge startEdge = style.ActivationStart[index % style.ActivationStart.Length], endEdge = style.ActivationEnd[index % style.ActivationEnd.Length];
         double start = timeline.Resolve(in startEdge, start: true), end = timeline.Resolve(in endEdge, start: false);
-        if (!state.Active)
+        if (!active)
         {
-            state.Active = time >= start - Rounding && time <= end + Rounding;
-            return;
+            return time >= start - Rounding && time <= end + Rounding;
         }
 
         // The active range holds the activation range (section 3.1).
-        TimelineRangeEdge from = style.ActiveStart[index % style.ActiveStart.Length], to = style.ActiveEnd[index % style.ActiveEnd.Length];
         double low = from.Range == TimelineRangeName.Auto ? start : Math.Min(start, timeline.Resolve(in from, start: true));
         double high = to.Range == TimelineRangeName.Auto ? end : Math.Max(end, timeline.Resolve(in to, start: false));
-        state.Active = time >= low - Rounding && time <= high + Rounding;
+        return time >= low - Rounding && time <= high + Rounding;
+    }
+
+    // Does what the trigger's state asks of an animation that has not heard of it. True when the animation was acted on.
+    private bool Act(AnimationInstance a, TriggerBinding binding, bool active)
+    {
+        if (active == binding.Applied)
+        {
+            return false;
+        }
+
+        binding.Applied = active;
+        TriggerAction action = active ? binding.Use.Enter : binding.Use.Exit;
+        if (action == TriggerAction.None)
+        {
+            return false;
+        }
+
+        Apply(a, binding, action);
+        EffectsMayChange();
+        return true;
     }
 
     // The table of Animation Triggers 1 section 2.1; play leaves a finished animation where it is, as the WPT tests expect.
@@ -314,6 +338,9 @@ internal sealed partial class AnimationController
 internal sealed class TriggerBinding
 {
     public TriggerUse Use;
+
+    /// <summary>The script's trigger; null for one the style names.</summary>
+    public ScriptTrigger? Source;
 
     /// <summary>The animation was made with its trigger and nothing has started it: it has no effect before its start.</summary>
     public bool Awaiting;

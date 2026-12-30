@@ -37,8 +37,9 @@ internal sealed partial class AnimationController
     /// <summary>
     /// After a layout: starts, retargets or cancels the transitions of the values it resolved. True when an element's row was written, so
     /// that <see cref="ChangedNodes"/> have to be laid out again.
+    /// <paramref name="first"/> is true on the first settle of a flush.
     /// </summary>
-    internal bool SettleAnchored(StyledTree tree, double now)
+    internal bool SettleAnchored(StyledTree tree, double now, bool first)
     {
         if (Anchored is not { } anchored || anchored.Entries.Count == 0)
         {
@@ -79,7 +80,7 @@ internal sealed partial class AnimationController
                 continue;
             }
 
-            SettleEntry(tree, entry, e, in cascaded, live, now);
+            SettleEntry(tree, entry, e, in cascaded, live, now, first);
         }
 
         SortEvents();
@@ -88,7 +89,7 @@ internal sealed partial class AnimationController
 
     // Apart from the loop: an entry that did not change must not pay for clearing the computed values below.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void SettleEntry(StyledTree tree, AnchoredValues.Entry entry, ElementEffects? e, in ComputedValues cascaded, bool live, double now)
+    private void SettleEntry(StyledTree tree, AnchoredValues.Entry entry, ElementEffects? e, in ComputedValues cascaded, bool live, double now, bool first)
     {
         ComputedValues before = cascaded, after = cascaded;
         if (cascaded.AnchorData is { Exprs: not null } data)
@@ -101,7 +102,10 @@ internal sealed partial class AnimationController
         for (int s = 0; s < AnchoredValues.Slots; s++)
         {
             Length target = live && (entry.Set & (1 << s)) != 0 ? entry.Resolved[s] : AnchoredValues.Get(in cascaded, (AnchorSlot)s);
-            AnchoredValues.Put(ref before, (AnchorSlot)s, entry.Shown[s]);
+            // CSS Transitions 1 section 3: the before-change style holds what a running transition shows now, not where it is heading. A later
+            // settle of the same flush corrects the target of a transition nothing has shown yet, so it starts from the same value again.
+            bool running = first && e is { HasRow: true } && (entry.Set & (1 << s)) != 0 && Transitions(e, PropertyOf((AnchorSlot)s));
+            AnchoredValues.Put(ref before, (AnchorSlot)s, running ? AnchoredValues.Get(in tree.Styles[e!.Row], (AnchorSlot)s) : entry.Shown[s]);
             AnchoredValues.Put(ref after, (AnchorSlot)s, target);
             entry.Shown[s] = target;
         }
@@ -133,6 +137,19 @@ internal sealed partial class AnimationController
         {
             _effects.Remove(e.Key);
         }
+    }
+
+    private static bool Transitions(ElementEffects e, PropertyId id)
+    {
+        foreach (TransitionInstance t in e.Transitions)
+        {
+            if (t.CustomName is null && t.Property == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static PropertyId PropertyOf(AnchorSlot slot) => slot switch

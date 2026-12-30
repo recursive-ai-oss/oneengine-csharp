@@ -37,19 +37,24 @@ public sealed partial class Painter
     private void ResolveScrolledFields(in PaintOptions options)
     {
         _scrolledFields.Clear();
-        if (options.Form is not { } form)
+        if (options.Form is not { FieldsOnceScrolled: { } fields } form)
         {
             return;
         }
 
         StyledTree styled = _boxes.Styled;
-        foreach ((int element, double x) in form.ScrolledFields())
+        foreach ((int element, TextEditSession field) in fields)
         {
+            if (!form.IsPaintedScrolled(field))
+            {
+                continue;
+            }
+
             StyledNode control = styled.FindBySource(element);
             StyledNode text = control.IsNull ? default : TextControls.ValueNode(control);
             if (!text.IsNull && _boxes.PrincipalBox(text) is { IsNull: false } box)
             {
-                _scrolledFields.Add((box.Index, control, text, x));
+                _scrolledFields.Add((box.Index, control, text, field.View.ScrollX));
             }
         }
     }

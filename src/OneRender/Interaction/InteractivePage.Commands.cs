@@ -182,7 +182,29 @@ public sealed partial class InteractivePage
             if (d.Plain)
             {
                 string text = PlainTextOf(box, ct);
-                return text.Length == 0 ? p : d.InsertText(p, text);
+                if (text.Length == 0)
+                {
+                    return p;
+                }
+
+                if (d.PlainTakesLineFeeds(p))
+                {
+                    return d.InsertText(p, text);
+                }
+
+                // Where line feeds collapse, a line of the markup is kept with a break.
+                var lines = new List<MutableNode>();
+                foreach (string line in text.Split('\n'))
+                {
+                    if (lines.Count > 0)
+                    {
+                        lines.Add(_mutable!.CreateElement("br"));
+                    }
+
+                    lines.Add(_mutable!.CreateTextNode(line));
+                }
+
+                return d.InsertNodes(p, lines);
             }
 
             var nodes = new List<MutableNode>();
@@ -200,12 +222,13 @@ public sealed partial class InteractivePage
     {
         var text = new StringBuilder();
         bool lineOpen = false;
+        int preserved = 0;
         MutableNode n = root.FirstChild;
         while (!n.IsNull)
         {
             ct.ThrowIfCancellationRequested();
             bool element = n.Kind == NodeKind.Element;
-            bool skip = element && n.LocalName is "title" or "style" or "script" or "template";
+            bool skip = element && n.LocalName is "title" or "style" or "script" or "template" or "noscript" or "noframes";
             bool block = element && IsBlockTag(n.LocalName);
             if (element && n.LocalName == "br")
             {
@@ -214,8 +237,27 @@ public sealed partial class InteractivePage
             }
             else if (n.Kind == NodeKind.Text)
             {
-                text.Append(n.Data);
-                lineOpen = lineOpen || n.Data.Length > 0;
+                if (preserved > 0)
+                {
+                    text.Append(n.Data);
+                    lineOpen = lineOpen || n.Data.Length > 0;
+                }
+                else
+                {
+                    // Markup's white space collapses as it would when the markup is shown.
+                    foreach (char ch in n.Data)
+                    {
+                        if (ch is not (' ' or '\t' or '\r' or '\n' or '\f'))
+                        {
+                            text.Append(ch);
+                            lineOpen = true;
+                        }
+                        else if (text.Length > 0 && text[^1] is not (' ' or '\n'))
+                        {
+                            text.Append(' ');
+                        }
+                    }
+                }
             }
             else if (block && lineOpen)
             {
@@ -225,6 +267,7 @@ public sealed partial class InteractivePage
 
             if (element && !skip && !n.FirstChild.IsNull)
             {
+                preserved += IsPreformattedTag(n.LocalName) ? 1 : 0;
                 n = n.FirstChild;
                 continue;
             }
@@ -233,6 +276,7 @@ public sealed partial class InteractivePage
             while (!n.IsNull && n.NextSibling.IsNull)
             {
                 n = n.Parent.Equals(root) ? default : n.Parent;
+                preserved -= !n.IsNull && IsPreformattedTag(n.LocalName) ? 1 : 0;
                 if (!n.IsNull && lineOpen && IsBlockTag(n.LocalName) && !n.NextSibling.IsNull)
                 {
                     text.Append('\n');
@@ -245,6 +289,8 @@ public sealed partial class InteractivePage
 
         return text.ToString();
     }
+
+    private static bool IsPreformattedTag(string name) => name is "pre" or "textarea" or "listing" or "xmp";
 
     private InputOutcome HostInsertImage(string source, double time, CancellationToken ct) =>
         HostEdit("insertImage", null, time, (d, s, e) =>

@@ -732,15 +732,24 @@ public sealed class ScrollState
         ov = new Rect(ov.X + rootBox.X, ov.Y + rootBox.Y, ov.Width, ov.Height);
         double portW = viewportWidth - ((bars & ScrollbarBits.Vertical) != 0 ? barWidth : 0);
         double maxY = ScrollRange.Reach(ov.Bottom, viewportHeight - ((bars & ScrollbarBits.Horizontal) != 0 ? barHeight : 0));
+        double minY = 0;
+        if (ViewportOverflow.StartsAtBottom(fragments.Boxes))
+        {
+            // The same on the other axis for a page whose lines run upward.
+            double portH = viewportHeight - ((bars & ScrollbarBits.Horizontal) != 0 ? barHeight : 0);
+            minY = 0 - ScrollRange.Reach(portH - ov.Y, portH);
+            maxY = 0;
+        }
+
         if (ViewportOverflow.StartsAtRight(fragments.Boxes))
         {
             // The page starts at the right edge: what lies past it cannot be reached, what lies to the left can (negative positions).
-            return new ScrollRange(0 - ScrollRange.Reach(portW - ov.X, portW), 0, 0, maxY);
+            return new ScrollRange(0 - ScrollRange.Reach(portW - ov.X, portW), 0, minY, maxY);
         }
 
         // The overflow is measured from the viewport's left edge, so a gutter kept without a bar (`scrollbar-gutter`) ends the port too.
         double end = viewportWidth - fragments.Boxes.ViewportGutterRight;
-        return new ScrollRange(0, ScrollRange.Reach(ov.Right, Math.Min(portW, end)), 0, maxY);
+        return new ScrollRange(0, ScrollRange.Reach(ov.Right, Math.Min(portW, end)), minY, maxY);
     }
 
     /// <summary>A scroll container's position after clamping to what it can reach.</summary>

@@ -778,10 +778,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         {
             cancellationToken.ThrowIfCancellationRequested();
             HtmlPage next = BuildOnce(document, page.ContainerStyles ?? styles, options, scroll, references, cancellationToken, incremental, motion, previous, now, sampleAt, form, textOverrides, contentOverrides);
-            next._cqNode = page._cqNode;
-            next._cqW = page._cqW;
-            next._cqH = page._cqH;
-            next._cqCount = page._cqCount;
+            next.TakeMeasurement(page);
             next.ContainerStyles = page.ContainerStyles;
             page = next;
         }
@@ -838,6 +835,12 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
 
         if (motion is not null && sampleAt > now)
         {
+            if (previous is null)
+            {
+                // A page rendered once at a later time had its first frame at the clock's start.
+                motion.RunPendingTasks();
+            }
+
             motion.Tick(sampleAt);
         }
 

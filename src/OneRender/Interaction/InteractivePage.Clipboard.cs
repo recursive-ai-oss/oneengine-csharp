@@ -7,6 +7,7 @@ public sealed partial class InteractivePage
 {
     // The markup the clipboard held at the last paste event.
     private string? _pastedHtml;
+    private bool _pastesPlainText;
 
     // Fires copy, cut or paste at a node; false when a listener canceled it. A canceled copy or cut writes what the listener put in
     // clipboardData to the host clipboard (Clipboard events, "fire a clipboard event": the listener's data replaces the selection).
@@ -23,7 +24,10 @@ public sealed partial class InteractivePage
                 store.Put("text/plain", text);
             }
 
-            (clip as IDataClipboard)?.Read(data);
+            if (!_pastesPlainText)
+            {
+                (clip as IDataClipboard)?.Read(data);
+            }
         }
 
         if (paste)

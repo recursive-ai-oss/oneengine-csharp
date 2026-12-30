@@ -4,6 +4,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (containers with progress timelines)
+
+- A page with a query container and a scroll or view timeline animation no longer throws `IndexOutOfRangeException` when a later frame measures its containers.
+
+### Added (timeline triggers from script)
+
+- `InteractivePage.CreateTimelineTrigger()`, `PageTimelineTrigger`, `PageTriggerRange` and `AnimationTriggerAction`: start, pause or reverse animations as a timeline enters and leaves a range. A trigger takes one range and at most 1,000 animations.
+### Fixed (animation start times)
+
+- A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
+- `InteractivePage.StartPendingAnimations` (new) ends a rendering update, so animations made in its frame callbacks start at the current frame.
+### Fixed (release, vertical ranges and joins in editing)
+
+- `:active` is gone before the `pointerup`, `mouseup` and `click` listeners run.
+- Range rectangles of vertical text run along the line: a collapsed range lies across its column, and `Selection.modify` by line moves between columns.
+- Deleting across two blocks keeps the `meta`, `link`, `base`, `script`, `style`, `title` and `template` elements between them that are not shown, and does not join a `script`, `style` or `title` shown as a block.
+### Added (pseudo-element geometry and values)
+
+- `LayoutQueries.TryGetPseudoElementRect`: the border box of a `::before`, `::after`, `::marker`, `::backdrop` or `select` part box.
+- `InteractivePage.GetResolvedValue` answers for `PseudoElementTarget.FirstLetter`, with used values where the letter has a box and absolute image addresses.
+- `LayoutChange.PseudoElement` says which pseudo-element a `MovedPseudoElements` entry is, and `MayShowElsewhere` is set for one inside a scrolling or transformed box.
+
+### Fixed (image addresses)
+
+- A resolved `background-image`, `list-style-image`, `border-image-source` or `mask-image` read from the cascade (an element with no box) has absolute addresses.
+
 ### Added (the pseudo-element of pointer events)
 
 - `HitResult.PseudoElement` and `HitResult.PseudoElementOwner` name the `::before`, `::after`, `::marker` or `::backdrop` a point is on.
@@ -22,6 +48,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `::details-content::before`, `::after`, `::first-letter` and `::first-line` are laid out, and `::details-content:hover` restyles the content box.
 ### Fixed (anchor positioning)
 
+- Anchored boxes against columns take relative offsets, computed insets and spanner rows into account; an interrupted transition of an anchored length starts from what it shows.
+- The initial containing block of a box with a default anchor holds the root element's margin box.
+- An element in the top layer has a null `offsetParent`.
+- The viewport of a page whose lines run upward scrolls toward negative positions.
+- A multi-column container nested in another measures its room correctly below an ancestor's border and padding.
 - A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.
 - `inherit` of a length written with `anchor()` or `anchor-size()` takes the resolved length.
 - A positioned box against a multi-column container keeps its offsets when its parent starts in a later column.

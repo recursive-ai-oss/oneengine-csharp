@@ -430,11 +430,10 @@ public sealed partial class MutableDocument
         a.AttrUri = _aUri;
         a.AttrPrefix = _aPfx;
         a.Uris = UrisForArena();
-        a.Side = _pool;
+        a.SideChunks = _pool.Chunks;
         // Reference targets are read by the node read API (the form owner, labels, ID references), so the live arena shares the table.
         a.RefTargets = _refTargets;
         a.ParserForms = _parserForms;
-        a.SideLen = _poolLen;
     }
 
     private Dictionary<int, int[]> LiveManualAssignments()
@@ -634,7 +633,7 @@ public sealed partial class MutableDocument
     private string? IdOf(int e)
     {
         int i = FindAttr(e, AttributeNamespace.None, N.Id);
-        return i < 0 || _aLen[i] == 0 ? null : new string(_pool, _aOff[i], _aLen[i]);
+        return i < 0 || _aLen[i] == 0 ? null : _pool.ToString(_aOff[i], _aLen[i]);
     }
 
     private Dictionary<string, List<int>> IdMapFor(int root)

@@ -516,6 +516,13 @@ internal sealed class TextEditSession
             return true; // the IME owns the keys while a composition is open
         }
 
+        // Another platform's chord for pasting as plain text, which is what a field takes anyway.
+        if (ctrl && alt && shift && k.ShortcutKey is "v" or "V")
+        {
+            Paste(h, time);
+            return true;
+        }
+
         if (ctrl && !alt)
         {
             switch (k.ShortcutKey)

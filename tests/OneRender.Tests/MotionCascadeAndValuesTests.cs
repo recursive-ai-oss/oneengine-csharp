@@ -30,6 +30,7 @@ public class MotionCascadeAndValuesTests
     private static string Sample(string prop, string from, string to, double ms, string css = "", string animationExtra = "")
     {
         InteractivePage p = Page("<div id=t></div>", css + "@keyframes k{from{" + prop + ":" + from + "}to{" + prop + ":" + to + "}}#t{width:100px;height:20px;position:relative;animation:k 1s linear both;" + animationExtra + "}");
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(ms);
         return Read(p, "t", prop);
     }
@@ -123,6 +124,7 @@ public class MotionCascadeAndValuesTests
     public void AspectRatiosInterpolateGeometrically()
     {
         InteractivePage p = Page("<div id=t></div>", "@keyframes k{from{aspect-ratio:1}to{aspect-ratio:4}}#t{width:100px;animation:k 1s linear both}");
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(500);
         ComputedValues v = Values(p, "t");
         Assert.Equal(2.0, v.AspectRatioWidth / v.AspectRatioHeight, 6);
@@ -140,6 +142,7 @@ public class MotionCascadeAndValuesTests
     {
         Assert.Equal("20px 10px", Sample("background-size", "10px 10px", "30px 10px", 500));
         InteractivePage p = Page("<div id=t></div>", "@keyframes k{from{background-position-x:0px}to{background-position-x:40px}}#t{width:100px;animation:k 1s linear both}");
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(500);
         Assert.Equal("20px", Read(p, "t", "background-position-x"));
     }
@@ -151,6 +154,7 @@ public class MotionCascadeAndValuesTests
         // a whole device pixel (CSS Backgrounds 4, line width snapping).
         string css = "@keyframes k{from{border-top-width:0px}to{border-top-width:3px}}#t{width:100px;height:20px;border:0 solid #000;animation:k 1s linear both}";
         InteractivePage p = Page("<div id=t></div>", css);
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(500);
         Assert.Equal("1px", Read(p, "t", "border-top-width"));
         p.Advance(1000);
@@ -168,6 +172,7 @@ public class MotionCascadeAndValuesTests
         p.Advance(0);
         p.SetAttribute(Ix.Id(p, "t"), "class", "go");
         p.Flush();
+        p.Advance(0);
         p.Advance(500);
         Assert.Equal("1px", Read(p, "t", "border-top-width"));
         p.Advance(1000);
@@ -184,6 +189,7 @@ public class MotionCascadeAndValuesTests
     private static InteractivePage RadiusAt(double ms)
     {
         InteractivePage p = Page("<div id=t></div>", "@keyframes k{from{border-radius:0}to{border-radius:20px}}#t{width:100px;height:20px;animation:k 1s linear both}");
+        p.Advance(0); // the first frame, where the animation starts
         p.Advance(ms);
         return p;
     }
