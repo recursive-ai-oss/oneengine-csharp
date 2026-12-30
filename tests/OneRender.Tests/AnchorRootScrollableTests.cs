@@ -22,4 +22,20 @@ public class AnchorRootScrollableTests
         var r = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
         Assert.Equal((x, y, width, height), (r.X, r.Y, r.Width, r.Height));
     }
+
+    // Chrome 156: an element in the top layer has no offsetParent, so its offsets count from the initial containing block.
+    [Fact]
+    public void APopoverInsideAPopoverCountsItsOffsetsFromThePage()
+    {
+        string html = "<!DOCTYPE html><html><head><style>body{margin:0}[popover]{margin:0;position:absolute;left:100px;top:100px}"
+            + "#q{left:200px;top:200px}</style></head><body><div id=p popover=manual><div style='position:relative'><div id=q popover=manual>x</div></div></div></body></html>";
+        InteractivePage p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 500, ViewportHeight = 500, AnimationTime = 0 });
+        p.Advance(0);
+        p.ShowPopover(Ix.Id(p, "p"));
+        p.ShowPopover(Ix.Id(p, "q"));
+        p.Advance(16);
+        var q = Ix.Id(p, "q");
+        Assert.True(p.Layout.OffsetParent(q).IsNull);
+        Assert.Equal((200, 200), (p.Layout.OffsetLeft(q), p.Layout.OffsetTop(q)));
+    }
 }
