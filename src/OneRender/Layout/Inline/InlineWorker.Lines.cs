@@ -115,11 +115,18 @@ internal sealed partial class InlineWorker
 
     // Extent of everything the lines occupy, in the container fragment's border-box coordinates (scrollable overflow).
     private double _ovL, _ovT, _ovR, _ovB;
-    private double _inflowEnd; // the far edge of the lines' own content, atomic boxes by their margin boxes
+    private double _inflowStart, _inflowEnd; // the edges of the lines' own content, atomic boxes by their margin boxes
     private double _lineX, _lineY, _lineH;
 
     private void AddOverflow(double x, double y, double w, double h)
     {
+        // What a line of vertical-lr text holds is turned over side to the right, unlike the container (CSS Writing Modes 4 §6.4), so its
+        // extent is mirrored within the line first, as its fragments are later.
+        if (_container.Values.OwnFrame == FlowFrame.VerticalLr)
+        {
+            y = _lineH - y - h;
+        }
+
         // Line-local to container coordinates.
         _ovL = Math.Min(_ovL, _lineX + x);
         _ovT = Math.Min(_ovT, _lineY + y);
@@ -433,6 +440,7 @@ internal sealed partial class InlineWorker
         _maxRight = 0;
         _ovL = _ovT = double.PositiveInfinity;
         _ovR = _ovB = _inflowEnd = double.NegativeInfinity;
+        _inflowStart = double.PositiveInfinity;
         IExclusionSpace ex = request.Exclusions;
         // CSS Inline 3 section 7.3: a raised initial letter pushes the first line down so the letter fits above its cap line.
         double y = _winOn ? _winY : cv.Ext.InitialLetterShift;
@@ -791,7 +799,7 @@ internal sealed partial class InlineWorker
         }
 
         _tabOrigin = 0;
-        return new InlineLayoutResult(height, lines, _firstBaseline, _lastBaseline, _ovL, _ovT, _ovR, _ovB, _host is not null) { InflowEndX = _inflowEnd, ClampReached = clamped, FullHeight = y, ClampLastFragment = clampLast };
+        return new InlineLayoutResult(height, lines, _firstBaseline, _lastBaseline, _ovL, _ovT, _ovR, _ovB, _host is not null) { InflowStartX = _inflowStart, InflowEndX = _inflowEnd, ClampReached = clamped, FullHeight = y, ClampLastFragment = clampLast };
     }
 
     // The block overflow ellipsis of the container, shaped in its style (CSS Overflow 4 section 4.2), or null when there is none to place.

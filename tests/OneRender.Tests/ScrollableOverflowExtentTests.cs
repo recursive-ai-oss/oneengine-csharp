@@ -86,6 +86,18 @@ public class ScrollableOverflowExtentTests
         Assert.Equal(width, p.Layout.ScrollWidth(Ix.Id(p, "s")));
     }
 
+    [Theory]
+    [InlineData("direction:rtl", "width:200px;margin-left:50px;position:relative;right:-1000px", true, 260)]
+    [InlineData("direction:rtl", "width:200px;margin-left:50px;position:relative;right:-1000px;display:inline-block", true, 260)]
+    [InlineData("writing-mode:vertical-lr", "writing-mode:horizontal-tb;width:200px;margin-right:50px;position:relative;left:-1000px;display:inline-block", true, 260)]
+    [InlineData("writing-mode:vertical-rl;direction:rtl", "writing-mode:horizontal-tb;width:0;height:200px;margin-top:50px;position:relative;bottom:-1000px", false, 270)]
+    public void EndPaddingFollowsWhereTheFlowPutABoxThatARelativeOffsetMovedOutOfReach(string scroller, string item, bool horizontal, int size)
+    {
+        InteractivePage p = Ix.Page("<div id=s><div style='" + item + "'></div></div>", 400, 300,
+            "#s{overflow:scroll;width:100px;height:100px;padding:10px 5px;line-height:0;" + scroller + "}");
+        Assert.Equal(size, horizontal ? p.Layout.ScrollWidth(Ix.Id(p, "s")) : p.Layout.ScrollHeight(Ix.Id(p, "s")));
+    }
+
     [Fact]
     public void AFloatIsInFlowContentForTheEndPadding()
     {

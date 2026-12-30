@@ -1158,10 +1158,13 @@ internal sealed partial class InlineWorker
 
         AddOverflow(Math.Max(x0, _hangClipLeft), 0, Math.Max(0, Math.Min(x, _hangClip) - Math.Max(x0, _hangClipLeft)), lineH); // text that runs past the line end
         // CSS Overflow 3 §2.2: a scroll container's end padding follows the line's content, not what overflows it.
+        double contentStart = x > x0 ? _lineX + Math.Max(x0, _hangClipLeft) : double.PositiveInfinity;
+        _inflowStart = Math.Min(_inflowStart, contentStart);
         double contentEnd = _lineX + Math.Min(x, _hangClip);
         _inflowEnd = Math.Max(_inflowEnd, contentEnd);
         if (_rec is not null)
         {
+            _hlFrom = Math.Min(_hlFrom, contentStart);
             _hlEnd = Math.Max(_hlEnd, contentEnd);
         }
 
