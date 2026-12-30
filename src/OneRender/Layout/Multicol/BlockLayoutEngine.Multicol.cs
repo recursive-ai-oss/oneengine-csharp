@@ -208,6 +208,14 @@ public sealed partial class BlockLayoutEngine
             input.NestMinH = t.MinH;
             input.NestSpecH = t.SpecH;
             input.NestAvoidBefore = v.BreakBefore is BreakKind.Avoid or BreakKind.AvoidColumn;
+            if (_boxes.Make(t.Box).Context == FormattingContext.TableCell && !double.IsNaN(t.SpecH))
+            {
+                // CSS2 section 17.5.3: a cell's height is a minimum, so it does not limit the columns and max-height does not apply.
+                input.Height = double.NaN;
+                input.HeightIsMax = false;
+                input.NestSpecH = double.NaN;
+                input.NestMinH = t.SpecH;
+            }
         }
 
         input.CutRows = wrap && NestedContext(ti, out _, out _);
@@ -307,6 +315,8 @@ public sealed partial class BlockLayoutEngine
         firstH = outerH = 0;
         int m = -1;
         int oof = -1;
+        double spacing = 0;
+        bool inFlexItem = false;
         for (int j = ti; j >= 0; j--)
         {
             ref Frame f = ref _frames[j];
@@ -316,13 +326,42 @@ public sealed partial class BlockLayoutEngine
                 break;
             }
 
-            if ((f.Flags & (FrameFlags.Float | FrameFlags.Flex | FrameFlags.ScrollContainer | FrameFlags.TopPending | FrameFlags.Marker)) != 0 || f.Box < 0)
+            // A flex container's first item starts where the container's content does, so it is placed like a first block child.
+            bool flexStart = j < ti && (f.Flags & FrameFlags.Flex) != 0 && f.Box >= 0 && StartsFlexContainer(_frames[j + 1].Box, _boxes.Make(f.Box));
+            FrameFlags blocking = FrameFlags.Float | FrameFlags.ScrollContainer | FrameFlags.TopPending | FrameFlags.Marker | (flexStart ? 0 : FrameFlags.Flex);
+            if ((f.Flags & blocking) != 0 || f.Box < 0)
             {
                 return false;
             }
 
             Box b = _boxes.Make(f.Box);
-            if (b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
+            if (flexStart)
+            {
+                inFlexItem = true;
+                continue;
+            }
+
+            if (b.Context == FormattingContext.TableCell)
+            {
+                // The cell's table lies beyond the frame that stands for its row. Where a cell of the first row starts is known before the
+                // rows are sized: below the table's edge and one spacing.
+                int k = j - 1;
+                while (k > 0 && _frames[k].Box < 0)
+                {
+                    k--;
+                }
+
+                if (k <= 0 || _boxes.Make(_frames[k].Box) is var table && (table.Context != FormattingContext.Table || !InFirstRow(b, table)))
+                {
+                    return false;
+                }
+
+                spacing = table.Values.BorderCollapse == BorderCollapseKind.Collapse ? 0 : table.Values.BorderSpacingV;
+                j = k + 1;
+                continue;
+            }
+
+            if (b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Table))
             {
                 return false;
             }
@@ -380,16 +419,24 @@ public sealed partial class BlockLayoutEngine
         }
 
         // The container's content top in the outer container's strip (which starts at the outer content box).
-        double y = -o.ContentTop;
+        double y = spacing - o.ContentTop;
         for (int j = m + 1; j <= ti; j++)
         {
-            y += _frames[j].Y + _frames[j].ContentTop;
+            // A frame without a box stands for a table row, which adds nothing for the first one.
+            y += _frames[j].Box < 0 ? 0 : _frames[j].Y + _frames[j].ContentTop;
         }
 
         double rem = y - (Math.Floor((y + Fragmenter.Eps) / h) * h);
         if (rem < 0)
         {
             rem = 0;
+        }
+
+        // Part of the way down a column, a flex container that cannot start there is not yet moved on as a block is, so its item's
+        // columns are only cut by the outer ones where the container starts one.
+        if (inFlexItem && rem > Fragmenter.Eps)
+        {
+            return false;
         }
 
         firstH = h - rem;
@@ -399,6 +446,49 @@ public sealed partial class BlockLayoutEngine
         }
 
         outerH = h;
+        return true;
+    }
+
+    // Whether the box is the first item of a flex container that stacks from its start, so nothing comes before it.
+    private static bool StartsFlexContainer(int item, Box flex)
+    {
+        if (item < 0 || flex.Context != FormattingContext.Flex)
+        {
+            return false;
+        }
+
+        ref readonly ComputedValues v = ref flex.Values;
+        if (v.FlexDirection is FlexDirectionKind.ColumnReverse or FlexDirectionKind.RowReverse || v.FlexWrap == FlexWrapKind.WrapReverse
+            || v.JustifyContent is not (AlignKind.Normal or AlignKind.Start or AlignKind.FlexStart))
+        {
+            return false;
+        }
+
+        Box first = flex.FirstChild;
+        return !first.IsNull && first.Index == item && first.Values.Order == 0;
+    }
+
+    // Whether the cell lies in the first row of its table: nothing but columns and column groups comes before its row or row group.
+    private static bool InFirstRow(Box cell, Box table)
+    {
+        int steps = 0;
+        for (Box b = cell.Parent; !b.IsNull && b.Index != table.Index && ++steps <= 3; b = b.Parent)
+        {
+            for (Box before = table.FirstChild; b.Parent.Index == table.Index && !before.IsNull && before.Index != b.Index; before = before.NextSibling)
+            {
+                if (before.Context is FormattingContext.TableRow or FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup
+                    or FormattingContext.TableFooterGroup or FormattingContext.FlowRoot or FormattingContext.Block || ++steps > 1000)
+                {
+                    return false;
+                }
+            }
+
+            if (b.Context == FormattingContext.TableRow && b.Parent.Index != table.Index && b.Parent.FirstChild.Index != b.Index)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
