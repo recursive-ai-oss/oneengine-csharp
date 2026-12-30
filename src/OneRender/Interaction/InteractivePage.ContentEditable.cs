@@ -535,8 +535,10 @@ public sealed partial class InteractivePage
     {
         bool context = TryHostContext(out HostCtx hc);
         TypingStyle? style = null;
+        bool pending = false;
         InputOutcome outcome = HostEdit(context && hc.Dom.Plain ? "insertLineBreak" : "insertParagraph", null, time, (d, s, e) =>
         {
+            pending = _editing.Any;
             d.KeepsNoBreakSpaces = true;
             DomPoint at = ReplaceSelection(d, s, e);
             TypingStyle? carried = d.Plain ? null : new EditingCommands(_mutable!, d.Host, _editing, StyledValues(), ct).StyleAt(at.Node);
@@ -544,24 +546,35 @@ public sealed partial class InteractivePage
             style = d.IsEmptyLine(after) ? carried : null;
             return after;
         }, ct);
-        if (style is { } typed)
+        style?.AddTo(_editing);
+        // A style asked for at the caret before the break holds on the new line too.
+        if (style is not null || pending)
         {
-            typed.AddTo(_editing);
             _editing.At = SelectionKey();
         }
 
         return outcome;
     }
 
-    private InputOutcome HostInsertLineBreak(double time, CancellationToken ct) =>
-        HostEdit("insertLineBreak", null, time, (d, s, e) =>
+    private InputOutcome HostInsertLineBreak(double time, CancellationToken ct)
+    {
+        bool pending = false;
+        InputOutcome outcome = HostEdit("insertLineBreak", null, time, (d, s, e) =>
         {
+            pending = _editing.Any;
             // The break goes inside the formatting the selection started in.
             d.KeepsTypingPlace = true;
             DomPoint at = ReplaceSelection(d, s, e);
             d.KeepsTypingPlace = false;
             return d.InsertLineBreak(at);
         }, ct);
+        if (pending)
+        {
+            _editing.At = SelectionKey();
+        }
+
+        return outcome;
+    }
 
     private InputOutcome HostDelete(bool forward, bool word, double time, CancellationToken ct)
     {
