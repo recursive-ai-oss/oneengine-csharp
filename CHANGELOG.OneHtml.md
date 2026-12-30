@@ -10,6 +10,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A registered `<transform-function>` or `<transform-list>` computes with absolute lengths and resolved math functions.
 - A computed `palette-mix()` has its calculated percentages worked out, also under an animation.
 - `(display-mode: unframed)` is a known media query.
+### Added (events)
+
+- `DomEvent.CurrentTargetInShadowTree`: whether the current target was in a shadow tree when the event path was built (DOM 2.9), which decides `window.event`.
+
+### Fixed (adoption during dispatch)
+
+- A node adopted while its event is dispatched stays the event's target and current target, and keeps the listeners added to it afterwards; a `click` still activates it.
 
 ### Fixed (timeline shorthands)
 

@@ -43,14 +43,15 @@ public sealed partial class Document
         Arena a = Arena;
         var places = new int[a.Count];
         System.Array.Fill(places, int.MaxValue);
-        var nodes = new System.Collections.Generic.List<int>(a.Count);
-        var stack = new System.Collections.Generic.Stack<int>();
+
+        // The walk's stack is kept for the thread: a page that is loading asks for the order of version after version.
+        System.Collections.Generic.Stack<int> stack = t_walk ??= new();
+        int count = 0;
         stack.Push(0);
         while (stack.Count > 0)
         {
             int n = stack.Pop();
-            places[n] = nodes.Count;
-            nodes.Add(n);
+            places[n] = count++;
             for (int c = a.Last[n]; c >= 0; c = a.Prev[c])
             {
                 stack.Push(c);
@@ -62,10 +63,35 @@ public sealed partial class Document
             }
         }
 
-        return _order = new Order([.. nodes], places);
+        return _order = new Order(places, count);
     }
 
-    private sealed record Order(int[] Nodes, int[] Places);
+    [System.ThreadStatic]
+    private static System.Collections.Generic.Stack<int>? t_walk;
+
+    // Where each node stands, and, made when first asked for, the nodes as they stand: most askers only compare places.
+    private sealed class Order(int[] places, int count)
+    {
+        private int[]? _nodes;
+
+        public int[] Places => places;
+
+        public int[] Nodes => _nodes ?? Invert();
+
+        private int[] Invert()
+        {
+            var nodes = new int[count];
+            for (int i = 0; i < places.Length; i++)
+            {
+                if (places[i] != int.MaxValue)
+                {
+                    nodes[places[i]] = i;
+                }
+            }
+
+            return _nodes = nodes;
+        }
+    }
 
     internal readonly struct NodesInOrder(Document document, int[]? nodes)
     {

@@ -647,6 +647,12 @@ public sealed partial class Painter : IBoxMatrixSource
         try
         {
             Execute(ct, Math.Max(_captureRoot, 0));
+
+            // An inline box split over lines has a fragment on each, and its picture shows them all.
+            for (int next = _captureRoot >= 0 ? _tree.NextOfBoxOf(_captureRoot) : -1; next >= 0; next = _tree.NextOfBoxOf(next))
+            {
+                Execute(ct, next);
+            }
         }
         finally
         {
@@ -970,7 +976,14 @@ public sealed partial class Painter : IBoxMatrixSource
             _hid[i] = 1;
         }
 
-        if (i == _captureRoot)
+        // CSS Containment 2 section 4: skipped contents are not painted. On the page an auto element that skips is out of view anyway,
+        // but a view transition takes its picture wherever it is.
+        if (_captureRoot >= 0 && parent >= 0 && _tree.BoxOf(parent) is int above && above >= 0 && _boxes.Make(above).Values.AutoSkipped)
+        {
+            _hid[i] = 1;
+        }
+
+        if (IsCaptured(i))
         {
             _hid[i] = 0;
         }
@@ -1100,7 +1113,7 @@ public sealed partial class Painter : IBoxMatrixSource
             || v.HasLayoutOrPaintContainment // Containment 2 §3.2, §3.3: layout and paint containment make a stacking context
             || v.TopLayerOrder > 0
             // CSS View Transitions 1 section 3.1: a captured element is a stacking context, so its picture holds its positioned descendants.
-            || i == _captureRoot
+            || IsCaptured(i)
             // CSS View Transitions 2 section 4: a scope holds its pseudo-elements above everything in it.
             || ScopedViewTransitionOf(i) is not null
             || SplitInlineEffects(boxIndex, out _, out _, out _)

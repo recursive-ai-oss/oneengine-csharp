@@ -2526,8 +2526,7 @@ internal static class SelectorMatcher
         if (!c.Doc.IsLive)
         {
             DocumentIndex.SiblingTable t = byType ? c.Doc.Index.Types : c.Doc.Index.Siblings;
-            pos = t.Position[el];
-            total = t.Total[el];
+            c.Doc.Index.SiblingPosition(t, el, out pos, out total);
             return;
         }
 
