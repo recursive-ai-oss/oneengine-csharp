@@ -42,3 +42,17 @@ public class MulticolSpannerContainingBlockTests
         Assert.Equal(0, p.Layout.GetBoundingClientRect(Ix.Id(p, "a")).Y, 1);
     }
 }
+
+/// <summary>Fragmentation 3 section 5.1: a positioned box that escapes a scroll container with no block size is fragmented.</summary>
+public class MulticolEscapingPositionedTests
+{
+    [Fact]
+    public void ABoxThatEscapesAnEmptyScrollerIsSplitAcrossTheColumns()
+    {
+        InteractivePage p = Ix.Page("<!DOCTYPE html><style>body{margin:0}</style><div style='columns:2;column-gap:0;width:100px'><div style='position:relative;height:200px'>"
+            + "<div style='overflow:hidden'><div id=a style='position:absolute;width:100%;height:200px'></div></div></div></div>", 800, 600);
+        var rects = new Layout.Rect[8];
+        Assert.Equal(2, p.Layout.GetClientRects(Ix.Id(p, "a"), rects));
+        Assert.Equal(100, rects[1].Height, 1);
+    }
+}

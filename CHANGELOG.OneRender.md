@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes that escape a scroller in columns)
+
+- A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.
+
 ### Fixed (printing vertical documents)
 
 - A later page of a vertical document that is wider than the first shows its whole page area.
