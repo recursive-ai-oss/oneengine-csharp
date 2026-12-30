@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (balanced columns and floats at page breaks)
+
+- Balanced columns share out what overflows a box of a set height.
+- A float that begins before a forced page break and fits its page is no longer moved to a later page or lost.
+
 ### Fixed (fonts, ruby and line text)
 
 - Small capitals are not synthesized for a font that has the feature, and spaces and private-use characters do not by themselves synthesize subscripts or superscripts.
