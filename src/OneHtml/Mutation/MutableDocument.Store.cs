@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using RecursiveAI.OneEngine;
 using RecursiveAI.OneHtml.Dom;
 using RecursiveAI.OneHtml.Editing;
 using RecursiveAI.OneHtml.Encodings;
@@ -224,13 +225,11 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
     private int _attrLen;
     private long _attrDead;
     private int _attrLive;
-    private char[] _pool
+    private CharPool _pool
     {
         get => _store.Pool;
         set => _store.Pool = value;
     }
-
-    private int _poolLen;
 
     // Counts the compactions: after one, the offsets a snapshot holds are not the working tree's.
     private int _poolEpoch;
@@ -572,28 +571,20 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
             throw new DomException(DomExceptionKind.LimitExceeded, "MaxValueStoreChars (" + _opt.MaxValueStoreChars + ") would be exceeded.");
         }
 
-        long need = (long)_poolLen + text.Length;
-        if (need > Array.MaxLength)
+        int off = _pool.TryReserve(text.Length);
+        if (off < 0)
         {
             CompactPool();
-            need = (long)_poolLen + text.Length;
-            if (need > Array.MaxLength)
-            {
-                throw new DomException(DomExceptionKind.LimitExceeded, "The character pool is full.");
-            }
+            off = ReservePool(_pool, text.Length);
         }
 
-        if (need > _pool.Length)
-        {
-            GrowPool(need);
-        }
-
-        int off = _poolLen;
-        text.CopyTo(_pool.AsSpan(off));
-        _poolLen += text.Length;
+        text.CopyTo(_pool.Writable(off, text.Length));
         _liveChars += text.Length;
         return off;
     }
+
+    private static int ReservePool(CharPool pool, int length) =>
+        pool.TryReserve(length) is >= 0 and int off ? off : throw new DomException(DomExceptionKind.LimitExceeded, "The character pool is full.");
 
     // The one value with room reserved behind it in the pool (see PoolAppend). The room counts as live while it is reserved.
     private int _growSlot = -1;
@@ -611,18 +602,18 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         int newLen = checked(oldLen + data.Length);
         if (_growSlot == slot && _growEpoch == _poolEpoch && _growOffset == _dataOff[slot] && _growLength == oldLen && data.Length <= _growSpare)
         {
-            data.CopyTo(_pool.AsSpan(_dataOff[slot] + oldLen));
+            data.CopyTo(_pool.Writable(_dataOff[slot], newLen)[oldLen..]);
             _growLength = newLen;
             _growSpare -= data.Length;
             _dataLen[slot] = newLen;
             return;
         }
 
-        if (_dataOff[slot] + oldLen == _poolLen)
+        if (_pool.CanExtend(_dataOff[slot], oldLen, data.Length))
         {
             // PoolAdd may compact the pool, which keeps values in slot order, so the new characters may not follow the old ones.
             int off = PoolAdd(data);
-            if (off == _dataOff[slot] + oldLen)
+            if (CharPool.Follows(_dataOff[slot], oldLen, off))
             {
                 _dataLen[slot] = newLen;
                 return;
@@ -643,22 +634,11 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
             throw new DomException(DomExceptionKind.LimitExceeded, "MaxValueStoreChars (" + _opt.MaxValueStoreChars + ") would be exceeded.");
         }
 
-        int spare = (int)Math.Min(Math.Min(newLen, Math.Max(0, room - oldLen)), Array.MaxLength - Math.Min((long)_poolLen + newLen, Array.MaxLength));
-        long need = (long)_poolLen + newLen + spare;
-        if (need > Array.MaxLength)
-        {
-            throw new DomException(DomExceptionKind.LimitExceeded, "The character pool is full.");
-        }
-
-        if (need > _pool.Length)
-        {
-            GrowPool(need);
-        }
-
-        int moved = _poolLen;
-        _pool.AsSpan(_dataOff[slot], oldLen).CopyTo(_pool.AsSpan(moved));
-        data.CopyTo(_pool.AsSpan(moved + oldLen));
-        _poolLen = moved + newLen + spare;
+        int spare = (int)Math.Min(Math.Min(newLen, Math.Max(0, room - oldLen)), Array.MaxLength - (long)newLen);
+        int moved = ReservePool(_pool, newLen + spare);
+        Span<char> to = _pool.Writable(moved, newLen);
+        _pool.AsSpan(_dataOff[slot], oldLen).CopyTo(to);
+        data.CopyTo(to[oldLen..]);
         _liveChars += data.Length + spare;
         _deadChars += oldLen;
         _dataOff[slot] = moved;
@@ -681,14 +661,6 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         _growSlot = -1;
     }
 
-    private void GrowPool(long need)
-    {
-        long cap = Math.Min(Math.Max(need, (long)_pool.Length * 2), Array.MaxLength);
-        var bigger = new char[cap];
-        Array.Copy(_pool, bigger, _poolLen);
-        _pool = bigger;
-    }
-
     // How many dead entries a store may hold on top of as many as are live before it is compacted. A compaction walks every slot, so the
     // allowance grows with their number: the walk then costs a constant amount per character or row that died, however small the live part is.
     private long PoolSlack => Math.Max(4096L, _count);
@@ -704,13 +676,11 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
         _deadChars += length;
     }
 
-    // Copies the live values into a fresh array; snapshots keep the old one. The array has room for the dead characters a pool may hold before the
-    // next compaction (twice the live ones and the slack PoolAdd allows), so a document that keeps replacing small values does not regrow the pool
-    // by doubling after every compaction.
+    // Copies the live values into a fresh pool; snapshots keep the old one.
     private void CompactPool()
     {
-        var fresh = new char[Math.Max(256, (int)Math.Min(2L * _liveChars + PoolSlack + 512, Array.MaxLength))];
-        int len = 0;
+        var fresh = new CharPool();
+        long len = 0;
         for (int s = 0; s < _count; s++)
         {
             if ((_flags[s] & FLive) == 0)
@@ -720,8 +690,7 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
 
             if (_kind[s] is (byte)NodeKind.Text or (byte)NodeKind.Comment or (byte)NodeKind.ProcessingInstruction)
             {
-                Array.Copy(_pool, _dataOff[s], fresh, len, _dataLen[s]);
-                _dataOff[s] = len;
+                _dataOff[s] = Move(fresh, _dataOff[s], _dataLen[s]);
                 len += _dataLen[s];
             }
 
@@ -729,17 +698,22 @@ public sealed partial class MutableDocument : OneEngine.ISlotAssignment
             for (int k = 0; k < _attrCount[s]; k++)
             {
                 int row = st + k;
-                Array.Copy(_pool, _aOff[row], fresh, len, _aLen[row]);
-                _aOff[row] = len;
+                _aOff[row] = Move(fresh, _aOff[row], _aLen[row]);
                 len += _aLen[row];
             }
         }
 
         _pool = fresh;
         _poolEpoch++;
-        _poolLen = len;
         _liveChars = len;
         _deadChars = 0;
+    }
+
+    private int Move(CharPool to, int off, int length)
+    {
+        int moved = ReservePool(to, length);
+        _pool.AsSpan(off, length).CopyTo(to.Writable(moved, length));
+        return moved;
     }
 
     // ---- attribute rows ----

@@ -1943,7 +1943,7 @@ internal static class SelectorMatcher
             }
 
             ReadOnlySpan<char> value = (a.AFlags[i] & AF.ValueSide) != 0
-                ? a.Side.AsSpan(a.AValOff[i], a.AValLen[i])
+                ? a.SideSpan(a.AValOff[i], a.AValLen[i])
                 : c.Doc.Source.Text.AsSpan(a.AValOff[i], a.AValLen[i]);
             bool ci = s.Flag == 1 || (s.Flag == 0 && htmlEl && ans == AttributeNamespace.None && s_caseInsensitiveValues.Contains(s.LowerName));
             if (CompareValue(s.Op, value, s.Value, ci))

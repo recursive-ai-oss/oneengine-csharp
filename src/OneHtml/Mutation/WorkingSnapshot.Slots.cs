@@ -115,8 +115,7 @@ public sealed partial class MutableDocument
             }
         }
 
-        a.Side = _pool;
-        a.SideLen = _poolLen;
+        a.SideChunks = _pool.Chunks;
         bool isFragment = _kind[0] == (byte)NodeKind.DocumentFragment;
         (string publicId, string systemId) = doctype >= 0 ? DoctypeIdsOf(doctype) : (string.Empty, string.Empty);
         CustomElementFacts? facts = null;

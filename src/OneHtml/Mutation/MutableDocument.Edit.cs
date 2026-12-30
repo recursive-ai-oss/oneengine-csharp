@@ -213,7 +213,7 @@ public sealed partial class MutableDocument
             for (int k = 0; k < list.Length; k++)
             {
                 AttrRec a = AttrRecAt(_attrStart[e] + k);
-                list[k] = new BaseAttr(a.Ns, _names.NameOf(a.Name), new string(_pool, a.Off, a.Len), a.Ns == AttributeNamespace.Other ? AttrUriOfRow(a, 0) : null);
+                list[k] = new BaseAttr(a.Ns, _names.NameOf(a.Name), _pool.ToString(a.Off, a.Len), a.Ns == AttributeNamespace.Other ? AttrUriOfRow(a, 0) : null);
             }
 
             r.Attrs = list;
@@ -224,7 +224,7 @@ public sealed partial class MutableDocument
     {
         if (Rec(t) is { } r)
         {
-            r.Text ??= new string(_pool, _dataOff[t], _dataLen[t]);
+            r.Text ??= _pool.ToString(_dataOff[t], _dataLen[t]);
         }
     }
 
@@ -1034,7 +1034,7 @@ public sealed partial class MutableDocument
     }
 
     internal string DataOf(int slot) =>
-        _dataLen[slot] < LongData ? new string(_pool, _dataOff[slot], _dataLen[slot]) : LongDataOf(slot);
+        _dataLen[slot] < LongData ? _pool.ToString(_dataOff[slot], _dataLen[slot]) : LongDataOf(slot);
 
     // From here a string is worth looking for before it is made. A host that reads the text of its style elements after each change keeps
     // what it read and compares: while it holds that string and the text is the same, it gets that string again. The strings are held
@@ -1439,14 +1439,14 @@ public sealed partial class MutableDocument
         bool idIndexed = _idIndexes is not null && ns == AttributeNamespace.None && atom == N.Id;
         string? oldIdForIndex = idIndexed && i >= 0 ? IdOf(e) : null;
         string? previous = _rootCount > 0 && ns == AttributeNamespace.None && (atom == _atomSlotAttr || atom == _atomNameAttr) && i >= 0
-            ? new string(_pool, _aOff[i], _aLen[i])
+            ? _pool.ToString(_aOff[i], _aLen[i])
             : null;
         bool hooked = Wanted(MutationSteps.AttributeChange);
         // Hooks that ask for the attribute change steps always get the old value; a mutation record makes it from the pool only for an observer that asked.
         string? oldValue = null;
         if (i >= 0 && hooked)
         {
-            oldValue = new string(_pool, _aOff[i], _aLen[i]);
+            oldValue = _pool.ToString(_aOff[i], _aLen[i]);
         }
 
         string? nsUri = ns == AttributeNamespace.None ? null : AttrUriOfRow(i >= 0 ? AttrRecAt(i) : new AttrRec { Ns = ns }, uriIdx);
@@ -1473,7 +1473,7 @@ public sealed partial class MutableDocument
             }
 
             AttrRec replacedRow = AttrRecAt(i);
-            string? replacedValue = attachExt != 0 && replacedRow.Ext != 0 ? new string(_pool, replacedRow.Off, replacedRow.Len) : null;
+            string? replacedValue = attachExt != 0 && replacedRow.Ext != 0 ? _pool.ToString(replacedRow.Off, replacedRow.Len) : null;
             TouchAttrs(e);
             NoteAttributeRecord(e, atom, _pool.AsSpan(_aOff[i], _aLen[i]), existed: true);
             int off = PoolAdd(value);
@@ -1591,7 +1591,7 @@ public sealed partial class MutableDocument
         int idx = i - _attrStart[e];
         int removedAtom = row.Name;
         AttributeNamespace removedNs = row.Ns;
-        string? removedValue = Wanted(MutationSteps.AttributeChange) || _rootCount > 0 || row.Ext != 0 ? new string(_pool, row.Off, row.Len) : null;
+        string? removedValue = Wanted(MutationSteps.AttributeChange) || _rootCount > 0 || row.Ext != 0 ? _pool.ToString(row.Off, row.Len) : null;
         if (_idIndexes is not null && removedAtom == N.Id && removedNs == AttributeNamespace.None)
         {
             IdChanging(e, IdOf(e), null);
