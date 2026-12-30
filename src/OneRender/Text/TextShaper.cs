@@ -433,6 +433,12 @@ public sealed class TextShaper
         }
 
         int baseCp = cps[baseIndex];
+        if (FindSequenceFace(list, cps[..count], baseIndex) is { } sequenceFace && CoversAll(sequenceFace, cps, count, baseIndex))
+        {
+            AddUnit(offset, cluster.Length, sequenceFace);
+            return sequenceFace;
+        }
+
         int presentation = PresentationOf(cps, count, baseIndex, baseCp, out bool byDefault);
         ResolvedFace? cover = null;
         ResolvedFace? whole = null;
@@ -651,6 +657,35 @@ public sealed class TextShaper
         }
 
         return true;
+    }
+
+    // CSS Fonts 4 section 5.3 (cluster matching): a face of the list that has the variation sequence itself wins over an earlier one that only
+    // has its base character. U+FE0E and U+FE0F choose a presentation and are matched by that instead.
+    private static ResolvedFace? FindSequenceFace(ResolvedFontList list, ReadOnlySpan<int> cps, int baseIndex)
+    {
+        int selector = baseIndex + 1 < cps.Length ? cps[baseIndex + 1] : 0;
+        if (selector is not ((>= 0xFE00 and <= 0xFE0D) or (>= 0xE0100 and <= 0xE01EF)))
+        {
+            return null;
+        }
+
+        int baseCp = cps[baseIndex];
+        for (int s = 0; s < list.ListedSlots; s++)
+        {
+            FontSlot slot = list.Slots[s];
+            if (IsPrivateUse(baseCp) && slot.IsGeneric)
+            {
+                continue;
+            }
+
+            ResolvedFace? f = slot.Select(baseCp, list);
+            if (f is not null && f.Entry.InRange(selector) && f.Entry.HasVariationSequence(baseCp, selector))
+            {
+                return f;
+            }
+        }
+
+        return null;
     }
 
     private ResolvedFace? FindSingle(ResolvedFontList list, int cp)

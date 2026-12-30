@@ -179,10 +179,12 @@ public sealed class TextFontProvider : IFontProvider
             return shaped; // nothing to draw, or the font replaced glyphs one to many: it has its own forms
         }
 
+        // Spaces show nothing, and a private-use character has no agreed shape to reduce: its font decides how it looks in every position.
         bool lacking = false;
+        ReadOnlySpan<int> clusters = shaped.GlyphClusters;
         for (int i = 0; i < a.Length && !lacking; i++)
         {
-            lacking = a[i] == b[i];
+            lacking = a[i] == b[i] && !HasNoReducedForm(text, clusters[i]);
         }
 
         if (!lacking)
@@ -236,7 +238,13 @@ public sealed class TextFontProvider : IFontProvider
             return shaped;
         }
 
-        // A font that changes any glyph for the feature has small caps of its own (it may have them for only some letters).
+        // CSS Fonts 4 section 6.5: whether to synthesize depends on whether the font supports the feature, not on the characters of the run.
+        if (HasFeature(shaped, style.Ext.Features.Get(FontFeatureSet.Caps)!))
+        {
+            return shaped;
+        }
+
+        // A font that changes any glyph for the feature has small caps of its own (one with no GSUB table may too).
         lacking = true;
         for (int i = 0; i < a.Length && lacking; i++)
         {
@@ -275,6 +283,27 @@ public sealed class TextFontProvider : IFontProvider
 
         result.Finish(false);
         return result;
+    }
+
+    private static bool HasNoReducedForm(ReadOnlySpan<char> text, int index) =>
+        (uint)index < (uint)text.Length && System.Text.Rune.DecodeFromUtf16(text[index..], out System.Text.Rune rune, out _) == System.Buffers.OperationStatus.Done
+        && (System.Text.Rune.IsWhiteSpace(rune) || System.Text.Rune.GetUnicodeCategory(rune) == System.Globalization.UnicodeCategory.PrivateUse);
+
+    private static bool HasFeature(ShapedText shaped, string caps)
+    {
+        int feature = caps.Equals("unicase", StringComparison.OrdinalIgnoreCase) ? GsubFeatures.Unicase
+            : caps.EndsWith("petite-caps", StringComparison.OrdinalIgnoreCase) ? GsubFeatures.PetiteCaps
+            : GsubFeatures.SmallCaps;
+        ReadOnlySpan<ShapedTextSegment> segments = shaped.Segments;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            if (!segments[i].Face.Entry.HasCapsFeature(feature))
+            {
+                return false;
+            }
+        }
+
+        return segments.Length > 0;
     }
 
     // Unicase draws everything that is not a lowercase letter scaled down, digits, spaces and punctuation included (Chrome 156 does).

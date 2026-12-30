@@ -338,6 +338,13 @@ Computed values are unchanged: only layout leaves the margins out.
 
 Size containment does not apply to table cells, but a cell with `content-visibility: hidden` (or `hidden="until-found"`) is sized as empty, as the reference browser sizes it: a cell holding a 900 by 3000 pixel block is 2 by 2 pixels, its padding, in a table with no border spacing around it.
 
+## Synthesized capitals, subscripts and superscripts
+
+- Small capitals are synthesized only when the font's `GSUB` table has no feature for the value (`smcp`, `pcap` or `unic`) and no glyph
+  of the run changes under it (CSS Fonts 4 section 6.5).
+- Subscripts and superscripts are synthesized for a whole run when one of its characters has no form of its own (section 6.3). White
+  space and private-use characters do not count: the one shows nothing, the other has no agreed shape to reduce.
+
 ## Fullwidth punctuation (`text-spacing-trim`)
 
 CSS Text 4 section 8.6, with these choices:
@@ -346,6 +353,8 @@ CSS Text 4 section 8.6, with these choices:
   The font's `halt` and `chws` features are not needed. A glyph whose advance is less than 0.8 of the font size is proportional and keeps it.
 - Colons, semicolons, commas and full stops are classed by language: `zh-Hant`, `zh-TW`, `zh-HK` and `zh-MO` centre all of them;
   other `zh` sets all of them to one side; every other language centres the colon and semicolon and sets the comma and full stop to one side.
+- A comma or full stop set to one side loses its blank half beside other punctuation, but not at the end of a line: a line it does
+  not fit breaks before the character it follows (observed in Chrome 156).
 - The curly closing quotation marks count as fullwidth closing punctuation for the mark after them only in Chinese text.
 - `auto` is `trim-both`.
 - In Chinese text a line may break before `‘` `“` and after `’` `”` beside an ideograph.

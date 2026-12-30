@@ -133,7 +133,8 @@ public sealed class ResolvedFace
             return this;
         }
 
-        float key = _plan.KeyFor(size);
+        // CSS Fonts 5 (size-adjust): the face is drawn at the adjusted size, and that is the size its optical axis follows.
+        float key = _plan.KeyFor(size * Entry.SizeAdjust);
         if (key == _lastKey && _lastInstance is not null)
         {
             return _lastInstance;

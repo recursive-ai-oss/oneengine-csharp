@@ -56,6 +56,17 @@ public class TextSpacingTrimTests
         Assert.True(RightEdge(text, "space-all", width: 141) < 120);
     }
 
+    // Section 8.6.3 leaves the class of full stops and commas open: at the end of a line they keep their width.
+    [Theory]
+    [InlineData("\u3002")]
+    [InlineData("\u3001")]
+    public void AFullStopOrCommaThatDoesNotFitWraps(string mark)
+    {
+        // Both break the line the same way: the mark is not trimmed to make it fit.
+        Assert.Equal(RightEdge("\u56FD\u56FD\u56FD" + mark, "space-all", width: 141), RightEdge("\u56FD\u56FD\u56FD" + mark, "normal", width: 141));
+        Assert.InRange(RightEdge("\u56FD\u3002\uFF09", "space-all") - RightEdge("\u56FD\u3002\uFF09", "normal"), 19, 21);
+    }
+
     // A range over one character is as wide as its advance: the mark that lost its blank half is the narrow one, not its neighbour.
     [Theory]
     [InlineData("\u300A\u300A", 40, 20)]
