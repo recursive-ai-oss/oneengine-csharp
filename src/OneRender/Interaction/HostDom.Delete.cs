@@ -55,6 +55,12 @@ internal sealed partial class HostDom
 
         if (forward)
         {
+            // Deleting the break of an empty line before a block takes the caret into the block.
+            if (AtLineStart(p) && BlockAfterBreak(p, next) is { IsNull: false } child)
+            {
+                return (p, Canonical(new DomPoint(child, 0)));
+            }
+
             bool space = IsText(next.Node) && (next.Offset == 0 || (next.Offset <= next.Node.Data.Length && IsBlank(next.Node.Data[next.Offset - 1])));
             return (SkipBack(p), space ? SkipForward(next) : next);
         }
@@ -284,6 +290,74 @@ internal sealed partial class HostDom
         }
 
         return from;
+    }
+
+    // The block that follows the line break a forward step from `p` to `next` would take, if nothing lies between them.
+    private MutableNode BlockAfterBreak(DomPoint p, DomPoint next)
+    {
+        MutableNode broken;
+        if (IsText(next.Node))
+        {
+            if (next.Offset != next.Node.Data.Length || next.Offset == 0 || next.Node.Data[^1] != '\n' || !PreservesBreaks(next.Node.Parent))
+            {
+                return default;
+            }
+
+            broken = next.Node;
+        }
+        else
+        {
+            broken = next.Offset > 0 ? ChildAt(next.Node, next.Offset - 1) : default;
+            if (broken.IsNull || !IsElement(broken) || !IsBr(broken))
+            {
+                return default;
+            }
+        }
+
+        while (broken.NextSibling.IsNull && !broken.Parent.IsNull && !broken.Parent.Equals(Host) && !IsBlock(broken.Parent))
+        {
+            broken = broken.Parent;
+        }
+
+        MutableNode after = broken.NextSibling;
+        while (!after.IsNull && IsCollapsibleText(after))
+        {
+            after = after.NextSibling;
+        }
+
+        return !after.IsNull && IsElement(after) && IsBlock(after) && !HoldsTable(after) && !IsAtomic(after) && HasContent(after) ? after : default;
+    }
+
+    /// <summary>
+    /// The reported range of a deletion that ends at the start of a block inside the one it starts in, and takes whole lines: it ends
+    /// before that block.
+    /// </summary>
+    public void EndBeforeBlock(ref DomPoint from, ref DomPoint to)
+    {
+        MutableNode block = BlockOf(to.Node), outer = BlockOf(from.Node);
+        if (block.Equals(outer) || block.Equals(Host) || !IsInclusiveAncestor(outer, block) || !AtLineStart(from))
+        {
+            return;
+        }
+
+        for (MutableNode n = to.Node; !n.Equals(block); n = n.Parent)
+        {
+            if (!n.PreviousSibling.IsNull)
+            {
+                return;
+            }
+        }
+
+        if (to.Offset != 0)
+        {
+            return;
+        }
+
+        to = new DomPoint(block.Parent, IndexOf(block));
+        while (!IsText(from.Node) && from.Offset == 0 && !from.Node.Equals(Host) && !IsBlock(from.Node))
+        {
+            from = new DomPoint(from.Node.Parent, IndexOf(from.Node));
+        }
     }
 
     // ------------------------------------------------------------------ nested list items

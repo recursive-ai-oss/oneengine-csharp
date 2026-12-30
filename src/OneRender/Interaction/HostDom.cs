@@ -1207,6 +1207,13 @@ internal sealed partial class HostDom
         if (!IsText(from.Node) && !from.Node.Equals(to.Node) && ChildAt(from.Node, from.Offset) is { IsNull: false } crossed && IsBr(crossed))
         {
             to = new DomPoint(from.Node, from.Offset + 1);
+            // A break that is all an inline element holds takes the element with it.
+            while (!from.Node.Equals(Host) && !IsBlock(from.Node) && from.Offset == 0 && ChildCount(from.Node) == 1)
+            {
+                from = new DomPoint(from.Node.Parent, IndexOf(from.Node));
+                to = new DomPoint(from.Node, from.Offset + 1);
+            }
+
             return;
         }
 

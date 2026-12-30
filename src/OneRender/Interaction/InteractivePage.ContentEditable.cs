@@ -453,6 +453,11 @@ public sealed partial class InteractivePage
             c.Dom.ShapeDeleteRange(ref from, ref to);
         }
 
+        if (deletes)
+        {
+            c.Dom.EndBeforeBlock(ref from, ref to);
+        }
+
         return new StaticRange[] { new(new BoundaryPoint(from.Node, from.Offset), new BoundaryPoint(to.Node, to.Offset)) };
     }
 

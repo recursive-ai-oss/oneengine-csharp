@@ -113,6 +113,15 @@ public class EditingDeletionTests
     }
 
     [Fact]
+    public void DeletingAnEmptyLineBeforeABlockGoesIntoTheBlock()
+    {
+        (InteractivePage p, MutableNode h) = Make("<b data-sel=\"0,0\"><br></b><div>def</div>");
+        p.HandleKey(Ix.Key("Delete"));
+        p.ExecCommand("insertText", "X");
+        Assert.Equal("<div>Xdef</div>", h.GetHtml());
+    }
+
+    [Fact]
     public void TextTypedBesideCollapsedSpaceDropsIt()
     {
         (InteractivePage p, MutableNode h) = Make("<div> foo   |   </div>");
