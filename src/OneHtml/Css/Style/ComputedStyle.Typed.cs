@@ -865,6 +865,9 @@ public sealed partial class ComputedStyle
         return CssQuantity.TryParse(v.Tokens, QuantityKinds.Length, out CssQuantity q) ? CssUnits.FormatNumber(q.Resolve(LengthContextFor(FontSizePx))) + "px" : null;
     }
 
+    // A size written as one font-relative, viewport or physical length, in px; null for anything else. For a reader that has no box to measure.
+    internal string? LoneSizeInPixels(string property) => PropertyIds.Get(property) is >= 0 and var id ? RelativeLengthText(Get(id), "<length>") : null;
+
     // A border or outline width: a keyword or length, in px, snapped down to a whole pixel and at least one for any visible width (CSS Backgrounds 3 section 4.2);
     // a border whose style is `none` or `hidden` has no width.
     private string LineWidthText(int propertyId, int zeroWhenNone)

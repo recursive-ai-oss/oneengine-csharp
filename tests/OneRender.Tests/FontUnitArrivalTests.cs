@@ -14,9 +14,9 @@ public class FontUnitArrivalTests
     private const string Page = "<!DOCTYPE html><html><head><style>body{margin:0}.f{font:20px w, monospace}" +
         "#ex{width:10ex}#ch{width:10ch}#cap{width:10cap}#ic{width:10ic}#lh{height:10lh}#none{display:none;width:10ch}" +
         "#size{display:none;font-size:2ch}#child{display:none}#empty::before{font:20px w, monospace;background-size:1ch 1ch}" +
-        "#pseudo::before{content:'x';font:1ch monospace}#first::first-line{font:1ch monospace}#plain{display:none;width:3px}</style></head><body>" +
+        "#pseudo::before{content:'x';font:1ch monospace}#first::first-line{font:1ch monospace}#plain{display:none;width:3px}#inner{width:10ch}</style></head><body>" +
         "<div class=f><div id=ex></div><div id=ch></div><div id=cap></div><div id=ic></div><div id=lh></div><div id=none></div>" +
-        "<div id=size><div id=child></div></div><div id=pseudo></div><div id=first>text</div></div><div id=empty></div><div id=plain></div></body></html>";
+        "<div id=size><div id=child></div></div><div id=pseudo></div><div id=first>text</div></div><div id=empty></div><div id=plain></div><div class=f style=display:none><div id=inner></div></div></body></html>";
 
     [Theory]
     [InlineData(false)]
@@ -57,6 +57,8 @@ public class FontUnitArrivalTests
         // Read before the font is there, so that there is something to be out of date.
         Assert.NotEqual("200px", Value("ch", "width"));
         Assert.NotEqual("200px", Value("none", "width"));
+        Assert.NotEqual("200px", Value("inner", "width"));
+        Assert.EndsWith("px", Value("inner", "width"));
         Assert.NotEqual(40, Cascaded("size"));
         Assert.NotEqual("40px", Value("child", "font-size"));
         Assert.NotEqual("20px 20px", Value("empty", "background-size", PseudoElementTarget.Before));
@@ -72,6 +74,7 @@ public class FontUnitArrivalTests
         Assert.Equal("200px", Value("ic", "width"));
         Assert.Equal("200px", Value("lh", "height"));
         Assert.Equal("200px", Value("none", "width"));
+        Assert.Equal("200px", Value("inner", "width"));
         Assert.Equal(40, Cascaded("size"));
         Assert.Equal("40px", Value("child", "font-size"));
         Assert.Equal("20px 20px", Value("empty", "background-size", PseudoElementTarget.Before));
