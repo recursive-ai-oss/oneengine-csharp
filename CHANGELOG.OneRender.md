@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (copied pictures)
+
+- The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.
+
 ### Fixed (scroll and view timelines)
 
 - A script animation on an inactive timeline stays pending with no current time and no effect; `Play` and `Reverse` align its start with the attachment range again; `Reverse` throws while the timeline is inactive; a turned playback rate mirrors the start time; setting the timeline follows Web Animations 2.

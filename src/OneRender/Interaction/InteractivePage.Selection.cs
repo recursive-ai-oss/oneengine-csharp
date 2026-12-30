@@ -289,7 +289,7 @@ public sealed partial class InteractivePage
     /// The text of the selection (<c>selection.toString()</c>): the data of the selected text nodes, cut at the range's ends, in tree order, with a
     /// line feed where a <c>br</c> or the end of a block lies between two pieces and two where the block is a paragraph (<c>p</c>), as browsers
     /// copy it. A <c>select</c>'s options are left out, as is text that
-    /// <see cref="IsInSelectionText"/> says is no part of it. It does not apply CSS white-space collapsing.
+    /// <see cref="IsInSelectionText(Node)"/> says is no part of it. It does not apply CSS white-space collapsing.
     /// </summary>
     /// <returns>The text; empty for no selection or a collapsed one.</returns>
     public string GetDocumentSelectionText() => SelectionText(rendered: false);
@@ -332,6 +332,25 @@ public sealed partial class InteractivePage
             {
                 sb.Append('\n');
                 copy.Space = false;
+                continue;
+            }
+
+            // A copied picture's text is its alt, as it is written (selection.toString() has none).
+            if (rendered && n.IsElement && n.LocalName == "img" && n.GetAttribute("alt") is { Length: > 0 } alt
+                && ComparePoints(n, 0, sn, so) >= 0 && ComparePoints(n, 0, en, eo) < 0 && !InSelect(n) && IsInSelectionText(n, n))
+            {
+                if (!prev.IsNull && BlockBreaks(prev, n) is int want and > 0)
+                {
+                    AppendBreaks(sb, want);
+                }
+                else if (copy.Space && sb.Length > 0 && sb[^1] is not ('\n' or '\t'))
+                {
+                    sb.Append(' ');
+                }
+
+                copy.Space = false;
+                sb.Append(alt);
+                prev = n;
                 continue;
             }
 
@@ -524,10 +543,13 @@ public sealed partial class InteractivePage
     /// </summary>
     /// <param name="text">A text node of the page's document.</param>
     /// <returns>True when the selection's text includes it.</returns>
-    public bool IsInSelectionText(Node text)
+    public bool IsInSelectionText(Node text) => IsInSelectionText(text, text.Parent);
+
+    // The same for what `from` and the elements around it show: a text's parent, or a picture itself.
+    private bool IsInSelectionText(Node node, Node from)
     {
         bool selectable = false, first = true;
-        for (Node child = text, e = text.Parent; e.IsElement; child = e, e = e.Parent)
+        for (Node child = node, e = from; e.IsElement; child = e, e = e.Parent)
         {
             Node inSnapshot = InSnapshot(e);
             ComputedStyle s = _live is not null ? _live.GetStyle(inSnapshot) : _view.GetStyle(inSnapshot);
