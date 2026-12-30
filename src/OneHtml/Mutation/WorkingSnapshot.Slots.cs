@@ -47,7 +47,20 @@ public sealed partial class MutableDocument
         // changing then mostly have the same node count, and the maps between them can be shared and written again.
         int slots = _count, n = RoundedCount(slots);
         SlotColumns c = spare ?? new SlotColumns();
-        c.Fit(n);
+        bool withFacts = !LiveSerializable();
+        long build = ++_builds;
+        Harvest(_store.Written, ref _slotStamps, build);
+        Harvest(_store.RowsWritten, ref _rowStamps, build);
+        bool patch = CanPatch(c, slots, n, withFacts);
+        if (!patch)
+        {
+            c.Fit(n);
+        }
+        else
+        {
+            c.Reuse();
+        }
+
         c.FitRows(_attrLen);
         Arena a = c.Arena;
         a.Count = n;
@@ -58,50 +71,25 @@ public sealed partial class MutableDocument
         a.AdoptedSpecs?.Clear();
         a.ParserForms = _parserForms;
 
-        Stack<int> outside = c.Walk;
-        outside.Clear();
-        // A page that rewrites its content keeps far more slots outside the tree (free, or dropped and not yet released) than in it. Then
-        // every place is blanked at once and only the tree is written; otherwise the columns are copied as blocks and the rest is blanked.
-        if (CollectTree(c, slots / SparseShare) is { } tree)
+        // What these arrays hold is an earlier version of this document: only what was written since is written again.
+        if (patch)
         {
-            SparseVersions++;
-            BlankAbove(a, 0, n);
-            c.IndexOfSlot.AsSpan().Fill(-1);
-            c.Keys.AsSpan().Clear();
-            foreach (int s in tree)
-            {
-                a.Kind[s] = _kind[s];
-                a.Ns[s] = _ns[s];
-                a.Name[s] = _name[s];
-                a.Parent[s] = _parent[s];
-                a.First[s] = _first[s];
-                a.Last[s] = _last[s];
-                a.Next[s] = _next[s];
-                a.Prev[s] = _prev[s];
-            }
-
-            a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
-            FillSlots(c, CollectionsMarshal.AsSpan(tree), slots, outside, ct);
-            CopyAttrColumns(c);
+            Patch(c, slots, ct);
+            PatchedVersions++;
         }
         else
         {
-            _kind.AsSpan(0, slots).CopyTo(a.Kind);
-            _ns.AsSpan(0, slots).CopyTo(a.Ns);
-            _name.AsSpan(0, slots).CopyTo(a.Name);
-            _parent.AsSpan(0, slots).CopyTo(a.Parent);
-            _first.AsSpan(0, slots).CopyTo(a.First);
-            _last.AsSpan(0, slots).CopyTo(a.Last);
-            _next.AsSpan(0, slots).CopyTo(a.Next);
-            _prev.AsSpan(0, slots).CopyTo(a.Prev);
-            a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
-            FillSlots(c, default, slots, outside, ct);
-            c.IndexOfSlot.AsSpan(slots).Fill(-1);
-            c.Keys.AsSpan(slots).Clear();
-            BlankAbove(a, slots, n);
-            CopyAttrColumns(c);
-            BlankOutside(c, outside);
+            Rewrite(c, slots, n, withFacts, ct);
         }
+
+        a.AttrTotal = _attrLen;
+        a.MovedAttributeRows = _attrLen - _attrLive;
+        c.Of = this;
+        c.BuiltAt = build;
+        c.Slots = slots;
+        c.Rows = _attrLen;
+        c.PoolEpoch = _poolEpoch;
+        c.RowsEpoch = _rowsEpoch;
 
         int documentElement = -1, doctype = -1;
         for (int child = _first[0]; child >= 0; child = _next[child])
@@ -121,11 +109,7 @@ public sealed partial class MutableDocument
         a.SideChunks = _pool.Chunks;
         bool isFragment = _kind[0] == (byte)NodeKind.DocumentFragment;
         (string publicId, string systemId) = doctype >= 0 ? DoctypeIdsOf(doctype) : (string.Empty, string.Empty);
-        CustomElementFacts? facts = null;
-        if (!LiveSerializable())
-        {
-            facts = CeBuildFacts(null, slots, n);
-        }
+        CustomElementFacts? facts = withFacts ? CeVersionFacts(c, n) : null;
 
         var document = new Document(a, NamesForSnapshot(), s_emptySource, _mode, isFragment, documentElement, doctype, publicId, systemId, [])
         {
@@ -159,6 +143,269 @@ public sealed partial class MutableDocument
         }
 
         return _latest = new WorkingSnapshot(this, _version, document, c.IndexOfSlot, c.Keys, _poolEpoch) { Columns = c };
+    }
+
+    // The page versions built so far, and for each block of slots and of attribute rows the last build that found it written.
+    private long _builds;
+    private long[] _slotStamps = [];
+    private long[] _rowStamps = [];
+
+    private const int Block = 1 << OneEngine.Tracked<int>.Shift;
+
+    // For tests: the latest version again, written whole into new arrays.
+    internal WorkingSnapshot WholeColumns()
+    {
+        WorkingSnapshot latest = _latest!;
+        _latest = null;
+        try
+        {
+            return PageVersion(null, null, default);
+        }
+        finally
+        {
+            _latest = latest;
+        }
+    }
+
+    // For tests: how many versions were written over an earlier one.
+    internal int PatchedVersions { get; private set; }
+
+    private static void Harvest(byte[] written, ref long[] stamps, long build)
+    {
+        if (stamps.Length < written.Length)
+        {
+            Array.Resize(ref stamps, written.Length);
+        }
+
+        for (int i = 0; ; i++)
+        {
+            int at = written.AsSpan(i).IndexOf((byte)1);
+            if (at < 0)
+            {
+                return;
+            }
+
+            i += at;
+            written[i] = 0;
+            stamps[i] = build;
+        }
+    }
+
+    // Whether the arrays hold a version of this document that writing the marked blocks again brings up to date, at less cost than writing
+    // the whole. The namespace columns are not marked, so a document that uses them is always written whole.
+    private bool CanPatch(SlotColumns c, int slots, int n, bool withFacts)
+    {
+        if (!ReferenceEquals(c.Of, this) || c.Arena.Count != n || c.PoolEpoch != _poolEpoch || c.RowsEpoch != _rowsEpoch
+            || _uriOf is not null || _aExt is not null || (c.Undefined is not null) != withFacts)
+        {
+            return false;
+        }
+
+        int blocks = (slots + Block - 1) / Block, written = 0;
+        foreach (long stamp in _slotStamps.AsSpan(0, blocks))
+        {
+            written += stamp > c.BuiltAt ? 1 : 0;
+        }
+
+        return written <= (blocks / 4) + 2;
+    }
+
+    private void Rewrite(SlotColumns c, int slots, int n, bool withFacts, CancellationToken ct)
+    {
+        // Nothing is to be read from arrays left half written.
+        c.Of = null;
+        Arena a = c.Arena;
+        c.Roots.Clear();
+        c.Undefined = withFacts ? new ulong[(n + 63) / 64] : null;
+        Stack<int> outside = c.Walk;
+        outside.Clear();
+        // A page that rewrites its content keeps far more slots outside the tree (free, or dropped and not yet released) than in it. Then
+        // every place is blanked at once and only the tree is written; otherwise the columns are copied as blocks and the rest is blanked.
+        if (CollectTree(c, slots / SparseShare) is { } tree)
+        {
+            SparseVersions++;
+            BlankAbove(a, 0, n);
+            c.IndexOfSlot.AsSpan().Fill(-1);
+            c.Keys.AsSpan().Clear();
+            foreach (int s in tree)
+            {
+                CopyNode(a, s);
+            }
+
+            a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
+            FillSlots(c, CollectionsMarshal.AsSpan(tree), slots, outside, ct);
+        }
+        else
+        {
+            _kind.AsSpan(0, slots).CopyTo(a.Kind);
+            _ns.AsSpan(0, slots).CopyTo(a.Ns);
+            _name.AsSpan(0, slots).CopyTo(a.Name);
+            _parent.AsSpan(0, slots).CopyTo(a.Parent);
+            _first.AsSpan(0, slots).CopyTo(a.First);
+            _last.AsSpan(0, slots).CopyTo(a.Last);
+            _next.AsSpan(0, slots).CopyTo(a.Next);
+            _prev.AsSpan(0, slots).CopyTo(a.Prev);
+            a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
+            FillSlots(c, default, slots, outside, ct);
+            c.IndexOfSlot.AsSpan(slots).Fill(-1);
+            c.Keys.AsSpan(slots).Clear();
+            BlankAbove(a, slots, n);
+            BlankOutside(c, outside);
+        }
+
+        CopyAttrColumns(c, 0, _attrLen);
+    }
+
+    private void Patch(SlotColumns c, int slots, CancellationToken ct)
+    {
+        long since = c.BuiltAt;
+        c.Of = null;
+        Arena a = c.Arena;
+        Stack<int> walk = c.Walk;
+        List<int> inTree = c.Tree;
+        walk.Clear();
+        inTree.Clear();
+        int mark = c.NextMark(slots);
+        int[] seen = c.Seen;
+        for (int block = 0; block * Block < slots; block++)
+        {
+            if (_slotStamps[block] <= since)
+            {
+                continue;
+            }
+
+            for (int s = block * Block, end = Math.Min(s + Block, slots); s < end; s++)
+            {
+                walk.Push(s);
+            }
+        }
+
+        int placed = 0;
+        while (walk.TryPop(out int s))
+        {
+            if (seen[s] == mark)
+            {
+                continue;
+            }
+
+            if ((++placed & 16383) == 0)
+            {
+                ct.ThrowIfCancellationRequested();
+            }
+
+            bool was = c.IndexOfSlot[s] >= 0;
+            bool now = InTree(c, s, mark);
+            seen[s] = mark;
+            int oldContent = a.Kind[s] == (byte)NodeKind.Element ? a.Aux[s] : -1;
+            int content = _kind[s] == (byte)NodeKind.Element ? _aux[s] : -1;
+
+            // A node that entered or left the tree takes what is under it along, though none of that was written.
+            if (was != now)
+            {
+                for (int child = _first[s]; child >= 0; child = _next[child])
+                {
+                    walk.Push(child);
+                }
+            }
+
+            if (was != now || oldContent != content)
+            {
+                if (content >= 0)
+                {
+                    walk.Push(content);
+                }
+
+                if (oldContent >= 0 && oldContent != content)
+                {
+                    walk.Push(oldContent);
+                }
+            }
+
+            if (now)
+            {
+                CopyNode(a, s);
+                c.IndexOfSlot[s] = s;
+                inTree.Add(s);
+            }
+            else
+            {
+                Blank(c, s);
+            }
+        }
+
+        a.Parent[0] = a.Next[0] = a.Prev[0] = -1;
+        if (inTree.Count > 0)
+        {
+            // No root of another tree is among them.
+            FillSlots(c, CollectionsMarshal.AsSpan(inTree), slots, walk, ct);
+        }
+
+        // The tables of shadow roots are not columns, and are filled anew.
+        foreach (int root in c.Roots)
+        {
+            if (c.IndexOfSlot[root] >= 0 && _kind[root] == (byte)NodeKind.ShadowRoot)
+            {
+                a.SetRefTarget(root, RefTargetOf(root));
+                a.SetAdoptedSpecs(root, AdoptedSpecsOf(root));
+            }
+        }
+
+        // Rows that are new, and blocks of rows written since.
+        int rows = _attrLen, kept = Math.Min(c.Rows, rows);
+        for (int from = 0; from < kept; from += Block)
+        {
+            if (_rowStamps[from / Block] > since)
+            {
+                CopyAttrColumns(c, from, Math.Min(from + Block, kept));
+            }
+        }
+
+        CopyAttrColumns(c, kept, rows);
+    }
+
+    // Whether the node is in the document's tree, shadow trees and template contents included.
+    private bool InTree(SlotColumns c, int s, int mark)
+    {
+        while (true)
+        {
+            // What was placed already has its answer.
+            if (c.Seen[s] == mark)
+            {
+                return c.IndexOfSlot[s] >= 0;
+            }
+
+            int parent = _parent[s];
+            if (parent >= 0)
+            {
+                s = parent;
+                continue;
+            }
+
+            if (s == 0)
+            {
+                return true;
+            }
+
+            int owner = _owner[s];
+            if (owner < 0 || _aux[owner] != s || _kind[owner] != (byte)NodeKind.Element)
+            {
+                return false;
+            }
+
+            s = owner;
+        }
+    }
+
+    private void CopyNode(Arena a, int s)
+    {
+        a.Kind[s] = _kind[s];
+        a.Ns[s] = _ns[s];
+        a.Name[s] = _name[s];
+        a.Parent[s] = _parent[s];
+        a.First[s] = _first[s];
+        a.Last[s] = _last[s];
+        a.Next[s] = _next[s];
+        a.Prev[s] = _prev[s];
     }
 
     // The next multiple of a sixteenth or less of the count: at least 16.
@@ -236,6 +483,7 @@ public sealed partial class MutableDocument
         Span<int> toOff = a.DataOff.AsSpan(0, n), toLen = a.DataLen.AsSpan(0, n), name = a.Name.AsSpan(0, n);
         Span<int> index = c.IndexOfSlot.AsSpan(0, n);
         Span<ulong> key = c.Keys.AsSpan(0, n);
+        ulong[]? undefined = c.Undefined;
         int[]? uriOf = _uriOf;
         int visits = only.IsEmpty ? kinds.Length : only.Length;
         for (int i = 0; i < visits; i++)
@@ -284,6 +532,7 @@ public sealed partial class MutableDocument
             }
             else if (kind == NodeKind.ShadowRoot)
             {
+                c.Roots.Add(s);
                 x = owner[s];
                 off = dataOff[s];
                 name[s] = 0;
@@ -293,6 +542,19 @@ public sealed partial class MutableDocument
             else if (kind != NodeKind.DocumentType)
             {
                 name[s] = 0;
+            }
+
+            if (undefined is not null)
+            {
+                // The state of an element that has no data of its own (see CeVersionFacts).
+                if (kind == NodeKind.Element && _ns[s] == (byte)ElementNamespace.Html && CeIsCustomName(_name[s]))
+                {
+                    undefined[s >> 6] |= 1UL << s;
+                }
+                else
+                {
+                    undefined[s >> 6] &= ~(1UL << s);
+                }
             }
 
             flags[s] = bits;
@@ -310,44 +572,41 @@ public sealed partial class MutableDocument
         }
     }
 
-    // The attribute rows where the working tree has them, rows no element uses among them.
-    private void CopyAttrColumns(SlotColumns c)
+    // Rows of the attribute table, where the working tree has them, rows no element uses among them.
+    private void CopyAttrColumns(SlotColumns c, int start, int end)
     {
-        int rows = _attrLen;
-        c.FitRows(rows);
+        int count = end - start;
         Arena a = c.Arena;
-        _aName.AsSpan(0, rows).CopyTo(a.AName);
-        _aOff.AsSpan(0, rows).CopyTo(a.AValOff);
-        _aLen.AsSpan(0, rows).CopyTo(a.AValLen);
+        _aName.AsSpan(start, count).CopyTo(a.AName.AsSpan(start));
+        _aOff.AsSpan(start, count).CopyTo(a.AValOff.AsSpan(start));
+        _aLen.AsSpan(start, count).CopyTo(a.AValLen.AsSpan(start));
 
         // A version's row says the namespace and that the value is in the side store, quoted.
-        ReadOnlySpan<byte> from = _aFlags.AsSpan(0, rows);
-        Span<byte> to = a.AFlags.AsSpan(0, rows);
+        ReadOnlySpan<byte> from = _aFlags.AsSpan(start, count);
+        Span<byte> to = a.AFlags.AsSpan(start, count);
         byte kept = AF.Ext | AF.NsMask, set = (byte)(AF.ValueSide | (byte)AttributeQuote.DoubleQuoted);
         int i = 0;
         if (Vector.IsHardwareAccelerated)
         {
-            for (; i <= rows - Vector<byte>.Count; i += Vector<byte>.Count)
+            for (; i <= count - Vector<byte>.Count; i += Vector<byte>.Count)
             {
                 ((new Vector<byte>(from[i..]) & new Vector<byte>(kept)) | new Vector<byte>(set)).CopyTo(to[i..]);
             }
         }
 
-        for (; i < rows; i++)
+        for (; i < count; i++)
         {
             to[i] = (byte)((from[i] & kept) | set);
         }
 
-        a.AttrTotal = rows;
-        a.MovedAttributeRows = rows - _attrLive;
         if (_aExt is null)
         {
             return;
         }
 
-        for (int row = 0; row < rows; row++)
+        for (int row = start; row < end; row++)
         {
-            if ((from[row] & AF.Ext) != 0)
+            if ((from[row - start] & AF.Ext) != 0)
             {
                 a.Uris ??= _uris.ToArray();
                 a.AttrUri ??= new int[a.AName.Length];
@@ -360,7 +619,6 @@ public sealed partial class MutableDocument
 
     private void BlankOutside(SlotColumns c, Stack<int> outside)
     {
-        Arena a = c.Arena;
         while (outside.TryPop(out int s))
         {
             for (int child = _first[s]; child >= 0; child = _next[child])
@@ -373,26 +631,38 @@ public sealed partial class MutableDocument
                 outside.Push(_aux[s]);
             }
 
-            a.Kind[s] = (byte)NodeKind.Comment;
-            a.Ns[s] = 0;
-            a.Flags[s] = 0;
-            a.Name[s] = a.AttrStart[s] = a.AttrCount[s] = a.DataOff[s] = a.DataLen[s] = 0;
-            a.Parent[s] = a.First[s] = a.Last[s] = a.Next[s] = a.Prev[s] = a.Aux[s] = -1;
-            c.IndexOfSlot[s] = -1;
-            c.Keys[s] = 0;
-            if (a.NodeUri is not null)
-            {
-                a.NodeUri[s] = 0;
-            }
-
-            if (a.NodePrefix is not null)
-            {
-                a.NodePrefix[s] = 0;
-            }
-
-            a.RefTargets?.Remove(s);
-            a.AdoptedSpecs?.Remove(s);
+            Blank(c, s);
         }
+    }
+
+    // A place no node of the version is at reads as a free slot does.
+    private static void Blank(SlotColumns c, int s)
+    {
+        Arena a = c.Arena;
+        a.Kind[s] = (byte)NodeKind.Comment;
+        a.Ns[s] = 0;
+        a.Flags[s] = 0;
+        a.Name[s] = a.AttrStart[s] = a.AttrCount[s] = a.DataOff[s] = a.DataLen[s] = 0;
+        a.Parent[s] = a.First[s] = a.Last[s] = a.Next[s] = a.Prev[s] = a.Aux[s] = -1;
+        c.IndexOfSlot[s] = -1;
+        c.Keys[s] = 0;
+        if (c.Undefined is { } undefined)
+        {
+            undefined[s >> 6] &= ~(1UL << s);
+        }
+
+        if (a.NodeUri is not null)
+        {
+            a.NodeUri[s] = 0;
+        }
+
+        if (a.NodePrefix is not null)
+        {
+            a.NodePrefix[s] = 0;
+        }
+
+        a.RefTargets?.Remove(s);
+        a.AdoptedSpecs?.Remove(s);
     }
 }
 
@@ -432,6 +702,38 @@ internal sealed class SlotColumns
     public ulong[] Keys = [];
     public readonly Stack<int> Walk = new();
     public readonly List<int> Tree = [];
+
+    // Which version of which document the arrays hold, for writing only what changed since over it.
+    public MutableDocument? Of;
+    public long BuiltAt;
+    public int Slots;
+    public int Rows;
+    public int PoolEpoch;
+    public int RowsEpoch;
+
+    // The slots that have held a shadow root.
+    public readonly HashSet<int> Roots = [];
+
+    // For a document with custom element facts: the slots of elements that are not defined unless their own data says otherwise.
+    public ulong[]? Undefined;
+
+    // The slots a patch has placed carry its mark.
+    public int[] Seen = [];
+    private int _mark;
+
+    public int NextMark(int slots)
+    {
+        if (Seen.Length < slots || _mark == int.MaxValue)
+        {
+            Seen = new int[IndexOfSlot.Length];
+            _mark = 0;
+        }
+
+        return ++_mark;
+    }
+
+    // Arrays kept at their size for another version.
+    public void Reuse() => MapTaken = false;
 
     // The map to the version these arrays hold from an earlier one, kept to be written again for a later version.
     private int[]? _map;
