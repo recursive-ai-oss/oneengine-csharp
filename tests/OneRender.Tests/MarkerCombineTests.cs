@@ -14,8 +14,9 @@ public class MarkerCombineTests
             "<ol><li>outside</li></ol>";
         InteractivePage p = InteractivePage.Create(Doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
         string dump = p.Page.Fragments.Dump();
-        // The marker's line is as wide as a line of text (18), the cell inside it one em (16) square.
-        Assert.Contains("box marker [0.5, -16, 18 x 16]", dump);
-        Assert.Contains("box marker [1.5, 0, 16 x 16]", dump);
+        // The marker's line is as wide as a line of text (18), the cell inside it one em (16) square and centred on the line's central
+        // baseline (CSS Writing Modes 4 section 9.1), which falls on a whole pixel.
+        Assert.Contains("box marker [0, -16, 18 x 16]", dump);
+        Assert.Contains("box marker [1, 0, 16 x 16]", dump);
     }
 }
