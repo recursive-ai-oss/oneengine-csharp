@@ -355,6 +355,40 @@ public sealed partial class HtmlPage
     // Elements asked for their pseudo-element boxes, so that tests can hold a change of state to what it reaches.
     internal int PseudoElementsCompared;
 
+    // The content box of a details element takes its style from the element's ::details-content rules, which the element's own style says
+    // nothing about, and has generated boxes of its own.
+    private PseudoChange CompareDetailsContent(StyledTree st, StyleSource styles, int node)
+    {
+        if (_front is null || !st.TagNameOf(node).Equals("details", StringComparison.Ordinal))
+        {
+            return PseudoChange.None;
+        }
+
+        Node element = styles.Document.GetNode(st.SourceIndexOf(node));
+        int content = -1, before = -1, after = -1;
+        for (int c = st.FirstChildOf(node); c >= 0; c = st.NextSiblingOf(c))
+        {
+            if (_front.IsDetailsContent(c))
+            {
+                content = c;
+            }
+        }
+
+        if (content >= 0)
+        {
+            st.MarkStyleDirty(content);
+            for (int c = st.FirstChildOf(content); c >= 0; c = st.NextSiblingOf(c))
+            {
+                before = (StyledNodeKind)st.KindOf(c) == StyledNodeKind.Before ? c : before;
+                after = (StyledNodeKind)st.KindOf(c) == StyledNodeKind.After ? c : after;
+            }
+        }
+
+        return Compare(st, styles, element, PseudoElementKind.DetailsContentBefore, before, false) == PseudoChange.Rebuild
+            || Compare(st, styles, element, PseudoElementKind.DetailsContentAfter, after, false) == PseudoChange.Rebuild
+            ? PseudoChange.Rebuild : PseudoChange.None;
+    }
+
     private void ComparePseudoBoxesAt(StyledTree st, StyleSource styles, int node, ref List<int>? stale)
     {
         PseudoElementsCompared++;
@@ -371,7 +405,8 @@ public sealed partial class HtmlPage
             st.MarkStyleDirty(node);
         }
 
-        if (st.KindOf(node) == (byte)StyledNodeKind.Element && st.SourceIndexOf(node) >= 0 && ComparePseudoBoxes(st, styles, node, false) == PseudoChange.Rebuild)
+        if (st.KindOf(node) == (byte)StyledNodeKind.Element && st.SourceIndexOf(node) >= 0
+            && (ComparePseudoBoxes(st, styles, node, false) == PseudoChange.Rebuild || CompareDetailsContent(st, styles, node) == PseudoChange.Rebuild))
         {
             (stale ??= []).Add(node);
         }

@@ -27,6 +27,8 @@ internal static class ScriptEffects
 
         int n = input.Count;
         var offsets = new double[n];
+        var ranges = new (TimelineRangeName Range, double Percent)[n];
+        var plain = new List<int>(n);
         double lastSet = 0;
         for (int i = 0; i < n; i++)
         {
@@ -36,6 +38,19 @@ internal static class ScriptEffects
                 throw new ArgumentException("A keyframe takes at most " + MaxValuesPerKeyframe + " values.", nameof(input));
             }
 
+            if (k.TimelineOffset is { } timeline)
+            {
+                if (k.Offset is not null || !AnimationController.TryRangeOffset(timeline, out TimelineRangeName range, out double percent))
+                {
+                    throw new ArgumentException("A timeline offset is a range name and a percentage, on a keyframe with no other offset.", nameof(input));
+                }
+
+                ranges[i] = (range, percent);
+                offsets[i] = double.NaN;
+                continue;
+            }
+
+            plain.Add(i);
             if (k.Offset is { } o)
             {
                 if (!(o >= 0 && o <= 1))
@@ -57,22 +72,24 @@ internal static class ScriptEffects
             }
         }
 
-        if (n > 0)
+        // Keyframes on a timeline range take no part in filling the missing offsets of the others.
+        int m = plain.Count;
+        if (m > 0)
         {
-            if (double.IsNaN(offsets[0]) && n > 1)
+            if (double.IsNaN(offsets[plain[0]]) && m > 1)
             {
-                offsets[0] = 0;
+                offsets[plain[0]] = 0;
             }
 
-            if (double.IsNaN(offsets[n - 1]))
+            if (double.IsNaN(offsets[plain[m - 1]]))
             {
-                offsets[n - 1] = 1;
+                offsets[plain[m - 1]] = 1;
             }
 
             int i = 1;
-            while (i < n)
+            while (i < m)
             {
-                if (!double.IsNaN(offsets[i]))
+                if (!double.IsNaN(offsets[plain[i]]))
                 {
                     i++;
                     continue;
@@ -80,14 +97,14 @@ internal static class ScriptEffects
 
                 int start = i - 1;
                 int end = i;
-                while (double.IsNaN(offsets[end]))
+                while (double.IsNaN(offsets[plain[end]]))
                 {
                     end++;
                 }
 
                 for (int j = start + 1; j < end; j++)
                 {
-                    offsets[j] = offsets[start] + ((offsets[end] - offsets[start]) * (j - start) / (end - start));
+                    offsets[plain[j]] = offsets[plain[start]] + ((offsets[plain[end]] - offsets[plain[start]]) * (j - start) / (end - start));
                 }
 
                 i = end + 1;
@@ -105,7 +122,7 @@ internal static class ScriptEffects
                 easing = StyleComputer.ParseEasing(text) ?? throw new ArgumentException("The easing '" + text + "' does not parse.", nameof(input));
             }
 
-            var f = new ScriptKeyframe { Offset = offsets[i], Easing = easing, Composite = k.Composite };
+            var f = new ScriptKeyframe { Offset = offsets[i], Range = ranges[i], Easing = easing, Composite = k.Composite };
             foreach (KeyValuePair<string, string> v in k.Values)
             {
                 // The properties only SVG elements have are kept as text, as custom properties are.

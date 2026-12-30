@@ -78,13 +78,20 @@ public sealed class KeyframesRule
 /// <summary>One keyframe of a <see cref="KeyframesRule"/>, before the cascade of keyframes with the same offset (see <see cref="ResolvedKeyframes"/>).</summary>
 public sealed class KeyframeBlock
 {
-    internal KeyframeBlock(double offset, string? timingFunction, string? composition, IReadOnlyList<KeyframeDeclaration> declarations)
+    internal KeyframeBlock(double offset, string? timingFunction, string? composition, IReadOnlyList<KeyframeDeclaration> declarations, string? rangeName = null)
     {
+        RangeName = rangeName;
         Offset = offset;
         TimingFunction = timingFunction;
         Composition = composition;
         Declarations = declarations;
     }
+
+    /// <summary>
+    /// The named timeline range of a selector such as <c>entry 25%</c> (Scroll-driven Animations 1, named timeline range keyframe selectors),
+    /// lower-case; null for a plain selector. <see cref="Offset"/> is then the percentage of that range divided by 100.
+    /// </summary>
+    public string? RangeName { get; }
 
     /// <summary>The offset from 0 to 1: <c>from</c> is 0, <c>to</c> is 1, a percentage is divided by 100.</summary>
     public double Offset { get; }
@@ -130,6 +137,12 @@ public sealed class ResolvedKeyframes
     /// <summary>The animation's own <c>animation-composition</c> item, which keyframes without one use; <c>replace</c> by default.</summary>
     public string Composition { get; }
 
+    /// <summary>
+    /// The keyframes written on a named timeline range, in rule order; they are not in <see cref="Keyframes"/>, since only a timeline gives
+    /// them an offset. <see cref="AnimatedProperties"/> lists their properties too.
+    /// </summary>
+    public IReadOnlyList<ResolvedKeyframe> RangeKeyframes { get; internal init; } = [];
+
     /// <summary>The keyframes in computed order: by offset, and in source order among equal offsets.</summary>
     public IReadOnlyList<ResolvedKeyframe> Keyframes { get; }
 
@@ -153,7 +166,10 @@ public sealed class ResolvedKeyframe
         Values = values;
     }
 
-    /// <summary>The offset from 0 to 1.</summary>
+    /// <summary>The named timeline range of a keyframe in <see cref="ResolvedKeyframes.RangeKeyframes"/>, else null.</summary>
+    public string? RangeName { get; internal init; }
+
+    /// <summary>The offset from 0 to 1; with <see cref="RangeName"/>, the percentage of that range divided by 100.</summary>
     public double Offset { get; }
 
     /// <summary>The timing function used from this keyframe to the next: the block's own, else the animation's.</summary>
@@ -223,6 +239,7 @@ internal sealed class KeyframeBlockData
     public double Offset;
     public string? TimingFunction;
     public string? Composition;
+    public string? RangeName;
     public List<StyleValue> Values = [];
 
     /// <summary>The block's custom property declarations in source order (the last of a name wins); never <c>!important</c>.</summary>
@@ -248,7 +265,7 @@ internal sealed class KeyframeBlockData
             list.Add(new KeyframeDeclaration(name, v.Keyword != CssWideKeyword.None ? CssWideKeywords.ToCss(v.Keyword) : v.Text, v.Pending));
         }
 
-        return new KeyframeBlock(Offset, TimingFunction, Composition, list);
+        return new KeyframeBlock(Offset, TimingFunction, Composition, list, RangeName);
     }
 }
 
@@ -274,7 +291,7 @@ internal static class KeyframeParser
                 continue;
             }
 
-            List<double>? offsets = Selectors(TokenRange.Of(child.Prelude).Trim());
+            List<(string? Range, double Offset)>? offsets = Selectors(TokenRange.Of(child.Prelude).Trim());
             if (offsets is null)
             {
                 continue;
@@ -358,24 +375,24 @@ internal static class KeyframeParser
                 }
             }
 
-            foreach (double o in offsets)
+            foreach ((string? range, double o) in offsets)
             {
-                blocks.Add(new KeyframeBlockData { Offset = o, TimingFunction = tf, Composition = comp, Values = values, Custom = custom });
+                blocks.Add(new KeyframeBlockData { RangeName = range, Offset = o, TimingFunction = tf, Composition = comp, Values = values, Custom = custom });
             }
         }
 
         return [.. blocks];
     }
 
-    // <keyframe-selector># = from | to | <percentage [0,100]>; one bad selector drops the block.
-    private static List<double>? Selectors(TokenRange r)
+    // <keyframe-selector># = from | to | <percentage [0,100]> | <timeline-range-name> <percentage>; one bad selector drops the block.
+    private static List<(string? Range, double Offset)>? Selectors(TokenRange r)
     {
         if (r.IsEmpty)
         {
             return null;
         }
 
-        var offsets = new List<double>();
+        var offsets = new List<(string? Range, double Offset)>();
         int start = r.From;
         for (int i = r.From; i <= r.To; i++)
         {
@@ -386,22 +403,34 @@ internal static class KeyframeParser
             }
 
             TokenRange one = r.Sub(start, i).Trim();
-            if (one.IsEmpty || one.Next(one.From) != one.To)
+            if (one.IsEmpty)
             {
                 return null;
             }
 
+            if (one.Next(one.From) != one.To)
+            {
+                if (RangeSelector(one) is not { } named)
+                {
+                    return null;
+                }
+
+                offsets.Add(named);
+                start = i + 1;
+                continue;
+            }
+
             if (one.IsIdent(one.From, "from"))
             {
-                offsets.Add(0);
+                offsets.Add((null, 0));
             }
             else if (one.IsIdent(one.From, "to"))
             {
-                offsets.Add(1);
+                offsets.Add((null, 1));
             }
             else if (one.Kind(one.From) == CssTokenKind.Percentage && one.Number(one.From) is >= 0 and <= 100 and double p)
             {
-                offsets.Add(p / 100);
+                offsets.Add((null, p / 100));
             }
             else
             {
@@ -412,6 +441,33 @@ internal static class KeyframeParser
         }
 
         return offsets;
+    }
+
+    private static readonly string[] RangeNames = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
+
+    // A timeline range name, white space and a percentage, which may lie outside the range.
+    private static (string? Range, double Offset)? RangeSelector(TokenRange r)
+    {
+        if (r.Kind(r.From) != CssTokenKind.Ident)
+        {
+            return null;
+        }
+
+        TokenRange rest = r.Sub(r.Next(r.From), r.To).Trim();
+        if (rest.IsEmpty || rest.Next(rest.From) != rest.To || rest.Kind(rest.From) != CssTokenKind.Percentage || !double.IsFinite(rest.Number(rest.From)))
+        {
+            return null;
+        }
+
+        foreach (string name in RangeNames)
+        {
+            if (r.IsIdent(r.From, name))
+            {
+                return (name, rest.Number(rest.From) / 100);
+            }
+        }
+
+        return null;
     }
 }
 
@@ -449,6 +505,7 @@ internal static class KeyframeResolver
     private sealed class Block
     {
         public double Offset;
+        public string? Range;
         public string? Tf;
         public string? Comp;
         public Dictionary<int, KeyframeValue> Values = [];
@@ -539,6 +596,7 @@ internal static class KeyframeResolver
             var b = new Block
             {
                 Offset = d.Offset,
+                Range = d.RangeName,
                 Tf = d.TimingFunction is null ? null : FirstItem(d.TimingFunction),
                 Comp = d.Composition is null ? null : FirstItem(d.Composition).AsciiLower(),
             };
@@ -563,7 +621,7 @@ internal static class KeyframeResolver
         // Chrome groups the blocks that share an offset, a timing function (the animation's counts when a block has none) and a declared composite into
         // one keyframe, later declarations winning, and places it where the group's last block stood. Animations 2 §3.2 groups by offset alone.
         var lastOf = new Dictionary<string, int>(StringComparer.Ordinal);
-        string KeyOf(Block b) => b.Offset.ToString("R", CultureInfo.InvariantCulture) + "|" + NormalizeText(b.Tf ?? defaultTf) + "|" + (b.Comp ?? string.Empty);
+        string KeyOf(Block b) => (b.Range is null ? string.Empty : b.Range + " ") + b.Offset.ToString("R", CultureInfo.InvariantCulture) + "|" + NormalizeText(b.Tf ?? defaultTf) + "|" + (b.Comp ?? string.Empty);
         for (int i = 0; i < blocks.Count; i++)
         {
             lastOf[KeyOf(blocks[i])] = i;
@@ -577,7 +635,7 @@ internal static class KeyframeResolver
             string key = KeyOf(b);
             if (!merged.TryGetValue(key, out Block? acc))
             {
-                merged[key] = acc = new Block { Offset = b.Offset, Tf = b.Tf, Comp = b.Comp };
+                merged[key] = acc = new Block { Offset = b.Offset, Range = b.Range, Tf = b.Tf, Comp = b.Comp };
             }
 
             foreach (KeyValuePair<int, KeyframeValue> kv in b.Values)
@@ -595,6 +653,10 @@ internal static class KeyframeResolver
                 frames.Add((b.Offset, acc, key));
             }
         }
+
+        // Keyframes on a named range have no offset until a timeline places them: they stay in rule order, apart from the others.
+        var ranged = frames.Where(f => f.B.Range is not null).ToList();
+        frames.RemoveAll(f => f.B.Range is not null);
 
         // Stable by offset.
         var order = Enumerable.Range(0, frames.Count).OrderBy(i => frames[i].Offset).ThenBy(i => i).ToList();
@@ -628,9 +690,22 @@ internal static class KeyframeResolver
             outFrames.Add(new ResolvedKeyframe(offset, b.Tf ?? defaultTf, isImplicit ? "replace" : b.Comp, isImplicit, values, customValues));
         }
 
+        var outRanged = new List<ResolvedKeyframe>(ranged.Count);
+        foreach ((double offset, Block b, string _) in ranged)
+        {
+            JoinBorderSpacing(b.Values);
+            animated.UnionWith(b.Values.Keys);
+            animatedCustom.UnionWith(b.Custom.Keys);
+            var values = b.Values.Values.ToList();
+            values.Sort((x, y) => string.CompareOrdinal(x.Property, y.Property));
+            var customValues = b.Custom.Values.ToList();
+            customValues.Sort((x, y) => string.CompareOrdinal(x.Property, y.Property));
+            outRanged.Add(new ResolvedKeyframe(offset, b.Tf ?? defaultTf, b.Comp, false, values, customValues) { RangeName = b.Range });
+        }
+
         var animatedNames = animated.Select(id => PropertyIds.Info[id].Name).ToList();
         animatedNames.Sort(StringComparer.Ordinal);
-        return new ResolvedKeyframes(name, defaultTf, defaultComp, outFrames, animatedNames, [.. animatedCustom]);
+        return new ResolvedKeyframes(name, defaultTf, defaultComp, outFrames, animatedNames, [.. animatedCustom]) { RangeKeyframes = outRanged };
 
         void Fill(double offset, bool atEnd)
         {

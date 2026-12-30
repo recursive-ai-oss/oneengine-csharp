@@ -275,6 +275,11 @@ public sealed partial class HtmlFrontEnd
 
             if (child.IsNull)
             {
+                if (f.Details >= 0)
+                {
+                    EndDetailsContent(styles, ref f, ChildDepth(top, f.StyledParent));
+                }
+
                 // Children done: ::after comes last (CSS Pseudo-Elements 4 §4).
                 AddPseudo(styles, f.Owner, f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
                 if (f.Select && !IsListbox(f.Owner))
@@ -334,6 +339,7 @@ public sealed partial class HtmlFrontEnd
                     {
                         if (inDetailsContent)
                         {
+                            _detailsDepth = ChildDepth(top, f.StyledParent);
                             parentIdx = EnsureDetailsContent(ref f);
                         }
 
@@ -350,6 +356,7 @@ public sealed partial class HtmlFrontEnd
                 {
                     if (inDetailsContent)
                     {
+                        _detailsDepth = ChildDepth(top, f.StyledParent);
                         parentIdx = EnsureDetailsContent(ref f);
                     }
 
@@ -2664,6 +2671,38 @@ public sealed partial class HtmlFrontEnd
         return table.Derive(sid, in v);
     }
 
+    private int _detailsDepth;
+
+    private void AddDetailsPseudo(StyleSource styles, LayoutNode details, int wrap, PseudoElementKind kind, int depth)
+    {
+        if (!styles.IsNull && !details.IsNull && styles.GetPseudoStyle(details, kind) is { } ps)
+        {
+            CreatePseudoNode(kind == PseudoElementKind.DetailsContentBefore ? StyledNodeKind.Before : StyledNodeKind.After, ps, wrap, details, depth, styles, kind);
+        }
+    }
+
+    // The ::after and ::first-letter of a details element's content box. A box of its own can be all the content there is.
+    private void EndDetailsContent(StyleSource styles, ref Frame f, int depth)
+    {
+        if (styles.IsNull)
+        {
+            return;
+        }
+
+        _detailsDepth = depth;
+        if (f.Wrap < 0 && (styles.GetPseudoStyle(f.Owner, PseudoElementKind.DetailsContentBefore) is not null
+            || styles.GetPseudoStyle(f.Owner, PseudoElementKind.DetailsContentAfter) is not null))
+        {
+            EnsureDetailsContent(ref f);
+        }
+
+        if (f.Wrap >= 0)
+        {
+            AddDetailsPseudo(styles, f.Owner, f.Wrap, PseudoElementKind.DetailsContentAfter, depth);
+            AddFirstLetter(styles, f.Owner, f.Wrap, PseudoElementKind.DetailsContentFirstLetter, PseudoElementKind.DetailsContentFirstLine);
+        }
+    }
+
     private int EnsureDetailsContent(ref Frame f)
     {
         if (f.Wrap < 0)
@@ -2673,6 +2712,7 @@ public sealed partial class HtmlFrontEnd
             if (f.Wrap >= 0)
             {
                 _detailsWrap[f.Wrap] = f.Details;
+                AddDetailsPseudo(_current, f.Owner, f.Wrap, PseudoElementKind.DetailsContentBefore, _detailsDepth);
             }
         }
 
