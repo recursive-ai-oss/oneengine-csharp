@@ -1216,6 +1216,8 @@ public sealed partial class BlockLayoutEngine
                 t.OvT = Math.Min(t.OvT, r.OverflowTop);
                 t.OvR = Math.Max(t.OvR, r.OverflowRight);
                 t.OvB = Math.Max(t.OvB, r.OverflowBottom);
+                t.InflowStartX = Math.Min(t.InflowStartX, r.InflowStartX);
+                t.InflowEndX = Math.Max(t.InflowEndX, r.InflowEndX);
             }
         }
     }

@@ -71,7 +71,7 @@ public sealed partial class Painter
             }
 
             // A shorter value since the scroll leaves less to scroll over.
-            double sx = g.TryCaret(text.Text.Length, out double end, out _, out _) ? Math.Min(x, Math.Max(0, Math.Ceiling(end - content.X - content.Width - 1))) : x;
+            double sx = g.TryCaret(text.Text.Length, out double end, out _, out _) ? Math.Min(x, Math.Max(0, Math.Ceiling(end - content.X - content.Width))) : x;
             _list.PushClipRect(ControlId(f, EditPart), SnapRect(content.X, content.Y, content.Width, content.Height));
             _list.PushTransform(ControlId(f, EditPart + 1), Matrix3x2.CreateTranslation(-(float)sx, 0));
             _scopes += 2;
