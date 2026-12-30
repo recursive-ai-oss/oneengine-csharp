@@ -679,7 +679,7 @@ public sealed class TextShaper
             }
 
             ResolvedFace? f = slot.Select(baseCp, list);
-            if (f?.Entry.Face is { } face && f.Entry.InRange(selector) && VariationSequences.Contains(face.GetTable("cmap").Span, baseCp, selector))
+            if (f is not null && f.Entry.InRange(selector) && f.Entry.HasVariationSequence(baseCp, selector))
             {
                 return f;
             }

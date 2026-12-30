@@ -6,15 +6,15 @@ namespace OneRender.Text;
 internal static class VariationSequences
 {
     /// <summary>
-    /// True when <paramref name="cmap"/> lists the sequence of <paramref name="codePoint"/> and <paramref name="selector"/>, with the default
-    /// glyph or one of its own. A missing or damaged table lists none.
+    /// Where the format 14 subtable of <paramref name="cmap"/> starts, or -1 when the table has none. It walks the encoding records, so a
+    /// caller asks once per face and keeps the answer.
     /// </summary>
-    public static bool Contains(ReadOnlySpan<byte> cmap, int codePoint, int selector)
+    public static int Locate(ReadOnlySpan<byte> cmap)
     {
         // OpenType cmap: a count at byte 2, then 8-byte encoding records; format 14 belongs to platform 0, encoding 5.
         if (cmap.Length < 4)
         {
-            return false;
+            return -1;
         }
 
         int records = BinaryPrimitives.ReadUInt16BigEndian(cmap[2..]);
@@ -23,12 +23,19 @@ internal static class VariationSequences
             if (BinaryPrimitives.ReadUInt32BigEndian(cmap[at..]) == 0x0000_0005)
             {
                 uint offset = BinaryPrimitives.ReadUInt32BigEndian(cmap[(at + 4)..]);
-                return offset < (uint)cmap.Length && Find(cmap[(int)offset..], codePoint, selector);
+                return offset < (uint)cmap.Length ? (int)offset : -1;
             }
         }
 
-        return false;
+        return -1;
     }
+
+    /// <summary>
+    /// True when the subtable <paramref name="subtable"/> bytes into <paramref name="cmap"/> (<see cref="Locate"/>) lists the sequence of
+    /// <paramref name="codePoint"/> and <paramref name="selector"/>, with the default glyph or one of its own. Damaged data lists none.
+    /// </summary>
+    public static bool Contains(ReadOnlySpan<byte> cmap, int subtable, int codePoint, int selector) =>
+        (uint)subtable < (uint)cmap.Length && Find(cmap[subtable..], codePoint, selector);
 
     private static bool Find(ReadOnlySpan<byte> table, int codePoint, int selector)
     {

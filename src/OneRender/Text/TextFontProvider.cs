@@ -291,13 +291,13 @@ public sealed class TextFontProvider : IFontProvider
 
     private static bool HasFeature(ShapedText shaped, string caps)
     {
-        uint tag = caps.Equals("unicase", StringComparison.OrdinalIgnoreCase) ? 0x756E6963u // unic
-            : caps.EndsWith("petite-caps", StringComparison.OrdinalIgnoreCase) ? 0x70636170u // pcap
-            : 0x736D6370u; // smcp
+        int feature = caps.Equals("unicase", StringComparison.OrdinalIgnoreCase) ? GsubFeatures.Unicase
+            : caps.EndsWith("petite-caps", StringComparison.OrdinalIgnoreCase) ? GsubFeatures.PetiteCaps
+            : GsubFeatures.SmallCaps;
         ReadOnlySpan<ShapedTextSegment> segments = shaped.Segments;
         for (int i = 0; i < segments.Length; i++)
         {
-            if (!GsubFeatures.Contains(segments[i].Face.Face.GetTable("GSUB").Span, tag))
+            if (!segments[i].Face.Entry.HasCapsFeature(feature))
             {
                 return false;
             }
