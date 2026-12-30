@@ -1718,7 +1718,7 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.Frame != FlowFrame.HorizontalTb && CentralBaseline(in _container.Values)
-            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (!bv.IsScrollContainer || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f))))
+            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (!bv.IsScrollContainer || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f, bv.Ext.BaselineSource == 1))))
         {
             // A replaced or flow-root box among central-baseline text is centred on the line's central baseline (CSS Inline 3 §3.2).
             e.Base = e.H / 2;
@@ -2421,11 +2421,13 @@ internal sealed partial class InlineWorker
                 // The rows and cells of a table are searched too: a table's baseline comes from its rows (CSS2 §17.4, §10.8.1).
                 // CSS Align 3 §9.1: an orthogonal flow contributes no baseline to its parent, so the walk skips over it.
                 // CSS Containment 2 §3.2: a box with layout containment has no baseline, so no line inside it is looked at.
-                descend = !inColumnsDone && !v.IsOutOfFlow && v.OverflowX == OverflowKind.Visible && v.OverflowY == OverflowKind.Visible
+                // A first baseline is looked for inside scroll containers and the other flow roots too (CSS Align 3 section 9.1); the last one
+                // of an inline-block stays with the boxes that do not clip (CSS2 section 10.8.1).
+                descend = !inColumnsDone && !v.IsOutOfFlow && (first || v.OverflowX == OverflowKind.Visible && v.OverflowY == OverflowKind.Visible)
                     && !v.HidesBaseline
                     && cur.Box.Kind == BoxKind.Container && cur.Box.Context != FormattingContext.Table && (cur.Box.Level == BoxLevel.Block || cur.Box.Context is FormattingContext.Table or FormattingContext.TableRowGroup
                         or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup or FormattingContext.TableRow or FormattingContext.TableCell)
-                    && !(_boxes.IsFlowRootBox(cur.Box.Index) && cur.Box.Context is not (FormattingContext.TableCell));
+                    && (first || !(_boxes.IsFlowRootBox(cur.Box.Index) && cur.Box.Context is not (FormattingContext.TableCell)));
             }
 
             if (descend && !cur.FirstChild.IsNull)
