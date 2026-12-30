@@ -25,6 +25,15 @@ public class LineWrapAndRubyPartTests
         Assert.Equal(Top(p, "a") + 20, Top(p, "b"), 1.0);
     }
 
+    [Theory]
+    [InlineData("1234 <span id=b> </span>567")]
+    [InlineData("1234 <span id=b><i></i></span>567")]
+    public void AnEmptyInlineBoxAfterASpaceStaysOnTheLineTheSpaceEnds(string content)
+    {
+        InteractivePage p = Page("<div style='width:5.5ch'><span id=a>12</span></div><div style='width:5.5ch'>" + content + "</div>");
+        Assert.Equal(Top(p, "a") + 20, Top(p, "b"), 1.0);
+    }
+
     [Fact]
     public void BalancingNeverAddsALineToABlockWithFirstLineSpacing()
     {
