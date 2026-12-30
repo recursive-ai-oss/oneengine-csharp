@@ -90,10 +90,14 @@ public static class FontLoader
     /// <returns>The face, or the reason it could not be loaded.</returns>
     public static FontLoadResult Load(byte[]? data, FontLimits? limits = null) => Load(data, limits, false, 0);
 
-    // The faces of a collection that are searched for the name a URL fragment gives.
+    // What is searched for the name a URL fragment gives: the faces of a collection and the name records of each. A PostScript name has at
+    // most 63 characters (OpenType name table, name ID 6).
     private const int MaxNamedFaces = 256;
+    private const int MaxNameRecords = 1024;
+    private const int MaxPostScriptName = 63;
 
-    // CSS Fonts 4 section 4.3.2: a rule loads one face of a collection, the one whose PostScript name is the URL's fragment, else its first.
+    // CSS Fonts 4 section 4.3.2: a rule loads one face of a collection. Without a fragment that is the first; with one it is the face whose
+    // PostScript name the fragment is, and no other face may be used, so a fragment naming none fails the source.
     internal static FontLoadResult LoadWebFont(byte[] data, FontLimits? limits, string url)
     {
         int hash = url.IndexOf('#', StringComparison.Ordinal);
@@ -112,17 +116,78 @@ public static class FontLoader
             return Fail(FontLoadStatus.InvalidFont, "The font tables are damaged or unsupported.");
         }
 
+        // Only the name tables are read until a face matches: loading a face builds all of its tables.
         ReadOnlySpan<char> name = url.AsSpan(hash + 1);
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < count && name.Length is > 0 and <= MaxPostScriptName && 16 + (4 * i) <= data.Length; i++)
         {
-            FontLoadResult r = Load(data, limits, true, i);
-            if (r.Face is { PostScriptName: { } postScript } && name.SequenceEqual(postScript))
+            if (HasPostScriptName(data, BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(12 + (4 * i))), name))
             {
-                return r;
+                return Load(data, limits, true, i);
             }
         }
 
         return Fail(FontLoadStatus.InvalidFont, "The collection has no face with the PostScript name the URL gives.");
+    }
+
+    // Whether the face whose table directory is at `directory` has `name` in a name ID 6 record. Damaged tables give no name.
+    private static bool HasPostScriptName(ReadOnlySpan<byte> data, uint directory, ReadOnlySpan<char> name)
+    {
+        if (directory > (uint)data.Length - 12)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> face = data[(int)directory..];
+        int tables = Math.Min((int)BinaryPrimitives.ReadUInt16BigEndian(face[4..]), (face.Length - 12) / 16);
+        for (int t = 0; t < tables; t++)
+        {
+            ReadOnlySpan<byte> record = face.Slice(12 + (16 * t), 16);
+            if (!record[..4].SequenceEqual("name"u8))
+            {
+                continue;
+            }
+
+            uint offset = BinaryPrimitives.ReadUInt32BigEndian(record[8..]), length = BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
+            if (length < 6 || offset > (uint)data.Length || length > (uint)data.Length - offset)
+            {
+                return false;
+            }
+
+            ReadOnlySpan<byte> table = data.Slice((int)offset, (int)length);
+            int records = Math.Min(Math.Min((int)BinaryPrimitives.ReadUInt16BigEndian(table[2..]), MaxNameRecords), (table.Length - 6) / 12);
+            int strings = BinaryPrimitives.ReadUInt16BigEndian(table[4..]);
+            for (int r = 0; r < records; r++)
+            {
+                ReadOnlySpan<byte> entry = table.Slice(6 + (12 * r), 12);
+                if (BinaryPrimitives.ReadUInt16BigEndian(entry[6..]) != 6)
+                {
+                    continue;
+                }
+
+                // Macintosh records (platform 1) hold one byte a character, Unicode and Windows ones UTF-16.
+                int width = BinaryPrimitives.ReadUInt16BigEndian(entry) == 1 ? 1 : 2;
+                int size = BinaryPrimitives.ReadUInt16BigEndian(entry[8..]), at = strings + BinaryPrimitives.ReadUInt16BigEndian(entry[10..]);
+                if (size != name.Length * width || at > table.Length - size)
+                {
+                    continue;
+                }
+
+                int c = 0;
+                while (c < name.Length && name[c] == (width == 1 ? table[at + c] : BinaryPrimitives.ReadUInt16BigEndian(table[(at + (2 * c))..])))
+                {
+                    c++;
+                }
+
+                if (c == name.Length)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return false;
     }
 
     // Installed fonts and the files of @font-face rules may be collections (.ttc/.otc); fonts the host registers as bytes may not.

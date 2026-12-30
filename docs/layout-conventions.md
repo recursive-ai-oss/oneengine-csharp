@@ -393,4 +393,6 @@ CSS Sizing 4 section 5.2.1, with these choices:
 ## Web font collections (CSS Fonts 4 section 4.3.2)
 
 - An `@font-face` `url()` naming a TrueType or OpenType collection loads the face whose PostScript name is the URL's fragment, else the
-  first face. A fragment that names none of the first 256 faces fails the source. WOFF2 collections are not read.
+  first face. A fragment that names none of the first 256 faces fails the source, and the next source is tried: the specification forbids
+  using a face whose PostScript name is not the fragment, the first one included. A fragment on a single-font file is not checked. WOFF2
+  collections are not read.

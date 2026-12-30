@@ -156,6 +156,29 @@ public sealed class SystemFontCollectionTests
         Assert.Equal(expected, new TextShaper(c).Shape("x", TestFonts.Request("W")).Segments[0].Face.Face.FamilyName);
     }
 
+    [Theory]
+    [InlineData(8)]  // the name table's offset
+    [InlineData(12)] // its length
+    public void ADamagedNameTableGivesNoName(int field)
+    {
+        byte[] ttc = Collection(Sans);
+        string name = FontFace.Load(Sans, 0).PostScriptName!;
+        int directory = BinaryPrimitives.ReadInt32BigEndian(ttc.AsSpan(12));
+        for (int record = directory + 12; ; record += 16)
+        {
+            if (ttc.AsSpan(record, 4).SequenceEqual("name"u8))
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(ttc.AsSpan(record + field), uint.MaxValue);
+                break;
+            }
+        }
+
+        FontCatalog c = TestFonts.Defaults(new MapResolver().Add("c.ttc#" + name, ttc));
+        c.AddFontFace(TestFonts.Rule("W", "url(c.ttc#" + name + ")"));
+        new TextShaper(c).Shape("x", TestFonts.Request("W"));
+        Assert.Contains(c.Diagnostics.Items, d => d.Kind == TextDiagnosticKind.FontLoadFailed && d.Detail!.Contains("PostScript", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AFragmentNamingNoFaceLoadsNothing()
     {
