@@ -25,6 +25,11 @@ internal sealed class PositionTryRule
 
     private bool? _usesVar;
 
+    /// <summary>Whether a declaration says <c>revert</c>.</summary>
+    public bool RevertsAny => _revertsAny ??= Declarations.Exists(static d => d.Value.AsSpan().Trim().Equals("revert", StringComparison.OrdinalIgnoreCase));
+
+    private bool? _revertsAny;
+
     private const int MaxSubstituted = 4096;
 
     // CSS Variables 1 section 3, for one value against the computed custom properties of the box, which hold no var() of their own. Null

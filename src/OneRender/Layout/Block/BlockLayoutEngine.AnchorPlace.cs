@@ -1042,14 +1042,20 @@ public sealed partial class BlockLayoutEngine
             return 0;
         }
 
-        // The rule's reverted properties are known once its source has been read for the box's writing mode.
-        ComputedValues own = _boxes.ViewsOn ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : c.Values;
-        rule.GetSource(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar ? _boxes.Styled.CustomOf(node) : null);
+        // Which properties the rule reverts is known once it has been read for the box's writing mode.
+        bool reverts = rule.RevertsAny;
+        if (reverts)
+        {
+            ComputedValues own = _boxes.ViewsOn ? _boxes.Styled.Styles[_boxes.PhysicalStyleOf(c.Index)] : c.Values;
+            rule.GetSource(own.WritingMode, own.Direction == DirectionKind.Rtl, rule.UsesVar ? _boxes.Styled.CustomOf(node) : null);
+        }
+
         uint kept = 0;
         for (int i = 0; i < TryProperties.Length; i++)
         {
-            if (cascaded.GetSource(TryPropertyNames[i]) is { } source
-                && (source.IsImportant || (source.Origin != RecursiveAI.OneHtml.Css.StyleOrigin.Author && rule.Reverts(TryProperties[i]))))
+            RecursiveAI.OneHtml.Css.SpecifiedValue said = cascaded.GetSpecified(TryPropertyNames[i]);
+            if (said.IsImportant || (reverts && said.Origin != RecursiveAI.OneHtml.Css.StyleOrigin.Author && rule.Reverts(TryProperties[i])
+                && said.Kind != RecursiveAI.OneHtml.Css.SpecifiedKind.None))
             {
                 kept |= 1u << i;
             }
