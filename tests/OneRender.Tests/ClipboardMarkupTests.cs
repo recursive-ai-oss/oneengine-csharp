@@ -98,6 +98,22 @@ public class ClipboardMarkupTests
         Assert.Equal(html, clip.Html);
     }
 
+    [Theory]
+    [InlineData("a<img alt=pic>b", "apicb")]
+    [InlineData("<img alt=pic>", "pic")]
+    [InlineData("<img alt=one><img alt=two>", "onetwo")]
+    [InlineData("a <img alt=' two  words '> b", "a  two  words  b")]
+    [InlineData("a<img alt=''><img>b", "ab")]
+    [InlineData("a<img alt=x style='display:none'><img alt=y style='visibility:hidden'><img alt=z style='user-select:none'>b", "ab")]
+    public void ACopiedPicturesTextIsItsAlt(string body, string text)
+    {
+        var (md, p, clip) = Open("<div id=copy>" + body + "</div>");
+        p.SelectAllChildren(md.GetElementById("copy"));
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.Equal(text, clip.Text);
+        Assert.DoesNotContain("pic", p.GetDocumentSelectionText());
+    }
+
     [Fact]
     public void PastedBlocksSplitAParagraphAndAPlaintextHostTakesTheText()
     {
