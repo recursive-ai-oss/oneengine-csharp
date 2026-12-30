@@ -2082,7 +2082,7 @@ public sealed partial class Painter
 
         // A frame the host runs shows only what the frame host or a document supplies: its address is never looked up as a picture.
         if (box.Node.Replaced == ReplacedKind.Embedded && v.ContentImage.Kind == ImageSourceKind.None && box.Node.Tree is { HostRunsFrames: true }
-            && box.Node.TagName.Equals("iframe", StringComparison.Ordinal))
+            && box.Node.TagName is "iframe" or "frame")
         {
             return;
         }
@@ -2179,7 +2179,7 @@ public sealed partial class Painter
 
         double dw, dh;
         double sx = cr.Width / nw, sy = cr.Height / nh;
-        bool imageDocument = box.Node.Replaced == ReplacedKind.Embedded && box.Node.TagName.Equals("iframe", StringComparison.Ordinal);
+        bool imageDocument = box.Node.Replaced == ReplacedKind.Embedded && box.Node.TagName is "iframe" or "frame";
         // An image shown as a document (iframe) sits centered at its natural size, shrunk to fit; the HTML Standard leaves the rest
         // to the user agent and object-fit does not apply to a frame.
         switch (imageDocument ? ObjectFitKind.ScaleDown : v.ObjectFit)

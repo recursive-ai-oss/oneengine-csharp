@@ -192,6 +192,19 @@ public sealed partial class BlockLayoutEngine
             input.NestOof = HasPositionedDescendant(_boxes.Make(_frames[ti].Box));
             input.NestFirstH = firstH;
             input.NestH = outerH;
+            if (v.BoxDecorationBreak == BoxDecorationBreakKind.Clone)
+            {
+                // Break 3 section 5.4: every fragment has its own border and padding, which its columns leave room for.
+                Fragment own = FragmentAt(in t);
+                if (!own.IsNull)
+                {
+                    Insets border = _out.BorderOf(own.Index), padding = _out.PaddingOf(own.Index);
+                    double top = border.Top + padding.Top, bottom = border.Bottom + padding.Bottom;
+                    input.NestFirstH = Math.Max(1, firstH - bottom);
+                    input.NestH = Math.Max(1, outerH - top - bottom);
+                }
+            }
+
             input.NestMinH = t.MinH;
             input.NestSpecH = t.SpecH;
             input.NestAvoidBefore = v.BreakBefore is BreakKind.Avoid or BreakKind.AvoidColumn;
@@ -293,6 +306,7 @@ public sealed partial class BlockLayoutEngine
     {
         firstH = outerH = 0;
         int m = -1;
+        int oof = -1;
         for (int j = ti; j >= 0; j--)
         {
             ref Frame f = ref _frames[j];
@@ -308,10 +322,26 @@ public sealed partial class BlockLayoutEngine
             }
 
             Box b = _boxes.Make(f.Box);
-            if (b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot) || (b.Flags & BoxTraits.OutOfFlow) != 0 || b.Level != BoxLevel.Block)
+            if (b.Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
             {
                 return false;
             }
+
+            if (f.Box == _oofBox)
+            {
+                oof = j;
+                break;
+            }
+
+            if ((b.Flags & BoxTraits.OutOfFlow) != 0 || b.Level != BoxLevel.Block)
+            {
+                return false;
+            }
+        }
+
+        if (oof >= 0)
+        {
+            return PositionedContext(oof, ti, out firstH, out outerH);
         }
 
         if (m < 0)
@@ -372,13 +402,74 @@ public sealed partial class BlockLayoutEngine
         return true;
     }
 
+    // The positioned box being laid out after the flow (-1 for none), its containing block's fragment and the top of its border box.
+    private int _oofBox = -1;
+    private int _oofCb;
+    private double _oofTop;
+
+    /// <summary>
+    /// CSS Position 3 §abspos-breaking: a positioned box is fragmented where its containing block is, so a multi-column container inside one
+    /// (frame <paramref name="ti"/>, inside the box's frame <paramref name="oof"/>) has the columns around the containing block as its
+    /// outer fragmentainers. They are already planned when the box is laid out.
+    /// </summary>
+    private bool PositionedContext(int oof, int ti, out double firstH, out double outerH)
+    {
+        firstH = outerH = 0;
+        int holder = _oofCb;
+        while (holder >= 0 && !(_out.BoxOf(holder) >= 0 && _boxes.Make(_out.BoxOf(holder)).Values.IsMulticol))
+        {
+            holder = _out.ParentOf(holder);
+        }
+
+        if (holder < 0 || !_frag.TryColumnsOf(holder, out double contentTop, out double first, out double rest))
+        {
+            return false;
+        }
+
+        double y = _oofTop - _oy[holder] - contentTop + _frames[oof].ContentTop;
+        for (int j = oof + 1; j <= ti; j++)
+        {
+            y += _frames[j].Y + _frames[j].ContentTop;
+        }
+
+        if (y < first - Fragmenter.Eps)
+        {
+            firstH = y > 0 ? first - y : first;
+        }
+        else
+        {
+            double past = y - first;
+            firstH = rest - (past - (Math.Floor((past + Fragmenter.Eps) / rest) * rest));
+        }
+
+        outerH = rest;
+        return true;
+    }
+
+    // Where the plans made while each positioned box was laid out start. Those containers lie inside containers planned before them, so
+    // they are cut first, the latest box's before the earlier ones'.
+    private readonly List<int> _oofPlans = [];
+
     private void ApplyColumns()
     {
         _frag.ShiftStaticPositioned(_out);
-        for (int i = 0; i < _frag.PlanCount; i++)
+        int end = _frag.PlanCount;
+        for (int b = _oofPlans.Count - 1; b >= 0; b--)
+        {
+            for (int i = _oofPlans[b]; i < end; i++)
+            {
+                _frag.Apply(_out, i, _token);
+            }
+
+            end = Math.Min(end, _oofPlans[b]);
+        }
+
+        for (int i = 0; i < end; i++)
         {
             _frag.Apply(_out, i, _token);
         }
+
+        _oofPlans.Clear();
 
         _frag.ApplyRelative(_out);
 

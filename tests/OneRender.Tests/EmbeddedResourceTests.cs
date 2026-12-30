@@ -186,6 +186,28 @@ public class EmbeddedResourceTests
         Assert.Contains("iframe b.png", host.Gate);
     }
 
+    [Fact]
+    public void AChangedSrcOfAFrameIsLoaded()
+    {
+        var host = new Lookups();
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><frameset><frame src=a.png></frameset>");
+        InteractivePage page = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault())
+        {
+            Images = host,
+            Replaced = host,
+            FrameHost = host,
+            BaseUrl = "http://site.test/dir/page",
+            ViewportWidth = 400,
+            ViewportHeight = 600,
+        });
+        Pictures(page);
+        document.DocumentElement.LastChild.FirstChild.SetAttribute("src", "b.png");
+        page.Flush();
+        Assert.Equal(0, Pictures(page));
+        Assert.Contains("document", host.For("b.png"));
+        Assert.Contains("frame b.png", host.Gate);
+    }
+
     [Theory]
     [InlineData("<iframe src=a.png></iframe>")]
     [InlineData("<object data=a.png></object>")]

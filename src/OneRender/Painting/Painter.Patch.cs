@@ -349,6 +349,11 @@ public sealed partial class Painter
             return false;
         }
 
+        if (!CulledStayAway(fragments, delta, layoutRan))
+        {
+            return false;
+        }
+
         BoxTree boxes = fragments.Boxes;
         DisplayList list = retained.Current;
         if (boxes.TouchedExotic)
@@ -1155,10 +1160,11 @@ public sealed partial class Painter
     {
         int entries = _patchCount, scopes = _scopes;
         _stack[0] = new Frame { Fragment = x, Phase = -1, Cursor = -1 };
-        bool cull = _cullOn;
-        _cullOn = false;
+        bool cull = _cullOn, cullClipped = _cullClippedOn;
+        _cullOn = _cullClippedOn = false;
         Enter(0);
         _cullOn = cull;
+        _cullClippedOn = cullClipped;
         ref Frame fr = ref _stack[0];
 
         // With no scope of its own a unit's items are its decoration alone, which may come out in another number like any box's (a shadow that comes and goes).

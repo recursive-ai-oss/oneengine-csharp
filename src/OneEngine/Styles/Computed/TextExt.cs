@@ -96,6 +96,9 @@ internal struct TextExt
     /// <summary><c>baseline-source</c> (CSS Inline 3 section 5): 0 auto, 1 first, 2 last.</summary>
     public byte BaselineSource;
 
+    /// <summary><c>field-sizing: content</c> (CSS Basic User Interface 4): a form control takes its size from what it shows.</summary>
+    public bool FieldSizingContent;
+
     /// <summary><c>block-step-align</c> (section 2.3): 0 auto, 1 center, 2 start, 3 end.</summary>
     public byte BlockStepAlign;
 
@@ -401,7 +404,7 @@ internal struct TextExt
         && FontSizeAdjust.Equals(o.FontSizeAdjust) && FontSizeAdjustMetric == o.FontSizeAdjustMetric && Equals(Features, o.Features) && NoPositionSynthesis == o.NoPositionSynthesis && TextWrapStyle == o.TextWrapStyle && TextBoxTrim == o.TextBoxTrim && TextBoxOver == o.TextBoxOver && TextBoxUnder == o.TextBoxUnder && InitialLetterSize.Equals(o.InitialLetterSize) && InitialLetterSink == o.InitialLetterSink && InitialLetterShift.Equals(o.InitialLetterShift) && InitialLetterOwner == o.InitialLetterOwner && string.Equals(LanguageOverride, o.LanguageOverride, StringComparison.Ordinal) && string.Equals(FontPalette, o.FontPalette, StringComparison.Ordinal) && string.Equals(HyphenString, o.HyphenString, StringComparison.Ordinal) && MathDepth == o.MathDepth && MathCompact == o.MathCompact && OwnZoom.Equals(o.OwnZoom) && EffZoom.Equals(o.EffZoom) && OutlineWidthDeclared.Equals(o.OutlineWidthDeclared) && Autospace == o.Autospace && SpacingTrim == o.SpacingTrim && TextFit == o.TextFit && LetterSpacingRelative == o.LetterSpacingRelative && TextFitLimit.Equals(o.TextFitLimit) && HangPunct == o.HangPunct && FlexLineCountM1 == o.FlexLineCountM1 && BoxAlign == o.BoxAlign && LegacyBox == o.LegacyBox && BoxPack == o.BoxPack && BoxReverse == o.BoxReverse && BoxFlex.Equals(o.BoxFlex) && BoxOrdinalM1 == o.BoxOrdinalM1
         && CornerTopLeftK1.Equals(o.CornerTopLeftK1) && CornerTopRightK1.Equals(o.CornerTopRightK1) && CornerBottomRightK1.Equals(o.CornerBottomRightK1) && CornerBottomLeftK1.Equals(o.CornerBottomLeftK1)
         && Equals(BorderShapeOuter, o.BorderShapeOuter) && Equals(BorderShapeInner, o.BorderShapeInner) && MarginTrim == o.MarginTrim && UserSelect == o.UserSelect && ForcedColorAdjust == o.ForcedColorAdjust && InteractivityInert == o.InteractivityInert && InterpolateKeywords == o.InterpolateKeywords && AppRegion == o.AppRegion && Resize == o.Resize
-        && AlignmentBaseline == o.AlignmentBaseline && DominantBaseline == o.DominantBaseline && BaselineSource == o.BaselineSource;
+        && AlignmentBaseline == o.AlignmentBaseline && DominantBaseline == o.DominantBaseline && BaselineSource == o.BaselineSource && FieldSizingContent == o.FieldSizingContent;
 
     public readonly void Add(ref HashCode h)
     {
@@ -431,6 +434,7 @@ internal struct TextExt
         h.Add(AlignmentBaseline);
         h.Add(DominantBaseline);
         h.Add(BaselineSource);
+        h.Add(FieldSizingContent);
         h.Add(BlockStepAlign);
         h.Add(BlockStepRound);
         h.Add(MaxLines);
@@ -538,6 +542,7 @@ internal struct TextExt
             case PropertyId.AlignmentBaseline: d.AlignmentBaseline = s.AlignmentBaseline; break;
             case PropertyId.DominantBaseline: d.DominantBaseline = s.DominantBaseline; break;
             case PropertyId.BaselineSource: d.BaselineSource = s.BaselineSource; break;
+            case PropertyId.FieldSizing: d.FieldSizingContent = s.FieldSizingContent; break;
             case PropertyId.AppRegion: d.AppRegion = s.AppRegion; break;
             case PropertyId.Resize: d.Resize = s.Resize; break;
             case PropertyId.FontSizeAdjust: d.FontSizeAdjust = s.FontSizeAdjust; d.FontSizeAdjustMetric = s.FontSizeAdjustMetric; break;
@@ -724,6 +729,8 @@ internal struct TextExt
                 return DominantBaselineWords[Math.Min((int)v.Ext.DominantBaseline, DominantBaselineWords.Length - 1)];
             case PropertyId.BaselineSource:
                 return BaselineSourceWords[Math.Min((int)v.Ext.BaselineSource, BaselineSourceWords.Length - 1)];
+            case PropertyId.FieldSizing:
+                return v.Ext.FieldSizingContent ? "content" : "fixed";
             case PropertyId.InterpolateSize:
                 return v.Ext.InterpolateKeywords ? "allow-keywords" : "numeric-only";
             case PropertyId.ForcedColorAdjust:
