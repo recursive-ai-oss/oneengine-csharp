@@ -68,4 +68,21 @@ public sealed class GeometryApiTests
         Assert.True(p.CaretPositionFromPoint(rest.Right - 1, rest.Y + rest.Height / 2, out Node at, out int offset));
         Assert.Equal((u, 6), (at, offset));
     }
+
+    [Theory]
+    [InlineData("vertical-rl", "ltr")]
+    [InlineData("vertical-rl", "rtl")]
+    [InlineData("horizontal-tb", "rtl")]
+    public void AScrollerThatStartsAtTheRightReachesPastItsScrollbar(string mode, string direction)
+    {
+        InteractivePage p = InteractivePage.Create($"<style>body{{margin:0}}#s{{overflow:scroll;width:150px;height:100px;writing-mode:{mode};direction:{direction}}}#c{{width:300px;height:400px}}</style><div id=s><div id=c></div></div>", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        Node s = Ix.Id(p, "s");
+        p.ScrollTo(s, new ScrollToOptions { Left = -1000 });
+        p.ScrollTo(s, new ScrollToOptions { Left = 0 });
+        // The content starts beside the scrollbar, which is on the left where the direction is right to left.
+        Assert.Equal(mode == "horizontal-tb" ? 150 : p.Layout.ClientWidth(s), p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Right);
+        p.ScrollTo(s, new ScrollToOptions { Left = -1000 });
+        Assert.Equal(-(300 - p.Layout.ClientWidth(s)), p.Layout.ScrollLeft(s));
+        Assert.True(p.Layout.ClientWidth(s) < 150);
+    }
 }
