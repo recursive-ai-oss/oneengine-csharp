@@ -449,7 +449,7 @@ public sealed partial class BlockLayoutEngine
     // those the columns with a length take what is left over, else the percentage ones.
     private static void AssignFixedWidths(TableLevel L, double avail, int visible)
     {
-        SplitFixedSpans(L, avail);
+        SplitFixedSpans(L);
         double lengths = 0, percents = 0;
         int open = 0;
         for (int j = 0; j < L.ColumnCount; j++)

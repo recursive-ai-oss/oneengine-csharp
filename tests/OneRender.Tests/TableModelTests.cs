@@ -299,4 +299,18 @@ public class TableModelTests
             + style + "'>c</div></div>", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
         Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "a"), property));
     }
+
+    // Values observed in Chrome.
+    [Theory]
+    [InlineData("colspan=10 style='width:50px'", "width:50px", 180, 160)]
+    [InlineData("colspan=3 style='width:10%'", "width:50px", 70, 270)]
+    [InlineData("colspan=3 style='width:30%'", "width:10%", 265, 75)]
+    public void AFixedLayoutSharesASpanningCellsWidthAmongItsColumns(string spanning, string other, double first, double second)
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table style='table-layout:fixed;width:400px;border-spacing:20px'><tr><td id=a " + spanning + "></td><td id=b style='" + other + "'></td></tr></table>",
+            "td{padding:0}");
+        Assert.Equal(first, l["a"].Width, 3);
+        Assert.Equal(second, l["b"].Width, 3);
+    }
 }
