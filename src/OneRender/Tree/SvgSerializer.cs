@@ -327,6 +327,11 @@ internal static class SvgSerializer
 
                     sb.Append(' ').Append(a.QualifiedName).Append("=\"");
                     string shown = animatedText ?? a.Value.ToString();
+                    if (cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex))
+                    {
+                        shown = SubstituteVar(shown, cascaded);
+                    }
+
                     string? lowered = lengths is not null && cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex)
                         ? lengths.Lower(shown, a.QualifiedName == "font-size" ? cascaded.Parent?.FontSizePx ?? lengths.FontSize : cascaded.FontSizePx)
                         : null;
@@ -1448,6 +1453,19 @@ internal static class SvgSerializer
 
         ColorValue c = ToColorValue(in vc, dark);
         return Rgb(new ColorValue(c.R, c.G, c.B, alpha));
+    }
+
+    // A presentation attribute is parsed as a declaration of its property (SVG 2 section 6.1), so var() in it reads the element's custom
+    // properties. The renderer knows nothing of the page's custom properties, so the substituted text is what goes out.
+    private static string SubstituteVar(string value, ComputedStyle style)
+    {
+        if (value.Length > 512 || !value.Contains("var(", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        SubstitutionResult result = VarSubstitution.Substitute(CssTree.ParseComponentValueList(value), style.CustomProperties);
+        return result.Status == SubstitutionStatus.Ok && result.Text is { } text ? text.Trim() : value;
     }
 
     private static bool IsLengthProperty(string name) => name is "font-size" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "letter-spacing" or "word-spacing";

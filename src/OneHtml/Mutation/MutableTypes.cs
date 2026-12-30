@@ -156,8 +156,8 @@ public sealed class MutableDocumentOptions
     /// <summary>The deepest tree an insertion may make. Default 4,096.</summary>
     public int MaxDepth { get; init; } = 4096;
 
-    /// <summary>The most characters in one attribute value or one text node. Default 1,048,576.</summary>
-    public int MaxValueLength { get; init; } = 1024 * 1024;
+    /// <summary>The most characters in one attribute value or one text node. Default 16,777,216, which holds an image written as a <c>data:</c> URL.</summary>
+    public int MaxValueLength { get; init; } = 16 * 1024 * 1024;
 
     /// <summary>The most characters in all live attribute values and character data together. Default 268,435,456.</summary>
     public long MaxValueStoreChars { get; init; } = 256L * 1024 * 1024;
