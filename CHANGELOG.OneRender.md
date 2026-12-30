@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (view transitions and layers under clips)
+
+- What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
+- `view-transition-name` and `view-transition-group` reject `default` and write their keywords in lower case.
+- A layer (opacity, isolation, blend mode or filter) under a rounded or shaped clip has a smooth edge in `.Image`, as a box painted straight under it does.
+
 ### Fixed (animation start times)
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
