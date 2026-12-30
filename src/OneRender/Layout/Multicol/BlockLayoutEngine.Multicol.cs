@@ -316,6 +316,7 @@ public sealed partial class BlockLayoutEngine
         int m = -1;
         int oof = -1;
         double spacing = 0;
+        bool inFlexItem = false;
         for (int j = ti; j >= 0; j--)
         {
             ref Frame f = ref _frames[j];
@@ -336,6 +337,7 @@ public sealed partial class BlockLayoutEngine
             Box b = _boxes.Make(f.Box);
             if (flexStart)
             {
+                inFlexItem = true;
                 continue;
             }
 
@@ -428,6 +430,13 @@ public sealed partial class BlockLayoutEngine
         if (rem < 0)
         {
             rem = 0;
+        }
+
+        // Part of the way down a column, a flex container that cannot start there is not yet moved on as a block is, so its item's
+        // columns are only cut by the outer ones where the container starts one.
+        if (inFlexItem && rem > Fragmenter.Eps)
+        {
+            return false;
         }
 
         firstH = h - rem;
