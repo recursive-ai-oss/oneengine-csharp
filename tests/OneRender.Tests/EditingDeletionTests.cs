@@ -68,6 +68,9 @@ public class EditingDeletionTests
     [InlineData("<p style=\"color:blue\">foo</p><p style=\"color:#00f\">|bar</p>", "delete", "<p style=\"color:blue\">foobar</p>")]
     // Backspace from the block after an empty line takes that line, not the text before it.
     [InlineData("<p>foo<br><br></p><p>|bar</p>", "delete", "<p>foo<br>bar</p>")]
+    // A rule beside the caret goes alone; the paragraphs stay apart.
+    [InlineData("<p>foo</p><hr><p>|bar</p>", "delete", "<p>foo</p><p>bar</p>")]
+    [InlineData("<div>abc|<hr>def</div>", "forwardDelete", "<div>abcdef</div>")]
     // Selected list items.
     [InlineData("<ul data-sel=\"0,1\"><li>abc</li></ul>", "delete", "<ul><li><br></li></ul>")]
     [InlineData("<ul data-sel=\"1,2\"><li>a</li><li>b</li><li>c</li></ul>", "delete", "<ul><li>a</li><li>c</li></ul>")]

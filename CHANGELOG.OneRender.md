@@ -29,6 +29,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Deleting selected list items leaves an empty item only where no other item follows, and Backspace in an empty nested item moves it up a level.
 - Text that a deletion moves out of a block keeps the colour, font and other text styles that block declared.
 - Text typed over all of a link's text stays in the link; over a selection that goes past the link's end it comes after it.
+- Backspace and Delete beside a horizontal rule remove the rule alone; an empty line before a block is deleted into the block.
 - Backspace removes the last combining mark or Hangul jamo of a cluster, and `insertLineBreak` and pasted markup leave no emptied formatting behind.
 
 ### Fixed (balanced columns and floats at page breaks)

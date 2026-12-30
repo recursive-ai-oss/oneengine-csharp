@@ -360,6 +360,57 @@ internal sealed partial class HostDom
         }
     }
 
+    /// <summary>The rule that a deletion from a caret reaches first: nothing that shows lies between them.</summary>
+    public MutableNode RuleBeside(DomPoint caret, bool forward)
+    {
+        MutableNode container, next;
+        if (IsText(caret.Node))
+        {
+            MutableNode text = caret.Node;
+            if (forward ? text.Data.AsSpan(caret.Offset).ContainsAnyExcept(" \t\r\n\f") : text.Data.AsSpan(0, caret.Offset).ContainsAnyExcept(" \t\r\n\f"))
+            {
+                return default;
+            }
+
+            container = text.Parent;
+            next = forward ? text.NextSibling : text.PreviousSibling;
+        }
+        else
+        {
+            container = caret.Node;
+            next = forward ? ChildAt(container, caret.Offset) : caret.Offset > 0 ? ChildAt(container, caret.Offset - 1) : default;
+        }
+
+        while (!Plain && !container.IsNull)
+        {
+            if (!next.IsNull)
+            {
+                if (IsElement(next) && next.LocalName == "hr")
+                {
+                    return next;
+                }
+
+                if (!IsCollapsibleText(next))
+                {
+                    break;
+                }
+
+                next = forward ? next.NextSibling : next.PreviousSibling;
+            }
+            else if (container.Equals(Host) || IsTablePart(container))
+            {
+                break;
+            }
+            else
+            {
+                next = forward ? container.NextSibling : container.PreviousSibling;
+                container = container.Parent;
+            }
+        }
+
+        return default;
+    }
+
     // ------------------------------------------------------------------ nested list items
 
     /// <summary>The empty item of a nested list that holds the caret, alone in that list.</summary>

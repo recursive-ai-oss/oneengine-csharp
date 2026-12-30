@@ -432,6 +432,13 @@ public sealed partial class InteractivePage
 
         DomPoint from = c.Start, to = c.End;
         bool deletes = inputType.StartsWith("delete", StringComparison.Ordinal);
+        if (c.Collapsed && inputType is "deleteContentBackward" or "deleteContentForward"
+            && c.Dom.RuleBeside(c.Focus, inputType.EndsWith("Forward", StringComparison.Ordinal)) is { IsNull: false } rule)
+        {
+            int at = HostDom.IndexOf(rule);
+            return [new(new BoundaryPoint(rule.Parent, at), new BoundaryPoint(rule.Parent, at + 1))];
+        }
+
         if (c.Collapsed && deletes && inputType != "deleteByCut")
         {
             bool forward = inputType.EndsWith("Forward", StringComparison.Ordinal);
@@ -598,6 +605,18 @@ public sealed partial class InteractivePage
                 item.RemoveChild(nested);
                 item.AppendChild(_mutable!.CreateElement("br"));
                 return new DomPoint(item, 0);
+            }, ct);
+        }
+
+        if (c.Collapsed && !word && c.Dom.RuleBeside(c.Focus, forward) is { IsNull: false } rule)
+        {
+            // A rule goes alone: the blocks around it stay apart, and the caret stays where it is.
+            return HostEdit(type, null, time, (d, s, e) =>
+            {
+                MutableNode parent = rule.Parent;
+                int at = HostDom.IndexOf(rule);
+                parent.RemoveChild(rule);
+                return s.Node.Equals(parent) && s.Offset > at ? new DomPoint(parent, s.Offset - 1) : s;
             }, ct);
         }
 
