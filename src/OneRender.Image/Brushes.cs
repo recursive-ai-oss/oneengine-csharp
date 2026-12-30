@@ -392,11 +392,10 @@ internal sealed class ImageSamplerBrush : Brush
 /// </remarks>
 internal sealed class LayerBrush(Rgba32[] pixels, int width, int height, int x, int y) : Brush
 {
-    // A copy of the layer's pixels, to give back to EffectArrays after the fill. Lengths are rounded up so that layers whose size changes a
-    // little from one drawing to the next, as under scrolling, still find an array.
+    // A copy of the layer's pixels, to give back to EffectArrays after the fill. The array is often one the filter has just given back.
     public static Rgba32[] Take(Canvas layer)
     {
-        Rgba32[] copy = EffectArrays<Rgba32>.Take((int)BitOperations.RoundUpToPowerOf2((uint)(layer.Width * layer.Height)));
+        Rgba32[] copy = EffectArrays<Rgba32>.TakeAtLeast(layer.Width * layer.Height);
         layer.CopyTo<Rgba32>(copy, new OneImage.ImageRect(0, 0, layer.Width, layer.Height));
         return copy;
     }
