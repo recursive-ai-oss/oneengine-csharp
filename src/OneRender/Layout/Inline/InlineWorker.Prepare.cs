@@ -1958,9 +1958,9 @@ internal sealed partial class InlineWorker
 
             // So may the blank part of a fullwidth mark that text-spacing-trim has left in place. It lies away from the mark's text: half
             // on the start side of an opening mark, half on the end side of a closing one, a quarter on each side of a centred one.
-            // A mark the font already draws narrow (its halt feature, or a proportional glyph) has no blank part left.
+            // A bracket the font already draws narrow (its halt feature, or a proportional glyph) has no blank part left.
             byte t = _hasTrim ? _tr[i] : (byte)0;
-            if ((t & TrCollapsed) == 0 && (t & TrClassMask) != 0 && _fonts.Shape(c.ToString(), in tv).Width >= tv.FontSize * FullWidthAtLeast)
+            if ((t & TrCollapsed) == 0 && ((t & TrClassMask) == TrMiddle || ((t & TrClassMask) != 0 && _fonts.Shape(c.ToString(), in tv).Width >= tv.FontSize * FullWidthAtLeast)))
             {
                 int cls = t & TrClassMask;
                 if ((step > 0 && cls == TrOpen) || (step < 0 && cls == TrClose))
