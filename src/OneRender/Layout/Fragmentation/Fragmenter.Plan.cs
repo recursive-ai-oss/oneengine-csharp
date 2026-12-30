@@ -638,7 +638,7 @@ internal sealed partial class Fragmenter
     // Slices the nested container's content into rows of columns (see NestedRowSize for the heights; auto: the first row first tall and the
     // later ones rest tall), balancing the row that ends the content when asked, and leaves the fragmentainers recorded. cost is the worst
     // rule the cut breaks: 0 none, 1 orphans or widows, 2 an avoid rule, 3 content that does not fit.
-    private void NestedSlice(double first, double rest, double spec, int cols, bool balance, double ce, out int cost, out double balancedH)
+    private void NestedSlice(double first, double rest, double spec, int cols, bool balance, double ce, out int cost, out double balancedH, bool emptyOk = true)
     {
         bool definite = !double.IsNaN(spec);
         // Rows past the container's height (overflow) are as tall as the outer columns, so one more row of that size ends the list.
@@ -671,10 +671,10 @@ internal sealed partial class Fragmenter
         }
 
         ClearRecord();
-        _emptyOk = true;
+        _emptyOk = emptyOk;
         _nestMode = true;
         _nestTail = 0;
-        _monoH = rest; // content that fits a whole outer column is moved to one, not cut
+        _monoH = emptyOk ? rest : 0; // content that fits a whole outer column is moved to one, not cut
         SliceResult res = Slice(0, CandidateCount, 0, ce, new ReadOnlySpan<double>(_nestSizes, 0, n), int.MaxValue, true);
         _emptyOk = false;
         balancedH = double.NaN;
@@ -700,6 +700,17 @@ internal sealed partial class Fragmenter
         cost = res.Overflow ? 4 : res.MaxLevel;
         // Content that does not fit a whole outer column, cut or not.
         _nestedDidNotFit |= res.Overflow || res.MaxExtent > rest + Eps;
+    }
+
+    private bool FirstRowEmpty(int cols)
+    {
+        int empty = 0;
+        while (empty < cols && empty < _fkN && _fkYe[empty] - _fkYs[empty] < Eps)
+        {
+            empty++;
+        }
+
+        return empty == cols && _fkN > cols;
     }
 
     // The columns planned for the container with fragment frag, when they are all the same height after the first: where the content box
@@ -752,6 +763,22 @@ internal sealed partial class Fragmenter
         }
 
         NestedSlice(first, rest, spec, cols, inp.Balance, ce, out int cost, out double balancedH);
+        if (inp.NestAvoidBefore && first < rest - Eps && FirstRowEmpty(cols))
+        {
+            // Leaving the whole first row empty is a break before the container, which is to be avoided: cutting the content where it
+            // stands breaks a rule of the same rank at worst and is then preferred (Fragmentation 3 section 4.4).
+            NestedSlice(first, rest, spec, cols, inp.Balance, ce, out int cutCost, out double cutBalanced, false);
+            if (cutCost <= 2)
+            {
+                cost = cutCost;
+                balancedH = cutBalanced;
+            }
+            else
+            {
+                NestedSlice(first, rest, spec, cols, inp.Balance, ce, out cost, out balancedH);
+            }
+        }
+
         double lead = 0;
         bool pushed = false;
         if (first < rest - Eps && cost > 0)
