@@ -24,10 +24,11 @@ public sealed partial class DisplayList
     public const int FormatMajor = 1;
 
     /// <summary>Minor version of the format this library writes. Higher minors only add item kinds and fields.</summary>
-    public const int FormatMinor = 9;
+    public const int FormatMinor = 10;
 
     private const int FlagInset = 1;
     private const int FlagTiled = 2;
+    private const int FlagZoomed = 4;
     private const int FlagEvenOdd = 1;
     private const int FlagRtl = 1;
     private const int FlagSyntheticBold = 2;
@@ -480,14 +481,28 @@ public sealed partial class DisplayList
     /// <param name="sampling">How to filter when scaling.</param>
     public void DrawImage(ItemId id, ImageHandle image, in RectF source, in RectF destination, ImageSampling sampling = ImageSampling.Smooth)
     {
+        DrawImage(id, image, in source, in destination, sampling, 1f);
+    }
+
+    // CSS Viewport 1: zoom scales a vector image as a whole, so its backend draws it at the unzoomed size (format 1.10).
+    internal void DrawImage(ItemId id, ImageHandle image, in RectF source, in RectF destination, ImageSampling sampling, float zoom)
+    {
         CheckRect(source);
         CheckRect(destination);
-        Begin(ItemKind.Image, id, destination, (int)sampling, 8);
+        bool zoomed = IsZoom(zoom);
+        int flags = (int)sampling | (zoomed ? FlagZoomed : 0);
+        Begin(ItemKind.Image, id, destination, flags, zoomed ? 9 : 8);
         PutRect(source);
         PutRect(destination);
+        if (zoomed)
+        {
+            PutF(zoom);
+            _requiredMinor = Math.Max(_requiredMinor, 10);
+        }
+
         _items[_count - 1].A = image.Value;
         H((ulong)(uint)image.Value);
-        H((ulong)sampling);
+        H((ulong)flags);
         Finish(_count - 1);
     }
 
@@ -506,6 +521,13 @@ public sealed partial class DisplayList
     /// <param name="sampling">How to filter when scaling.</param>
     public void DrawImageTiled(ItemId id, ImageHandle image, in RectF source, in RectF tile, in RectF area, float gapX, float gapY, ImageSampling sampling = ImageSampling.Smooth)
     {
+        DrawImageTiled(id, image, in source, in tile, in area, gapX, gapY, sampling, 1f);
+    }
+
+    private static bool IsZoom(float zoom) => zoom != 1 && zoom > 0 && float.IsFinite(zoom);
+
+    internal void DrawImageTiled(ItemId id, ImageHandle image, in RectF source, in RectF tile, in RectF area, float gapX, float gapY, ImageSampling sampling, float zoom)
+    {
         CheckRect(source);
         CheckRect(tile);
         CheckRect(area);
@@ -514,14 +536,20 @@ public sealed partial class DisplayList
             throw new ArgumentOutOfRangeException(nameof(gapX));
         }
 
-        Begin(ItemKind.Image, id, area, (int)sampling | FlagTiled, 14);
+        bool zoomed = IsZoom(zoom);
+        Begin(ItemKind.Image, id, area, (int)sampling | FlagTiled | (zoomed ? FlagZoomed : 0), zoomed ? 15 : 14);
         PutRect(source);
         PutRect(tile);
         PutRect(area);
         PutF(gapX);
         PutF(gapY);
+        if (zoomed)
+        {
+            PutF(zoom);
+        }
+
         _items[_count - 1].A = image.Value;
-        _requiredMinor = Math.Max(_requiredMinor, 1);
+        _requiredMinor = Math.Max(_requiredMinor, zoomed ? 10 : 1);
         H((ulong)(uint)image.Value);
         H((ulong)sampling | 4UL);
         Finish(_count - 1);

@@ -39,6 +39,23 @@ public class SvgImageSizeTests
         }
     }
 
+    // CSS Viewport 1: zoom scales a picture as a whole, so the width of a stroke that does not follow the viewBox grows with it.
+    [Theory]
+    [InlineData("<img src=a.svg>")]
+    [InlineData("<div style='width:50px;height:50px;background:url(a.svg) 0 0/100% 100% no-repeat'></div>")]
+    [InlineData("<div style='width:50px;height:50px;background:url(a.svg) 0 0/50px 50px'></div>")]
+    public void ZoomGrowsANonScalingStrokeOfAPicture(string element)
+    {
+        const string Svg = "<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='0 0 50 50'>"
+            + "<line x1='0' y1='25' x2='50' y2='25' stroke-width='50' stroke='lime' vector-effect='non-scaling-stroke'/></svg>";
+        string html = "<!DOCTYPE html><style>body{margin:0;background:red;zoom:2}img{display:block}</style>" + element;
+
+        RgbaImage image = Draw(html, Svg, 100, 100);
+
+        Assert.Equal((0, 255, 0), At(image, 50, 2));
+        Assert.Equal((0, 255, 0), At(image, 50, 97));
+    }
+
     private static (int, int, int) At(RgbaImage image, int x, int y)
     {
         int at = ((y * image.Width) + x) * 4;
