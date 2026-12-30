@@ -82,6 +82,20 @@ public class VisitedAndForcedLinkTests
     }
 
     [Fact]
+    public void CurrentColorOfADrawingInAVisitedLinkIsItsVisitedColor()
+    {
+        const string html = "<!DOCTYPE html><style>body{margin:0}a{color:red}a:visited{color:lime}</style><a href=/seen><svg width=50 height=50><rect width=50 height=50 fill=currentColor /></svg></a>";
+        InteractivePage p = InteractivePage.Create(html, Options());
+        p.SetVisitedLinks(IsSeen);
+        var list = new DisplayList();
+        p.Page.Paint(list);
+
+        OneRender.Image.RgbaImage image = OneRender.Image.DisplayListRasterizer.Render(list, 50, 50);
+
+        Assert.Equal([0, 255, 0, 255], image.Pixels.AsSpan(((25 * 50) + 25) * 4, 4).ToArray());
+    }
+
+    [Fact]
     public void UnderForcedColorsALinkIsLinkTextAndAVisitedOneVisitedTextEvenWithAnAuthorReset()
     {
         const string html = "<!DOCTYPE html><html><head><style>a{color:inherit}</style></head><body style='margin:0'><a id=v href=/seen>x</a> <a id=u href=/new>y</a><p id=t>t</p></body></html>";

@@ -195,6 +195,7 @@ public sealed partial class InteractivePage
                 a.PendingRate = double.NaN;
             }
 
+            bool wasProgress = a.Progress is not null;
             if (a.Progress is { } binding)
             {
                 binding.Timeline = progress;
@@ -215,9 +216,14 @@ public sealed partial class InteractivePage
             {
                 a.SchedulePlay();
             }
-            else if (!double.IsNaN(through) && (timeline is null || state == PlayStateKind.Paused))
+            else if (!double.IsNaN(through) && (state == PlayStateKind.Paused || (timeline is null && wasProgress)))
             {
                 a.HoldTime = through * a.EffectEnd;
+            }
+            else if (timeline is null && state is PlayStateKind.Running or PlayStateKind.Finished)
+            {
+                // Off a document timeline with none to go to, a running animation has a start time and no current time.
+                a.StartTime = a.Progress.RangeStart;
             }
         }
 

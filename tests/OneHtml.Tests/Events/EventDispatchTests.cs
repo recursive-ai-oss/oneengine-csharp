@@ -362,6 +362,20 @@ public class EventDispatchTests
         Assert.False(both.DefaultPrevented);
     }
 
+    [Fact]
+    public void A_hosts_observer_does_not_stand_in_for_a_page_listener_of_the_type()
+    {
+        MutableDocument d = D();
+        MutableNode t = EV.In(d, "d");
+        var log = new List<string>();
+        d.DocumentElement.AddEventListener("wheel", e => log.Add("host " + e.Type), new ListenerOptions { Capture = true, Passive = true, Observer = true });
+        d.DocumentElement.AddEventListener("mousewheel", e => log.Add(e.Type), new ListenerOptions { Passive = false });
+        var wheel = new DomEvent("wheel", bubbles: true, cancelable: true);
+        Assert.True(EventDispatcher.HasNonPassiveListeners(t, wheel));
+        t.DispatchEvent(wheel);
+        Assert.Equal(["host wheel", "mousewheel"], log);
+    }
+
     [Fact] // DOM 2.7 default passive value: mousewheel on a global object, the document, its element and body
     public void Mousewheel_listeners_are_passive_by_default_where_wheel_ones_are()
     {

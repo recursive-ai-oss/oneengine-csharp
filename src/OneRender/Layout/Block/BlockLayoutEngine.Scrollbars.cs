@@ -183,9 +183,10 @@ public sealed partial class BlockLayoutEngine
             {
                 // A bar left by an earlier layout stands while the content calls for it, but it also takes the room that makes the content call
                 // for it: text that fits in two lines takes three beside the bar. In a scrollport that has grown since, the bars are found again
-                // from none, as on a fresh page.
+                // from none, as on a fresh page. A box this engine has not seen settle has no scrollport to compare with and keeps them, so that
+                // a full layout of an edited page agrees with the incremental one.
                 (double heldW, double heldH) = _sbHeld[box];
-                bool grown = had != always && _sbClimbRun[box] != _sbRun && (port.W > heldW + 0.001 || port.H > heldH + 0.001);
+                bool grown = had != always && _sbClimbRun[box] != _sbRun && heldW > 0 && (port.W > heldW + 0.001 || port.H > heldH + 0.001);
                 _sbHeld[box] = port;
                 if (!grown)
                 {

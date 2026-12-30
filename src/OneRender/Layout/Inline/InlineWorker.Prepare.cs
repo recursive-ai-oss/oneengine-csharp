@@ -534,6 +534,13 @@ internal sealed partial class InlineWorker
                     continue;
                 }
 
+                if ((v.WordBreak == WordBreakKind.KeepAll || v.WordBreak == WordBreakKind.AutoPhrase && IsChineseOrJapanese(e.Box))
+                    && IsLetterOrNumber(a) && IsLetterOrNumber(b))
+                {
+                    // CSS Text 3 section 5.2: these keep the letters of a word together, small kana and the sound mark included.
+                    continue;
+                }
+
                 bool allow = IsSmallKana(b) || b is '\u30FC' or '\uFF70';
                 if (!allow && b is '\u301C' or '\u30A0')
                 {
@@ -1082,7 +1089,7 @@ internal sealed partial class InlineWorker
                         between = FacingEdges(prev, i);
                     }
 
-                    if (between == 0 && p.Start + p.Len == e.Start && (_opp[e.Start] == OppNone || _t[e.Start - 1] == ' ') && e.Box != p.Box && ((p.Flags ^ e.Flags) & EF.Rtl) == 0)
+                    if (between == 0 && p.Start + p.Len == e.Start && (_opp[e.Start] == OppNone || _t[e.Start - 1] == ' ' || (_cf[e.Start - 1] & CfShy) != 0) && e.Box != p.Box && ((p.Flags ^ e.Flags) & EF.Rtl) == 0)
                     {
                         ref readonly ComputedValues pv = ref V(p.Box);
                         ref readonly ComputedValues ev = ref V(e.Box);
@@ -1090,10 +1097,20 @@ internal sealed partial class InlineWorker
                         {
                             // A style change that keeps the font apart still keeps cursive text joined (CSS Text 3 section 4.4): each side is shaped
                             // with a zero width joiner where the other begins, which is what the specification's own examples write out.
-                            if (IsCursiveLetter(_t[e.Start - 1]) && IsCursiveLetter(_t[e.Start]))
+                            char left = _t[e.Start - 1], right = _t[e.Start];
+                            if (IsCursiveLetter(left) && IsCursiveLetter(right))
                             {
                                 (zwjAfter ??= []).Add(prev);
                                 (zwjBefore ??= []).Add(i);
+                            }
+                            else if (left == '\u200D' && IsCursiveLetter(right))
+                            {
+                                // A joiner written in the neighbouring box asks for the joining form just the same.
+                                (zwjBefore ??= []).Add(i);
+                            }
+                            else if (IsCursiveLetter(left) && right == '\u200D')
+                            {
+                                (zwjAfter ??= []).Add(prev);
                             }
                         }
                         else
@@ -1235,8 +1252,8 @@ internal sealed partial class InlineWorker
         ReadOnlySpan<int> j = joined.GlyphIds, x = first.GlyphIds, y = second.GlyphIds;
         if (j.Length != x.Length + y.Length)
         {
-            // A ligature over the boundary is drawn by the text it starts in. Right-to-left ligatures keep the width correction below.
-            return !joined.RightToLeft;
+            // A ligature over the boundary is drawn by the text it starts in.
+            return true;
         }
 
         for (int i = 0; i < x.Length; i++)
@@ -1624,7 +1641,7 @@ internal sealed partial class InlineWorker
         e.RubyMoved = false;
         e.RubyTop = 0;
         e.RubyUnder = 0;
-        if ((b.Flags & BoxTraits.RubyColumn) != 0 && bv.Frame == FlowFrame.HorizontalTb && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
+        if ((b.Flags & BoxTraits.RubyColumn) != 0 && (bv.Frame == FlowFrame.HorizontalTb || !bv.IsFlowRoot) && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
         {
             // CSS Ruby 1 section 3.6: a ruby column sits on its bases' baseline, and the annotation rows above and below it hang outside the
             // line's own height.
@@ -1667,8 +1684,21 @@ internal sealed partial class InlineWorker
             }
         }
 
+        if (bv.Ext.BaselineSource == 1 && bv.Control == OneRender.Forms.ControlKind.TextArea)
+        {
+            // A textarea asked for its first baseline has that of its first row of text (CSS Inline 3 §5), held to its border box; the
+            // central baseline of vertical text is the middle of the row.
+            double row = CentralBaseline(in _container.Values)
+                ? OneRender.Forms.FormMetrics.UsedLineHeight(_fonts, in bv) / 2
+                : OneRender.Tree.HtmlFrontEnd.InnerBaselineOf(_fonts, in bv, false);
+            double at = Math.Clamp(f.Border.Top + f.Padding.Top + row, 0, bb.Height);
+            // Vertical-lr lines have their over side at the block end, from which the baseline is measured.
+            e.Base = m.Top + (_container.Values.Frame == FlowFrame.VerticalLr ? bb.Height - at : at);
+            return;
+        }
+
         if (bv.Frame != FlowFrame.HorizontalTb && CentralBaseline(in _container.Values)
-            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && !bv.IsScrollContainer && !double.IsNaN(LastLineBaseline(f))))
+            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (!bv.IsScrollContainer || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f))))
         {
             // A replaced or flow-root box among central-baseline text is centred on the line's central baseline (CSS Inline 3 §3.2).
             e.Base = e.H / 2;
@@ -1706,17 +1736,18 @@ internal sealed partial class InlineWorker
 
         // CSS Inline 3 §5 (baseline-source): auto takes the first baseline of a flex or grid container and a table, and the last of any other box.
         byte source = bv.Ext.BaselineSource;
-        if (source == 2 && b.Kind == BoxKind.Container && b.Context is FormattingContext.Flex or FormattingContext.Grid or FormattingContext.Table
+        if (source == 2 && b.Kind == BoxKind.Container
             && !bv.HidesBaseline && _host is IColumnBaselines containers && containers.ContainerLastBaseline(f) is var lastSet && !double.IsNaN(lastSet))
         {
             e.Base = m.Top + (bv.IsScrollContainer ? Math.Clamp(lastSet, 0, bb.Height) : lastSet);
         }
-        else if (b.Kind == BoxKind.Container && b.Context is FormattingContext.Flex or FormattingContext.Grid && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
+        else if (b.Kind == BoxKind.Container && (b.Context is FormattingContext.Flex or FormattingContext.Grid || (source == 1 && b.Context != FormattingContext.Table)) && !double.IsNaN(f.Baseline) && !bv.HidesBaseline)
         {
             // Flexbox §8.5 and Grid §11.6: an inline flex or grid container sits on the first baseline set it computed, whatever its
             // overflow. Reading it from the container keeps it right when the container was only measured, with no line boxes of its
             // items to look at (evidence: docs/layout-conventions.md, inline flex baseline).
-            e.Base = m.Top + f.Baseline;
+            // A scroll container asked for its first baseline has it from its content, held to its border box (CSS Align 3 §9.1).
+            e.Base = m.Top + (source == 1 && bv.IsScrollContainer ? Math.Clamp(f.Baseline, 0, bb.Height) : f.Baseline);
         }
         else if (b.Kind == BoxKind.Container && (!b.Values.IsScrollContainer || source != 0 || bv.Control == OneRender.Forms.ControlKind.Button) && (!bv.HidesBaseline || bv.Control is not (OneRender.Forms.ControlKind.None or OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.Fieldset)))
         {

@@ -5,6 +5,9 @@ namespace OneRender.Interaction;
 // Clipboard API and events: copy, cut and paste carry a DataTransfer. The host's clipboard is the engine's only source and sink.
 public sealed partial class InteractivePage
 {
+    // The markup the clipboard held at the last paste event.
+    private string? _pastedHtml;
+
     // Fires copy, cut or paste at a node; false when a listener canceled it. A canceled copy or cut writes what the listener put in
     // clipboardData to the host clipboard (Clipboard events, "fire a clipboard event": the listener's data replaces the selection).
     private bool FireClipboard(string type, Node target, double time)
@@ -21,6 +24,11 @@ public sealed partial class InteractivePage
             }
 
             (clip as IDataClipboard)?.Read(data);
+        }
+
+        if (paste)
+        {
+            _pastedHtml = store.Text("text/html") is { Length: > 0 } html ? html : null;
         }
 
         // On paste the data can be read and not changed; on copy and cut a listener fills it.

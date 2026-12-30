@@ -117,8 +117,8 @@ public sealed partial class LayoutQueries
     public bool IsPaintUnobstructed(MutableNode target, CancellationToken cancellationToken = default) =>
         Resolve(target, out LayoutQueries q, out Node n) && q.IsPaintUnobstructed(n, cancellationToken);
 
-    // An svg element with visible overflow is drawn over a larger area than it paints. Its ink is its box and its shapes, unless
-    // something in it can draw beyond them.
+    // An svg element with visible overflow is drawn over a larger area than it paints. Its ink is its box and what its shapes paint,
+    // unless something in it can draw beyond them.
     private RectF SvgInk(StyledNode svg, RectF drawn)
     {
         Rect box = GetBoundingClientRect(svg);
@@ -136,28 +136,20 @@ public sealed partial class LayoutQueries
             }
         }
 
-        string markup = svg.ReplacedSource ?? "";
-        foreach (string reaching in (ReadOnlySpan<string>)["filter", "marker", "stroke", "shadow", "foreignObject", "<animate", "<set"])
-        {
-            if (markup.Contains(reaching, StringComparison.Ordinal))
-            {
-                return drawn;
-            }
-        }
-
         Fragment first = FirstFragment(svg);
-        if (first.IsNull || _hits.SvgSceneOf(first.Index, svg, out double ox, out double oy) is not { IsValid: true } scene)
+        if (first.IsNull || _hits.SvgSceneOf(first.Index, svg, out double ox, out double oy) is not { } scene
+            || !scene.TryInkBounds(out double minX, out double minY, out double maxX, out double maxY))
         {
             return drawn;
         }
 
-        if (!scene.TryContentBounds(out double x, out double y, out double w, out double h))
+        if (minX > maxX)
         {
             return own;
         }
 
         Rect at = _hits.AbsoluteBox(first.Index);
-        Rect shapes = _hits.ToViewport(first, new Rect(at.X + ox + x, at.Y + oy + y, w, h));
+        Rect shapes = _hits.ToViewport(first, new Rect(at.X + ox + minX, at.Y + oy + minY, maxX - minX, maxY - minY));
         float left = Math.Min(own.X, (float)shapes.X - 1), top = Math.Min(own.Y, (float)shapes.Y - 1);
         float right = Math.Max(own.Right, (float)(shapes.X + shapes.Width) + 1), bottom = Math.Max(own.Bottom, (float)(shapes.Y + shapes.Height) + 1);
         return new RectF(left, top, right - left, bottom - top);

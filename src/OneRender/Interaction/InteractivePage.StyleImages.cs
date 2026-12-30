@@ -7,8 +7,8 @@ namespace OneRender.Interaction;
 public sealed partial class InteractivePage
 {
     private readonly List<string> _styleImages = [];
-    private readonly HashSet<(string, bool, bool)> _styleImagesKnown = [];
-    private readonly List<(string Address, bool StoredOrientation, bool SvgReference)> _styleImagesToRequest = [];
+    private readonly HashSet<(string, bool, bool, bool)> _styleImagesKnown = [];
+    private readonly List<(string Address, bool StoredOrientation, bool SvgReference, bool Shape)> _styleImagesToRequest = [];
 
     /// <summary>
     /// The addresses of the <c>url()</c> images that the styles of the page's boxes have named (backgrounds, list markers, border images,
@@ -26,7 +26,7 @@ public sealed partial class InteractivePage
     }
 
     // Asked for and not supplied: a host may only learn that a file has come by being asked for it again.
-    private readonly List<(string Address, bool StoredOrientation, bool SvgReference)> _styleImagesUnsupplied = [];
+    private readonly List<(string Address, bool StoredOrientation, bool SvgReference, bool Shape)> _styleImagesUnsupplied = [];
     private int _styleImagesArrivals;
 
     /// <summary>
@@ -52,15 +52,18 @@ public sealed partial class InteractivePage
         }
 
         // Asking can run host code, which may come back here.
-        (string, bool, bool)[] asked = [.. _styleImagesToRequest];
+        (string, bool, bool, bool)[] asked = [.. _styleImagesToRequest];
         _styleImagesToRequest.Clear();
-        foreach ((string address, bool stored, bool svgReference) in asked)
+        foreach ((string address, bool stored, bool svgReference, bool shape) in asked)
         {
-            // An SVG file is read as painting reads it.
-            bool supplied = svgReference ? _page.Styled.ReferencedSvg?.Invoke(address) is not null : images.TryGetImage(address, stored, out _);
+            // An SVG file is read as painting reads it, and a shape's picture as layout does, for its pixels: a host may fetch the
+            // two differently (CSS Shapes asks for a shape's with CORS).
+            bool supplied = svgReference ? _page.Styled.ReferencedSvg?.Invoke(address) is not null
+                : shape && _page.Styled.Resolver is { } resolver ? resolver.TryGetImageAlpha(address, out _, out _, out _)
+                : images.TryGetImage(address, stored, out _);
             if (!supplied)
             {
-                _styleImagesUnsupplied.Add((address, stored, svgReference));
+                _styleImagesUnsupplied.Add((address, stored, svgReference, shape));
             }
         }
 
@@ -69,8 +72,8 @@ public sealed partial class InteractivePage
 
     private void TakeStyleImages()
     {
-        List<(string Address, bool StoredOrientation, bool SvgReference)> found = _page.Styled.NewImages;
-        foreach ((string Address, bool StoredOrientation, bool SvgReference) image in found)
+        List<(string Address, bool StoredOrientation, bool SvgReference, bool Shape)> found = _page.Styled.NewImages;
+        foreach ((string Address, bool StoredOrientation, bool SvgReference, bool Shape) image in found)
         {
             if (_styleImagesKnown.Add(image))
             {

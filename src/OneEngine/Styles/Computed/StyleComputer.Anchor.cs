@@ -30,6 +30,54 @@ internal sealed partial class StyleComputer
 
     // ---- anchor() and anchor-size() in lengths ----
 
+    // Anchor Positioning 1 sections 3.2 and 5.1: the functions resolve only on absolutely positioned boxes. On any other box they stand for
+    // their fallback, or leave the property at its initial value. A fallback that mixes lengths and percentages is left to layout.
+    private void ResolveUnpositionedAnchors()
+    {
+        AnchorStyle a = EditAnchor();
+        for (var slot = AnchorSlot.Top; slot <= AnchorSlot.MarginLeft; slot++)
+        {
+            if (a.ExprOf(slot) is not { } e)
+            {
+                continue;
+            }
+
+            double atZero = e.Eval(NoAnchors.Instance, slot, 0), atHundred = e.Eval(NoAnchors.Instance, slot, 100);
+            if (double.IsNaN(atZero) || double.IsNaN(atHundred))
+            {
+                a.SetExpr(slot, null);
+                continue;
+            }
+
+            if (atZero != atHundred && atZero != 0)
+            {
+                continue;
+            }
+
+            Length value = atZero == atHundred ? Length.FromPx(atZero) : Length.FromPercent(atHundred);
+            a.SetExpr(slot, null);
+            switch (slot)
+            {
+                case AnchorSlot.Top: _r.Top = value; break;
+                case AnchorSlot.Right: _r.Right = value; break;
+                case AnchorSlot.Bottom: _r.Bottom = value; break;
+                case AnchorSlot.Left: _r.Left = value; break;
+                case AnchorSlot.Width: _r.Width = value; break;
+                case AnchorSlot.Height: _r.Height = value; break;
+                case AnchorSlot.MinWidth: _r.MinWidth = value; break;
+                case AnchorSlot.MinHeight: _r.MinHeight = value; break;
+                case AnchorSlot.MaxWidth: _r.MaxWidth = value; break;
+                case AnchorSlot.MaxHeight: _r.MaxHeight = value; break;
+                case AnchorSlot.MarginTop: _r.MarginTop = value; break;
+                case AnchorSlot.MarginRight: _r.MarginRight = value; break;
+                case AnchorSlot.MarginBottom: _r.MarginBottom = value; break;
+                default: _r.MarginLeft = value; break;
+            }
+        }
+
+        FinishAnchor();
+    }
+
     /// <summary>
     /// A declaration of an inset, sizing or margin property. When its value holds an anchor function the expression goes into the style's
     /// anchor data and the property keeps its initial length until layout can tell where the anchors are; returns false when it is not
