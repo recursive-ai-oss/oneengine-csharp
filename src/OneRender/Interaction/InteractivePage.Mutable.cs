@@ -1292,6 +1292,7 @@ public sealed partial class InteractivePage
         _page.Form.Remap(oldToNew, keyOf, _parkedForm);
         // Before the styled tree takes the new numbering.
         HashSet<int>? left = TakeRemovedElements(from);
+        _page.Reinserted = left;
         if (left is not null)
         {
             _page.Motion?.CancelReinserted(left, true);
