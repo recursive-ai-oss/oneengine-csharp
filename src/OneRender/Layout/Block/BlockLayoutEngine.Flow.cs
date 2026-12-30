@@ -641,7 +641,7 @@ public sealed partial class BlockLayoutEngine
                     // CSS Sizing 4 §5.1: the automatic minimum size of a box with a preferred aspect ratio is its content size.
                     // An explicit min-height (min-height: 0 included) replaces that automatic minimum.
                     // Size containment gives no content size to count (CSS Containment 2 §3.1).
-                    h = scroll || _boxes.Make(t.Box).Values.MinHeight.Kind != LengthKind.Auto || _boxes.Make(t.Box).Values.HasSizeContainment ? t.RatioH : Math.Max(t.RatioH, h);
+                    h = (scroll && ScrollsIn(_boxes.Make(t.Box).Values.OverflowY)) || _boxes.Make(t.Box).Values.MinHeight.Kind != LengthKind.Auto || _boxes.Make(t.Box).Values.HasSizeContainment ? t.RatioH : Math.Max(t.RatioH, h);
                 }
 
                 contentH = Math.Max(t.MinH, Math.Min(t.MaxH, h));
