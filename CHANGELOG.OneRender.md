@@ -34,6 +34,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The end of an effect counts as inside it only where the scroll position can go no further.
 - A view timeline's subject scrolls with its containing block; fieldsets are scroll containers; `Source` reflects pending style changes.
 - The `scroll` range of a view timeline is accepted, and no range of a sticky subject without a size is turned around.
+### Fixed (font-relative units when a web font arrives)
+
+- Computed values in `ex`, `ch`, `cap`, `ic` and `lh` that the cascade answers by itself (elements and pseudo-elements with no box, font sizes) are computed again when a font arrives.
+
 ### Fixed (selection by pointer and word)
 
 - A drag over `user-select: none` content leaves the selection where it was, a drag that leaves an editing host selects up to its edge, a drag from a `canvas` selects nothing, and word movement stops between Hangul, Chinese or Japanese writing and other letters.

@@ -72,6 +72,19 @@ public readonly record struct LengthContext
     /// <summary>True when the element's used color scheme is dark, so a registered <c>&lt;color&gt;</c> value resolves <c>light-dark()</c> and system colors against it. Set by the cascade; not part of the public contract.</summary>
     internal bool DarkScheme { get; init; }
 
+    /// <summary>The fonts the ratios were measured from, told when a unit of a font is resolved; null where the ratios are inputs.</summary>
+    internal CascadeFontMetrics? FontUse { get; init; }
+
+    private double OfFont(double px)
+    {
+        if (FontUse is { } fonts)
+        {
+            fonts.Used = true;
+        }
+
+        return px;
+    }
+
     /// <summary>The query container's content width in px for <c>cqw</c>; NaN or unset means "no container", and the small viewport is used (Containment §4.1).</summary>
     public double ContainerWidth { get; init; }
 
@@ -120,16 +133,16 @@ public readonly record struct LengthContext
         {
             CssUnit.Em => fs,
             CssUnit.Rem => rfs,
-            CssUnit.XHeight => fs * ExRatio,
-            CssUnit.RootXHeight => rfs * (RootExRatio != 0 ? RootExRatio : ExRatio),
-            CssUnit.Cap => fs * CapRatio,
-            CssUnit.Rcap => rfs * (RootCapRatio != 0 ? RootCapRatio : CapRatio),
-            CssUnit.Ch => fs * ChRatio,
-            CssUnit.Rch => rfs * (RootChRatio != 0 ? RootChRatio : ChRatio),
-            CssUnit.Ic => fs * IcRatio,
-            CssUnit.Ric => rfs * (RootIcRatio != 0 ? RootIcRatio : IcRatio),
-            CssUnit.Lh => LineHeight != 0 ? LineHeight : fs * 1.2,
-            CssUnit.Rlh => RootLineHeight != 0 ? RootLineHeight : rfs * 1.2,
+            CssUnit.XHeight => OfFont(fs * ExRatio),
+            CssUnit.RootXHeight => OfFont(rfs * (RootExRatio != 0 ? RootExRatio : ExRatio)),
+            CssUnit.Cap => OfFont(fs * CapRatio),
+            CssUnit.Rcap => OfFont(rfs * (RootCapRatio != 0 ? RootCapRatio : CapRatio)),
+            CssUnit.Ch => OfFont(fs * ChRatio),
+            CssUnit.Rch => OfFont(rfs * (RootChRatio != 0 ? RootChRatio : ChRatio)),
+            CssUnit.Ic => OfFont(fs * IcRatio),
+            CssUnit.Ric => OfFont(rfs * (RootIcRatio != 0 ? RootIcRatio : IcRatio)),
+            CssUnit.Lh => OfFont(LineHeight != 0 ? LineHeight : fs * 1.2),
+            CssUnit.Rlh => OfFont(RootLineHeight != 0 ? RootLineHeight : rfs * 1.2),
             CssUnit.Vw or CssUnit.Svw => vw,
             CssUnit.Vh or CssUnit.Svh => vh,
             CssUnit.Vi or CssUnit.Svi => (vert ? vh : vw),
