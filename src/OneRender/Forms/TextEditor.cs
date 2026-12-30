@@ -66,6 +66,9 @@ internal sealed class TextEditor
     /// <summary>The value.</summary>
     public ReadOnlySpan<char> Text => new(_buf, 0, _len);
 
+    /// <summary>Counts the changes of the value.</summary>
+    internal int Revision { get; private set; }
+
     /// <summary>The number of code units in the value.</summary>
     public int Length => _len;
 
@@ -117,6 +120,7 @@ internal sealed class TextEditor
         Ensure(text.Length);
         text.CopyTo(_buf);
         _len = text.Length;
+        Revision++;
         Anchor = Focus = _len;
         ValueSets++;
         ClearHistory();
@@ -209,6 +213,7 @@ internal sealed class TextEditor
 
         text.CopyTo(_buf.AsSpan(start));
         _len += delta;
+        Revision++;
         // Insertion cut short by maxlength: the caret still goes after all the text that was offered, as far as the value reaches.
         Anchor = Focus = text.Length < offered ? Math.Min(start + offered, _len) : start + text.Length;
         if (_undoCount > 0)
@@ -361,6 +366,7 @@ internal sealed class TextEditor
 
         with.CopyTo(_buf.AsSpan(pos));
         _len += delta;
+        Revision++;
     }
 
     // ------------------------------------------------------------------ boundaries

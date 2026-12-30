@@ -816,9 +816,23 @@ public sealed partial class InteractivePage
         _lastTime = Math.Max(_lastTime, time);
         _editToken = ct;
         _editOutcome = InputOutcome.None;
+        int before = s.Editor.Revision;
         action(s);
         RevealCaret(s);
-        return _editOutcome | FlushStates(ct);
+        InputOutcome outcome = _editOutcome | FlushStates(ct);
+        return before == s.Editor.Revision ? outcome : outcome | RevealTypedCaret();
+    }
+
+    // Typing also brings the caret into view in the boxes around the field and in the viewport, each with its scroll-padding
+    // (CSS Scroll Snap 1 §3.2: the optimal viewing region is where scrolling brings content, whatever asked for the scroll).
+    private InputOutcome RevealTypedCaret()
+    {
+        if (Active() is null || !EditedFieldShows() || !TryEditRect(composition: false, out Rect caret))
+        {
+            return InputOutcome.None;
+        }
+
+        return ScrollIntoViewCore(_editElement, caret);
     }
 
     // A textarea scrolls to keep the caret in view (a single-line field does it while painting, see Painter.Editing).
@@ -980,6 +994,7 @@ public sealed partial class InteractivePage
         _editToken = ct;
         _editOutcome = InputOutcome.None;
         ReadControlAttributes(_editElement, s);
+        int before = s.Editor.Revision;
         bool handled = s.HandleKey(_editHost!, in input);
         if (!handled && input.Key == "Enter" && !s.Multiline)
         {
@@ -1005,6 +1020,11 @@ public sealed partial class InteractivePage
             if (s.UpdateBlink(input.Time))
             {
                 _editOutcome |= InputOutcome.EditChanged;
+            }
+
+            if (before != s.Editor.Revision)
+            {
+                _editOutcome |= RevealTypedCaret();
             }
         }
 
