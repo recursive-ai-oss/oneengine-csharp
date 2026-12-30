@@ -858,6 +858,12 @@ internal sealed partial class StyleComputer
             _r.Floating = FloatKind.None;
         }
 
+        // A detached style (a keyframe or a position option) has no position of its own to go by.
+        if (!KeepWidthsUnresolved && _r.AnchorData?.Exprs is not null && _r.Position is not (PositionKind.Absolute or PositionKind.Fixed))
+        {
+            ResolveUnpositionedAnchors();
+        }
+
         _r.DisplayWasInlineLevel = _r.Position is PositionKind.Absolute or PositionKind.Fixed && _r.Display.IsInlineLevel;
         if ((_r.Floating != FloatKind.None || _r.Position is PositionKind.Absolute or PositionKind.Fixed || isRoot) && !_r.Display.IsNone && !_r.Display.IsContents)
         {

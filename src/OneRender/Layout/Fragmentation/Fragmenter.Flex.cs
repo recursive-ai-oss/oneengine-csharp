@@ -750,7 +750,7 @@ internal sealed partial class Fragmenter
             // Insets are resolved against the container's rectangle after the plan, which already includes the growth; only a
             // static position was fixed during the flex layout.
             double shift = 0;
-            if (ab.Values.Top.Kind == LengthKind.Auto && ab.Values.Bottom.Kind == LengthKind.Auto)
+            if (StaticInBlockAxis(ab))
             {
                 if (Math.Abs(r.Bottom - g.ContentBottom) <= Eps)
                 {
