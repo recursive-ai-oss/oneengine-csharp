@@ -217,6 +217,14 @@ internal sealed partial class Fragmenter
         }
 
         ref readonly ComputedValues v = ref b.Values;
+        // One with no block size and no containing block of its own has nothing to keep whole, and the positioned boxes that escape it
+        // are fragmented like any other (CSS Break 3 section 5.1).
+        if (_kind == FragmentationKind.Column && v.Position == PositionKind.Static && !v.CreatesTransformContext && !v.WillChangePosition && !v.HasLayoutOrPaintContainment
+            && v.Height.Kind == LengthKind.Auto && _t.FragmentOf(b) is { IsNull: false } own && _t.BorderBoxOf(own.Index).Height <= Eps)
+        {
+            return false;
+        }
+
         return _kind != FragmentationKind.Page || v.OverflowX is OverflowKind.Scroll or OverflowKind.Auto || v.OverflowY is OverflowKind.Scroll or OverflowKind.Auto
             || v.Height.Kind != LengthKind.Auto || v.MaxHeight.Kind != LengthKind.None;
     }
