@@ -534,10 +534,16 @@ internal sealed partial class AnimationController
     // CSS Animations 2 §5.1: on a progress timeline a scroll can cross any phase boundary in either direction.
     private void EmitProgressEvents(ElementEffects e, AnimationInstance a, in EffectSample s)
     {
-        EffectPhase was = a.EventPhase == EffectPhase.Idle ? EffectPhase.Before : a.EventPhase;
-        EffectPhase now = s.Phase == EffectPhase.Idle ? EffectPhase.Before : s.Phase;
         double active = EffectTiming.ActiveDuration(a.Duration, a.Iterations);
         double first = Math.Max(Math.Min(-a.Delay, active), 0);
+        if (s.Phase == EffectPhase.Idle)
+        {
+            EmitIdle(e, a, first);
+            return;
+        }
+
+        EffectPhase was = a.EventPhase == EffectPhase.Idle ? EffectPhase.Before : a.EventPhase;
+        EffectPhase now = s.Phase;
         if (was != now)
         {
             a.EventPhase = now;

@@ -2,6 +2,7 @@ using System.Linq;
 using OneRender.Image;
 using OneRender.Layout;
 using OneRender.Paged;
+using OneRender.Painting;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -11,6 +12,22 @@ public class PagedBreakRulesTests
 {
     private static PagedDocument Doc(string html, PageGeometry? page = null) =>
         PagedDocument.Create("<!DOCTYPE html><html><head><style>html,body{margin:0}" + html, new PagedOptions(FontProviders.CreateDefault()) { DefaultPage = page ?? new PageGeometry(400, 300, 20, 20, 20, 20) });
+
+    [Theory]
+    [InlineData("<div style='break-after:page;height:20px'></div><div><p></p></div>")]
+    [InlineData("<div style='height:20px'></div><div><div><p style='break-before:page'></p></div></div>")]
+    public void TheMarginAfterAForcedBreakIsKeptWhenItCollapsesThroughItsParents(string body)
+    {
+        // CSS Break 3 section 5.2: the margin after a forced break is kept, also where it is the parent's by margin collapsing.
+        PagedDocument doc = Doc("p{margin:30px 0 0;height:10px;background:red}</style></head><body>" + body);
+        var list = new DisplayList();
+        doc.PaintContent(list);
+        Assert.Equal(2, doc.PageCount);
+        double top = doc.GetPage(1).ContentRegion.Y;
+        double[] squares = Enumerable.Range(0, list.Count).Select(i => list[i]).Where(item => item.Kind == ItemKind.FillRect && item.Rect.Height == 10)
+            .Select(item => item.Rect.Y - top).ToArray();
+        Assert.Equal([30.0], squares);
+    }
 
     [Fact]
     public void AFlexItemThatDoesNotFitAPageMovesToTheNextOneAlone()

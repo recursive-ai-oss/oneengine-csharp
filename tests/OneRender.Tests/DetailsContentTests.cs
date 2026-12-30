@@ -20,6 +20,21 @@ public class DetailsContentTests
 
 
     [Fact]
+    public void ItemsReachedThroughDisplayContentsHaveABlockDisplay()
+    {
+        const string children = "<summary style='display:inline'>s</summary><div style='display:inline'>c</div></details></div>";
+        InteractivePage p = Ix.Page("<style>details[open]::details-content{display:contents}</style>"
+            + "<div id=a><details style='display:grid' open>" + children
+            + "<div id=b style='display:grid'><details style='display:contents' open>" + children);
+        foreach (string id in (string[])["a", "b"])
+        {
+            var summary = Ix.Id(p, id).FirstElementChild.FirstElementChild;
+            Assert.Equal("block", p.GetResolvedValue(summary, "display"));
+            Assert.Equal("block", p.GetResolvedValue(summary.NextElementSibling, "display"));
+        }
+    }
+
+    [Fact]
     public void AClosedDetailsShowsOnlyItsSummaryAndAnOpenOneShowsTheContent()
     {
         InteractivePage closed = Ix.Page("<details id=d><summary id=s>Title</summary><div id=c style='height:50px'>Body</div></details>");
