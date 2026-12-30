@@ -823,11 +823,18 @@ public sealed partial class InteractivePage
         return before == s.Editor.Revision ? outcome : outcome | RevealTypedCaret();
     }
 
+    // For tests: typing with and without the reveal does the same layout work.
+    internal bool DisableTypedCaretReveal { get; set; }
+
+    internal int HitTesterFullWalks => _hits.FullWalks;
+
     // Typing also brings the caret into view in the boxes around the field and in the viewport, each with its scroll-padding
     // (CSS Scroll Snap 1 §3.2: the optimal viewing region is where scrolling brings content, whatever asked for the scroll).
     private InputOutcome RevealTypedCaret()
     {
-        if (Active() is null || !EditedFieldShows() || !TryEditRect(composition: false, out Rect caret))
+        // It reads the layout the keystroke left and forces none: what listeners have changed since waits for the host's next flush.
+        if (DisableTypedCaretReveal || Active() is null || _editElement.IsNull || !FocusRules.IsRendered(_editElement, _page.Styled)
+            || !TryEditRect(composition: false, out Rect caret))
         {
             return InputOutcome.None;
         }
