@@ -21,12 +21,16 @@ public sealed partial class HtmlFrontEnd
     private const int MaxSpriteFiles = 64;
     private const int MaxSpriteFileChars = 1 << 21;
     private const int MaxSpriteCharsPerDocument = 1 << 23;
+    private const int MaxSpriteStyles = 64;
 
     // The ids some svg takes from outside itself with the copy each was last given (null: nothing drawable had the id), and the styled nodes of
     // those svgs: when a copy would now differ they are drawn again.
     private readonly Dictionary<(string Id, bool Dark), string?> _svgOutsideIds = new();
     private readonly Dictionary<int, int> _svgBorrowers = [];
     private int _svgCopiedChars;
+
+    // The cascade of a referenced file for one target, null where the file has no style sheet.
+    private readonly Dictionary<(Document File, int Target), DocumentStyles?> _spriteStyles = [];
 
     // Copies of the current cascade, by source node index; cleared whenever the cascade or the document changes.
     private readonly Dictionary<(int Node, bool Dark), string?> _svgCopies = new();
@@ -373,7 +377,8 @@ public sealed partial class HtmlFrontEnd
         }
 
         string name = "or-file-" + (++files) + "-" + target.GetAttribute("id");
-        if (SvgSerializer.Serialize(target, _svgText, dark: dark, referenced: true, idOverride: name) is not { } copy || copies.Length + copy.Length > MaxSvgCopyChars)
+        StyleSource styles = hash < 0 ? default : SpriteStyles(file, target);
+        if (SvgSerializer.Serialize(target, _svgText, styles, dark: dark, referenced: true, idOverride: name) is not { } copy || copies.Length + copy.Length > MaxSvgCopyChars)
         {
             return null;
         }
@@ -415,6 +420,48 @@ public sealed partial class HtmlFrontEnd
         copies.Append(copy);
         CopyNamedInFile(file, target, copy, dark, copies);
         return name;
+    }
+
+    // SVG 2 section 5.6.1: the style sheets of the referenced file style what is copied from it, and Selectors 4 section 9.5 makes the element the
+    // reference's fragment names that file's :target. Only a file that has a style element is cascaded; nothing further is fetched for it.
+    private StyleSource SpriteStyles(Document file, LayoutNode target)
+    {
+        if (_spriteStyles.TryGetValue((file, target.Index), out DocumentStyles? known))
+        {
+            return known is null ? default : new StyleSource(known);
+        }
+
+        if (_spriteStyles.Count >= MaxSpriteStyles)
+        {
+            return default;
+        }
+
+        bool styled = false;
+        for (LayoutNode n = file.DocumentElement; !n.IsNull && !styled; n = NextInTree(n))
+        {
+            styled = n.Kind == NodeKind.Element && n.LocalName == "style";
+        }
+
+        DocumentStyles? made = styled
+            ? DocumentStyles.Create(file, new StyleContext { Target = target }, new StyleSourceOptions { DeclarationValidator = StyleValidation.Validator })
+            : null;
+        _spriteStyles[(file, target.Index)] = made;
+        return made is null ? default : new StyleSource(made);
+    }
+
+    private static LayoutNode NextInTree(LayoutNode n)
+    {
+        if (!n.FirstChild.IsNull)
+        {
+            return n.FirstChild;
+        }
+
+        while (!n.IsNull && n.NextSibling.IsNull)
+        {
+            n = n.Parent;
+        }
+
+        return n.IsNull ? default : n.NextSibling;
     }
 
     private static string PointedAtCopy(string markup, string href, string id) => WithReference(markup, href, "#" + id);

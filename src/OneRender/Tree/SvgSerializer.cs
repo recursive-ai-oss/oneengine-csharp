@@ -1181,7 +1181,7 @@ internal static class SvgSerializer
     internal static readonly string[] CascadedProperties =
     [
         "clip-path", "clip-rule", "color", "cursor", "mask-type", "color-interpolation", "color-rendering", "direction", "display", "dominant-baseline", "fill", "fill-opacity",
-        "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size", "font-stretch", "font-style", "font-variant", "font-weight",
+        "fill-rule", "filter", "flood-color", "flood-opacity", "font-family", "font-size", "font-size-adjust", "font-stretch", "font-style", "font-variant", "font-weight",
         "image-rendering", "isolation", "letter-spacing", "lighting-color", "marker-end", "marker-mid", "marker-start", "mask", "mix-blend-mode", "opacity", "paint-order",
         "pointer-events", "shape-rendering", "stop-color", "stop-opacity", "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
         "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-rendering", "text-shadow",
