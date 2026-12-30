@@ -314,21 +314,21 @@ public sealed partial class InteractivePage
         s.View.ScrollX = Math.Clamp(sx, 0, Math.Max(0, Math.Ceiling(total - w - 1)));
     }
 
-    // The scroll offset of a single-line field, for <c>scrollLeft</c>: of the one being edited, or one a script scrolled; negative for any other node.
-    internal double FieldScrollLeft(Node element)
+    // The scroll offset of a single-line field, for <c>scrollLeft</c>: of the one being edited, or one a script scrolled; null for any other node.
+    internal double? FieldScrollLeft(Node element)
     {
         if (Active() is { } active && _editElement.Equals(element))
         {
             if (active.Multiline)
             {
-                return -1;
+                return null;
             }
 
             SyncFieldScroll(active);
             return active.View.ScrollX;
         }
 
-        return !element.IsNull && _page.Form.TryGetText(element, out TextEditSession s) && !s.Multiline && s.View.ScrollX > 0 ? s.View.ScrollX : -1;
+        return !element.IsNull && _page.Form.TryGetText(element, out TextEditSession s) && !s.Multiline && s.View.ScrollX != 0 ? s.View.ScrollX : null;
     }
 
     // element.scrollLeft, scrollTo and scrollBy on a single-line text field move its text inside it (HTML §15.5.1).
@@ -347,8 +347,10 @@ public sealed partial class InteractivePage
 
         double zoom = control.Values.Zoom;
         double max = Math.Max(0, _queries.ScrollWidth(element) - _queries.ClientWidth(element));
-        double was = Math.Max(0, FieldScrollLeft(element)) / zoom;
-        double x = Math.Clamp(Finite(left) + (relative ? was : 0), 0, max);
+        double was = (FieldScrollLeft(element) ?? 0) / zoom;
+        // CSSOM View: in a right-to-left field the scroll origin is the right edge and the offsets run down from zero.
+        bool rtl = control.Values.Direction == DirectionKind.Rtl;
+        double x = Math.Clamp(Finite(left) + (relative ? was : 0), rtl ? -max : 0, rtl ? 0 : max);
         if (x == was)
         {
             return false;

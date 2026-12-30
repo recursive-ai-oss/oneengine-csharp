@@ -54,7 +54,7 @@ internal sealed class FormState
 
         foreach (KeyValuePair<int, TextEditSession> kv in _text)
         {
-            if (kv.Value.View.ScrollX > 0 && kv.Value.View != ActiveView)
+            if (kv.Value.View.ScrollX != 0 && kv.Value.View != ActiveView)
             {
                 yield return (kv.Key, kv.Value.View.ScrollX);
             }
