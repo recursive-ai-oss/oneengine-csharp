@@ -311,7 +311,7 @@ internal static partial class PropertyAnimator
             case PropertyId.FlexShrink: v.FlexShrink = Math.Max(0, value); break;
             case PropertyId.FontWeight: v.FontWeight = Math.Clamp(value, 1, 1000); break;
             case PropertyId.FontStretch: v.FontStretch = Math.Max(0, value); break;
-            case PropertyId.FontSizeAdjust: v.Ext.FontSizeAdjust = Math.Max(0, value); break;
+            case PropertyId.FontSizeAdjust: v.Ext.FontSizeAdjust = Math.Max(double.Epsilon, value); break; // 0 is none; the smallest value is the number 0
             case PropertyId.Order: v.Order = ToInt(value); break;
             case PropertyId.ColumnCount: v.ColumnCount = Math.Max(1, ToInt(value)); break;
             case PropertyId.Orphans: v.Orphans = Math.Max(1, ToInt(value)); break;

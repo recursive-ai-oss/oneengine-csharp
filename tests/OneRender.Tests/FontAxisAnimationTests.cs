@@ -24,6 +24,9 @@ public class FontAxisAnimationTests
         Assert.Equal(expected, At("font-variation-settings", from, to, progress));
 
     [Fact]
+    public void AnExtrapolatedSizeAdjustStopsAtZeroNotNone() => Assert.Equal("0", At("font-size-adjust", "0.5", "2", "-2"));
+
+    [Fact]
     public void AnExtrapolatedObliqueAngleStopsAtARightAngle() =>
         Assert.Equal("oblique -90deg", At("font-style", "oblique -90deg", "oblique 90deg", "-2"));
 }
