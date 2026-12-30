@@ -265,8 +265,7 @@ public sealed partial class MutableDocument
         List<int> inTree = c.Tree;
         walk.Clear();
         inTree.Clear();
-        int mark = c.NextMark(slots);
-        int[] seen = c.Seen;
+        c.ForgetSeen();
         for (int block = 0; block * Block < slots; block++)
         {
             if (_slotStamps[block] <= since)
@@ -283,7 +282,7 @@ public sealed partial class MutableDocument
         int placed = 0;
         while (walk.TryPop(out int s))
         {
-            if (seen[s] == mark)
+            if (c.WasSeen(s))
             {
                 continue;
             }
@@ -294,8 +293,8 @@ public sealed partial class MutableDocument
             }
 
             bool was = c.IndexOfSlot[s] >= 0;
-            bool now = InTree(c, s, mark);
-            seen[s] = mark;
+            bool now = InTree(c, s);
+            c.See(s);
             int oldContent = a.Kind[s] == (byte)NodeKind.Element ? a.Aux[s] : -1;
             int content = _kind[s] == (byte)NodeKind.Element ? _aux[s] : -1;
 
@@ -364,12 +363,12 @@ public sealed partial class MutableDocument
     }
 
     // Whether the node is in the document's tree, shadow trees and template contents included.
-    private bool InTree(SlotColumns c, int s, int mark)
+    private bool InTree(SlotColumns c, int s)
     {
         while (true)
         {
             // What was placed already has its answer.
-            if (c.Seen[s] == mark)
+            if (c.WasSeen(s))
             {
                 return c.IndexOfSlot[s] >= 0;
             }
@@ -717,20 +716,25 @@ internal sealed class SlotColumns
     // For a document with custom element facts: the slots of elements that are not defined unless their own data says otherwise.
     public ulong[]? Undefined;
 
-    // The slots a patch has placed carry its mark.
-    public int[] Seen = [];
-    private int _mark;
+    // The slots a patch has placed, a bit each.
+    private ulong[] _seen = [];
 
-    public int NextMark(int slots)
+    public void ForgetSeen()
     {
-        if (Seen.Length < slots || _mark == int.MaxValue)
+        int words = (IndexOfSlot.Length + 63) / 64;
+        if (_seen.Length < words)
         {
-            Seen = new int[IndexOfSlot.Length];
-            _mark = 0;
+            _seen = new ulong[words];
         }
-
-        return ++_mark;
+        else
+        {
+            Array.Clear(_seen);
+        }
     }
+
+    public bool WasSeen(int slot) => (_seen[slot >> 6] & (1UL << slot)) != 0;
+
+    public void See(int slot) => _seen[slot >> 6] |= 1UL << slot;
 
     // Arrays kept at their size for another version.
     public void Reuse() => MapTaken = false;
