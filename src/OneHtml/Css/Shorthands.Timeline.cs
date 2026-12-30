@@ -153,17 +153,11 @@ public static partial class Shorthands
         for (int i = 0; i < names.Length; i++)
         {
             string value = longhand(names[i]);
+            // Split by tokens: a comma escaped in a name or held in a string separates nothing.
             var list = new List<string>();
-            int depth = 0, from = 0;
-            for (int at = 0; at <= value.Length; at++)
+            foreach (TokenRange item in SplitCommas(TokenRange.Parse(value).Trim()))
             {
-                char c = at < value.Length ? value[at] : ',';
-                depth += c == '(' ? 1 : c == ')' ? -1 : 0;
-                if (c == ',' && (depth <= 0 || at == value.Length))
-                {
-                    list.Add(value[from..at].Trim());
-                    from = at + 1;
-                }
+                list.Add(item.RawText());
             }
 
             if (value is "" or "initial" or "inherit" or "unset" or "revert" or "revert-layer" || (i > 0 && list.Count != lists[0].Count))
