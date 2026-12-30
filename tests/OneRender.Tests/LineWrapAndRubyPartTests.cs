@@ -17,7 +17,7 @@ public class LineWrapAndRubyPartTests
     [Theory]
     [InlineData("!bbb", "normal")]
     [InlineData(")bbb", "normal")]
-    [InlineData("?bbb", "pre-wrap")]
+    [InlineData("}}}", "pre-wrap")]
     [InlineData("/bbb", "pre-wrap")]
     public void ALineWrapsAfterASpaceWhateverFollows(string rest, string whiteSpace)
     {
