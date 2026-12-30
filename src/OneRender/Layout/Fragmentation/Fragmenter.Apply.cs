@@ -1107,6 +1107,17 @@ internal sealed partial class Fragmenter
         int rs = oof ? _af[0].KStart : p.KStart, re = oof ? _af[0].KEnd : p.KEnd;
         AFrame rangeFrame = oof ? default : p;
         int kS = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p);
+        if (oof && r.Y < 0 && kS < p.KStart && !p.Oof && _t.FirstChildOf(c) is int text and >= 0 && (FragmentKind)_t.KindOf(text) == FragmentKind.Line
+            && cTop + _t.BorderBoxOf(text).Bottom > YsV(p.KStart, in rangeFrame) + Eps && Math.Abs(YsV(p.KStart, in rangeFrame) - p.SrcTop) <= Eps)
+        {
+            // The box reaches above a containing block which a break put at the top of a fragmentainer, and its first line does not
+            // fit before that break: a line is not cut (Break 3 section 4.1), so the box starts at the top with its containing block.
+            kS = p.KStart;
+            double at = YsV(kS, in rangeFrame);
+            cBot += at - cTop;
+            cTop = at;
+        }
+
         bool staticMoved = false;
         if (oof && p.HasLast && box.Values.Position == PositionKind.Absolute && StaticInBlockAxis(box)
             && !ParentIsFlexOrGrid(c) && cTop >= p.LastFlowBottom - Eps)
