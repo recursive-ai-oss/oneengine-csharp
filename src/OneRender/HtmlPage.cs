@@ -971,6 +971,11 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                     case AtRuleKind.Layer:
                         // @layer a, b; fixes the order of the names; @layer a { } puts its rules in that layer.
                         LayerRule layerRule = node.AsLayer()!.Value;
+                        if (!layerRule.IsValid)
+                        {
+                            break;
+                        }
+
                         foreach (string layerName in layerRule.Names)
                         {
                             string trimmed = layerName.Trim();
