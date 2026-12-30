@@ -1,4 +1,5 @@
 using OneRender.Image;
+using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Tests.Support;
 using OneRender.Painting;
@@ -286,5 +287,16 @@ public class TableModelTests
     {
         TableLayoutTests.Lay l = TableLayoutTests.Run(table);
         Assert.Equal(TextAlignKind.Justify, l.P.Styled.FindBySource(l.P.Document.GetElementById("a").Index).Values.TextAlign);
+    }
+
+    [Theory]
+    [InlineData("margin-left:20%", "margin-left", "40px")]
+    [InlineData("margin:auto 0", "margin-top", "75px")]
+    public void ACaptionInAVerticalTableResolvesItsMarginsAlongTheTableHeight(string style, string property, string expected)
+    {
+        var p = InteractivePage.Create(
+            "<!DOCTYPE html><div style='display:table;width:300px;height:200px;writing-mode:vertical-lr'><div id=a style='display:table-caption;height:50px;width:120px;writing-mode:horizontal-tb;"
+            + style + "'>c</div></div>", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "a"), property));
     }
 }
