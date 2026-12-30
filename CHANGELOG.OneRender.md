@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (fonts, ruby and line text)
+
+- Small capitals are not synthesized for a font that has the feature, and spaces and private-use characters do not by themselves synthesize subscripts or superscripts.
+- A variation sequence is drawn with the first listed font that has the sequence, and the optical size of a face follows its `size-adjust`.
+- Ruby parts inserted by script lay out as in a fresh page.
+- `ruby-overhang` does not overlap a bracket the font sets at half width, a raised initial letter stays raised under `text-box-trim`, and a full stop or comma keeps its width at the end of a line.
+
 ### Fixed (animation start times)
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
