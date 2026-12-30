@@ -1008,6 +1008,13 @@ public sealed partial class HtmlFrontEnd
                 _tree.DivideNatural(idx, contentImage.Resolution);
             }
 
+            else if (contentImage.Kind == ImageSourceKind.None && replaced == ReplacedKind.Image && Images is Painting.IImageDensity chosen
+                && element.LocalName.Equals("img", StringComparison.Ordinal) && chosen.DensityOf(element) is var density && density != 1
+                && !src.IsEmpty && Images.TryGetImage(src.ToString(), out _))
+            {
+                _tree.DivideNatural(idx, density);
+            }
+
             _tree.SetReplacedSource(idx, src);
             ApplySizeAttributes(element, idx, replaced);
             if (replaced == ReplacedKind.Canvas)

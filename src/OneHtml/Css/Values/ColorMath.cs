@@ -86,6 +86,8 @@ internal static class ColorMath
     private const double Alpha2020 = 1.09929682680944;
     private const double Beta2020 = 0.018053968510807;
 
+    // The piecewise ITU-R BT.2020 transfer function, which the web-platform-tests reftests and browsers decode rec2020 with. The current
+    // CSS Color 4 text gives a pure 2.4 gamma (BT.1886) instead.
     private static double R2020ToLinear(double v)
     {
         double a = Math.Abs(v);
@@ -177,8 +179,13 @@ internal static class ColorMath
     {
         double[] hsl = SrgbToHsl(r, g, b);
         double w = Math.Min(r, Math.Min(g, b));
-        double bl = 1 - Math.Max(r, Math.Max(g, b));
-        return [hsl[0], w * 100, bl * 100];
+        double max = Math.Max(r, Math.Max(g, b));
+        double bl = 1 - max;
+        // Outside the sRGB gamut HSL may turn the hue half way round to keep its saturation positive; HWB has no saturation to sign, and
+        // whiteness and blackness give the color back only with the hue as it is.
+        double lightness = (w + max) / 2;
+        double hue = max != w && (max - lightness) / Math.Min(lightness, 1 - lightness) < 0 ? (hsl[0] + 180) % 360 : hsl[0];
+        return [hue, w * 100, bl * 100];
     }
 
     private static double[] LabToXyz50(double l, double a, double b)
@@ -627,6 +634,11 @@ internal static class ColorMath
             else if (alpha != 0)
             {
                 o[i] = ((va * aa * (1 - t)) + (vb * ba * t)) / alpha;
+            }
+            else if (!aAlphaMissing || !bAlphaMissing)
+            {
+                // Color 4 section 12.3: with no alpha to divide by, the premultiplied components stand, and they are 0.
+                o[i] = 0;
             }
             else
             {

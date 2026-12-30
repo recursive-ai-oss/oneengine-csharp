@@ -342,6 +342,11 @@ public static class ComputedStyleSerializer
             return new ColorValue(function).Resolve(node.Values.Color).ToCss();
         }
 
+        if (property == "border-image-source" && value.Contains("currentcolor", StringComparison.Ordinal))
+        {
+            return value.Replace("currentcolor", node.Values.Color.ToCss(), StringComparison.Ordinal);
+        }
+
         bool box = !fragment.IsNull && fragment.Kind == FragmentKind.Box;
         switch (property)
         {

@@ -678,7 +678,7 @@ internal sealed class TextEditSession
             return Editor.Focus;
         }
 
-        if (double.IsNaN(_goalX) && g.TryCaret(focus, out double x, out _, out _))
+        if (double.IsNaN(_goalX) && (g.TryAlong(focus, out double x) || g.TryCaret(focus, out x, out _, out _)))
         {
             _goalX = x;
         }

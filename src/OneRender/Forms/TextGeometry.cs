@@ -414,6 +414,7 @@ internal readonly struct TextGeometry
         GlyphRun run = _tree.GetGlyphRun(id);
         ReadOnlySpan<double> xs = _tree.GlyphX(in run);
         ReadOnlySpan<int> clusters = _tree.GlyphClusters(in run);
+        double width = IsTurned(f) ? bb.Height : bb.Width;
         double lx = docX - bb.X;
         if (xs.Length == 0)
         {
@@ -426,7 +427,7 @@ internal readonly struct TextGeometry
         for (int k = 0; k < xs.Length; k++)
         {
             int c = Math.Clamp(clusters[k], start, max);
-            double edge = run.RightToLeft ? (k + 1 < xs.Length ? xs[k + 1] : bb.Width) : xs[k];
+            double edge = run.RightToLeft ? (k + 1 < xs.Length ? xs[k + 1] : width) : xs[k];
             double d = Math.Abs(lx - edge);
             if (d < bestDist)
             {
@@ -435,7 +436,7 @@ internal readonly struct TextGeometry
             }
         }
 
-        double endEdge = run.RightToLeft ? 0 : bb.Width;
+        double endEdge = run.RightToLeft ? 0 : width;
         if (Math.Abs(lx - endEdge) < bestDist)
         {
             result = max;
@@ -490,6 +491,11 @@ internal readonly struct TextGeometry
     /// <summary>The offset one visual line up or down at the given x, or <paramref name="offset"/> when there is no such line.</summary>
     public int MoveVertical(int offset, int lines, double goalX)
     {
+        if (FragmentAt(offset) is >= 0 and int at && IsTurned(at))
+        {
+            return MoveAcross(offset, at, lines, goalX);
+        }
+
         if (!TryCaret(offset, out _, out double y, out double h))
         {
             return offset;
@@ -509,6 +515,78 @@ internal readonly struct TextGeometry
         }
 
         return target;
+    }
+
+    // A vertical line is measured along its inline axis, which runs down the page, or up it in sideways-lr.
+    private bool IsTurned(int f) => _tree.Boxes.Make(_tree.BoxOf(f)).Values.OwnFrame != Style.FlowFrame.HorizontalTb;
+
+    private double AlongStart(int f)
+    {
+        Rect bb = _tree.AbsoluteBorderBox(_tree.Make(f));
+        return _tree.Boxes.Make(_tree.BoxOf(f)).Values.OwnFrame == Style.FlowFrame.SidewaysLr ? -bb.Bottom : bb.Y;
+    }
+
+    /// <summary>In vertical text, how far along its line the caret at <paramref name="offset"/> is; false in horizontal text.</summary>
+    public bool TryAlong(int offset, out double along)
+    {
+        int f = FragmentAt(offset);
+        along = f >= 0 && IsTurned(f) ? AlongStart(f) + LocalX(f, offset) : 0;
+        return f >= 0 && IsTurned(f);
+    }
+
+    // The line before or after that of fragment `from` in vertical text, where lines are columns and a height does not tell them apart.
+    private int MoveAcross(int offset, int from, int lines, double goalAlong)
+    {
+        ReadOnlySpan<char> text = _text.Text;
+        int start = _tree.TextStartOf(from), end = start + _tree.TextLengthOf(from);
+        end -= end > start && TextCharAt(from, end - 1) == '\n' ? 1 : 0;
+        int other = -1;
+        if (lines > 0)
+        {
+            other = NextFragment(from);
+            int after = Math.Clamp(Math.Max(offset, end), 0, text.Length);
+            int feed = text[after..].IndexOf('\n');
+            int next = feed < 0 ? -1 : after + feed + 1;
+
+            // An empty line has no fragment: it is the one after the next line feed.
+            if (next >= 0 && (other < 0 || next < _tree.TextStartOf(other)))
+            {
+                return next;
+            }
+        }
+        else if (offset > end + 1)
+        {
+            return offset - 1;
+        }
+        else if (offset > end)
+        {
+            other = from;
+        }
+        else
+        {
+            for (int i = FirstFragment(); i >= 0 && i != from; i = NextFragment(i))
+            {
+                other = i;
+            }
+
+            if (start > 1 && (uint)(start - 1) < (uint)text.Length && text[start - 1] == '\n' && text[start - 2] == '\n')
+            {
+                return start - 1;
+            }
+
+            if (other < 0 && start > 0)
+            {
+                return start - 1;
+            }
+        }
+
+        if (other < 0)
+        {
+            return offset;
+        }
+
+        double along = goalAlong - AlongStart(other);
+        return OffsetOnFragment(other, _tree.AbsoluteBorderBox(_tree.Make(other)).X + along);
     }
 
     private bool LastLineContains(int offset)

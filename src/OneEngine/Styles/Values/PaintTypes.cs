@@ -273,7 +273,11 @@ public sealed class ImageSpec : IEquatable<ImageSpec>
         return new ImageSpec(Kind, Url, Gradient?.Scaled(f), FilterInner?.Scaled(f), FilterOps?.Scaled(f), Resolution, Set, FadeItems, Painted) { Request = Request };
     }
 
-    internal static ImageSpec FromSet(ImageSpec chosen, double resolution, ImageSetItem[] set) => new(chosen.Kind, chosen.Url, chosen.Gradient, chosen.FilterInner, chosen.FilterOps, chosen.Kind == ImageSourceKind.Url ? resolution : 1, set, chosen.FadeItems, chosen.Painted) { Request = chosen.Request };
+    internal static ImageSpec FromSet(ImageSpec chosen, double resolution, ImageSetItem[] set) => new(chosen.Kind, chosen.Url, chosen.Gradient, chosen.FilterInner, chosen.FilterOps, chosen.Kind == ImageSourceKind.Url ? ClampResolution(resolution) : 1, set, chosen.FadeItems, chosen.Painted) { Request = chosen.Request };
+
+    // A page writes the density, so what divides an image's size by it is kept in a range where the quotient is finite and not zero.
+    // At the low end an image is already as large as layout lets it be, at the high end it is a small fraction of a pixel.
+    internal static double ClampResolution(double resolution) => Math.Clamp(resolution, 1e-6, 1e6);
 
     /// <summary>The arguments of a <see cref="ImageSourceKind.CrossFade"/> image with their computed percentages, or null.</summary>
     internal CrossFadeItem[]? FadeItems { get; }

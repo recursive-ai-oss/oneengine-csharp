@@ -480,6 +480,43 @@ internal sealed class FaceEntry
 
     private const int MaxInstances = 256;
 
+    // What the engine reads from the font's own tables, found once: a damaged or hostile table can list tens of thousands of records, and
+    // the questions are asked for every cluster or run.
+    private int _sequences = int.MinValue;
+    private int _capsFeatures = -1;
+
+    public bool HasVariationSequence(int codePoint, int selector)
+    {
+        if (Face is not { } face)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> cmap = face.GetTable("cmap").Span;
+        if (_sequences == int.MinValue)
+        {
+            _sequences = VariationSequences.Locate(cmap);
+        }
+
+        return VariationSequences.Contains(cmap, _sequences, codePoint, selector);
+    }
+
+    // Whether the GSUB feature list has the feature of one of the GsubFeatures flags.
+    public bool HasCapsFeature(int feature)
+    {
+        if (_capsFeatures < 0)
+        {
+            if (Face is not { } face)
+            {
+                return false;
+            }
+
+            _capsFeatures = GsubFeatures.Read(face.GetTable("GSUB").Span);
+        }
+
+        return (_capsFeatures & feature) != 0;
+    }
+
     // Glyph coverage that survives damaged tables: a font whose cmap is corrupt loads fine (tables are read lazily) and then
     // throws on first lookup. That marks the face failed, reports it, and counts as "no glyph".
     public bool HasGlyph(int codePoint, FontCatalog owner)

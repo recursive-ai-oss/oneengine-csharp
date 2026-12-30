@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline shorthands)
+
+- `scroll-timeline`, `view-timeline` and `view-timeline-inset` serialize without the default axis and `auto` insets, and write equal insets once.
+
 ### Fixed (negations and the shadow host)
 
 - `:not()` matches a shadow host from inside its tree only when one of its arguments could be asked of the featureless host: `:not(.a:host)` no longer matches it.
