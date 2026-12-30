@@ -253,7 +253,8 @@ public readonly struct ImportRule
                     continue;
                 }
 
-                if (v.IsFunctionNamed("layer"))
+                // CSS Cascade 5 §2: layer() with no layer name in it is not the layer clause, so it is read as part of the media query list.
+                if (v.IsFunctionNamed("layer") && IsLayerName(v.Children.Trimmed()))
                 {
                     _hasLayer = true;
                     _layerName = v.Children.Trimmed().Raw.ToString();
@@ -280,6 +281,31 @@ public readonly struct ImportRule
         {
             _media = new CssRange(mediaStart, mediaEnd);
         }
+    }
+
+    // <layer-name> is identifiers joined by dots, with no white space, none of them a CSS-wide keyword.
+    private static bool IsLayerName(ComponentValueList values)
+    {
+        bool wantName = true;
+        foreach (ComponentValue v in values)
+        {
+            if (v.Kind != ComponentValueKind.Token)
+            {
+                return false;
+            }
+
+            CssToken t = v.Token;
+            if (wantName
+                ? t.Kind != CssTokenKind.Ident || CssWideKeywords.FromName(t.Value) != CssWideKeyword.None
+                : t.Kind != CssTokenKind.Delim || v.Raw is not ".")
+            {
+                return false;
+            }
+
+            wantName = !wantName;
+        }
+
+        return !wantName;
     }
 
     /// <summary>The underlying node.</summary>
@@ -366,9 +392,15 @@ public readonly struct NamespaceRule
             {
                 prefix = v.Token.Value;
             }
+            else if (uri is null && CssAtRules.UrlOrString(v) is { } named)
+            {
+                uri = named;
+            }
             else
             {
-                uri ??= CssAtRules.UrlOrString(v);
+                // CSS Namespaces 3 §2: anything else in the prelude makes the rule invalid.
+                uri = null;
+                break;
             }
         }
 

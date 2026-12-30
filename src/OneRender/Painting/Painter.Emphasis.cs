@@ -67,30 +67,16 @@ public sealed partial class Painter
 
         bool over = TextExt.EmphasisOver(in sided, chinese);
         // CSS Text Decoration 4 section 3.4: the marks are drawn as if each character had the mark as its ruby annotation. The annotation
-        // row lies outside the box's inline box (its line-height, half-leading included), has the mark font's line-height of 1 and
-        // centers the mark's own ascent and descent in it.
+        // row has the mark font's line-height of 1 and centers the mark's own ascent and descent in it.
         FontMetricsInfo mm = _fonts.GetMetrics(in mv);
         double ma = Math.Round(mm.Ascent * _dpr, MidpointRounding.AwayFromZero) / _dpr, md = Math.Round(mm.Descent * _dpr, MidpointRounding.AwayFromZero) / _dpr;
         double rowHeight = mv.FontSize;
-        Length declared = combined ? line.LineHeight : v.LineHeight;
-        double lineHeight = declared.Kind switch
-        {
-            LengthKind.Number => Math.Floor(declared.Value * v.FontSize),
-            LengthKind.Px => Math.Floor(declared.Value),
-            LengthKind.Percent => Math.Floor(declared.Value / 100 * v.FontSize),
-            LengthKind.Calc => Math.Floor(declared.Resolve(v.FontSize)),
-            _ => a + d + m.LineGap,
-        };
-        double leading = lineHeight - (a + d);
-        double halfTop = Math.Floor((leading * _dpr / 2) + 1e-9) / _dpr;
-        double halfBottom = leading - halfTop;
         double inRow = (Math.Floor(((rowHeight - (ma + md)) * _dpr / 2) + 1e-9) / _dpr) + ma;
-        // The row sits directly against the content area of the characters, inside the half-leading (as a ruby annotation does); in vertical
-        // text the row belongs to the line and lies outside the line-height box.
+        // The row sits directly against the content area of the characters, inside the half-leading (as a ruby annotation does).
         bool horizontal = lineFrame == FlowFrame.HorizontalTb;
         // As a ruby annotation row does in browsers, an over row in horizontal text ends 0.8 em above the baseline rather than at the content area.
         double inset = over && horizontal ? a - (Math.Round(v.FontSize * 0.8 * _dpr, MidpointRounding.AwayFromZero) / _dpr) : 0;
-        double markBaseline = over ? oy - a - (horizontal ? 0 : halfTop) - rowHeight + inRow + inset : oy + d + (horizontal ? 0 : halfBottom) + inRow;
+        double markBaseline = over ? oy - a - rowHeight + inRow + inset : oy + d + inRow;
         PaintColor color = _maskText ? PaintColor.Black : ToColor(ext.EmphasisColor, textColor);
         if (color.IsTransparent)
         {
@@ -122,7 +108,7 @@ public sealed partial class Painter
             if (draw)
             {
                 // The one mark of a composition: its row is centered this far to the side of the line's central baseline.
-                double aside = ((a + d) / 2) + halfTop + (rowHeight / 2);
+                double aside = ((a + d) / 2) + (rowHeight / 2);
                 double markX = cell.X + (cell.Width / 2) + (over ? aside : -aside), markY = cell.Y + (cell.Height / 2);
                 sink.Verbs.Clear();
                 sink.Coords.Clear();

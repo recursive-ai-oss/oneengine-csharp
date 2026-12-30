@@ -157,8 +157,8 @@ internal static class SvgValues
     }
 
     /// <summary>The element's own value as the start of a composed one: the cascaded text in computed form, else the initial value.</summary>
-    public static string Underlying(string name, string? cascaded) =>
-        string.IsNullOrWhiteSpace(cascaded) ? Initial(name) : Normalize(name, cascaded, null, 0, default, false);
+    public static string Underlying(string name, string? cascaded, ColorValue current) =>
+        string.IsNullOrWhiteSpace(cascaded) ? Initial(name) : Normalize(name, cascaded, null, 0, current, false);
 
     /// <summary>
     /// Web Animations 1 section 5.4.4: <paramref name="value"/> added to the underlying value, number by number (CSS Values 4 section 3).

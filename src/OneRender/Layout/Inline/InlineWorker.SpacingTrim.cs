@@ -231,7 +231,8 @@ internal sealed partial class InlineWorker
         {
             SpacingTrims.SpaceAll => false,
             SpacingTrims.TrimBoth or SpacingTrims.Auto => true,
-            _ => widthWithIt > avail + Eps, // allow-end: only when it does not otherwise fit
+            // Only when it does not otherwise fit; the min-content width counts the whole mark, as browsers do.
+            _ => !_measureMin && widthWithIt > avail + Eps,
         };
         return trim ? BlankHalf(in el, in cl) : 0;
     }

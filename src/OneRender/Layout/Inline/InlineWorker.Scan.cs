@@ -345,7 +345,9 @@ internal sealed partial class InlineWorker
                             continue; // CSS Text 3 §4.1.2: collapsible spaces at the start of a line are removed
                         }
 
-                        if (placed > 0 && wrap && _soft[pos] != 0 && _opp[pos] == OppNone && pos != softPos)
+                        // A break given back to save a line from overflowing does not make the min-content width narrower than the longest
+                        // word or phrase (CSS Text 4 word-break: keep-all and auto-phrase).
+                        if (placed > 0 && wrap && !_measureMin && _soft[pos] != 0 && _opp[pos] == OppNone && pos != softPos)
                         {
                             softE = e; softC = i; softPos = pos; softW = wTrim - trailAuto;
                         }

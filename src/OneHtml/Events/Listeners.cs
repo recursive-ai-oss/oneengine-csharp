@@ -25,6 +25,13 @@ public readonly struct ListenerOptions
     public bool? Passive { get; init; }
 
     /// <summary>
+    /// A host's own listener, which only observes. It is called like any other, and it is not counted when the dispatch looks for listeners of
+    /// the event's type before it tries the legacy name (<c>mousewheel</c>, the <c>webkit</c> animation and transition events), so the page's
+    /// listeners of the legacy name are called as if it were not there. Default false.
+    /// </summary>
+    public bool Observer { get; init; }
+
+    /// <summary>
     /// An abort signal: when it is already canceled the listener is not added, and when it is canceled later the listener is removed
     /// (DOM 2.7 "add an event listener"). Pass the token of the script runtime's abort signal.
     /// </summary>
@@ -43,6 +50,7 @@ internal sealed class ListenerEntry
     public bool Capture;
     public bool Once;
     public bool Passive;
+    public bool Observer;
     public bool Removed;
     public bool IsHandler;       // an event handler IDL attribute (HTML 8.1.8.1): its callback is replaced in place
     public EventListenerList? Owner;
@@ -341,12 +349,12 @@ public sealed class EventListenerList
         }
     }
 
-    internal bool HasType(string type, bool nonPassiveOnly)
+    internal bool HasType(string type, bool nonPassiveOnly, bool pageOnly = false)
     {
         for (int i = 0; i < _count; i++)
         {
             ListenerEntry e = _items[i];
-            if (!e.Removed && (!e.IsHandler || e.Callback is not null) && (!nonPassiveOnly || !e.Passive) && string.Equals(e.Type, type, StringComparison.Ordinal))
+            if (!e.Removed && (!e.IsHandler || e.Callback is not null) && (!nonPassiveOnly || !e.Passive) && (!pageOnly || !e.Observer) && string.Equals(e.Type, type, StringComparison.Ordinal))
             {
                 return true;
             }

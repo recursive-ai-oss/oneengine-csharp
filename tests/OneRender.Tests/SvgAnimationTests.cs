@@ -182,6 +182,28 @@ public class SvgAnimationTests
         Assert.Equal(Raster(whole).Pixels, after.Pixels);
     }
 
+    // CSS Color 5: currentcolor inside color-mix() follows the color of the element that paints, also after it changes.
+    [Fact]
+    public void AMixWithCurrentColorFillsWithTheElementsColor()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>body{margin:0}#c{color:red}#c.green{color:green}</style>"
+            + "<div id=c><svg><rect width=100 height=100 fill='color-mix(in hsl, transparent 0%, currentColor 100%)' /></svg></div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()));
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        var options = new PaintOptions(400, 300) { Fonts = FontProviders.CreateDefault() };
+        byte[] Shown()
+        {
+            p.Repaint(painter, list, options);
+            return DisplayListRasterizer.Render(list.Current, 100, 100).Pixels.AsSpan(((50 * 100) + 50) * 4, 4).ToArray();
+        }
+
+        Assert.Equal([255, 0, 0, 255], Shown());
+        md.GetElementById("c").SetAttribute("class", "green");
+        p.Flush();
+        Assert.Equal([0, 128, 0, 255], Shown());
+    }
+
     [Fact]
     public void LaterBeginsWinAndSumOnEarlierOnes()
     {

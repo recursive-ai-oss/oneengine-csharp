@@ -76,6 +76,11 @@ public sealed partial class StyledTree
     private ComputedStyle?[] _oldCustom = new ComputedStyle?[64];
     private bool _customDirty;
 
+    // The cascaded style a node had before the latest restyle of it, kept for the values only the cascade holds.
+    private ComputedStyle?[] _oldCascade = new ComputedStyle?[64];
+    private ComputedStyle? _priorCascade;
+    private int _priorNode = -1;
+
     /// <summary>The motion controller whose running transitions and animations of custom properties override the cascaded values; null when the page has none.</summary>
     internal Animation.AnimationController? CustomMotion { get; set; }
     private ComputedStyle? _customPrevious;
@@ -183,6 +188,12 @@ public sealed partial class StyledTree
     /// <summary>The custom properties a node had before its first change in the current change set (valid for a node with a pending style change).</summary>
     internal IReadOnlyDictionary<string, string>? OldCustomOf(int node) => _svgStates is not null && _svgStates.TryGetValue(node, out SvgMotionState? s) ? s.OldValues : _oldCustom[node]?.CustomProperties;
 
+    /// <summary>The cascaded style of an element.</summary>
+    internal ComputedStyle? CascadeOf(int node) => _custom[node];
+
+    /// <summary>The cascaded style a node had before its first change in the current change set (valid for a node with a pending style change).</summary>
+    internal ComputedStyle? OldCascadeOf(int node) => _oldCascade[node];
+
     /// <summary>Records the custom properties the cascade computed when the node was built.</summary>
     internal void SetCustom(int node, ComputedStyle? style) => _custom[node] = style;
 
@@ -197,6 +208,8 @@ public sealed partial class StyledTree
         {
             return;
         }
+
+        (_priorNode, _priorCascade) = (node, current);
 
         // Where nothing reads the old values the sets are not compared: a new style object is taken for a change, which at worst computes
         // the children once more. Building and comparing the sets costs far more, as they can hold thousands of entries.
@@ -1266,6 +1279,8 @@ public sealed partial class StyledTree
 
         bool customChanged = _customDirty;
         _customDirty = false;
+        ComputedStyle? cascadeWas = _priorNode == n ? _priorCascade : _custom[n];
+        (_priorNode, _priorCascade) = (-1, null);
         if (next.Index == _style[n] && !_forceRestyle)
         {
             if (!customChanged)
@@ -1283,6 +1298,7 @@ public sealed partial class StyledTree
         {
             _oldStyle[n] = _style[n];
             _oldCustom[n] = customChanged ? _customPrevious : _custom[n];
+            _oldCascade[n] = cascadeWas;
         }
 
         if (!Equals(Styles[new StyleId(_style[n])].Timelines, Styles[next].Timelines))

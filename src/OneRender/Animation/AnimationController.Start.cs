@@ -171,7 +171,6 @@ internal sealed partial class AnimationController
 
             // A change of timing can bring a finished animation back to life (CSS Animations 1 §3 (a change of the animation properties)).
             inst.Finished = false;
-            inst.EndSent = false;
             if (inst.Handle is not null)
             {
                 inst.UpdateFinishedState(false, false);
@@ -580,6 +579,9 @@ internal sealed partial class AnimationController
         return false;
     }
 
+    // The cascaded style before the change of the element being looked at.
+    private ComputedStyle? _beforeCascade;
+
     /// <summary>Starts, reverses and cancels transitions for one element at a style change (CSS Transitions 1 §3.2 and §3.3).</summary>
     private void UpdateTransitions(StyledTree tree, ElementEffects e, int node, IReadOnlyDictionary<string, string>? beforeCustom, in ComputedValues before, bool hasBefore, in ComputedValues after, bool configured, double now)
     {
@@ -596,6 +598,10 @@ internal sealed partial class AnimationController
         if (!_onlyDisplay && !_onlySlots)
         {
             UpdateCustomTransitions(tree, e, node, beforeCustom, in after, now);
+            if (!e.Svg && _beforeCascade is { } was)
+            {
+                UpdateBoxTextTransitions(e, was, tree.CascadeOf(node), in before, in after, now);
+            }
         }
 
         // Transitions start from the before-change style: what the page last showed, with running transitions and animations at their

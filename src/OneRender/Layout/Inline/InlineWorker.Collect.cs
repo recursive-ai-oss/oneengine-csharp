@@ -693,7 +693,9 @@ internal sealed partial class InlineWorker
                 continue;
             }
 
-            if (c is ' ' or '\t' or '\n' or '\r')
+            // A space that carries a combining mark is the base of one typographic character unit, not white space to collapse or remove
+            // (CSS Text 3 section 1.3).
+            if (c is '\t' or '\n' or '\r' || c == ' ' && !CarriesMark(s, i))
             {
                 // CSS Text 3 section 2.1: full-width maps a space (after white-space processing) to the ideographic space.
                 char spaceChar = (v.Ext.TransformFlags & 1) != 0 ? '\u3000' : ' ';

@@ -180,11 +180,11 @@ internal sealed partial class AnimationController
         bool dark = style.DarkScheme;
         double fontSize = style.Zoom > 0 ? style.FontSize / style.Zoom : style.FontSize;
         List<CustomTrack>? tracks = null;
-        foreach (string name in state is null ? [.. SvgValues.Names, .. SvgValues.TextNames] : SvgValues.Names)
+        foreach (string name in (string[])[.. SvgValues.Names, .. SvgValues.TextNames])
         {
-            if (state is null && Properties.TryGet(name, out _))
+            if ((state is null || Array.IndexOf(SvgValues.Names, name) < 0) && Properties.TryGet(name, out _))
             {
-                continue; // width and height of a box are the box's own properties
+                continue; // width and height of a box are the box's own properties, as are the typed ones of the text list
             }
 
             var composites = new List<Interaction.AnimationComposite>();
