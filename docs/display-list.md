@@ -130,7 +130,7 @@ Fill items carry a `Paint`: a solid color, or a gradient created on **the same l
 
 **Repeating** gradients map *t* into the interval from the first to the last stop: `t' = first + frac((t − first) / (last − first)) · (last − first)`.
 
-**Degenerate cases:** a linear gradient whose line has zero length, and a radial gradient with a zero radius, paint the last stop's color everywhere. A repeating gradient whose first and last offsets coincide paints the average of the stop colors (CSS Images 3 §3.5).
+**Degenerate cases:** a linear gradient whose line has zero length, and a radial gradient with a zero radius, paint the last stop's color everywhere. A repeating gradient whose first and last offsets coincide paints the last stop's color too. This differs from CSS Images 3 §3.3, which asks for the average color: browsers paint the last color, and the css-images `normalization-*` reftests expect it.
 
 ## Borders
 

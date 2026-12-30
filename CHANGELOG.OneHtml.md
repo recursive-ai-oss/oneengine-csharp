@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `ListenerOptions.Observer`: a host's own listener that does not keep the page's `mousewheel` (and `webkit` animation and transition) listeners from being called.
+
+### Added
+
 - `MediaFeatures.DeviceWidth` and `DeviceHeight`: `device-width`, `device-height` and `device-aspect-ratio` can answer with the screen's size instead of the viewport's.
 - `MutableDocument.ScriptingEnabled` turns scripting on or off for a parsed document, which decides how `innerHTML` reads `noscript`.
 - `Node.HadDuplicateAttributes` and `MutableNode.HadDuplicateAttributes`: the element's start tag named an attribute twice, which Content Security Policy refuses a nonce for.

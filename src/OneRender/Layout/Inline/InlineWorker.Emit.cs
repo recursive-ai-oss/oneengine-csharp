@@ -193,13 +193,6 @@ internal sealed partial class InlineWorker
         double leading = l - (a + d);
         double dpr = _boxes.Styled.Styles.DevicePixelRatio;
         m.HL = Math.Floor((leading * dpr / 2) + 1e-9) / dpr;
-        if (CentralBaseline(in v))
-        {
-            // Half of an odd em box is half a pixel: the half-leading takes it up, so that the central baseline falls on a whole one, the
-            // same place a box of the line's size synthesizes it (Box Alignment 3 section 9.1).
-            m.HL = (Math.Floor(((leading / 2) + m.A) * dpr + 1e-9) / dpr) - m.A;
-        }
-
         m.HB = leading - m.HL;
         if (v.Ext.EmphasisShape != 0 && v.OwnFrame != FlowFrame.HorizontalTb)
         {
