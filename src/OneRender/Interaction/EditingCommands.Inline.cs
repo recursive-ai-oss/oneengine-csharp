@@ -868,6 +868,12 @@ internal sealed partial class EditingCommands
             Remove(element);
         }
 
+        // An element inside the host that says it is editable itself stays, without its own style (observed in Chrome).
+        foreach (MutableNode element in Nodes(n => IsAny(n, Candidates) && SaysEditable(n) && n.GetAttribute("style") is { Length: > 0 } && EffectivelyContained(n)))
+        {
+            element.SetAttribute("style", string.Empty);
+        }
+
         SplitEnds();
         foreach (MutableNode node in Nodes(n => IsEditable(n) && EffectivelyContained(n)))
         {
@@ -888,6 +894,36 @@ internal sealed partial class EditingCommands
         }
 
         return true;
+    }
+
+    // The formatting the inline elements around a node give it, up to its block.
+    public TypingStyle StyleAt(MutableNode node)
+    {
+        var style = new TypingStyle();
+        foreach (string command in Recorded)
+        {
+            MutableNode a = IsElement(node) ? node : node.Parent;
+            for (int depth = 0; IsElement(a) && !a.Equals(_host) && IsInline(a) && depth++ < MaxDepth; a = a.Parent)
+            {
+                if (SpecifiedValue(command, a) is not { } value)
+                {
+                    continue;
+                }
+
+                if (command is "fontname" or "fontsize" or "forecolor" or "hilitecolor")
+                {
+                    style.Values[command] = value;
+                }
+                else if (IsActivated(command, value))
+                {
+                    style.States[command] = true;
+                }
+
+                break;
+            }
+        }
+
+        return style;
     }
 
     // Draft, "record the values" and "restore the values".

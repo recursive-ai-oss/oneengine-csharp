@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
@@ -41,10 +42,15 @@ public sealed partial class InteractivePage
     /// <returns>The log.</returns>
     public LayoutChangeLog TrackLayoutChanges() => new(this);
 
+    /// <summary><see cref="TrackLayoutChanges()"/>, also following the boxes of <c>::before</c> and <c>::after</c> pseudo-elements.</summary>
+    /// <param name="pseudoElements">True to have <see cref="LayoutChangeLog.MovedPseudoElements"/> filled by each read.</param>
+    /// <returns>The log.</returns>
+    public LayoutChangeLog TrackLayoutChanges(bool pseudoElements) => new(this, pseudoElements);
+
     /// <summary>
     /// The elements whose boxes changed, and the nodes that may have come into sight, between one <see cref="Read(List{MutableNode}, List{MutableNode})"/> and the next. It compares
     /// what the page shows at the two reads, so it covers any number of updates in between, those forced by layout queries included, and a page
-    /// built again as a whole; a node that changed and changed back is not named. Made by <see cref="InteractivePage.TrackLayoutChanges"/>.
+    /// built again as a whole; a node that changed and changed back is not named. Made by <see cref="InteractivePage.TrackLayoutChanges()"/>.
     /// Use it on the page's thread.
     /// </summary>
     /// <remarks>
@@ -139,9 +145,21 @@ public sealed partial class InteractivePage
 
         internal int Visited { get; private set; }
 
-        internal LayoutChangeLog(InteractivePage owner)
+        // The boxes of ::before and ::after, by their element and which of the two; null when they are not followed.
+        private readonly Dictionary<(ulong Owner, StyledNodeKind Kind), (MutableNode Element, Rect Rect, int Pass)>? _pseudos;
+        private readonly List<LayoutChange> _movedPseudos = [];
+
+        /// <summary>
+        /// The <c>::before</c> and <c>::after</c> boxes that changed position or size between the last two reads, in a log made to follow them;
+        /// empty otherwise. <see cref="LayoutChange.Node"/> is the element the pseudo-element belongs to, and the rectangles are the
+        /// pseudo-element's own. A box that appeared or went away is not listed.
+        /// </summary>
+        public IReadOnlyList<LayoutChange> MovedPseudoElements => _movedPseudos;
+
+        internal LayoutChangeLog(InteractivePage owner, bool pseudoElements = false)
         {
             _owner = owner;
+            _pseudos = pseudoElements ? [] : null;
             if (!owner._disposed)
             {
                 Compare(default, default);
@@ -177,6 +195,7 @@ public sealed partial class InteractivePage
             }
 
             _owner.FlushPending();
+            _movedPseudos.Clear();
             Compare(new Sink(moved), new Sink(painted));
             return true;
         }
@@ -201,6 +220,7 @@ public sealed partial class InteractivePage
             }
 
             _owner.FlushPending();
+            _movedPseudos.Clear();
             Compare(new Sink(moved), new Sink(painted));
             return true;
         }
@@ -292,6 +312,17 @@ public sealed partial class InteractivePage
                 // No box was made or taken away, so none can have gone.
                 _viewport = viewport;
                 return;
+            }
+
+            if (_pseudos is not null)
+            {
+                foreach (KeyValuePair<(ulong, StyledNodeKind), (MutableNode, Rect, int Pass)> pair in _pseudos)
+                {
+                    if (pair.Value.Pass != _pass)
+                    {
+                        _pseudos.Remove(pair.Key);
+                    }
+                }
             }
 
             // What this pass did not reach is gone: removed, or in a subtree that is not rendered.
@@ -597,6 +628,10 @@ public sealed partial class InteractivePage
                     else
                     {
                         paint = Mix(paint, boxHash);
+                        if (_pseudos is not null && kind is StyledNodeKind.Before or StyledNodeKind.After)
+                        {
+                            SeePseudo((key, kind), e.Node, rect);
+                        }
                     }
                 }
 
@@ -627,6 +662,17 @@ public sealed partial class InteractivePage
             }
 
             _below[i] = below;
+        }
+
+        private void SeePseudo((ulong, StyledNodeKind) pseudo, MutableNode element, Rect rect)
+        {
+            ref (MutableNode Element, Rect Rect, int Pass) seen = ref CollectionsMarshal.GetValueRefOrAddDefault(_pseudos!, pseudo, out bool known);
+            if (known && seen.Rect != rect)
+            {
+                _movedPseudos.Add(new LayoutChange(element, true, seen.Rect, true, rect, true, false, false));
+            }
+
+            seen = (element, rect, _pass);
         }
 
         // Where every fragment stands, parents before their children and without recursion. Text fragments are not listed by box, so what each

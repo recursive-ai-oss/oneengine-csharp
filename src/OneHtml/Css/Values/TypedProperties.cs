@@ -873,7 +873,7 @@ public static class TypedProperties
         return result is not null;
     }
 
-    private static FontFamilyValue? ParseFontFamily(TokenRange r)
+    internal static FontFamilyValue? ParseFontFamily(TokenRange r)
     {
         var names = new List<string>();
         var generic = new List<bool>();
@@ -921,6 +921,12 @@ public static class TypedProperties
                     }
 
                     if (words.Count == 1 && words[0].Equals("default", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return null;
+                    }
+
+                    // CSS Fonts 4 section 2.1: a generic keyword is a family on its own, so no unquoted name starts with one.
+                    if (words.Count > 1 && words[0].ToLowerInvariant() is "serif" or "sans-serif" or "cursive" or "fantasy" or "monospace" or "system-ui")
                     {
                         return null;
                     }

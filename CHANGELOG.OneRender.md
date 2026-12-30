@@ -18,6 +18,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `inherit` of a length written with `anchor()` or `anchor-size()` takes the resolved length.
 - A positioned box against a multi-column container keeps its offsets when its parent starts in a later column.
 - A `container-type: anchored` element contains its counters.
+### Fixed (editing hosts)
+
+- Undo and redo take back the changes an edit made, node by node, also after a script has changed the page.
+- Text typed with the caret in a `br`, `img` or `embed` goes before it; a line a deletion empties between blocks keeps a `br`; Backspace removes an empty heading that starts the host.
+- The line Enter starts keeps the typing style; Enter and deletions within a block leave no-break spaces as they are; source indentation is not rewritten.
+- End and Home work on a line of objects alone; arrow keys stop before the break of an empty line; a press in an empty inline element puts the caret into it; the clipboard keys work on a selection in a host without focus.
 
 ### Changed
 

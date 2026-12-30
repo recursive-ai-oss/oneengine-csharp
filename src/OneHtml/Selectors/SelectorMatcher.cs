@@ -704,6 +704,13 @@ internal static class SelectorMatcher
             }
 
             c.Steps++;
+
+            // Most ::part() rules name a part the element does not have: they are passed over before the host is matched.
+            if (sel.Compounds[^1].Part is { } wanted && !HasAllNames(names, wanted.Strings!))
+            {
+                continue;
+            }
+
             if (rs.Rule.CssScope is { } block)
             {
                 if (MatchScoped(ref c, block, sel, host, true, out int hops))

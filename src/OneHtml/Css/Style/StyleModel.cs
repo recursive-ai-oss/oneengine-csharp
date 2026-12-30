@@ -1101,7 +1101,9 @@ internal sealed class ParsedDeclaration
                         return null;
                     }
 
-                    d.Values = [new StyleValue(id, null, value, keyword, d, false, null)];
+                    d.Values = info.Name == "vertical-align"
+                        ? [new StyleValue(id, null, value, keyword, d, false, null), ResetBaselineSource(value, keyword, d)]
+                        : [new StyleValue(id, null, value, keyword, d, false, null)];
                     return d;
             }
         }
@@ -1131,6 +1133,27 @@ internal sealed class ParsedDeclaration
 
         d.Values = [new StyleValue(id, null, value, keyword, d, false, null)];
         return d;
+    }
+
+    private static readonly int BaselineSourceId = PropertyIds.Get("baseline-source");
+    private static readonly ComponentValueList AutoValue = CssTree.ParseComponentValueList("auto").Values;
+    private static readonly ComponentValueList FirstValue = CssTree.ParseComponentValueList("first").Values;
+    private static readonly ComponentValueList LastValue = CssTree.ParseComponentValueList("last").Values;
+
+    // CSS Inline 3 section 4: vertical-align also sets baseline-source, to the first or last it names and otherwise to auto.
+    private static StyleValue ResetBaselineSource(ComponentValueList value, CssWideKeyword keyword, ParsedDeclaration d)
+    {
+        ComponentValueList source = AutoValue;
+        foreach (ComponentValue part in value)
+        {
+            if (part.Kind == ComponentValueKind.Token && part.Token.Kind == CssTokenKind.Ident)
+            {
+                source = part.Token.Value.Equals("first", StringComparison.OrdinalIgnoreCase) ? FirstValue
+                    : part.Token.Value.Equals("last", StringComparison.OrdinalIgnoreCase) ? LastValue : source;
+            }
+        }
+
+        return new StyleValue(BaselineSourceId, null, keyword == CssWideKeyword.None ? source : value, keyword, d, false, null);
     }
 
     /// <summary>Asks the caller's validator about an untyped property's value; keywords, typed properties and values with <c>var()</c> are never asked.</summary>

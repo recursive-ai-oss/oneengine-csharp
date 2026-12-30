@@ -1335,34 +1335,9 @@ public static partial class Shorthands
             return false;
         }
 
-        TokenRange fam = r.Sub(i, r.To).Trim();
-        foreach (TokenRange part in SplitCommas(fam))
+        if (TypedProperties.ParseFontFamily(r.Sub(i, r.To).Trim()) is null)
         {
-            if (part.IsEmpty)
-            {
-                return false;
-            }
-
-            int j = part.From;
-            if (part.Kind(j) == CssTokenKind.QuotedString)
-            {
-                if (part.SkipWs(j + 1) < part.To)
-                {
-                    return false;
-                }
-
-                continue;
-            }
-
-            while (j < part.To)
-            {
-                if (part.Kind(j) != CssTokenKind.Ident)
-                {
-                    return false;
-                }
-
-                j = part.SkipWs(j + 1);
-            }
+            return false;
         }
 
         slots["font-family"] = new Slot { From = i, To = r.To };
