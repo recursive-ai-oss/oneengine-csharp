@@ -645,7 +645,7 @@ public sealed partial class ComputedStyle
             "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
                 && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
             // The percentages of a palette-mix() may be calculations (CSS Values 4 section 10.9).
-            "font-palette" when text.IndexOf('(') != text.LastIndexOf('(') => SpecifiedValueText.Serialize(CssTree.ParseComponentValueList(text).Values, LengthContextFor(FontSizePx)),
+            "font-palette" when text.IndexOf('(') != text.LastIndexOf('(') => SpecifiedValueText.PaletteMix(CssTree.ParseComponentValueList(text).Values, LengthContextFor(FontSizePx)) ?? "normal",
             _ when HoldsColors(pname) => GradientCentres(NormalizeColors(ChooseImageArms(pname, text))),
             _ => TextValue(pid, pname, text),
         };

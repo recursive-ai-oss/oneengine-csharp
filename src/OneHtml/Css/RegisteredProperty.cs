@@ -658,8 +658,7 @@ public sealed class RegisteredProperty
             string? computed = null;
             if (inner.Kind(a) == CssTokenKind.Function)
             {
-                computed = Leaf("number", inner, a, in ctx, independentOnly) ?? Leaf("angle", inner, a, in ctx, independentOnly)
-                    ?? Leaf("length-percentage", inner, a, in ctx, independentOnly);
+                computed = TransformMath(inner, a, in ctx, independentOnly);
                 if (computed is null)
                 {
                     return null;
@@ -672,7 +671,7 @@ public sealed class RegisteredProperty
                     return null;
                 }
 
-                computed = CssUnits.FormatNumber(q.Resolve(in ctx)) + "px";
+                computed = Supported(q.Resolve(in ctx)) + "px";
             }
 
             if (sb.Length > 0 && sb[^1] != ' ')
@@ -692,6 +691,40 @@ public sealed class RegisteredProperty
 
         string whole = Raw(r, i);
         return whole[..(whole.IndexOf('(', StringComparison.Ordinal) + 1)] + sb + ")";
+    }
+
+    // A math function among a transform function's arguments, worked out.
+    private static string? TransformMath(TokenRange r, int i, in LengthContext ctx, bool independentOnly)
+    {
+        if (CssQuantity.TryParse(r, i, QuantityKinds.Number, null, out CssQuantity q, out _))
+        {
+            return Supported(q.Resolve(in ctx, 1));
+        }
+
+        if (CssQuantity.TryParse(r, i, QuantityKinds.Angle, null, out q, out _))
+        {
+            return Supported(q.Resolve(in ctx)) + "deg";
+        }
+
+        if (!CssQuantity.TryParse(r, i, QuantityKinds.LengthPercentage, null, out q, out _) || (independentOnly && !Independent(q)))
+        {
+            return null;
+        }
+
+        if (!q.IsPercentage)
+        {
+            return Supported(q.Resolve(in ctx)) + "px";
+        }
+
+        // A sum with a percentage stays a calculation, where an infinity is written as CSS writes it.
+        return q.Calc is null ? Supported(q.Value) + "%" : SpecifiedValueText.TryMath(r, i, out string? mixed, ctx) ? mixed : q.ToCss();
+    }
+
+    // CSS Values 4 section 10.9: a top-level calculation's NaN is zero, and a value beyond the supported range is clamped to it.
+    private static string Supported(double v)
+    {
+        const double Largest = 33554400;
+        return CssUnits.FormatNumber(double.IsNaN(v) ? 0 : Math.Clamp(v, -Largest, Largest));
     }
 
     // An <image> is not the keyword none; light-dark() of two images (or none) is an image too.
