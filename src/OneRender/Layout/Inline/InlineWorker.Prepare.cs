@@ -513,6 +513,11 @@ internal sealed partial class InlineWorker
                 AllowChineseQuoteBreaks(e.Start, e.Start + e.Len);
             }
 
+            if (v.TextWrapMode == TextWrapModeKind.Wrap && v.LineBreak != LineBreakKind.Anywhere)
+            {
+                AllowBreaksAfterSpaces(e.Start, e.Start + e.Len);
+            }
+
             if (v.TextWrapMode != TextWrapModeKind.Wrap || v.LineBreak is LineBreakKind.Strict or LineBreakKind.Anywhere)
             {
                 continue;
@@ -562,6 +567,21 @@ internal sealed partial class InlineWorker
                 {
                     _opp[p] = OppAllowed;
                 }
+            }
+        }
+    }
+
+    // CSS Text 3 section 5.1: a line may always wrap after a space. UAX #14 keeps some marks with what precedes them even across a space
+    // (LB11, LB13 to LB17: a closing or exclamation mark after it, the space after an opening mark), which the reference browser does not.
+    private void AllowBreaksAfterSpaces(int start, int end)
+    {
+        // The element that holds the space decides, so the position after its last character is its too.
+        for (int p = start + 1; p <= end && p < _n; p++)
+        {
+            // Other white space stays with the space before it, and no line breaks before a forced break.
+            if (_opp[p] == OppNone && _gs[p] != 0 && _t[p - 1] == ' ' && _t[p] != '\u200B' && (_t[p] == '\u00A0' || !char.IsWhiteSpace(_t[p])))
+            {
+                _opp[p] = OppAllowed;
             }
         }
     }

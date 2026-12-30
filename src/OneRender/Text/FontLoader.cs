@@ -90,7 +90,42 @@ public static class FontLoader
     /// <returns>The face, or the reason it could not be loaded.</returns>
     public static FontLoadResult Load(byte[]? data, FontLimits? limits = null) => Load(data, limits, false, 0);
 
-    // Installed fonts may be collections (.ttc/.otc); web fonts may not (CSS Fonts 4 §4.3 accepts single-font containers only).
+    // The faces of a collection that are searched for the name a URL fragment gives.
+    private const int MaxNamedFaces = 256;
+
+    // CSS Fonts 4 section 4.3.2: a rule loads one face of a collection, the one whose PostScript name is the URL's fragment, else its first.
+    internal static FontLoadResult LoadWebFont(byte[] data, FontLimits? limits, string url)
+    {
+        int hash = url.IndexOf('#', StringComparison.Ordinal);
+        if (hash < 0 || data.Length < 12 || data.Length > (limits ?? FontLimits.Default).MaxInputBytes || BinaryPrimitives.ReadUInt32BigEndian(data) != SigTtcf)
+        {
+            return Load(data, limits, true, 0);
+        }
+
+        int count;
+        try
+        {
+            count = Math.Min(FontFace.GetFaceCount(data), MaxNamedFaces);
+        }
+        catch (FontFormatException)
+        {
+            return Fail(FontLoadStatus.InvalidFont, "The font tables are damaged or unsupported.");
+        }
+
+        ReadOnlySpan<char> name = url.AsSpan(hash + 1);
+        for (int i = 0; i < count; i++)
+        {
+            FontLoadResult r = Load(data, limits, true, i);
+            if (r.Face is { PostScriptName: { } postScript } && name.SequenceEqual(postScript))
+            {
+                return r;
+            }
+        }
+
+        return Fail(FontLoadStatus.InvalidFont, "The collection has no face with the PostScript name the URL gives.");
+    }
+
+    // Installed fonts and the files of @font-face rules may be collections (.ttc/.otc); fonts the host registers as bytes may not.
     internal static FontLoadResult Load(byte[]? data, FontLimits? limits, bool allowCollection, int faceIndex)
     {
         limits ??= FontLimits.Default;
