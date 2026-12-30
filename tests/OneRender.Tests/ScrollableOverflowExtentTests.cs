@@ -99,6 +99,13 @@ public class ScrollableOverflowExtentTests
     }
 
     [Fact]
+    public void AnOuterSvgElementScrollsOverItsPaddingBoxOnly()
+    {
+        InteractivePage p = Ix.Page("<svg id=s></svg>", 400, 300, "#s{padding:30px;border:5px solid;width:50px;height:100px}");
+        Assert.Equal((110, 160), (p.Layout.ScrollWidth(Ix.Id(p, "s")), p.Layout.ScrollHeight(Ix.Id(p, "s"))));
+    }
+
+    [Fact]
     public void AFloatIsInFlowContentForTheEndPadding()
     {
         Assert.Equal(250, ScrollHeight(string.Empty, "float:left", "padding-bottom:40px;"));

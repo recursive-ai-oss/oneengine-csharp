@@ -943,6 +943,12 @@ public sealed partial class LayoutQueries
         }
 
         int client = ClientWidth(element);
+        // CSSOM View §6: a replaced element has no scrolling box (the clip the user agent sheet gives svg is not one), so its area is its padding box.
+        if (!IsRoot(s) && f.Box.Kind == BoxKind.Replaced)
+        {
+            return client;
+        }
+
         if (TryFieldExtent(s, f, horizontal: true, out double text))
         {
             return Math.Max(client, Round(text / Z(s)));
@@ -1024,6 +1030,12 @@ public sealed partial class LayoutQueries
         }
 
         int client = ClientHeight(element);
+        // CSSOM View §6: a replaced element has no scrolling box (the clip the user agent sheet gives svg is not one), so its area is its padding box.
+        if (!IsRoot(s) && f.Box.Kind == BoxKind.Replaced)
+        {
+            return client;
+        }
+
         if (TryFieldExtent(s, f, horizontal: false, out double text))
         {
             return Math.Max(client, Round(text / Z(s)));
