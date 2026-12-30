@@ -1100,4 +1100,21 @@ public class MulticolTests
         Assert.Equal(0, l["b"].Y, 2);
         Assert.Equal(l["a"].X + 50, l["b"].X, 2);
     }
+
+    [Fact]
+    public void MonolithicBoxesInOnePixelColumnsOverflowOneColumnEach()
+    {
+        // Break 3 section 4.1: a box that cannot break and already starts its column overflows it, however short the column is.
+        string boxes = "";
+        for (int i = 0; i < 5; i++)
+        {
+            boxes += "<div id=c" + i + " style='contain:size;height:100px'></div>";
+        }
+
+        Lay l = Run("<div style='columns:5;column-gap:0;width:500px;height:1px'>" + boxes + "</div>");
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Equal(new Rect(i * 100, 0, 100, 100), l["c" + i]);
+        }
+    }
 }
