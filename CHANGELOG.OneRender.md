@@ -22,6 +22,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `::details-content::before`, `::after`, `::first-letter` and `::first-line` are laid out, and `::details-content:hover` restyles the content box.
 ### Fixed (anchor positioning)
 
+- Anchored boxes against columns take relative offsets, computed insets and spanner rows into account; an interrupted transition of an anchored length starts from what it shows.
+- The initial containing block of a box with a default anchor holds the root element's margin box.
+- An element in the top layer has a null `offsetParent`.
+- The viewport of a page whose lines run upward scrolls toward negative positions.
+- A multi-column container nested in another measures its room correctly below an ancestor's border and padding.
 - A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.
 - `inherit` of a length written with `anchor()` or `anchor-size()` takes the resolved length.
 - A positioned box against a multi-column container keeps its offsets when its parent starts in a later column.
