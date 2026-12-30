@@ -3,6 +3,8 @@ using OneRender.Image;
 using OneRender.Interaction;
 using OneRender.Layout;
 using OneRender.Painting;
+using OneRender.Style;
+using OneRender.Tree;
 using OneRender.TestSupport;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
@@ -66,5 +68,41 @@ public class StyleImageListTests
         var listed = new List<string>(page.StyleImageAddresses);
         listed.Sort(System.StringComparer.Ordinal);
         Assert.Equal(["late.png", "new.png", "shown.png"], listed);
+    }
+
+    private sealed class Pixels : IImageSource, IResourceResolver
+    {
+        public List<string> Asked { get; } = [];
+
+        public bool TryGetImage(string address, out ImageInfo image)
+        {
+            Asked.Add("picture " + address);
+            image = default;
+            return false;
+        }
+
+        public bool TryGetNaturalSize(ReplacedKind kind, System.ReadOnlySpan<char> source, out double width, out double height)
+        {
+            width = height = 0;
+            return false;
+        }
+
+        public bool TryGetImageAlpha(System.ReadOnlySpan<char> address, out int width, out int height, out System.ReadOnlyMemory<byte> alpha)
+        {
+            Asked.Add("pixels " + address.ToString());
+            (width, height, alpha) = (0, 0, default);
+            return false;
+        }
+    }
+
+    // A box that does not float takes no shape, and its picture is asked for all the same, as a shape's.
+    [Fact]
+    public void AShapesPictureIsAskedForItsPixels()
+    {
+        var images = new Pixels();
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><div style='shape-outside:url(shape.png)'></div>");
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { Scrollbars = ScrollbarMode.Hidden, Images = images, Replaced = images };
+        InteractivePage.Create(document, options).RequestStyleImages();
+        Assert.Equal(["pixels shape.png"], images.Asked);
     }
 }

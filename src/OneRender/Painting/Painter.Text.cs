@@ -1128,7 +1128,13 @@ public sealed partial class Painter
                 }
                 else if (off.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc)
                 {
+                    // The offset is measured from the position text-underline-position gives (CSS Text Decoration 4 section 2.9):
+                    // the font's own under from-font, the alphabetic baseline otherwise.
                     top = baseline + offPx;
+                    if (!verticalMode && (dv.TextUnderlinePosition & TextUnderlinePositionKind.FromFont) != 0)
+                    {
+                        top -= FromFontUnderlinePosition(run.Face, in metrics) * scale;
+                    }
                 }
                 else if ((dv.TextUnderlinePosition & TextUnderlinePositionKind.Under) != 0 && !verticalMode)
                 {
@@ -1186,6 +1192,12 @@ public sealed partial class Painter
     private double FromFontUnderlinePosition(FontFace run, in ComputedValues decorating)
     {
         FontFace face = FormMetrics.PrimaryFace(_fonts, in decorating) ?? run;
+        if (face.FamilyName == run.FamilyName)
+        {
+            // The run's own instance carries the metric variations its font-variation-settings chose (OpenType MVAR).
+            face = run;
+        }
+
         return face.Metrics.UnderlinePosition * (double)run.Metrics.UnitsPerEm / Math.Max(1, (int)face.Metrics.UnitsPerEm);
     }
 
@@ -1679,7 +1691,7 @@ public sealed partial class Painter
             double iw = info.Width / li.Resolution, ih = info.Height / li.Resolution;
             // Chrome 156 leaves 7 px between an outside image marker and the item (measured with a 20 px font and a 4 px image).
             double ix = v.ListStylePosition == ListStylePositionKind.Outside ? r.Right - iw - 7 : r.X;
-            _list.DrawImage(Id2(f, 9, 0), Played(v.ImageAnimation, box.Node.Index, li.Url!, info.Handle), default, new RectF(C(ix), C(baseline - ih), C(iw), C(ih)), SamplingOf(in v));
+            _list.DrawImage(Id2(f, 9, 0), Played(v.ImageAnimation, box.Node.Index, li.Url!, info.Handle), default, new RectF(C(ix), C(baseline - ih), C(iw), C(ih)), SamplingOf(in v), (float)v.Zoom);
             return;
         }
 
@@ -2082,7 +2094,7 @@ public sealed partial class Painter
 
         // A frame the host runs shows only what the frame host or a document supplies: its address is never looked up as a picture.
         if (box.Node.Replaced == ReplacedKind.Embedded && v.ContentImage.Kind == ImageSourceKind.None && box.Node.Tree is { HostRunsFrames: true }
-            && box.Node.TagName.Equals("iframe", StringComparison.Ordinal))
+            && box.Node.TagName is "iframe" or "frame")
         {
             return;
         }
@@ -2099,7 +2111,7 @@ public sealed partial class Painter
 
         if (v.ContentImage.Kind == ImageSourceKind.Paint && !cr.IsEmpty && TryPaintImage(f, v.ContentImage, cr.Width, cr.Height, in v, out ImageInfo drawn))
         {
-            _list.DrawImage(Id2(f, 12, 0), drawn.Handle, default, cr, SamplingOf(in v));
+            _list.DrawImage(Id2(f, 12, 0), drawn.Handle, default, cr, SamplingOf(in v), (float)v.Zoom);
         }
 
         if (v.ContentImage.Kind == ImageSourceKind.CrossFade && !cr.IsEmpty)
@@ -2179,7 +2191,7 @@ public sealed partial class Painter
 
         double dw, dh;
         double sx = cr.Width / nw, sy = cr.Height / nh;
-        bool imageDocument = box.Node.Replaced == ReplacedKind.Embedded && box.Node.TagName.Equals("iframe", StringComparison.Ordinal);
+        bool imageDocument = box.Node.Replaced == ReplacedKind.Embedded && box.Node.TagName is "iframe" or "frame";
         // An image shown as a document (iframe) sits centered at its natural size, shrunk to fit; the HTML Standard leaves the rest
         // to the user agent and object-fit does not apply to a frame.
         switch (imageDocument ? ObjectFitKind.ScaleDown : v.ObjectFit)
@@ -2273,7 +2285,7 @@ public sealed partial class Painter
             _scopes++;
         }
 
-        _list.DrawImage(Id2(f, 11, 0), info.Handle, default, dest, SamplingOf(in v));
+        _list.DrawImage(Id2(f, 11, 0), info.Handle, default, dest, SamplingOf(in v), (float)v.Zoom);
         if (outer)
         {
             _list.PopClip();

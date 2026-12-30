@@ -478,7 +478,7 @@ public static class EventDispatcher
                     continue;
                 }
 
-                found = true;
+                found |= !l.Observer;
                 if (capturing ? !l.Capture : l.Capture)
                 {
                     continue;
@@ -612,7 +612,7 @@ public static class EventDispatcher
                 EventTargetRef inv = path[i].Invocation;
                 EventListenerList? l = e.OwnedList(i) ?? (inv.IsNode ? inv.Node.Document!.EventsOrNull?.Get(inv.Node) : inv.Host!.ListenersOrNull);
                 if (l is not null && (l.HasType(e.Type, true)
-                    || (LegacyType(e.Type, e.IsTrusted) is { } legacy && !l.HasType(e.Type, false) && l.HasType(legacy, true))))
+                    || (LegacyType(e.Type, e.IsTrusted) is { } legacy && !l.HasType(e.Type, false, pageOnly: true) && l.HasType(legacy, true))))
                 {
                     return true;
                 }

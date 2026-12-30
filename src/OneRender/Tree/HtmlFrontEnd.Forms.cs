@@ -1095,9 +1095,25 @@ public sealed partial class HtmlFrontEnd
                     fieldWidth = FormMetrics.TextFieldWidth(fonts, in v, chars, FormTheme == FormTheme.Ios) + 15;
                 }
 
-                SetContentWidth(ref v, fieldWidth, borderBox);
-                // The inner editor gives a text field its height whatever min-height says, and the box still stretches in a grid or flex line.
-                SetContentHeight(ref v, line, borderBox, stretchable: true);
+                if (v.Ext.FieldSizingContent)
+                {
+                    // The value or placeholder sizes the field; a line of its own font stays when it shows nothing.
+                    if (string.Equals(element.GetAttribute("type"), "number", StringComparison.OrdinalIgnoreCase)
+                        && (PlaceholderOf(element, kind).Length == 0 || InitialValue(element, kind).Length > 0))
+                    {
+                        // The spin buttons keep their 15 px beside the value (measured from Chrome).
+                        v.PaddingRight = Length.FromPx(FormMetrics.Px(v.PaddingRight) + (15 * v.Zoom));
+                    }
+
+                    SizeToContent(ref v, line, borderBox, in table[parentStyle]);
+                }
+                else
+                {
+                    SetContentWidth(ref v, fieldWidth, borderBox);
+                    // The inner editor gives a text field its height whatever min-height says, and the box still stretches in a grid or flex line.
+                    SetContentHeight(ref v, line, borderBox, stretchable: true);
+                }
+
                 SingleLine(ref v);
                 CenterVertically(ref v, line, borderBox);
                 break;
@@ -1228,13 +1244,21 @@ public sealed partial class HtmlFrontEnd
                 bool bar = (vertical ? v.OverflowX : v.OverflowY) is OverflowKind.Auto or OverflowKind.Scroll;
                 double across = (vertical ? v.OverflowY : v.OverflowX) == OverflowKind.Scroll ? FormMetrics.ScrollbarWidth : 0;
                 IosFieldPadding(element, ref v);
-                SetContentWidth(ref v, FormMetrics.TextAreaWidth(fonts, in v, cols, bar, FormTheme == FormTheme.Ios), borderBox);
-                SetContentHeight(ref v, (rows * FormMetrics.UsedLineHeight(fonts, in v)) + across, borderBox, stretchable: true);
+                if (v.Ext.FieldSizingContent)
+                {
+                    SizeToContent(ref v, FormMetrics.UsedLineHeight(fonts, in v), borderBox, in table[parentStyle]);
+                }
+                else
+                {
+                    SetContentWidth(ref v, FormMetrics.TextAreaWidth(fonts, in v, cols, bar, FormTheme == FormTheme.Ios), borderBox);
+                    SetContentHeight(ref v, (rows * FormMetrics.UsedLineHeight(fonts, in v)) + across, borderBox, stretchable: true);
+                }
+
                 break;
             }
 
             case ControlKind.SelectMenu:
-                AdjustMenulist(element, ref v, fonts, borderBox, native);
+                AdjustMenulist(element, ref v, fonts, borderBox, native, in table[parentStyle]);
                 if (Form is not null && Form.IsOpen(element))
                 {
                     // The popup is positioned against the select and must not be clipped by it.
@@ -1258,8 +1282,17 @@ public sealed partial class HtmlFrontEnd
 
                 // Probe: a row is the larger of the line and 1.2em, plus the 1 px under each option's text; an empty list's rows have no extra.
                 double row = Math.Max(FormMetrics.LineSpacing(fonts, in v, withGap: true), Math.Floor(1.2 * v.FontSize * 64) / 64);
-                double height = rows * (row + (!HasRenderedOption(element) || v.HasSizeContainment ? 0 : 1));
-                SetContentHeight(ref v, ContainedControlSize(in v, height, v.ContainIntrinsicHeight, 0), borderBox, stretchable: true);
+                if (v.Ext.FieldSizingContent && !v.HasSizeContainment)
+                {
+                    // As tall as its options, whatever the size attribute says.
+                    FitContentWhenBlock(ref v, in table[parentStyle]);
+                }
+                else
+                {
+                    double height = rows * (row + (!HasRenderedOption(element) || v.HasSizeContainment ? 0 : 1));
+                    SetContentHeight(ref v, ContainedControlSize(in v, height, v.ContainIntrinsicHeight, 0), borderBox, stretchable: true);
+                }
+
                 if (IsVertical(in v))
                 {
                     // The rows stack along the block axis, which is the horizontal one here, so that is where the list scrolls.
@@ -1695,7 +1728,7 @@ public sealed partial class HtmlFrontEnd
 
     // The baseline of a line of the control's text, from the top of its content box: the rounded ascent, moved by half the difference
     // between the used line height and the face's line spacing. Probe: 12 px below the content top for Arial 13.33 px (input baseline 15).
-    private static double InnerBaselineOf(Layout.IFontProvider? fonts, in ComputedValues v, bool menulist)
+    internal static double InnerBaselineOf(Layout.IFontProvider? fonts, in ComputedValues v, bool menulist)
     {
         if (fonts is null)
         {
@@ -1813,7 +1846,7 @@ public sealed partial class HtmlFrontEnd
     private static double MenulistLine(Layout.IFontProvider? fonts, in ComputedValues v) =>
         HasLineHeight(in v) ? FormMetrics.UsedLineHeight(fonts, in v) : FormMetrics.LineSpacing(fonts, in v, withGap: false);
 
-    private void AdjustMenulist(LayoutNode select, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, bool native)
+    private void AdjustMenulist(LayoutNode select, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, bool native, in ComputedValues parent)
     {
         double widest = 0;
         // CSS Containment 2 §3.1: with size containment the options give no size, so the select is as wide as an empty one.
@@ -1878,6 +1911,11 @@ public sealed partial class HtmlFrontEnd
             {
                 v.MinWidth = Length.FromPx(inner + (borderBox ? FormMetrics.Extra(in v, true) : 0));
             }
+        }
+        else if (v.Ext.FieldSizingContent && !sizeContained)
+        {
+            // The drop-down is as wide as the option it shows, which is its text.
+            FitContentWhenBlock(ref v, in parent);
         }
         else
         {
@@ -1965,6 +2003,34 @@ public sealed partial class HtmlFrontEnd
 
     // The size of a widget along its lines: its width, or its height in a vertical writing mode (HTML rendering, form controls are laid out
     // logically).
+    // CSS UI 4, field-sizing: content. The control keeps its automatic sizes, so it shrinks to what it shows; in block layout an
+    // automatic width would fill the line, so it asks for the fit-content width there.
+    private static void FitContentWhenBlock(ref ComputedValues v, in ComputedValues parent)
+    {
+        if (v.Width.IsAuto && v.Display.IsBlockLevel && !IsVertical(in v) && v.Position is not (PositionKind.Absolute or PositionKind.Fixed)
+            && parent.Display.Inside is not (InnerDisplay.Flex or InnerDisplay.Grid or InnerDisplay.GridLanes))
+        {
+            v.Width = new Length(LengthKind.FitContent, 0);
+        }
+    }
+
+    // A text control with field-sizing: content: its text sizes it, and it is at least a line of its own font high (the caret).
+    private static void SizeToContent(ref ComputedValues v, double line, bool borderBox, in ComputedValues parent)
+    {
+        FitContentWhenBlock(ref v, in parent);
+        if (IsVertical(in v))
+        {
+            if (v.MinWidth.IsAuto && v.Width.IsAuto)
+            {
+                v.MinWidth = Length.FromPx(line + (borderBox ? FormMetrics.Extra(in v, true) : 0));
+            }
+        }
+        else if (v.MinHeight.IsAuto && v.Height.IsAuto)
+        {
+            v.MinHeight = Length.FromPx(line + (borderBox ? FormMetrics.Extra(in v, false) : 0));
+        }
+    }
+
     private static void SetContentWidth(ref ComputedValues v, double content, bool borderBox)
     {
         if (IsVertical(in v))
@@ -2279,11 +2345,25 @@ public sealed partial class HtmlFrontEnd
         {
             ComputedValues tv = table[ts];
             tv.Color = PlaceholderColor(element, owner);
+            ApplyPlaceholderFont(element, owner, ref tv);
             int p = _tree.NewNode(StyledNodeKind.Text, idx, table.Derive(ts, in tv), -1);
             if (p >= 0)
             {
                 _tree.SetText(p, shown.IsEmpty ? placeholder : string.Empty);
             }
+        }
+    }
+
+    // CSS Pseudo-Elements 4 §3.2: ::placeholder takes the font properties too.
+    private void ApplyPlaceholderFont(LayoutNode element, StyleId ownerStyle, ref ComputedValues v)
+    {
+        if (!_current.IsNull && _current.GetPseudoStyle(element, PseudoElementKind.Placeholder) is { } ps)
+        {
+            ComputedValues font = _tree.Styles[Resolve(ps, ownerStyle, true, false)];
+            v.FontSize = font.FontSize;
+            v.FontFamily = font.FontFamily;
+            v.FontWeight = font.FontWeight;
+            v.FontStyle = font.FontStyle;
         }
     }
 

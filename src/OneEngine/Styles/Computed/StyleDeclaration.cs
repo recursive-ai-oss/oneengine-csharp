@@ -400,6 +400,12 @@ internal sealed class OneHtmlSource : DeclarationSource
                 continue;
             }
 
+            // line-clamp and its -webkit- spelling set the same longhands: of two in one block, the later one stands.
+            if (property.Name.EndsWith("line-clamp", StringComparison.Ordinal) && Later(sv.Source, property.Name[0] == '-' ? "line-clamp" : "-webkit-line-clamp") > 0)
+            {
+                continue;
+            }
+
             _scratch.Clear();
             if (!ShorthandFallbacks.Expand(property.Name, sv.Tokens, _scratch))
             {

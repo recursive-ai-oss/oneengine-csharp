@@ -944,6 +944,7 @@ internal sealed partial class AnimationController : IStyleHolder
         ComputedValues before = default;
         bool hasBefore = false;
         IReadOnlyDictionary<string, string>? beforeCustom = null;
+        ComputedStyle? beforeCascade = null;
         if (kept is { Table: { } keptTable } was)
         {
             before = was.Shown is { } shown ? shown.Value : keptTable[was.Style];
@@ -957,6 +958,7 @@ internal sealed partial class AnimationController : IStyleHolder
             {
                 before = previous.Styles[previous.StyleOf(prevNode)];
                 beforeCustom = previous.CustomOf(prevNode);
+                beforeCascade = previous.CascadeOf(prevNode);
                 hasBefore = true;
             }
         }
@@ -964,6 +966,7 @@ internal sealed partial class AnimationController : IStyleHolder
         {
             before = tree.Styles[oldStyle];
             beforeCustom = tree.OldCustomOf(i);
+            beforeCascade = tree.OldCascadeOf(i);
             hasBefore = true;
         }
 
@@ -1013,9 +1016,11 @@ internal sealed partial class AnimationController : IStyleHolder
             }
         }
 
+        _beforeCascade = beforeCascade;
         _skipSlots = KeepForLayout(tree, i, in before, hasBefore, in baseValues, wantsTransitions);
         UpdateTransitions(tree, e, i, beforeCustom, in before, hasBefore, in baseValues, wantsTransitions, now);
         _skipSlots = false;
+        _beforeCascade = null;
         FinishRecalc(tree, e, i, hadRow, now);
     }
 
@@ -1054,6 +1059,7 @@ internal sealed partial class AnimationController : IStyleHolder
             return true;
         }
 
+        ComputedStyle? cascadeWas = prevNode >= 0 ? previous!.CascadeOf(prevNode) : tree.OldCascadeOf(i);
         foreach (TransitionTarget t in after.TransitionProperty)
         {
             switch (t.Kind)
@@ -1087,6 +1093,11 @@ internal sealed partial class AnimationController : IStyleHolder
                     break;
                 case TransitionTargetKind.Unknown:
                     if (!customStayed && t.Name.StartsWith("--", StringComparison.Ordinal) && ValueOf(beforeCustom, t.Name) != ValueOf(afterCustom, t.Name))
+                    {
+                        return false;
+                    }
+
+                    if (IsBoxText(t.Name) && BoxText(cascadeWas, t.Name, in before) != BoxText(tree.CascadeOf(i), t.Name, in after))
                     {
                         return false;
                     }

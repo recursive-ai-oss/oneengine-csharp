@@ -115,6 +115,28 @@ public class MutationHooksTests
         Assert.Equal(["remove old from p", "children p", "insert new", "children p", "post new"], log.Lines);
     }
 
+    private sealed class OneName : MutationHooks
+    {
+        public List<string> Lines { get; } = [];
+        public override bool WantsAppendedAttribute(string localName) => localName == "b";
+        public override void AttributeChangeSteps(MutableNode element, string localName, AttributeNamespace ns, string? oldValue, string? value) => Lines.Add(localName + "=" + value);
+    }
+
+    [Fact]
+    public void Appended_attributes_a_registration_does_not_want_are_left_out_and_later_changes_are_not()
+    {
+        MutableDocument d = Doc("<div id=p></div>");
+        var one = new OneName();
+        var all = new Log();
+        d.AddMutationHooks(one);
+        d.AddMutationHooks(all);
+        Find(d, "p").SetInnerHtml("<i a=1 b=2 c=3></i>");
+        Assert.Equal(["b=2"], one.Lines);
+        Assert.Equal(3, all.Lines.Count(l => l.StartsWith("attr", StringComparison.Ordinal)));
+        d.Root.QuerySelector("i").SetAttribute("c", "4");
+        Assert.Equal(["b=2", "c=4"], one.Lines);
+    }
+
     [Fact]
     public void Replace_all_removes_each_child_then_inserts_once()
     {

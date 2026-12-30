@@ -63,7 +63,7 @@ internal sealed partial class Rasterizer : IDisposable
     private Frame[] _stack = [];
     private int _deepest;
     private readonly Dictionary<int, RgbaImage?> _images = [];
-    private readonly Dictionary<long, RgbaImage?> _svgTiles = [];
+    private readonly Dictionary<(long, float), RgbaImage?> _svgTiles = [];
     private HashSet<int>? _failedSvg;
     private long _svgTileBytes;
     private Dictionary<int, WeakReference<RgbaImage>>? _seen; // store pictures that came through another resolver
@@ -820,7 +820,9 @@ internal sealed partial class Rasterizer : IDisposable
             dst = SnapToDevicePixels(dst);
         }
 
-        float scale = ScaleOf(_ctm);
+        // CSS Viewport 1: a zoomed vector image is the unzoomed one scaled up, so it is drawn at the unzoomed size with more device pixels a px.
+        float zoom = it.ImageZoom;
+        float scale = ScaleOf(_ctm), drawnScale = scale * zoom, width = dst.Width / zoom, height = dst.Height / zoom;
         double wide = dst.Width * (double)scale, high = dst.Height * (double)scale;
         if (!it.IsTiledImage && (wide > DisplayListRasterizer.MaxDimension || high > DisplayListRasterizer.MaxDimension || wide * high > (1L << 24)) && ShownPart(dst) is { } shown)
         {
@@ -830,8 +832,8 @@ internal sealed partial class Rasterizer : IDisposable
                 return;
             }
 
-            RgbaImage? part = SvgRaster.Render(vector.Markup, dst.Width, dst.Height, PaintColor.Black, scale, _svgWork, _diagnostics, _ct, store,
-                _list.SystemFonts ?? _options.SvgFontCatalog?.SystemFonts, new RectF(shown.X - dst.X, shown.Y - dst.Y, shown.Width, shown.Height));
+            RgbaImage? part = SvgRaster.Render(vector.Markup, width, height, PaintColor.Black, drawnScale, _svgWork, _diagnostics, _ct, store,
+                _list.SystemFonts ?? _options.SvgFontCatalog?.SystemFonts, new RectF((shown.X - dst.X) / zoom, (shown.Y - dst.Y) / zoom, shown.Width / zoom, shown.Height / zoom));
             if (part is not null)
             {
                 _decodedBytes += part.Pixels.Length;
@@ -843,9 +845,9 @@ internal sealed partial class Rasterizer : IDisposable
         }
 
         long key = ((long)h.Value << 40) ^ ((long)Math.Ceiling((dst.Width * scale) - 1e-3) << 20) ^ (long)Math.Ceiling((dst.Height * scale) - 1e-3);
-        if (!_svgTiles.TryGetValue(key, out RgbaImage? tile))
+        if (!_svgTiles.TryGetValue((key, zoom), out RgbaImage? tile))
         {
-            if (carrier?.LastDrawing is { } last && last.Width == dst.Width && last.Height == dst.Height && last.Scale == scale)
+            if (carrier?.LastDrawing is { } last && last.Width == width && last.Height == height && last.Scale == drawnScale)
             {
                 tile = last.Pixels;
             }
@@ -857,11 +859,11 @@ internal sealed partial class Rasterizer : IDisposable
                 }
 
                 _ct.ThrowIfCancellationRequested();
-                tile = SvgRaster.Render(vector.Markup, dst.Width, dst.Height, PaintColor.Black, scale, _svgWork, _diagnostics, _ct, store, _list.SystemFonts ?? _options.SvgFontCatalog?.SystemFonts);
+                tile = SvgRaster.Render(vector.Markup, width, height, PaintColor.Black, drawnScale, _svgWork, _diagnostics, _ct, store, _list.SystemFonts ?? _options.SvgFontCatalog?.SystemFonts);
                 _decodedBytes += tile?.Pixels.Length ?? 0;
                 if (carrier is not null && tile is not null && tile.Pixels.Length <= MaxKeptDrawingBytes)
                 {
-                    carrier.LastDrawing = new VectorDrawing(dst.Width, dst.Height, scale, tile);
+                    carrier.LastDrawing = new VectorDrawing(width, height, drawnScale, tile);
                 }
             }
 
@@ -874,7 +876,7 @@ internal sealed partial class Rasterizer : IDisposable
                 _svgTileBytes = 0;
             }
 
-            _svgTiles[key] = tile;
+            _svgTiles[(key, zoom)] = tile;
             _svgTileBytes += bytes;
         }
 

@@ -8,11 +8,11 @@ namespace OneRender.Tree;
 // painting the page or walking it.
 public sealed partial class StyledTree
 {
-    private HashSet<(string, bool, bool)>? _notedImages;
+    private HashSet<(string, bool, bool, bool)>? _notedImages;
 
-    /// <summary>The addresses noted since the list was last emptied, each with whether it is read with its stored orientation and
-    /// whether it names a definition in an SVG file.</summary>
-    internal List<(string Address, bool StoredOrientation, bool SvgReference)> NewImages { get; } = [];
+    /// <summary>The addresses noted since the list was last emptied, each with whether it is read with its stored orientation,
+    /// whether it names a definition in an SVG file and whether a shape is taken from its pixels.</summary>
+    internal List<(string Address, bool StoredOrientation, bool SvgReference, bool Shape)> NewImages { get; } = [];
 
     private void NoteImages(StyleId style)
     {
@@ -50,7 +50,7 @@ public sealed partial class StyledTree
 
             if (v.Ext.ShapeImage is { } shape)
             {
-                Note(shape, stored);
+                Note(shape, stored, asShape: true);
             }
         }
 
@@ -62,22 +62,22 @@ public sealed partial class StyledTree
         }
     }
 
-    private void Note(ImageSpec image, bool stored)
+    private void Note(ImageSpec image, bool stored, bool asShape = false)
     {
         switch (image.Kind)
         {
             case ImageSourceKind.Url:
-                Note(image.Url!, stored);
+                Note(image.Url!, stored, asShape: asShape);
                 break;
             case ImageSourceKind.Filter:
-                Note(image.FilterInner!, stored);
+                Note(image.FilterInner!, stored, asShape: asShape);
                 break;
             case ImageSourceKind.CrossFade:
                 foreach (CrossFadeItem item in image.FadeItems!)
                 {
                     if (item.Image is { } inner)
                     {
-                        Note(inner, stored);
+                        Note(inner, stored, asShape);
                     }
                 }
 
@@ -95,12 +95,12 @@ public sealed partial class StyledTree
     }
 
     // A fragment alone names an element of the document, and a data: URL has nothing to fetch.
-    private void Note(string address, bool stored, bool svgReference = false)
+    private void Note(string address, bool stored, bool svgReference = false, bool asShape = false)
     {
         if (address.Length > 0 && address[0] != '#' && !address.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-            && (_notedImages ??= []).Add((address, stored, svgReference)))
+            && (_notedImages ??= []).Add((address, stored, svgReference, asShape)))
         {
-            NewImages.Add((address, stored, svgReference));
+            NewImages.Add((address, stored, svgReference, asShape));
         }
     }
 }
