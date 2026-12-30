@@ -379,19 +379,22 @@ public sealed partial class LayoutQueries
     private Rect WholeOf(Fragment f) => _hits.ToViewport(f, _hits.AbsoluteBox(f.Index));
 
     // The viewport rectangle of the characters [lo, hi) of one text fragment, from the glyphs' source offsets: the left edge of the first glyph
-    // at or after an offset (the fragment's end when there is none).
+    // at or after an offset (the fragment's end when there is none). Glyph positions run along the line, which in a vertical writing mode runs
+    // down the page (up it in sideways-lr), so that a collapsed range there is a rectangle lying across its line.
     private Rect SliceOf(Fragment f, int lo, int hi, ReadOnlySpan<char> text)
     {
         Rect abs = _hits.AbsoluteBox(f.Index);
         GlyphRunId id = f.GlyphRun;
-        double x0 = 0, x1 = abs.Width;
+        FlowFrame frame = f.Box.Values.OwnFrame;
+        double length = frame == FlowFrame.HorizontalTb ? abs.Width : abs.Height;
+        double x0 = 0, x1 = length;
         if (id.IsValid)
         {
             GlyphRun run = _fragments.GetGlyphRun(id);
             ReadOnlySpan<double> xs = _fragments.GlyphX(in run);
             ReadOnlySpan<int> cl = _fragments.GlyphClusters(in run);
-            x0 = EdgeAt(xs, cl, lo, abs.Width, run.RightToLeft);
-            x1 = EdgeAt(xs, cl, hi, abs.Width, run.RightToLeft);
+            x0 = EdgeAt(xs, cl, lo, length, run.RightToLeft);
+            x1 = EdgeAt(xs, cl, hi, length, run.RightToLeft);
             if (!run.RightToLeft)
             {
                 double em = f.Box.Values.FontSize;
@@ -404,7 +407,12 @@ public sealed partial class LayoutQueries
             }
         }
 
-        return _hits.ToViewport(f, new Rect(abs.X + x0, abs.Y, x1 - x0, abs.Height));
+        return _hits.ToViewport(f, frame switch
+        {
+            FlowFrame.HorizontalTb => new Rect(abs.X + x0, abs.Y, x1 - x0, abs.Height),
+            FlowFrame.SidewaysLr => new Rect(abs.X, abs.Bottom - x1, abs.Width, x1 - x0),
+            _ => new Rect(abs.X, abs.Y + x0, abs.Width, x1 - x0),
+        });
     }
 
     // An opening mark whose blank half text-spacing-trim took (CSS Text 4 section 8.6) is drawn half an em before its pen position, so that

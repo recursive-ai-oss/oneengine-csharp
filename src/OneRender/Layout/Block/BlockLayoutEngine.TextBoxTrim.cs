@@ -19,7 +19,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         Box c = _boxes.Make(t.Box);
-        int trim = c.Values.Ext.TextBoxTrim;
+        int trim = c.Values.Ext.TextBoxTrim | SpannerTrim(in c);
         if (trim == 0 || c.Kind != BoxKind.Container || c.Context is not (FormattingContext.Block or FormattingContext.FlowRoot))
         {
             return;
@@ -91,6 +91,45 @@ public sealed partial class BlockLayoutEngine
 
         cursor -= startTrim + endTrim;
         t.Cursor = cursor;
+    }
+
+    // A multi-column container's first and last formatted lines may be a spanner's, which lies outside the columns: a spanner with no
+    // content before it takes the container's start trim, one with none after it the end trim (CSS Inline 3 section 6.2). The columns
+    // beside the spanners are trimmed where the content is split.
+    private static int SpannerTrim(in Box spanner)
+    {
+        if (spanner.Values.ColumnSpan != ColumnSpanKind.All || spanner.Parent.IsNull || !spanner.Parent.Values.IsMulticol)
+        {
+            return 0;
+        }
+
+        int trim = spanner.Parent.Values.Ext.TextBoxTrim & 3;
+        if ((trim & 1) != 0 && HasContentBeside(spanner, before: true))
+        {
+            trim &= ~1;
+        }
+
+        if ((trim & 2) != 0 && HasContentBeside(spanner, before: false))
+        {
+            trim &= ~2;
+        }
+
+        return trim;
+    }
+
+    private static bool HasContentBeside(Box box, bool before)
+    {
+        int looked = 0;
+        for (Box b = before ? box.PreviousSibling : box.NextSibling; !b.IsNull; b = before ? b.PreviousSibling : b.NextSibling)
+        {
+            // Past a bound, the sibling is taken to hold content, which leaves the line untrimmed.
+            if (++looked > 64 || (b.Flags & BoxTraits.OutOfFlow) == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The floats of a block formatting context root follow its trimmed content: all move up with the start trim, and those that come after

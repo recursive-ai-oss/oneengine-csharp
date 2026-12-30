@@ -513,6 +513,11 @@ internal sealed partial class InlineWorker
                 AllowChineseQuoteBreaks(e.Start, e.Start + e.Len);
             }
 
+            if (v.TextWrapMode == TextWrapModeKind.Wrap && v.LineBreak != LineBreakKind.Anywhere)
+            {
+                AllowBreaksAfterSpaces(e.Start, e.Start + e.Len);
+            }
+
             if (v.TextWrapMode != TextWrapModeKind.Wrap || v.LineBreak is LineBreakKind.Strict or LineBreakKind.Anywhere)
             {
                 continue;
@@ -562,6 +567,21 @@ internal sealed partial class InlineWorker
                 {
                     _opp[p] = OppAllowed;
                 }
+            }
+        }
+    }
+
+    // CSS Text 3 section 5.1: a line may always wrap after a space. UAX #14 keeps some marks with what precedes them even across a space
+    // (LB11, LB13 to LB17: a closing or exclamation mark after it, the space after an opening mark), which the reference browser does not.
+    private void AllowBreaksAfterSpaces(int start, int end)
+    {
+        // The element that holds the space decides, so the position after its last character is its too.
+        for (int p = start + 1; p <= end && p < _n; p++)
+        {
+            // Other white space stays with the space before it, and no line breaks before a forced break.
+            if (_opp[p] == OppNone && _gs[p] != 0 && _t[p - 1] == ' ' && _t[p] != '\u200B' && (_t[p] == '\u00A0' || !char.IsWhiteSpace(_t[p])))
+            {
+                _opp[p] = OppAllowed;
             }
         }
     }
@@ -1698,7 +1718,7 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.Frame != FlowFrame.HorizontalTb && CentralBaseline(in _container.Values)
-            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f))))
+            && !(b.Kind == BoxKind.Container && !bv.IsFlowRoot && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || (bv.Ext.BaselineSource != 0 && bv.Control != OneRender.Forms.ControlKind.TextArea)) && !double.IsNaN(LastLineBaseline(f, bv.Ext.BaselineSource == 1))))
         {
             // A replaced or flow-root box among central-baseline text is centred on the line's central baseline (CSS Inline 3 §3.2).
             e.Base = e.H / 2;
@@ -2401,11 +2421,13 @@ internal sealed partial class InlineWorker
                 // The rows and cells of a table are searched too: a table's baseline comes from its rows (CSS2 §17.4, §10.8.1).
                 // CSS Align 3 §9.1: an orthogonal flow contributes no baseline to its parent, so the walk skips over it.
                 // CSS Containment 2 §3.2: a box with layout containment has no baseline, so no line inside it is looked at.
-                descend = !inColumnsDone && !v.IsOutOfFlow && v.OverflowX == OverflowKind.Visible && v.OverflowY == OverflowKind.Visible
+                // A first baseline is looked for inside scroll containers and the other flow roots too (CSS Align 3 section 9.1); the last one
+                // of an inline-block stays with the boxes that do not clip (CSS2 section 10.8.1).
+                descend = !inColumnsDone && !v.IsOutOfFlow && (first || v.OverflowX == OverflowKind.Visible && v.OverflowY == OverflowKind.Visible)
                     && !v.HidesBaseline
                     && cur.Box.Kind == BoxKind.Container && cur.Box.Context != FormattingContext.Table && (cur.Box.Level == BoxLevel.Block || cur.Box.Context is FormattingContext.Table or FormattingContext.TableRowGroup
                         or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup or FormattingContext.TableRow or FormattingContext.TableCell)
-                    && !(_boxes.IsFlowRootBox(cur.Box.Index) && cur.Box.Context is not (FormattingContext.TableCell));
+                    && (first || !(_boxes.IsFlowRootBox(cur.Box.Index) && cur.Box.Context is not (FormattingContext.TableCell)));
             }
 
             if (descend && !cur.FirstChild.IsNull)

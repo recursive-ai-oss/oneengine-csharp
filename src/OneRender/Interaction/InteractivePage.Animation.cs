@@ -134,6 +134,40 @@ public sealed partial class InteractivePage
         }
     }
 
+    /// <summary>
+    /// Ends a rendering update: the animations and transitions made or played since <see cref="Advance"/>, by the callbacks of the frame and
+    /// the styles they changed, become ready at this frame, so their start time is the time last passed to <see cref="Advance"/> and not the
+    /// next frame's (Web Animations 1 §4.4.8). Call it after the callbacks of the frame and before painting. A host with no such callbacks
+    /// need not call it: whatever waits is then ready at the next <see cref="Advance"/>.
+    /// </summary>
+    /// <remarks>
+    /// Pending styles are brought up to date first. The clock does not move and nothing is dispatched; the ready and finish notifications wait
+    /// in the queue <see cref="TryDequeueAnimationEvent"/> reads. Documents in frames are included. Allocates nothing when nothing waits.
+    /// </remarks>
+    public void StartPendingAnimations()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        FlushPending();
+        StartWaitingAnimations();
+        if (_page.Motion is { HasPendingWork: true } motion)
+        {
+            motion.RunPendingTasks();
+            motion.RunMicrotasks();
+        }
+
+        if (_page.Styled.Frames is { } frames)
+        {
+            foreach (KeyValuePair<int, InteractivePage> live in frames.LivePages)
+            {
+                live.Value.StartPendingAnimations();
+            }
+        }
+    }
+
     private InputOutcome AdvanceSelf(double nowMs, CancellationToken cancellationToken)
     {
         FlushPending();

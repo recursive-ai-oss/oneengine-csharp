@@ -575,7 +575,8 @@ public sealed partial class InteractivePage
             }
 
             // A deletion within one line may leave it empty; one that takes a break away or joins blocks is meant to close the line up.
-            d.HoldsEmptiedLines = d.BlockOf(s.Node).Equals(d.BlockOf(e.Node))
+            d.JoinsBlocks = !d.BlockOf(s.Node).Equals(d.BlockOf(e.Node));
+            d.HoldsEmptiedLines = !d.JoinsBlocks
                 && (s.Node.Kind == NodeKind.Text ? !(s.Node.Equals(e.Node) && s.Node.Data.AsSpan(s.Offset, e.Offset - s.Offset).Contains('\n'))
                     : HostDom.ChildAt(s.Node, s.Offset) is not { IsNull: false, Kind: NodeKind.Element, LocalName: "br" });
             return d.DropCollapsedLead(d.DeleteRange(s, e));
@@ -672,7 +673,7 @@ public sealed partial class InteractivePage
         }
 
         // Paste as plain text is Ctrl+Shift+V, with Alt as well where a page follows another platform's chord; all that is pasted here is text.
-        if (ctrl && alt && shift && input.ShortcutKey.Equals("v", StringComparison.OrdinalIgnoreCase))
+        if (ctrl && shift && input.ShortcutKey.Equals("v", StringComparison.OrdinalIgnoreCase))
         {
             outcome = HostPaste(t, ct, asPlainText: true);
             return true;
@@ -1064,8 +1065,9 @@ public sealed partial class InteractivePage
         {
             Rect b = _queries.GetBoundingClientRect(refElement);
             StyledNode rs = _page.Styled.FindBySource(refElement.Index);
-            double h = !rs.IsNull && rs.Values.Display.IsInlineLevel ? b.Height : LineHeightOf(n);
-            rect = new Rect(after ? b.Right : b.X, b.Y, 0, h);
+            bool vertical = !rs.IsNull && rs.Values.OwnFrame != FlowFrame.HorizontalTb;
+            double h = !rs.IsNull && rs.Values.Display.IsInlineLevel ? (vertical ? b.Width : b.Height) : LineHeightOf(n);
+            rect = vertical ? new Rect(b.X, after ? b.Bottom : b.Y, h, 0) : new Rect(after ? b.Right : b.X, b.Y, 0, h);
             return h > 0;
         }
 
@@ -1145,13 +1147,164 @@ public sealed partial class InteractivePage
             h = Math.Max(r.Height, 1);
         }
 
-        double y = down ? r.Bottom + (h / 2) : r.Y - (h / 2);
-        if (PointInHost(c, x, y, out DomPoint p))
+        // The next line need not touch this one: a margin, padding or a marker can lie between them, and the line may not reach as far as x.
+        // Find it from the content that follows, then take the position on it nearest x.
+        if (TryOtherLine(c, r, x, down, out DomPoint other))
         {
-            return p;
+            return other;
         }
 
         return down ? c.Dom.End() : c.Dom.Start();
+    }
+
+    // The position nearest x on the closest line past the caret's, found from the text, line breaks and replaced elements of the host in
+    // tree order from the caret. The walk ends once content lies beyond that line.
+    private bool TryOtherLine(HostCtx c, Rect caret, double x, bool down, out DomPoint p)
+    {
+        p = default;
+        MutableNode m = c.Focus.Node;
+        if (!HostDom.IsText(m) && HostDom.ChildAt(m, c.Focus.Offset) is { IsNull: false } child)
+        {
+            m = child;
+        }
+
+        Rect line = default;
+        MutableNode best = default;
+        Rect bestRect = default;
+        double bestDistance = double.PositiveInfinity;
+        var rects = new Rect[64];
+        for (; !m.IsNull && !m.Equals(c.Host); m = down ? NextInTree(m, c.Host) : PreviousInTree(m, c.Host))
+        {
+            bool text = HostDom.IsText(m);
+            if (!text && (m.Kind != NodeKind.Element || !m.FirstChild.IsNull || m.LocalName is not ("br" or "img" or "video" or "canvas" or "input" or "select" or "textarea")))
+            {
+                continue;
+            }
+
+            Node n = SnapNode(m);
+            if (n.IsNull || !HostOf(n).Equals(c.HostNode))
+            {
+                continue;
+            }
+
+            int count;
+            if (text)
+            {
+                while ((count = _queries.GetRangeClientRects(n, 0, n, m.Data.Length, rects)) == rects.Length)
+                {
+                    rects = new Rect[rects.Length * 4];
+                }
+            }
+            else
+            {
+                rects[0] = _queries.GetBoundingClientRect(n);
+                count = 1;
+            }
+
+            bool beyond = false;
+            for (int k = 0; k < count; k++)
+            {
+                // Upwards the lines of a text are met last first.
+                Rect at = rects[down ? k : count - 1 - k];
+                double middle = at.Y + (at.Height / 2);
+                if (at.Height <= 0 || (down ? middle <= caret.Bottom : middle >= caret.Y))
+                {
+                    continue;
+                }
+
+                if (!best.IsNull && (down ? middle > line.Bottom : middle < line.Y))
+                {
+                    beyond = true;
+                    break;
+                }
+
+                double distance = x < at.X ? at.X - x : x > at.Right ? x - at.Right : 0;
+                if (best.IsNull)
+                {
+                    line = at;
+                }
+
+                if (distance < bestDistance)
+                {
+                    (best, bestRect, bestDistance) = (m, at, distance);
+                }
+            }
+
+            if (beyond)
+            {
+                break;
+            }
+        }
+
+        if (best.IsNull)
+        {
+            return false;
+        }
+
+        double hitX = Math.Clamp(x, bestRect.X + 0.1, Math.Max(bestRect.X + 0.1, bestRect.Right - 0.1));
+        double hitY = bestRect.Y + (bestRect.Height / 2);
+        // The line may lie outside the scrollport, where nothing can be hit.
+        InputOutcome moved = ScrollIntoViewCore(c.HostNode, new Rect(hitX, bestRect.Y, 1, bestRect.Height));
+        if (moved != InputOutcome.None)
+        {
+            _hostMoveScrolled |= moved;
+            if (!TryCaretViewportRect(c.Focus, out Rect now))
+            {
+                return false;
+            }
+
+            hitY += now.Y - caret.Y;
+        }
+
+        if (PointInHost(c, hitX, hitY, out p) && (p.Node.Equals(best) || HostDom.IsText(best)))
+        {
+            return true;
+        }
+
+        if (HostDom.IsText(best))
+        {
+            return false;
+        }
+
+        p = new DomPoint(best.Parent, HostDom.IndexOf(best));
+        return true;
+    }
+
+    private static MutableNode NextInTree(MutableNode n, MutableNode root)
+    {
+        if (!n.FirstChild.IsNull)
+        {
+            return n.FirstChild;
+        }
+
+        for (; !n.IsNull && !n.Equals(root); n = n.Parent)
+        {
+            if (!n.NextSibling.IsNull)
+            {
+                return n.NextSibling;
+            }
+        }
+
+        return default;
+    }
+
+    private static MutableNode PreviousInTree(MutableNode n, MutableNode root)
+    {
+        for (; !n.IsNull && !n.Equals(root); n = n.Parent)
+        {
+            MutableNode m = n.PreviousSibling;
+            if (!m.IsNull)
+            {
+                while (!m.LastChild.IsNull)
+                {
+                    m = m.LastChild;
+                }
+
+                return m;
+            }
+        }
+
+        return default;
     }
 
     // Page Up and Page Down scroll by a page, as the keys do outside a host, and move the caret down or up by the same distance, keeping its

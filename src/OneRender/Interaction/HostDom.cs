@@ -34,6 +34,9 @@ internal sealed class HostDom
     /// <summary><c>contenteditable="plaintext-only"</c>: text only, line breaks are characters.</summary>
     public bool Plain { get; }
 
+    /// <summary>Set for a deletion that joins two blocks.</summary>
+    public bool JoinsBlocks { get; set; }
+
     /// <summary>Whether a new paragraph can be made directly in the host; an inline host or one that holds only phrasing gets a line break.</summary>
     public bool TakesParagraphs { get; init; } = true;
 
@@ -87,6 +90,8 @@ internal sealed class HostDom
     public static bool IsText(MutableNode n) => n.Kind == NodeKind.Text;
 
     private static bool IsElement(MutableNode n) => n.Kind == NodeKind.Element;
+
+    private static bool IsRawText(MutableNode n) => IsElement(n) && n.LocalName is "script" or "style" or "title";
 
     private static bool IsBr(MutableNode n) => IsElement(n) && n.LocalName == "br";
 
@@ -1023,6 +1028,13 @@ internal sealed class HostDom
         }
 
         after = after.IsNull ? TextBeside(before, forward: true) : after;
+        if (JoinsBlocks && !after.IsNull && after.Equals(before.NextSibling) && before.Data.Length > 0 && after.Data.Length > 0
+            && IsSpace(before.Data[^1]) && IsSpace(after.Data[0]) && (before.Data[^1] == '\u00A0' || after.Data[0] == '\u00A0') && !PreservesSpaces(before.Parent))
+        {
+            NormalizeSplitRun(before, after);
+            return;
+        }
+
         if (!after.IsNull && after.Equals(before.NextSibling) && after.Data.StartsWith("\u00A0\u00A0", StringComparison.Ordinal) && !before.Data.EndsWith(' ') && !before.Data.EndsWith('\u00A0'))
         {
             NormalizeRun(after, 0);
@@ -1035,6 +1047,41 @@ internal sealed class HostDom
     }
 
     private static bool IsSpace(char c) => c is ' ' or '\u00A0';
+
+    // A run of spaces that a join left in two text nodes is written as the one run it shows as, without moving an offset in either.
+    private void NormalizeSplitRun(MutableNode before, MutableNode after)
+    {
+        string a = before.Data, b = after.Data;
+        int i = a.Length, e = 0;
+        while (i > 0 && IsSpace(a[i - 1]))
+        {
+            i--;
+        }
+
+        while (e < b.Length && IsSpace(b[e]))
+        {
+            e++;
+        }
+
+        int head = a.Length - i, n = head + e;
+        bool atStart = i == 0 && TouchesBlockEdge(before, atEnd: false);
+        bool atEnd = e == b.Length && TouchesBlockEdge(after, atEnd: true);
+        var run = new char[n];
+        for (int k = 0; k < n; k++)
+        {
+            run[k] = k % 2 == 0 || (atEnd && k == n - 1) || (atStart && k == 0) ? '\u00A0' : ' ';
+        }
+
+        if (!a.AsSpan(i).SequenceEqual(run.AsSpan(0, head)))
+        {
+            before.ReplaceData(i, head, new string(run, 0, head));
+        }
+
+        if (!b.AsSpan(0, e).SequenceEqual(run.AsSpan(head)))
+        {
+            after.ReplaceData(0, e, new string(run, head, e));
+        }
+    }
 
     // With <paramref name="ownEdges"/>, the text the caret is in counts its own ends as edges: a space there is written so that it shows
     // whatever comes beside it (observed in Chrome).
@@ -1128,8 +1175,8 @@ internal sealed class HostDom
 
     /// <summary>
     /// Writes the points of a one-step deletion the way browsers report them: a line break that is deleted is the element range around it;
-    /// a point beside an element that is not text moves into the neighbouring text; and the end that is the start of a later block is that
-    /// block at offset 0.
+    /// a point beside an element that is not text moves into the neighbouring text; a join of two blocks reaches over the white space and
+    /// the last break that do not show on either side; and an element that goes as a whole is the range around it.
     /// </summary>
     public void ShapeDeleteRange(ref DomPoint from, ref DomPoint to)
     {
@@ -1144,20 +1191,135 @@ internal sealed class HostDom
             from = new DomPoint(before, before.Data.Length);
         }
 
-        if (IsText(to.Node) && to.Offset == 0 && !from.Node.IsNull)
+        if (!BlockOf(from.Node).Equals(BlockOf(to.Node)))
         {
-            MutableNode blockTo = BlockOf(to.Node);
-            if (!blockTo.Equals(BlockOf(from.Node)) && !blockTo.Equals(Host) && FirstTextLeaf(blockTo.FirstChild, forward: true).Equals(to.Node))
+            ShapeJoin(ref from, ref to);
+        }
+        else if (!ShapeAcrossObject(ref from, ref to))
+        {
+            ShapeEmptiedElements(ref from, ref to);
+        }
+    }
+
+    private void ShapeJoin(ref DomPoint from, ref DomPoint to)
+    {
+        bool rightCollapses = IsText(to.Node) && !PreservesSpaces(to.Node.Parent);
+        if (rightCollapses)
+        {
+            string data = to.Node.Data;
+            int i = to.Offset;
+            while (i < data.Length && data[i] is ' ' or '\t' or '\n' or '\r')
             {
-                to = new DomPoint(blockTo, 0);
+                i++;
             }
+
+            to = new DomPoint(to.Node, i);
+        }
+
+        // The break that holds an empty block open is taken with it.
+        if (!IsText(to.Node) && to.Offset == 0 && ChildAt(to.Node, 0) is { IsNull: false } only && IsBr(only) && only.NextSibling.IsNull)
+        {
+            to = new DomPoint(to.Node, 1);
+        }
+
+        if (!IsText(from.Node))
+        {
+            return;
+        }
+
+        if (rightCollapses && !PreservesSpaces(from.Node.Parent))
+        {
+            string data = from.Node.Data;
+            int i = from.Offset;
+            while (i > 0 && data[i - 1] is ' ' or '\t' or '\n' or '\r')
+            {
+                i--;
+            }
+
+            from = new DomPoint(from.Node, i);
+        }
+
+        // A break that ends the first block shows nothing and goes with the join.
+        if (from.Offset == from.Node.Data.Length && from.Node.NextSibling is { IsNull: false } last && IsBr(last) && last.NextSibling.IsNull)
+        {
+            from = new DomPoint(last.Parent, IndexOf(last));
+        }
+    }
+
+    // Images and rules between two texts of one parent: the range is the one around them.
+    private bool ShapeAcrossObject(ref DomPoint from, ref DomPoint to)
+    {
+        MutableNode left = from.Node, right = to.Node;
+        if (!IsText(left) || !IsText(right) || left.Equals(right) || !left.Parent.Equals(right.Parent) || from.Offset != left.Data.Length || to.Offset != 0)
+        {
+            return false;
+        }
+
+        bool rule = false, found = false;
+        for (MutableNode n = left.NextSibling; !n.Equals(right); n = n.NextSibling)
+        {
+            if (n.IsNull || !IsElement(n) || n.LocalName is not ("img" or "hr" or "br"))
+            {
+                return false;
+            }
+
+            rule |= n.LocalName == "hr";
+            found |= n.LocalName != "br";
+        }
+
+        if (!found)
+        {
+            return false;
+        }
+
+        // The spaces before a rule end a line and show nothing.
+        int end = left.Data.Length;
+        while (rule && !PreservesSpaces(left.Parent) && end > 0 && left.Data[end - 1] == ' ')
+        {
+            end--;
+        }
+
+        from = end < left.Data.Length ? new DomPoint(left, end) : new DomPoint(left.Parent, IndexOf(left) + 1);
+        to = new DomPoint(right.Parent, IndexOf(right));
+        return true;
+    }
+
+    // Deleting all an inline element holds takes the element, so the range is around it.
+    private void ShapeEmptiedElements(ref DomPoint from, ref DomPoint to)
+    {
+        if (!IsText(from.Node) || from.Offset != 0)
+        {
+            return;
+        }
+
+        bool within = to.Node.Equals(from.Node);
+        if (within && to.Offset != from.Node.Data.Length)
+        {
+            return;
+        }
+
+        MutableNode n = from.Node;
+        while (!n.Parent.IsNull && !n.Parent.Equals(Host) && !IsBlock(n.Parent) && n.Parent.FirstChild.Equals(n) && n.Parent.LastChild.Equals(n))
+        {
+            n = n.Parent;
+        }
+
+        if (n.Equals(from.Node))
+        {
+            return;
+        }
+
+        from = new DomPoint(n.Parent, IndexOf(n));
+        if (within)
+        {
+            to = new DomPoint(n.Parent, from.Offset + 1);
         }
     }
 
     /// <summary>Inserts a line break element (or, in plain text, a line feed) and returns the point after it.</summary>
     public DomPoint InsertLineBreak(DomPoint p)
     {
-        if (Plain)
+        if (Plain && PlainTakesLineFeeds(p))
         {
             // Browsers keep the line feed as a text node of its own, so the caret lands at the start of the text that follows it.
             DomPoint split = SplitText(p);
@@ -1182,6 +1344,13 @@ internal sealed class HostDom
         }
 
         return Canonical(new DomPoint(parent, IndexOf(br) + 1));
+    }
+
+    // A plaintext-only host takes a line feed, which shows as a break unless the author's styles collapse it.
+    public bool PlainTakesLineFeeds(DomPoint p)
+    {
+        MutableNode n = IsText(p.Node) ? p.Node.Parent : p.Node;
+        return PreservesBreaks(n) || AuthorWhiteSpace?.Invoke(n, n) != true;
     }
 
     // Where line feeds are preserved, a line break is one, in the text it stands in.
@@ -1605,6 +1774,13 @@ internal sealed class HostDom
         }
 
         MutableNode blockA = BlockOf(a.Node), blockB = BlockOf(b.Node);
+
+        // A script, style or title that is shown as a block is not joined with what is beside it.
+        if (!blockA.Equals(blockB) && (IsRawText(blockA) || IsRawText(blockB)) && IsText(a.Node) && a.Offset == a.Node.Data.Length && IsText(b.Node) && b.Offset == 0)
+        {
+            return a;
+        }
+
         bool hadText = !FirstTextIn(blockA).IsNull;
         MutableNode ta = TopChild(common, a.Node), tb = TopChild(common, b.Node);
         MutableNode first = !ta.IsNull ? ta.NextSibling : ChildAt(common, a.Offset);
@@ -1628,7 +1804,14 @@ internal sealed class HostDom
             }
         }
 
-        for (MutableNode n = first; !n.IsNull && !n.Equals(stop);)
+        // Where all that lies between the two ends is what a document carries without showing it, the deletion is a join, and it stays.
+        bool onlyMetadata = true;
+        for (MutableNode n = first; onlyMetadata && !n.IsNull && !n.Equals(stop); n = n.NextSibling)
+        {
+            onlyMetadata = IsElement(n) && !IsBlock(n) && (IsRawText(n) || n.LocalName is "meta" or "link" or "base" or "template");
+        }
+
+        for (MutableNode n = first; !onlyMetadata && !n.IsNull && !n.Equals(stop);)
         {
             MutableNode next = n.NextSibling;
             common.RemoveChild(n);

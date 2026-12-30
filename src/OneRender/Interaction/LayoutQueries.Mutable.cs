@@ -30,6 +30,17 @@ public sealed partial class LayoutQueries
     /// <returns>The number written; 0 when no page shows the element or it has no box.</returns>
     public int GetClientRects(MutableNode element, Span<Rect> rects) => Resolve(element, out LayoutQueries q, out Node n) ? q.GetClientRects(n, rects) : 0;
 
+    /// <summary><see cref="TryGetPseudoElementRect(Node, PseudoElementTarget, out Rect)"/> for a node of a mutable document, after committing its pending edits.</summary>
+    /// <param name="element">The element the pseudo-element belongs to.</param>
+    /// <param name="pseudo">Which pseudo-element.</param>
+    /// <param name="rect">The rectangle in viewport coordinates; empty at the origin when there is no box.</param>
+    /// <returns>False when no page shows the element or it has no such box.</returns>
+    public bool TryGetPseudoElementRect(MutableNode element, PseudoElementTarget pseudo, out Rect rect)
+    {
+        rect = default;
+        return Resolve(element, out LayoutQueries q, out Node n) && q.TryGetPseudoElementRect(n, pseudo, out rect);
+    }
+
     /// <summary><c>getBoundingClientRect()</c> for a node of a mutable document, after committing its pending edits.</summary>
     /// <param name="element">The element.</param>
     /// <returns>The rectangle in viewport coordinates, in fractional px; all zero when no page shows the element or it has no box.</returns>

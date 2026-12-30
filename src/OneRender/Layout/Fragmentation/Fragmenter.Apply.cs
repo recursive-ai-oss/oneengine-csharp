@@ -1065,6 +1065,17 @@ internal sealed partial class Fragmenter
                 physical = true;
             }
 
+            // Multicol 1 section 6: spanners split the columns into rows that do not follow one another down the strip. A box with
+            // offsets in both axes against the container is placed by the container alone, so it stays there.
+            if (pi == 0 && _rPlan.SpanCount > 0 && _rootHoldsAbsolutes && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
+                && (HasTopOffset(box) || HasBottomOffset(box)) && HasInlineOffset(box))
+            {
+                _t.SetBorderBox(new Fragment(_t, c), r);
+                _t.AppendChild(_t.ParentOf(parentPiece), c);
+                SetIndexSubtree(c, _rColBase + k);
+                return;
+            }
+
             double newY = colY - _pcTop[parentPiece];
             double newX = r.X + p.XShift + nestedXShift;
             if (physical && HasInlineOffset(box))
