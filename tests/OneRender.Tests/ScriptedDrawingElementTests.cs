@@ -36,4 +36,23 @@ public class ScriptedDrawingElementTests
         Assert.Equal("rgb(100, 0, 0)", page.GetAnimatedValue(a, "fill"));
         Assert.Equal("rgb(100, 0, 0)", page.GetAnimatedValue(b, "fill"));
     }
+
+    [Theory]
+    [InlineData("<rect id=r />", "fill")]
+    [InlineData("<filter><feFlood id=r /></filter>", "flood-color")]
+    public void ACurrentColorKeyframeMixesAsTheElementsColour(string drawing, string property)
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><svg>" + drawing + "</svg>");
+        var page = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 100, ViewportHeight = 100 });
+        page.Flush();
+        page.Advance(0);
+        MutableNode r = md.GetElementById("r");
+        r.SetAttribute("style", "color:rgb(204,0,0)");
+        PageAnimation a = page.Animate(r, [new AnimationKeyframe().Set(property, "currentColor"), new AnimationKeyframe().Set(property, "rgb(0,68,0)")], new AnimationTiming { Duration = 10 });
+        a.Pause();
+        a.CurrentTime = 5;
+        Assert.Equal("rgb(102, 34, 0)", page.GetAnimatedValue(r, property));
+        r.SetAttribute("style", "color:rgb(0,0,204)");
+        Assert.Equal("rgb(0, 34, 102)", page.GetAnimatedValue(r, property));
+    }
 }
