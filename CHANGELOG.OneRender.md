@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (calc-size() minimum widths)
+
+- A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.
+
 ### Fixed (positioned boxes that escape a scroller in columns)
 
 - A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.

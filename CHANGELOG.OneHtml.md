@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (layer names, transform properties, palette mixes)
+
+- An `@layer` rule with an invalid layer name is ignored whole, and `insertRule` refuses it. `LayerRule.IsValid` (new) says which.
+- A registered `<transform-function>` or `<transform-list>` computes with absolute lengths and resolved math functions.
+- A computed `palette-mix()` has its calculated percentages worked out, also under an animation.
+- `(display-mode: unframed)` is a known media query.
+
 ### Fixed (timeline shorthands)
 
 - `scroll-timeline`, `view-timeline` and `view-timeline-inset` serialize without the default axis and `auto` insets, and write equal insets once.
