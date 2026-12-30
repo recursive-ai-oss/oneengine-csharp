@@ -4,6 +4,7 @@ using OneRender.Layout;
 using OneRender.Painting;
 using OneRender.Text;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Events;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -138,6 +139,27 @@ public class ClipboardMarkupTests
             Assert.Equal("p", c.LocalName);
             yield return c.TextContent;
         }
+    }
+
+    [Theory]
+    [InlineData("checkbox")]
+    [InlineData("radio")]
+    public void ADisabledBoxIsCheckedByAScriptsClickAndNotByTheUsers(string type)
+    {
+        var (md, p, _) = Open("<style>body{margin:0}</style><input id=c type=" + type + " disabled style='margin:0;width:20px;height:20px'>");
+        MutableNode c = md.GetElementById("c");
+        p.HandlePointer(Ix.Down(10, 10, 0));
+        p.HandlePointer(Ix.Up(10, 10, 10));
+        Assert.False(c.Checked);
+        var log = new System.Collections.Generic.List<string>();
+        foreach (string name in new[] { "click", "input", "change" })
+        {
+            c.AddEventListener(name, e => log.Add(e.Type));
+        }
+
+        c.DispatchEvent(RecursiveAI.OneHtml.Events.PointerEvent.CreateSyntheticClick());
+        Assert.True(c.Checked);
+        Assert.Equal("click,input,change", string.Join(",", log));
     }
 
     [Fact]
