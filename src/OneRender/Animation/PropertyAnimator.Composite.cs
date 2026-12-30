@@ -51,6 +51,12 @@ internal static partial class PropertyAnimator
 
             case Kind.Length:
             {
+                // text-indent's keywords cannot be added: values that differ in them do not combine, and the effect replaces (CSS Text 3 section 8.1).
+                if (id == PropertyId.TextIndent && (underlying.TextIndentHanging != effect.TextIndentHanging || underlying.TextIndentEachLine != effect.TextIndentEachLine))
+                {
+                    break;
+                }
+
                 Length a = GetLength(in underlying, id), b = GetLength(in effect, id);
                 bool sized = IsSizingProperty(id) && CalcSizePair(a, b, underlying.Ext.InterpolateKeywords);
                 if (!sized && (!LengthLike(a, true) || !LengthLike(b, true)))

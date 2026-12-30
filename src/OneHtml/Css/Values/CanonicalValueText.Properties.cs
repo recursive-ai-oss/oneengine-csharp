@@ -134,9 +134,10 @@ internal static partial class CanonicalValueText
             case "timeline-trigger-activation-range": return PerLayer(items, AnimationRange);
             case "timeline-trigger-active-range": return PerLayer(items, l => Range(l, "auto"));
             case "timeline-trigger-activation-range-start" or "timeline-trigger-active-range-start":
-                return PerLayer(items, l => l.Count == 2 && l[1].Text == "0%" ? l[0].Text : Join(l));
+                return PerLayer(items, l => RangeEdge(l, "0%"));
             case "timeline-trigger-activation-range-end" or "timeline-trigger-active-range-end":
-                return PerLayer(items, l => l.Count == 2 && l[1].Text == "100%" ? l[0].Text : Join(l));
+                return PerLayer(items, l => RangeEdge(l, "100%"));
+            case "timeline-trigger-source" or "animation-timeline": return PerLayer(items, TimelineFunction);
             case "animation-range-start": return PerLayer(items, l => l.Count == 2 && l[1].Text == "0%" ? l[0].Text : Join(l));
             case "animation-range-end": return PerLayer(items, l => l.Count == 2 && l[1].Text == "100%" ? l[0].Text : Join(l));
             case "transition-property" or "font-family" or "will-change" or "page": return PerLayer(items, l => LowerKeyword(property, l));
@@ -1057,10 +1058,17 @@ internal static partial class CanonicalValueText
             Item x = l[i++];
             if (x.Kind != CssTokenKind.Ident)
             {
-                return (null, x.Text == "0" ? "0%" : x.Text);
+                // A sum that comes to nothing or to the whole says no more than the default it equals.
+                return (null, x.Text is "0" or "calc(0%)" ? "0%" : x.Text == "calc(100%)" ? "100%" : x.Text);
             }
 
-            return x.Word != "normal" && i < l.Count && l[i].Kind != CssTokenKind.Ident ? (x.Word, l[i++].Text) : (x.Word, null);
+            if (x.Word == "normal" || i >= l.Count || l[i].Kind == CssTokenKind.Ident)
+            {
+                return (x.Word, null);
+            }
+
+            string offset = l[i++].Text;
+            return (x.Word, offset == "calc(0%)" ? "0%" : offset == "calc(100%)" ? "100%" : offset);
         }
 
         int at = 0;
@@ -1082,6 +1090,68 @@ internal static partial class CanonicalValueText
         bool named = startName is not (null or "normal" or "auto");
         bool implied = named ? end == startName : end == open || (open == "normal" && startName is null && end == "100%");
         return implied ? start : start + " " + end;
+    }
+
+    // One edge of a range: a range name is written in lower case, and says nothing about its own end of the range.
+    private static string? RangeEdge(List<Item> l, string whole) =>
+        l.Count is 1 or 2 && l[0].Kind == CssTokenKind.Ident ? l.Count == 1 || l[1].Text == whole ? l[0].Word : l[0].Word + " " + l[1].Text : Join(l);
+
+    // scroll() and view() (Scroll-driven Animations 1 sections 2.1 and 3.1): the scroller before the axis, without the defaults.
+    private static string? TimelineFunction(List<Item> l)
+    {
+        if (l.Count != 1 || !(l[0].IsFunction("scroll") || l[0].IsFunction("view")))
+        {
+            return Join(l);
+        }
+
+        string text = l[0].Text;
+        int open = text.IndexOf('(', StringComparison.Ordinal);
+        var scroller = string.Empty;
+        var axis = string.Empty;
+        var insets = new List<string>(2);
+        int depth = 0, from = open + 1;
+        for (int i = from; i < text.Length; i++)
+        {
+            char c = text[i];
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+            if (depth < 0 || (depth == 0 && c == ' '))
+            {
+                if (i > from)
+                {
+                    string part = text[from..i];
+                    string word = part.AsciiLower();
+                    if (word is "root" or "self" or "nearest")
+                    {
+                        scroller = word == "nearest" ? string.Empty : word;
+                    }
+                    else if (word is "block" or "inline" or "x" or "y")
+                    {
+                        axis = word == "block" ? string.Empty : word;
+                    }
+                    else
+                    {
+                        insets.Add(part);
+                    }
+                }
+
+                from = i + 1;
+            }
+        }
+
+        if (insets.Count == 2 && insets[0] == insets[1])
+        {
+            insets.RemoveAt(1);
+        }
+
+        if (insets is ["auto"])
+        {
+            insets.Clear();
+        }
+
+        var parts = new List<string> { scroller, axis };
+        parts.AddRange(insets);
+        parts.RemoveAll(p => p.Length == 0);
+        return text[..(open + 1)] + string.Join(' ', parts) + ")";
     }
 
     // A keyframes name written as a string is the identifier it names, unless that identifier would read as a keyword.

@@ -817,7 +817,10 @@ internal struct TextExt
             case PropertyId.TextWrapStyle:
                 return TextWrapStyleWords[Math.Min(v.Ext.TextWrapStyle, (byte)3)];
             case PropertyId.InitialLetter:
-                return v.Ext.InitialLetterSize == 0 ? "normal" : CssText.Number(v.Ext.InitialLetterSize) + " " + CssText.Number(v.Ext.InitialLetterSink);
+                // The sink is left out when it is the one the size gives by itself (CSSOM: the shortest form).
+                return v.Ext.InitialLetterSize == 0 ? "normal"
+                    : v.Ext.InitialLetterSink == Math.Max(1, (int)Math.Floor(v.Ext.InitialLetterSize)) ? CssText.Number(v.Ext.InitialLetterSize)
+                    : CssText.Number(v.Ext.InitialLetterSize) + " " + CssText.Number(v.Ext.InitialLetterSink);
             case PropertyId.TextBoxTrim:
                 return TextBoxTrimWords[Math.Min(v.Ext.TextBoxTrim, (byte)3)];
             case PropertyId.TextBoxEdge:

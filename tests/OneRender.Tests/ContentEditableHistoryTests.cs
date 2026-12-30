@@ -131,14 +131,14 @@ public class ContentEditableHistoryTests
     }
 
     [Fact]
-    public void AScriptEditEndsTheHistoryInsteadOfRestoringAStaleCopy()
+    public void UndoAfterAScriptEditTakesBackOnlyWhatWasTyped()
     {
         (MutableDocument _, InteractivePage p, MutableNode ed) = Started(3);
         Type(p, "X");
         ed.FirstChild.AppendData("!");
         p.Flush();
         Press(p, "z", KeyModifiers.Control);
-        Assert.Equal("abcX!", ed.TextContent);
+        Assert.Equal("abc!", ed.TextContent);
     }
 
     [Fact]

@@ -4756,7 +4756,7 @@ internal sealed partial class RuleGatherer
                 // The scrollbar pseudo-classes read the state given with the box, and the rule is filed under the pseudo-element too.
                 bool dynamicRule = r.Dynamic;
                 if (end < parts.Length && parts[end - 1] is { Kind: SimpleKind.PseudoElement } trailed
-                    && (trailed.Name is "scroll-marker" or "scroll-marker-group" or "scroll-button" or "view-transition" || PseudoNames.IsNamedViewTransition(trailed.Name) || PseudoNames.IsScrollbarName(trailed.Name)))
+                    && (trailed.Name is "scroll-marker" or "scroll-marker-group" or "scroll-button" or "view-transition" || PseudoNames.IsNamedViewTransition(trailed.Name) || PseudoNames.IsScrollbarName(trailed.Name) || trailed.Name == "details-content"))
                 {
                     // The :enabled and :disabled after ::scroll-button() read the host's disabled set, which the live path keeps per button. They
                     // need no restyle pass, so a rule that reads nothing else (the user-agent rule for a disabled button) is not interaction-dependent.

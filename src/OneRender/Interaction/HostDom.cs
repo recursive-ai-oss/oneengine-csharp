@@ -34,6 +34,9 @@ internal sealed class HostDom
     /// <summary><c>contenteditable="plaintext-only"</c>: text only, line breaks are characters.</summary>
     public bool Plain { get; }
 
+    /// <summary>Set for a deletion that joins two blocks.</summary>
+    public bool JoinsBlocks { get; set; }
+
     /// <summary>Whether a new paragraph can be made directly in the host; an inline host or one that holds only phrasing gets a line break.</summary>
     public bool TakesParagraphs { get; init; } = true;
 
@@ -221,7 +224,9 @@ internal sealed class HostDom
         }
 
         MutableNode prev = p.Offset > 0 ? ChildAt(p.Node, p.Offset - 1) : default;
-        if (FirstTextLeaf(prev, forward: false) is { IsNull: false } u)
+        // Before a break, the source's own indentation is no place for the caret.
+        if (FirstTextLeaf(prev, forward: false) is { IsNull: false } u
+            && !(!next.IsNull && IsElement(next) && IsBr(next) && u.Data.Contains('\n', StringComparison.Ordinal) && u.Data.AsSpan().Trim(" \t\r\n").IsEmpty))
         {
             return new DomPoint(u, u.Data.Length);
         }
@@ -251,6 +256,25 @@ internal sealed class HostDom
     }
 
     /// <summary>The start of the host's content.</summary>
+    /// <summary>Whether the host holds nothing but objects on one line: no text, break or block to hit at its ends.</summary>
+    public bool HoldsOnlyObjects()
+    {
+        bool any = false;
+        for (MutableNode c = Host.FirstChild; !c.IsNull; c = c.NextSibling)
+        {
+            if (IsElement(c) && !IsBr(c) && !IsBlock(c) && (IsAtomic(c) || c.LocalName == "wbr"))
+            {
+                any = true;
+            }
+            else if (!IsText(c) || c.Data.Length > 0)
+            {
+                return false;
+            }
+        }
+
+        return any;
+    }
+
     public DomPoint Start() => Canonical(new DomPoint(Host, 0));
 
     /// <summary>The end of the host's content.</summary>
@@ -375,7 +399,7 @@ internal sealed class HostDom
                     if (crossed && BreakBefore(cur.Parent, cur))
                     {
                         // An empty line: its only content is the break that holds it open.
-                        return new DomPoint(container, 0);
+                        return new DomPoint(container, IsBlock(container.FirstChild) || container.Equals(Host) ? IndexOf(cur) : 0);
                     }
 
                     cur = forward ? cur.NextSibling : cur.PreviousSibling;
@@ -424,7 +448,7 @@ internal sealed class HostDom
         }
 
         MutableNode p = text.PreviousSibling, n = text.NextSibling;
-        return IsBlock(text.Parent) && (p.IsNull || IsBlock(p)) && (n.IsNull || IsBlock(n)) && !(p.IsNull && n.IsNull) && !PreservesBreaks(text.Parent);
+        return IsBlock(text.Parent) && (p.IsNull || IsBlock(p) || IsBr(p)) && (n.IsNull || IsBlock(n) || IsBr(n)) && !(p.IsNull && n.IsNull) && !PreservesBreaks(text.Parent);
     }
 
     /// <summary>A word step (Ctrl+arrow) inside one text node (<see cref="Forms.WordStops"/>); at a node's edge a plain step.</summary>
@@ -578,6 +602,28 @@ internal sealed class HostDom
 
         MutableNode node = p.Node;
         int offset = p.Offset;
+        if (IsElement(node) && node.LocalName is "br" or "img" or "embed" or "input" or "hr" or "wbr" && !node.Parent.IsNull)
+        {
+            // A caret inside an element that takes no content stands before it, after the text that ends there.
+            offset = IndexOf(node);
+            node = node.Parent;
+            for (MutableNode s = offset > 0 ? ChildAt(node, offset - 1) : default; !s.IsNull; s = s.PreviousSibling)
+            {
+                MutableNode found = IsText(s) ? s : IsElement(s) && !IsBr(s) && !IsAtomic(s) && !IsBlock(s) ? LastTextIn(s) : default;
+                if (!found.IsNull && (found.Data.AsSpan().ContainsAnyExcept(" \t\r\n") || s.PreviousSibling.IsNull))
+                {
+                    node = found;
+                    offset = found.Data.Length;
+                    break;
+                }
+
+                if (IsBr(s) || IsAtomic(s) || (IsElement(s) && IsBlock(s)))
+                {
+                    break;
+                }
+            }
+        }
+
         if (!IsText(node))
         {
             MutableNode prev = offset > 0 ? ChildAt(node, offset - 1) : default;
@@ -718,11 +764,11 @@ internal sealed class HostDom
         }
         else
         {
-            NormalizeRun(here, p.Offset);
+            NormalizeRun(here, p.Offset, ownEdges: TypesText);
             if (p.Offset > 0)
             {
                 // The point follows the text just typed, and the run of spaces before it is no longer at the end of its line.
-                NormalizeRun(here, p.Offset - 1);
+                NormalizeRun(here, p.Offset - 1, ownEdges: TypesText);
             }
         }
 
@@ -980,6 +1026,13 @@ internal sealed class HostDom
         }
 
         after = after.IsNull ? TextBeside(before, forward: true) : after;
+        if (JoinsBlocks && !after.IsNull && after.Equals(before.NextSibling) && before.Data.Length > 0 && after.Data.Length > 0
+            && IsSpace(before.Data[^1]) && IsSpace(after.Data[0]) && (before.Data[^1] == '\u00A0' || after.Data[0] == '\u00A0') && !PreservesSpaces(before.Parent))
+        {
+            NormalizeSplitRun(before, after);
+            return;
+        }
+
         if (!after.IsNull && after.Equals(before.NextSibling) && after.Data.StartsWith("\u00A0\u00A0", StringComparison.Ordinal) && !before.Data.EndsWith(' ') && !before.Data.EndsWith('\u00A0'))
         {
             NormalizeRun(after, 0);
@@ -993,7 +1046,44 @@ internal sealed class HostDom
 
     private static bool IsSpace(char c) => c is ' ' or '\u00A0';
 
-    private void NormalizeRun(MutableNode text, int offset)
+    // A run of spaces that a join left in two text nodes is written as the one run it shows as, without moving an offset in either.
+    private void NormalizeSplitRun(MutableNode before, MutableNode after)
+    {
+        string a = before.Data, b = after.Data;
+        int i = a.Length, e = 0;
+        while (i > 0 && IsSpace(a[i - 1]))
+        {
+            i--;
+        }
+
+        while (e < b.Length && IsSpace(b[e]))
+        {
+            e++;
+        }
+
+        int head = a.Length - i, n = head + e;
+        bool atStart = i == 0 && TouchesBlockEdge(before, atEnd: false);
+        bool atEnd = e == b.Length && TouchesBlockEdge(after, atEnd: true);
+        var run = new char[n];
+        for (int k = 0; k < n; k++)
+        {
+            run[k] = k % 2 == 0 || (atEnd && k == n - 1) || (atStart && k == 0) ? '\u00A0' : ' ';
+        }
+
+        if (!a.AsSpan(i).SequenceEqual(run.AsSpan(0, head)))
+        {
+            before.ReplaceData(i, head, new string(run, 0, head));
+        }
+
+        if (!b.AsSpan(0, e).SequenceEqual(run.AsSpan(head)))
+        {
+            after.ReplaceData(0, e, new string(run, head, e));
+        }
+    }
+
+    // With <paramref name="ownEdges"/>, the text the caret is in counts its own ends as edges: a space there is written so that it shows
+    // whatever comes beside it (observed in Chrome).
+    private void NormalizeRun(MutableNode text, int offset, bool ownEdges = false)
     {
         if (!IsText(text) || PreservesSpaces(text.Parent.IsNull ? text : text.Parent))
         {
@@ -1013,19 +1103,21 @@ internal sealed class HostDom
         }
 
         int n = e - s;
-        if (n == 0)
+        if (n == 0 || (d.AsSpan(s, n).IndexOf('\u00A0') < 0 && ((s > 0 && d[s - 1] is '\n' or '\t' or '\r') || (e < d.Length && d[e] is '\n' or '\t' or '\r'))))
         {
             return;
         }
 
-        bool atStart = s == 0 && TouchesBlockEdge(text, atEnd: false);
-        bool atEnd = e == d.Length && TouchesBlockEdge(text, atEnd: true);
+        bool atStart = s == 0 && (ownEdges || TouchesBlockEdge(text, atEnd: false));
+        bool atEnd = e == d.Length && (ownEdges || TouchesBlockEdge(text, atEnd: true));
         var run = new char[n];
         for (int k = 0; k < n; k++)
         {
             // A lone space between words stays a space. Longer runs alternate no-break space and space from the start, and a run that
             // ends a block ends in a no-break space, because a plain space there would collapse.
-            bool nbsp = n == 1 && !atStart && !atEnd ? false : k % 2 == 0 || (atEnd && k == n - 1);
+            bool nbsp = KeepsNoBreakSpaces
+                ? d[s + k] == '\u00A0' || (k > 0 && run[k - 1] == ' ') || (k == 0 && atStart) || (k == n - 1 && atEnd)
+                : !(n == 1 && !atStart && !atEnd) && (k % 2 == 0 || (atEnd && k == n - 1));
             run[k] = nbsp ? '\u00A0' : ' ';
         }
 
@@ -1053,7 +1145,7 @@ internal sealed class HostDom
                 }
                 else if (IsElement(sib))
                 {
-                    if (IsBr(sib) || IsBlock(sib))
+                    if (IsBr(sib) || IsBlock(sib) || (atEnd && string.Equals(sib.GetAttribute("contenteditable"), "false", StringComparison.OrdinalIgnoreCase)))
                     {
                         return true;
                     }
@@ -1081,8 +1173,8 @@ internal sealed class HostDom
 
     /// <summary>
     /// Writes the points of a one-step deletion the way browsers report them: a line break that is deleted is the element range around it;
-    /// a point beside an element that is not text moves into the neighbouring text; and the end that is the start of a later block is that
-    /// block at offset 0.
+    /// a point beside an element that is not text moves into the neighbouring text; a join of two blocks reaches over the white space and
+    /// the last break that do not show on either side; and an element that goes as a whole is the range around it.
     /// </summary>
     public void ShapeDeleteRange(ref DomPoint from, ref DomPoint to)
     {
@@ -1097,20 +1189,135 @@ internal sealed class HostDom
             from = new DomPoint(before, before.Data.Length);
         }
 
-        if (IsText(to.Node) && to.Offset == 0 && !from.Node.IsNull)
+        if (!BlockOf(from.Node).Equals(BlockOf(to.Node)))
         {
-            MutableNode blockTo = BlockOf(to.Node);
-            if (!blockTo.Equals(BlockOf(from.Node)) && !blockTo.Equals(Host) && FirstTextLeaf(blockTo.FirstChild, forward: true).Equals(to.Node))
+            ShapeJoin(ref from, ref to);
+        }
+        else if (!ShapeAcrossObject(ref from, ref to))
+        {
+            ShapeEmptiedElements(ref from, ref to);
+        }
+    }
+
+    private void ShapeJoin(ref DomPoint from, ref DomPoint to)
+    {
+        bool rightCollapses = IsText(to.Node) && !PreservesSpaces(to.Node.Parent);
+        if (rightCollapses)
+        {
+            string data = to.Node.Data;
+            int i = to.Offset;
+            while (i < data.Length && data[i] is ' ' or '\t' or '\n' or '\r')
             {
-                to = new DomPoint(blockTo, 0);
+                i++;
             }
+
+            to = new DomPoint(to.Node, i);
+        }
+
+        // The break that holds an empty block open is taken with it.
+        if (!IsText(to.Node) && to.Offset == 0 && ChildAt(to.Node, 0) is { IsNull: false } only && IsBr(only) && only.NextSibling.IsNull)
+        {
+            to = new DomPoint(to.Node, 1);
+        }
+
+        if (!IsText(from.Node))
+        {
+            return;
+        }
+
+        if (rightCollapses && !PreservesSpaces(from.Node.Parent))
+        {
+            string data = from.Node.Data;
+            int i = from.Offset;
+            while (i > 0 && data[i - 1] is ' ' or '\t' or '\n' or '\r')
+            {
+                i--;
+            }
+
+            from = new DomPoint(from.Node, i);
+        }
+
+        // A break that ends the first block shows nothing and goes with the join.
+        if (from.Offset == from.Node.Data.Length && from.Node.NextSibling is { IsNull: false } last && IsBr(last) && last.NextSibling.IsNull)
+        {
+            from = new DomPoint(last.Parent, IndexOf(last));
+        }
+    }
+
+    // Images and rules between two texts of one parent: the range is the one around them.
+    private bool ShapeAcrossObject(ref DomPoint from, ref DomPoint to)
+    {
+        MutableNode left = from.Node, right = to.Node;
+        if (!IsText(left) || !IsText(right) || left.Equals(right) || !left.Parent.Equals(right.Parent) || from.Offset != left.Data.Length || to.Offset != 0)
+        {
+            return false;
+        }
+
+        bool rule = false, found = false;
+        for (MutableNode n = left.NextSibling; !n.Equals(right); n = n.NextSibling)
+        {
+            if (n.IsNull || !IsElement(n) || n.LocalName is not ("img" or "hr" or "br"))
+            {
+                return false;
+            }
+
+            rule |= n.LocalName == "hr";
+            found |= n.LocalName != "br";
+        }
+
+        if (!found)
+        {
+            return false;
+        }
+
+        // The spaces before a rule end a line and show nothing.
+        int end = left.Data.Length;
+        while (rule && !PreservesSpaces(left.Parent) && end > 0 && left.Data[end - 1] == ' ')
+        {
+            end--;
+        }
+
+        from = end < left.Data.Length ? new DomPoint(left, end) : new DomPoint(left.Parent, IndexOf(left) + 1);
+        to = new DomPoint(right.Parent, IndexOf(right));
+        return true;
+    }
+
+    // Deleting all an inline element holds takes the element, so the range is around it.
+    private void ShapeEmptiedElements(ref DomPoint from, ref DomPoint to)
+    {
+        if (!IsText(from.Node) || from.Offset != 0)
+        {
+            return;
+        }
+
+        bool within = to.Node.Equals(from.Node);
+        if (within && to.Offset != from.Node.Data.Length)
+        {
+            return;
+        }
+
+        MutableNode n = from.Node;
+        while (!n.Parent.IsNull && !n.Parent.Equals(Host) && !IsBlock(n.Parent) && n.Parent.FirstChild.Equals(n) && n.Parent.LastChild.Equals(n))
+        {
+            n = n.Parent;
+        }
+
+        if (n.Equals(from.Node))
+        {
+            return;
+        }
+
+        from = new DomPoint(n.Parent, IndexOf(n));
+        if (within)
+        {
+            to = new DomPoint(n.Parent, from.Offset + 1);
         }
     }
 
     /// <summary>Inserts a line break element (or, in plain text, a line feed) and returns the point after it.</summary>
     public DomPoint InsertLineBreak(DomPoint p)
     {
-        if (Plain)
+        if (Plain && PlainTakesLineFeeds(p))
         {
             // Browsers keep the line feed as a text node of its own, so the caret lands at the start of the text that follows it.
             DomPoint split = SplitText(p);
@@ -1135,6 +1342,13 @@ internal sealed class HostDom
         }
 
         return Canonical(new DomPoint(parent, IndexOf(br) + 1));
+    }
+
+    // A plaintext-only host takes a line feed, which shows as a break unless the author's styles collapse it.
+    public bool PlainTakesLineFeeds(DomPoint p)
+    {
+        MutableNode n = IsText(p.Node) ? p.Node.Parent : p.Node;
+        return PreservesBreaks(n) || AuthorWhiteSpace?.Invoke(n, n) != true;
     }
 
     // Where line feeds are preserved, a line break is one, in the text it stands in.
@@ -1402,6 +1616,7 @@ internal sealed class HostDom
             {
                 MutableNode clone = el.CloneNode(false);
                 MutableNode move = ChildAt(el, pos.Offset);
+                parent.InsertBefore(clone, el.NextSibling);
                 while (!move.IsNull)
                 {
                     MutableNode next = move.NextSibling;
@@ -1409,7 +1624,6 @@ internal sealed class HostDom
                     move = next;
                 }
 
-                parent.InsertBefore(clone, el.NextSibling);
                 pos = new DomPoint(parent, IndexOf(clone));
             }
         }
@@ -1435,13 +1649,6 @@ internal sealed class HostDom
         }
 
         MutableNode m = ChildAt(block, pos.Offset);
-        while (!m.IsNull)
-        {
-            MutableNode next = m.NextSibling;
-            made.AppendChild(m);
-            m = next;
-        }
-
         if (block.Equals(Host))
         {
             block.AppendChild(made);
@@ -1449,11 +1656,29 @@ internal sealed class HostDom
         else
         {
             block.Parent.InsertBefore(made, block.NextSibling);
+        }
+
+        while (!m.IsNull && !m.Equals(made))
+        {
+            MutableNode next = m.NextSibling;
+            made.AppendChild(m);
+            m = next;
+        }
+
+        if (!block.Equals(Host))
+        {
             EnsurePlaceholder(block);
         }
 
         EnsurePlaceholder(made);
         return Canonical(new DomPoint(made, 0));
+    }
+
+    /// <summary>Whether the block at the point holds no more than the break that keeps it open.</summary>
+    public bool IsEmptyLine(DomPoint p)
+    {
+        MutableNode block = p.Node.IsNull ? default : BlockOf(p.Node);
+        return !block.IsNull && !block.FirstChild.IsNull && block.FirstChild.Equals(block.LastChild) && IsBr(block.FirstChild);
     }
 
     // A block with nothing in it shows no line; a break keeps one open.
@@ -1637,7 +1862,9 @@ internal sealed class HostDom
         }
 
         int at = IndexOf(body);
-        if (a.Node.Equals(Host) && a.Offset <= at && (!b.Node.Equals(Host) || b.Offset > at))
+        bool fromBefore = a.Node.Equals(Host) ? a.Offset <= at : !IsInclusiveAncestor(body, a.Node) && IndexOf(TopChild(Host, a.Node)) < at;
+        bool reaches = b.Node.Equals(Host) ? b.Offset > at : IsInclusiveAncestor(body, b.Node) || IndexOf(TopChild(Host, b.Node)) > at;
+        if (fromBefore && reaches)
         {
             a = new DomPoint(body, 0);
         }
@@ -1733,6 +1960,12 @@ internal sealed class HostDom
         {
             if (IsElement(n))
             {
+                if (!n.Equals(first) && IsAtomic(n) && n.GetAttribute("style") is { } hidden && hidden.Replace(" ", string.Empty, StringComparison.Ordinal).Contains("visibility:hidden", StringComparison.OrdinalIgnoreCase))
+                {
+                    stopAt = new DomPoint(n.Parent, IndexOf(n));
+                    break;
+                }
+
                 if (IsBr(n))
                 {
                     stopAt = new DomPoint(n.Parent, IndexOf(n));
@@ -1806,6 +2039,7 @@ internal sealed class HostDom
             else if (!keep || speaksForItself)
             {
                 MoveKeeping(run, source, to, before);
+                Restyle(move);
                 to.InsertBefore(move, before);
             }
             else
@@ -1823,6 +2057,16 @@ internal sealed class HostDom
             MutableNode parent = up.Parent;
             parent.RemoveChild(up);
             up = parent;
+        }
+    }
+
+    // A styled span that a join moves comes out with its declarations written as CSSOM does and without its id (observed in Chrome).
+    private static void Restyle(MutableNode node)
+    {
+        if (IsElement(node) && node.LocalName == "span" && node.GetAttribute("style") is not null && node.AttributeCount == (node.GetAttribute("id") is null ? 1 : 2))
+        {
+            node.RemoveAttribute("id");
+            EditingCommands.Rewrite(node);
         }
     }
 
@@ -1921,14 +2165,15 @@ internal sealed class HostDom
             {
                 MutableNode clone = el.CloneNode(false);
                 clone.RemoveAttribute("id");
-                for (MutableNode move = ChildAt(el, pos.Offset); !move.IsNull;)
+                MutableNode first = ChildAt(el, pos.Offset);
+                parent.InsertBefore(clone, el.NextSibling);
+                for (MutableNode move = first; !move.IsNull;)
                 {
                     MutableNode next = move.NextSibling;
                     clone.AppendChild(move);
                     move = next;
                 }
 
-                parent.InsertBefore(clone, el.NextSibling);
                 pos = new DomPoint(parent, IndexOf(clone));
             }
         }
@@ -1991,6 +2236,41 @@ internal sealed class HostDom
         }
     }
 
+    /// <summary>Set for typing: the ends of the text typed into count as edges of its line.</summary>
+    public bool TypesText { get; set; }
+
+    /// <summary>Set for a deletion by the user or a command: a line it empties between blocks is held open with a break.</summary>
+    public bool HoldsEmptiedLines { get; set; }
+
+    /// <summary>Set for an edit that only takes content out or splits it: no-break spaces stay, and only spaces that would collapse are rewritten.</summary>
+    public bool KeepsNoBreakSpaces { get; set; }
+
+    // Whether nothing lies on the line at an element position, with a block beside it.
+    private bool EmptiedLine(DomPoint p)
+    {
+        if (IsText(p.Node) || !IsBlock(p.Node))
+        {
+            return false;
+        }
+
+        MutableNode before = p.Offset > 0 ? ChildAt(p.Node, p.Offset - 1) : default, after = ChildAt(p.Node, p.Offset);
+        while (!before.IsNull && IsCollapsibleText(before))
+        {
+            before = before.PreviousSibling;
+        }
+
+        while (!after.IsNull && IsCollapsibleText(after))
+        {
+            after = after.NextSibling;
+        }
+
+        bool blockBefore = !before.IsNull && IsElement(before) && IsBlock(before), blockAfter = !after.IsNull && IsElement(after) && IsBlock(after);
+        return (blockBefore || blockAfter) && (before.IsNull || blockBefore) && (after.IsNull || blockAfter)
+            && !IsTablePart(p.Node.FirstChild.IsNull ? p.Node : p.Node.FirstChild);
+    }
+
+    private bool IsCollapsibleText(MutableNode n) => IsText(n) && n.Data.AsSpan().Trim(" \t\r\n\f").IsEmpty && !PreservesBreaks(n.Parent);
+
     // After a deletion: an emptied text node is dropped and the caret sits beside the text next to it.
     private DomPoint Settle(DomPoint a, MutableNode block)
     {
@@ -2022,6 +2302,12 @@ internal sealed class HostDom
         }
 
         EnsurePlaceholder(BlockOf(p.Node));
+        if (HoldsEmptiedLines && EmptiedLine(p))
+        {
+            p.Node.InsertBefore(_doc.CreateElement("br"), ChildAt(p.Node, p.Offset));
+            return p;
+        }
+
         return Canonical(p);
     }
 }

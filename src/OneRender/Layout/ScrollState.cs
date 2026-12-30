@@ -156,7 +156,10 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
             maxX = ScrollRange.Reach(ov.Right - border.Left - gutL, portW);
             if (flowsLeft)
             {
-                minX = 0 - ScrollRange.Reach(bb.Width - border.Right - gutR - ov.X, portW);
+                // In a vertical right-to-left frame the recorded overflow is measured from the border edge: the content is moved past the
+                // right-hand scrollbar only where it is shown, so that bar's gutter is not taken off again.
+                double start = v.WritingMode is WritingModeKind.VerticalRl or WritingModeKind.SidewaysRl ? 0 : gutR;
+                minX = 0 - ScrollRange.Reach(bb.Width - border.Right - start - ov.X, portW);
                 maxX = 0;
             }
         }

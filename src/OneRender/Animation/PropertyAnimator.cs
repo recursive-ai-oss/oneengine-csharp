@@ -73,6 +73,7 @@ internal static partial class PropertyAnimator
         CornerShape,
         BorderShape,
         FontVariations,
+        Palette,
     }
 
     private static readonly Kind[] Kinds = BuildKinds();
@@ -116,6 +117,7 @@ internal static partial class PropertyAnimator
         Set(Kind.Number, PropertyId.Opacity, PropertyId.FlexGrow, PropertyId.FlexShrink, PropertyId.FontWeight, PropertyId.FontStretch, PropertyId.FontSizeAdjust);
         Set(Kind.Integer, PropertyId.Order, PropertyId.ColumnCount, PropertyId.Orphans, PropertyId.Widows);
         Set(Kind.ZIndex, PropertyId.ZIndex);
+        Set(Kind.Palette, PropertyId.FontPalette);
         Set(Kind.CornerShape, PropertyId.CornerTopLeftShape, PropertyId.CornerTopRightShape, PropertyId.CornerBottomRightShape, PropertyId.CornerBottomLeftShape);
         Set(Kind.Length, PropertyId.Top, PropertyId.Right, PropertyId.Bottom, PropertyId.Left, PropertyId.Width, PropertyId.Height,
             PropertyId.MinWidth, PropertyId.MinHeight, PropertyId.MaxWidth, PropertyId.MaxHeight,
@@ -532,6 +534,7 @@ internal static partial class PropertyAnimator
                 // column-count: auto (0) is a keyword.
                 return id != PropertyId.ColumnCount || (a.ColumnCount > 0 && b.ColumnCount > 0);
             case Kind.CornerShape:
+            case Kind.Palette:
                 return true;
             case Kind.ZIndex:
                 return !a.ZIndexAuto && !b.ZIndexAuto;
@@ -713,6 +716,11 @@ internal static partial class PropertyAnimator
                 }
 
                 Length la = GetLength(in from, id), lb = GetLength(in to, id);
+                if (id == PropertyId.TextIndent)
+                {
+                    (result.TextIndentHanging, result.TextIndentEachLine) = (from.TextIndentHanging, from.TextIndentEachLine);
+                }
+
                 SetLength(ref result, id, IsSizingProperty(id) && CalcSizePair(la, lb, keywords)
                     ? CombineCalcSize(la, 1 - progress, lb, progress)
                     : LerpLength(la.Kind == LengthKind.Normal ? Length.Zero : la, lb.Kind == LengthKind.Normal ? Length.Zero : lb, progress, NonNegative(id)));
@@ -756,6 +764,9 @@ internal static partial class PropertyAnimator
 
             case Kind.FontVariations:
                 result.FontVariationSettings = CombineAxes(from.FontVariationSettings!, to.FontVariationSettings!, 1 - progress, progress);
+                return true;
+            case Kind.Palette:
+                result.Ext.FontPalette = MixPalettes(from.Ext.FontPalette, to.Ext.FontPalette, progress);
                 return true;
             case Kind.ColorPair:
                 result.ScrollbarColorAuto = false;
@@ -849,6 +860,35 @@ internal static partial class PropertyAnimator
     }
 
     private static double Lerp(double a, double b, double t) => a + ((b - a) * t);
+
+    // CSS Fonts 4 section 9.2: palettes interpolate as a palette-mix() of the two ends in Oklab. The percentages stay within 0 and 100, and
+    // equal halves are left out, as in the computed value of a written palette-mix().
+    private static string? MixPalettes(string? from, string? to, double progress)
+    {
+        if (progress <= 0 || string.Equals(from, to, StringComparison.Ordinal))
+        {
+            return from;
+        }
+
+        if (progress >= 1)
+        {
+            return to;
+        }
+
+        double second = Math.Round(progress * 100, 4);
+        string a = from ?? "normal", b = to ?? "normal";
+        // A mix of mixes grows with each retarget, so past a bound the change is discrete.
+        if (a.Length + b.Length > MaxPaletteTextLength)
+        {
+            return progress < 0.5 ? from : to;
+        }
+
+        return second == 50
+            ? "palette-mix(in oklab, " + a + ", " + b + ")"
+            : "palette-mix(in oklab, " + a + " " + CssText.Number(Math.Round(100 - second, 4)) + "%, " + b + " " + CssText.Number(second) + "%)";
+    }
+
+    private const int MaxPaletteTextLength = 1024;
 
     // Web Animations 1 §5.3 "discrete": the first value for progress below 0.5, the second from there on.
     private static void CopyDiscrete(StyleTable table, PropertyId id, in ComputedValues from, in ComputedValues to, double progress, ref ComputedValues result)
@@ -962,7 +1002,8 @@ internal static partial class PropertyAnimator
 
         if (a.Kind == LengthKind.Number && b.Kind == LengthKind.Number)
         {
-            return new Length(LengthKind.Number, Lerp(a.Value, b.Value, t));
+            double v = Lerp(a.Value, b.Value, t);
+            return new Length(LengthKind.Number, nonNegative ? Math.Max(0, v) : v);
         }
 
         string text = "calc(" + UnzoomedCss(a) + " * " + CssText.Number(1 - t) + " + " + UnzoomedCss(b) + " * " + CssText.Number(t) + ")";

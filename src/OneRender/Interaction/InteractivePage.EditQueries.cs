@@ -76,6 +76,26 @@ public sealed partial class InteractivePage
         }
     }
 
+    /// <summary><see cref="TextControlCaretFromPoint"/> for a page that follows a mutable document: the control is the node of that document,
+    /// also when it is inside a shadow tree, where <see cref="MutableElementFromPoint(double, double, MutableNode)"/> gives the tree's host.</summary>
+    /// <param name="x">Viewport x in CSS px.</param>
+    /// <param name="y">Viewport y in CSS px.</param>
+    /// <param name="control">The <c>input</c> or <c>textarea</c> under the point; the null node when there is none.</param>
+    /// <param name="offset">The offset into the control's value; 0 when there is no control.</param>
+    /// <returns>True when the topmost element at the point belongs to an editable text control.</returns>
+    public bool MutableTextControlCaretFromPoint(double x, double y, out MutableNode control, out int offset)
+    {
+        control = default;
+        if (!TextControlCaretFromPoint(x, y, out Node n, out offset) || _mutable is null)
+        {
+            offset = 0;
+            return false;
+        }
+
+        control = _snap!.ToMutable(n);
+        return !control.IsNull;
+    }
+
     /// <summary>
     /// Whether <see cref="Undo"/> would undo something now: in the focused text field or textarea, when it is editable, no composition is
     /// open and it has an edit to take back; in an editing host (<c>contenteditable</c>) holding the selection, when its history has an entry.

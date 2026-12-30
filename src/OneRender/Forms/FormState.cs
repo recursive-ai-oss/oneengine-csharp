@@ -1,4 +1,3 @@
-using System.Linq;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Selectors;
 
@@ -44,24 +43,31 @@ internal sealed class FormState
         Version++;
     }
 
-    // The fields a script scrolled that are not being edited, by the element's index, for the painter.
-    internal IEnumerable<(int Element, double ScrollX)> ScrolledFields()
-    {
-        if (!_scrolledFields)
-        {
-            yield break;
-        }
+    // The text fields by their element's index, once a script has scrolled one; null before. The painter walks them on every paint, so this
+    // hands out the dictionary itself: an iterator over it would allocate each time.
+    internal Dictionary<int, TextEditSession>? FieldsOnceScrolled => _scrolledFields ? _text : null;
 
-        foreach (KeyValuePair<int, TextEditSession> kv in _text)
+    // Whether the field is painted scrolled: a script scrolled it and it is not being edited.
+    internal bool IsPaintedScrolled(TextEditSession field) => field.View.ScrollX > 0 && field.View != ActiveView;
+
+    internal bool HasScrolledFields
+    {
+        get
         {
-            if (kv.Value.View.ScrollX > 0 && kv.Value.View != ActiveView)
+            if (_scrolledFields)
             {
-                yield return (kv.Key, kv.Value.View.ScrollX);
+                foreach (KeyValuePair<int, TextEditSession> kv in _text)
+                {
+                    if (IsPaintedScrolled(kv.Value))
+                    {
+                        return true;
+                    }
+                }
             }
+
+            return false;
         }
     }
-
-    internal bool HasScrolledFields => _scrolledFields && ScrolledFields().Any();
 
     /// <summary>What the painter draws for the editing host being edited, or null.</summary>
     internal HostEditView? HostView { get; set; }

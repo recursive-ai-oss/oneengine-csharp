@@ -72,6 +72,82 @@ public class PageVersionTests
         return lines;
     }
 
+    // Most slots outside the tree, as when a page rewrites a list: the version is written from the tree alone, also into arrays that hold an
+    // earlier, fuller tree.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void A_version_of_mostly_dropped_slots_equals_a_whole_build(int seed, bool fullFirst)
+    {
+        MutableDocument followed = MutableDocument.Parse(Page), whole = MutableDocument.Parse(Page);
+        SlotColumns? spare = null;
+        WorkingSnapshot? previous = null;
+        foreach (MutableDocument d in new[] { followed, whole })
+        {
+            MutableNode body = d.GetElementById("a").Parent;
+            MutableNode list = d.CreateElement("ol");
+            body.AppendChild(list);
+            for (int i = 0; i < (fullFirst ? 0 : 20); i++)
+            {
+                list.SetInnerHtml(string.Concat(System.Linq.Enumerable.Repeat("<li class=x data-n=1>old</li>", 30)));
+            }
+
+            if (fullFirst)
+            {
+                list.SetInnerHtml(string.Concat(System.Linq.Enumerable.Repeat("<li class=x data-n=1>old</li>", 600)));
+            }
+
+            d.Commit();
+        }
+
+        var forFollowed = new MutationGen(followed, new Random(seed), false);
+        var forWhole = new MutationGen(whole, new Random(seed), false);
+        for (int commit = 0; commit < 12; commit++)
+        {
+            if (commit == 1)
+            {
+                foreach (MutableDocument d in new[] { followed, whole })
+                {
+                    d.GetElementById("a").Parent.LastChild.SetInnerHtml("<li>new</li>");
+                }
+            }
+
+            forFollowed.Step();
+            forWhole.Step();
+            followed.Commit();
+            whole.Commit();
+            WorkingSnapshot version = followed.PageVersion(spare, previous, default);
+            Assert.Equal(Lines(whole.Snapshot().Document), Lines(version.Document));
+            HashSet<int> reachable = Reachable(version.Document);
+            for (int i = 0; i < version.Document.NodeCount; i++)
+            {
+                Assert.Equal(reachable.Contains(i), version.KeyAt(i) != 0);
+                if (reachable.Contains(i))
+                {
+                    Node n = version.Document.GetNode(i);
+                    Assert.Equal(n, version.ToNode(version.ToMutable(n)));
+                }
+                else
+                {
+                    Assert.Equal(-1, version.Document.Arena.Parent[i]);
+                    Assert.Equal(-1, version.Document.Arena.First[i]);
+                }
+            }
+
+            if (previous is not null && !ReferenceEquals(previous, version))
+            {
+                Assert.Equal(previous.MapTo(version), previous.MapToShared(version));
+                spare = previous.Retire();
+            }
+
+            previous = version;
+        }
+
+        Assert.True(followed.SparseVersions > 0);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
