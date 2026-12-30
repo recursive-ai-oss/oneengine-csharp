@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (selection by pointer and word)
+
+- A drag over `user-select: none` content leaves the selection where it was, a drag that leaves an editing host selects up to its edge, a drag from a `canvas` selects nothing, and word movement stops between Hangul, Chinese or Japanese writing and other letters.
+
+### Fixed (selection across shadow trees)
+
+- A selection that ends at the end of a shadow tree is painted up to there.
+
+### Added (rich copy and paste)
+
+- With an `IDataClipboard`, copying a selection of the document writes `text/html` beside the text, and pasting into an editing host inserts the clipboard's `text/html` without scripts, event handlers, `javascript:` or `data:` links, form controls, `id` and `name`, any style beyond the text's look, or addresses that would load (images only as `data:image/`). A copy leaves out field values and what is not visible. `IDataClipboard.Write` now also receives these default copies.
+
 ### Fixed (writing modes)
 
 - Positioned tables keep their content size between insets unless asked to stretch; orthogonal column flex items shrink to their line length; positioned boxes of the opposed block flow take a settled width; vertical tables and inline blocks give the baselines CSS Inline 3 names, `baseline-source` included; a change of the body's writing mode reaches the root's own text; combined upright text takes one emphasis mark beside its line.
