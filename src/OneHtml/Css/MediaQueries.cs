@@ -427,6 +427,12 @@ internal static class MediaQueryParser
                 }
             }
 
+            // CSSOM §4.2 "serialize a media query": `all and` is left out of a query that is not negated and has a condition.
+            if (!negated && !only && condition is not null && type.Equals("all", StringComparison.OrdinalIgnoreCase))
+            {
+                return new MediaQuery(true, false, false, type, condition, Serialize(condition));
+            }
+
             var sb = new StringBuilder();
             if (negated)
             {

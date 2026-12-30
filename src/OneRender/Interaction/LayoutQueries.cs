@@ -311,6 +311,19 @@ public sealed partial class LayoutQueries
         return true;
     }
 
+    /// <summary>
+    /// The border box of an element's first fragment in viewport coordinates, with scrolling and sticky offsets but ignoring every
+    /// transform: what CSSOM View's <c>HTMLImageElement.x</c> and <c>y</c> are measured from.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The rectangle; empty at the origin when the element has no box.</returns>
+    public Rect GetBorderBoxIgnoringTransforms(Node element)
+    {
+        StyledNode s = StyledOf(element);
+        Fragment f = s.IsNull ? default : FirstFragment(s);
+        return f.IsNull ? default : _hits.ToViewport(f, _hits.AbsoluteBox(f.Index), ownTransform: false, transforms: false);
+    }
+
     // An element inside an inline svg has no box of its own: its rectangle is the bounding box of its shapes (SVG 2 §8.9, getBBox) carried
     // through the transforms down to the svg's content box, then into the viewport. A tspan is the box of the text it holds.
     private bool TrySvgRect(Node element, out Rect rect, out StyledNode owner, bool stroke = false, bool clip = false)
