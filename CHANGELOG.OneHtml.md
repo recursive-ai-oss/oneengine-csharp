@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (values the end of input cuts off)
+
+- `DeclarationSupport.IsSupported`, `Shorthands.Expand` and `TypedProperties` take a value whose functions, blocks or string are still open at its end, such as `translateX(40px`, as closed (CSS Syntax 3 section 5).
+
 ### Fixed (disabled checkboxes and radio buttons)
 
 - A click a script dispatches at a disabled checkbox or radio button checks it and fires `input` and `change`, as in browsers.
