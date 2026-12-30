@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed (memory of blurs and drop shadows)
+
+- A single `filter: blur()` or `drop-shadow()` is drawn from the layer's pixels to the result's, holding only the rows its window covers instead of float copies of the whole layer. Layers whose size changes from tile to tile reuse kept arrays, and so do the results of filtered layers that are dropped. Output is unchanged.
+
 ### Fixed (animation start times)
 
 - A CSS animation or transition made before a frame starts at that frame, not at the clock of the style change: what a page load starts begins at the first frame, however late it comes (Web Animations 1 §4.4.8).
