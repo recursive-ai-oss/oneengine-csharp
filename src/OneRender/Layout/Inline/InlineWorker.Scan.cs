@@ -429,6 +429,13 @@ internal sealed partial class InlineWorker
                         // The spaces at the edges of a ruby base or annotation stay in it (CSS Ruby 1 section 3.2: it is not a line of its own).
                         bool hang = collapsible || ((_container.Flags & BoxTraits.RubyPart) == 0 && (((fl & CfPreserved) != 0 && wrap && (fl & CfBreakSpace) == 0 && !markerText)
                             || (wrap && _t[pos] == '\u3000' && V(el.Box).WhiteSpaceCollapse != WhiteSpaceCollapseKind.BreakSpaces)));
+                        // After a collapsible space, an ideographic space that does not fit starts the next line: the break after the space comes
+                        // first (UAX 14), as browsers do.
+                        if (hang && !collapsible && _t[pos] == '\u3000' && pos > 1 && _t[pos - 1] == ' ' && _t[pos - 2] is not (' ' or '\u3000') && w + adv > avail + Eps)
+                        {
+                            hang = false;
+                        }
+
                         if (hang)
                         {
                             w += adv;

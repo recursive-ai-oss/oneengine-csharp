@@ -581,7 +581,9 @@ public sealed class TextShaper
         // emoji beats a text face that has only their first character.
         if (IsEmojiSequence(cps, count, baseIndex, baseCp))
         {
-            return 2;
+            // A keycap without U+FE0F on a base that is text by default is shown as text when font-variant-emoji asks for text or for the
+            // Unicode default (CSS Fonts 4 section 6.7).
+            return baseCp < 0x80 && (_emojiRequest == FontFeatureSettings.EmojiText || _emojiRequest == FontFeatureSettings.EmojiUnicode) ? 1 : 2;
         }
 
         if (!EmojiTables.Contains(EmojiTables.Emoji, baseCp))
