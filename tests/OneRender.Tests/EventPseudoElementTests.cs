@@ -130,6 +130,29 @@ public class EventPseudoElementTests
     }
 
     [Fact]
+    public void AListenerOutsideTheShadowTreeHasNone()
+    {
+        InteractivePage p = InteractivePage.Create(
+            MutableDocument.Parse(Ix.Head + "<div id=host><template shadowrootmode=open><style>#in::before{content:'x';display:block;height:40px}</style><div id=in></div></template></div></body></html>"),
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        var seen = new List<PseudoElementTarget>();
+        void Note(DomEvent e)
+        {
+            p.TryGetEventPseudoElement(e.Inner, out PseudoElementTarget got, out _);
+            seen.Add(got);
+        }
+
+        Node host = Ix.Id(p, "host");
+        Node inner = host.ShadowRoot.FirstChild.NextSibling;
+        p.Events.AddEventListener(EventTarget.Of(inner), "click", Note);
+        p.Events.AddEventListener(EventTarget.Of(host), "click", Note);
+        p.HandlePointer(Ix.Down(10, 10, 1));
+        p.HandlePointer(Ix.Up(10, 10, 2));
+
+        Assert.Equal([PseudoElementTarget.Before, PseudoElementTarget.None], seen);
+    }
+
+    [Fact]
     public void MovesOverAPseudoElementAllocateNothing()
     {
         InteractivePage p = Open();
