@@ -169,6 +169,9 @@ internal sealed partial class Fragmenter
 
     // Floats reaching below the in-flow block that contains them (strip coordinates by fragment): the block's fragmentainer range grows to hold them.
     private readonly Dictionary<int, double> _floatReach = new();
+
+    // The lowest bottom edge of in-flow boxes that overflow their parent block, in strip coordinates: balanced columns hold it too.
+    private double _overflowReach;
     private Walk[] _walk = new Walk[32];
     private int[] _fo = new int[16];
     private int _foN;
@@ -281,6 +284,7 @@ internal sealed partial class Fragmenter
         _fn = 0;
         _flN = 0;
         _floatReach.Clear();
+        _overflowReach = 0;
         _spanTmpN = 0;
         _repeats.Clear();
         _pageTables.Clear();
@@ -1113,6 +1117,10 @@ internal sealed partial class Fragmenter
         if (isRoot)
         {
             NoteRowChild(cTop, cBot);
+        }
+        else if (_kind == FragmentationKind.Column && v.Position != PositionKind.Relative && cBot > _walk[wi].Top + _t.BorderBoxOf(_walk[wi].Frag).Height + Eps)
+        {
+            _overflowReach = Math.Max(_overflowReach, cBot);
         }
 
         if (_walk[wi].PrevFrag < 0 && _walk[wi].Overlapping && !_walk[wi].IsRoot && _boxes.Make(_t.BoxOf(_walk[wi].Frag)).Context == FormattingContext.Flex && !_walk[wi].KeptWhole && !_walk[wi].RowUp)

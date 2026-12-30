@@ -405,24 +405,24 @@ public sealed partial class MutableDocument
     private void FillArena(Arena a)
     {
         a.Count = _count;
-        a.Kind = _kind;
-        a.Ns = _ns;
-        a.Flags = _flags;
-        a.Name = _name;
-        a.Parent = _parent;
-        a.First = _first;
-        a.Last = _last;
-        a.Next = _next;
-        a.Prev = _prev;
-        a.AttrStart = _attrStart;
-        a.AttrCount = _attrCount;
-        a.DataOff = _dataOff;
-        a.DataLen = _dataLen;
-        a.Aux = _aux;
-        a.AName = _aName;
-        a.AFlags = _aFlags;
-        a.AValOff = _aOff;
-        a.AValLen = _aLen;
+        a.Kind = _kind.Read;
+        a.Ns = _ns.Read;
+        a.Flags = _flags.Read;
+        a.Name = _name.Read;
+        a.Parent = _parent.Read;
+        a.First = _first.Read;
+        a.Last = _last.Read;
+        a.Next = _next.Read;
+        a.Prev = _prev.Read;
+        a.AttrStart = _attrStart.Read;
+        a.AttrCount = _attrCount.Read;
+        a.DataOff = _dataOff.Read;
+        a.DataLen = _dataLen.Read;
+        a.Aux = _aux.Read;
+        a.AName = _aName.Read;
+        a.AFlags = _aFlags.Read;
+        a.AValOff = _aOff.Read;
+        a.AValLen = _aLen.Read;
         a.AttrTotal = _attrLen;
         // Namespaces beyond the three of the parser: the columns exist only once a document has used one, and the arena reads them as they are.
         a.NodeUri = _uriOf;

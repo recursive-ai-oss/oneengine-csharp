@@ -77,6 +77,65 @@ public sealed partial class NodeStore : IStyleHolder
     internal int[] AttrValueLens = new int[16];
     internal CharPool Pool = new();
 
+    // Which blocks of slots, and of attribute rows, were written since the DOM implementation last asked (see Tracked).
+    internal byte[] Written = [];
+    internal byte[] RowsWritten = new byte[1];
+
+    // The columns a page's version copies, as the DOM implementation writes them. Wrap and WrapRows follow the arrays when they are replaced.
+    internal Tracked<byte> TrackedKinds;
+    internal Tracked<byte> TrackedNamespaces;
+    internal Tracked<ushort> TrackedFlags;
+    internal Tracked<int> TrackedNames;
+    internal Tracked<int> TrackedParents;
+    internal Tracked<int> TrackedFirsts;
+    internal Tracked<int> TrackedLasts;
+    internal Tracked<int> TrackedNexts;
+    internal Tracked<int> TrackedPrevs;
+    internal Tracked<int> TrackedAttrStarts;
+    internal Tracked<int> TrackedAttrCounts;
+    internal Tracked<int> TrackedDataOffs;
+    internal Tracked<int> TrackedDataLens;
+    internal Tracked<int> TrackedAuxes;
+    internal Tracked<int> TrackedOwners;
+    internal Tracked<int> TrackedGens;
+    internal Tracked<int> TrackedAttrNames;
+    internal Tracked<byte> TrackedAttrFlags;
+    internal Tracked<int> TrackedAttrValueOffs;
+    internal Tracked<int> TrackedAttrValueLens;
+
+    private void Wrap()
+    {
+        TrackedKinds = new(Kinds, Written);
+        TrackedNamespaces = new(Namespaces, Written);
+        TrackedFlags = new(Flags, Written);
+        TrackedNames = new(Names, Written);
+        TrackedParents = new(Parents, Written);
+        TrackedFirsts = new(Firsts, Written);
+        TrackedLasts = new(Lasts, Written);
+        TrackedNexts = new(Nexts, Written);
+        TrackedPrevs = new(Prevs, Written);
+        TrackedAttrStarts = new(AttrStarts, Written);
+        TrackedAttrCounts = new(AttrCounts, Written);
+        TrackedDataOffs = new(DataOffs, Written);
+        TrackedDataLens = new(DataLens, Written);
+        TrackedAuxes = new(Auxes, Written);
+        TrackedOwners = new(Owners, Written);
+        TrackedGens = new(Gens, Written);
+    }
+
+    internal void WrapRows()
+    {
+        if (RowsWritten.Length < Tracked<int>.Blocks(AttrNames.Length))
+        {
+            Array.Resize(ref RowsWritten, Tracked<int>.Blocks(AttrNames.Length));
+        }
+
+        TrackedAttrNames = new(AttrNames, RowsWritten);
+        TrackedAttrFlags = new(AttrFlags, RowsWritten);
+        TrackedAttrValueOffs = new(AttrValueOffs, RowsWritten);
+        TrackedAttrValueLens = new(AttrValueLens, RowsWritten);
+    }
+
     internal int Count;
     internal readonly Stack<int> Free = new();
     internal ISlotAssignment? Assignment;
@@ -116,6 +175,9 @@ public sealed partial class NodeStore : IStyleHolder
         Gens = new int[capacity];
         Heights = new int[capacity];
         Borns = new int[capacity];
+        Written = new byte[Tracked<int>.Blocks(capacity)];
+        Wrap();
+        WrapRows();
         Styles.AddHolder(this);
     }
 
@@ -186,11 +248,15 @@ public sealed partial class NodeStore : IStyleHolder
 
     // ---- slots ----
 
+    // For a write of a slot's columns made past Tracked.
+    internal void MarkSlot(int slot) => Written[slot >> Tracked<int>.Shift] = 1;
+
     // A free slot, or a new one. The caller writes every DOM column; the rest is clear.
     internal int AllocateSlot()
     {
         if (Free.TryPop(out int s))
         {
+            MarkSlot(s);
             return s;
         }
 
@@ -204,6 +270,7 @@ public sealed partial class NodeStore : IStyleHolder
 
         Count = s + 1;
         Gens[s] = 1;
+        MarkSlot(s);
         _stage.Grow(Count);
         _names.Grow(Count);
         foreach (IColumn c in _columns)
@@ -223,6 +290,7 @@ public sealed partial class NodeStore : IStyleHolder
         }
 
         Gens.AsSpan(0, count).Fill(1);
+        Tracked<int>.Mark(Written, 0, count);
         Count = count;
         _stage.Grow(count);
         _names.Grow(count);
@@ -265,6 +333,8 @@ public sealed partial class NodeStore : IStyleHolder
         Array.Resize(ref Gens, capacity);
         Array.Resize(ref Heights, capacity);
         Array.Resize(ref Borns, capacity);
+        Array.Resize(ref Written, Tracked<int>.Blocks(capacity));
+        Wrap();
         if (NodeUris is not null)
         {
             Array.Resize(ref NodeUris, capacity);

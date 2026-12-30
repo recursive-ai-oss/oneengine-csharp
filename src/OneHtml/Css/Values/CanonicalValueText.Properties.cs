@@ -131,6 +131,8 @@ internal static partial class CanonicalValueText
             case "transition": return PerLayer(items, Transition);
             case "animation": return PerLayer(items, Animation);
             case "animation-range": return PerLayer(items, AnimationRange);
+            case "scroll-timeline" or "view-timeline": return PerLayer(items, NamedTimeline);
+            case "view-timeline-inset": return PerLayer(items, l => l.Count == 2 && l[0].Text == l[1].Text ? l[0].Text : Join(l));
             case "timeline-trigger-activation-range": return PerLayer(items, AnimationRange);
             case "timeline-trigger-active-range": return PerLayer(items, l => Range(l, "auto"));
             case "timeline-trigger-activation-range-start" or "timeline-trigger-active-range-start":
@@ -1095,6 +1097,42 @@ internal static partial class CanonicalValueText
     // One edge of a range: a range name is written in lower case, and says nothing about its own end of the range.
     private static string? RangeEdge(List<Item> l, string whole) =>
         l.Count is 1 or 2 && l[0].Kind == CssTokenKind.Ident ? l.Count == 1 || l[1].Text == whole ? l[0].Word : l[0].Word + " " + l[1].Text : Join(l);
+
+    // scroll-timeline and view-timeline (Scroll-driven Animations 1 sections 2.3.3 and 3.4.4): the name, the axis, then the insets, the
+    // axis `block` and the insets `auto` left out and equal insets written once.
+    private static string? NamedTimeline(List<Item> l)
+    {
+        if (l.Count == 0)
+        {
+            return null;
+        }
+
+        string axis = string.Empty;
+        var insets = new List<string>(2);
+        for (int i = 1; i < l.Count; i++)
+        {
+            if (l[i].Word is "block" or "inline" or "x" or "y")
+            {
+                axis = l[i].Word == "block" ? string.Empty : " " + l[i].Word;
+            }
+            else
+            {
+                insets.Add(l[i].Text);
+            }
+        }
+
+        if (insets.Count == 2 && insets[0] == insets[1])
+        {
+            insets.RemoveAt(1);
+        }
+
+        if (insets is ["auto"])
+        {
+            insets.Clear();
+        }
+
+        return l[0].Text + axis + (insets.Count == 0 ? string.Empty : " " + string.Join(' ', insets));
+    }
 
     // scroll() and view() (Scroll-driven Animations 1 sections 2.1 and 3.1): the scroller before the axis, without the defaults.
     private static string? TimelineFunction(List<Item> l)

@@ -2263,6 +2263,15 @@ public sealed partial class HitTester
         ushort flags = _flags[f];
         Rect bb = _tree.BorderBoxOf(f);
         double x0 = _absX[f], y0 = _absY[f], x1 = x0 + bb.Width, y1 = y0 + bb.Height;
+        if (_tree.BoxOf(f) is >= 0 and var made)
+        {
+            MarkerLeading(_boxes.Make(made), bb, out double wide, out double tall);
+            x0 -= wide;
+            x1 += wide;
+            y0 -= tall;
+            y1 += tall;
+        }
+
         bool unit = (flags & FlagAtomic) != 0;
         if (!double.IsFinite(x0) || !double.IsFinite(y0) || !double.IsFinite(x1) || !double.IsFinite(y1)
             || (!unit && (flags & (FlagClips | FlagScrollable)) != 0))
@@ -2329,6 +2338,23 @@ public sealed partial class HitTester
         _by0[f] = Down(y0 - BoundSlack);
         _bx1[f] = Up(x1 + BoundSlack);
         _by1[f] = Up(y1 + BoundSlack);
+    }
+
+    // An outside list marker is hit over its whole line box, as browsers answer: the fragment of its text is only as tall as the font's
+    // content area, so half of what the line height adds lies on each side of it (CSS2 section 10.8.1).
+    private static void MarkerLeading(Box box, Rect bb, out double wide, out double tall)
+    {
+        wide = tall = 0;
+        if ((box.Flags & (BoxTraits.OutsideMarker | BoxTraits.OutsideRichMarker)) == 0)
+        {
+            return;
+        }
+
+        ref readonly ComputedValues v = ref box.Values;
+        bool vertical = v.WritingMode != WritingModeKind.HorizontalTb;
+        double across = vertical ? bb.Width : bb.Height;
+        double half = Math.Max(0, InlineWorker.LineHeightOf(in v, across, 0, 0) - across) / 2;
+        (wide, tall) = vertical ? (half, 0d) : (0d, half);
     }
 
     private bool Leaks(int unit)
@@ -2546,7 +2572,8 @@ public sealed partial class HitTester
         Rect bb = _tree.BorderBoxOf(f);
         double lx = qx - _absX[f];
         double ly = qy - _absY[f];
-        if (!(lx >= 0 && ly >= 0 && lx < bb.Width && ly < bb.Height))
+        MarkerLeading(box, bb, out double wide, out double tall);
+        if (!(lx >= -wide && ly >= -tall && lx < bb.Width + wide && ly < bb.Height + tall))
         {
             return;
         }
@@ -2569,7 +2596,7 @@ public sealed partial class HitTester
                     return;
                 }
             }
-            else if (!InRoundedBox(in v, bb.Width, bb.Height, lx, ly, (traits & FragmentTraits.ContinuesBefore) != 0, (traits & FragmentTraits.ContinuesAfter) != 0))
+            else if (wide == 0 && tall == 0 && !InRoundedBox(in v, bb.Width, bb.Height, lx, ly, (traits & FragmentTraits.ContinuesBefore) != 0, (traits & FragmentTraits.ContinuesAfter) != 0))
             {
                 return;
             }
@@ -3630,7 +3657,7 @@ public sealed partial class HitTester
     /// </summary>
     internal bool CaretHit(double x, double y, out HitResult result)
     {
-        if (HitTest(x, y, out result) && result.IsText)
+        if (HitTest(x, y, out result) && result.IsText && HoldsCaret(result.Fragment.Index))
         {
             return true;
         }
@@ -3823,13 +3850,37 @@ public sealed partial class HitTester
         return pick;
     }
 
+    // Whether a fragment is text a caret can be set beside. A list marker's text is not: a point on it takes the item's own text.
+    private bool HoldsCaret(int fragment)
+    {
+        if ((FragmentKind)_tree.KindOf(fragment) != FragmentKind.Text || !_tree.GlyphRunOf(fragment).IsValid)
+        {
+            return false;
+        }
+
+        for (Box box = _boxes.Make(_tree.BoxOf(fragment)); !box.IsNull; box = box.Parent)
+        {
+            if (box.Kind == BoxKind.Marker || (box.Flags & BoxTraits.RichMarker) != 0)
+            {
+                return false;
+            }
+
+            if (!box.Node.IsNull && box.Node.Kind == StyledNodeKind.Element)
+            {
+                break;
+            }
+        }
+
+        return true;
+    }
+
     // The first or last text fragment with glyphs under a fragment, or -1.
     private int FirstTextIn(int root)
     {
         int i = root;
         while (i >= 0)
         {
-            if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Text && _tree.GlyphRunOf(i).IsValid)
+            if (HoldsCaret(i))
             {
                 return i;
             }
@@ -3975,7 +4026,7 @@ public sealed partial class HitTester
                 }
             }
 
-            if ((FragmentKind)_tree.KindOf(i) == FragmentKind.Text && _tree.GlyphRunOf(i).IsValid)
+            if (HoldsCaret(i))
             {
                 double left = _absX[i], right = left + _tree.BorderBoxOf(i).Width;
                 minLeft = Math.Min(minLeft, left);

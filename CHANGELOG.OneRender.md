@@ -9,6 +9,39 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
 - `view-transition-name` and `view-transition-group` reject `default` and write their keywords in lower case.
 - A layer (opacity, isolation, blend mode or filter) under a rounded or shaped clip has a smooth edge in `.Image`, as a box painted straight under it does.
+### Fixed (balanced columns and floats at page breaks)
+
+- Balanced columns share out what overflows a box of a set height.
+- A float that begins before a forced page break and fits its page is no longer moved to a later page or lost.
+
+### Changed (memory of blurs and drop shadows)
+
+- A single `filter: blur()` or `drop-shadow()` is drawn from the layer's pixels to the result's, holding only the rows its window covers instead of float copies of the whole layer. Layers whose size changes from tile to tile reuse kept arrays, and so do the results of filtered layers that are dropped. Output is unchanged.
+### Fixed (hit testing list markers)
+
+- A point anywhere in the line box of an outside `::marker` hits the list item, not only a point level with the marker's text.
+- A caret asked for at a point on a text marker is put at the start of the item's text.
+
+### Fixed (fonts, ruby and line text)
+
+- Small capitals are not synthesized for a font that has the feature, and spaces and private-use characters do not by themselves synthesize subscripts or superscripts.
+- A variation sequence is drawn with the first listed font that has the sequence, and the optical size of a face follows its `size-adjust`.
+- Ruby parts inserted by script lay out as in a fresh page.
+- `ruby-overhang` does not overlap a bracket the font sets at half width, a raised initial letter stays raised under `text-box-trim`, and a full stop or comma keeps its width at the end of a line.
+
+### Fixed (containers with progress timelines)
+
+- A page with a query container and a scroll or view timeline animation no longer throws `IndexOutOfRangeException` when a later frame measures its containers.
+
+### Added (timeline triggers from script)
+
+- `InteractivePage.CreateTimelineTrigger()`, `PageTimelineTrigger`, `PageTriggerRange` and `AnimationTriggerAction`: start, pause or reverse animations as a timeline enters and leaves a range. A trigger takes one range and at most 1,000 animations.
+### Fixed (vertical arrow keys, paragraphs, replaced selections)
+
+- Arrow keys in vertical text move along the line and across the lines, in fields and editing hosts.
+- `insertParagraph` ends a list from an empty item, keeps formatting on an empty line, follows a heading with a paragraph, breaks preformatted text with `br`, splits an item along with its paragraph and drops spaces that never showed.
+- Text typed over a selection is formatted as its start was; deleting removes formatting and links it empties.
+- A rich paste writes the style attributes after it out again, as Chrome does.
 
 ### Fixed (animation start times)
 

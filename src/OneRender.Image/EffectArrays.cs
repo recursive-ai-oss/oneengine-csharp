@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace OneRender.Image;
 
 // Working arrays of the effects (filters, masks, shadows, projections), kept between drawings. New ones for every drawn region land on the
@@ -16,29 +18,48 @@ internal static class EffectArrays<T>
     private static long s_bytes;
 
     // A zeroed array of exactly this length.
-    public static T[] Take(int length)
+    public static T[] Take(int length) => Find(length, length) ?? new T[length];
+
+    // A zeroed array of at least this length and at most a quarter more (1024 elements for anything shorter), for callers that read
+    // only as much as they asked for: layers whose size changes from one drawing to the next, as tiles and scrolled strips do, still
+    // find an array. A new one is rounded up to one of four steps between powers of two, so that sizes close together share it.
+    public static T[] TakeAtLeast(int length)
+    {
+        length = Math.Max(length, 1024);
+        int most = (int)Math.Min(length + (length / 4L), Array.MaxLength);
+        int step = 1 << (BitOperations.Log2((uint)(length - 1)) - 2);
+        return Find(length, most) ?? new T[(int)Math.Min(((long)length + step - 1) / step * step, Array.MaxLength)];
+    }
+
+    // Takes the shortest kept array with a length in the range, cleared; of equal ones the last given.
+    private static T[]? Find(int least, int most)
     {
         T[]? found = null;
         lock (s_gate)
         {
+            int at = -1;
             for (int i = s_free.Count - 1; i >= 0; i--)
             {
-                if (s_free[i].Length == length)
+                int length = s_free[i].Length;
+                if (length >= least && length <= most && (at < 0 || length < s_free[at].Length))
                 {
-                    found = s_free[i];
-                    s_free.RemoveAt(i);
-                    s_bytes -= Bytes(found);
-                    break;
+                    at = i;
                 }
+            }
+
+            if (at >= 0)
+            {
+                found = s_free[at];
+                s_free.RemoveAt(at);
+                s_bytes -= Bytes(found);
             }
         }
 
-        if (found is null)
+        if (found is not null)
         {
-            return new T[length];
+            Array.Clear(found);
         }
 
-        Array.Clear(found);
         return found;
     }
 

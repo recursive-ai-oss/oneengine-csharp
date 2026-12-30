@@ -1466,9 +1466,7 @@ internal sealed partial class StyleComputer
         }
         else
         {
-            _legacyFunction = SinglePart(v, out ComponentValue only) && IsLegacyFunction(only);
             value = ToColorValue(in c);
-            _legacyFunction = false;
             if (id == PropertyId.Color && value.IsFunctionOfCurrentColor && _hasParent && !_source.Declares(id))
             {
                 // An inherited color is the parent's computed one; resolving the function again would compound it.
