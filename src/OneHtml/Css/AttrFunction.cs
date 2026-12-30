@@ -48,6 +48,36 @@ internal static class AttrFunction
         return false;
     }
 
+    /// <summary>
+    /// The text of <paramref name="r"/> with each tree-counting function written as the integer <c>calc(2)</c> (two, so that a range that starts above one, as of <c>steps(n, jump-none)</c>, is not judged by it); empty when one of them has an argument,
+    /// and null when there is none. One pass over the tokens.
+    /// </summary>
+    internal static string? TreeCountingProbe(TokenRange r)
+    {
+        System.Text.StringBuilder? sb = null;
+        string text = r.Tree.Text;
+        int copied = r.Tree.Tokens[r.From].Start;
+        for (int i = r.From; i < r.To; i++)
+        {
+            if (!r.IsFunction(i, "sibling-index") && !r.IsFunction(i, "sibling-count"))
+            {
+                continue;
+            }
+
+            if (!r.Inner(i).Trim().IsEmpty)
+            {
+                return string.Empty;
+            }
+
+            int next = r.Next(i);
+            (sb ??= new()).Append(text, copied, r.Tree.Tokens[i].Start - copied).Append("calc(2)");
+            copied = r.Tree.Tokens[next - 1].End;
+            i = next - 1;
+        }
+
+        return sb?.Append(text, copied, r.Tree.Tokens[r.To - 1].End - copied).ToString();
+    }
+
     /// <summary>True when the value has a <c>sibling-index()</c> or <c>sibling-count()</c> (CSS Values 5, tree-counting functions), which are numbers only an element gives.</summary>
     public static bool ContainsTreeCounting(ComponentValueList value)
     {

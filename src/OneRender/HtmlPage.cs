@@ -665,6 +665,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                 UserSheets = sheets.Count > 0 ? sheets : null,
                 BaseUrl = options.BaseUrl,
                 DeclarationValidator = document.Mode == QuirksMode.Quirks ? StyleValidation.QuirksValidator : StyleValidation.Validator,
+                FontMetrics = new Style.LayoutCascadeFonts(options.Fonts, options.DevicePixelRatio),
                 Resolver = bytes is null ? null : url =>
                 {
                     byte[]? b = bytes(url);
