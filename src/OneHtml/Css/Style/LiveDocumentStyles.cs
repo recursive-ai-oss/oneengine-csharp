@@ -1107,6 +1107,8 @@ public sealed class LiveDocumentStyles
             ? GetPseudoStyle(element, PseudoElementKind.SliderTrack) ?? style
             : kind is PseudoElementKind.WebkitColorSwatch
                 ? GetPseudoStyle(element, PseudoElementKind.WebkitColorSwatchWrapper) ?? style
+            : kind is >= PseudoElementKind.DetailsContentBefore and <= PseudoElementKind.DetailsContentFirstLine
+                ? GetPseudoStyle(element, PseudoElementKind.DetailsContent) ?? style
             : kind is PseudoElementKind.ColumnScrollMarker or PseudoElementKind.ColumnScrollMarkerGroup
                 ? GetPseudoStyle(element, PseudoElementKind.Column) ?? style
                 : style);
@@ -1632,6 +1634,9 @@ public sealed class LiveDocumentStyles
         }
 
         AddScopedStateAffected();
+        AddDetailsContentReach(_prevState.Hover, hover);
+        AddDetailsContentReach(_prevState.Active, active);
+        AddDetailsContentAffected();
         Restyle();
         if (_pseudoReachKnown)
         {
@@ -2988,6 +2993,75 @@ public sealed class LiveDocumentStyles
 
     // ---- recomputing the affected elements, parents first, and what inheritance carries below ----
 
+    // The pointer moving between a details element's summary and its content changes what ::details-content:hover matches although the
+    // element stays hovered: the details elements around the old and the new target are looked at again.
+    private void AddDetailsContentReach(Node before, Node after)
+    {
+        if (before.Equals(after) || _engine.NoRuleStyles(PseudoElementKind.DetailsContent))
+        {
+            return;
+        }
+
+        AddDetailsAbove(before);
+        AddDetailsAbove(after);
+    }
+
+    private void AddDetailsAbove(Node from)
+    {
+        if (from.IsNull || !ReferenceEquals(from.Document, _doc))
+        {
+            return;
+        }
+
+        for (int i = from.Index; i >= 0 && _a.Kind[i] == (byte)NodeKind.Element; i = _flat ? _doc.Shadow.FlatParent(_a, i) : _a.Parent[i])
+        {
+            if (ElementState.IsDetails(new Node(_doc, i)))
+            {
+                AddPseudoReached(i);
+            }
+        }
+    }
+
+    // A ::details-content style can change while the details element's own stays: the content of each one the change reaches is matched again.
+    private void AddDetailsContentAffected()
+    {
+        if (_engine.NoRuleStyles(PseudoElementKind.DetailsContent))
+        {
+            return;
+        }
+
+        if (!_pseudoReachKnown)
+        {
+            for (int i = 0; i < _styles.Length; i++)
+            {
+                AddContentOf(i);
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < _pseudoCount; i++)
+        {
+            AddContentOf(_pseudoReached[i]);
+        }
+    }
+
+    private void AddContentOf(int details)
+    {
+        if (_a.Kind[details] != (byte)NodeKind.Element || !ElementState.IsDetails(new Node(_doc, details)))
+        {
+            return;
+        }
+
+        for (int c = _flat ? _doc.Shadow.FlatFirstChild(_a, details) : _a.First[details]; c >= 0; c = _flat ? _doc.Shadow.FlatNextSibling(_a, c) : _a.Next[c])
+        {
+            if (_a.Kind[c] == (byte)NodeKind.Element)
+            {
+                AddAffected(c);
+            }
+        }
+    }
+
     private void Restyle()
     {
         if (_affectedCount == 0)
@@ -3021,7 +3095,9 @@ public sealed class LiveDocumentStyles
                 (_staleAt ??= new NodeSlots<int>(_queuedStamp.Length))[idx] = _stateVersion;
             }
 
-            ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null ? _engine.Reparent(old, parent, _cur) : null;
+            ComputedStyle? fresh = _affectedStamp[idx] != _epoch && parent is not null && !queries && old is not null && !_engine.InheritsFromDetailsContent(new Node(_doc, idx))
+                ? _engine.Reparent(old, parent, _cur)
+                : null;
             if (fresh is null)
             {
                 fresh = _engine.Compute(new Node(_doc, idx), parent, _cur, _staticMatches);

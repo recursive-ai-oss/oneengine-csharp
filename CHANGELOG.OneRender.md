@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - For hosts that drive animations along a progress timeline themselves: `PageTimeline.TryGetRange` and `PageAnimation.PlaceTimelineKeyframes`.
 - `@keyframes` selectors and script keyframes can name a timeline range, such as `entry 25%` (Scroll-driven Animations 1): `AnimationKeyframe.TimelineOffset`, `ResolvedKeyframes.RangeKeyframes`, `ResolvedKeyframe.RangeName` and `KeyframeBlock.RangeName`.
 - A timeline trigger renamed by a style change no longer takes over the state of the trigger that had its place.
+### Added
+
+- `::details-content::before`, `::after`, `::first-letter` and `::first-line` are laid out, and `::details-content:hover` restyles the content box.
 ### Fixed (anchor positioning)
 
 - A `@position-try` option no longer wins over `!important` declarations, `revert` in it goes back past the author origin, and a rule in a stronger cascade layer wins.

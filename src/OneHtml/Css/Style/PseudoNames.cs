@@ -25,6 +25,10 @@ internal static class PseudoNames
         PseudoElementKind.GrammarError => "grammar-error",
         PseudoElementKind.FileSelectorButton => "file-selector-button",
         PseudoElementKind.DetailsContent => "details-content",
+        PseudoElementKind.DetailsContentBefore => "details-content::before",
+        PseudoElementKind.DetailsContentAfter => "details-content::after",
+        PseudoElementKind.DetailsContentFirstLetter => "details-content::first-letter",
+        PseudoElementKind.DetailsContentFirstLine => "details-content::first-line",
         PseudoElementKind.WebkitColorSwatchWrapper => "-webkit-color-swatch-wrapper",
         PseudoElementKind.WebkitColorSwatch => "-webkit-color-swatch",
         PseudoElementKind.WebkitInnerSpinButton => "-webkit-inner-spin-button",
@@ -113,11 +117,13 @@ internal static class PseudoNames
                 return [];
             }
 
-            // The scrollbar of a details element's content box is not served either.
-            if (parts[i - 1] is { Kind: SimpleKind.PseudoElement, Name: "details-content" } && parts[i] is { Kind: SimpleKind.PseudoElement } after && IsScrollbarName(after.Name))
-            {
-                return [];
-            }
+        }
+
+        // The generated boxes, first letter and first line of a details element's content box are styles of their own (CSS Pseudo-Elements 4
+        // section 4.3). Nothing else after ::details-content is served.
+        if (parts[^1].Kind == SimpleKind.PseudoElement && PseudoElementBefore(parts) == "details-content")
+        {
+            return parts[^1].Name is "before" or "after" or "first-letter" or "first-line" ? ["details-content::" + parts[^1].Name] : [];
         }
 
         // A pseudo-element of a picker has no box of its own.
@@ -139,6 +145,20 @@ internal static class PseudoNames
         }
 
         return Canonicals(parts[^1]);
+    }
+
+    // The pseudo-element the last one is written after, whatever pseudo-classes stand between them (::details-content:hover::before).
+    private static string? PseudoElementBefore(Simple[] parts)
+    {
+        for (int i = parts.Length - 2; i >= 0; i--)
+        {
+            if (parts[i].Kind == SimpleKind.PseudoElement)
+            {
+                return parts[i].Name;
+            }
+        }
+
+        return null;
     }
 
     public static IReadOnlyList<string> Canonicals(Simple s)
@@ -235,7 +255,7 @@ internal static class PseudoNames
         PseudoElementKind.SliderThumb => !ElementState.HasRangeBox(element),
         PseudoElementKind.SliderTrack or PseudoElementKind.SliderFill => !ElementState.HasRangeBox(element) && !ElementState.IsMeter(element),
         PseudoElementKind.FileSelectorButton => ElementState.GetInputType(element) != InputType.File,
-        PseudoElementKind.DetailsContent => !ElementState.IsDetails(element),
+        PseudoElementKind.DetailsContent or (>= PseudoElementKind.DetailsContentBefore and <= PseudoElementKind.DetailsContentFirstLine) => !ElementState.IsDetails(element),
         PseudoElementKind.WebkitColorSwatchWrapper or PseudoElementKind.WebkitColorSwatch => ElementState.GetInputType(element) != InputType.Color,
         PseudoElementKind.WebkitInnerSpinButton => ElementState.GetInputType(element) != InputType.Number,
         PseudoElementKind.WebkitSearchCancelButton => ElementState.GetInputType(element) != InputType.Search,
@@ -352,9 +372,9 @@ internal static class FormattedPartProperties
         "font", "background", "text-decoration", "text-underline", "text-emphasis", "text-shadow", "text-transform", "-webkit-text-fill", "-webkit-text-stroke", "-webkit-text-",
     ];
 
-    private static readonly string[] Exact = ["color", "opacity", "word-spacing", "letter-spacing", "line-height", "vertical-align", "text-box-trim", "text-box-edge"];
+    private static readonly string[] Exact = ["color", "opacity", "word-spacing", "letter-spacing", "line-height", "vertical-align", "alignment-baseline", "baseline-shift", "baseline-source", "text-justify", "text-box-trim", "text-box-edge"];
 
-    private static readonly string[] LetterPrefixes = ["margin", "padding", "border", "float", "initial-letter", "box-decoration-break"];
+    private static readonly string[] LetterPrefixes = ["margin", "padding", "border", "box-shadow", "float", "initial-letter", "box-decoration-break"];
 
     private static readonly bool[] Line = Build(false);
 
