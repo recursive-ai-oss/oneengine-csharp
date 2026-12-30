@@ -45,6 +45,9 @@ internal struct PlanInput
     /// </summary>
     public bool CutRows;
 
+    /// <summary>The columns in a row of the outer container when it balances the last row of a wrapped grid that holds this container alone; 0 otherwise.</summary>
+    public int NestOuterRow;
+
     /// <summary><c>column-wrap: wrap</c> without a column height: the columns that forced breaks add make further rows.</summary>
     public bool WrapForced;
 
@@ -758,6 +761,34 @@ internal sealed partial class Fragmenter
         _nestedDidNotFit |= res.Overflow || res.MaxExtent > rest + Eps;
     }
 
+    // Multicol 1 section 7 with Multicol 2 section 4.4: the outer container balances the last row of its grid, so the rows of nested
+    // columns that fall in it share what is left among all their columns. The rows before it are full outer columns. Returns one
+    // more than the first such row, or 0 when the content does not get shorter.
+    private int BalanceOuterRow(double rest, int cols, int outerRow, double ce, ref double balancedH)
+    {
+        int rows = (_fkN + cols - 1) / cols;
+        int start = (rows - 1) / outerRow * outerRow;
+        if ((long)cols * outerRow > 4096)
+        {
+            return 0;
+        }
+
+        double ys = start == 0 ? 0 : _fkYs[start * cols];
+        _nestMode = true;
+        double h = Balance(0, CandidateCount, ys, ce, cols * outerRow, rest);
+        int tail = 0;
+        if (h < rest - Eps)
+        {
+            _fkN = start * cols;
+            Slice(0, CandidateCount, ys, ce, h, int.MaxValue, true);
+            balancedH = h;
+            tail = start + 1;
+        }
+
+        _nestMode = false;
+        return tail;
+    }
+
     private bool FirstRowEmpty(int cols)
     {
         int empty = 0;
@@ -858,6 +889,12 @@ internal sealed partial class Fragmenter
             }
         }
 
+        int tail = 0;
+        if (inp.NestOuterRow > 1 && inp.Balance && !definite && _fkN > 0)
+        {
+            tail = BalanceOuterRow(rest, cols, inp.NestOuterRow, ce, ref balancedH);
+        }
+
         int count = _fkN;
         if (!definite && _oofEnd > ce + Eps && count > 0 && count < MaxFragmentainers)
         {
@@ -907,6 +944,11 @@ internal sealed partial class Fragmenter
             colLastH = Math.Min(lastCap, double.IsNaN(balancedH) ? lastExt : Math.Max(balancedH, lastExt));
             // min-height makes the container taller than its content; the extra room is in its last row of columns.
             double before = lead + (contentRows == 1 ? 0 : first + ((contentRows - 2) * rest));
+            if (tail > 0)
+            {
+                before = lead + (tail == 1 ? 0 : first + ((tail - 2) * rest)) + ((contentRows - tail) * balancedH);
+            }
+
             colLastH = Math.Min(lastCap, Math.Max(colLastH, inp.NestMinH - before));
             total = before + colLastH + Math.Max(0, inp.StripH - ce);
             if (inp.NestOof && ce - cs < 1)
@@ -973,6 +1015,7 @@ internal sealed partial class Fragmenter
             LastH = colLastH,
             ContentRows = contentRows,
             SubRows = subRows,
+            Tail = tail,
             OutH = total,
             Columns = count,
             MaxRowColumns = count,

@@ -169,6 +169,12 @@ internal struct PlanRecord
     /// <summary>The rows of columns that hold content, and all the rows the container's height makes (more when the height is definite).</summary>
     public int ContentRows;
     public int SubRows;
+
+    /// <summary>
+    /// One more than the first row of a nested container that lies in the outer container's balanced last row, where all rows are
+    /// <see cref="LastH"/> tall; 0 when there is none.
+    /// </summary>
+    public int Tail;
 }
 
 /// <summary>

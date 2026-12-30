@@ -501,7 +501,7 @@ internal sealed partial class Fragmenter
             if (plan.Nested)
             {
                 colH = NestedColumnHeight(in plan, sub);
-                rowOffset = plan.Lead + (sub == 0 ? 0 : plan.FirstH + ((sub - 1) * plan.RestH));
+                rowOffset = plan.Lead + NestedRowTop(in plan, sub);
             }
 
             else if (rec.Uneven > 0)
@@ -544,7 +544,15 @@ internal sealed partial class Fragmenter
     }
 
     private static double NestedColumnHeight(in PlanRecord plan, int subRow) =>
-        subRow == plan.ContentRows - 1 ? plan.LastH : subRow == 0 ? plan.FirstH : plan.RestH;
+        subRow == plan.ContentRows - 1 || (plan.Tail > 0 && subRow >= plan.Tail - 1) ? plan.LastH : subRow == 0 ? plan.FirstH : plan.RestH;
+
+    // Where row subRow of a nested container starts, below the start of its first.
+    private static double NestedRowTop(in PlanRecord plan, int subRow)
+    {
+        int full = plan.Tail > 0 ? Math.Min(subRow, plan.Tail - 1) : subRow;
+        double top = full == 0 ? 0 : plan.FirstH + ((full - 1) * plan.RestH);
+        return top + ((subRow - full) * plan.LastH);
+    }
 
     // The block size of fragmentainer k of the row being applied.
     private double ColumnHeightOf(int k) => Math.Max(1, ColumnHeightRaw(k));
