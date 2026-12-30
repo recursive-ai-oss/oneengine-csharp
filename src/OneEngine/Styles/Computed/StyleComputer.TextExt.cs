@@ -439,7 +439,9 @@ internal sealed partial class StyleComputer
                 {
                     // palette-mix() is kept as its computed text. No @font-palette-values rule has that name, so text draws in the normal palette.
                     bool mix = pp.IsFunctionNamed("palette-mix");
-                    _r.Ext.FontPalette = mix ? pp.Raw.ToString() : null;
+                    string written = pp.Raw.ToString();
+                    bool calculated = written.IndexOf('(') != written.LastIndexOf('(');
+                    _r.Ext.FontPalette = !mix ? null : calculated ? SpecifiedValueText.Serialize(v, _ctx) : written;
                     return mix;
                 }
 

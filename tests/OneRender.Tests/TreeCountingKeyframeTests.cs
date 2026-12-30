@@ -31,4 +31,19 @@ public class TreeCountingKeyframeTests
         StructuralEditEqualityTests.Find(md, "first").Remove();
         Assert.Equal("100%", p.GetAnimatedValue(t, "text-size-adjust"));
     }
+
+    [Fact]
+    public void APaletteMixWorksOutItsPercentageAndFollowsSiblingsThatGo()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>@keyframes k{from{font-palette:palette-mix(in lch, --A calc(5% * sibling-index()), --B 80%)}"
+            + "to{font-palette:palette-mix(in lch, --A 90%, --B 10%)}}#t{animation:k 1000s step-end}#s{font-palette:palette-mix(in lch, --A calc(5% * sibling-index()), --B 80%)}</style>"
+            + "<body><div><div id=first></div><div></div><div id=s></div><div id=t></div></div>");
+        var p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        MutableNode t = StructuralEditEqualityTests.Find(md, "t");
+        Assert.Equal("palette-mix(in lch, --A 20%, --B 80%)", p.GetResolvedValue(t, "font-palette"));
+        Assert.Equal("palette-mix(in lch, --A 15%, --B 80%)", p.GetResolvedValue(StructuralEditEqualityTests.Find(md, "s"), "font-palette"));
+        StructuralEditEqualityTests.Find(md, "first").Remove();
+        Assert.Equal("palette-mix(in lch, --A 15%, --B 80%)", p.GetResolvedValue(t, "font-palette"));
+        Assert.Equal("palette-mix(in lch, --A 10%, --B 80%)", p.GetResolvedValue(StructuralEditEqualityTests.Find(md, "s"), "font-palette"));
+    }
 }
