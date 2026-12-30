@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (printing vertical documents)
+
+- A later page of a vertical document that is wider than the first shows its whole page area.
+
 ### Fixed (positioned boxes in column spanners)
 
 - An absolutely positioned box in a `column-span: all` box no longer takes a positioned box between the spanner and the multi-column container as its containing block.
