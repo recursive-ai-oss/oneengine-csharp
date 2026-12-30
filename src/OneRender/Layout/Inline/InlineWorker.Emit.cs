@@ -131,7 +131,14 @@ internal sealed partial class InlineWorker
                 continue;
             }
 
-            RoundMetrics(segs[i].Face.GetMetrics(st.Size), out double fa, out double fd, out double fg);
+            // font-size-adjust changes the used size of each face (CSS Fonts 5 section 2.5), so its line metrics are those of that size.
+            float adjust = segs[i].SizeScale / segs[i].Face.SizeAdjust;
+            if (!(adjust > 0))
+            {
+                continue;
+            }
+
+            RoundMetrics(segs[i].Face.GetMetrics(adjust == 1 ? st.Size : st.Size * adjust), out double fa, out double fd, out double fg);
             double fl = Math.Floor((fg * _boxes.Styled.Styles.DevicePixelRatio / 2) + 1e-9) / _boxes.Styled.Styles.DevicePixelRatio;
             top = Math.Max(top, fa + fl);
             bottom = Math.Max(bottom, fd + fg - fl);
