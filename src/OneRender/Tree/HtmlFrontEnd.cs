@@ -2296,7 +2296,18 @@ public sealed partial class HtmlFrontEnd
             return;
         }
 
-        if (!isTable)
+        if (kind == TextAlignKind.Justify)
+        {
+            // Justifying places text only; it moves no blocks, and a table takes no alignment from it.
+            if (isTable)
+            {
+                return;
+            }
+
+            v.TextAlign = kind;
+            v.TextAlignBlocks = false;
+        }
+        else if (!isTable)
         {
             v.TextAlign = kind;
             v.TextAlignBlocks = true;
@@ -2320,6 +2331,7 @@ public sealed partial class HtmlFrontEnd
         value.Equals("center", StringComparison.OrdinalIgnoreCase) || value.Equals("middle", StringComparison.OrdinalIgnoreCase) ? TextAlignKind.Center
         : value.Equals("left", StringComparison.OrdinalIgnoreCase) ? TextAlignKind.Left
         : value.Equals("right", StringComparison.OrdinalIgnoreCase) ? TextAlignKind.Right
+        : value.Equals("justify", StringComparison.OrdinalIgnoreCase) ? TextAlignKind.Justify
         : null;
 
     // What the engine adds to the cascade for an element by its name, when the tree is built and on every restyle.

@@ -2,6 +2,7 @@ using OneRender.Image;
 using OneRender.Layout;
 using OneRender.Tests.Support;
 using OneRender.Painting;
+using OneRender.Style;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -276,5 +277,14 @@ public class TableModelTests
         TableLayoutTests.Lay flow = TableLayoutTests.Run(table, "td{padding:0}");
         TableLayoutTests.Lay shrunk = TableLayoutTests.Run("<div style='position:absolute'>" + table + "</div>", "td{padding:0}");
         Assert.Equal(flow["a"].Width, shrunk["a"].Width, 3);
+    }
+
+    [Theory]
+    [InlineData("<table><thead align=justify><tr><td id=a>x</td></tr></thead></table>")]
+    [InlineData("<table><tr><th id=a align=justify>x</th></tr></table>")]
+    public void AlignJustifyOnATablePartJustifiesItsText(string table)
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(table);
+        Assert.Equal(TextAlignKind.Justify, l.P.Styled.FindBySource(l.P.Document.GetElementById("a").Index).Values.TextAlign);
     }
 }
