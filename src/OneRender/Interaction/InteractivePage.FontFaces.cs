@@ -164,7 +164,17 @@ public sealed partial class InteractivePage
         int version = catalog.Version;
         bool hidden = catalog.HasBlocked;
         HashSet<string> families = catalog.RetryPendingFaces();
-        if (families.Count == 0)
+
+        // The cascade keeps what it computed; values in units of a font that now measures otherwise are made again (CSS Values 4 section 6.1.1).
+        bool stale = CurrentView().SourceOptions.FontMetrics?.TakeStale() == true;
+        if (stale)
+        {
+            _view = CurrentView().Remeasured();
+            _live = null;
+            _viewStale = false;
+        }
+
+        if (families.Count == 0 && !stale)
         {
             return outcome;
         }
