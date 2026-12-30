@@ -27,6 +27,28 @@ internal sealed class EditingOverrides
     }
 }
 
+// The inline formatting in effect at a place, to be given to what is typed next.
+internal sealed class TypingStyle
+{
+    public Dictionary<string, bool> States { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal);
+
+    // What was asked for at the caret since stays: it is newer than what the text says.
+    public void AddTo(EditingOverrides overrides)
+    {
+        foreach ((string command, bool state) in States)
+        {
+            overrides.States.TryAdd(command, state);
+        }
+
+        foreach ((string command, string value) in Values)
+        {
+            overrides.Values.TryAdd(command, value);
+        }
+    }
+}
+
 /// <summary>
 /// The formatting and block commands of the execCommand draft (w3c.github.io/editing/docs/execCommand) over one editing host.
 /// Method names follow the draft's algorithm names. The active range is a live range, so the DOM's own mutation rules keep it;
@@ -819,7 +841,7 @@ internal sealed partial class EditingCommands
 
     // ------------------------------------------------------------------ style attributes
 
-    private static List<(string Name, string Value)> Declarations(MutableNode element)
+    internal static List<(string Name, string Value)> Declarations(MutableNode element)
     {
         var list = new List<(string, string)>();
         if (!IsElement(element) || element.GetAttribute("style") is not { } style)
@@ -908,6 +930,8 @@ internal sealed partial class EditingCommands
 
         element.SetAttribute("style", s.ToString());
     }
+
+    internal static void Rewrite(MutableNode element) => WriteStyle(element, Declarations(element));
 
     private static void SetProperty(MutableNode element, string property, string value)
     {

@@ -87,16 +87,64 @@ internal sealed class PresentStyles : IEnumerable<KeyValuePair<long, ComputedSty
         }
     }
 
-    /// <summary>Takes over the entries of <paramref name="other"/>. Only for a table nothing else reads yet.</summary>
-    public void ShareFrom(PresentStyles other)
+    /// <summary>
+    /// Takes over the entries of <paramref name="other"/> whose element (the key above its low six bits) is still there and not named in
+    /// <paramref name="dropped"/>, a set of bits by new index, under its new index. Where that is every entry under the key it had, the two
+    /// share the arrays. Only for a table nothing else reads yet.
+    /// </summary>
+    public void CarryFrom(PresentStyles other, int[]? oldToNew, long[] dropped, Func<int, bool>? keep)
     {
         lock (other._adding)
         {
-            if (other._table is { } table)
+            if (other._table is not { } from)
             {
-                table.Shared = true;
-                _table = table;
+                return;
             }
+
+            // A commit that changes nothing a held style belongs to (most do) takes the styles over without copying them.
+            int i = 0;
+            for (; i < from.Keys.Length; i++)
+            {
+                if (from.Keys[i] != 0 && Moved(from.Keys[i] - 1) != from.Keys[i] - 1)
+                {
+                    break;
+                }
+            }
+
+            if (i == from.Keys.Length)
+            {
+                from.Shared = true;
+                _table = from;
+                return;
+            }
+
+            var table = new Table(from.Keys.Length);
+            for (i = 0; i < from.Keys.Length; i++)
+            {
+                if (from.Keys[i] != 0 && Moved(from.Keys[i] - 1) is long key and >= 0)
+                {
+                    Insert(table, key, from.Styles[i]!);
+                }
+            }
+
+            _table = table;
+        }
+
+        // The key under the element's new index, or -1.
+        long Moved(long key)
+        {
+            long element = key >> 6;
+            if (oldToNew is not null)
+            {
+                element = element < oldToNew.Length ? oldToNew[element] : -1;
+            }
+
+            if (element < 0 || (element >> 6) < dropped.Length && (dropped[element >> 6] & (1L << (int)(element & 63))) != 0 || keep is not null && !keep((int)element))
+            {
+                return -1;
+            }
+
+            return (element << 6) | (key & 63);
         }
     }
 

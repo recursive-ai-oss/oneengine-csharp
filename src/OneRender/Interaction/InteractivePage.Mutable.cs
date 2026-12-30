@@ -338,11 +338,15 @@ public sealed partial class InteractivePage
     /// <param name="y">Viewport y in CSS px.</param>
     /// <param name="node">The text node, or the null node.</param>
     /// <param name="offset">The offset into its data.</param>
-    /// <returns>True when the point is on text.</returns>
+    /// <returns>True when the point is on text, or on an SVG shape (then <paramref name="node"/> is the shape and the offset 0).</returns>
     public bool MutableCaretPositionFromPoint(double x, double y, out MutableNode node, out int offset)
     {
         node = default;
-        if (!CaretPositionFromPoint(x, y, out Node n, out offset) || _mutable is null)
+        offset = 0;
+        // CSSOM View, caretPositionFromPoint(): over an SVG shape, which holds no text, the position is in the shape.
+        Node n = ElementFromPoint(x, y);
+        bool shape = !n.IsNull && n.Namespace == ElementNamespace.Svg && n.LocalName is "circle" or "ellipse" or "line" or "path" or "polygon" or "polyline" or "rect" or "image" or "use";
+        if ((!shape && !CaretPositionFromPoint(x, y, out n, out offset)) || _mutable is null)
         {
             offset = 0;
             return false;

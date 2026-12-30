@@ -380,14 +380,15 @@ public sealed partial class InteractivePage : IDisposable
         }
 
         Document? doc = r.TextNode.Tree!.SourceDocument;
-        int src = r.TextNode.Tree!.TextSourceOf(r.TextNode.Index);
+        // Where ::first-letter cut the text, a box counts from the start of its own part.
+        (int src, int cut) = r.TextNode.Tree!.TextOriginOf(r.TextNode.Index);
         if (doc is null || src < 0)
         {
             return false;
         }
 
         node = doc.GetNode(src);
-        offset = r.TextOffset;
+        offset = cut + r.TextOffset;
         return !node.IsNull;
     }
 

@@ -76,56 +76,16 @@ internal sealed class PseudoStyleCache
             dropped[w] |= 1L << (element & 63);
         }
 
-        // The old indices outside [first, end) are where they were.
-        int first = 0, end = oldToNew?.Length ?? 0;
-        while (first < end && oldToNew![first] == first)
+        // The elements the test refuses are dropped too; each is asked about once, however many kinds it has entries of.
+        if (keep is not null)
         {
-            first++;
+            keep = Once(keep);
         }
 
-        while (end > first && oldToNew![end - 1] == end - 1)
-        {
-            end--;
-        }
+        carried._present.CarryFrom(_present, oldToNew, dropped, keep);
 
-        bool Stays(ref long element)
-        {
-            if (oldToNew is not null)
-            {
-                element = element < oldToNew.Length ? oldToNew[element] : -1;
-            }
-
-            return element >= 0 && ((element >> 6) >= dropped.Length || (dropped[element >> 6] & (1L << (int)(element & 63))) == 0) && (keep is null || keep((int)element));
-        }
-
-        // A commit that changes nothing a held style belongs to (most do) takes the styles over without copying them.
-        bool all = true;
-        foreach ((long key, ComputedStyle _) in _present)
-        {
-            long element = key >> 6;
-            if (!Stays(ref element) || element != key >> 6)
-            {
-                all = false;
-                break;
-            }
-        }
-
-        if (all)
-        {
-            carried._present.ShareFrom(_present);
-        }
-        else
-        {
-            foreach ((long key, ComputedStyle style) in _present)
-            {
-                long element = key >> 6;
-                if (Stays(ref element))
-                {
-                    carried._present.GetOrAdd((element << 6) | (key & (KindCount - 1)), style);
-                }
-            }
-        }
-
+        // Elements mostly move together, a whole stretch by the same distance, so their bits are moved a run at a time.
+        List<(int Old, int New, int Count)>? runs = oldToNew is null ? null : RunsOf(oldToNew);
         CarryBits(_absent, carried._absent);
         CarryBits(_boxless, carried._boxless);
         return carried;
@@ -140,55 +100,35 @@ internal sealed class PseudoStyleCache
                     continue;
                 }
 
-                if (keep is null)
+                long[] target;
+                if (runs is null)
                 {
-                    // Bits of elements that stand where they stood are copied a word at a time; only the others move one by one.
-                    long[] copy = (long[])words.Clone();
-                    if (oldToNew is not null)
+                    target = (long[])words.Clone();
+                }
+                else
+                {
+                    target = new long[words.Length];
+                    foreach ((int old, int moved, int count) in runs)
                     {
-                        long size = (long)copy.Length << 6;
-                        Clear(copy, first, Math.Min(end, size));
-                        Clear(copy, oldToNew.Length, size);
-                        for (long element = first; element < end && element < size; element++)
-                        {
-                            long moved = oldToNew[element];
-                            if (moved >= 0 && (words[element >> 6] & (1L << (int)(element & 63))) != 0)
-                            {
-                                if ((moved >> 6) >= copy.Length)
-                                {
-                                    Array.Resize(ref copy, Math.Max((int)(moved >> 6) + 1, copy.Length * 2));
-                                }
-
-                                copy[moved >> 6] |= 1L << (int)(moved & 63);
-                            }
-                        }
+                        CopyBits(words, old, ref target, moved, count);
                     }
-
-                    for (int w = Math.Min(copy.Length, dropped.Length) - 1; w >= 0; w--)
-                    {
-                        copy[w] &= ~dropped[w];
-                    }
-
-                    to[kind] = copy;
-                    continue;
                 }
 
-                // Written directly: nothing else sees the new cache yet, and a restyle carries thousands of bits.
-                long[] target = new long[words.Length];
-                for (int w = 0; w < words.Length; w++)
+                for (int w = Math.Min(target.Length, dropped.Length) - 1; w >= 0; w--)
                 {
-                    for (ulong bits = (ulong)Volatile.Read(ref words[w]); bits != 0; bits &= bits - 1)
-                    {
-                        long element = ((long)w << 6) + BitOperations.TrailingZeroCount(bits);
-                        if (Stays(ref element))
-                        {
-                            int at = (int)(element >> 6);
-                            if (at >= target.Length)
-                            {
-                                Array.Resize(ref target, Math.Max(at + 1, target.Length * 2));
-                            }
+                    target[w] &= ~dropped[w];
+                }
 
-                            target[at] |= 1L << (int)(element & 63);
+                if (keep is not null)
+                {
+                    for (int w = 0; w < target.Length; w++)
+                    {
+                        for (ulong bits = (ulong)target[w]; bits != 0; bits &= bits - 1)
+                        {
+                            if (!keep((w << 6) + BitOperations.TrailingZeroCount(bits)))
+                            {
+                                target[w] &= ~(long)(bits & (0 - bits));
+                            }
                         }
                     }
                 }
@@ -198,14 +138,66 @@ internal sealed class PseudoStyleCache
         }
     }
 
-    private static void Clear(long[] bits, long from, long to)
+    private static Func<int, bool> Once(Func<int, bool> keep)
     {
-        for (long i = from; i < to;)
+        var answers = new Dictionary<int, bool>();
+        return element =>
         {
-            int at = (int)(i & 63);
-            int count = (int)Math.Min(64 - at, to - i);
-            bits[i >> 6] &= ~((count == 64 ? -1L : (1L << count) - 1) << at);
-            i += count;
+            if (!answers.TryGetValue(element, out bool kept))
+            {
+                answers[element] = kept = keep(element);
+            }
+
+            return kept;
+        };
+    }
+
+    // The stretches of elements that are still there and moved by one distance.
+    private static List<(int Old, int New, int Count)> RunsOf(int[] oldToNew)
+    {
+        var runs = new List<(int, int, int)>();
+        for (int i = 0; i < oldToNew.Length;)
+        {
+            int start = i, moved = oldToNew[i++];
+            if (moved < 0)
+            {
+                continue;
+            }
+
+            while (i < oldToNew.Length && oldToNew[i] == moved + (i - start))
+            {
+                i++;
+            }
+
+            runs.Add((start, moved, i - start));
+        }
+
+        return runs;
+    }
+
+    // Sets in the target, from bit `at` on, the bits set in `count` bits of the source from bit `from` on. The target grows to hold them.
+    private static void CopyBits(long[] source, long from, ref long[] target, long at, long count)
+    {
+        count = Math.Min(count, ((long)source.Length << 6) - from);
+        while (count > 0)
+        {
+            int down = (int)(from & 63), up = (int)(at & 63);
+            int n = (int)Math.Min(count, 64 - Math.Max(down, up));
+            ulong bits = ((ulong)Volatile.Read(ref source[from >> 6]) >> down) & (ulong.MaxValue >> (64 - n));
+            if (bits != 0)
+            {
+                int w = (int)(at >> 6);
+                if (w >= target.Length)
+                {
+                    Array.Resize(ref target, Math.Max(w + 1, target.Length * 2));
+                }
+
+                target[w] |= (long)(bits << up);
+            }
+
+            from += n;
+            at += n;
+            count -= n;
         }
     }
 

@@ -1,5 +1,6 @@
 using OneRender.Painting;
 using OneRender.Layout;
+using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Mutation;
@@ -66,7 +67,7 @@ public sealed partial class LayoutQueries
 
                 n += added;
             }
-            else if (node.IsElement && !IsInclusiveAncestor(node, endNode) && ParentNotSelected(node, startNode, endNode))
+            else if (node.IsElement && !IsInclusiveAncestor(node, endNode) && OutermostSelected(node, startNode, endNode))
             {
                 n += GetClientRects(StyledOf(node), rects.Slice(n));
             }
@@ -211,23 +212,30 @@ public sealed partial class LayoutQueries
         StyledNode sn = _styled.FindBySource(text.Index);
         if (!sn.IsNull)
         {
-            for (int i = _fragments.FirstTextOf(BoxIndex(sn)); i >= 0 && n < rects.Length; i = _fragments.NextTextOf(i))
+            Pieces pieces = default;
+            int count = TextPieces(sn, pieces);
+            for (int p = 0; p < count; p++)
             {
-                Fragment f = new(_fragments, i);
-                int s = f.TextStart, e = s + f.TextLength;
-                if (e <= s || s >= len)
+                (StyledNode piece, int cut) = pieces[p];
+                ReadOnlySpan<char> data = PieceText(text, piece, cut, count);
+                for (int i = _fragments.FirstTextOf(TextBoxIndex(piece)); i >= 0 && n < rects.Length; i = _fragments.NextTextOf(i))
                 {
-                    // A hyphen that ends a line can sit past the end of the node it follows; it belongs to the next text node (below).
-                    continue;
-                }
+                    Fragment f = new(_fragments, i);
+                    int s = f.TextStart, e = s + f.TextLength;
+                    if (e <= s || s >= data.Length)
+                    {
+                        // A hyphen that ends a line can sit past the end of the node it follows; it belongs to the next text node (below).
+                        continue;
+                    }
 
-                int lo = Math.Max(a, s), hi = Math.Min(b, e);
-                if (lo >= hi)
-                {
-                    continue;
-                }
+                    int lo = Math.Max(a - cut, s), hi = Math.Min(b - cut, e);
+                    if (lo >= hi)
+                    {
+                        continue;
+                    }
 
-                rects[n++] = f.TextLength == 1 && text.Data[s] == '\u00AD' ? WholeOf(f) : SliceOf(f, lo, hi, text.Data);
+                    rects[n++] = f.TextLength == 1 && data[s] == '\u00AD' ? WholeOf(f) : SliceOf(f, lo, hi, data);
+                }
             }
         }
 
@@ -254,6 +262,18 @@ public sealed partial class LayoutQueries
         return n;
     }
 
+    // The box whose fragments hold a piece's characters: ::first-letter has an inline box of its own around them.
+    private int TextBoxIndex(StyledNode s)
+    {
+        Box b = BoxOf(s);
+        while (!b.IsNull && s.Kind == StyledNodeKind.FirstLetter && _fragments.FirstTextOf(b.Index) < 0 && !b.FirstChild.IsNull)
+        {
+            b = b.FirstChild;
+        }
+
+        return b.IsNull ? -1 : b.Index;
+    }
+
     private int BoxIndex(StyledNode s)
     {
         Box b = BoxOf(s);
@@ -271,33 +291,72 @@ public sealed partial class LayoutQueries
             return 0;
         }
 
-        int tb = BoxIndex(sn);
-        ReadOnlySpan<char> data = text.Data;
-        for (int i = _fragments.FirstTextOf(tb); i >= 0; i = _fragments.NextTextOf(i))
+        Pieces pieces = default;
+        int count = TextPieces(sn, pieces);
+        for (int p = 0; p < count; p++)
         {
-            Fragment f = new(_fragments, i);
-            if (f.TextLength <= 0 || f.TextStart >= data.Length)
+            (StyledNode piece, int cut) = pieces[p];
+            ReadOnlySpan<char> data = PieceText(text, piece, cut, count);
+            int local = offset - cut, tb = TextBoxIndex(piece);
+            for (int i = _fragments.FirstTextOf(tb); i >= 0; i = _fragments.NextTextOf(i))
             {
-                continue;
-            }
+                Fragment f = new(_fragments, i);
+                if (f.TextLength <= 0 || f.TextStart >= data.Length)
+                {
+                    continue;
+                }
 
-            int s = f.TextStart, e = s + f.TextLength;
-            if (offset < s || offset > e)
-            {
-                continue;
-            }
+                int s = f.TextStart, e = s + f.TextLength;
+                if (local < s || local > e)
+                {
+                    continue;
+                }
 
-            if (offset == e && offset > s && e < data.Length && data[e - 1] == ' ' && WrapsAfter(f, tb, e))
-            {
-                // Past the hanging space: the next line holds this offset (found by a later fragment of the scan).
-                continue;
-            }
+                if (local == e && local > s && e < data.Length && data[e - 1] == ' ' && WrapsAfter(f, tb, e))
+                {
+                    // Past the hanging space: the next line holds this offset (found by a later fragment of the scan).
+                    continue;
+                }
 
-            rects[0] = SliceOf(f, offset, offset, data);
-            return 1;
+                rects[0] = SliceOf(f, local, local, data);
+                return 1;
+            }
         }
 
         return 0;
+    }
+
+    [System.Runtime.CompilerServices.InlineArray(3)]
+    private struct Pieces
+    {
+        private (StyledNode Node, int Start) _piece;
+    }
+
+    // The styled nodes that show a text node's characters, in text order, each with the offset its own text starts at: the node itself and,
+    // where ::first-letter cut it, the letter and what stands before the letter.
+    private int TextPieces(StyledNode rest, Span<(StyledNode Node, int Start)> pieces)
+    {
+        (int source, int cut) = _styled.TextOriginOf(rest.Index);
+        int n = 0;
+        if (cut > 0)
+        {
+            for (StyledNode s = rest.Parent.FirstChild; !s.IsNull && s.Index != rest.Index && n < pieces.Length - 1; s = s.NextSibling)
+            {
+                if (s.Kind is StyledNodeKind.Text or StyledNodeKind.FirstLetter && _styled.TextOriginOf(s.Index) is var origin && origin.Source == source)
+                {
+                    pieces[n++] = (s, origin.Offset);
+                }
+            }
+        }
+
+        pieces[n++] = (rest, cut);
+        return n;
+    }
+
+    private static ReadOnlySpan<char> PieceText(Node text, StyledNode piece, int cut, int count)
+    {
+        ReadOnlySpan<char> data = text.Data;
+        return count == 1 && cut == 0 ? data : data.Slice(Math.Min(cut, data.Length), Math.Min(piece.Text.Length, data.Length - Math.Min(cut, data.Length)));
     }
 
     // True when the text after offset e starts a fragment of the same box on a lower line than f.
@@ -491,10 +550,25 @@ public sealed partial class LayoutQueries
         return false;
     }
 
-    // An element the walk reaches is wholly selected; its parent is selected too unless the parent holds a boundary of the range.
-    private static bool ParentNotSelected(Node element, Node startNode, Node endNode)
+    // An element the walk reaches is wholly selected; its parent is selected too unless the parent holds a boundary of the range. A
+    // display:contents element has no box to report, so what it holds is reported in its place.
+    private bool OutermostSelected(Node element, Node startNode, Node endNode)
     {
-        Node parent = element.Parent;
-        return parent.IsNull || IsInclusiveAncestor(parent, startNode) || IsInclusiveAncestor(parent, endNode);
+        while (true)
+        {
+            Node parent = element.Parent;
+            if (parent.IsNull || IsInclusiveAncestor(parent, startNode) || IsInclusiveAncestor(parent, endNode))
+            {
+                return true;
+            }
+
+            StyledNode style = SyncedStyledOf(parent);
+            if (style.IsNull || style.Values.Display.Outside != OuterDisplay.Contents)
+            {
+                return false;
+            }
+
+            element = parent;
+        }
     }
 }

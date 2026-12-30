@@ -682,7 +682,23 @@ public sealed partial class DocumentStyles
         return VisitedPass.GetStyle(element);
     }
 
-    private DocumentStyles VisitedPass => _visitedPass ??= Create(_doc, _context with { VisitedPass = true }, _options);
+    // The same document under the same rules: only which links match :link and :visited differs, so nothing is gathered again.
+    private DocumentStyles VisitedPass
+    {
+        get
+        {
+            if (_visitedPass is null)
+            {
+                StyleContext context = _context with { VisitedPass = true };
+                var engine = new StyleEngine(_doc, context, _engine.Db, _options, _engine);
+                engine.SetFrame(_doc, _engine.FrameOf(_doc));
+                _visitedPass = new DocumentStyles(_doc, context, _options, engine, null);
+                _visitedPass._match.Custom = _match.Custom;
+            }
+
+            return _visitedPass;
+        }
+    }
 
     // A highlight pseudo-element's style where links the host accepts match :visited. It paints only: nothing script can read comes from it.
     internal ComputedStyle GetVisitedHighlightStyle(Node element, string name) => VisitedPass.GetHighlightStyle(element, name);
