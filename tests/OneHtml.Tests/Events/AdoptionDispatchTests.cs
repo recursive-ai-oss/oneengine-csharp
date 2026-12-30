@@ -41,4 +41,40 @@ public class AdoptionDispatchTests
 
         Assert.True(moved.Checked);
     }
+
+    [Fact]
+    public void WhetherAListenerIsInAShadowTreeIsSettledWithThePath()
+    {
+        MutableDocument d = EV.Doc("<div id=host></div>");
+        MutableNode host = EV.In(d, "host");
+        MutableNode root = host.AttachShadow(new ShadowRootInit(ShadowRootMode.Open));
+        MutableNode child = d.CreateElement("b"), inner = d.CreateElement("i");
+        child.AppendChild(inner);
+        root.AppendChild(child);
+        var log = new List<bool>();
+        inner.AddEventListener("x", _ => host.AppendChild(child));
+        child.AddEventListener("x", e => log.Add(e.CurrentTargetInShadowTree));
+        host.AddEventListener("x", e => log.Add(e.CurrentTargetInShadowTree));
+        var x = new DomEvent("x", bubbles: true, composed: true);
+
+        EventDispatcher.Dispatch(inner, x);
+
+        Assert.Equal([true, false], log);
+        Assert.False(x.CurrentTargetInShadowTree);
+    }
+
+    [Fact]
+    public void ASlotAttributeInANamespaceAssignsNoSlot()
+    {
+        MutableDocument d = EV.Doc("<div id=host></div>");
+        MutableNode host = EV.In(d, "host");
+        MutableNode slot = d.CreateElement("slot"), child = d.CreateElement("span");
+        slot.SetAttribute("name", "target");
+        host.AttachShadow(new ShadowRootInit(ShadowRootMode.Open)).AppendChild(slot);
+        child.SetAttributeNS("https://example.com/attributes", "slot", "target");
+        host.AppendChild(child);
+
+        Assert.True(child.AssignedSlot.IsNull);
+        Assert.Empty(slot.GetAssignedNodes());
+    }
 }

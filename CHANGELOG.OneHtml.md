@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (events)
+
+- `DomEvent.CurrentTargetInShadowTree`: whether the current target was in a shadow tree when the event path was built (DOM 2.9), which decides `window.event`.
+
 ### Fixed (adoption during dispatch)
 
 - A node adopted while its event is dispatched stays the event's target and current target, and keeps the listeners added to it afterwards; a `click` still activates it.

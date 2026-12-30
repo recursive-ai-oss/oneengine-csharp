@@ -110,6 +110,12 @@ public class DomEvent
     /// <summary>The object whose listener is running, null outside dispatch.</summary>
     public EventTargetRef CurrentTarget { get; internal set; }
 
+    /// <summary>
+    /// True while the listeners of a <see cref="CurrentTarget"/> run that was in a shadow tree when the path was built (DOM 2.9
+    /// "invocation-target-in-shadow-tree"), wherever a listener has moved it since. A script runtime leaves <c>window.event</c> alone then.
+    /// </summary>
+    public bool CurrentTargetInShadowTree { get; internal set; }
+
     // What dispatch keeps outside the path, here so that adoption reaches it.
     internal EventTargetRef ActivationTarget;
     internal EventTargetRef OriginalTarget;

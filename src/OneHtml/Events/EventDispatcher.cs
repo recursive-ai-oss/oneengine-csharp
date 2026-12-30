@@ -195,6 +195,7 @@ public static class EventDispatcher
         {
             e.EventPhase = EventPhase.None;
             e.CurrentTarget = default;
+            e.CurrentTargetInShadowTree = false;
             t_dispatching!.RemoveAt(t_dispatching.Count - 1);
             e.ReleasePath();
             e.SetDispatching(false);
@@ -470,13 +471,13 @@ public static class EventDispatcher
             return;
         }
 
-        bool inShadow = path[index].InvocationInShadowTree;
-        bool found = InnerInvoke(e, list, capturing, inShadow, hooks);
+        e.CurrentTargetInShadowTree = path[index].InvocationInShadowTree;
+        bool found = InnerInvoke(e, list, capturing, hooks);
         if (!found && LegacyType(e.Type, e.IsTrusted) is { } legacy)
         {
             string original = e.Type;
             e.SetTypeInternal(legacy);
-            InnerInvoke(e, list, capturing, inShadow, hooks);
+            InnerInvoke(e, list, capturing, hooks);
             e.SetTypeInternal(original);
         }
     }
@@ -493,9 +494,8 @@ public static class EventDispatcher
         _ => null,
     };
 
-    private static bool InnerInvoke(DomEvent e, EventListenerList list, bool capturing, bool inShadowTree, EventHostHooks hooks)
+    private static bool InnerInvoke(DomEvent e, EventListenerList list, bool capturing, EventHostHooks hooks)
     {
-        _ = inShadowTree; // only decides the window's "current event" attribute, which is the script runtime's
         bool found = false;
         int n = list.BeginWalk();
         try
