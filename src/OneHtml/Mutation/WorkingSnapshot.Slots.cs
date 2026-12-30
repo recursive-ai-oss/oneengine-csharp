@@ -192,11 +192,11 @@ public sealed partial class MutableDocument
     }
 
     // Whether the arrays hold a version of this document that writing the marked blocks again brings up to date, at less cost than writing
-    // the whole. The namespace columns are not marked, so a document that uses them is always written whole.
+    // the whole. The namespace columns are not marked, so a document that uses namespaces of its own is always written whole.
     private bool CanPatch(SlotColumns c, int slots, int n, bool withFacts)
     {
         if (!ReferenceEquals(c.Of, this) || c.Arena.Count != n || c.PoolEpoch != _poolEpoch || c.RowsEpoch != _rowsEpoch
-            || _uriOf is not null || _aExt is not null || (c.Undefined is not null) != withFacts)
+            || _uriOf is not null || _uris.Count > 1 || (c.Undefined is not null) != withFacts)
         {
             return false;
         }

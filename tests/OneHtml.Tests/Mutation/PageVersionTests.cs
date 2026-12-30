@@ -294,6 +294,8 @@ public class PageVersionTests
                 break;
             case 5 when element:
                 pick.SetAttribute("data-r", random.Next(1000).ToString());
+                // A handle for an attribute gives the rows their identity columns, which versions do not copy.
+                _ = pick.GetAttributeNode("data-r");
                 break;
             case 6 when pick.Kind == NodeKind.Text:
                 pick.SetTextContent("t" + random.Next(1000));
