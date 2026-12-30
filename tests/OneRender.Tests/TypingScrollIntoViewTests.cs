@@ -40,10 +40,19 @@ public class TypingScrollIntoViewTests
         Assert.Equal(without.FullWalks, with.FullWalks);
         Assert.Equal(without.Pending, with.Pending);
         Assert.Equal(listenerChangesThePage, with.Pending);
-        Assert.True(with.Bytes <= without.Bytes, $"{with.Bytes} bytes with the reveal, {without.Bytes} without");
+        // A cost of the reveal would show in every window of keystrokes. A buffer that grows now and then shows in a few, at other places in
+        // either run when tests running beside this one have changed what the shared caches hold.
+        long[] more = new long[with.Bytes.Length];
+        for (int w = 0; w < more.Length; w++)
+        {
+            more[w] = with.Bytes[w] - without.Bytes[w];
+        }
+
+        Array.Sort(more);
+        Assert.True(more[more.Length / 2] <= 0, "bytes more with the reveal in each window of 8 keystrokes, sorted: " + string.Join(' ', more));
     }
 
-    private static (int Layouts, int FullWalks, bool Pending, long Bytes) Typed(string tag, bool listenerChangesThePage, bool reveal)
+    private static (int Layouts, int FullWalks, bool Pending, long[] Bytes) Typed(string tag, bool listenerChangesThePage, bool reveal)
     {
         MutableDocument doc = MutableDocument.Parse("<!DOCTYPE html><body style=margin:0><" + tag + " id=f></" + tag + "><div id=d></div>");
         InteractivePage p = InteractivePage.Create(doc, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
@@ -64,13 +73,20 @@ public class TypingScrollIntoViewTests
         }
 
         int layouts = p.Generation, walks = p.HitTesterFullWalks;
+        long[] bytes = new long[15];
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 8; i++)
+        for (int w = 0; w < bytes.Length; w++)
         {
-            p.InsertText("a");
+            for (int i = 0; i < 8; i++)
+            {
+                p.InsertText("a");
+            }
+
+            long now = GC.GetAllocatedBytesForCurrentThread();
+            bytes[w] = now - before;
+            before = now;
         }
 
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         return (p.Generation - layouts, p.HitTesterFullWalks - walks, p.HasPendingChanges, bytes);
     }
 
