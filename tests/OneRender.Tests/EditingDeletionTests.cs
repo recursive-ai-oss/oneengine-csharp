@@ -1,0 +1,96 @@
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.TestSupport;
+using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+// What a deletion takes with it and what it leaves, as Chrome and the editing tests of WPT have it.
+public class EditingDeletionTests
+{
+    // '|' marks the caret in a text, a second one in the same text the end of a selection; data-sel="a,b" selects children of an element.
+    private static (InteractivePage Page, MutableNode Host) Make(string inner)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><body><div id=h contenteditable>" + inner + "</div>");
+        var p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        MutableNode host = md.GetElementById("h");
+        p.Focus(host, FocusReason.Script);
+        Assert.True(Select(p, host));
+        return (p, host);
+    }
+
+    private static bool Select(InteractivePage p, MutableNode from)
+    {
+        if (from.Kind == NodeKind.Element && from.GetAttribute("data-sel") is { } sel)
+        {
+            from.RemoveAttribute("data-sel");
+            string[] at = sel.Split(',');
+            return p.SetBaseAndExtent(from, int.Parse(at[0]), from, int.Parse(at[1]));
+        }
+
+        if (from.Kind == NodeKind.Text && from.Data.IndexOf('|') is int a and >= 0)
+        {
+            string data = from.Data.Remove(a, 1);
+            int b = data.IndexOf('|');
+            data = b < 0 ? data : data.Remove(b, 1);
+            from.ReplaceData(0, from.Data.Length, data);
+            return p.SetBaseAndExtent(from, a, from, b < 0 ? a : b);
+        }
+
+        for (MutableNode n = from.FirstChild; !n.IsNull; n = n.NextSibling)
+        {
+            if (Select(p, n))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [Theory]
+    // White space that does not show goes with what is deleted beside it.
+    [InlineData("<div> a|bc</div>", "delete", "<div>bc</div>")]
+    [InlineData("foo|  bar", "forwardDelete", "foobar")]
+    [InlineData("<p>ab  |  cd</p>", "delete", "<p>abcd</p>")]
+    [InlineData("<div>foo |</div>", "delete", "<div>fo</div>")]
+    [InlineData("<div>abc| </div><div> def</div>", "forwardDelete", "<div>abcdef</div>")]
+    // An item of a flex container is a block of its own.
+    [InlineData("<div style=\"display:flex\"><span>abc</span><span>|def</span></div>", "delete", "<div style=\"display:flex\"><span>abcdef</span></div>")]
+    // What is not shown goes with the character before it, and an element with content of its own to show goes whole or is entered.
+    [InlineData("foo<span style=\"display:none\">bar</span>|baz", "delete", "fobaz")]
+    [InlineData("abc<progress>def</progress>|ghi", "delete", "abcghi")]
+    [InlineData("abc|<object>def</object>", "forwardDelete", "abc<object>ef</object>")]
+    // Selected list items.
+    [InlineData("<ul data-sel=\"0,1\"><li>abc</li></ul>", "delete", "<ul><li><br></li></ul>")]
+    [InlineData("<ul data-sel=\"1,2\"><li>a</li><li>b</li><li>c</li></ul>", "delete", "<ul><li>a</li><li>c</li></ul>")]
+    // Backspace takes a combining mark off its letter, and a jamo off a syllable.
+    [InlineData("a\u0308\u0327|", "delete", "a\u0308")]
+    [InlineData("\u1100\u1161\u11a8|", "delete", "\u1100\u1161")]
+    public void WhatADeletionLeaves(string markup, string command, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Make(markup);
+        p.ExecCommand(command);
+        Assert.Equal(expected, h.GetHtml());
+    }
+
+    [Theory]
+    [InlineData("<ul><li><br></li><ul><li data-sel=\"0,0\"><br></li></ul></ul>", "<ul><li><br></li><li><br></li></ul>")]
+    [InlineData("<ul><li><ul><li data-sel=\"0,0\"><br></li></ul></li></ul>", "<ul><li><br></li></ul>")]
+    public void BackspaceInAnEmptyNestedItemMovesItUp(string markup, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Make(markup);
+        p.HandleKey(Ix.Key("Backspace"));
+        Assert.Equal(expected, h.GetHtml());
+    }
+
+    [Fact]
+    public void TextTypedBesideCollapsedSpaceDropsIt()
+    {
+        (InteractivePage p, MutableNode h) = Make("<div> foo   |   </div>");
+        p.ExecCommand("insertText", " ");
+        Assert.Equal("<div> foo&nbsp;</div>", h.GetHtml());
+    }
+}

@@ -12,7 +12,7 @@ internal readonly record struct DomPoint(MutableNode Node, int Offset);
 /// merge of the blocks it joins, and the caret steps that deleting and the arrow keys share. Everything is done on the mutable document, so
 /// the page commits it like any script edit. The host decides what a block is and what holds its whitespace.
 /// </summary>
-internal sealed class HostDom
+internal sealed partial class HostDom
 {
     private const int MaxSteps = 1_000_000;
 
@@ -50,6 +50,9 @@ internal sealed class HostDom
 
     /// <summary>Whether an element is an item of a flex or grid container.</summary>
     public Func<MutableNode, bool> IsItem { get; init; } = static _ => false;
+
+    /// <summary>Whether an element is not shown (<c>display: none</c>).</summary>
+    public Func<MutableNode, bool> IsHidden { get; init; } = static _ => false;
 
     /// <summary>Set for a deletion that joins two blocks.</summary>
     public bool JoinsBlocks { get; set; }
@@ -121,6 +124,9 @@ internal sealed class HostDom
 
         switch (n.LocalName)
         {
+            case "object" when n.FirstChild.IsNull || n.GetAttribute("data") is not null:
+            case "progress":
+            case "meter":
             case "img":
             case "input":
             case "textarea":
@@ -132,7 +138,6 @@ internal sealed class HostDom
             case "video":
             case "audio":
             case "iframe":
-            case "object":
             case "embed":
                 return true;
         }
@@ -405,8 +410,9 @@ internal sealed class HostDom
                 return new DomPoint(cur, crossed ? d.Length : PreviousBoundary(d, d.Length));
             }
 
-            if (!IsElement(cur))
+            if (!IsElement(cur) || IsHidden(cur))
             {
+                // What is not shown is stepped over, and stays.
                 cur = forward ? cur.NextSibling : cur.PreviousSibling;
                 continue;
             }
@@ -792,8 +798,9 @@ internal sealed class HostDom
         }
 
         NormalizeSeam(p);
+        // Typing brings no other space to the edge of a line: one that did not show there stays as it was written.
         MutableNode block = BlockOf(p.Node);
-        if (block.IsNull)
+        if (block.IsNull || TypesText)
         {
             return;
         }

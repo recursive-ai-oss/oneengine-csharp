@@ -21,10 +21,29 @@ public sealed partial class InteractivePage
             ParagraphTag = _paragraphSeparator,
             AuthorWhiteSpace = AuthorStylesWhiteSpace,
             IsItem = IsFlexOrGridItem,
+            IsHidden = IsUndisplayedMutable,
         };
 
-    private bool IsFlexOrGridItem(MutableNode element) =>
-        StyledOfMutable(element.Parent) is { IsNull: false } parent && parent.Values.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid;
+    // The children of an element with display: contents are items of the container around it.
+    private bool IsFlexOrGridItem(MutableNode element)
+    {
+        for (MutableNode p = element.Parent; !p.IsNull && StyledOfMutable(p) is { IsNull: false } styled; p = p.Parent)
+        {
+            if (!styled.Values.Display.IsContents)
+            {
+                return styled.Values.Display.Inside is InnerDisplay.Flex or InnerDisplay.Grid;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsUndisplayedMutable(MutableNode element)
+    {
+        Node n = SnapNode(element);
+        StyledNode s = n.IsNull ? default : _page.Styled.FindBySource(n.Index);
+        return !s.IsNull && s.Values.Display.IsNone;
+    }
 
     // Elements whose content is phrasing hold no paragraph (HTML content models), and neither does a box laid out inline.
     private bool TakesParagraphs(MutableNode host)
@@ -156,7 +175,7 @@ public sealed partial class InteractivePage
     private InputOutcome HostInsertCommandText(string text, double time, CancellationToken ct) =>
         HostEdit("insertText", text, time, (d, s, e) =>
         {
-            DomPoint p = TypeOver(d, s, e);
+            DomPoint p = d.DropCollapsedAt(TypeOver(d, s, e));
             if (d.Plain || !text.Contains('\n', StringComparison.Ordinal))
             {
                 return d.InsertText(p, text);
