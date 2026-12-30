@@ -39,4 +39,15 @@ public class NestedColumnBreakRankTests
         Assert.Equal([(0d, 70d, 30d), (10d, 70d, 30d)], Rects(body, "a"));
         Assert.Equal([(40d, 70d, 30d)], Rects(body, "z"));
     }
+
+    [Fact]
+    public void ASpannerInsideABlockSplitsANestedContainerToo()
+    {
+        const string body = "<div style='columns:2;column-gap:0;column-fill:auto;height:110px;width:100px;line-height:50px;font-size:16px'><div style='height:60px'></div>"
+            + "<div style='columns:2;column-gap:0;column-fill:auto'><div style='height:40px'></div><div style='height:100px'>"
+            + "<div id=s style='column-span:all;height:20px'></div><div id=a style='width:200%'><br></div><div id=z style='width:200%;height:50px'></div></div></div></div>";
+        Assert.Equal([(0d, 80d, 20d)], Rects(body, "s"));
+        Assert.Equal([(50d, 0d, 50d)], Rects(body, "a"));
+        Assert.Equal([(50d, 50d, 50d)], Rects(body, "z"));
+    }
 }
