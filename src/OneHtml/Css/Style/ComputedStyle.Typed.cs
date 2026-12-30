@@ -52,6 +52,11 @@ public sealed partial class ComputedStyle
 
     private ColorParseOptions ColorOptions => UsedDarkScheme ? Basis.DarkColors : Basis.LightColors;
 
+    // A calculation in a color (sign() of an em length) is measured in this element's units; other colors share the plain options.
+    private ColorParseOptions OptionsFor(ComponentValueList tokens) => ContainsMathFunction(TokenRange.Of(tokens))
+        ? new ColorParseOptions { DarkScheme = UsedDarkScheme, Lengths = () => LengthContextFor(FontSizePx) }
+        : ColorOptions;
+
     /// <summary>Whether the element's used color scheme is dark, which <c>light-dark()</c> and the system colors follow (CSS Color Adjust 1 section 2.1, CSS Color 5 section 4).</summary>
     internal bool UsedDarkScheme => Basis.UsedDark(Get(StyleEngine.ColorSchemeId).Text);
 
@@ -501,7 +506,7 @@ public sealed partial class ComputedStyle
                 }
                 else
                 {
-                    result = CssColor.TryParse(v.Tokens, out CssColor parsed, st.ColorOptions) ? parsed.Resolve(parentColor) : parentColor;
+                    result = CssColor.TryParse(v.Tokens, out CssColor parsed, st.OptionsFor(v.Tokens)) ? parsed.Resolve(parentColor) : parentColor;
                 }
 
                 Volatile.Write(ref st._color, result);
@@ -513,7 +518,7 @@ public sealed partial class ComputedStyle
     }
 
     private CssColor ParseColorOr(ComponentValueList tokens, CssColor fallback) =>
-        CssColor.TryParse(tokens, out CssColor c, ColorOptions) ? c : fallback;
+        CssColor.TryParse(tokens, out CssColor c, OptionsFor(tokens)) ? c : fallback;
 
     /// <summary>The computed <c>background-color</c> with <c>currentcolor</c> replaced by <see cref="Color"/>. Transparent by default.</summary>
     public CssColor BackgroundColor => ResolvedColor(PropertyIds.BackgroundColor, KBackgroundColor, CssColor.Transparent);
@@ -530,7 +535,7 @@ public sealed partial class ComputedStyle
         }
 
         ComponentValueList toks = Get(propertyId).Tokens;
-        CssColor c = CssColor.TryParse(toks, out CssColor pc, ColorOptions) ? pc : fallback;
+        CssColor c = CssColor.TryParse(toks, out CssColor pc, OptionsFor(toks)) ? pc : fallback;
         if (c.DependsOnCurrentColor)
         {
             c = c.Resolve(Color);
@@ -885,7 +890,7 @@ public sealed partial class ComputedStyle
 
     private string ColorText(ComponentValueList tokens, string text, bool concreteColors)
     {
-        if (!CssColor.TryParse(tokens, out CssColor c, ColorOptions))
+        if (!CssColor.TryParse(tokens, out CssColor c, OptionsFor(tokens)))
         {
             return text;
         }

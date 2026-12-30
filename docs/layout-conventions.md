@@ -129,6 +129,13 @@ So `c++`, `a}b`, `a/b`, `and/or`, `a|b` and `http://x.test/a/b` stay whole: a UR
 
 **Balanced columns start from an equal share.** The balanced column height is the larger of the smallest height at which the content fits and an equal share of everything in the multicol container, trailing margin included; nothing trails the columns after that. Two columns of 9 items of 25.59 px with 4 px margins are 266.34 px high (the share, margin included); 18 items split 9/9 over 390 px columns where the second column is the taller one end at the last item's border edge, 4 px less than a content-plus-margin measure. Evidence: `templates/report`, the contents list at 1280 px and 390 px.
 
+**Columns hold what overflows.** The content the last row of columns shares out ends where the lowest box that overflows a block of
+a set height ends, not where that block ends (Multicol 1 section 7, Break 3 section 5.1). This applies to balanced columns, and to
+`column-fill: auto` in a container with no height of its own, but not to columns nested in an outer fragmented flow.
+
+**Floats at a forced page break.** A float whose margin box starts before a forced break and ends within that page stays on the page,
+also when its border box lies below the break (Break 3 section 4.1: parallel flows).
+
 ## Custom properties
 
 **`@property` registrations.** The cascade library applies `@property` rules (CSS Properties and Values API 1 §2): an unset registered property has its `initial-value`, one with `inherits: false` does not inherit, and a value that does not match the syntax is invalid at computed-value time. A style sheet that adds, changes or removes a rule restyles the page in place. Animation reads the same rules for the syntax and inheritance it interpolates by. Evidence: `tailwind/flowbite-components` (Tailwind 4 declares `--tw-border-style: solid` this way, so without it every `border` utility draws no border).
@@ -338,6 +345,13 @@ Computed values are unchanged: only layout leaves the margins out.
 
 Size containment does not apply to table cells, but a cell with `content-visibility: hidden` (or `hidden="until-found"`) is sized as empty, as the reference browser sizes it: a cell holding a 900 by 3000 pixel block is 2 by 2 pixels, its padding, in a table with no border spacing around it.
 
+## Synthesized capitals, subscripts and superscripts
+
+- Small capitals are synthesized only when the font's `GSUB` table has no feature for the value (`smcp`, `pcap` or `unic`) and no glyph
+  of the run changes under it (CSS Fonts 4 section 6.5).
+- Subscripts and superscripts are synthesized for a whole run when one of its characters has no form of its own (section 6.3). White
+  space and private-use characters do not count: the one shows nothing, the other has no agreed shape to reduce.
+
 ## Fullwidth punctuation (`text-spacing-trim`)
 
 CSS Text 4 section 8.6, with these choices:
@@ -346,6 +360,8 @@ CSS Text 4 section 8.6, with these choices:
   The font's `halt` and `chws` features are not needed. A glyph whose advance is less than 0.8 of the font size is proportional and keeps it.
 - Colons, semicolons, commas and full stops are classed by language: `zh-Hant`, `zh-TW`, `zh-HK` and `zh-MO` centre all of them;
   other `zh` sets all of them to one side; every other language centres the colon and semicolon and sets the comma and full stop to one side.
+- A comma or full stop set to one side loses its blank half beside other punctuation, but not at the end of a line: a line it does
+  not fit breaks before the character it follows (observed in Chrome 156).
 - The curly closing quotation marks count as fullwidth closing punctuation for the mark after them only in Chinese text.
 - `auto` is `trim-both`.
 - In Chinese text a line may break before `‘` `“` and after `’` `”` beside an ideograph.

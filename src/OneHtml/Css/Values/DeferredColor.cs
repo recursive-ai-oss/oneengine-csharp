@@ -7,13 +7,18 @@ namespace RecursiveAI.OneHtml.Css;
 /// A <c>color-mix()</c>, relative color or <c>contrast-color()</c> that depends on an unknown <c>currentcolor</c> (CSS Color 5 sections 10.1 and 10.2): where it is
 /// written, to parse again with the element's color, and its computed serialization (sections 11.1 and 11.3).
 /// </summary>
-internal sealed class DeferredColor(TokenRange source, int index, bool darkScheme, string css)
+internal sealed class DeferredColor(TokenRange source, int index, ColorParseOptions written, string css)
 {
+    // Taken now: the options it was parsed with may go on to serve another element.
+    private readonly bool _darkScheme = written.DarkScheme;
+    private readonly LengthContext _lengths = written.LengthContext;
+
     public string Css => css;
 
     public CssColor Evaluate(CssColor current)
     {
-        var options = new ColorParseOptions { DarkScheme = darkScheme, CurrentColor = current };
+        LengthContext lengths = _lengths;
+        var options = new ColorParseOptions { DarkScheme = _darkScheme, CurrentColor = current, Lengths = () => lengths };
         // The same tokens parsed once already, so this cannot fail; only the value of currentcolor differs.
         return CssColorParser.TryParseAt(source, index, options, 0, out CssColor color, out _) ? color : CssColor.Transparent;
     }
@@ -23,7 +28,7 @@ internal sealed class DeferredColor(TokenRange source, int index, bool darkSchem
 
     public static string Contrast(CssColor argument) => "contrast-color(" + Argument(argument) + ")";
 
-    public static string Mix(ColorSpace space, int hueMethod, CssColor c1, double? p1, CssColor c2, double? p2)
+    public static string Mix(ColorSpace space, int hueMethod, CssColor[] colors, double?[] percents)
     {
         var sb = new StringBuilder("color-mix(");
         if (space != ColorSpace.Oklab)
@@ -38,22 +43,31 @@ internal sealed class DeferredColor(TokenRange source, int index, bool darkSchem
         }
 
         // Percentages are left out when leaving them out means the same mix (section 11.1).
-        double sum = (p1 ?? 0) + (p2 ?? 0);
-        int omitted = (p1 is null ? 1 : 0) + (p2 is null ? 1 : 0);
-        double share = omitted == 0 ? 0 : (100 - System.Math.Min(sum, 100)) / omitted;
-        double e1 = p1 ?? share, e2 = p2 ?? share;
-        bool implied = (System.Math.Abs(e1 - 50) <= 5e-7 && System.Math.Abs(e2 - 50) <= 5e-7) || (e1 == e2 && e1 > 50);
-
-        sb.Append(Argument(c1));
-        if (!implied)
+        double sum = 0;
+        int omitted = 0;
+        foreach (double? p in percents)
         {
-            sb.Append(' ').Append(ComputedNumbers.Format(e1)).Append('%');
+            sum += p ?? 0;
+            omitted += p is null ? 1 : 0;
         }
 
-        sb.Append(", ").Append(Argument(c2));
-        if (!implied)
+        double share = omitted == 0 ? 0 : System.Math.Max(0, 100 - sum) / omitted;
+        double even = 100.0 / colors.Length;
+        double first = percents[0] ?? share;
+        bool equal = true;
+        foreach (double? p in percents)
         {
-            sb.Append(' ').Append(ComputedNumbers.Format(e2)).Append('%');
+            equal &= (p ?? share) == first || System.Math.Abs((p ?? share) - first) <= 5e-7;
+        }
+
+        bool implied = equal && (System.Math.Abs(first - even) <= 5e-7 || first > even);
+        for (int i = 0; i < colors.Length; i++)
+        {
+            sb.Append(i > 0 ? ", " : string.Empty).Append(Argument(colors[i]));
+            if (!implied)
+            {
+                sb.Append(' ').Append(ComputedNumbers.Format(percents[i] ?? share)).Append('%');
+            }
         }
 
         return sb.Append(')').ToString();

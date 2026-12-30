@@ -18,7 +18,7 @@ namespace OneRender.Image;
 /// <see cref="MaxDecodedBytes"/>; the least recently used are dropped first and decoded again when needed. Not thread-safe, except that
 /// several threads may resolve handles at once (<see cref="ResolveAll"/> among them), which decodes different pictures at the same time.
 /// </remarks>
-public sealed partial class ImageStore : IImageSource, IImageResolver, IResourceResolver, ISystemFontSink
+public sealed partial class ImageStore : IImageSource, IImageResolver, IResourceResolver, ISystemFontSink, IImageDensity
 {
     // The installed fonts of the page that paints with this store, for the text of its SVG pictures.
     internal OneRender.Text.ISystemFontProvider? SystemFonts { get; private set; }
@@ -226,15 +226,21 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     /// <summary>
     /// HTML §4.8.4.3, reduced to what needs no viewport or network: an <c>img</c> inside a <c>picture</c> shows the first preceding
     /// <c>source</c> sibling that has a <c>srcset</c>, no <c>media</c> condition (or <c>all</c>) and an image type this store can decode;
-    /// an <c>img</c> with a <c>srcset</c> and no <c>src</c> shows the first candidate of the <c>srcset</c>. Density and width descriptors
-    /// are ignored: the first candidate wins.
+    /// an <c>img</c> with a <c>srcset</c> and no <c>src</c> shows the first candidate of the <c>srcset</c>. The first candidate wins,
+    /// whatever the descriptors say; its density descriptor divides the natural size.
     /// </summary>
     /// <param name="element">The <c>img</c> element.</param>
     /// <param name="address">The chosen address as written in the document.</param>
     /// <returns>False when the <c>src</c> attribute applies.</returns>
-    public bool TryGetElementSource(RecursiveAI.OneHtml.Node element, out string address)
+    public bool TryGetElementSource(RecursiveAI.OneHtml.Node element, out string address) => TryChooseSource(element, out address, out _);
+
+    // HTML §4.8.4.3, density-corrected natural dimensions: the chosen candidate's "x" descriptor divides the natural size.
+    double Painting.IImageDensity.DensityOf(RecursiveAI.OneHtml.Node element) => TryChooseSource(element, out _, out double density) ? density : 1;
+
+    private static bool TryChooseSource(RecursiveAI.OneHtml.Node element, out string address, out double density)
     {
         address = string.Empty;
+        density = 1;
         RecursiveAI.OneHtml.Node parent = element.Parent;
         if (!parent.IsNull && parent.IsElement && parent.LocalName.Equals("picture", StringComparison.Ordinal))
         {
@@ -257,14 +263,14 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
                     continue;
                 }
 
-                if (FirstCandidate(s.GetAttribute("srcset"), out address))
+                if (FirstCandidate(s.GetAttribute("srcset"), out address, out density))
                 {
                     return true;
                 }
             }
         }
 
-        return element.GetAttribute("src") is not { Length: > 0 } && FirstCandidate(element.GetAttribute("srcset"), out address);
+        return element.GetAttribute("src") is not { Length: > 0 } && FirstCandidate(element.GetAttribute("srcset"), out address, out density);
     }
 
     private static bool IsImageType(ReadOnlySpan<char> type) =>
@@ -272,9 +278,10 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         || type.Equals("image/gif", StringComparison.OrdinalIgnoreCase) || type.Equals("image/webp", StringComparison.OrdinalIgnoreCase)
         || type.Equals("image/bmp", StringComparison.OrdinalIgnoreCase) || type.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase);
 
-    private static bool FirstCandidate(string? srcset, out string url)
+    private static bool FirstCandidate(string? srcset, out string url, out double density)
     {
         url = string.Empty;
+        density = 1;
         if (srcset is null)
         {
             return false;
@@ -294,6 +301,20 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         }
 
         url = u.ToString();
+        // A comma that ends the address ends the candidate: what follows belongs to the next one.
+        if (u.Length == end)
+        {
+            ReadOnlySpan<char> descriptor = s[end..];
+            int comma = descriptor.IndexOf(',');
+            descriptor = (comma < 0 ? descriptor : descriptor[..comma]).Trim();
+            if (descriptor.Length > 1 && descriptor[^1] == 'x'
+                && double.TryParse(descriptor[..^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double x)
+                && x > 0 && double.IsFinite(x))
+            {
+                density = x;
+            }
+        }
+
         return true;
     }
 

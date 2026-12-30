@@ -221,7 +221,9 @@ internal sealed partial class InlineWorker
         ref Elem el = ref _el[e];
         int p = el.Start + cl.TextStart;
         byte t = _tr[p];
-        if ((t & TrClassMask) != TrClose || (t & TrCollapsed) != 0)
+        // Section 8.6.3 leaves it to the user agent whether commas and full stops set to one side count as closing punctuation. Beside other
+        // punctuation they do; at the end of a line they keep their width, as in Chrome.
+        if ((t & TrClassMask) != TrClose || (t & TrCollapsed) != 0 || TrimClass(_t[p]) == ByLanguageDot)
         {
             return 0;
         }

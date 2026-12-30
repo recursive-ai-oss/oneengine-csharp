@@ -65,6 +65,18 @@ public class OpticalSizingTests
         Assert.Equal(Advances(own, Text, size), shaped.Width, 0.05);
     }
 
+    // CSS Fonts 5 size-adjust: the face is drawn larger, and the optical size follows the size drawn.
+    [Fact]
+    public void TheOpticalSizeFollowsTheSizeAdjustedSize()
+    {
+        var resolver = new MapResolver().Add(Serif, TestFonts.Data(Serif));
+        var catalog = new FontCatalog(resolver, new DefaultFontAliases());
+        catalog.AddFontFace(TestFonts.Rule("N", "url(" + Serif + ") format(woff2)", ("size-adjust", "150%")));
+        ShapedText shaped = new TextShaper(catalog).Shape(Text, Request(16));
+
+        Assert.Equal(24, shaped.Segments[0].Face.Face.Variations.First(v => v.Tag == "opsz").Value);
+    }
+
     [Fact]
     public void NoneAndVariationSettingsFollowTheSpecification()
     {
