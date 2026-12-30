@@ -104,6 +104,13 @@ internal sealed partial class TreeBuilder
         }
 
         Document oldDoc = old.Document;
+        // The patch takes ascending indices for document order, which a page's versions of its document do not keep.
+        if (doc.Recycled || oldDoc.Recycled)
+        {
+            declined = "the version is numbered by slot";
+            return null;
+        }
+
         int newCount = doc.NodeCount;
 
         bool structural = zone is not null || cs.Added.Count != 0 || cs.Removed.Count != 0 || oldDoc.NodeCount != newCount;

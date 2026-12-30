@@ -130,6 +130,8 @@ public sealed partial class BlockLayoutEngine
         public double MB;
         public double AreaWidth; // the column size of the item's grid area, which percentages of its margins and padding are of
         public bool HasAreaWidth;
+        public double AreaOffset; // the grid area's block start from the item's border-box top; NaN where the rows are not the page's block axis
+        public double AreaHeight;
         public double MeasH;
         public double MeasBase;
         public double MeasLastBase;

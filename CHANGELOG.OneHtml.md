@@ -4,8 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (disabled checkboxes and radio buttons)
+
+- A click a script dispatches at a disabled checkbox or radio button checks it and fires `input` and `change`, as in browsers.
+
+### Fixed
+
+- `animation-range` and its longhands accept the `scroll` range name of view timelines.
+
 ### Added
 
+- `DocumentStyles.NodeOf` and `DocumentStyles.Version`: the node of a set of styles for a `MutableNode`, without a `Snapshot()`.
 - `ListenerOptions.Observer`: a host's own listener that does not keep the page's `mousewheel` (and `webkit` animation and transition) listeners from being called.
 
 ### Added

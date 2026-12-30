@@ -4,6 +4,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: a `Node` from an `InteractivePage` over a `MutableDocument` is valid until the next flush; keep a `MutableNode` across flushes. `Node.Index` is the node’s slot, not its place in tree order. The page writes each version of the document into arrays it reuses instead of building a new snapshot.
+### Fixed (incremental layout in shadow trees)
+
+- An edit inside a `display: none` part of a shadow tree (a closed menu) no longer builds the whole host again.
+### Added (scrolling a text field)
+
+- `ScrollTo` and `ScrollBy` on a single-line `input` scroll its text, with `scroll` and `scrollend`; `ScrollLeft` reads it and the field is painted scrolled. A field left shows its start again.
+
+### Fixed (copied pictures)
+
+- The plain text of a copied selection holds each picture's `alt`, as in browsers; `GetDocumentSelectionText` stays without it.
+### Fixed (memory)
+
+- Asking again for the colour scheme of a frame element without a box (`InteractivePage.GetFrameColorScheme`) no longer allocates the style arrays anew each time.
+
+### Fixed (scroll and view timelines)
+
+- A script animation on an inactive timeline stays pending with no current time and no effect; `Play` and `Reverse` align its start with the attachment range again; `Reverse` throws while the timeline is inactive; a turned playback rate mirrors the start time; setting the timeline follows Web Animations 2.
+- The end of an effect counts as inside it only where the scroll position can go no further.
+- A view timeline's subject scrolls with its containing block; fieldsets are scroll containers; `Source` reflects pending style changes.
+- The `scroll` range of a view timeline is accepted, and no range of a sticky subject without a size is turned around.
 ### Fixed (selection by pointer and word)
 
 - A drag over `user-select: none` content leaves the selection where it was, a drag that leaves an editing host selects up to its edge, a drag from a `canvas` selects nothing, and word movement stops between Hangul, Chinese or Japanese writing and other letters.

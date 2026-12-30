@@ -97,6 +97,16 @@ public static class ComputedStyleSerializer
                 }
             }
 
+            // CSS Ruby 1 section 2.2 and CSS Display 3 §2.7: an in-flow block-level child of a ruby container or of an internal ruby box is
+            // inlinified: it computes to its inline-level equivalent, a block container becoming an inline-block.
+            if (property == "display" && node.Kind == StyledNodeKind.Element && node.Parent is { IsNull: false } ruby
+                && (ruby.Values.Display.Inside == InnerDisplay.Ruby || ruby.Values.Display.IsRubyInternal)
+                && values.Display.IsBlockLevel && values.Floating == FloatKind.None && values.Position is not (PositionKind.Absolute or PositionKind.Fixed))
+            {
+                InnerDisplay inside = values.Display.Inside == InnerDisplay.Flow ? InnerDisplay.FlowRoot : values.Display.Inside;
+                text = new DisplayType(OuterDisplay.Inline, inside, values.Display.IsListItem).ToCss();
+            }
+
             if (property == "font-size-adjust")
             {
                 text = FontSizeAdjustText(text, node, in values);

@@ -116,6 +116,11 @@ public sealed partial class InteractivePage
     private bool ScrollCoreBody(Node element, bool viewportOnly, in ScrollToOptions options, bool relative)
     {
         FlushPending();
+        if (!viewportOnly && !element.IsNull && ReferenceEquals(element.Document, _page.Document) && FocusRules.IsHtml(element, "input") && IsEditableText(element))
+        {
+            return ScrollField(element, in options, relative);
+        }
+
         bool viewport = viewportOnly;
         int fragment = -1;
         if (!viewportOnly && !ScrollTarget(element, out viewport, out fragment))

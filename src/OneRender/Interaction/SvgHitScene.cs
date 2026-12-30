@@ -325,6 +325,104 @@ internal sealed partial class SvgHitScene
         }
     }
 
+    // Properties that let an element paint away from its own geometry, or move it in a way the scene does not follow.
+    private static readonly string[] Reaching = ["filter", "marker", "marker-start", "marker-mid", "marker-end", "text-shadow", "box-shadow", "translate", "rotate", "scale", "offset-path", "vector-effect"];
+
+    // Geometry a style can set, which the scene reads from the attributes only.
+    private static readonly string[] Geometry = ["d", "x", "y", "cx", "cy", "r", "rx", "ry", "width", "height"];
+
+    /// <summary>
+    /// Bounds, in content-box coordinates, of what the drawing's own shapes paint, strokes included; empty (min above max) when they
+    /// paint nothing. A <c>foreignObject</c>'s HTML is not counted: the page paints it. False when the scene cannot tell how far the drawing reaches.
+    /// </summary>
+    public bool TryInkBounds(out double minX, out double minY, out double maxX, out double maxY)
+    {
+        (minX, minY, maxX, maxY) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+        if (!IsValid || _items.Count >= MaxItems || _frames >= MaxFrames)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _count; i++)
+        {
+            string name = _nodes[i].Name;
+            // The HTML inside a foreignObject is painted by the page, as boxes of its own.
+            if (name == "#text" || InForeign(i))
+            {
+                continue;
+            }
+
+            if (name is "set" || name.StartsWith("animate", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            foreach (string property in Reaching)
+            {
+                if (Prop(i, property) is { } value && !value.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            foreach (string property in Geometry)
+            {
+                // The outer svg's size is its box, which the layout has applied.
+                if (_nodes[i].Parent >= 0 && !ReferenceEquals(Prop(i, property), Attr(i, property)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        int group = 0;
+        for (int i = 0; i < _items.Count; i++)
+        {
+            // The box of a group or text with pointer-events: bounding-box is hit but not painted.
+            if (_groupBoxes is not null && group < _groupBoxes.Count && _groupBoxes[group].Item1 == i)
+            {
+                group++;
+                continue;
+            }
+
+            Item it = _items[i];
+            bool stroked = it.StrokePainted && it.StrokeWidth > 0;
+            if (!it.Visible || (it.Shape != ShapeImage && !it.FillPainted && !stroked))
+            {
+                continue;
+            }
+
+            // Text is only as good as its measure, which is taken along the svg's axes.
+            if (it.Shape == ShapeText && (_measured is null || it.Target.IsNull || !_measured.ContainsKey(it.Target.Index)
+                || !((it.Forward.B == 0 && it.Forward.C == 0) || (it.Forward.A == 0 && it.Forward.D == 0))))
+            {
+                return false;
+            }
+
+            double reach = stroked ? it.StrokeWidth * Math.Max(1.5, it.MiterLimit) / 2 : 0;
+            for (int k = 0; k < 4; k++)
+            {
+                it.Forward.Apply((k & 1) == 0 ? it.MinX - reach : it.MaxX + reach, (k & 2) == 0 ? it.MinY - reach : it.MaxY + reach, out double px, out double py);
+                (minX, minY, maxX, maxY) = (Math.Min(minX, px), Math.Min(minY, py), Math.Max(maxX, px), Math.Max(maxY, py));
+            }
+        }
+
+        return true;
+    }
+
+    private bool InForeign(int i)
+    {
+        for (int a = _nodes[i].Parent; a >= 0; a = _nodes[a].Parent)
+        {
+            if (_nodes[a].Name == "foreignObject")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The union of everything the document draws, in content-box coordinates; false when it draws nothing.</summary>
     public bool TryContentBounds(out double x, out double y, out double width, out double height)
     {

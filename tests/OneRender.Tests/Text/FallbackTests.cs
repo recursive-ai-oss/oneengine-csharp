@@ -58,6 +58,27 @@ public class FallbackTests
         Assert.Equal(["A", "B"], run.Segments.ToArray().Select(s => s.Face.FamilyName).ToArray());
     }
 
+    [Theory]
+    [InlineData("\u0628\u0640")]
+    [InlineData("\u0640\u0628")]
+    [InlineData("\u0640\u0628\u064E\u0640")]
+    [InlineData("\u0640\u0627")]
+    public void ATatweelFromAnotherFaceStillJoinsTheLettersBesideIt(string text)
+    {
+        var c = new FontCatalog();
+        c.Resolver = new MapResolver().Add("a.ttf", TestFonts.Data("NotoSansArabic-Subset-Regular.ttf"));
+        c.AddFontFace(TestFonts.Rule("Kashida", "url(a.ttf)", ("unicode-range", "U+640")));
+        c.AddFontFace(TestFonts.Rule("Letters", "url(a.ttf)", ("unicode-range", "U+600-63F, U+641-6FF")));
+        c.AddFontFace(TestFonts.Rule("Whole", "url(a.ttf)"));
+        var shaper = new TextShaper(c);
+        ShapedText split = shaper.Shape(text, TestFonts.Request("Kashida, Letters"), rightToLeft: true);
+        Assert.True(split.Segments.Length > 1);
+        Assert.Equal(Glyphs(shaper.Shape(text, TestFonts.Request("Whole"), rightToLeft: true)), Glyphs(split));
+    }
+
+    // The glyphs that draw something, sorted (segments and the whole run list them in different orders).
+    private static int[] Glyphs(ShapedText run) => run.GlyphIds.ToArray().Where(id => id != 0).Order().ToArray();
+
     [Fact]
     public void InvisibleCharactersFollowTheFaceBeforeThem()
     {

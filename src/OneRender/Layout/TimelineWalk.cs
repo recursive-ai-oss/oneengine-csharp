@@ -59,7 +59,7 @@ internal sealed class TimelineWalk
     {
         Keep(tree);
         _path.Clear();
-        for (Fragment up = fragment; _marks[up.Index] != _stamp; up = up.Parent)
+        for (Fragment up = fragment; _marks[up.Index] != _stamp; up = HolderOf(up))
         {
             _path.Add(up.Index);
             if (up.Index == 0 || up.Parent.IsNull)
@@ -104,20 +104,43 @@ internal sealed class TimelineWalk
         ViewportOverflow.Resolve(tree.Boxes, out _, out _, out _viewportSource);
     }
 
+    // The box a fragment scrolls with: its containing block where it is out of flow, which leaves the scroll containers between them
+    // behind (CSS Position 3 section 2.1), else its parent.
+    private Fragment HolderOf(Fragment f)
+    {
+        Fragment p = f.Parent;
+        if (f.Index == 0 || p.IsNull || f.Kind != FragmentKind.Box || f.Box.Values.Position is not (PositionKind.Absolute or PositionKind.Fixed))
+        {
+            return p;
+        }
+
+        int holder = AnchorScroll.ContainingBlockOf(_tree!, f.Index, f.Box.Values.Position);
+        // A box the initial containing block holds is taken to scroll with the document.
+        return _tree!.Make(holder < 0 ? 0 : holder);
+    }
+
     private Step Read(Fragment f)
     {
         var box = f.BorderBox;
+        double x = box.X, y = box.Y;
         Fragment p = f.Parent;
         if (f.Index == 0 || p.IsNull)
         {
-            return new Step(-1, box.X, box.Y, -1, -1, 1);
+            return new Step(-1, x, y, -1, -1, 1);
+        }
+
+        // Positions are against the parent: the boxes passed over on the way to the holder add theirs.
+        for (Fragment holder = HolderOf(f); p.Index != holder.Index && !p.Parent.IsNull; p = p.Parent)
+        {
+            x += p.BorderBox.X;
+            y += p.BorderBox.Y;
         }
 
         Step above = _steps[p.Index];
         (int sticky, int insetsOf) = StickyAt(f);
         if (p.Index != 0 && p.Kind == FragmentKind.Box && ScrollsItsContent(p.Box, _viewportSource))
         {
-            return new Step(p.Index, box.X, box.Y, sticky, insetsOf, above.Depth + 1);
+            return new Step(p.Index, x, y, sticky, insetsOf, above.Depth + 1);
         }
 
         if (sticky < 0)
@@ -125,7 +148,7 @@ internal sealed class TimelineWalk
             (sticky, insetsOf) = (above.Sticky, above.InsetsOf);
         }
 
-        return new Step(above.Scroller, box.X + above.X, box.Y + above.Y, sticky, insetsOf, above.Depth + 1);
+        return new Step(above.Scroller, x + above.X, y + above.Y, sticky, insetsOf, above.Depth + 1);
     }
 
     // Whether a box scrolls: the viewport takes the overflow of the root or body (CSS Overflow 3 section 3.3).

@@ -12,7 +12,7 @@ namespace RecursiveAI.OneHtml.Mutation;
 /// of the mutable nodes. Safe to read from any number of threads. <see cref="ToNode"/>, <see cref="ToMutable"/> and <see cref="Contains"/> are
 /// O(1) and allocate nothing.
 /// </summary>
-public sealed class WorkingSnapshot
+public sealed partial class WorkingSnapshot
 {
     // Version 0 is the parsed document: node i has slot i and generation 1, and both maps are null.
     private readonly int[]? _indexOfSlot;
@@ -34,6 +34,7 @@ public sealed class WorkingSnapshot
         _indexOfSlot = indexOfSlot;
         _keys = keys;
         EndedStates = source.EndedStateCount;
+        document.Of = this;
         if (source.KeepsPopoverInvokers)
         {
             document.Working = this;
@@ -147,6 +148,11 @@ public sealed class WorkingSnapshot
             return Source.IdentityMap(Document.NodeCount);
         }
 
+        if (Columns is not null && newer.Columns is not null && ReferenceEquals(Source, newer.Source) && Document.NodeCount == newer.Document.NodeCount && _keys.AsSpan(0, Document.NodeCount).SequenceEqual(newer._keys.AsSpan(0, Document.NodeCount)))
+        {
+            return Source.IdentityMap(Document.NodeCount);
+        }
+
         // A restyle and the live styles after it ask for the same map. It is kept by the newer version, by number: keeping the version itself
         // would let an old snapshot hold every one after it.
         if (newer._mapFrom is { } kept && kept.Older == Version && ReferenceEquals(Source, newer.Source))
@@ -154,7 +160,18 @@ public sealed class WorkingSnapshot
             return kept.Map;
         }
 
-        int[] map = MapTo(newer);
+        // A page's version holds one such map in its own arrays, written again with them; the next versions of a page mostly have as many nodes.
+        int[] map;
+        if (Columns is not null && newer.Columns is { MapTaken: false } columns && !newer.Document.Pinned && ReferenceEquals(Source, newer.Source))
+        {
+            map = columns.TakeMap(Document.NodeCount);
+            MapTo(newer, map);
+        }
+        else
+        {
+            map = MapTo(newer);
+        }
+
         newer._mapFrom = new SharedMap(Version, map);
         return map;
     }
@@ -180,6 +197,28 @@ public sealed class WorkingSnapshot
         if (oldToNew.Length < n)
         {
             throw new ArgumentException("The buffer is shorter than the node count.", nameof(oldToNew));
+        }
+
+        // Versions numbered by slot: a node that is still in the tree is where it was.
+        if (Columns is not null && newer.Columns is not null)
+        {
+            ulong[] was = _keys!, now = newer._keys!;
+            int both = Math.Min(n, now.Length);
+            for (int i = 0; i < both;)
+            {
+                // A slot that is empty in both keeps its place too, so that a change of values only is the identity.
+                int run = was.AsSpan(i, both - i).CommonPrefixLength(now.AsSpan(i, both - i));
+                IndexRuns.Fill(oldToNew.Slice(i, run), i);
+                i += run;
+                if (i < both)
+                {
+                    oldToNew[i++] = -1;
+                }
+            }
+
+            oldToNew[both..n].Fill(-1);
+
+            return;
         }
 
         // Nodes that stayed together are found once and compared as a block.
@@ -456,12 +495,22 @@ public sealed partial class MutableDocument
 
         if (_latest is { } cached)
         {
+            // What a caller holds is never written again.
+            cached.Document.Pinned = true;
             return cached;
         }
 
         if (_dirty)
         {
             throw new InvalidOperationException("Edits are pending; commit them before taking a snapshot.");
+        }
+
+        // A page shows this document: its versions are numbered by slot, and one in tree order among them would move every node.
+        if (_followed)
+        {
+            WorkingSnapshot made = PageVersion(null, null, ct);
+            made.Document.Pinned = true;
+            return made;
         }
 
         // A commit that changed only character data and attribute values makes its snapshot from the one before it, at the cost of what changed.
@@ -1454,7 +1503,8 @@ public sealed partial class MutableDocument
         WorkingSnapshot? previous = _latest;
         // With no snapshot since the commit before, the last one built stays the basis for a few commits: what changed since it is worked out
         // when the next is built. It is one snapshot, as is held between any two flushes.
-        if (previous is not null)
+        // A page's version is numbered by slot: the cheap ways of making the next one start only from one in tree order.
+        if (previous is { Document.Recycled: false })
         {
             _patchBasis = previous;
             _patchChanges = changes;
@@ -1469,6 +1519,11 @@ public sealed partial class MutableDocument
         }
 
         _version++;
+        if (!DocumentCommit.KeepsIds(changes))
+        {
+            _idsVersion = _version;
+        }
+
         IReadOnlyList<MutableNode> adopted = TakeAdoptedTxn(_version);
         if (adopted.Count > 0)
         {

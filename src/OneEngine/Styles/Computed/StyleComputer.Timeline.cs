@@ -7,7 +7,7 @@ internal sealed partial class StyleComputer
     private static readonly string[] TimelineAxisWords = ["block", "inline", "x", "y"];
     private static readonly string[] TimelineScrollerWords = ["nearest", "root", "self"];
     private static readonly string[] TriggerActionWords = ["none", "play", "play-once", "play-forwards", "play-backwards", "pause", "reset", "replay"];
-    private static readonly string[] TimelineRangeWords = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
+    private static readonly string[] TimelineRangeWords = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing", "scroll"];
 
     // Scroll-driven Animations 1 §2 to §4 and CSS Animations 2: the timeline properties, each a comma-separated list.
     private bool ApplyTimeline(PropertyId id, ComponentValueList v)

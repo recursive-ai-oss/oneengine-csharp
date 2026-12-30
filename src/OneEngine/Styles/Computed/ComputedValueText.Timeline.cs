@@ -3,7 +3,7 @@ namespace OneRender.Style;
 /// <summary>Serialization of the timeline properties (Scroll-driven Animations 1; the shortest form).</summary>
 internal static partial class ComputedValueText
 {
-    private static readonly string[] TimelineRangeTexts = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
+    private static readonly string[] TimelineRangeTexts = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing", "scroll"];
     private static readonly string[] TimelineAxisTexts = ["block", "inline", "x", "y"];
 
     private static string TimelineText(PropertyId id, TimelineStyle t) => id switch

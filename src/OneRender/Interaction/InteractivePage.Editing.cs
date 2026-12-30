@@ -43,8 +43,10 @@ public sealed partial class InteractivePage
             e.InputType = inputType;
             e.Data = data;
             e.IsComposing = composing;
-            bool proceed = page._events.Dispatch(e, page.TargetOf(page._editElement)) || composing;
-            if (proceed)
+            Node field = page._editElement;
+            bool proceed = page._events.Dispatch(e, page.TargetOf(field)) || composing;
+            // A listener that moved the focus elsewhere (into a frame, say) takes the edit with it.
+            if (proceed && page.StillEditing(field))
             {
                 // A value a listener set is shown first, so the edit goes into it, at the caret the script left.
                 page._carriedOutcome |= page.DrainDomFormState(page._editToken);
@@ -52,7 +54,7 @@ public sealed partial class InteractivePage
                 proceed = composing || page.EditedFieldShows();
             }
 
-            return proceed;
+            return proceed && page.StillEditing(field);
         }
 
         public override void Input(string inputType, string? data, bool composing, double time)
@@ -96,7 +98,8 @@ public sealed partial class InteractivePage
 
         public override bool ClipboardEvent(string type, double time)
         {
-            return page.FireClipboard(type, page._editElement, time);
+            Node field = page._editElement;
+            return page.FireClipboard(type, field, time) && page.StillEditing(field);
         }
 
         public override void Sync()
@@ -311,17 +314,53 @@ public sealed partial class InteractivePage
         s.View.ScrollX = Math.Clamp(sx, 0, Math.Max(0, Math.Ceiling(total - w - 1)));
     }
 
-    // The scroll offset of the field being edited, for <c>scrollLeft</c>; negative when the node is not the field being edited.
-    internal double EditScrollLeft(Node element)
+    // The scroll offset of a single-line field, for <c>scrollLeft</c>: of the one being edited, or one a script scrolled; negative for any other node.
+    internal double FieldScrollLeft(Node element)
     {
-        TextEditSession? s = Active();
-        if (s is null || s.Multiline || !_editElement.Equals(element))
+        if (Active() is { } active && _editElement.Equals(element))
         {
-            return -1;
+            if (active.Multiline)
+            {
+                return -1;
+            }
+
+            SyncFieldScroll(active);
+            return active.View.ScrollX;
         }
 
-        SyncFieldScroll(s);
-        return s.View.ScrollX;
+        return !element.IsNull && _page.Form.TryGetText(element, out TextEditSession s) && !s.Multiline && s.View.ScrollX > 0 ? s.View.ScrollX : -1;
+    }
+
+    // element.scrollLeft, scrollTo and scrollBy on a single-line text field move its text inside it (HTML §15.5.1).
+    private bool ScrollField(Node element, in ScrollToOptions options, bool relative)
+    {
+        if (options.Left is not { } left || SessionFor(element, create: true) is not { Multiline: false } s)
+        {
+            return false;
+        }
+
+        StyledNode control = _page.Styled.FindBySource(element.Index);
+        if (control.IsNull)
+        {
+            return false;
+        }
+
+        double zoom = control.Values.Zoom;
+        double max = Math.Max(0, _queries.ScrollWidth(element) - _queries.ClientWidth(element));
+        double was = Math.Max(0, FieldScrollLeft(element)) / zoom;
+        double x = Math.Clamp(Finite(left) + (relative ? was : 0), 0, max);
+        if (x == was)
+        {
+            return false;
+        }
+
+        s.View.ScrollX = x * zoom;
+        // The caret does not pull the text back until it next moves.
+        s.View.KeepScroll = _editElement.Equals(element);
+        _page.Form.FieldScrolled();
+        FireScroll(element);
+        FireScrollEnd(element);
+        return true;
     }
 
     private void BeginEditing(Node target, FocusReason reason, double time)
@@ -364,6 +403,8 @@ public sealed partial class InteractivePage
         FireChangeIfNeeded(s, time);
         _page.Form.ActiveView = null;
         s.View.CaretVisible = false;
+        // A field left shows its text from the start again.
+        s.View.ScrollX = 0;
         _edit = null;
         _editElement = default;
         _dragEdit = false;
@@ -758,6 +799,9 @@ public sealed partial class InteractivePage
         FlushPending(autofocus: false);
         return !_editElement.IsNull && FocusRules.IsRendered(_editElement, _page.Styled);
     }
+
+    // True when a field, as it was before listeners ran, is still the one being edited.
+    private bool StillEditing(Node field) => !_editElement.IsNull && _editElement.Equals(Renode(field) is { IsNull: false } now ? now : field);
 
     private InputOutcome RunEdit(Func<TextEditSession, bool> action, double time, CancellationToken ct)
     {
