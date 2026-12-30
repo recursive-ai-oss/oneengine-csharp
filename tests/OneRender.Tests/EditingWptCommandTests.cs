@@ -57,6 +57,15 @@ public class EditingWptCommandTests
     }
 
     [Fact]
+    public void DeletingAPreservedLineFeedLeavesNoBreakInItsPlace()
+    {
+        (InteractivePage p, MutableNode h) = Make("<pre>\n\n<div>def</div></pre>");
+        Caret(p, h.FirstChild.FirstChild, 0);
+        p.ExecCommand("forwardDelete");
+        Assert.Equal("<pre><div>def</div></pre>", h.GetHtml());
+    }
+
+    [Fact]
     public void BackspaceRemovesAnEmptyHeadingThatStartsTheHost()
     {
         (InteractivePage p, MutableNode h) = Make("<h1><br></h1>");
@@ -160,5 +169,16 @@ public class EditingWptCommandTests
         p.HandlePointer(Ix.Up(16, 16));
         p.ExecCommand("insertText", "a");
         Assert.Equal("a", p.MutableDocument!.GetElementById("s").TextContent);
+    }
+
+    [Fact]
+    public void MovingByALineAroundATextareaEnds()
+    {
+        MutableDocument md = MutableDocument.Parse("<!doctype html><body><time style=\"user-select:none\">\n<h5>\n<pre contenteditable></pre>\n<textarea></textarea>\n</h5>\n<h6></h6>\n<textarea></textarea>\n");
+        var p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        MutableNode time = md.DocumentElement.LastChild.FirstChild;
+        p.SetBaseAndExtent(time, 2, time, 3);
+        p.ModifySelection(SelectionAlteration.Move, SelectionModifyDirection.Left, SelectionGranularity.Line);
+        p.CollapseSelectionToStart();
     }
 }
