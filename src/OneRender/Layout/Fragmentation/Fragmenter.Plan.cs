@@ -168,7 +168,12 @@ internal sealed partial class Fragmenter
         PlanInput inp = input;
         UnshiftRelative(tree, inp.Frag, inp.ColW);
         _overflownSpanners.Clear();
-        inp.StripH += LiftSpanners(tree, inp.Frag);
+        // A nested container with positioned boxes keeps the blocks around a spanner whole: its outer columns do not yet place a
+        // positioned box whose containing block the spanner splits.
+        if (!inp.Nested || !inp.NestOof)
+        {
+            inp.StripH += LiftSpanners(tree, inp.Frag);
+        }
 
         int planMark = _planN, rowMark = _rowN, spanMark = _spanN, pMark = _pN;
         _parallelDone = 0;
