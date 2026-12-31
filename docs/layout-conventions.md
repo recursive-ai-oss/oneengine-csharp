@@ -145,6 +145,14 @@ put it below the container's start (Chrome 156, from the reftests `css-break/fle
 **Floats at a forced page break.** A float whose margin box starts before a forced break and ends within that page stays on the page,
 also when its border box lies below the break (Break 3 section 4.1: parallel flows).
 
+**Positioned boxes and spanners in columns.** What overflows a box of a set height ahead of a `column-span: all` box inside it is
+balanced in the columns before the spanner (Multicol 1 section 6.1), and a positioned box whose static position is at the very end of
+such a row is balanced with it (section 7.1). A positioned box placed by its static position in a flex container is cut by the
+columns like any other unless the fragmenter moved that container's items. Beside a repeated table header or footer it is cut only
+where the column ends. The margin a flex item keeps after it in a row container of automatic height is dropped at a column break
+(Break 3 section 5.2). Each of these puts content where Chrome 156 does in black-box probes, though Chrome still paints
+such a flex container at its full height, past the column.
+
 **Monolithic overflow on pages.** Content that cannot break and runs past a page keeps its own positions: the pages it runs over are
 cut at their full height, and neither repeated table headers and footers nor cloned borders keep room there (the repeats are drawn
 over it). Where the overflow ends higher than the repeated header on its last page, what follows starts below the header. A table

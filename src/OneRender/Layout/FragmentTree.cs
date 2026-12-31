@@ -461,6 +461,17 @@ public sealed partial class FragmentTree
         }
     }
 
+    /// <summary>Takes a fragment that was unlinked from the tree off its box's fragments, when the box has another one.</summary>
+    internal void DropEmptyPiece(int f)
+    {
+        int b = _f[f].Box;
+        if ((uint)b < (uint)_boxFirst.Length && (_boxFirst[b] != f || _nextOfBox[f] >= 0))
+        {
+            ForgetBoxFragment(f);
+            _nextOfBox[f] = -1;
+        }
+    }
+
     private void ForgetBoxFragment(int j)
     {
         int b = _f[j].Box;

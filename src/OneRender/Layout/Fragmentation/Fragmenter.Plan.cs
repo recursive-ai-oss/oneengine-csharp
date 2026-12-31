@@ -468,7 +468,8 @@ internal sealed partial class Fragmenter
                         {
                             // Multicol 1 section 7.1: a positioned box in a row of a container with spanners makes that row's columns tall
                             // enough for it, no taller than what the container's height leaves.
-                            LoadHints(inp.Box, rs, last ? double.PositiveInfinity : ce + Eps);
+                            // A box whose static position is at the very end of the row belongs to it too.
+                            LoadHints(inp.Box, rs, last ? double.PositiveInfinity : ce + (2 * Eps));
                         }
 
                         // Room kept for a trailing margin is given up when the content does not fit the columns without it.
