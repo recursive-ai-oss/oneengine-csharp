@@ -1903,18 +1903,22 @@ public sealed partial class Painter
         zoom == 1 ? info : info with { Width = info.Width * zoom, Height = info.Height * zoom };
 
     // CSS Viewport 1 §4: the natural size of an image is multiplied by the used zoom of the element that draws it.
-    private bool TryImage(string address, out ImageInfo info, bool storedOrientation = false, double zoom = 1)
+    private bool TryImage(string address, out ImageInfo info, bool storedOrientation = false, double zoom = 1, bool ownPicture = false, bool awaited = false)
     {
         info = default;
         bool supplied = _images is not null && _images.TryGetImage(address, storedOrientation, out info);
-        NoteAsked(address, storedOrientation, supplied ? info : default);
+        NoteAsked(address, storedOrientation, supplied ? info : default, ownPicture);
         if (supplied)
         {
             info = Zoomed(in info, zoom);
             return true;
         }
 
-        Diagnostics.Add(DiagnosticKind.MissingResource, "an image was not supplied by the host");
+        if (!awaited)
+        {
+            Diagnostics.Add(DiagnosticKind.MissingResource, "an image was not supplied by the host");
+        }
+
         return false;
     }
 

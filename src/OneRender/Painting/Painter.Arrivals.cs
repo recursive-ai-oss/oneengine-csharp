@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using OneRender.Layout;
+using OneRender.Tree;
 
 namespace OneRender.Painting;
 
@@ -10,17 +12,28 @@ public sealed partial class Painter
     private readonly Dictionary<(string Address, bool Stored), ImageInfo> _asked = [];
     private bool _askedOverflow;
 
+    // The addresses something other than a replaced box's own picture asked for. Where those were drawn is not recorded.
+    private readonly HashSet<(string Address, bool Stored)> _askedElsewhere = [];
+
+    // The addresses that changed in the call that is running.
+    private readonly HashSet<string> _arrived = new(System.StringComparer.Ordinal);
+
     private void ForgetAsked()
     {
         _asked.Clear();
+        _askedElsewhere.Clear();
         _askedOverflow = false;
     }
 
-    private void NoteAsked(string address, bool stored, in ImageInfo answer)
+    private void NoteAsked(string address, bool stored, in ImageInfo answer, bool ownPicture)
     {
         if (_asked.Count < MaxAsked || _asked.ContainsKey((address, stored)))
         {
             _asked[(address, stored)] = answer;
+            if (!ownPicture)
+            {
+                _askedElsewhere.Add((address, stored));
+            }
         }
         else
         {
@@ -160,6 +173,72 @@ public sealed partial class Painter
         {
             list.PatchSvg(item.Id, item.SvgMarkup!, _svgFrames.AsSpan(0, count), damage);
         }
+    }
+
+    /// <summary>
+    /// Takes the pictures that arrived, changed or went away since the list was painted and are shown only by replaced boxes as their own content
+    /// (an <c>img</c>): those boxes are noted for paint, so a patch of the list brings it up to date. False, having noted nothing, when something
+    /// else was painted with one of the addresses (a background, a list marker), or when that cannot be told; the caller paints in full.
+    /// </summary>
+    internal bool TryTakeArrivals(IImageSource? images, FragmentTree fragments, out bool taken)
+    {
+        taken = false;
+        if (_askedOverflow)
+        {
+            return false;
+        }
+
+        _frameAsked.Clear();
+        _arrived.Clear();
+        foreach (KeyValuePair<(string Address, bool Stored), ImageInfo> asked in _asked)
+        {
+            ImageInfo now = default;
+            if (images is null || !images.TryGetImage(asked.Key.Address, asked.Key.Stored, out now))
+            {
+                now = default;
+            }
+
+            if (now.Equals(asked.Value))
+            {
+                continue;
+            }
+
+            if (_askedElsewhere.Contains(asked.Key))
+            {
+                return false;
+            }
+
+            _frameAsked.Add((asked.Key, now));
+            _arrived.Add(asked.Key.Address);
+        }
+
+        if (_frameAsked.Count == 0)
+        {
+            return true;
+        }
+
+        foreach (((string Address, bool Stored) key, ImageInfo info) in _frameAsked)
+        {
+            _asked[key] = info;
+        }
+
+        BoxTree boxes = fragments.Boxes;
+        for (int f = 0; f < fragments.Count; f++)
+        {
+            if (fragments.IsDead(f) || (FragmentKind)fragments.KindOf(f) != FragmentKind.Box || fragments.BoxOf(f) is not (>= 0 and int b))
+            {
+                continue;
+            }
+
+            Box box = boxes.Make(b);
+            if (box.Kind == BoxKind.Replaced && box.Node.ReplacedSource is { } source && _arrived.Contains(source))
+            {
+                boxes.TouchPicture(b);
+            }
+        }
+
+        taken = true;
+        return true;
     }
 
     /// <summary>True when the source now answers differently for some address the list was painted with, or when that cannot be told.</summary>

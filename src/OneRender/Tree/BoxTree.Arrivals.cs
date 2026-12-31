@@ -44,6 +44,9 @@ public sealed partial class BoxTree
         }
     }
 
+    /// <summary>Notes one box whose picture changed, for paint.</summary>
+    internal void TouchPicture(int box) => Touch(box);
+
     /// <summary>Notes the boxes of styled nodes whose picture changed, for paint.</summary>
     internal void TouchNodes(List<int> nodes)
     {
