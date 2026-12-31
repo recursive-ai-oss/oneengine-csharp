@@ -80,7 +80,7 @@ internal sealed partial class InlineWorker
 
     private bool TryLoadPrepared()
     {
-        if (Prepared is null || !Prepared.TryGetValue(_container.Index, out PreparedParagraph? p) || !Holds(p))
+        if (Prepared is null || _rubyCell is not null || !Prepared.TryGetValue(_container.Index, out PreparedParagraph? p) || !Holds(p))
         {
             return false;
         }
@@ -154,7 +154,7 @@ internal sealed partial class InlineWorker
     // graphemes, shaping) costs far more than the copy.
     private void SavePrepared(bool measured = false)
     {
-        if (Prepared is null)
+        if (Prepared is null || _rubyCell is not null)
         {
             return;
         }

@@ -818,6 +818,7 @@ internal sealed partial class InlineWorker
         }
 
         BuildElements();
+        CollectRubyCuts();
     }
 
     /// <summary>True when UAX #9 resolves every character to level 0 under a left-to-right base: nothing at U+0590 or above except the object replacement character (neutral).</summary>
@@ -1816,6 +1817,8 @@ internal sealed partial class InlineWorker
     private void ApplyRubyOverhang(ref Elem e, Box table, double tableWidth)
     {
         RubyOverhang(in e, table, tableWidth, out double left, out double right);
+        left = _rubyCutLeft ? 0 : left;
+        right = _rubyCutRight ? 0 : right;
         e.Ml -= left;
         e.W -= left + right;
     }

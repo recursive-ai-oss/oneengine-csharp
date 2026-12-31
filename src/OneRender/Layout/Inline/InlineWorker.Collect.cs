@@ -164,6 +164,7 @@ internal sealed partial class InlineWorker
         {
             _bdepth = new int[Math.Max(_boxes.Count, _bdepth.Length * 2)];
         }
+        ResetRuby();
     }
 
     private void GrowText(int need)
@@ -373,6 +374,7 @@ internal sealed partial class InlineWorker
     /// </summary>
     private void Collect()
     {
+        _rubyLeaves.Clear();
         Box container = _container;
         ref readonly ComputedValues cv = ref container.Values;
         bool containerUpright = UprightLtr(in cv) && cv.UnicodeBidi is not (UnicodeBidiKind.BidiOverride or UnicodeBidiKind.IsolateOverride);
@@ -660,7 +662,13 @@ internal sealed partial class InlineWorker
         _greekDialytika = false;
         _dutchJ = false;
         int stop = _cTo >= 0 ? Math.Min(_cTo, s.Length) : s.Length;
-        for (int i = _cFrom; i < stop && _n < MaxChars; i++)
+        if (!RubyWindow(tb.Index, out int rubyFrom, out int rubyTo))
+        {
+            return;
+        }
+
+        stop = rubyTo >= 0 ? Math.Min(rubyTo, stop) : stop;
+        for (int i = Math.Max(_cFrom, rubyFrom); i < stop && _n < MaxChars; i++)
         {
             char c = s[i];
             if (c == ContentList.LeaderStart)
