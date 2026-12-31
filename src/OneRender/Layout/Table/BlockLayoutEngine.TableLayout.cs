@@ -454,6 +454,11 @@ public sealed partial class BlockLayoutEngine
             _out.SetBorderBox(new Fragment(_out, grp.Frag), new Rect(rowX, originY + gy, rowW, gh));
         }
 
+        if (L.Collapse)
+        {
+            FillSlots(L);
+        }
+
         for (int r = 0; r < R; r++)
         {
             ref TableRow row = ref L.Rows[r];
@@ -877,6 +882,7 @@ public sealed partial class BlockLayoutEngine
             if ((L.Segmented & 2) != 0 && (L.Rtl ? cell.Col == 0 : cell.Col + cell.ColSpan == cols)) { cp.OuterRight = (float)(cell.Er.Width - HalfBefore(cell.Er.Width)); }
             if ((L.Segmented & 4) != 0 && cell.Row + cell.RowSpan == rows) { cp.OuterBottom = (float)(cell.Eb.Width - HalfBefore(cell.Eb.Width)); }
             if ((L.Segmented & 8) != 0 && (L.Rtl ? cell.Col + cell.ColSpan == cols : cell.Col == 0)) { cp.OuterLeft = (float)HalfBefore(cell.El.Width); }
+            (cp.PiecesWidth, cp.PiecesHeight) = ((float)cell.Width, (float)h);
             _out.SetTableBorders(cell.Frag, cp);
         }
 
@@ -891,6 +897,10 @@ public sealed partial class BlockLayoutEngine
         }
 
         _out.SetBorderBox(frag, new Rect(cx - rowX, 0, cell.Width, h));
+        if (L.Collapse)
+        {
+            SetCellBorderPieces(L, in cell, cx, h);
+        }
 
         // CSS2 §17.5.3: the cell's content moves within the cell according to vertical-align.
         ref readonly ComputedValues cv = ref _boxes.Make(cell.Box).Values;

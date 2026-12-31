@@ -16,6 +16,27 @@ internal struct TableBorderPaint
 
     /// <summary>For a cell: how far its own border reaches outside its box on each side the table segmented, in px (CSS2 §17.6.2: half of the border centred on the grid line).</summary>
     public float OuterTop, OuterRight, OuterBottom, OuterLeft;
+
+    /// <summary>
+    /// For a cell whose borders are not the same all the way along its sides and into its corners: the rectangles it paints, as a range of
+    /// the tree's pieces. No pieces (a count of 0) means the four sides above describe what it paints.
+    /// </summary>
+    public int PieceStart, PieceCount;
+
+    /// <summary>The size of the cell's border box the pieces were computed for; a slice of the cell, of another size, draws its four sides instead.</summary>
+    public float PiecesWidth, PiecesHeight;
+}
+
+/// <summary>
+/// Part of a collapsed border (CSS2 §17.6.2) that one cell paints: a rectangle relative to the cell's border box, which may reach outside it,
+/// in the color and style that won there. <see cref="Side"/> (0 top, 1 right, 2 bottom, 3 left) is the side of a box it is shaded as.
+/// </summary>
+internal struct TableBorderPiece
+{
+    public float X, Y, Width, Height;
+    public ColorValue Color;
+    public BorderStyleKind Style;
+    public byte Side;
 }
 
 public sealed partial class FragmentTree
@@ -23,6 +44,8 @@ public sealed partial class FragmentTree
     private int[] _tbIndex = [];
     private TableBorderPaint[] _tb = new TableBorderPaint[4];
     private int _tbCount;
+    private TableBorderPiece[] _tbPieces = [];
+    private int _tbPieceCount;
 
     private void ClearTableBorders()
     {
@@ -30,6 +53,7 @@ public sealed partial class FragmentTree
         {
             Array.Fill(_tbIndex, -1);
             _tbCount = 0;
+            _tbPieceCount = 0;
         }
     }
 
@@ -49,8 +73,38 @@ public sealed partial class FragmentTree
         if (source._tbCount > 0 && s < source._tbIndex.Length && source._tbIndex[s] >= 0)
         {
             TableBorderPaint paint = source._tb[source._tbIndex[s]];
+            ReadOnlySpan<TableBorderPiece> pieces = source.TableBorderPieces(in paint);
+            paint.PieceStart = paint.PieceCount = 0;
             SetTableBorders(d, in paint);
+            SetTableBorderPieces(d, pieces);
         }
+    }
+
+    internal ReadOnlySpan<TableBorderPiece> TableBorderPieces(in TableBorderPaint paint) => _tbPieces.AsSpan(paint.PieceStart, paint.PieceCount);
+
+    /// <summary>Gives a fragment that has collapsed borders recorded the rectangles it paints for them.</summary>
+    internal void SetTableBorderPieces(int fragment, ReadOnlySpan<TableBorderPiece> pieces)
+    {
+        ref TableBorderPaint p = ref _tb[_tbIndex[fragment]];
+        if (pieces.IsEmpty)
+        {
+            p.PieceStart = p.PieceCount = 0;
+            return;
+        }
+
+        if (pieces.Length > p.PieceCount)
+        {
+            if (_tbPieceCount + pieces.Length > _tbPieces.Length)
+            {
+                Array.Resize(ref _tbPieces, Math.Max(_tbPieceCount + pieces.Length, Math.Max(64, _tbPieces.Length * 2)));
+            }
+
+            p.PieceStart = _tbPieceCount;
+            _tbPieceCount += pieces.Length;
+        }
+
+        p.PieceCount = pieces.Length;
+        pieces.CopyTo(_tbPieces.AsSpan(p.PieceStart));
     }
 
     /// <summary>Records the collapsed-border winners that fragment <paramref name="fragment"/> paints instead of its own style's borders.</summary>
@@ -86,9 +140,28 @@ public sealed partial class FragmentTree
             return false;
         }
 
+        if (has && a.PieceCount != b.PieceCount)
+        {
+            return false;
+        }
+
+        if (has)
+        {
+            ReadOnlySpan<TableBorderPiece> pa = TableBorderPieces(in a), pb = other.TableBorderPieces(in b);
+            for (int i = 0; i < pa.Length; i++)
+            {
+                if (pa[i].X != pb[i].X || pa[i].Y != pb[i].Y || pa[i].Width != pb[i].Width || pa[i].Height != pb[i].Height
+                    || pa[i].Style != pb[i].Style || pa[i].Side != pb[i].Side || !pa[i].Color.Equals(pb[i].Color))
+                {
+                    return false;
+                }
+            }
+        }
+
         return !has || (a.StyleTop == b.StyleTop && a.StyleRight == b.StyleRight && a.StyleBottom == b.StyleBottom && a.StyleLeft == b.StyleLeft
             && a.ColorTop.Equals(b.ColorTop) && a.ColorRight.Equals(b.ColorRight) && a.ColorBottom.Equals(b.ColorBottom) && a.ColorLeft.Equals(b.ColorLeft)
-            && a.Segmented == b.Segmented && a.OuterTop == b.OuterTop && a.OuterRight == b.OuterRight && a.OuterBottom == b.OuterBottom && a.OuterLeft == b.OuterLeft);
+            && a.Segmented == b.Segmented && a.OuterTop == b.OuterTop && a.OuterRight == b.OuterRight && a.OuterBottom == b.OuterBottom && a.OuterLeft == b.OuterLeft
+            && a.PiecesWidth == b.PiecesWidth && a.PiecesHeight == b.PiecesHeight);
     }
 
     internal bool TryGetTableBorders(int fragment, out TableBorderPaint paint)

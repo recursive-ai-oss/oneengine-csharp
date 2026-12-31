@@ -43,6 +43,8 @@ public sealed partial class FragmentTree
         (_free, other._free) = (other._free, _free);
         (_freeCount, other._freeCount) = (other._freeCount, _freeCount);
         (_tbIndex, other._tbIndex) = (other._tbIndex, _tbIndex);
+        (_tbPieces, other._tbPieces) = (other._tbPieces, _tbPieces);
+        (_tbPieceCount, other._tbPieceCount) = (other._tbPieceCount, _tbPieceCount);
         (_tb, other._tb) = (other._tb, _tb);
         (_tbCount, other._tbCount) = (other._tbCount, _tbCount);
         (_grFirst, other._grFirst) = (other._grFirst, _grFirst);

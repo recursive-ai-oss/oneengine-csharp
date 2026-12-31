@@ -302,7 +302,8 @@ public sealed partial class BlockLayoutEngine
             int busyTo = rs == 0 ? limit : (int)Math.Min(limit, (long)r + rs);
             for (int k = col; k < col + cs; k++)
             {
-                L.Busy[k] = busyTo;
+                // Cells may overlap; the slot stays taken as long as any of them covers it (HTML, forming a table).
+                L.Busy[k] = Math.Max(L.Busy[k], busyTo);
             }
 
             ref TableCell cell = ref L.AddCell();
