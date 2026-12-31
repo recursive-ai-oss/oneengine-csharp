@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (vertical writing modes, grid and flex sizing)
+
+- Baselines in vertical lines come from table rows, not captions, from multicol column lines, and from a fieldset's content, not its legend. A table with a caption in an opposed block flow no longer stretches its rows.
+- A grid item in the other writing direction over `minmax()` rows with a length maximum is estimated no longer than the grid is tall.
+- `width: stretch` on a box in an opposed block flow leaves out the margins its parent lets through.
+- A vertical column flex container keeps its synthesized baseline group on the right side under `wrap-reverse` and right-to-left direction.
+- `flex-basis: min-content` and `max-content` of an item in the other writing direction size its turned content.
+
 ### Fixed (hover after a top layer change)
 
 - A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
