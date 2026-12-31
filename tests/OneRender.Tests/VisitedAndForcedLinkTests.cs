@@ -139,6 +139,27 @@ public class VisitedAndForcedLinkTests
         Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
     }
 
+    // Only the nearest link at or above an element may match :visited for it.
+    [Theory]
+    [InlineData("a:visited > a{color:#0f0}", false)]
+    [InlineData("a:visited a:visited{color:#0f0}", false)]
+    [InlineData("a:link > a:visited{color:#0f0}", true)]
+    [InlineData("@scope (:visited){:visited > :scope{color:#0f0}}", false)]
+    [InlineData("@scope (.outer){:scope > :visited{color:#0f0}}", true)]
+    public void OnlyTheNearestLinkMatchesVisited(string rule, bool matches)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>a{display:block;color:#00f}a span{display:block;width:50px;height:20px;background:currentColor}"
+            + rule + "</style><a id=o class=outer href=/seen></a>");
+        MutableNode inner = md.CreateElement("a");
+        inner.SetAttribute("href", "/seen");
+        inner.AppendChild(md.CreateElement("span"));
+        md.GetElementById("o").AppendChild(inner);
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.SetVisitedLinks(IsSeen);
+        p.Flush();
+        Assert.Equal(matches ? (0f, 1f, 0f, 1f) : (0f, 0f, 1f, 1f), FillAt(p, 50));
+    }
+
     [Fact]
     public void CurrentColorOfADrawingInAVisitedLinkIsItsVisitedColor()
     {
