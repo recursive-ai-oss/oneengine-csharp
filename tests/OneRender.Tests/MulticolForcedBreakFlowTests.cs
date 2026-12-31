@@ -114,4 +114,38 @@ public sealed class MulticolForcedBreakFlowTests
             + close + "</div><div style='height:20px;background:lime'></div></div>";
         Assert.Equal(underTheBox, PixelAt(body, 25, 50));
     }
+
+    // Multicol 1 section 6.1: what overflows a box of a set height ahead of a spanner inside it is in the columns before the spanner.
+    [Fact]
+    public void ContentOverflowingAFixedHeightAheadOfASpannerIsBalancedAboveIt()
+    {
+        const string body = "<div style='columns:2;column-gap:0;width:100px'><div style='height:10px'><div style='height:60px'></div>"
+            + "<div style='height:60px;background:lime'></div><div style='column-span:all;height:10px'></div></div><div style='height:20px;background:lime'></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 75, 30));
+        Assert.Equal(White, PixelAt(body, 25, 65));
+        Assert.Equal(Lime, PixelAt(body, 75, 75));
+    }
+
+    // Multicol 1 section 7.1: a positioned box whose static position is at the very end of the row before a spanner is balanced with that row.
+    [Fact]
+    public void APositionedBoxAtTheEndOfARowBeforeASpannerIsBalancedWithIt()
+    {
+        const string body = "<div style='columns:2;column-gap:0;width:100px'><div style='position:relative'><div style='height:100px'></div>"
+            + "<div style='position:absolute;width:30px;height:100px;background:lime'></div></div><div style='column-span:all;height:5px'></div>"
+            + "<div style='height:40px'></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 65, 50));
+        Assert.Equal(White, PixelAt(body, 15, 150));
+    }
+
+    // CSS Break 3 section 5.2: the margin a flex item keeps past the column is dropped at the break, and a positioned box after the
+    // container has its static position in the column the item ends in.
+    [Fact]
+    public void TheMarginOfAFlexItemIsDroppedAtAColumnBreak()
+    {
+        const string body = Outer + "<div style='display:flex'><div style='margin-bottom:80px'><div style='height:50px'></div></div></div>"
+            + "<div style='position:absolute;top:50px;width:20px;height:20px;background:lime'></div><div style='height:30px;width:30px;background:lime'></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 55, 5));
+        Assert.Equal(Lime, PixelAt(body, 5, 55));
+        Assert.Equal(White, PixelAt(body, 55, 55));
+    }
 }

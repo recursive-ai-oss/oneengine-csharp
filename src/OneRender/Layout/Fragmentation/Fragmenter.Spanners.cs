@@ -366,6 +366,19 @@ internal sealed partial class Fragmenter
         }
 
         double extra = anyGiven ? cutBot - cutTop : 0;
+
+        // What overflows a given height ahead of the spanner is in the columns before it all the same: that block's part there is as
+        // tall as its content, and what follows the block moves from the block's own end to below the spanner.
+        for (int i = n - 1; i >= 0; i--)
+        {
+            double end = _lsTop[i] + _t.BorderBoxOf(_lsPath[i]).Height;
+            if (_lsGiven[i] && cutTop > end + Eps)
+            {
+                extra = cutBot - end;
+                break;
+            }
+        }
+
         bool givenBelow = false;
         // The part of each block before the spanner ends at its top margin edge; the continuation starts below its bottom margin edge.
         for (int i = n - 1; i >= 0; i--)
@@ -377,7 +390,7 @@ internal sealed partial class Fragmenter
             double origBot = _lsTop[i] + ar.Height;
             Insets border = _t.BorderOf(a), pad = _t.PaddingOf(a);
             double beforeH = Math.Max(0, cutTop - _lsTop[i]);
-            if (_lsGiven[i])
+            if (_lsGiven[i] && cutTop <= origBot + Eps)
             {
                 beforeH = Math.Min(beforeH, ar.Height);
             }

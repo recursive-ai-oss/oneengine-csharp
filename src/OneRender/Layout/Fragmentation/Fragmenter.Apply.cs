@@ -40,6 +40,9 @@ internal sealed partial class Fragmenter
         /// <summary>The fragment whose bottom is <see cref="LastFlowBottom"/>, or -1.</summary>
         public int LastFlow;
         public bool HasLast;
+
+        /// <summary>Where the content of that box ends (see <see cref="WithoutTrailingFlexMargin"/>): the column it ends in is where the static inline position is.</summary>
+        public double LastFlowContentEnd;
     }
 
     private AFrame[] _af = new AFrame[32];
@@ -497,6 +500,8 @@ internal sealed partial class Fragmenter
     // The bottom of the last in-flow child placed directly in the container (see AFrame.LastFlowBottom), kept across top-level children.
     private bool _topHas;
     private double _topLast;
+    private int _topLastFrag;
+    private double _topLastEnd;
 
     private void StartRow(in PlanRecord plan, int row, int root)
     {
@@ -669,7 +674,8 @@ internal sealed partial class Fragmenter
         double start = _pYs[_rFk], end = _pYe[_rFk + _rCount - 1], reach = double.NegativeInfinity;
         for (int i = 0; i < _ivCurN; i++)
         {
-            if (_ivCur[i].Start >= start - Eps && _ivCur[i].Start < end - Eps && !_ivCur[i].Mono)
+            // One whose static position is at the very end of the row starts in it.
+            if (_ivCur[i].Start >= start - Eps && _ivCur[i].Start <= end + Eps && !_ivCur[i].Mono)
             {
                 reach = Math.Max(reach, _ivCur[i].End);
             }
@@ -760,10 +766,12 @@ internal sealed partial class Fragmenter
     private void PlaceTop(int c, in PlanRecord plan)
     {
         _asp = 0;
-        PushFrame(new AFrame { Src = -1, Next = -1, LineTop = _topLineTop, KStart = 0, KEnd = _rCount - 1, PiecesBase = 0, SrcTop = -plan.ContentTop, XShift = -plan.ContentLeft, HasLast = _topHas, LastFlowBottom = _topLast });
+        PushFrame(new AFrame { Src = -1, Next = -1, LineTop = _topLineTop, KStart = 0, KEnd = _rCount - 1, PiecesBase = 0, SrcTop = -plan.ContentTop, XShift = -plan.ContentLeft, HasLast = _topHas, LastFlowBottom = _topLast, LastFlow = _topLastFrag, LastFlowContentEnd = _topLastEnd });
         PlaceChild(0, c);
         _topHas = _af[0].HasLast;
         _topLast = _af[0].LastFlowBottom;
+        _topLastFrag = _af[0].LastFlow;
+        _topLastEnd = _af[0].LastFlowContentEnd;
         while (_asp > 1)
         {
             int top = _asp - 1;
@@ -986,6 +994,7 @@ internal sealed partial class Fragmenter
         {
             _af[pi].LastFlowBottom = cBot;
             _af[pi].LastFlow = c;
+            _af[pi].LastFlowContentEnd = WithoutTrailingFlexMargin(c, cBot);
             _af[pi].HasLast = true;
         }
 
@@ -1099,7 +1108,7 @@ internal sealed partial class Fragmenter
                 if (staticAbs && box.Values.Left.Kind == LengthKind.Auto && box.Values.Right.Kind == LengthKind.Auto)
                 {
                     // The inline position is the static one: the column the box would have been in.
-                    k = FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p);
+                    k = FindKEnd(p.LastFlowContentEnd, p.KStart, p.KEnd, in p);
                 }
 
                 if (_rPlan.Balanced && !_rPlan.Wrap && box.Values.Top.Kind == LengthKind.Auto && box.Values.Bottom.Kind != LengthKind.Auto && !HasTopOffset(box) && cTop - rowStart >= _rH - Eps)
@@ -1135,7 +1144,7 @@ internal sealed partial class Fragmenter
                 // fragmented flow. An axis with an offset keeps the place layout gave it; a static one follows the column.
                 if (HasTopOffset(box) || box.Values.Bottom.Kind != LengthKind.Auto)
                 {
-                    k = staticAbs && !HasInlineOffset(box) ? FindKEnd(p.LastFlowBottom, p.KStart, p.KEnd, in p) : p.KStart;
+                    k = staticAbs && !HasInlineOffset(box) ? FindKEnd(p.LastFlowContentEnd, p.KStart, p.KEnd, in p) : p.KStart;
                     parentPiece = _pieces[p.PiecesBase + (k - p.KStart)];
                     colY = cTop - YsV(p.KStart, in p) + TV(p.KStart, in p);
                 }
@@ -1742,6 +1751,38 @@ internal sealed partial class Fragmenter
         }
 
         return _boxes.Make(_t.BoxOf(parent)).Context is FormattingContext.Flex or FormattingContext.Grid;
+    }
+
+    // Where the content of the box before ends: a margin a flex item keeps after it, at the bottom of a row container of automatic
+    // height, is dropped at a break (CSS Break 3 section 5.2), so what is placed after the container stays in the column the items
+    // end in.
+    private double WithoutTrailingFlexMargin(int frag, double bottom)
+    {
+        if ((FragmentKind)_t.KindOf(frag) != FragmentKind.Box || _t.BoxOf(frag) < 0)
+        {
+            return bottom;
+        }
+
+        Box box = _boxes.Make(_t.BoxOf(frag));
+        if (box.Context != FormattingContext.Flex || box.Values.Height.Kind != LengthKind.Auto || box.Values.FlexWrap != FlexWrapKind.NoWrap
+            || box.Values.FlexDirection != FlexDirectionKind.Row)
+        {
+            return bottom;
+        }
+
+        double end = 0, margin = 0;
+        for (int g = _t.FirstChildOf(frag); g >= 0; g = _t.NextSiblingOf(g))
+        {
+            double b = _t.BorderBoxOf(g).Bottom;
+            if (b > end && InFlowBox(g))
+            {
+                end = b;
+                Length m = _boxes.Make(_t.BoxOf(g)).Values.MarginBottom;
+                margin = m.Kind == LengthKind.Px ? Math.Max(0, m.Value) : 0;
+            }
+        }
+
+        return Math.Abs(end + margin - _t.BorderBoxOf(frag).Height) <= Eps ? bottom - margin : bottom;
     }
 
     // An absolutely positioned box whose containing block is the container being fragmented (or lies outside it) and whose block offset
