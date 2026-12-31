@@ -78,7 +78,8 @@ public sealed partial class InteractivePage
             off = Math.Min(off, PointLength(tn));
         }
 
-        int unit = PointIsOnContent(target) ? Math.Min(_clickCount, 3) : 1;
+        // A double or triple press in the empty space beside or below the content takes the word or paragraph nearest it (observed in Chrome).
+        int unit = Math.Min(_clickCount, 3);
         _pageDragUnit = unit;
         bool shift = (p.Modifiers & KeyModifiers.Shift) != 0;
         if (shift && !_selAnchor.IsNull)
@@ -240,9 +241,6 @@ public sealed partial class InteractivePage
 
         return n.Parent.IsNull ? n : n.Parent;
     }
-
-    // A press that lands on the root element is in the empty space below or beside the content, and selects nothing.
-    private static bool PointIsOnContent(Node target) => !FocusRules.IsHtml(target, "html");
 
     private static bool InFormControl(Node n)
     {
