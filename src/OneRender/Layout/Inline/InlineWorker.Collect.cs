@@ -78,6 +78,8 @@ internal sealed partial class InlineWorker
         public double Over;  // Atomic: how much of the box above its base row is annotation, which the line's height ignores (ruby, CSS Ruby 1 section 3.6)
         public double RubyUnder; // after the move: how far the column's under annotation reaches below the base content area plus its half-leading
         public double RubyTop; // after the move: the column's top to its base row's top
+        public double RubyL; // Atomic ruby column: how far it overhangs what comes before it
+        public double RubyR; // the same for what comes after it
         public bool RubyMoved; // the column's annotation rows were already moved against the base content area
         public bool NoLine;  // Atomic ruby column whose base row holds no line: it sits on the strut of the box around it
         public double Under; // Atomic: the same below the base row

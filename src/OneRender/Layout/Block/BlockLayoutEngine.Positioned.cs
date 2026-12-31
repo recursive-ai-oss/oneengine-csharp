@@ -965,6 +965,12 @@ public sealed partial class BlockLayoutEngine
                     replacedH = Math.Max(measuredH, cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv);
                 }
 
+                if (fillH && !fillW && v.Width.Kind == LengthKind.Auto && c.Context != FormattingContext.Table && !(v.AspectRatio > 0))
+                {
+                    // The lines are as long as the insets leave, and what is sized from that length is measured with it (CSS Position 3 section 5.3).
+                    sizeW = OrthogonalContentWidth(c, replacedH);
+                }
+
                 if (v.AspectRatio > 0 && v.Width.Kind is LengthKind.Auto or LengthKind.Px && v.Height.Kind is LengthKind.Auto or LengthKind.Px)
                 {
                     // CSS Sizing 4 §5.1 and CSS Position 3 §5.3: of an orthogonal root's two axes, the one the insets or the style left

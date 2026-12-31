@@ -37,6 +37,7 @@ internal sealed partial class InlineWorker
         public double LsTrim;  // text: the text-autospace space taken off W because the line ends after its last character
         public double X;
         public double Shift;   // atomic: baseline shift relative to its owner's baseline
+        public double Lead;    // atomic: room put before it because it cannot overhang all it would
         public double Base;    // atomic: its baseline y in line coordinates, set once the line height is known
         public bool InkBefore; // abs: something that draws comes before it in logical order on the line
         public int HangFrom1;  // text: separators from this logical cluster on (plus one; 0 for none) hang and take no justification
@@ -1537,6 +1538,8 @@ internal sealed partial class InlineWorker
         double x = indent;
         double tabBase = -_tabOrigin;
         int tabBox = -1;
+        int rubyPiece = -1; // a ruby column that overhangs what comes next, and the advance of a tab just passed
+        double tabBefore = -1;
         for (int e = e0; e < _elN && (e < e1 || (e == e1 && c1 > 0)); e++)
         {
             ref Elem el = ref _el[e];
@@ -1568,6 +1571,18 @@ internal sealed partial class InlineWorker
                     }
 
                     AddPiece(PK.Atomic, e, 0, 0, el.W, el.Owner, el.Level);
+                    rubyPiece = -1;
+                    if ((_boxes.Make(el.Box).Flags & BoxTraits.RubyColumn) != 0)
+                    {
+                        // CSS Ruby 1 section 4.4: a column overhangs a tab by no more than the tab's advance on this line.
+                        double lead = tabBefore >= 0 ? Math.Max(0, el.RubyL - tabBefore) : 0;
+                        _pc[_pn - 1].Lead = lead;
+                        _pc[_pn - 1].W += lead;
+                        x += lead;
+                        rubyPiece = _pn - 1;
+                    }
+
+                    tabBefore = -1;
                     _pc[_pn - 1].Seps = V(el.Box).TextJustify == TextJustifyKind.InterCharacter && MayJustify() ? 1 : 0;
                     x += el.W;
                     ink = true;
@@ -1583,7 +1598,17 @@ internal sealed partial class InlineWorker
                     break;
                 case EK.Tab:
                 {
-                    double tw = TabAdvance(in el, x - tabBase);
+                    // Tab stops take no notice of the overhang of a ruby column the tab follows.
+                    double tail = rubyPiece >= 0 ? _el[_pc[rubyPiece].Elem].RubyR : 0;
+                    double tw = TabAdvance(in el, x - tabBase + tail);
+                    if (tail > tw)
+                    {
+                        _pc[rubyPiece].W += tail - tw;
+                        x += tail - tw;
+                    }
+
+                    rubyPiece = -1;
+                    tabBefore = tw;
                     AddPiece(PK.Tab, e, 0, 0, tw, el.Owner, el.Level);
                     x += tw;
                     ink = true;
@@ -1623,6 +1648,8 @@ internal sealed partial class InlineWorker
 
                     double tw = TextWidth(e, cs, ce, out int seps);
                     AddPiece(PK.Text, e, cs, ce, tw, el.Owner, el.Level);
+                    rubyPiece = -1;
+                    tabBefore = -1;
                     _pc[_pn - 1].Seps = seps;
                     // The isolate and embedding controls an element brings into the paragraph (a ruby, unicode-bidi: isolate) are no
                     // content: a line holding only them is as empty as one holding an empty inline box.

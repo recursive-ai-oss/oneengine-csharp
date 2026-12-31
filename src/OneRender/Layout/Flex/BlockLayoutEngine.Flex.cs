@@ -428,6 +428,21 @@ public sealed partial class BlockLayoutEngine
         return true;
     }
 
+    // Flexbox 2 section 6.1: the lines of an orthogonal item in a balanced row with flex-line-count N, in a container of definite height,
+    // are as long as one of N equal shares of that height less the N - 1 gaps. NaN for any other parent.
+    private double BalancedLineShare(int pi)
+    {
+        if (_frames[pi].FlexIndex < 0)
+        {
+            return double.NaN;
+        }
+
+        ref readonly FlexFrame fx = ref _fx[_frames[pi].FlexIndex];
+        return fx.Row && fx.Wrap && fx.Balance && fx.MinLines > 1 && !double.IsNaN(fx.SpecH)
+            ? Math.Max(0, (fx.SpecH - ((fx.MinLines - 1) * fx.CrossGap)) / fx.MinLines)
+            : double.NaN;
+    }
+
     private bool FlexLayoutItem(int top, int fi, int idx, bool trial, double forceW, double forceH)
     {
         Box box = _boxes.Make(_items[idx].Box);

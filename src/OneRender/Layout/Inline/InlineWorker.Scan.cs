@@ -145,6 +145,7 @@ internal sealed partial class InlineWorker
         bool ink = false;
         int placed = 0;
         double tabBase = -_tabOrigin;
+        double rubyTail = 0, tabBefore = -1; // the overhang of a ruby column just passed, and the advance of a tab just passed
         int tabBox = -1;
         int candE = -1, candC = 0, candPos = -1;
         int boxE = -1;
@@ -276,6 +277,17 @@ internal sealed partial class InlineWorker
                         return;
                     }
 
+                    if ((_boxes.Make(el.Box).Flags & BoxTraits.RubyColumn) != 0)
+                    {
+                        aw += tabBefore >= 0 ? Math.Max(0, el.RubyL - tabBefore) : 0;
+                        rubyTail = el.RubyR;
+                    }
+                    else
+                    {
+                        rubyTail = 0;
+                    }
+
+                    tabBefore = -1;
                     w += aw;
                     wTrim = w;
                     condTail = 0;
@@ -296,7 +308,10 @@ internal sealed partial class InlineWorker
                     break;
                 case EK.Tab:
                 {
-                    double tabW = TabAdvance(in el, w - tabBase);
+                    double tabW = TabAdvance(in el, w - tabBase + rubyTail);
+                    w += Math.Max(0, rubyTail - tabW);
+                    rubyTail = 0;
+                    tabBefore = tabW;
                     ref readonly ComputedValues tv = ref V(el.Box);
                     bool tabWraps = tv.TextWrapMode == TextWrapModeKind.Wrap;
                     if (tabWraps && placed > 0 && _opp[el.Start] != OppNone && el.Start != candPos)
@@ -336,6 +351,8 @@ internal sealed partial class InlineWorker
                     return;
                 default:
                 {
+                    rubyTail = 0;
+                    tabBefore = -1;
                     if (el.Leader)
                     {
                         // A leader takes no room of its own while the line is measured; it is given what is left when the line is laid out.

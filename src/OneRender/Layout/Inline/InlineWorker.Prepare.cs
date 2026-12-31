@@ -1618,11 +1618,14 @@ internal sealed partial class InlineWorker
             _host.GetAtomicContribution(mb, out double min, out double max);
             e.W = min;
             e.W2 = max;
+            e.RubyL = e.RubyR = 0;
             if ((mb.Flags & BoxTraits.RubyColumn) != 0)
             {
                 RubyOverhang(in e, mb, max, out double ohl, out double ohr);
                 e.W -= ohl + ohr;
                 e.W2 -= ohl + ohr;
+                e.RubyL = ohl;
+                e.RubyR = ohr;
             }
 
             return;
@@ -1670,6 +1673,7 @@ internal sealed partial class InlineWorker
         e.Over = e.Under = 0;
         e.NoLine = false;
         e.RubyMoved = false;
+        e.RubyL = e.RubyR = 0;
         e.RubyTop = 0;
         e.RubyUnder = 0;
         if ((b.Flags & BoxTraits.RubyColumn) != 0 && (bv.Frame == FlowFrame.HorizontalTb || !bv.IsFlowRoot) && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
@@ -1833,6 +1837,8 @@ internal sealed partial class InlineWorker
         right = _rubyCutRight ? 0 : right;
         e.Ml -= left;
         e.W -= left + right;
+        e.RubyL = left;
+        e.RubyR = right;
     }
 
     // CSS Ruby 1 section 4.4 (ruby-overhang): where an annotation reaches past its base, the ruby may overlap the text next to it. The
