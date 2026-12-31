@@ -345,6 +345,31 @@ public static class DeclarationSupport
             return false;
         }
 
+        // The answer depends on the name and the text alone, and a page asks for the same short values over and over: every element of
+        // a chart brings its own attributes, built from a few colours, widths and lengths.
+        int from = r.Tree.Tokens[r.From].Start, length = r.Tree.Tokens[r.To - 1].End - from;
+        if (length > MaxRememberedValue)
+        {
+            return CheckValue(property, info, value, r, strict);
+        }
+
+        var key = (property, r.Tree.Text.Substring(from, length), strict);
+        if (!s_checked.TryGet(key, out bool supported))
+        {
+            supported = CheckValue(property, info, value, r, strict);
+            s_checked.Add(key, supported);
+        }
+
+        return supported;
+    }
+
+    private const int MaxRememberedValue = 32;
+
+    private static readonly BoundedCache<(string Property, string Value, bool Strict), bool> s_checked = new(4096);
+
+    private static bool CheckValue(string property, PropertyInfo info, ComponentValueList value, TokenRange r, bool strict)
+    {
+
         // A legacy name with keywords of its own is judged by those alone.
         if (LegacyValues.IsRestricted(property))
         {

@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline trigger values)
+
+- `timeline-trigger` takes a name, a source or both; `animation-trigger` and `timeline-trigger-source` reject invalid values.
+- `timeline-trigger`, its activation and active ranges, `scroll-timeline` and `view-timeline` serialize from their longhands in the shortest form.
 ### Fixed (layer names, transform properties, palette mixes)
 
 - An `@layer` rule with an invalid layer name is ignored whole, and `insertRule` refuses it. `LayerRule.IsValid` (new) says which.

@@ -46,6 +46,7 @@ public class CanonicalValueTextTests
     [InlineData("timeline-trigger-active-range-end", "COVER 100%", "cover")]
     [InlineData("scroll-timeline", "none block", "none")]
     [InlineData("scroll-timeline", "--a inline, --b block, --c y", "--a inline, --b, --c y")]
+    [InlineData("scroll-timeline", @"--a\,b inline, --c", @"--a\,b inline, --c")]
     [InlineData("view-timeline", "--a block auto auto", "--a")]
     [InlineData("view-timeline", "--a 1px 2px inline", "--a inline 1px 2px")]
     [InlineData("view-timeline", "--a block 1px 1px", "--a 1px")]

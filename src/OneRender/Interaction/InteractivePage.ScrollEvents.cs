@@ -96,6 +96,12 @@ public sealed partial class InteractivePage
             return 0;
         }
 
+        // What the scroll did to triggered animations shows before its listeners run.
+        if (_page.Motion is { TriggeredCount: > 0 } motion && !HasPendingChanges)
+        {
+            motion.UpdateTriggersNow();
+        }
+
         // Deferral stays as it is: what a listener scrolls, also from a promise it resolves, is queued for the next call, so a
         // scrollend listener added right after that scroll still hears it.
         int batch = ++_scrollBatch;
