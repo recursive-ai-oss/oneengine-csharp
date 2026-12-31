@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (editing hosts in design mode)
+
+- A focused contenteditable element in a document with designMode on takes editing commands and keys.
+
 ### Fixed (timeline triggers and progress timelines)
 
 - Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.

@@ -168,7 +168,9 @@ public sealed partial class InteractivePage
     {
         if (_designMode && host.Equals(_page.Document.DocumentElement))
         {
-            return _focused.IsNull || !FocusRules.IsTextEntry(_focused);
+            // A focused editing host inside the designed document is no host of its own: its keys and commands are the document's
+            // (HTML §6.8.1).
+            return _focused.IsNull || !FocusRules.IsTextEntry(_focused) || (StateOf(_focused) != EditState.No && HostOf(_focused).Equals(host));
         }
 
         if (!_focused.IsNull && IsInclusiveAncestor(host, _focused))
