@@ -122,4 +122,13 @@ public class GridVerticalBaselineTests
         Assert.Equal(110, m["0/1/0/0/0"].X, 6);
         Assert.Equal(180, m["0/1/0/1"].X, 6);
     }
+
+    // A vertical-rl box keeps the central baseline of its line in a plain grid: two sizes of text are centred on each other.
+    [Fact]
+    public void VerticalRlTextSharesAColumnBaselineByTheCentresOfItsLines()
+    {
+        var m = Lay("<div class=g><div style=font-size:20px>X</div><div style=font-size:60px>X</div></div>",
+            ".g{display:grid;width:100px;justify-items:baseline;font:20px/1 'Liberation Mono'}.g>div{writing-mode:vertical-rl}");
+        Assert.InRange(m["0/1/0/0"].X + (m["0/1/0/0"].Width / 2) - m["0/1/0/1"].X - (m["0/1/0/1"].Width / 2), -0.5, 0.5);
+    }
 }

@@ -750,6 +750,14 @@ public sealed partial class BlockLayoutEngine
             return mStart;
         }
 
+        if (lanes && InlineWorker.CentralBaseline(in v) && v.OwnFrame != FlowFrame.VerticalLr)
+        {
+            // In lanes a vertical-rl box of one line of mixed or upright text is aligned on its alphabetic baseline, half the difference of
+            // ascent and descent beyond the middle of the line, away from the block start (CSS Inline 3 section 3.2).
+            FontMetricsInfo fm = _fonts.GetMetrics(in v);
+            bl += (Math.Round(fm.Ascent, MidpointRounding.AwayFromZero) - Math.Round(fm.Descent, MidpointRounding.AwayFromZero)) / 2;
+        }
+
         if (content)
         {
             // The distance from the box's block-start (first baseline) or block-end (last) margin edge to the baseline. The box's block
