@@ -970,10 +970,29 @@ public sealed partial class LayoutQueries
         return HasClientBox(s, out Fragment f) ? Round(ClientExtent(f, horizontal: false) / Z(s)) : 0;
     }
 
+    // CSSOM View §6: the root element stands for the viewport in standards mode, the body in quirks mode, where the root is a box like any other.
     private bool IsViewportElement(Node element, StyledNode s) =>
-        !s.IsNull && (IsRoot(s) || (_html is not null && _html.Document.Mode == QuirksMode.Quirks && FocusRules.IsHtml(element, "body")));
+        !s.IsNull && (_html is { Document.Mode: QuirksMode.Quirks } ? FocusRules.IsHtml(element, "body") : IsRoot(s));
 
     // ------------------------------------------------------------------ scroll*
+
+    // The least a scrolling area measures. The root's is the viewport's in either mode; a quirks-mode body that scrolls by itself
+    // (potentially scrollable) has its own box's, not the viewport's.
+    private int ScrollingClient(Node element, StyledNode s, Fragment f, bool horizontal)
+    {
+        if (IsRoot(s))
+        {
+            Rect viewport = ViewportRect();
+            return Round(horizontal ? viewport.Width : viewport.Height);
+        }
+
+        if (IsViewportElement(element, s) && _hits.IsScrollContainer(f.Index))
+        {
+            return Round(ClientExtent(f, horizontal) / Z(s));
+        }
+
+        return horizontal ? ClientWidth(element) : ClientHeight(element);
+    }
 
     /// <summary>
     /// <c>scrollWidth</c>: the width of the scrollable overflow area measured from the padding edge, at least <see cref="ClientWidth(Node)"/>, rounded.
@@ -990,7 +1009,7 @@ public sealed partial class LayoutQueries
             return 0;
         }
 
-        int client = ClientWidth(element);
+        int client = ScrollingClient(element, s, f, horizontal: true);
         // CSSOM View §6: a replaced element has no scrolling box (the clip the user agent sheet gives svg is not one), so its area is its padding box.
         if (!IsRoot(s) && (f.Box.Kind == BoxKind.Replaced || s.Replaced == ReplacedKind.Svg))
         {
@@ -1082,7 +1101,7 @@ public sealed partial class LayoutQueries
             return 0;
         }
 
-        int client = ClientHeight(element);
+        int client = ScrollingClient(element, s, f, horizontal: false);
         // CSSOM View §6: a replaced element has no scrolling box (the clip the user agent sheet gives svg is not one), so its area is its padding box.
         if (!IsRoot(s) && (f.Box.Kind == BoxKind.Replaced || s.Replaced == ReplacedKind.Svg))
         {
