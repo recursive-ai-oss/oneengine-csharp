@@ -472,6 +472,12 @@ internal sealed partial class Fragmenter
     // 0: nothing to do; 1: unfolded; 2: the container was pushed to the next fragmentainer, which is a different plan.
     private int UnfoldFlex(FragmentTree tree, int rootFrag, in FlexRec f, double l0, double h, double rowLast, out double rootDelta, out int bCount, out double reach)
     {
+        int outcome = UnfoldItems(tree, rootFrag, in f, l0, h, rowLast, out rootDelta, out bCount, out reach);
+        return outcome == 0 && TruncateGutters(tree, rootFrag, in f, l0, h, out rootDelta, out bCount, out reach) ? 1 : outcome;
+    }
+
+    private int UnfoldItems(FragmentTree tree, int rootFrag, in FlexRec f, double l0, double h, double rowLast, out double rootDelta, out int bCount, out double reach)
+    {
         rootDelta = 0;
         reach = 0;
         bCount = 0;
@@ -569,7 +575,7 @@ internal sealed partial class Fragmenter
             SortItems(n2, false);
             // Rows are told apart by where their items lie, so a grid whose rows cannot be seen that way, or whose breaks are
             // constrained across rows, keeps the plain cut.
-            if (painted || RowsOverlap(n2) || AvoidBetween(0, n2, n2) || HasPositionedChild(tree, fFrag))
+            if (RowsOverlap(n2) || AvoidBetween(0, n2, n2) || HasPositionedChild(tree, fFrag))
             {
                 return 0;
             }
@@ -585,7 +591,7 @@ internal sealed partial class Fragmenter
             else
             {
                 SortItems(n2, false);
-                if (!ScanRowLines(n2, wrap) || !RowRulesRemappable(tree, fFrag))
+                if (!ScanRowLines(n2, wrap) || (!grid && !RowRulesRemappable(tree, fFrag)))
                 {
                     return 0;
                 }
@@ -636,6 +642,10 @@ internal sealed partial class Fragmenter
             if (column)
             {
                 RemapColumnRules(tree, fFrag);
+            }
+            else if (grid)
+            {
+                RemapGridRules(tree, fFrag);
             }
             else
             {
@@ -1002,6 +1012,68 @@ internal sealed partial class Fragmenter
                 }
             }
         }
+    }
+
+    // A grid's decorations run through several rows, so each end of a segment moves with the row it lies in rather than the segment
+    // as a whole with one line. The row gap right before a row that a break pushed down reaches to where that row now starts, so that
+    // the break cuts it (Break 3 section 5.1); tracks without items follow the row above them.
+    private void RemapGridRules(FragmentTree tree, int fFrag)
+    {
+        int n = tree.GapRulesOf(fFrag, out int first);
+        for (int i = 0; i < n; i++)
+        {
+            ref GapRuleRecord r = ref tree.GapRuleEdit(first + i);
+            if (r.Axis == 0 != r.Turned)
+            {
+                double start = r.Start + RowShift(r.Start, atEnd: false), end = r.End + RowShift(r.End, atEnd: true);
+                (r.Start, r.End) = ((float)start, (float)end);
+                continue;
+            }
+
+            double g0 = r.Cross - (r.Size / 2), g1 = r.Cross + (r.Size / 2);
+            double a = g0 + RowShift(g0, atEnd: true), b = g1 + RowShift(g0, atEnd: true);
+            int next = FirstLineFrom(g1 - Eps);
+            if (next < _ulN && _ul[next].Old0 <= g1 + Eps)
+            {
+                b = Math.Max(a, _ul[next].New0);
+            }
+
+            r.Cross = (float)((a + b) / 2);
+            r.Size = (float)(b - a);
+        }
+    }
+
+    // The first line starting at or after y.
+    private int FirstLineFrom(double y)
+    {
+        int lo = 0, hi = _ulN;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_ul[mid].Old0 < y)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        return lo;
+    }
+
+    // How far the position y of the unsplit grid moved: the shift of the last line that starts before it (at it, for the start of a
+    // segment), taking the line's growth for positions at or past its end.
+    private double RowShift(double y, bool atEnd)
+    {
+        int k = FirstLineFrom(atEnd ? y - Eps : y + Eps) - 1;
+        if (k < 0)
+        {
+            return 0;
+        }
+
+        return y >= _ul[k].Old1 - Eps ? _ul[k].New1 - _ul[k].Old1 : _ul[k].New0 - _ul[k].Old0;
     }
 
     private int GroupLine(int i0, int n, bool wrap, out double ly, out double lb)

@@ -306,9 +306,14 @@ internal sealed partial class Fragmenter
     // Percentage insets resolve against a gap that a break cuts off; they count as none here.
     private static double FixedInset(RuleInset i) => i.OverlapJoin || i.Percent != 0 ? 0 : i.Px;
 
+    // The inset a segment has where it meets a crossing gap: overlap-join reaches across half the gap and half its rule (Gaps 1 §3.3).
+    private static double JunctionInset(RuleInset i, double gap, double crossingRule) => i.OverlapJoin ? -(gap + crossingRule) / 2 : FixedInset(i);
+
     private GapRuleRecord[] _gapSplit = new GapRuleRecord[16];
     private const int MaxLostGaps = 64;
     private double[] _gapLost = new double[16];
+
+    private readonly double[] _gapLostRule = new double[MaxLostGaps / 2];
 
     private double[] _gapReach = new double[16];
 
@@ -443,6 +448,7 @@ internal sealed partial class Fragmenter
                         Array.Resize(ref _gapLost, _gapLost.Length * 2);
                     }
 
+                    _gapLostRule[lost / 2] = (q.Axis == 0 ? gv.ColumnRules : gv.RowRules).ValueWidthOf(q.Gap, q.Count);
                     _gapLost[lost++] = g0;
                     _gapLost[lost++] = g1;
                 }
@@ -463,13 +469,15 @@ internal sealed partial class Fragmenter
                     RuleInsets jins = r.Axis == 0 ? gv.ColumnRuleInsets : gv.RowRuleInsets;
                     for (int q = 0; q < lost; q += 2)
                     {
-                        if (Math.Abs(sE + FixedInset(jins.JunctionEnd) - _gapLost[q]) < 1e-3)
+                        double lostSize = _gapLost[q + 1] - _gapLost[q], lostRule = _gapLostRule[q / 2];
+                        if (Math.Abs(sE + JunctionInset(jins.JunctionEnd, lostSize, lostRule) - _gapLost[q]) < 1e-3)
                         {
-                            sE = Math.Min(_gapLost[q + 1], hiA);
+                            // A gap at this piece's start was taken by the break before it: what ended there belongs to the earlier piece.
+                            sE = j > 0 && _gapLost[q] < lo + 1e-3 ? loA : Math.Min(_gapLost[q + 1], hiA);
                             metE = true;
                         }
 
-                        if (Math.Abs(sS - FixedInset(jins.JunctionStart) - _gapLost[q + 1]) < 1e-3)
+                        if (Math.Abs(sS - JunctionInset(jins.JunctionStart, lostSize, lostRule) - _gapLost[q + 1]) < 1e-3)
                         {
                             sS = Math.Max(_gapLost[q], loA);
                             metS = true;

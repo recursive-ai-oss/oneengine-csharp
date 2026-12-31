@@ -51,6 +51,52 @@ public class GapDecorationTests
     }
 
     [Fact]
+    public void ARowGapCutByAColumnBreakIsTruncatedInAGridWithNoItems()
+    {
+        // The first column ends inside the gap after the fifth row, so the second starts at the sixth row and the gap after that row is
+        // centred 15px down (Break 3 section 5.1).
+        RgbaImage img = Render("<div style='width:320px;height:92px;columns:3;column-fill:auto;column-gap:10px'>"
+            + "<div style='display:grid;grid-template:repeat(13,10px)/1fr 1fr;row-gap:10px;row-rule:4px solid blue'></div></div>", 320);
+        Assert.Equal(Blue, Px(img, 160, 15));
+        Assert.Equal(White, Px(img, 160, 23));
+    }
+
+    [Fact]
+    public void ASubgridInAGridOfSetHeightLosesTheGapAColumnBreakCuts()
+    {
+        // The break falls where the third row gap starts, so the fourth row starts the second column and the subgrid ends 20px down it.
+        RgbaImage img = Render("<div style='width:200px;height:80px;columns:2;column-fill:auto;column-gap:0'>"
+            + "<div style='display:grid;grid-template-rows:repeat(5,20px);row-gap:10px;height:140px'>"
+            + "<div style='display:grid;grid-template-rows:subgrid;grid-row:2/5;background:red'></div></div></div>", 200);
+        Assert.Equal(Red, Px(img, 150, 15));
+        Assert.Equal(White, Px(img, 150, 25));
+    }
+
+    [Fact]
+    public void AnOverlapJoinRuleEndingAtACutGapLeavesNothingInTheNextColumn()
+    {
+        // The rule of the row above the break reaches into the cut gap; drawn again in the second column, its translucent colour would
+        // darken the top of the rule that belongs there.
+        RgbaImage img = Render("<div style='width:690px;height:220px;columns:2;column-fill:auto;column-gap:0'>"
+            + "<div style='display:grid;grid-template:repeat(3,100px)/repeat(3,100px);gap:20px;column-rule:6px solid rgba(128,0,0,.5);"
+            + "row-rule:6px solid rgba(0,0,128,.5);rule-break:intersection;rule-inset:overlap-join;rule-visibility-items:between'>"
+            + "<div style='grid-area:1/1/4/1'></div><div style='grid-area:1/2/1/4'></div><div></div><div></div><div></div><div></div></div></div>", 690);
+        Assert.NotEqual(White, Px(img, 455, 60));
+        Assert.Equal(Px(img, 455, 60), Px(img, 455, 8));
+    }
+
+    [Fact]
+    public void AGridWithRowRulesStillMovesAnUnbreakableItemToTheNextColumn()
+    {
+        RgbaImage img = Render("<div style='width:200px;height:100px;columns:2;column-fill:auto;column-gap:0'>"
+            + "<div style='display:grid;row-gap:10px;row-rule:4px solid blue'><div style='height:60px'></div>"
+            + "<div style='height:60px;break-inside:avoid;background:red'></div></div></div>", 200);
+        Assert.Equal(White, Px(img, 50, 85));
+        Assert.Equal(Red, Px(img, 150, 30));
+        Assert.Equal(Red, Px(img, 150, 55));
+    }
+
+    [Fact]
     public void GridRulesAreCenteredInTheGapsAndRowRulesPaintOverColumnRules()
     {
         RgbaImage img = Render("<div style='display:grid;grid-template:10px 10px/10px 10px;gap:10px;" + Rules + "'><div></div><div></div><div></div><div></div></div>");
