@@ -595,7 +595,9 @@ public sealed partial class InteractivePage
         bool swapped = _imagePaint && framesStand;
         // A picture that arrived or moved on may be one a frame shows, which the caret's shortcut would not look at.
         bool frameImages = (_imagesArrived || _imagePaint) && painter.ShowsFrames;
-        bool imagesMoved = _imagesArrived && same && painter.ImagesMoved(framed.Images);
+        // A picture only its own img shows is noted on that box and patched; one drawn elsewhere paints the list again.
+        bool arrived = false;
+        bool imagesMoved = _imagesArrived && same && !painter.TryTakeArrivals(framed.Images, fragments, out arrived);
         _imagesArrived = false;
         // A field being edited holds its caret and selection colors: styles that changed since they were read give new ones.
         if (_editColorsAt != MutationFlushCount && Active() is { } editing)
@@ -611,7 +613,7 @@ public sealed partial class InteractivePage
         if (same && updater is not null && !MediaNeedsFullPaint && framesStand && !imagesMoved && !highlights)
         {
             // A caret blink alone: one item changes color. The rest of the list stands as painted.
-            if (_patchCount == 0 && !frameImages && painter.TryPatchCaret(fragments, list, in framed))
+            if (_patchCount == 0 && !frameImages && !arrived && painter.TryPatchCaret(fragments, list, in framed))
             {
                 // Only a caret and highlight rectangle were rewritten, and perhaps frames: the host hears of frames, as which of them it draws decides what plays.
                 MediaAfterPaint(list);
@@ -627,7 +629,7 @@ public sealed partial class InteractivePage
             }
 
             bool layoutRan = fragments.Version != painter.JournalVersion;
-            list.Current.ImagesRewritten = swapped;
+            list.Current.ImagesRewritten = swapped || arrived;
             LayoutDelta? delta = layoutRan ? updater.LayoutDelta : null;
             int layouts = 1;
             if (layoutRan && updater.History.Since(painter.JournalVersion, fragments.Version) is { } sum && fragments.Version > painter.JournalVersion + 1)

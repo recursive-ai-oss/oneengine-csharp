@@ -441,6 +441,29 @@ public class PointerEventOrderTests
         Assert.Equal(0f, p.Page.Styled.FindBySource(Ix.Id(p, "a").Index).Values.BackgroundColor.R);
     }
 
+    [Theory]
+    [InlineData(1, MouseButtons.Auxiliary)]
+    [InlineData(2, MouseButtons.Secondary)]
+    public void TheOtherMouseButtonsActivateTooAndKeepItWhileThePrimaryIsHeld(int button, MouseButtons held)
+    {
+        InteractivePage p = Ix.Page("<div id=a style='width:100px;height:100px'></div>", extraStyle: "#a:active{background-color:rgb(255,0,0)}");
+        PointerInput At(PointerAction action, int b, MouseButtons down) => new() { Action = action, X = 10, Y = 10, Button = b, Buttons = down };
+        var seen = new List<bool>();
+        p.Events.AddEventListener(EventTarget.Of(Ix.Id(p, "a")), "pointerdown", _ => seen.Add(!p.ActiveElement.IsNull));
+        p.HandlePointer(At(PointerAction.Down, button, held));
+        Assert.Equal([true], seen);
+        Assert.Equal(Ix.Id(p, "a"), p.ActiveElement);
+        p.HandlePointer(At(PointerAction.Up, button, MouseButtons.None));
+        Assert.True(p.ActiveElement.IsNull);
+
+        p.HandlePointer(At(PointerAction.Down, 0, MouseButtons.Primary));
+        p.HandlePointer(At(PointerAction.Down, button, MouseButtons.Primary | held));
+        p.HandlePointer(At(PointerAction.Up, button, MouseButtons.Primary));
+        Assert.Equal(Ix.Id(p, "a"), p.ActiveElement);
+        p.HandlePointer(At(PointerAction.Up, 0, MouseButtons.None));
+        Assert.True(p.ActiveElement.IsNull);
+    }
+
     [Fact]
     public void ActiveStateIsGoneBeforeTheReleaseListenersRun()
     {

@@ -826,7 +826,7 @@ public sealed partial class DocumentStyles
 
     /// <summary>
     /// What <c>getComputedStyle()</c> reads for a pseudo-element (CSSOM section 7.2): <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>'s style, and for
-    /// <c>::before</c>, <c>::after</c>, <c>::marker</c> and <c>::backdrop</c>, which every element answers for, the style the pseudo-element would have
+    /// <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::backdrop</c>, <c>::first-line</c> and <c>::first-letter</c>, which every element answers for, the style the pseudo-element would have
     /// when that gives none: initial and user agent values over what it inherits from the element. Such a style stands for no box.
     /// </summary>
     /// <param name="element">An element of <see cref="Document"/>.</param>
@@ -840,7 +840,8 @@ public sealed partial class DocumentStyles
             return styled;
         }
 
-        if (kind is not (PseudoElementKind.Before or PseudoElementKind.After or PseudoElementKind.Marker or PseudoElementKind.Backdrop))
+        if (kind is not (PseudoElementKind.Before or PseudoElementKind.After or PseudoElementKind.Marker or PseudoElementKind.Backdrop
+            or PseudoElementKind.FirstLine or PseudoElementKind.FirstLetter))
         {
             return null;
         }
@@ -2323,6 +2324,7 @@ public sealed partial class DocumentStyles
         }
 
         AddContainerAttributeReach(engine.Db, newDocument, change, affected, pseudoAffected);
+        view.AddVisitedReach(change, affected);
 
         if (beside.Count > 0)
         {
@@ -4088,7 +4090,7 @@ public sealed partial class DocumentStyles
                 {
                     StyleEngine.MatchSet(oldNode, set.Index, _match, cand, oldM, pseudo);
                     StyleEngine.MatchSet(e, set.Index, view._match, cand, newM, pseudo);
-                    if (!SameMatches(oldM, newM))
+                    if (!SameMatches(oldM, newM) || view.MatchesVisitedApart(e.Index))
                     {
                         affected.Add(e.Index);
                         break;
@@ -4562,6 +4564,12 @@ public sealed partial class DocumentStyles
             bool forced = replace?.Contains(idx) == true;
             bool same = ReferenceEquals(fresh, old) || (!forced && fresh.FastValueEquals(old) && (sameParent || ((classify || !_overlay!.ContainsKey(p)) && ComputedStyle.Alike(old.Parent, parent, ref alikeStyles)))
                 && (compareByValue || !_engine.Made(old) || fresh.IsBuiltAs(old, parentsAlike: !sameParent)));
+            // Listed even with the very same style: the renderer reads the second cascade again only for what is listed.
+            if (MatchesVisitedApart(idx))
+            {
+                (same, forced) = (false, true);
+            }
+
             if (same)
             {
                 continue;
@@ -4619,6 +4627,48 @@ public sealed partial class DocumentStyles
 
         NodeSetPool.Return(queued);
         return customOnly;
+    }
+
+    // Whether the element is a visited link or lies in one. The second cascade, with :visited matching, may then match other rules for it
+    // and give other colors where this one sees no change (Selectors 4 section 8.3).
+    private bool MatchesVisitedApart(int idx) => VisitedLinkAround(idx) >= 0;
+
+    // The outermost visited link the element is or lies in, or -1.
+    private int VisitedLinkAround(int idx)
+    {
+        if (_context.VisitedLinks is not { } visited)
+        {
+            return -1;
+        }
+
+        int found = -1;
+        for (Node n = new(_doc, idx); !n.IsNull && n.Kind == NodeKind.Element; n = n.Parent)
+        {
+            if (n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n))
+            {
+                found = n.Index;
+            }
+        }
+
+        return found;
+    }
+
+    // An edit inside a visited link can turn a :visited selector, which no comparison here sees: the whole link is cascaded again.
+    private void AddVisitedReach(StyleChange change, HashSet<int> affected)
+    {
+        if (_context.VisitedLinks is null)
+        {
+            return;
+        }
+
+        foreach (ElementChange ch in change.Elements)
+        {
+            if (ch.NodeIndex >= 0 && ch.NodeIndex < _doc.NodeCount && _doc.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element
+                && VisitedLinkAround(ch.NodeIndex) is >= 0 and var link && affected.Add(link))
+            {
+                AddDescendants(_doc.GetNode(link), affected, null);
+            }
+        }
     }
 
     // A renderer makes the parts of a form control (::placeholder, the slider track) again when the control itself is listed, and need not

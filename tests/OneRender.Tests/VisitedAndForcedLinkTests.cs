@@ -3,6 +3,7 @@ using OneRender.Interaction;
 using OneRender.Painting;
 using OneRender.TestSupport;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 using RecursiveAI.OneHtml.Css;
 using Xunit;
 
@@ -79,6 +80,58 @@ public class VisitedAndForcedLinkTests
         }
 
         Assert.Equal(0, greens);
+    }
+
+    // The computed style of the link is the same before and after: only the rules for :visited see the change.
+    [Theory]
+    [InlineData("a.on:visited{color:#0f0}", "class")]
+    [InlineData("a.on:visited span{color:#0f0}", "class")]
+    [InlineData("a[data-on]:visited{color:#0f0}", "data-on")]
+    [InlineData("a[data-on]:visited span{color:#0f0}", "data-on")]
+    public void AChangeThatOnlyAVisitedRuleSeesRepaintsTheLink(string rule, string attribute)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>a{display:block;color:#f00}a:visited{color:#00f}span{display:block;width:50px;height:20px;background:currentColor}" + rule
+            + "</style><a id=a href=/seen><span></span></a>");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.SetVisitedLinks(IsSeen);
+        p.Flush();
+        Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
+
+        md.GetElementById("a").SetAttribute(attribute, "on");
+        p.Flush();
+        Assert.Equal((0f, 1f, 0f, 1f), FillAt(p, 50));
+
+        md.GetElementById("a").RemoveAttribute(attribute);
+        p.Flush();
+        Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
+    }
+
+    [Theory]
+    [InlineData("a:visited:hover{color:#0f0}")]
+    [InlineData("a:visited:hover span{color:#0f0}")]
+    [InlineData("a:visited:active span{color:#0f0}")]
+    public void APointerStateThatOnlyAVisitedRuleSeesRepaintsTheLink(string rule)
+    {
+        string html = "<!DOCTYPE html><style>body{margin:0}a{display:block;color:#f00}a:visited{color:#00f}span{display:block;width:50px;height:20px;background:currentColor}"
+            + rule + "</style><a href=/seen><span></span></a>";
+        InteractivePage p = InteractivePage.Create(html, Options());
+        p.SetVisitedLinks(IsSeen);
+        p.Flush();
+        Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
+
+        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 10, Y = 10 });
+        if (rule.Contains(":active", StringComparison.Ordinal))
+        {
+            p.HandlePointer(new PointerInput { Action = PointerAction.Down, X = 10, Y = 10 });
+        }
+
+        p.Flush();
+        Assert.Equal((0f, 1f, 0f, 1f), FillAt(p, 50));
+
+        p.HandlePointer(new PointerInput { Action = PointerAction.Up, X = 10, Y = 10 });
+        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 200, Y = 200 });
+        p.Flush();
+        Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
     }
 
     [Fact]
