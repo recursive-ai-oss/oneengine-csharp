@@ -143,7 +143,8 @@ public sealed partial class BlockLayoutEngine
             _out.Truncate(m2);
             _frag.DropPlansFrom(m2.Count);
             width = Math.Max(0, double.IsNaN(forcedWidth) ? b2.Width - ph : forcedWidth);
-            height = Math.Max(0, b2.Height - pv);
+            // A stretched block size is the parent's to give: it drops the margins the parent lets through (CSS Sizing 4 section 4.2).
+            height = v.Height.Kind == LengthKind.Stretch && !double.IsNaN(stretchH) ? stretchH : Math.Max(0, b2.Height - pv);
             return;
         }
 
