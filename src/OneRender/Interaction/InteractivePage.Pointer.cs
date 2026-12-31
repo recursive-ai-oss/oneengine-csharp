@@ -985,6 +985,7 @@ public sealed partial class InteractivePage
         bool markerFocus = onMarker && IsTabsMode(markerContainer);
         Node focusable = !onMarker ? FocusableAncestorOrSelf(target) : markerFocus ? markerContainer : default;
         _navigationStart = _scrollStart = onMarker ? markerOwner : target;
+        _includeNavigationStart = false;
         _pressMayBeCancelled = !mayDrag && BeforeSelectionStart is not null;
         _fieldSelectionSet = false;
         Node had = _editElement;
@@ -993,6 +994,13 @@ public sealed partial class InteractivePage
         if (markerFocus)
         {
             FocusMarker(markerKey, visible: false);
+        }
+        else if (onMarker)
+        {
+            // CSS Overflow 5 section 3.1.9: sequential navigation goes on from the marker's element, or from the first element of its column,
+            // and can stop there. The column's element is found when Tab is pressed, from the layout there is then.
+            _navigationColumn = (int)(markerKey >> 40) - 1;
+            _includeNavigationStart = true;
         }
 
         target = Renode(target);

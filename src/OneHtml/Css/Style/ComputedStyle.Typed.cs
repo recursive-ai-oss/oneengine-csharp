@@ -807,7 +807,7 @@ public sealed partial class ComputedStyle
                 return ClipText(Get(id));
             case "fit-tolerance" or "flow-tolerance":
                 return FitToleranceText(Get(id));
-            case "vertical-align" when concreteColors && RelativeLengthText(Get(id), "<length>") is { } alignPx:
+            case "vertical-align" or "baseline-shift" when concreteColors && RelativeLengthText(Get(id), "<length>") is { } alignPx:
                 return alignPx;
             case "word-spacing" when concreteColors && Get(id).Text.Trim().Equals("normal", StringComparison.OrdinalIgnoreCase):
                 // CSS Text 3 section 8.2: `normal` is zero extra spacing, and the computed value is an absolute length.

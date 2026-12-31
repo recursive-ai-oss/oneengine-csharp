@@ -119,6 +119,9 @@ public sealed partial class InteractivePage
         _page.Scroll.RememberedScroll.Record(_page.Boxes);
         RememberSizes();
         own |= SettleRelevance(frame: true, cancellationToken);
+        // What this frame renders is remembered too (CSS Sizing 4 §5.2.1). A layout made only to answer a query is not: an element that
+        // skips again before the next frame has the size the last frame showed.
+        RememberSizes();
         DispatchRelevanceEvents();
         own |= UpdateScrollStates(cancellationToken);
         InputOutcome frames = AdvanceFrames(nowMs, cancellationToken);

@@ -656,7 +656,13 @@ public sealed partial class InteractivePage
                 NoteRelativeScroll(cur, Math.Clamp(nx, r.MinX, r.MaxX) - ox, Math.Clamp(ny, r.MinY, r.MaxY) - oy);
             }
 
-            moved |= SetContainerScroll(cur, nx, ny);
+            bool went = SetContainerScroll(cur, nx, ny);
+            moved |= went;
+            if (!went && snap == SnapKind.EndPosition && NodeOfFragment(cur) is { IsNull: false } stayed)
+            {
+                // A scroll that snaps back to where it started has still ended (as observed in Chrome).
+                FireScrollEnd(stayed);
+            }
         }
 
         if ((dx != 0 || dy != 0) && _hits.ViewportRange.CanScroll)

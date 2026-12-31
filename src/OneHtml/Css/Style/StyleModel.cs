@@ -1102,7 +1102,7 @@ internal sealed class ParsedDeclaration
                     }
 
                     d.Values = info.Name == "vertical-align"
-                        ? [new StyleValue(id, null, value, keyword, d, false, null), ResetBaselineSource(value, keyword, d)]
+                        ? VerticalAlignValues(id, value, keyword, d)
                         : [new StyleValue(id, null, value, keyword, d, false, null)];
                     return d;
             }
@@ -1154,6 +1154,55 @@ internal sealed class ParsedDeclaration
         }
 
         return new StyleValue(BaselineSourceId, null, keyword == CssWideKeyword.None ? source : value, keyword, d, false, null);
+    }
+
+    private static readonly int AlignmentBaselineId = PropertyIds.Get("alignment-baseline");
+    private static readonly int BaselineShiftId = PropertyIds.Get("baseline-shift");
+
+    // CSS Inline 3 section 4: [ first | last ] || <'alignment-baseline'> || <'baseline-shift'>. The shorthand keeps its own value, which
+    // layout reads, and sets the two longhands, the one it does not name to its initial value. A legacy form with no longhand (a quirks
+    // mode number, -webkit-baseline-middle) leaves them alone.
+    private static StyleValue[] VerticalAlignValues(int id, ComponentValueList value, CssWideKeyword keyword, ParsedDeclaration d)
+    {
+        var own = new StyleValue(id, null, value, keyword, d, false, null);
+        StyleValue source = ResetBaselineSource(value, keyword, d);
+        if (keyword != CssWideKeyword.None)
+        {
+            return [own, source];
+        }
+
+        ComponentValue? alignment = null, shift = null;
+        int parts = 0;
+        foreach (ComponentValue part in value)
+        {
+            if (part.Kind == ComponentValueKind.Token && part.Token.Kind == CssTokenKind.Whitespace)
+            {
+                continue;
+            }
+
+            parts++;
+            string? word = part.Kind == ComponentValueKind.Token && part.Token.Kind == CssTokenKind.Ident ? part.Token.Value.ToString().ToLowerInvariant() : null;
+            if (word is "baseline" or "alphabetic" or "ideographic" or "middle" or "central" or "mathematical" or "text-bottom" or "text-top" or "hanging")
+            {
+                alignment = part;
+            }
+            else if (word is not ("first" or "last"))
+            {
+                if (word == "-webkit-baseline-middle" || (part.Kind == ComponentValueKind.Token && part.Token.Kind == CssTokenKind.Number && part.Token.Raw is not "0"))
+                {
+                    return [own, source];
+                }
+
+                shift = part;
+            }
+        }
+
+        StyleValue Longhand(int longhand, ComponentValue? part) =>
+            part is not { } named
+                ? new StyleValue(longhand, null, value, CssWideKeyword.Initial, d, false, null)
+                : new StyleValue(longhand, null, parts == 1 ? value : CssTree.ParseComponentValueList(named.ToString()!).Values, CssWideKeyword.None, d, false, null);
+
+        return [own, source, Longhand(AlignmentBaselineId, alignment), Longhand(BaselineShiftId, shift)];
     }
 
     /// <summary>Asks the caller's validator about an untyped property's value; keywords, typed properties and values with <c>var()</c> are never asked.</summary>
