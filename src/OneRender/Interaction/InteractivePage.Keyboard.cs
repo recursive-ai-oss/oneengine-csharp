@@ -216,11 +216,6 @@ public sealed partial class InteractivePage
                 return outcome | mediaTab | FlushStates(cancellationToken);
             }
 
-            if (TryPressedMarkerTab(!shift, cancellationToken, out InputOutcome fromMarker))
-            {
-                return outcome | fromMarker;
-            }
-
             if (TryScrollPartTab(!shift, out InputOutcome partTab))
             {
                 return outcome | partTab | FlushStates(cancellationToken);

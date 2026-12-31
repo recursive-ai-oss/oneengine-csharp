@@ -41,14 +41,14 @@ public class ScrollMarkerFocusTests
         p.GetScrollControls(Ix.Id(p, "s")).SingleOrDefault(c => c.Focused) is { Kind: ScrollControlKind.Marker } marker ? marker.Element.GetAttribute("id") : null;
 
     [Fact]
-    public void InLinksModeAClickScrollsAndTheMarkerHasTheFocus()
+    public void InLinksModeAClickScrollsAndLeavesNothingFocused()
     {
         InteractivePage p = Open("links");
         Click(p, 30, 10);
 
         Assert.Equal(200, Left(p));
-        Assert.Equal(Ix.Id(p, "s"), p.FocusedElement);
-        Assert.Equal("b", FocusedMarker(p));
+        Assert.True(p.FocusedElement.IsNull);
+        Assert.Null(FocusedMarker(p));
     }
 
     [Fact]

@@ -9,7 +9,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
 ### Fixed (scroll markers)
 
-- A pressed scroll marker has the focus in links mode too (`::scroll-marker:focus`, the container as `document.activeElement`); Tab goes on from its element, or from the first element of its column, which can itself take the focus.
+- After a press on a links-mode scroll marker, Tab goes on from its element, or from the first element of its column, which can itself take the focus.
 - A `::scroll-marker-group` that scrolls is scrolled to show the current marker, and its element gets the scroll events a frame later.
 - A wheel scroll that snaps back to where it started still fires `scrollend`.
 - Style and scroll-state container queries of `::scroll-marker-group` rules ask the originating element.

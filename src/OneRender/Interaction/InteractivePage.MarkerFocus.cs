@@ -6,8 +6,8 @@ using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Interaction;
 
-// What activating or focusing a scroll marker does (CSS Overflow 5 sections 3.1.6, 3.1.8 and 3.1.9). A pressed marker has the focus, held by
-// its container. In tabs mode arrow keys move between the markers of its group and the focus follows the current marker; in links mode
+// What activating or focusing a scroll marker does (CSS Overflow 5 sections 3.1.6, 3.1.8 and 3.1.9). In tabs mode the marker keeps the focus,
+// arrow keys move between the markers of its group and the focus follows the current marker; in links mode activation gives the focus up and
 // sequential navigation goes on from the marker's element.
 public sealed partial class InteractivePage
 {
@@ -58,53 +58,27 @@ public sealed partial class InteractivePage
     {
         container = Renode(container);
         owner = Renode(owner);
-        if (tabs || _pressedMarker == key)
+        if (tabs)
         {
             bool visible = byArrowKey || (_focusPart == key && _focusVisible);
             SetFocus(container, byArrowKey ? FocusReason.Keyboard : FocusReason.PointingDevice, scroll: false);
             FocusMarker(key, visible);
-            _pressedMarker = tabs ? -1 : key;
             return;
         }
 
-        // The root's marker does not take the focus. A marker the keyboard activates keeps it, as in the reference browser.
+        // A press has already taken the focus away. A marker the keyboard activates keeps it, as in the reference browser.
         if (_focusPart < 0)
         {
-            _navigationStart = _scrollStart = Renode(owner);
+            // CSS Overflow 5 section 3.1.9: sequential navigation goes on from the marker's element, or from the first element of its column,
+            // and can stop there.
+            _scrollStart = owner;
+            _navigationStart = (int)(key >> 40) - 1 is var column and >= 0 ? FirstElementInColumn(owner, column) : owner;
+            _includeNavigationStart = true;
         }
     }
 
-    // The key of a links-mode marker that has the focus from a press, or -1. Tab goes on from its element, not to the group's next stop.
-    private long _pressedMarker = -1;
-
-    // Sequential navigation from a pressed links-mode marker starts at its element, or at the first element of its column, and can stop there
-    // (CSS Overflow 5 section 3.1.9).
-    private bool TryPressedMarkerTab(bool forward, CancellationToken cancellationToken, out InputOutcome outcome)
-    {
-        outcome = InputOutcome.None;
-        if (_pressedMarker < 0 || _pressedMarker != _focusPart || FocusedPartNode() is not (var part and >= 0))
-        {
-            return false;
-        }
-
-        StyledTree st = _page.Styled;
-        int owner = st.PartOwnerOf(part), column = st.ColumnIndexOf(part);
-        _pressedMarker = -1;
-        if (owner < 0)
-        {
-            return false;
-        }
-
-        Node start = _page.Document.GetNode(owner);
-        if (column >= 0)
-        {
-            start = FirstElementInColumn(start, column);
-        }
-
-        // Forwards from the node before it in tree order, so that the element itself is the first candidate.
-        outcome = MoveFocusFrom(forward ? Before(start) : start, forward, cancellationToken);
-        return true;
-    }
+    // The navigation start is a marker's, which Tab can stop at.
+    private bool _includeNavigationStart;
 
     private static Node Before(Node node)
     {
@@ -301,11 +275,6 @@ public sealed partial class InteractivePage
         {
             if ((StyledNodeKind)st.KindOf(m) == StyledNodeKind.ScrollMarker && st.ColumnIndexOf(m) < 0 && st.PartOwnerOf(m) == target)
             {
-                if (_pressedMarker == _focusPart)
-                {
-                    _pressedMarker = PartKey(m);
-                }
-
                 _focusPart = PartKey(m);
                 MarkDirty();
                 return;

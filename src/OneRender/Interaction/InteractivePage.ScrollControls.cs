@@ -67,7 +67,6 @@ public sealed partial class InteractivePage
             _ringAppliedKey = _focusPartKey;
         }
 
-        _pressedMarker = NewKey(_pressedMarker);
         if (_shownMarkers is not null)
         {
             _shownMarkers = _shownMarkers.Select(p => (Group: NewKey(p.Key), Marker: NewKey(p.Value))).Where(p => p.Group >= 0).ToDictionary(p => p.Group, p => p.Marker);

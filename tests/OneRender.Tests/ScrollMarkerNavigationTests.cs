@@ -33,23 +33,22 @@ public class ScrollMarkerNavigationTests
     }
 
     private const string Links = "<style>#s{height:100px;overflow:auto;scroll-marker-group:before}#s::scroll-marker-group{height:10px;display:flex}"
-        + "section{height:80px}section::scroll-marker{content:'';width:50px;height:10px;background:red}section::scroll-marker:focus{background:#008000}</style>"
+        + "section{height:80px}section::scroll-marker{content:'';width:50px;height:10px;background:red}</style>"
         + "<div id=s><section id=a tabindex=0></section><section id=b tabindex=-1><button id=in></button></section><section id=c tabindex=0></section></div>";
 
     [Fact]
-    public void APressedLinkMarkerHasTheFocusAndTabGoesOnFromItsElement()
+    public void TabAfterAPressedLinkMarkerGoesOnFromItsElement()
     {
         (MutableDocument md, InteractivePage p) = Open(Links);
         Click(p, 5, 5);
-        Assert.Equal("s", Ix.IdOf(p.FocusedElement));
-        Assert.True(p.ScrollPartFocused);
+        Assert.True(p.FocusedElement.IsNull);
         Assert.Equal("a", Tab(p));
         Click(p, 55, 5);
         Assert.Equal("in", Tab(p));
     }
 
     [Fact]
-    public void ShiftTabFromAPressedLinkMarkerGoesBeforeItsElement()
+    public void ShiftTabAfterAPressedLinkMarkerGoesBeforeItsElement()
     {
         (MutableDocument md, InteractivePage p) = Open(Links);
         Click(p, 105, 5);
