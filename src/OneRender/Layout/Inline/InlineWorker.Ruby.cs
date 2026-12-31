@@ -38,7 +38,8 @@ internal interface IRubyColumnHost
 
 internal sealed partial class InlineWorker
 {
-    // A base longer than this is not broken: each line measures what is left of it.
+    // A column with a base or annotation longer than this is not broken: each line measures what is left of it, and each cut searches the
+    // annotations.
     private const int MaxBrokenRubyText = 4096;
 
     private sealed class RubyCellCut
@@ -178,7 +179,7 @@ internal sealed partial class InlineWorker
         if (RubyHost is not null && ((BoxTraits)_boxes.Make(box).Flags & BoxTraits.RubyColumn) != 0 && _container.Values.Frame == FlowFrame.HorizontalTb)
         {
             bool tabs = false, plain = true;
-            int rows = 0, baseText = 0;
+            int rows = 0, baseText = 0, longest = 0;
             for (Box row = _boxes.Make(box).FirstChild; !row.IsNull; row = row.NextSibling)
             {
                 rows++;
@@ -191,6 +192,7 @@ internal sealed partial class InlineWorker
                 for (; !cell.IsNull; cell = cell.NextSibling)
                 {
                     int length = ScanRubyCell(cell, ref tabs, ref plain);
+                    longest = Math.Max(longest, length);
                     if ((row.Flags & BoxTraits.RubyBaseRow) != 0)
                     {
                         baseText = length;
@@ -198,7 +200,7 @@ internal sealed partial class InlineWorker
                 }
             }
 
-            bool breakable = plain && rows > 0 && baseText > 1 && baseText <= MaxBrokenRubyText;
+            bool breakable = plain && rows > 0 && baseText > 1 && longest <= MaxBrokenRubyText;
             if (tabs || breakable)
             {
                 plan = new RubyPlan { Full = _el[e], Tabs = tabs, Breakable = breakable };
