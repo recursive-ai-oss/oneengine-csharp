@@ -28,12 +28,14 @@ public class ScrollSnapFlowTests
     public void AnArrowKeyLeavesASnapPositionThatFellBetweenTwoPixels()
     {
         var md = MutableDocument.Parse("<!DOCTYPE html><body style='margin:0'><div id=s tabindex=0 style='width:300px;height:100px;overflow:auto;scroll-snap-type:x mandatory;white-space:nowrap;font-size:0'>"
-            + "<div style='display:inline-block;width:400px;height:1px'></div><div style='display:inline-block;width:201px;height:1px;scroll-snap-align:center'></div>"
+            + "<div style='display:inline-block;width:400px;height:1px'></div><div id=a style='display:inline-block;width:201px;height:1px;scroll-snap-align:center'></div>"
             + "<div style='display:inline-block;width:404px;height:1px'></div><div style='display:inline-block;width:201px;height:1px;scroll-snap-align:center'></div>"
             + "<div style='display:inline-block;width:400px;height:1px'></div></div>");
         InteractivePage page = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 400 });
         MutableNode s = md.GetElementById("s");
         page.Focus(s);
+        var snapped = new List<string?>();
+        page.Events.AddEventListener(EventTarget.Of(Ix.Id(page, "s")), "scrollsnapchange", e => snapped.Add(((SnapEvent)e).SnapTargetInline.GetAttribute("id")));
         page.ScrollTo(s, new ScrollToOptions { Left = 2000 });
         Assert.Equal(956d, page.Layout.ScrollLeft(s));
 
@@ -44,5 +46,6 @@ public class ScrollSnapFlowTests
         }
 
         Assert.Equal(351d, page.Layout.ScrollLeft(s));
+        Assert.Equal("a", snapped[^1]);
     }
 }
