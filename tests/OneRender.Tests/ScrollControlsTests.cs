@@ -182,10 +182,15 @@ public class ScrollControlsTests
         p.HandleKey(Ix.Key("Enter"));
         Draw(p);
         Assert.Equal(133, p.Layout.ScrollTop(s));
+        int presses = 0;
+        p.Events.AddEventListener(s, "keypress", _ => presses++);
         p.HandleKey(Ix.Key(" ", down: true));
-        Assert.Equal(133, p.Layout.ScrollTop(s)); // Space acts on release
+        Draw(p);
+        Assert.Equal(46, p.Layout.ScrollTop(s)); // Space acts on the press of a button
         p.HandleKey(Ix.Key(" ", down: false));
+        Draw(p);
         Assert.Equal(46, p.Layout.ScrollTop(s));
+        Assert.Equal(0, presses);
         p.HandleKey(Ix.Key("Tab", m: KeyModifiers.Shift));
         Assert.True(p.ScrollPartFocused); // the last marker
         p.HandleKey(Ix.Key("Tab"));

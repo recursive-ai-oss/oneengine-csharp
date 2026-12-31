@@ -244,7 +244,8 @@ internal sealed partial class SmilController
             return SmilValueMath.Color(c.R * 255.0, c.G * 255.0, c.B * 255.0, c.A);
         }
 
-        if (name == "d")
+        // The path attribute of a textPath (SVG 2 section 11.8.2) holds path data as d does, and moves segment by segment as d does.
+        if (name is "d" or "path")
         {
             if (text == "inherit")
             {
@@ -692,7 +693,7 @@ internal sealed partial class SmilController
             {
                 result = SmilValueMath.Combine(below, 1, result, 1);
             }
-            else if (context.Name == "d" && (byAnimation || result.Type != SmilType.Path))
+            else if (context.Name is "d" or "path" && (byAnimation || result.Type != SmilType.Path))
             {
                 return null; // path data that cannot be added leaves what is under it
             }

@@ -199,6 +199,14 @@ public class HostStateTests
         Assert.Equal("rgb(0, 0, 238)", Style("<a id=t href='/x'>x</a>", "t", forced: true).GetComputedValue("color"));
     }
 
+    [Fact] // SVG 2 section 16: an svg a element with only an xlink:href, as the parser namespaces it, is a link
+    public void An_svg_a_with_only_an_xlink_href_is_a_link()
+    {
+        Document doc = Document.Parse(Encoding.UTF8.GetBytes("<!doctype html><svg><a id=a xlink:href=/x></a><a id=b></a></svg>"));
+        Assert.True(doc.GetElementById("a").Matches(":link"));
+        Assert.False(doc.GetElementById("b").Matches(":any-link"));
+    }
+
     private static (Document Doc, DocumentStyles Styles) Visited(string html, bool forced = false, params string[] visitedIds)
     {
         Document doc = Document.Parse(Encoding.UTF8.GetBytes("<!doctype html>" + html));

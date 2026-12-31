@@ -746,6 +746,23 @@ public sealed partial class HtmlFrontEnd
             changed = true;
         }
 
+        // SVG 2 §8.2 (width and height auto compute to 100%): an svg that is the whole document fills the viewport where nothing sizes
+        // it. One inside an HTML page is sized as a replaced element instead.
+        if (!element.Parent.IsElement)
+        {
+            if (v.Width.Kind == LengthKind.Auto)
+            {
+                v.Width = new Length(LengthKind.Percent, 100);
+                changed = true;
+            }
+
+            if (v.Height.Kind == LengthKind.Auto)
+            {
+                v.Height = new Length(LengthKind.Percent, 100);
+                changed = true;
+            }
+        }
+
         if (changed)
         {
             _tree.ReplaceStyle(idx, _tree.Styles.Derive(_tree.StyleOf(idx), in v));

@@ -4,11 +4,44 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (resolved calculations)
+
+- The resolved value of a calculation with a percentage adds its font- and viewport-relative lengths to its absolute ones: `calc(100% - 6px - 2em)` is `calc(100% - 38px)`.
+### Performance (form state and class changes)
+
+- Form state changes reach a document's only page without being copied on the way, and a change of class names is compared without building sets of them.
+
+### Fixed (root scrollbar gutters and view transitions)
+
+- What scrolls out into a gutter at the start of the viewport is clipped there, the pseudo-element tree of a view transition included.
+- A page that was painted before a view transition started shows it, and shows the page again when it ends.
+
+### Fixed (text-overflow in scrolled content)
+
+- The ellipsis stays at the end of the scrollport while a block or a textarea scrolls its content, and goes when the end is reached.
+
+### Fixed (collapsed table borders)
+
+- Where collapsed borders meet, the joint is drawn in one of them, as the conflict rules and browsers decide, not split on a diagonal.
+- A spanning cell draws each stretch of its side in the border that won there.
+- A border beside an empty slot of the grid is drawn at its full width.
+- An odd-width border on a half-pixel grid line is centred on it.
+- An absolutely positioned table in a vertical writing mode keeps its outer border.
+- A table side drawn cell by cell ends at the table corner, and a cell cut by a column or page paints no further than its slice.
+- A cell that overlaps a cell spanning rows leaves the slot taken in the rows below, so later cells no longer land on the spanning cell.
+### Fixed (keys on scroll buttons)
+
+- Space acts on a focused `::scroll-button()` when it is pressed, not released, and Enter and Space fire no `keypress` on one, as in Chrome.
+
 ### Fixed (fragmented grids)
 
 - A grid with gap decorations breaks between its rows like any other grid, and its rules follow the items.
 - A row gap cut by a break is truncated in a grid with no items or of set height, subgrids included.
 - A gap decoration that ended at a gap cut by a break is not repeated in the next column.
+### Performance
+
+- The presentation attributes of SVG elements are no longer written out as text again for every version of a document, which saves most of that allocation on pages with many icons.
+
 ### Fixed (visited links and highlights)
 
 - Only the nearest link at or above an element matches `:visited` for it; an outer link or a sibling link is matched as unvisited.

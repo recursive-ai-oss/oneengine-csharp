@@ -128,7 +128,13 @@ public sealed partial class Painter
                 DevicePixelRatio = options.DevicePixelRatio,
                 Pictures = transition.Pictures,
             };
+            // Chrome, observed: the root's stable scrollbar gutters stay the canvas's, above the pseudo-element tree as below it.
+            bool clipped = PushViewportGutterClip(list, fragments.Boxes, options.ViewportWidth, 0, options.ViewportHeight, ItemId.Of(0, 5, 3));
             transition.OverlayPainter.PaintNested(overlay, list, in above, list.IdSalt ^ OverlaySalt, cancellationToken);
+            if (clipped)
+            {
+                list.PopClip();
+            }
         }
 
         PaintViewportBarsAbove(fragments, list, in options, painted: !transition.HideDocument);
