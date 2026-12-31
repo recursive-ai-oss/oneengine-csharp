@@ -4121,6 +4121,11 @@ internal sealed partial class RuleGatherer
     private void LayerRule(Stack<Frame> frames, Frame f, CssNode n)
     {
         LayerRule lr = n.AsLayer()!.Value;
+        if (!lr.IsValid)
+        {
+            return;
+        }
+
         IReadOnlyList<string> names = lr.Names;
         if (lr.IsStatement)
         {

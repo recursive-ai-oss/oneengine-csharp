@@ -432,7 +432,7 @@ public static class ComputedStyleSerializer
                     {
                         // Flexbox 1 §8.1: an auto margin on the cross axis of a single-line row container takes the free space, so its used value
                         // is the distance from the item's border box to the container's content edge.
-                        return UsedFlexCrossMargin(fragment, property[7] == 't') ?? "0px";
+                        return UsedFlexCrossMargin(fragment, property[7] == 't') ?? UsedVerticalFlowMargin(node, fragment, property[7] == 't') ?? "0px";
                     }
 
                     return UsedPercentMargin(node, fragment, m) ?? value;
@@ -899,6 +899,22 @@ public static class ComputedStyleSerializer
         return Px(left ? bb.X - contentLeft : contentRight - bb.Right);
     }
 
+    private static bool IsVertical(Fragment box) => box.Box.Values.WritingMode != WritingModeKind.HorizontalTb;
+
+    // In a vertical containing block the top and bottom margins are the inline ones, and auto takes what layout left beside the box.
+    private static string? UsedVerticalFlowMargin(StyledNode node, Fragment fragment, bool top)
+    {
+        Fragment parent = fragment.Parent;
+        if (parent.IsNull || parent.Kind != FragmentKind.Box || parent.Box.Context is FormattingContext.Flex or FormattingContext.Grid || !IsVertical(parent)
+            || fragment.Box.Level != BoxLevel.Block || node.Values.Position is PositionKind.Absolute or PositionKind.Fixed || node.Values.Floating != FloatKind.None)
+        {
+            return null;
+        }
+
+        Rect bb = fragment.BorderBox;
+        return Px(top ? bb.Y - parent.Border.Top - parent.Padding.Top : parent.BorderBox.Height - parent.Border.Bottom - parent.Padding.Bottom - bb.Bottom);
+    }
+
     private static string? UsedFlexCrossMargin(Fragment fragment, bool top)
     {
         Fragment parent = fragment.Parent;
@@ -933,7 +949,10 @@ public static class ComputedStyleSerializer
         double basis = fragment.GridAreaBasis;
         if (double.IsNaN(basis) || parent.Box.Context != FormattingContext.Grid)
         {
-            basis = parent.BorderBox.Width - parent.Border.Horizontal - parent.Padding.Horizontal;
+            // Margin percentages are of the containing block's inline size (CSS Box 4 section 3), its height in a vertical writing mode.
+            basis = IsVertical(parent)
+                ? parent.BorderBox.Height - parent.Border.Vertical - parent.Padding.Vertical
+                : parent.BorderBox.Width - parent.Border.Horizontal - parent.Padding.Horizontal;
         }
 
         return Px(margin.Value / 100 * basis);

@@ -1256,7 +1256,7 @@ internal sealed partial class StyleComputer
             ComponentValue p = _parts[0];
             if (p.Kind == ComponentValueKind.Token && p.Token.Kind == CssTokenKind.Url)
             {
-                spec = new ClipPathSpec(ClipPathKind.Reference, "url(\"" + p.Token.Value + "\")") { Url = p.Token.Value };
+                spec = new ClipPathSpec(ClipPathKind.Reference, "url(" + RecursiveAI.OneHtml.Css.CssSerializer.SerializeString(p.Token.Value) + ")") { Url = p.Token.Value };
                 return true;
             }
 
@@ -1266,7 +1266,7 @@ internal sealed partial class StyleComputer
                 {
                     if (!c.IsWhitespace && c.Kind == ComponentValueKind.Token && c.Token.Kind == CssTokenKind.QuotedString)
                     {
-                        spec = new ClipPathSpec(ClipPathKind.Reference, "url(\"" + c.Token.Value + "\")") { Url = c.Token.Value };
+                        spec = new ClipPathSpec(ClipPathKind.Reference, "url(" + RecursiveAI.OneHtml.Css.CssSerializer.SerializeString(c.Token.Value) + ")") { Url = c.Token.Value };
                         return true;
                     }
                 }

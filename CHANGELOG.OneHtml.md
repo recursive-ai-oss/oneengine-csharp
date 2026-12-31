@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - `timeline-trigger` takes a name, a source or both; `animation-trigger` and `timeline-trigger-source` reject invalid values.
 - `timeline-trigger`, its activation and active ranges, `scroll-timeline` and `view-timeline` serialize from their longhands in the shortest form.
+### Fixed (layer names, transform properties, palette mixes)
+
+- An `@layer` rule with an invalid layer name is ignored whole, and `insertRule` refuses it. `LayerRule.IsValid` (new) says which.
+- A registered `<transform-function>` or `<transform-list>` computes with absolute lengths and resolved math functions.
+- A computed `palette-mix()` has its calculated percentages worked out, also under an animation.
+- `(display-mode: unframed)` is a known media query.
 ### Added (events)
 
 - `DomEvent.CurrentTargetInShadowTree`: whether the current target was in a shadow tree when the event path was built (DOM 2.9), which decides `window.event`.

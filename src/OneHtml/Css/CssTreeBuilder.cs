@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -26,9 +27,9 @@ internal sealed class CssTreeBuilder
     private readonly CancellationToken _cancel;
     private Token[] _t = [];
 
-    // A large text's tokens are gathered in rented pieces and copied out at their exact number, so that a page's sheets leave
-    // no half-used or outgrown arrays behind.
-    private const int PooledLength = 8 * 1024;
+    // Tokens and nodes are gathered in rented arrays and copied out at their exact number: a tree keeps no slack, and a parse that is
+    // thrown away at once, as a selector's or a value's is, costs its tree's size alone. Above this many nodes the array is not rented.
+    private const int MostRentedItems = 16 * 1024;
     private int _n; // tokens produced from the text itself (excludes re-tokenized unicode-range values)
     private int _total; // _n plus re-tokenized tokens
     private int[] _match = [];
@@ -71,17 +72,18 @@ internal sealed class CssTreeBuilder
 
     private CssTree Run(CssEntry entry)
     {
-        bool chunked = _text.Length >= PooledLength;
-        var tk = new CssTokenizer(_text, 0, _text.Length, _options.MaxTokens, false, true, null, 0, _cancel, chunked);
+        var tk = new CssTokenizer(_text, 0, _text.Length, _options.MaxTokens, false, true, null, 0, _cancel, chunked: true);
         tk.Run();
-        _t = chunked ? tk.JoinChunks() : tk.Tokens;
+        _t = tk.JoinChunks();
         _n = _total = tk.Count;
         _comments = tk.Comments;
         _commentInts = tk.CommentCount;
         _match = new int[_n];
         ComputeMatch(0, _n);
         bool oneNode = entry is CssEntry.ComponentValue or CssEntry.ComponentValueList or CssEntry.CommaSeparatedList;
-        _items = new Item[oneNode ? 1 : EstimateItems()];
+        int estimate = oneNode ? 1 : EstimateItems();
+        Item[]? rented = !oneNode && estimate <= MostRentedItems ? ArrayPool<Item>.Shared.Rent(estimate) : null;
+        _items = rented ?? new Item[estimate];
 
         _items[0] = new Item { Kind = CssNodeKind.Root, Parent = -1, FirstChild = -1, NextSibling = -1, Start = 0, End = _text.Length, Name = -1, Colon = -1, Open = -1, Close = -1, Semi = -1 };
         _itemCount = 1;
@@ -120,14 +122,19 @@ internal sealed class CssTreeBuilder
 
         // The tree lives as long as its style sheet: give back the unused part, and what was rented.
         // Only values tokenized a second time make the tokens' array grow past them.
-        if (_t.Length - _total > (chunked ? 0 : Math.Max(16, _total >> 3)))
+        if (_t.Length != _total)
         {
             _t = _t.AsSpan(0, _total).ToArray();
         }
 
-        if (_items.Length - _itemCount > Math.Max(4, _itemCount >> 3))
+        if (rented is not null || _items.Length - _itemCount > Math.Max(4, _itemCount >> 3))
         {
             _items = _items.AsSpan(0, _itemCount).ToArray();
+        }
+
+        if (rented is not null)
+        {
+            ArrayPool<Item>.Shared.Return(rented);
         }
 
         return new CssTree(_text, _t, _n, _match, _comments, _commentInts, _items, _itemCount, error, valuesFrom, valuesTo, groups)

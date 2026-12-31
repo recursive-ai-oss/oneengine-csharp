@@ -260,7 +260,7 @@ public sealed partial class MutableDocument
                     int next = e.IndexOf(d.KeyOf(c));
                     if (next >= 0 && _a.Parent[next] == i)
                     {
-                        if (e.Document.PlaceOf(next) < e.Document.PlaceOf(was))
+                        if (CameBefore(next, was))
                         {
                             reordered.Add(parent);
                         }
@@ -271,6 +271,31 @@ public sealed partial class MutableDocument
             }
 
             return reordered;
+        }
+
+        // Whether, of two children of one parent, the first stood before the second. Siblings that kept their order are next to one
+        // another or near it, so a short walk from the second finds the first; the order of the whole document is asked for only when
+        // it does not.
+        private bool CameBefore(int first, int second)
+        {
+            int after = _a.Next[second], before = _a.Prev[second];
+            for (int steps = 0; steps < 32 && (after >= 0 || before >= 0); steps++)
+            {
+                if (before == first)
+                {
+                    return true;
+                }
+
+                if (after == first)
+                {
+                    return false;
+                }
+
+                before = before >= 0 ? _a.Prev[before] : -1;
+                after = after >= 0 ? _a.Next[after] : -1;
+            }
+
+            return e.Document.PlaceOf(first) < e.Document.PlaceOf(second);
         }
 
         public bool WasSheetLink(ulong key)

@@ -226,6 +226,13 @@ public sealed partial class InteractivePage
             return used2;
         }
 
+        // CSSOM "resolved value": without a box a size is the computed value, and a computed length is absolute (CSS Values 4 section 6).
+        if (computed is not null && property is "width" or "height" or "min-width" or "min-height" or "max-width" or "max-height" or "flex-basis"
+            && computed.LoneSizeInPixels(property) is { } size)
+        {
+            return size;
+        }
+
         return computed is null ? string.Empty : WithAbsoluteImages(property, computed.GetComputedValue(property));
     }
 
