@@ -366,7 +366,12 @@ public sealed partial class BlockLayoutEngine
         return true;
     }
 
-    private bool NestedContext(int ti, out double firstH, out double outerH)
+    private const int MaxNestedContexts = 8;
+
+    private bool NestedContext(int ti, out double firstH, out double outerH) => NestedContext(ti, 0, out firstH, out outerH);
+
+    // depth counts the containers already climbed through, which is bounded so that deep nesting stays cheap.
+    private bool NestedContext(int ti, int depth, out double firstH, out double outerH)
     {
         firstH = outerH = 0;
         int m = -1;
@@ -475,6 +480,15 @@ public sealed partial class BlockLayoutEngine
             h = o.SpecH;
         }
 
+        // A container of no height of its own that is nested itself has the columns its own outer container makes: the rows of it
+        // are what cuts this one (Multicol 1 section 7 and Break 3 section 2).
+        double firstRow = double.NaN;
+        if (double.IsNaN(h) && !balanced && depth < MaxNestedContexts && NestedContext(m, depth + 1, out double first, out double rest))
+        {
+            firstRow = first;
+            h = rest;
+        }
+
         if (double.IsNaN(h) || double.IsInfinity(h) || h < 1)
         {
             return false;
@@ -489,7 +503,21 @@ public sealed partial class BlockLayoutEngine
             y += _frames[j].Box < 0 ? 0 : _frames[j].Y;
         }
 
-        double rem = y - (Math.Floor((y + Fragmenter.Eps) / h) * h);
+        double row = h;
+        if (!double.IsNaN(firstRow))
+        {
+            // The first of those rows is only as tall as what its own column has left.
+            if (y + Fragmenter.Eps < firstRow)
+            {
+                row = firstRow;
+            }
+            else
+            {
+                y -= firstRow;
+            }
+        }
+
+        double rem = y - (Math.Floor((y + Fragmenter.Eps) / row) * row);
         if (rem < 0)
         {
             rem = 0;
@@ -502,7 +530,7 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        firstH = h - rem;
+        firstH = row - rem;
         if (firstH < Fragmenter.Eps)
         {
             firstH = h;
