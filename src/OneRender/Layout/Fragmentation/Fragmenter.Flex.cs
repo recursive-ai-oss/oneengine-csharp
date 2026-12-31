@@ -363,7 +363,7 @@ internal sealed partial class Fragmenter
         for (int fi = 0; fi < _flexN; fi++)
         {
             FlexRec f = _flexes[fi];
-            if (FlexKnown(f.Frag) || UnderUnfolded(f.Frag))
+            if (_consumedFlex.Contains(f.Frag) || FlexKnown(f.Frag) || UnderUnfolded(f.Frag))
             {
                 continue;
             }

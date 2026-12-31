@@ -116,6 +116,7 @@ internal sealed partial class Fragmenter
         _unevenN = 0;
         _fgN = 0;
         ClearRelative();
+        ClearConsumed();
         if (_bmUsed)
         {
             Array.Clear(_bm);
@@ -133,6 +134,7 @@ internal sealed partial class Fragmenter
     internal void DropPlansFrom(int fragmentCount)
     {
         DropRelativeFrom(fragmentCount);
+        DropConsumedFrom(fragmentCount);
         while (_fgN > 0 && _fg[_fgN - 1].Frag >= fragmentCount)
         {
             _fgN--;
@@ -177,6 +179,10 @@ internal sealed partial class Fragmenter
 
         int planMark = _planN, rowMark = _rowN, spanMark = _spanN, pMark = _pN;
         _parallelDone = 0;
+        _consumedHeight = 0;
+        _consumedAt.Clear();
+        _consumedFlex.Clear();
+        bool consumed = false;
         _ufN = 0;
         _ufBN = 0;
         double unfoldedAt = double.NaN;
@@ -185,6 +191,19 @@ internal sealed partial class Fragmenter
             _flexCollect = true;
             double outH = PlanOnce(tree, in inp, ct);
             _flexCollect = false;
+            if (!consumed)
+            {
+                consumed = true;
+                if (_kind == FragmentationKind.Column && TryConsumeBreaks(tree, ref inp))
+                {
+                    _planN = planMark;
+                    _rowN = rowMark;
+                    _spanN = spanMark;
+                    _pN = pMark;
+                    continue;
+                }
+            }
+
             if (!TryUnfold(tree, ref inp, ct))
             {
                 if (_kind == FragmentationKind.Column && TryParallelFloats(tree, in inp))
@@ -492,6 +511,11 @@ internal sealed partial class Fragmenter
                         h = inp.ColHeight;
                     }
 
+                    if (_consumedHeight > 0 && spans == 0 && !inp.Nested)
+                    {
+                        h = Math.Min(_consumedHeight, avail);
+                    }
+
                     ClearRecord();
                     SliceResult sr = Slice(c0, c1, rs, ce, h, int.MaxValue, true);
                     if (h >= 1e29 || (!last && h < sr.MaxExtent) || (!balance && inp.HeightIsMax && sr.Count == 1 && !sr.Overflow && sr.MaxExtent < h))
@@ -616,7 +640,9 @@ internal sealed partial class Fragmenter
                     // The spanner follows the row above it; floats in that row reach below the spanner's own offset in the strip, so
                     // the gap is never negative (Multicol 1 section 6.1: the spanner is placed after the columns before it).
                     // A rendered legend lies in the fieldset's border, above the content box, where block layout put it.
-                    cursor += prevSpanner ? sp.Top - stripPos : Math.Max(0, sp.Top - stripPos);
+                    // A negative margin does pull it up over the columns before it (CSS2 section 8.3).
+                    double pull = _boxes.Make(_t.BoxOf(sp.Frag)) is var spanning && !spanning.IsNull ? Math.Min(0, MarginPxOf(spanning.Values.MarginTop, inp.ContentW)) : 0;
+                    cursor += prevSpanner ? sp.Top - stripPos : Math.Max(Math.Max(pull, -cursor), sp.Top - stripPos);
                     sp.OutY = cursor;
                     cursor += sp.Bottom - sp.Top;
                 }
