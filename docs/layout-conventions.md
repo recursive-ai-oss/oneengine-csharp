@@ -147,7 +147,7 @@ also when its border box lies below the break (Break 3 section 4.1: parallel flo
 
 **Positioned boxes and spanners in columns.** What overflows a box of a set height ahead of a `column-span: all` box inside it is
 balanced in the columns before the spanner (Multicol 1 section 6.1), and a positioned box whose static position is at the very end of
-such a row is balanced with it (section 7.1). A positioned box placed by its static position in a flex or grid container is cut by the
+such a row is balanced with it (section 7.1). A positioned box placed by its static position in a flex container is cut by the
 columns like any other unless the fragmenter moved that container's items. Beside a repeated table header or footer it is cut only
 where the column ends. The margin a flex item keeps after it in a row container of automatic height is dropped at a column break
 (Break 3 section 5.2). Each of these matches Chrome 156's black-box output.

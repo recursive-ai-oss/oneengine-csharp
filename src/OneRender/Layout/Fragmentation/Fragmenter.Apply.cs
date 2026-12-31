@@ -1579,8 +1579,9 @@ internal sealed partial class Fragmenter
     private bool SplitsHere(int c, int pi)
     {
         // An unfolded flex or grid container has moved its items, so the strip does not say where a box placed by its static position
-        // lies and it is not cut; in one left as it was laid out it is cut like any positioned box (CSS Break 3 section 5.1).
-        if (ParentIsFlexOrGrid(c) && !HasBlockOffset(c) && (ParentUnfolded(c) || !(_rH >= 1)))
+        // lies and it is not cut; in a flex container left as it was laid out it is cut like any positioned box (CSS Break 3 section
+        // 5.1). In a grid it stays whole while a column can hold it.
+        if (ParentIsFlexOrGrid(c) && !HasBlockOffset(c) && (ParentUnfolded(c) || !(_rH >= 1) || (_t.BorderBoxOf(c).Height <= _rH + Eps && ParentIsGrid(c))))
         {
             return false;
         }
@@ -1749,6 +1750,9 @@ internal sealed partial class Fragmenter
         int before = FindKEnd(cTop, p.KStart, p.KEnd, in p);
         return before == k - 1 ? before : k;
     }
+
+    // Only asked of a box whose parent is a flex or grid container.
+    private bool ParentIsGrid(int c) => _boxes.Make(_t.BoxOf(_t.ParentOf(c))).Context == FormattingContext.Grid;
 
     private bool ParentIsFlexOrGrid(int c)
     {

@@ -227,6 +227,8 @@ internal sealed partial class Fragmenter
         return reach;
     }
 
+    private bool IsContinuation(int fragment) => ((FragmentTraits)_t.TraitsOf(fragment) & FragmentTraits.BlockContinuesBefore) != 0;
+
     private bool IsEmptyPiece(int piece)
     {
         Rect r = _t.BorderBoxOf(piece);
@@ -372,7 +374,8 @@ internal sealed partial class Fragmenter
         for (int i = n - 1; i >= 0; i--)
         {
             double end = _lsTop[i] + _t.BorderBoxOf(_lsPath[i]).Height;
-            if (_lsGiven[i] && cutTop > end + Eps)
+            // The rest of a block an earlier spanner split has only what its height leaves, and keeps to it.
+            if (_lsGiven[i] && cutTop > end + Eps && !IsContinuation(_lsPath[i]))
             {
                 extra = cutBot - end;
                 break;
@@ -390,7 +393,7 @@ internal sealed partial class Fragmenter
             double origBot = _lsTop[i] + ar.Height;
             Insets border = _t.BorderOf(a), pad = _t.PaddingOf(a);
             double beforeH = Math.Max(0, cutTop - _lsTop[i]);
-            if (_lsGiven[i] && cutTop <= origBot + Eps)
+            if (_lsGiven[i] && (cutTop <= origBot + Eps || IsContinuation(a)))
             {
                 beforeH = Math.Min(beforeH, ar.Height);
             }
