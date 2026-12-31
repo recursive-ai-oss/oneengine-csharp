@@ -1695,7 +1695,7 @@ internal sealed partial class Fragmenter
 
                 // node was a box the gap cuts through: it grows by what its content moved, unless its height is fixed.
                 Rect r = _t.BorderBoxOf(node);
-                double grow = _gapForceGrow || SizedByContent(_boxes.Make(_t.BoxOf(node))) ? bottom : 0;
+                double grow = _gapForceGrow || GrowsWithContent(_boxes.Make(_t.BoxOf(node))) ? bottom : 0;
                 if (Math.Abs(grow) > Eps)
                 {
                     NoteMove(node, grow);

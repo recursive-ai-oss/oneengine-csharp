@@ -238,7 +238,8 @@ internal sealed partial class Fragmenter
             || v.Height.Kind != LengthKind.Auto || v.MaxHeight.Kind != LengthKind.None;
     }
 
-    private bool ClipsBlockOverflow(Box b) => b.Index == _viewportSource ? b.Values.ClipsDescendantPaint : b.Values.ClipsBlockOverflow;
+    // A table is as tall as its rows, so no overflow value on the table box hides any of them.
+    private bool ClipsBlockOverflow(Box b) => b.Index == _viewportSource || b.Context == FormattingContext.Table ? b.Values.ClipsDescendantPaint : b.Values.ClipsBlockOverflow;
 
     private bool Monolithic(Box b)
     {
@@ -292,7 +293,9 @@ internal sealed partial class Fragmenter
         if (b.Context is FormattingContext.Table or FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup
             or FormattingContext.TableRow or FormattingContext.TableCell or FormattingContext.TableColumn or FormattingContext.TableColumnGroup)
         {
-            return ScrollContainer(b) || b.Values.IsMulticol;
+            // CSS Overflow 3 section 3: overflow makes scroll containers of block, flex and grid containers, so of a cell but
+            // not of the table or its rows: overflow: hidden on a table leaves it to fragment like any other.
+            return (b.Context == FormattingContext.TableCell && ScrollContainer(b)) || b.Values.IsMulticol;
         }
 
         // CSS Flexbox 1 §12: a flex container fragments between its flex lines, and the items fragment inside. Items of one line sit

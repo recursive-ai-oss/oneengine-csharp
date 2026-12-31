@@ -4,11 +4,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (allocations of changing pages)
+
+- A paragraph that changes from layout to layout is held only for the layout that measured it, so restyles and structural edits on a warm page allocate nothing again.
+
+### Fixed (visited links under a state outside them)
+
+- A state of an ancestor or sibling that only a `:visited` rule sees (`div:hover a:visited`) repaints the link.
+
 ### Fixed (scroll buttons, pointer states, pseudo-element styles)
 
 - The physical and flow-relative names of a `::scroll-button()` direction are one button: their rules cascade together. The inline directions of `sideways-lr` were reversed.
 - A middle or right button press sets `:active`.
 - `getComputedStyle()` of `::first-line` and `::first-letter` answers when no rule styles them.
+### Fixed (patching after a layout that reuses the one before)
+
+- A layout that takes a subtree from the layout before keeps the order of its fragments, so that a resized image leaves a change the painted list is patched from instead of painting it again in full.
 
 ### Fixed (visited links)
 
