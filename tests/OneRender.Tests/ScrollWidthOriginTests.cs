@@ -17,6 +17,8 @@ public class ScrollWidthOriginTests
     [InlineData("writing-mode:vertical-rl", 204)]
     [InlineData("writing-mode:vertical-rl;direction:rtl", 204)]
     [InlineData("writing-mode:vertical-lr;direction:rtl", 216)]
+    [InlineData("display:flex;flex-direction:row-reverse", 196)]
+    [InlineData("display:flex;flex-direction:row-reverse;direction:rtl", 184)]
     public void ContentPastTheOriginDoesNotWidenTheBox(string flow, int width)
     {
         var md = MutableDocument.Parse("<!DOCTYPE html><body style='margin:0'><div id=w style='width:80px;height:80px;padding:1px 4px 8px 16px;border:solid;border-width:1px 50px 40px 4px;"

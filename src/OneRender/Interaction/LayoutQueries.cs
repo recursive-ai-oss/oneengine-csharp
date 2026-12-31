@@ -1162,7 +1162,8 @@ public sealed partial class LayoutQueries
         {
             // CSSOM View §6 and CSS Overflow 3 §2.2: the area reaches past the padding box only away from the scroll origin, so on a box
             // whose content starts at its right edge it is what lies past the left edge that makes it wider.
-            ScrollRange.Origin(in s.Values, f.Box.Context == FormattingContext.Flex, out bool flowsLeft, out _);
+            // Only the writing mode and direction turn it: a reversed flex container that does not scroll keeps the usual side.
+            ScrollRange.Origin(in s.Values, flexContainer: false, out bool flowsLeft, out _);
             if (flowsLeft)
             {
                 double near = f.ScrollableOverflow.X < 0 ? f.ScrollableOverflow.X : ChildStart(f, 0, 0);
