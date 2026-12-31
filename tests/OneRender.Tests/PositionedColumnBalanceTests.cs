@@ -16,6 +16,16 @@ public class PositionedColumnBalanceTests
     }
 
     [Fact]
+    public void PositionedContentThatFitsTheInFlowHeightDoesNotStretchTheColumns()
+    {
+        InteractivePage p = Ix.Page("<div id=m><div style='contain:size;height:100px'></div>"
+            + "<div style='position:relative;height:100px'><div style='position:absolute;contain:size;height:100px'></div></div>"
+            + "<div style='position:relative'><div style='position:absolute;contain:size;height:100px'></div></div></div>", 800, 600,
+            "#m{columns:2;width:200px}");
+        Assert.Equal(200, p.Layout.GetBoundingClientRect(Ix.Id(p, "m")).Height);
+    }
+
+    [Fact]
     public void APositionedBoxInARootColumnIsNotCutAtTheHeightOfTheBodysMargin()
     {
         InteractivePage p = Ix.Page("<div style='position:absolute;width:200px;line-height:100px'>a<br>b<br><span id=c>c</span></div>", 800, 600,
