@@ -212,7 +212,12 @@ public sealed partial class Painter
         var g = new TextGeometry(_tree, _hostEmptyNode, default, lh, true);
         if (g.TryContentRect(out Rect content))
         {
-            FillHostCaret(f, content.X, content.Y + leading, lh, in v);
+            // CSS Text 3 section 7.2: the empty line is the block's first, so text-indent moves the caret with the text it will hold.
+            double indent = v.Display.IsInlineLevel && v.Display.Inside == InnerDisplay.Flow
+                ? 0
+                : InlineWorker.IndentFor(in v, true, false, v.TextIndent.Resolve(content.Width));
+            double x = v.Direction == DirectionKind.Rtl ? content.X - indent : content.X + indent;
+            FillHostCaret(f, x, content.Y + leading, lh, in v);
         }
     }
 

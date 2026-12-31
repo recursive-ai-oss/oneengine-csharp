@@ -60,7 +60,6 @@ internal static class FormDefaults
         "progress{display:inline-block;box-sizing:border-box;inline-size:10em;block-size:1em;vertical-align:-0.2em;}" +
         "meter{display:inline-block;box-sizing:border-box;inline-size:5em;block-size:1em;vertical-align:-0.2em;}" +
         "fieldset{border-color:light-dark(#efefef,#bfbfbf);}" +
-        "fieldset>legend{width:fit-content;}" +
         // Chrome 156: the focus ring is `outline: -webkit-focus-ring-color auto 1px`; the ring itself is drawn from the palette, but the computed
         // width and color read 1px and rgb(16, 16, 16) (light scheme).
         "*|*:focus-visible{outline:auto 1px light-dark(#101010,#eeeeee);}" +

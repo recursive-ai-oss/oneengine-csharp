@@ -206,7 +206,7 @@ public sealed partial class FragmentTree
             new ReadOnlySpan<int>(src._glyphId, r.GlyphStart, r.GlyphCount),
             new ReadOnlySpan<double>(src._glyphX, r.GlyphStart, r.GlyphCount),
             new ReadOnlySpan<double>(src._glyphY, r.GlyphStart, r.GlyphCount),
-            new ReadOnlySpan<int>(src._glyphCluster, r.GlyphStart, r.GlyphCount), r.SyntheticBold, r.SyntheticSlant, r.Upright, r.Wait);
+            new ReadOnlySpan<int>(src._glyphCluster, r.GlyphStart, r.GlyphCount), r.SyntheticBold, r.SyntheticSlant, r.Upright, r.Wait, r.UprightOrigin);
         if (rd >= 0)
         {
             _garbageRuns++;
@@ -297,7 +297,7 @@ public sealed partial class FragmentTree
 
         GlyphRun a = _runs[ra], b = o._runs[rb];
         return ReferenceEquals(a.Face, b.Face) && ReferenceEquals(a.Wait, b.Wait) && a.FontSize == b.FontSize && a.TextStart == b.TextStart && a.TextLength == b.TextLength
-            && a.RightToLeft == b.RightToLeft && a.GlyphCount == b.GlyphCount && a.SyntheticBold == b.SyntheticBold && a.SyntheticSlant == b.SyntheticSlant && a.Upright == b.Upright
+            && a.RightToLeft == b.RightToLeft && a.GlyphCount == b.GlyphCount && a.SyntheticBold == b.SyntheticBold && a.SyntheticSlant == b.SyntheticSlant && a.Upright == b.Upright && a.UprightOrigin == b.UprightOrigin
             && new ReadOnlySpan<int>(_glyphId, a.GlyphStart, a.GlyphCount).SequenceEqual(new ReadOnlySpan<int>(o._glyphId, b.GlyphStart, b.GlyphCount))
             && new ReadOnlySpan<double>(_glyphX, a.GlyphStart, a.GlyphCount).SequenceEqual(new ReadOnlySpan<double>(o._glyphX, b.GlyphStart, b.GlyphCount))
             && new ReadOnlySpan<double>(_glyphY, a.GlyphStart, a.GlyphCount).SequenceEqual(new ReadOnlySpan<double>(o._glyphY, b.GlyphStart, b.GlyphCount))
@@ -374,7 +374,7 @@ public sealed partial class FragmentTree
                 Array.Copy(_glyphX, g.GlyphStart, gx, at, g.GlyphCount);
                 Array.Copy(_glyphY, g.GlyphStart, gy, at, g.GlyphCount);
                 Array.Copy(_glyphCluster, g.GlyphStart, gc, at, g.GlyphCount);
-                runs[m] = new GlyphRun(g.Face, g.FontSize, at, g.GlyphCount, g.TextStart, g.TextLength, g.RightToLeft) { SyntheticBold = g.SyntheticBold, SyntheticSlant = g.SyntheticSlant, Upright = g.Upright, Wait = g.Wait };
+                runs[m] = new GlyphRun(g.Face, g.FontSize, at, g.GlyphCount, g.TextStart, g.TextLength, g.RightToLeft) { SyntheticBold = g.SyntheticBold, SyntheticSlant = g.SyntheticSlant, Upright = g.Upright, UprightOrigin = g.UprightOrigin, Wait = g.Wait };
                 at += g.GlyphCount;
             }
 

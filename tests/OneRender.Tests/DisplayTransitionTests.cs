@@ -1,6 +1,7 @@
 using System.Linq;
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Style;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -34,5 +35,22 @@ public class DisplayTransitionTests
         p.Focus(p.Page.Document.GetElementById("a"));
         p.Advance(0);
         Assert.Equal(["float"], p.GetAnimations().Select(a => a.TransitionProperty));
+    }
+
+    // CSS Containment 2 section 4: while content-visibility moves to or from hidden, the contents are not skipped until the hidden end.
+    [Theory]
+    [InlineData("visible", "hidden", -90, ContentVisibilityKind.Visible)]
+    [InlineData("hidden", "visible", -10, ContentVisibilityKind.Visible)]
+    public void ContentVisibilityStaysShownBetweenTheEndsOfItsTransition(string before, string after, int delay, ContentVisibilityKind shown)
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<!doctype html><div id=a tabindex=0><div>x</div></div><style>#a{content-visibility:" + before + "}#a:focus{transition:content-visibility 100s linear "
+            + delay + "s allow-discrete;content-visibility:" + after + "}</style>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        RecursiveAI.OneHtml.Node a = p.Page.Document.GetElementById("a");
+        p.Advance(0);
+        p.Focus(a);
+        p.Advance(0);
+        Assert.Equal(shown, p.Page.Styled.FindBySource(a.Index).Values.ContentVisibility);
     }
 }

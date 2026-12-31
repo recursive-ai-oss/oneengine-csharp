@@ -645,6 +645,9 @@ internal sealed partial class InlineWorker
         return false;
     }
 
+    // LRE, RLE, LRO and RLO: not PDF, and not the isolate controls, which keep a level.
+    private static bool OpensEmbedding(char c) => c is '\u202A' or '\u202B' or '\u202D' or '\u202E';
+
     private static bool IsBidiControl(char c) => c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069';
 
     // A break that UAX #14 puts before a closing bidi control (a PDI or PDF after a space) is also a break after the control: the
@@ -884,7 +887,14 @@ internal sealed partial class InlineWorker
                 {
                     // A start edge takes the level of the content after it and an end edge the level of the content before it, so a
                     // box's edges stay next to its content when the line is reordered.
+                    // The controls that open an embedding or an override have no level of their own (UAX #9 rule X9), so a box that
+                    // starts with one takes the level of the content after it.
                     int p = e.Start;
+                    while (e.Kind == EK.Open && p + 1 < _n && OpensEmbedding(_t[p]))
+                    {
+                        p++;
+                    }
+
                     e.Level = e.Kind == EK.Open ? LevelAt(p) : LevelAt(p - 1);
                     e.Flags |= (e.Level & 1) != 0 ? EF.Rtl : EF.None;
                     AddElem(in e, null);
@@ -1682,7 +1692,9 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.IsFlowRoot && bv.Frame != FlowFrame.HorizontalTb && bv.OwnFrame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container
-            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || bv.Ext.BaselineSource != 0) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
+            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || bv.Ext.BaselineSource != 0)
+            // A textarea asked for its last baseline has none to give and is centred, as any scroll container (below).
+            && !(bv.Control == OneRender.Forms.ControlKind.TextArea && bv.Ext.BaselineSource == 2) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
         {
             // A vertical-lr box among vertical-rl lines: its last line box (the one on the right), or its first under baseline-source: first, holds
             // the baseline, which is the middle of that line (CSS Inline 3 §3.2 and §5). The fragment's content is in page terms, so measure
@@ -2420,6 +2432,15 @@ internal sealed partial class InlineWorker
                         return best;
                     }
 
+                    inColumnsDone = true;
+                }
+
+                // CSS Align 3 section 9.1, for an inline-block's last baseline: a block inside it that is a scroll container gives its
+                // block-end margin edge, whatever lines it holds (observed in Chrome).
+                if (!first && !inColumnsDone && !v.IsOutOfFlow && cur.Box.Level == BoxLevel.Block && cur.Box.Kind == BoxKind.Container && cur.Box.Context is FormattingContext.Block or FormattingContext.FlowRoot
+                    && v.IsScrollContainer && v.Control == OneRender.Forms.ControlKind.None && v.OwnFrame == FlowFrame.HorizontalTb && !v.HidesBaseline)
+                {
+                    best = off + r.Y + r.Height + (v.MarginBottom.IsAuto ? 0 : v.MarginBottom.Resolve(r.Width));
                     inColumnsDone = true;
                 }
 

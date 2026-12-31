@@ -952,7 +952,8 @@ public sealed partial class BlockLayoutEngine
 
             if (b.Values.Frame == FlowFrame.HorizontalTb && double.IsNaN(cw) && ContainedGridExtent(b, columns: true) is var gw && !double.IsNaN(gw))
             {
-                cmin = cmax = gw;
+                cmin = ContainedGridExtent(b, columns: true, minContent: true);
+                cmax = gw;
             }
 
             _minContent[b.Index] = cmin;

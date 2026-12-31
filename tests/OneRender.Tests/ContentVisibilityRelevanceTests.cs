@@ -122,6 +122,23 @@ public class ContentVisibilityRelevanceTests
     }
 
     [Fact]
+    public void AReferenceMadeWhileAnElementSkipsDoesNotWakeIt()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><body style='margin:0'><div style='position:relative'>"
+            + "<div id=lock style='content-visibility:auto'><div id=in style='anchor-name:--a;width:200px;height:20px'></div></div>"
+            + "<div id=b></div></div><div style='height:5000px'></div>");
+        InteractivePage p = InteractivePage.Create(md, StructuralEditEqualityTests.Options());
+        double time = 0;
+        Frame(p, ref time);
+        p.ScrollViewport(new ScrollToOptions { Top = 4000 });
+        Frame(p, ref time);
+        Frame(p, ref time);
+        Assert.True(p.Layout.IsContentSkipped(md.GetElementById("in")));
+        md.GetElementById("b").SetAttribute("style", "position:absolute;left:anchor(--a right,0px);width:10px;height:10px");
+        Assert.True(p.Layout.IsContentSkipped(md.GetElementById("in")));
+    }
+
+    [Fact]
     public void AFrameWithNothingMovedAllocatesNothing()
     {
         InteractivePage p = Ix.Page(Body);

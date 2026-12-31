@@ -61,6 +61,20 @@ public class CaretShapeTests
         Assert.Equal(12, Assert.Single(Red(p)).Box.Width, 1.0);
     }
 
+    // CSS Text 3 section 7.2: the line an empty editing host will hold is its first, so text-indent applies to its caret.
+    [Theory]
+    [InlineData("text-indent:50px", 50)]
+    [InlineData("text-indent:25%", 50)]
+    [InlineData("text-indent:50px hanging", 0)]
+    public void TheCaretOfAnEmptyHostIsIndented(string style, double x)
+    {
+        MutableDocument md = MutableDocument.Parse(
+            "<!DOCTYPE html><body style='margin:0'><div id=ed contenteditable style='font:20px/1 Liberation Mono;width:200px;caret-color:#f00;" + style + "'></div>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 100 });
+        p.CollapseSelection(md.Root.LastChild.LastChild.LastChild, 0);
+        Assert.Equal(x, Assert.Single(Red(p)).Box.X, 1.0);
+    }
+
     [Fact]
     public void ACaretThatDoesNotBlinkStaysOn()
     {

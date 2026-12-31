@@ -866,9 +866,8 @@ public sealed partial class HtmlFrontEnd
             }
             else
             {
-                // As Chrome draws it: the box of an img's alt text, the 16 px icon before the text, on one line.
+                // As Chrome draws it: the box of an img's alt text, the 16 px icon before the text. The text wraps where the box is narrower.
                 v.BrokenImage = 3;
-                v.TextWrapMode = TextWrapModeKind.NoWrap;
                 SetIconHeight(ref v);
                 v.TextIndent = Length.FromPx((v.TextIndent.Kind == LengthKind.Px ? v.TextIndent.Value : 0) + 16);
                 if (v.Display.IsInlineLevel && v.Display.Inside == InnerDisplay.Flow)
@@ -1008,11 +1007,32 @@ public sealed partial class HtmlFrontEnd
                 return AdjustColorInput(element, style, parentStyle);
             }
 
+            // HTML rendering section 15.3.1 makes br a newline and wbr a break opportunity. Browsers keep them so whatever float and
+            // clear say of wbr, or float says of br (br keeps clear, for its clear attribute).
+            ref readonly ComputedValues own = ref _tree.Styles[style];
+            if ((own.Floating != FloatKind.None || own.Clear != ClearKind.None) && (IsHtmlTag(element, "wbr") || (own.Floating != FloatKind.None && IsHtmlTag(element, "br"))))
+            {
+                return LineBreakStyle(style, IsHtmlTag(element, "wbr"));
+            }
+
             // HTML §15.3.13: a floated or absolutely positioned legend is out of flow, so it is not the rendered legend.
-            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle, !IsHtmlTag(element.Parent, "fieldset")) : style;
+            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle) : style;
         }
 
         return AdjustControl(element, kind, style, parentStyle);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private StyleId LineBreakStyle(StyleId style, bool opportunity)
+    {
+        ComputedValues v = _tree.Styles[style];
+        v.Floating = FloatKind.None;
+        if (opportunity)
+        {
+            v.Clear = ClearKind.None;
+        }
+
+        return _tree.Styles.Derive(style, in v);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1071,6 +1091,21 @@ public sealed partial class HtmlFrontEnd
                     v.Height = Length.Auto;
                 }
             }
+        }
+
+        // Text fields, textareas, date fields and lists are widgets of their own: multi-column properties do not split them (Multi-column 1 section 2).
+        if (kind is ControlKind.TextField or ControlKind.Password or ControlKind.TextArea or ControlKind.Temporal or ControlKind.SelectMenu or ControlKind.SelectList)
+        {
+            v.ColumnCount = 0;
+            v.ColumnWidth = Length.Auto;
+            v.ColumnHeight = Length.Auto;
+        }
+
+        // HTML rendering, text entry widgets: the used line-height of an input is never less than normal.
+        if (kind is ControlKind.TextField or ControlKind.Password && HasLineHeight(in v)
+            && FormMetrics.UsedLineHeight(fonts, in v) < FormMetrics.LineSpacing(fonts, in v, withGap: true))
+        {
+            v.LineHeight = Length.Normal;
         }
 
         bool native = v.Appearance != AppearanceKind.None && (!v.AppearanceDisabled || kind == ControlKind.SelectMenu);
@@ -1751,7 +1786,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §15.3.13: the rendered legend is blockified and establishes a formatting context. Layout places it over the fieldset's top border.
-    private StyleId AdjustLegend(StyleId style, StyleId parentStyle, bool throughContents)
+    private StyleId AdjustLegend(StyleId style, StyleId parentStyle)
     {
         StyleTable table = _tree.Styles;
         if (table[parentStyle].SkipsContents)
@@ -1763,9 +1798,9 @@ public sealed partial class HtmlFrontEnd
         ComputedValues v = table[style];
         v.Display = v.Display.Blockified();
         v.Control = ControlKind.Legend;
-        if (throughContents && v.Width.Kind == LengthKind.Auto)
+        // HTML §15.3.13: the rendered legend, and no other legend child, uses the fit-content size when its width is auto.
+        if (v.Width.Kind == LengthKind.Auto)
         {
-            // The user agent sheet gives a fieldset's own legend child a fit-content width; the one inside display: contents elements is the same box.
             v.Width = new Length(LengthKind.FitContent, 0);
         }
 
@@ -1855,6 +1890,30 @@ public sealed partial class HtmlFrontEnd
     private static double MenulistLine(Layout.IFontProvider? fonts, in ComputedValues v) =>
         HasLineHeight(in v) ? FormMetrics.UsedLineHeight(fonts, in v) : FormMetrics.LineSpacing(fonts, in v, withGap: false);
 
+    private static string Cased(string text, TextTransformKind transform)
+    {
+        if (transform == TextTransformKind.None)
+        {
+            return text;
+        }
+
+        Span<char> mapped = stackalloc char[Text.CaseMapping.MaxMapped];
+        var shown = new System.Text.StringBuilder(text.Length);
+        bool inWord = false;
+        foreach (System.Text.Rune rune in text.EnumerateRunes())
+        {
+            int cp = rune.Value;
+            int n = transform == TextTransformKind.Uppercase ? Text.CaseMapping.Upper(cp, default, mapped)
+                : transform == TextTransformKind.Lowercase ? Text.CaseMapping.Lower(cp, default, false, false, mapped)
+                : !inWord && System.Text.Rune.IsLetter(rune) ? Text.CaseMapping.Title(cp, default, mapped)
+                : rune.EncodeToUtf16(mapped);
+            inWord = System.Text.Rune.IsLetterOrDigit(rune) || cp is '\'' or 0x2019;
+            shown.Append(mapped[..n]);
+        }
+
+        return shown.ToString();
+    }
+
     private void AdjustMenulist(LayoutNode select, ref ComputedValues v, Layout.IFontProvider? fonts, bool borderBox, bool native, in ComputedValues parent)
     {
         double widest = 0;
@@ -1871,7 +1930,8 @@ public sealed partial class HtmlFrontEnd
                     double indent = !o.Parent.Equals(select) && IsHtmlTag(o.Parent, "optgroup") ? 15 : 0;
                     // The letter spacing of the theme's small text is part of the width Safari on iOS gives the drop-down; the shaper leaves it out.
                     double spacing = FormTheme == FormTheme.Ios && v.LetterSpacing.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc ? v.LetterSpacing.Resolve(v.FontSize) * label.Length : 0;
-                    widest = Math.Max(widest, fonts.Shape(label, in v).Width + indent + spacing);
+                    // The options are shown in the select's case (CSS Text 3 section 2.1), so that is the text measured.
+                    widest = Math.Max(widest, fonts.Shape(Cased(label, v.TextTransform), in v).Width + indent + spacing);
                 }
             }
         }
@@ -2141,6 +2201,21 @@ public sealed partial class HtmlFrontEnd
             if (!IsDisplayNone(o) && (o.Parent.Equals(select) || !IsDisplayNone(o.Parent)))
             {
                 return true;
+            }
+        }
+
+        // HTML section 4.10.7: options may also be wrapped in div elements. One level is looked through, as for optgroup.
+        for (LayoutNode wrapper = select.FirstChild; !wrapper.IsNull; wrapper = wrapper.NextSibling)
+        {
+            if (wrapper.Kind == NodeKind.Element && IsHtmlTag(wrapper, "div") && !IsDisplayNone(wrapper))
+            {
+                for (LayoutNode o = wrapper.FirstChild; !o.IsNull; o = o.NextSibling)
+                {
+                    if (o.Kind == NodeKind.Element && IsHtmlTag(o, "option") && !IsDisplayNone(o))
+                    {
+                        return true;
+                    }
+                }
             }
         }
 

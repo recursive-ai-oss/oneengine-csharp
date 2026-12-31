@@ -1230,6 +1230,13 @@ public sealed partial class LayoutQueries
             reach -= bottomGutter;
         }
 
+        // HTML §15.5.14: a textarea scrolls its text, and an empty one still has the line its caret stands on.
+        if (f.Box.Values.Control == Forms.ControlKind.TextArea)
+        {
+            double line = Forms.FormMetrics.UsedLineHeight(_styled.Styles.Fonts, in f.Box.Values);
+            reach = Math.Max(reach, f.Border.Top + f.Padding.Vertical + line);
+        }
+
         double zoom = Z(s);
         int height = Math.Max(client, Round((reach - f.Border.Top) / zoom));
         return height;

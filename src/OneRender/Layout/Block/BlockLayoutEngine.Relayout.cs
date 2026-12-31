@@ -1594,7 +1594,7 @@ public sealed partial class BlockLayoutEngine
 
             Box b = boxes.Make(bi);
             ref readonly ComputedValues v = ref b.Values;
-            if (v.IsMulticol || v.Control != OneRender.Forms.ControlKind.None || b.Context >= FormattingContext.Table || v.OwnFrame != FlowFrame.HorizontalTb || v.Frame != FlowFrame.HorizontalTb)
+            if (v.IsMulticol || v.IsScrollContainer || v.Control != OneRender.Forms.ControlKind.None || b.Context >= FormattingContext.Table || v.OwnFrame != FlowFrame.HorizontalTb || v.Frame != FlowFrame.HorizontalTb)
             {
                 return false;
             }
