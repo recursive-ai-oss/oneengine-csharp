@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (events on scroll markers)
+
+- `TryGetEventPseudoElement` names `::scroll-marker` (`PseudoElementTarget.ScrollMarker`) for pointer, mouse, click and double-click events on an element's marker.
+
 ### Fixed (hover after a top layer change)
 
 - A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
