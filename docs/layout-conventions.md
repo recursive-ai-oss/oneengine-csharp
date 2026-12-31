@@ -133,6 +133,15 @@ So `c++`, `a}b`, `a/b`, `and/or`, `a|b` and `http://x.test/a/b` stay whole: a UR
 a set height ends, not where that block ends (Multicol 1 section 7, Break 3 section 5.1). This applies to balanced columns, and to
 `column-fill: auto` in a container with no height of its own, but not to columns nested in an outer fragmented flow.
 
+**Forced breaks in columns and parallel flows.** A forced break uses up the rest of its column (Break 3 section 4): a box of automatic
+height that holds the break grows by that room, a box of a set height does not, and what follows such a box stays where it was
+(section 2.1: its overflow is a parallel flow). The columns are reshaped this way only where it shows: the break lies in a box of a set
+height or in a positioned box, or the box after it has a negative top margin, which is kept and may reach above the column (section
+5.2). Balanced columns with at least as many forced segments as columns are as tall as the tallest segment. In a column flex container
+each line breaks on its own; a forced break before the first item of a later line moves that item only when a margin or alignment has
+put it below the container's start (Chrome 156, from the reftests `css-break/flexbox/multi-line-column-flex-fragmentation-039` and
+`-040`).
+
 **Floats at a forced page break.** A float whose margin box starts before a forced break and ends within that page stays on the page,
 also when its border box lies below the break (Break 3 section 4.1: parallel flows).
 

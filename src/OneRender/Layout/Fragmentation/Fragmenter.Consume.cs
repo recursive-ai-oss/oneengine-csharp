@@ -234,7 +234,7 @@ internal sealed partial class Fragmenter
             {
                 // Flexbox section 12.1: a forced break before the first item of a later line of a column container is one before the
                 // container. It does not cut the lines beside it where the line starts; an item that a margin or alignment has put
-                // below the start moves on by itself (black-box evidence: docs/layout-conventions.md).
+                // below the start moves on by itself (see docs/layout-conventions.md, parallel flows).
                 result.SideBySide = true;
                 if (top > f.Top + Eps)
                 {
