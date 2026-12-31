@@ -853,6 +853,19 @@ public sealed partial class InteractivePage
         return (text.ToString(), new Vector2((float)box.Values.BorderLeftWidth, (float)box.Values.BorderTopWidth));
     }
 
+    private static bool InSkippedContent(StyledNode node)
+    {
+        for (StyledNode above = node.Parent; !above.IsNull; above = above.Parent)
+        {
+            if (above.Values.SkipsContents || above.Values.AutoSkipped)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The elements with a view transition name, in the order they paint; null when two share a name.
     private List<Captured>? CollectNamedElements(ActiveTransition active, CancellationToken cancellationToken)
     {
@@ -933,8 +946,9 @@ public sealed partial class InteractivePage
                 continue;
             }
 
+            // CSS View Transitions 1 section 7.3.1: an element in content that is skipped (CSS Containment 2 section 4) is not captured.
             StyledNode node = _page.Styled.FindBySource(element.Index);
-            if (node.IsNull)
+            if (node.IsNull || InSkippedContent(node))
             {
                 continue;
             }

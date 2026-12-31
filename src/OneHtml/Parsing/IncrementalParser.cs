@@ -487,16 +487,32 @@ public sealed class IncrementalParser
         return false;
     }
 
+    private const int DecodePiece = 32 * 1024;
+
     private ParserResult FeedBytes(ReadOnlySpan<byte> bytes, bool final, CancellationToken cancellationToken)
     {
         _decoder ??= new StreamDecoder(_options, _limits);
-        _decoder.Push(bytes, final, ref _decoded, out int n, cancellationToken);
-        _tb.MetaEncodingTentative = !_decoder.Sniffed || _decoder.Confidence == EncodingConfidence.Tentative;
-        if (n > 0)
+        if (bytes.Length > DecodePiece)
         {
-            _tz.AppendInput(_decoded.AsSpan(0, n));
+            // No decoder makes more characters than it reads bytes, so the pieces below grow nothing.
+            _tz.Reserve(bytes.Length);
         }
 
+        // Decoded a piece at a time: a document that arrives whole would otherwise be held once more as bytes and once more as characters,
+        // each in an array of its size.
+        do
+        {
+            int take = Math.Min(bytes.Length, DecodePiece);
+            _decoder.Push(bytes[..take], final && take == bytes.Length, ref _decoded, out int n, cancellationToken);
+            bytes = bytes[take..];
+            if (n > 0)
+            {
+                _tz.AppendInput(_decoded.AsSpan(0, n));
+            }
+        }
+        while (!bytes.IsEmpty);
+
+        _tb.MetaEncodingTentative = !_decoder.Sniffed || _decoder.Confidence == EncodingConfidence.Tentative;
         return final ? Result(ParserStatus.NeedMoreInput) : Run(cancellationToken);
     }
 

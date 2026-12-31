@@ -1817,7 +1817,7 @@ internal sealed partial class RuleGatherer
         {
             // The user-agent sheets have two media-dependent rules. The shared rules are kept for each answer to (scripting); they were
             // gathered without forced colors (which changes links), so a context with forced colors on gathers its own.
-            if (!_ctx.Media.ForcedColors && SharedUserAgentRules.For(_db.Quirks, _ctx.Media.Scripting != "none") is { } shared && shared.Rules.Count <= _opts.MaxRules && shared.Sheets.Count <= _opts.MaxSheets && shared.KeyframeEntries.Count <= _opts.MaxRules)
+            if (!_ctx.Media.ForcedColors && SharedUserAgentRules.For(_db.Quirks, _ctx.Media.Scripting != "none", _doc.IsXmlContent) is { } shared && shared.Rules.Count <= _opts.MaxRules && shared.Sheets.Count <= _opts.MaxSheets && shared.KeyframeEntries.Count <= _opts.MaxRules)
             {
                 UseShared(shared);
                 PrepareReuse();
@@ -1885,9 +1885,17 @@ internal sealed partial class RuleGatherer
         return _db;
     }
 
+    // Set to build the shared rules of XML documents, which parse no document of that kind.
+    internal bool XmlUserAgent { get; init; }
+
     private void RunUserAgent(Stack<Frame> frames)
     {
         Run(frames, UserAgentSheets.Standard, StyleOrigin.UserAgent, default, null, null);
+        if (!XmlUserAgent && !_doc.IsXmlContent)
+        {
+            Run(frames, UserAgentSheets.HtmlDocumentsOnly, StyleOrigin.UserAgent, default, null, null);
+        }
+
         if (_db.Quirks)
         {
             Run(frames, UserAgentSheets.Quirks, StyleOrigin.UserAgent, default, null, null);
@@ -4121,6 +4129,11 @@ internal sealed partial class RuleGatherer
     private void LayerRule(Stack<Frame> frames, Frame f, CssNode n)
     {
         LayerRule lr = n.AsLayer()!.Value;
+        if (!lr.IsValid)
+        {
+            return;
+        }
+
         IReadOnlyList<string> names = lr.Names;
         if (lr.IsStatement)
         {
@@ -5321,22 +5334,25 @@ internal sealed partial class RuleGatherer
 /// <summary>The flattened, indexed user-agent rules of each compatibility mode and scripting answer, built on first use and immutable afterwards, so any number of documents and threads share them.</summary>
 internal static class SharedUserAgentRules
 {
-    private static readonly Lazy<RuleDatabase> Standard = Make(false, false);
-    private static readonly Lazy<RuleDatabase> Quirks = Make(true, false);
-    private static readonly Lazy<RuleDatabase> StandardScripting = Make(false, true);
-    private static readonly Lazy<RuleDatabase> QuirksScripting = Make(true, true);
+    private static readonly Lazy<RuleDatabase> Standard = Make(false, false, false);
+    private static readonly Lazy<RuleDatabase> Quirks = Make(true, false, false);
+    private static readonly Lazy<RuleDatabase> Xml = Make(false, false, true);
+    private static readonly Lazy<RuleDatabase> StandardScripting = Make(false, true, false);
+    private static readonly Lazy<RuleDatabase> QuirksScripting = Make(true, true, false);
+    private static readonly Lazy<RuleDatabase> XmlScripting = Make(false, true, true);
 
     /// <param name="quirks">Whether the document is in quirks mode.</param>
     /// <param name="scripting">Whether <c>@media (scripting)</c> matches.</param>
-    public static RuleDatabase For(bool quirks, bool scripting) =>
-        (scripting ? (quirks ? QuirksScripting : StandardScripting) : (quirks ? Quirks : Standard)).Value;
+    /// <param name="xml">Whether the document is an XML one, which is never in quirks mode.</param>
+    public static RuleDatabase For(bool quirks, bool scripting, bool xml) =>
+        (xml ? (scripting ? XmlScripting : Xml) : scripting ? (quirks ? QuirksScripting : StandardScripting) : (quirks ? Quirks : Standard)).Value;
 
-    private static Lazy<RuleDatabase> Make(bool quirks, bool scripting) => new(() => Build(quirks, scripting), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static Lazy<RuleDatabase> Make(bool quirks, bool scripting, bool xml) => new(() => Build(quirks, scripting, xml), LazyThreadSafetyMode.ExecutionAndPublication);
 
-    private static RuleDatabase Build(bool quirks, bool scripting)
+    private static RuleDatabase Build(bool quirks, bool scripting, bool xml)
     {
         StyleContext context = scripting ? StyleContext.Default.WithMedia(MediaFeatures.Default with { Scripting = "enabled" }) : StyleContext.Default;
-        RuleDatabase db = new RuleGatherer(Document.Parse(quirks ? string.Empty : "<!doctype html>"), context, new StyleSourceOptions(), default).BuildUserAgentOnly();
+        RuleDatabase db = new RuleGatherer(Document.Parse(quirks ? string.Empty : "<!doctype html>"), context, new StyleSourceOptions(), default) { XmlUserAgent = xml }.BuildUserAgentOnly();
 
         // The only state a user-agent pseudo-element rule reads is whether a placeholder is shown (a value the host changes), which no consumer of
         // HasInteractivePseudoElementRules (generated content in the accessibility tree) reads. A cached pseudo-element style still follows it (PseudoAnyDynamic).

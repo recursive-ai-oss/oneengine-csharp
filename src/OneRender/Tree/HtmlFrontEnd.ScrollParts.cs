@@ -205,7 +205,12 @@ public sealed partial class HtmlFrontEnd
                     _tree.SetPartOwner(_madePseudo, cur.Index);
                 }
 
-                if (ScrollValues(sn.Index).IsScrollContainer && (sn.Values.Ext.ScrollMarkerGroup & 3) != 0)
+                if (!ScrollValues(sn.Index).IsScrollContainer)
+                {
+                    // The columns of a multicol the container scrolls have their markers in its group too, after the element's own.
+                    AddColumnMarkers(styles, cur, sn.Index, groupIdx, depth);
+                }
+                else if ((sn.Values.Ext.ScrollMarkerGroup & 3) != 0)
                 {
                     descend = false;
                 }
@@ -273,8 +278,8 @@ public sealed partial class HtmlFrontEnd
         return cs;
     }
 
-    // CSS Multicol 2: a multicol scroll container whose ::column::scroll-marker has content gets one marker per column in the container's group,
-    // after the markers of the elements inside it. How many columns there are is known only after layout, so the page lays out first with the
+    // CSS Multicol 2: a multicol container whose ::column::scroll-marker has content gets one marker per column, in its own group when it is a
+    // scroll container and otherwise in the group of the container that scrolls it. How many columns there are is known only after layout, so the page lays out first with the
     // count it last measured (none the first time) and builds again when the count differs (see HtmlPage.SyncColumnMarkers).
     private void AddColumnMarkers(StyleSource styles, LayoutNode owner, int ownerIdx, int groupIdx, int depth)
     {

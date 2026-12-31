@@ -1372,6 +1372,11 @@ public sealed partial class BlockLayoutEngine
         ref readonly ComputedValues v = ref c.Values;
         double a = _minContent[c.Index], b = _maxContent[c.Index];
         double ph = FixedPadding(c.Index, in v);
+        if (IgnoresPadding(in v) && c.Index < _tableEdges.Length)
+        {
+            ph += _tableEdges[c.Index];
+        }
+
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
         // What a given width holds besides the content: padding and border in the border box, and the scrollbar either way.
         double bar = GutterWidth(c.Index, in v);
@@ -1470,9 +1475,11 @@ public sealed partial class BlockLayoutEngine
 
             if (v.MinWidth.Kind == LengthKind.CalcSize)
             {
-                // The automatic minimum is 0, or the min-content size of a box with a preferred ratio (CSS Sizing 4 §5.2).
+                // The automatic minimum is 0, or the min-content size of a box with a preferred ratio (CSS Sizing 4 §5.2); a content
+                // keyword as the basis stands for the content's own size.
                 double am = v.AspectRatio > 0 ? ia : 0;
-                CalcSizePair(v.MinWidth.CalcSize!, am, am, ph, borderBox, out double lo, out double hi);
+                bool automatic = CalcSizeBasisIsAuto(v.MinWidth);
+                CalcSizePair(v.MinWidth.CalcSize!, automatic ? am : ia, automatic ? am : ib, ph, borderBox, out double lo, out double hi);
                 a = Math.Max(a, lo);
                 b = Math.Max(b, hi);
             }

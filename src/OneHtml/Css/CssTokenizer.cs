@@ -44,7 +44,7 @@ internal sealed class CssTokenizer
 
     public Token[] Tokens;
 
-    // The pieces a long text's tokens are gathered in before they are copied into one array of their exact number.
+    // The pieces a text's tokens are gathered in before they are copied into one array of their exact number.
     private const int ChunkShift = 14;
     private const int ChunkLength = 1 << ChunkShift;
     private readonly bool _chunked;
@@ -67,7 +67,8 @@ internal sealed class CssTokenizer
         // A long text's tokens go into rented pieces of one size, which the pool has again for the next sheet of any length. An array of
         // the whole text's size is seldom there when asked for, and then is garbage.
         _chunked = chunked;
-        Tokens = tokens ?? (chunked ? ArrayPool<Token>.Shared.Rent(ChunkLength) : new Token[Math.Min(maxTokens, ((end - start) / 3) + 16)]);
+        // A token takes at least one character, so a short text never fills the piece it is given.
+        Tokens = tokens ?? (chunked ? ArrayPool<Token>.Shared.Rent(Math.Min(end - start + 1, ChunkLength)) : new Token[Math.Min(maxTokens, ((end - start) / 3) + 16)]);
         Count = count;
         Comments = recordComments ? new int[16] : [];
     }

@@ -84,6 +84,46 @@ public static class SpecifiedValueText
         return sb.ToString();
     }
 
+    /// <summary>
+    /// A computed <c>palette-mix()</c> with each math function written as the percentage it comes to, clamped to 0% to 100% with NaN
+    /// as zero (CSS Values 4 section 10.9, CSS Fonts 4 section 9.2); null when one of them is not a percentage.
+    /// </summary>
+    internal static string? PaletteMix(ComponentValueList value, LengthContext computed)
+    {
+        TokenRange r = TokenRange.Of(value).Trim();
+        if (r.IsEmpty)
+        {
+            return null;
+        }
+
+        string text = r.Tree.Text;
+        var sb = new StringBuilder();
+        int copied = r.Tree.Tokens[r.From].Start;
+        int i = r.From;
+        while (i < r.To)
+        {
+            if (r.Kind(i) != CssTokenKind.Function || !CalcParser.IsMathFunctionName(r.Name(i, out _)))
+            {
+                i++;
+                continue;
+            }
+
+            if (r.Close(i) >= r.To || !CalcParser.TryParse(r, i, null, out CalcParser.Result result, computed)
+                || !result.IsConstant || result.Unit != CssUnit.Percent)
+            {
+                return null;
+            }
+
+            double percent = double.IsNaN(result.Value) ? 0 : Math.Clamp(result.Value, 0, 100);
+            int next = r.Next(i);
+            sb.Append(text, copied, r.Tree.Tokens[i].Start - copied).Append(CssUnits.FormatNumber(percent)).Append('%');
+            copied = r.Tree.Tokens[next - 1].End;
+            i = next;
+        }
+
+        return sb.Append(text, copied, r.Tree.Tokens[r.To - 1].End - copied).ToString();
+    }
+
     /// <summary>The simplified text of the math function at token <paramref name="i"/>, or false when it does not parse.</summary>
     internal static bool TryMath(TokenRange r, int i, out string? text, LengthContext? computed = null, bool keepPercentLists = false)
     {

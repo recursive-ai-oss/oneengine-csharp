@@ -69,6 +69,9 @@ internal sealed partial class HostDom
     /// <summary>Whether the page's own styles, rather than the browser defaults, say how white space is handled around the two elements.</summary>
     public Func<MutableNode, MutableNode, bool> AuthorWhiteSpace { get; init; } = static (_, _) => true;
 
+    /// <summary>Whether no style sheet makes an element's text look other than the text around it.</summary>
+    public Func<MutableNode, bool> LooksAsAround { get; init; } = static _ => true;
+
     private bool PreservesSpaces(MutableNode n) => _whiteSpace(n) is "pre" or "pre-wrap" or "break-spaces";
 
     public bool PreservesBreaks(MutableNode n) => _whiteSpace(n) is "pre" or "pre-wrap" or "pre-line" or "break-spaces";
@@ -259,6 +262,28 @@ internal sealed partial class HostDom
         }
 
         return p;
+    }
+
+    /// <summary>
+    /// The break a caret at this point is drawn at: the one that ends the content, when the point is after it or after a preserved line
+    /// feed just before it. The null node otherwise.
+    /// </summary>
+    public MutableNode BreakHoldingCaret(DomPoint p)
+    {
+        MutableNode br = default;
+        if (IsText(p.Node))
+        {
+            if (p.Offset == p.Node.Data.Length && p.Node.Data.EndsWith('\n') && PreservesBreaks(p.Node.Parent))
+            {
+                br = p.Node.NextSibling;
+            }
+        }
+        else if (p.Offset > 0 && ChildAt(p.Node, p.Offset).IsNull)
+        {
+            br = ChildAt(p.Node, p.Offset - 1);
+        }
+
+        return !br.IsNull && IsBr(br) && br.NextSibling.IsNull ? br : default;
     }
 
     // The first (or last) text in the subtree of `n` when it is the first thing there; the null node when something else comes first.
@@ -2463,6 +2488,21 @@ internal sealed partial class HostDom
             n = IsElement(n) && !IsAtomic(n) && !n.FirstChild.IsNull ? n.FirstChild : NextAfterSubtree(n, from);
         }
 
+        // Where the line ends inside a span that declares no style, what is before the end leaves the span, which stays where it was
+        // with its attributes (observed in Chrome).
+        if (!Plain && IsElement(stopAt.Node) && stopAt.Offset > 0 && stopAt.Node.Parent.Equals(from) && IsBareWrapper(stopAt.Node)
+            && NextShowing(first) is var wrapper && wrapper.Equals(stopAt.Node))
+        {
+            MutableNode held = wrapper.FirstChild;
+            for (int i = 0; i < stopAt.Offset && !wrapper.FirstChild.IsNull; i++)
+            {
+                from.InsertBefore(wrapper.FirstChild, wrapper);
+            }
+
+            first = first.Equals(wrapper) ? held : first;
+            stopAt = new DomPoint(from, IndexOf(wrapper));
+        }
+
         int end = SplitUp(stopAt, from);
         MutableNode before = !to.Equals(from) && IsInclusiveAncestor(to, from) ? TopChild(to, from) : default;
         int count = first.IsNull || !first.Parent.Equals(from) ? 0 : end - IndexOf(first);
@@ -2470,6 +2510,11 @@ internal sealed partial class HostDom
         {
             // The break that ended the line, or held an empty one, gives way to what joins it.
             to.RemoveChild(to.LastChild);
+        }
+
+        if (!Plain)
+        {
+            count = UnwrapLoneSpan(from, ref first, count);
         }
 
         List<(string Name, string Value)> carried = Plain ? [] : CarriedStyle(from, to);
@@ -2512,6 +2557,67 @@ internal sealed partial class HostDom
             up = parent;
         }
     }
+
+    // A span or font that is all of what joins and declares no style gives way to what it holds, whatever its id or class (observed
+    // in Chrome). `first` and `count` are the run of siblings that moves; the new count is returned.
+    private int UnwrapLoneSpan(MutableNode from, ref MutableNode first, int count)
+    {
+        while (true)
+        {
+            MutableNode lone = default, n = first;
+            for (int i = 0; i < count && !n.IsNull; i++, n = n.NextSibling)
+            {
+                if (!IsWhiteSpaceText(n))
+                {
+                    if (!lone.IsNull)
+                    {
+                        return count;
+                    }
+
+                    lone = n;
+                }
+            }
+
+            if (lone.IsNull || !IsElement(lone) || !IsBareWrapper(lone))
+            {
+                return count;
+            }
+
+            MutableNode held = lone.FirstChild;
+            while (!lone.FirstChild.IsNull)
+            {
+                from.InsertBefore(lone.FirstChild, lone);
+                count++;
+            }
+
+            if (lone.Equals(first))
+            {
+                first = held.IsNull ? lone.NextSibling : held;
+            }
+
+            from.RemoveChild(lone);
+            count--;
+        }
+    }
+
+    private static bool IsWhiteSpaceText(MutableNode n) => IsText(n) && !n.Data.AsSpan().ContainsAnyExcept(" \t\r\n\f");
+
+    private static MutableNode NextShowing(MutableNode n)
+    {
+        while (!n.IsNull && IsWhiteSpaceText(n))
+        {
+            n = n.NextSibling;
+        }
+
+        return n;
+    }
+
+    private bool IsBareWrapper(MutableNode n) => n.LocalName switch
+    {
+        "span" => string.IsNullOrWhiteSpace(n.GetAttribute("style")) && !IsAtomic(n) && LooksAsAround(n),
+        "font" => !IsAtomic(n) && n.GetAttribute("style") is null && n.GetAttribute("color") is null && n.GetAttribute("face") is null && n.GetAttribute("size") is null && LooksAsAround(n),
+        _ => false,
+    };
 
     // A styled span that a join moves comes out with its declarations written as CSSOM does and without its id (observed in Chrome).
     private static void Restyle(MutableNode node)
@@ -2766,6 +2872,31 @@ internal sealed partial class HostDom
             return p;
         }
 
+        // A preserved line feed that now ends the block shows no line after it: a br holds that line open.
+        if (HoldsEmptiedLines && IsText(p.Node) && p.Offset == p.Node.Data.Length && p.Offset > 0 && p.Node.Data[^1] == '\n'
+            && PreservesBreaks(p.Node.Parent) && LastOnLine(p.Node))
+        {
+            p.Node.Parent.InsertBefore(_doc.CreateElement("br"), p.Node.NextSibling);
+            return p;
+        }
+
         return Canonical(p);
+    }
+
+    // Whether no content of its block follows a node.
+    private bool LastOnLine(MutableNode n)
+    {
+        for (; !n.IsNull && !n.Equals(Host) && !IsBlock(n); n = n.Parent)
+        {
+            for (MutableNode next = n.NextSibling; !next.IsNull; next = next.NextSibling)
+            {
+                if (IsElement(next) || (IsText(next) && next.Data.Length > 0))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }

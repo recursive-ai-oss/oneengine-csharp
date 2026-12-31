@@ -245,9 +245,14 @@ internal sealed partial class Rasterizer
 
         Rgba32[] pixels = LayerBrush.Take(layer);
         Path area = RectPaths.Get(region.X, region.Y, region.Width, region.Height);
-        _target.Fill(new LayerBrush(pixels, layer.Width, layer.Height, region.X, region.Y), area, false, IntersectionRule.NonZero, opacity, blend, plus ? AlphaComposition.Plus : AlphaComposition.SrcOver, false, null, _clip.Path, IntersectionRule.NonZero);
+        // A rounded or shaped clip, or one that cuts through pixels, softens the layer's edge as it does a box painted straight under it.
+        bool smooth = _clip.Path is not null && !(_clip.IsRect && IsWholePixels(_clip.Rect));
+        _target.Fill(new LayerBrush(pixels, layer.Width, layer.Height, region.X, region.Y), area, smooth, IntersectionRule.NonZero, opacity, blend, plus ? AlphaComposition.Plus : AlphaComposition.SrcOver, false, null, _clip.Path, IntersectionRule.NonZero);
         EffectArrays<Rgba32>.Give(pixels);
     }
+
+    private static bool IsWholePixels(in RectF r) =>
+        r.X == MathF.Floor(r.X) && r.Y == MathF.Floor(r.Y) && r.Right == MathF.Floor(r.Right) && r.Bottom == MathF.Floor(r.Bottom);
 
     private void PushGroup(int index, in DisplayItem it)
     {

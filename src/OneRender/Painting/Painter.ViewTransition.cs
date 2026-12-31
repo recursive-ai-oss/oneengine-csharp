@@ -297,10 +297,21 @@ public sealed partial class Painter
         }
         else
         {
-            Rect box = fragments.BorderBoxOf(fragment);
-            picture.Box = new RectF((float)_absX[fragment], (float)_absY[fragment], (float)box.Width, (float)box.Height);
+            double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+            for (int f = fragment; f >= 0; f = fragments.NextOfBoxOf(f))
+            {
+                Rect box = fragments.BorderBoxOf(f);
+                (left, top) = (Math.Min(left, _absX[f]), Math.Min(top, _absY[f]));
+                (right, bottom) = (Math.Max(right, _absX[f] + box.Width), Math.Max(bottom, _absY[f] + box.Height));
+            }
+
+            picture.Box = new RectF((float)left, (float)top, (float)(right - left), (float)(bottom - top));
         }
     }
+
+    // Whether the fragment is one of the captured element's own.
+    private bool IsCaptured(int fragment) =>
+        fragment == _captureRoot || (_captureRoot >= 0 && _tree.BoxOf(fragment) is int box && box >= 0 && box == _tree.BoxOf(_captureRoot));
 
     // CSS View Transitions 1 section 7.9 and CSS Transforms 2 section 4: the map from a fragment's border box, its corner at the origin,
     // to where the transforms and perspective of its ancestors show it, flattened where the 3D rendering context ends. False when the

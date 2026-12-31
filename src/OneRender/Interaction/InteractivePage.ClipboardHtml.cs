@@ -353,8 +353,9 @@ public sealed partial class InteractivePage
                     continue;
                 }
 
-                string value = s.GetPropertyValue(property);
-                if (value.Length > 0 && value != from.GetPropertyValue(property))
+                // Computed values: what is pasted elsewhere has none of the variables or keywords of this page.
+                string value = s.GetComputedValue(property);
+                if (value.Length > 0 && value != from.GetComputedValue(property))
                 {
                     // Computed font weights are numbers.
                     Declare(sb, property, property != "font-weight" ? value : value == "bold" ? "700" : value == "normal" ? "400" : value);
@@ -367,21 +368,21 @@ public sealed partial class InteractivePage
             return sb.ToString();
         }
 
-        if (!ImpliedByName(name, "background-color") && s.GetPropertyValue("background-color") is { Length: > 0 } background
+        if (!ImpliedByName(name, "background-color") && s.GetComputedValue("background-color") is { Length: > 0 } background
             && background is not ("transparent" or "rgba(0, 0, 0, 0)"))
         {
             Declare(sb, "background-color", background);
         }
 
-        if (!ImpliedByName(name, "text-decoration-line") && s.GetPropertyValue("text-decoration-line") is { Length: > 0 } decoration && decoration != "none")
+        if (!ImpliedByName(name, "text-decoration-line") && s.GetComputedValue("text-decoration-line") is { Length: > 0 } decoration && decoration != "none")
         {
             Declare(sb, "text-decoration-line", decoration);
         }
 
         if (name is "td" or "th")
         {
-            string top = s.GetPropertyValue("padding-top"), right = s.GetPropertyValue("padding-right"),
-                bottom = s.GetPropertyValue("padding-bottom"), left = s.GetPropertyValue("padding-left");
+            string top = s.GetComputedValue("padding-top"), right = s.GetComputedValue("padding-right"),
+                bottom = s.GetComputedValue("padding-bottom"), left = s.GetComputedValue("padding-left");
             if (top != right || top != bottom || top != left)
             {
                 Declare(sb, "padding", $"{top} {right} {bottom} {left}");

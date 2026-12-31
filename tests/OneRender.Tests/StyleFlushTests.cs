@@ -414,6 +414,7 @@ public class StyleFlushTests
         b.ClassList.Add("on");
         Find(md, "a").ClassList.Add("go");
         p.FlushStyles();
+        p.Advance(2000); // the frame the pending transition and animation start at (Web Animations 1 section 4.4.8)
         p.Advance(2500);
         Assert.Equal(200, p.GetBoundingClientRect(b).Width);
         Assert.Equal(15, p.GetBoundingClientRect(Find(md, "a")).Width);

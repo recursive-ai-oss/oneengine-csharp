@@ -77,10 +77,13 @@ internal sealed class DocumentIndex
     private IdTable Ids => _ids ?? Publish(ref _ids, BuildIds());
 
     /// <summary>1-based position among the element siblings of each element (0 for non-elements).</summary>
-    public SiblingTable Siblings => _siblings ?? Publish(ref _siblings, BuildSiblings(false));
+    public SiblingTable Siblings => _siblings ?? Publish(ref _siblings, new SiblingTable(_doc.Arena.Count, false));
 
     /// <summary>1-based position among the element siblings with the same namespace and name.</summary>
-    public SiblingTable Types => _types ?? Publish(ref _types, BuildSiblings(true));
+    public SiblingTable Types => _types ?? Publish(ref _types, new SiblingTable(_doc.Arena.Count, true));
+
+    /// <summary>The position of an element among its siblings and how many are counted, from <see cref="Siblings"/> or <see cref="Types"/>.</summary>
+    public void SiblingPosition(SiblingTable table, int element, out int position, out int total) => table.Get(_doc.Arena, element, out position, out total);
 
     public FormTables Forms => _forms ?? Publish(ref _forms, FormTables.Build(_doc));
 
@@ -213,64 +216,6 @@ internal sealed class DocumentIndex
         return new IdTable(head, dup);
     }
 
-    private SiblingTable BuildSiblings(bool byType)
-    {
-        Arena a = _doc.Arena;
-        int count = a.Count;
-        var pos = new int[count];
-        var total = new int[count];
-        Dictionary<long, int>? scratch = byType ? [] : null;
-        for (int p = 0; p < count; p++)
-        {
-            int first = a.First[p];
-            if (first < 0)
-            {
-                continue;
-            }
-
-            scratch?.Clear();
-            int k = 0;
-            for (int x = first; x >= 0; x = a.Next[x])
-            {
-                if (a.Kind[x] != (byte)NodeKind.Element)
-                {
-                    continue;
-                }
-
-                if (scratch is null)
-                {
-                    pos[x] = ++k;
-                }
-                else
-                {
-                    long key = a.TypeKey(x);
-                    scratch.TryGetValue(key, out int c);
-                    scratch[key] = c + 1;
-                    pos[x] = c + 1;
-                }
-            }
-
-            for (int x = first; x >= 0; x = a.Next[x])
-            {
-                if (a.Kind[x] != (byte)NodeKind.Element)
-                {
-                    continue;
-                }
-
-                if (scratch is null)
-                {
-                    total[x] = k;
-                }
-                else
-                {
-                    total[x] = scratch[a.TypeKey(x)];
-                }
-            }
-        }
-
-        return new SiblingTable(pos, total);
-    }
-
     internal sealed class IdTable
     {
         public IdTable(Dictionary<string, int> head, Dictionary<int, int> dup)
@@ -284,18 +229,98 @@ internal sealed class DocumentIndex
         public Dictionary<int, int> DuplicateNext { get; }
     }
 
+    /// <summary>
+    /// The 1-based position of each element among its element siblings (or those of its type) and how many are counted; 0 for a node that
+    /// is not an element. A parent's children are numbered when one of them is first asked about, and only the stretches of the arena asked
+    /// about have room, so a snapshot of a large page that a few selectors count in pays for those. It holds no arrays of a document: each
+    /// question brings the arena, whose links are those of every snapshot the table is shared with.
+    /// </summary>
     internal sealed class SiblingTable
     {
-        public SiblingTable(int[] position, int[] total)
+        private const int PageShift = 8;
+        private const int PageLength = 1 << PageShift;
+
+        // The position in the high half, the total in the low; 0 until numbered. Written whole, the same by any thread.
+        private readonly long[]?[] _pages;
+        private readonly bool _byType;
+
+        [System.ThreadStatic]
+        private static Dictionary<long, long>? t_counts;
+
+        public SiblingTable(int count, bool byType)
         {
-            Position = position;
-            Total = total;
+            _pages = new long[]?[(count >> PageShift) + 1];
+            _byType = byType;
         }
 
-        /// <summary>1-based position from the start.</summary>
-        public int[] Position { get; }
+        public void Get(Arena a, int element, out int position, out int total)
+        {
+            long known = Read(element);
+            if (known == 0 && a.Kind[element] == (byte)NodeKind.Element && a.Parent[element] is var parent and >= 0)
+            {
+                Number(a, parent);
+                known = Read(element);
+            }
 
-        /// <summary>How many siblings are counted (of the element, or of its type).</summary>
-        public int[] Total { get; }
+            position = (int)(known >> 32);
+            total = (int)known;
+        }
+
+        private long Read(int node) => Volatile.Read(ref _pages[node >> PageShift]) is { } page ? Volatile.Read(ref page[node & (PageLength - 1)]) : 0;
+
+        private void Write(int node, int position, int total)
+        {
+            long[]? page = Volatile.Read(ref _pages[node >> PageShift]);
+            if (page is null)
+            {
+                var made = new long[PageLength];
+                page = Interlocked.CompareExchange(ref _pages[node >> PageShift], made, null) ?? made;
+            }
+
+            Volatile.Write(ref page[node & (PageLength - 1)], ((long)position << 32) | (uint)total);
+        }
+
+        private void Number(Arena a, int parent)
+        {
+            Dictionary<long, long>? counts = _byType ? t_counts ??= [] : null;
+            counts?.Clear();
+            int all = 0;
+            for (int x = a.First[parent]; x >= 0; x = a.Next[x])
+            {
+                if (a.Kind[x] != (byte)NodeKind.Element)
+                {
+                    continue;
+                }
+
+                all++;
+                if (counts is not null)
+                {
+                    long key = a.TypeKey(x);
+                    counts.TryGetValue(key, out long c);
+                    counts[key] = c + 1;
+                }
+            }
+
+            int k = 0;
+            for (int x = a.First[parent]; x >= 0; x = a.Next[x])
+            {
+                if (a.Kind[x] != (byte)NodeKind.Element)
+                {
+                    continue;
+                }
+
+                if (counts is null)
+                {
+                    Write(x, ++k, all);
+                }
+                else
+                {
+                    // The type's count so far in the high half, its total in the low.
+                    long key = a.TypeKey(x), seen = counts[key] + (1L << 32);
+                    counts[key] = seen;
+                    Write(x, (int)(seen >> 32), (int)seen);
+                }
+            }
+        }
     }
 }

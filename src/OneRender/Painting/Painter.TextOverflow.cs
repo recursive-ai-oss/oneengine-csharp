@@ -289,6 +289,48 @@ public sealed partial class Painter
         return parent >= 0;
     }
 
+    // Likewise the block of an editing host that holds the caret or part of the selection shows all its lines as they are (measured with
+    // Chrome: the whole block, not only the caret's line, and no other block of the host).
+    private bool HoldsHostSelection(int block)
+    {
+        if (_hostEdit is not { } edit)
+        {
+            return false;
+        }
+
+        if (BlockOf(_hostCaretBox) == block || BlockOf(_hostEmptyBox) == block)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < edit.SegmentCount; i++)
+        {
+            if (BlockOf(_hostSegBox[i]) == block)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The block container a box's text is laid out in, or -1.
+    private int BlockOf(int box)
+    {
+        while (box >= 0)
+        {
+            Box b = _boxes.Make(box);
+            if (b.Kind is not (BoxKind.Text or BoxKind.Inline) && !b.IsAnonymous)
+            {
+                break;
+            }
+
+            box = _boxes.ParentOf(box);
+        }
+
+        return box;
+    }
+
     private bool EllipsisFor(int line)
     {
         if (line != _elLine)
@@ -346,7 +388,8 @@ public sealed partial class Painter
         _elFlip = bframe == FlowFrame.SidewaysLr;
         OverflowKind inlineOverflow = _elVert ? v.OverflowY : v.OverflowX;
         // A field being edited shows its text as it is, scrolled to the caret, with no ellipsis, as browsers do.
-        if (v.TextOverflow == TextOverflowKind.Clip || inlineOverflow == OverflowKind.Visible || blk.Kind == BoxKind.Inline || (_edit is not null && blk.Index == _editControlBox))
+        if (v.TextOverflow == TextOverflowKind.Clip || inlineOverflow == OverflowKind.Visible || blk.Kind == BoxKind.Inline || (_edit is not null && blk.Index == _editControlBox)
+            || HoldsHostSelection(blk.Index))
         {
             return;
         }

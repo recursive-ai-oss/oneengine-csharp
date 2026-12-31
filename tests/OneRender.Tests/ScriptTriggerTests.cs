@@ -101,6 +101,17 @@ public class ScriptTriggerTests
         Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
     }
 
+    [Fact]
+    public void ADisposedPagesTriggerIsRefused()
+    {
+        InteractivePage page = Load();
+        PageTimelineTrigger trigger = Trigger(page);
+        PageAnimation animation = Make(page);
+        page.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => trigger.AddAnimation(animation, AnimationTriggerAction.Play));
+        Assert.Throws<ObjectDisposedException>(() => trigger.Ranges = []);
+    }
+
     private static PageTimelineTrigger Trigger(InteractivePage page)
     {
         PageTimelineTrigger trigger = page.CreateTimelineTrigger();

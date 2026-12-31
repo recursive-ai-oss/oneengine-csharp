@@ -36,7 +36,7 @@ public readonly partial struct MutableNode
         }
 
         Node n = D.LiveNode(this);
-        return SelectorMatcher.Matches(n, selectors, D.LiveOptions(n));
+        return SelectorMatcher.Matches(n, selectors, D.LiveOptions(n, selectors));
     }
 
     /// <summary><c>Element.closest</c> on the live tree: this element or its nearest ancestor element (not leaving a shadow tree or a detached subtree) that matches, with <c>:scope</c> being this element; the null node when none does.</summary>
@@ -58,7 +58,7 @@ public readonly partial struct MutableNode
         }
 
         Node self = D.LiveNode(this);
-        SelectorMatchOptions options = D.LiveOptions(self);
+        SelectorMatchOptions options = D.LiveOptions(self, selectors);
         for (int i = s; i >= 0 && D.KindOf(i) == (byte)NodeKind.Element; i = D.ParentOf(i))
         {
             if (SelectorMatcher.Matches(new Node(self.Document!, i), selectors, options))
@@ -93,7 +93,7 @@ public readonly partial struct MutableNode
         }
 
         Node n = D.LiveNode(this);
-        SelectorMatchOptions options = D.LiveOptions(n);
+        SelectorMatchOptions options = D.LiveOptions(n, selectors);
         if (D.FindByKey(n, selectors, options, first: true) is { } keyed)
         {
             return keyed.Count == 0 ? default : D.Make(keyed[0]);
@@ -129,7 +129,7 @@ public readonly partial struct MutableNode
         }
 
         Node n = D.LiveNode(this);
-        SelectorMatchOptions options = D.LiveOptions(n);
+        SelectorMatchOptions options = D.LiveOptions(n, selectors);
         if (D.FindByKey(n, selectors, options, first: false) is { } keyed)
         {
             foreach (int found in keyed)

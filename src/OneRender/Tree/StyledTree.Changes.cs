@@ -308,9 +308,37 @@ public sealed partial class StyledTree
     // holds a node once, so it is no longer than the tree.
     internal void ListEveryChange() => _chgLimit = int.MaxValue;
 
+    // Nodes a change put elsewhere while their element stayed in the document (DOM "move"). Boxes are made for them as for added nodes;
+    // motion sees them as nodes that stayed, so the style they had before the move is what a transition starts from.
+    private List<int>? _moved;
+
+    internal void NoteMoved(int node) => (_moved ??= []).Add(node);
+
+    // Takes the added mark off the moved nodes (false) while motion reads the change set, and puts it back (true).
+    internal void ShowMovedAsAdded(bool added)
+    {
+        if (_moved is null)
+        {
+            return;
+        }
+
+        foreach (int node in _moved)
+        {
+            if (added)
+            {
+                _chg[node] |= (byte)NodeChanges.Added;
+            }
+            else
+            {
+                _chg[node] &= unchecked((byte)~(byte)NodeChanges.Added);
+            }
+        }
+    }
+
     /// <summary>Forgets the pending changes after the consumers have taken them.</summary>
     internal void ClearPending()
     {
+        _moved?.Clear();
         _chgLimit = MaxPendingChanges;
         _fontsMoved = false;
         if (_chgOverflow)
