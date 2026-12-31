@@ -712,7 +712,12 @@ internal static class SvgPresentationAttributes
 
         if (i < s.Length && s[i] == '.')
         {
-            i++;
+            // SVG 2 section 9.3.9 reads a number as CSS does: a decimal point has a digit after it.
+            if (++i >= s.Length || !char.IsAsciiDigit(s[i]))
+            {
+                return false;
+            }
+
             while (i < s.Length && char.IsAsciiDigit(s[i]))
             {
                 i++;
