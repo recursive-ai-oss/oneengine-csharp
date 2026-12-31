@@ -347,6 +347,21 @@ internal static class SelectorMatcher
         return meter.Over;
     }
 
+    // CSS 2 section 5.11.2 and Selectors 4 section 8.3: only the nearest link at or above the element being styled may match :visited; any
+    // other link a selector looks at, an outer one or a sibling, is matched as unvisited.
+    private static bool IsRelevantLink(ref MatchCtx c, int el)
+    {
+        for (Node n = new(c.Doc, c.Origin); !n.IsNull && n.IsElement; n = n.FlatParent)
+        {
+            if (ElementState.IsSelectorLink(n))
+            {
+                return n.Index == el;
+            }
+        }
+
+        return false;
+    }
+
     private static MatchCtx CreateForFilter(Node element, SelectorMatchOptions? options)
     {
         MatchCtx c = Create(element, options, options?.BulkCache is not null);
@@ -362,7 +377,8 @@ internal static class SelectorMatcher
             c.StaleHasMarks = cache.StaleHasMarks;
             c.HasSteps = cache.HasSteps;
             c.NthCaches = cache.Nth;
-            c.LogicalMemo = cache.Logical;
+            // In the visited pass what matches at an element depends on the element being styled, so nothing is kept from one to another.
+            c.LogicalMemo = options.State is { VisitedPass: true } ? null : cache.Logical;
         }
 
         return c;
@@ -2145,9 +2161,9 @@ internal static class SelectorMatcher
                 return ElementState.IsSelectorLink(n);
             case PseudoKind.Link:
                 // Without a visited pass every link is unvisited; in the pass a link the host calls visited is not :link (Selectors 4 section 8.3).
-                return ElementState.IsSelectorLink(n) && !(c.State is { VisitedPass: true } lp && lp.IsVisited(n));
+                return ElementState.IsSelectorLink(n) && !(c.State is { VisitedPass: true } lp && IsRelevantLink(ref c, el) && lp.IsVisited(n));
             case PseudoKind.Visited:
-                return c.State is { VisitedPass: true } vp && ElementState.IsSelectorLink(n) && vp.IsVisited(n);
+                return c.State is { VisitedPass: true } vp && ElementState.IsSelectorLink(n) && IsRelevantLink(ref c, el) && vp.IsVisited(n);
 
             case PseudoKind.Hover:
             {

@@ -80,7 +80,7 @@ internal sealed partial class InlineWorker
 
     private bool TryLoadPrepared()
     {
-        if (Prepared is null)
+        if (Prepared is null || _rubyCell is not null)
         {
             return false;
         }
@@ -160,7 +160,7 @@ internal sealed partial class InlineWorker
     // breaking, graphemes, shaping) costs far more than the copy.
     private void SavePrepared(bool measured = false)
     {
-        if (Prepared is null)
+        if (Prepared is null || _rubyCell is not null)
         {
             return;
         }

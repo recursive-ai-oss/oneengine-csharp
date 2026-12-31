@@ -251,7 +251,8 @@ Gap decorations (CSS Gaps 1) are resolved by layout and recorded on the containe
 - **Values.** Each gap takes its width, style and color from its list by position (Gaps 1 section 4.6). Lists are limited to 2048 items after `repeat()` expansion, and a longer list makes the declaration invalid.
 - **Painting.** A rule is a border-style line centered in its gap, snapped as the box edges are. `inset` paints as `ridge` and `outset` as `groove`. Column rules are drawn first and row rules over them (`rule-overlap: row-over-column`). Decorations sit above the container's border and background and below its items, inside the clip and scroll transform of a scroll container so they scroll with the content. A lone dotted or dashed border side (and so a decoration) is stroked as a line from its start, top to bottom or left to right, so the pattern does not depend on which side of a box carries it.
 - **Bounds.** A grid of more than 4 million cells, or items whose areas cover more than 40 million cells in all, gets no decorations and a `LimitExceeded` diagnostic.
-- **Known gaps.** Fragmented containers (paged media, fragmented flex and grid), subgrid decorations, grid lanes containers, `column-wrap` and `column-height` in multi-column, vertical writing modes and `:visited` colors are not done.
+- **Fragmentation.** Each piece of a fragmented grid or flex container keeps the part of each segment in it; a gap across the break axis that a break cuts has no decoration, and a segment that ended at it runs to the break (with `overlap-join`, what reached into the cut gap from before the break is not repeated after it).
+- **Known gaps.** `column-wrap` and `column-height` in multi-column, vertical writing modes and `:visited` colors are not done.
 
 ## Known deviations kept
 
@@ -439,3 +440,17 @@ CSS Sizing 4 section 5.2.1, with these choices:
   first face. A fragment that names none of the first 256 faces fails the source, and the next source is tried: the specification forbids
   using a face whose PostScript name is not the fragment, the first one included. A fragment on a single-font file is not checked. WOFF2
   collections are not read.
+
+## Ruby across lines and at tab stops (CSS Ruby 1 section 3.4, CSS Text 3 section 4.2)
+
+A base and its annotations are laid out as one column. In horizontal text:
+
+- A preserved tab in a base or annotation reaches the tab stop of the line it is in: the column is measured and laid out for the
+  place it takes, and a nested column counts from the same edge.
+- A column breaks where its base allows a break (`white-space`, `word-break`, inline boxes) when it, or content that may not be
+  separated from its end, does not fit. Each annotation is cut at its opportunity nearest the same share of its own length: any
+  character boundary under `word-break: break-all` or `line-break: anywhere`, otherwise a line break opportunity. The
+  `white-space: nowrap` of an annotation does not forbid the break (Chrome breaks such a column although the specification asks
+  every level to allow it). A column with an annotation that spans bases, or holding anything but text in inline boxes, or with a
+  base or annotation over 4096 characters, is not broken.
+- The min-content size of a column does not take these breaks into account.

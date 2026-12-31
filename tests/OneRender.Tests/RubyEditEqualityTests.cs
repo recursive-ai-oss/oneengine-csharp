@@ -42,9 +42,18 @@ public class RubyEditEqualityTests
     [InlineData(8)]
     public void RandomEditsAmongRubyEqualAFreshPage(int seed) => Run(seed, 60);
 
-    private static void Run(int seed, int steps)
+    // Lines too narrow for the bases, so that they break, and preserved tabs, whose stops go by where the line has got to.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void RandomEditsAmongBrokenRubyEqualAFreshPage(int seed) =>
+        Run(seed, 60, "<style>body{width:45px;word-break:break-all;white-space:pre-wrap;tab-size:3}</style><ruby>\tkanji<rt>kana kana</rt></ruby>");
+
+    private static void Run(int seed, int steps, string more = "")
     {
-        MutableDocument md = MutableDocument.Parse(Head + Body);
+        MutableDocument md = MutableDocument.Parse(Head + more + Body);
         var p = InteractivePage.Create(md, Options());
         var rng = new Random(seed);
         var log = new StringBuilder();
