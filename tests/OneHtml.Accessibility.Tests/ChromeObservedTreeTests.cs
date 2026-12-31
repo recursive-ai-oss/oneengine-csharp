@@ -117,6 +117,15 @@ public sealed class ChromeObservedTreeTests
         Assert.Null(Find(doc, tree, "#r").InternalRole);
     }
 
+    [Theory]
+    [InlineData("sectionheader")]
+    [InlineData("sectionfooter")]
+    public void An_author_can_give_the_section_header_and_footer_roles(string role)
+    {
+        (Document doc, AccessibilityTree tree) = Build($"<main><div id=t role={role}>x</div></main>");
+        Assert.Equal(role, Find(doc, tree, "#t").Role);
+    }
+
     [Fact]
     public void Svg_header_and_footer_roles_equal_chromes_on_the_probe_page()
     {
