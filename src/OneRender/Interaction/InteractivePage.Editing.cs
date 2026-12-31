@@ -403,6 +403,13 @@ public sealed partial class InteractivePage
         }
 
         FireChangeIfNeeded(s, time);
+        // HTML section 4.13 "user validity": leaving a field the user typed in commits it, even when the text ends as it began, so that no
+        // change event is due.
+        if (s.UserEdited)
+        {
+            SetUserValidity([old], true);
+        }
+
         _page.Form.ActiveView = null;
         s.View.CaretVisible = false;
         // A field left shows its text from the start again.
