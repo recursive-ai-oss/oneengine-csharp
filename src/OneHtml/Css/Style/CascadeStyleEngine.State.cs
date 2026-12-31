@@ -127,7 +127,7 @@ public sealed partial class CascadeStyleEngine
         StyleContext context = WithStates(WithHostStates(WithFedFormState(tree, _document.CascadeContext(tree, _context))), _holders);
 
         ElementStateChange change = ElementStateChange.Hover(context.Hover).WithActive(context.Active).WithFocus(context.Focus, context.FocusSource)
-            .WithTarget(context.Target).WithTargetCurrent(context.TargetCurrent);
+            .WithTarget(context.Target).WithTargetCurrent(context.TargetCurrent).WithTargetOrder(context.TargetBeforeSet, context.TargetAfterSet);
         _live.ApplyState(_targets is null ? change : change.WithTargetCurrentSet(context.TargetCurrentSet));
         QueueLive();
         if (_hostChanged)

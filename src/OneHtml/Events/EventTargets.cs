@@ -174,7 +174,6 @@ internal sealed class EventState
             Document.ForwardFocus();
         }
     }
-    public bool HasActivationRegistrations => _activation is { Count: > 0 };
 
     /// <summary>True once a host object has owned a list here, so a dispatch has to fetch those lists as it builds its path.</summary>
     public bool HasOwnedLists { get; private set; }
@@ -426,4 +425,8 @@ internal sealed class EventState
     }
 
     public ActivationBehavior? GetActivation(MutableNode node) => _activation is not null && _activation.TryGetValue(node.Key, out ActivationBehavior? b) ? b : null;
+
+    // What a click runs for the element beyond the built-in behaviour: the one registered for it, else the document's hooks' answer.
+    public ActivationBehavior? BehaviorOf(MutableNode node) =>
+        (_activation is { Count: > 0 } ? GetActivation(node) : null) ?? Hooks?.GetActivationBehavior(node);
 }
