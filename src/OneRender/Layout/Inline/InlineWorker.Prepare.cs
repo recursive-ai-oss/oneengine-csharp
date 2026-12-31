@@ -884,8 +884,15 @@ internal sealed partial class InlineWorker
                 {
                     // A start edge takes the level of the content after it and an end edge the level of the content before it, so a
                     // box's edges stay next to its content when the line is reordered.
-                    int p = e.Start;
-                    e.Level = e.Kind == EK.Open ? LevelAt(p) : LevelAt(p - 1);
+                    // A bidi control has no level of its own (UAX #9 rule X9), so the content is what follows or precedes it.
+                    int p = e.Kind == EK.Open ? e.Start : e.Start - 1;
+                    int step = e.Kind == EK.Open ? 1 : -1;
+                    while (p >= 0 && p < _n && p + step >= 0 && p + step < _n && IsBidiControl(_t[p]))
+                    {
+                        p += step;
+                    }
+
+                    e.Level = LevelAt(p);
                     e.Flags |= (e.Level & 1) != 0 ? EF.Rtl : EF.None;
                     AddElem(in e, null);
                     break;

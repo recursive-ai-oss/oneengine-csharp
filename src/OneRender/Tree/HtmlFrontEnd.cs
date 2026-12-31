@@ -281,7 +281,7 @@ public sealed partial class HtmlFrontEnd
                 }
 
                 // Children done: ::after comes last (CSS Pseudo-Elements 4 §4).
-                AddPseudo(styles, f.Owner, f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
+                AddPseudo(styles, f.Owner, f.Fieldset >= 0 ? FieldsetContent(in f) : f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
                 if (f.Select && !IsListbox(f.Owner))
                 {
                     AddSelectPart(f.Owner, f.StyledParent, PseudoElementKind.PickerIcon, ChildDepth(top, f.StyledParent));
@@ -1132,7 +1132,8 @@ public sealed partial class HtmlFrontEnd
         // The classic list box draws an option group's label as generated content; with base appearance the label is a box of its own.
         if (!inBaseSelect || !tag.Equals("optgroup", StringComparison.Ordinal) || IsAuthorGenerated(styles, element))
         {
-            AddPseudo(styles, element, idx, PseudoElementKind.Before, depth + 1);
+            // HTML §15.3.13: a fieldset's generated content is in its anonymous content box, which is made first.
+            AddPseudo(styles, element, FieldsetOrig.ContainsKey(idx) ? _tree.FirstChildOf(idx) : idx, PseudoElementKind.Before, depth + 1);
         }
 
         if (inBaseSelect && tag.Equals("optgroup", StringComparison.Ordinal))

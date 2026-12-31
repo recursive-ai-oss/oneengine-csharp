@@ -120,4 +120,36 @@ public class RenderingRulesTests
         InteractivePage p = Page("x", "html{display:contents}");
         Assert.Equal("block", p.GetResolvedValue(p.Page.Document.DocumentElement, "display"));
     }
+
+    [Fact]
+    public void OnlyTheRenderedLegendIsSizedToItsContent()
+    {
+        InteractivePage p = Page("<fieldset style='margin:0;padding:0;width:400px'><legend>a</legend><legend id=a>b</legend><legend id=b></legend></fieldset>");
+        Assert.Equal(400, Box(p, "a").Width);
+        Assert.Equal(400, Box(p, "b").Width);
+    }
+
+    [Fact]
+    public void AFieldsetsGeneratedContentIsInItsContentBox()
+    {
+        InteractivePage p = Page("<fieldset id=a><legend>l</legend>y</fieldset><br><fieldset id=b><legend>l</legend>xyx</fieldset>", "fieldset{display:inline-block}#a::before,#a::after{content:'x'}");
+        Assert.Equal(Box(p, "b").Width, Box(p, "a").Width);
+        Assert.Equal(Box(p, "b").Height, Box(p, "a").Height);
+    }
+
+    [Fact]
+    public void AnEmptyTextareaScrollsAtLeastOneLine()
+    {
+        InteractivePage p = Page("<textarea id=a style='height:1px'></textarea><textarea id=b rows=1></textarea>");
+        Assert.Equal(p.Layout.ScrollHeight(Ix.Id(p, "b")), p.Layout.ScrollHeight(Ix.Id(p, "a")));
+    }
+
+    [Fact]
+    public void ABidiControlDoesNotCutABoxsStartEdgeFromItsContent()
+    {
+        // UAX #9: a right-to-left override opened in the box runs on past it, around a left-to-right one.
+        InteractivePage p = Page("<div>TE<span id=a>&#x202E;TSET</span>&#x202D;ST</div><div>TEST<span id=b>TEST</span></div>", "span{border:solid;padding:0 1em}");
+        Assert.Equal(Box(p, "b").Width, Box(p, "a").Width, 3);
+        Assert.Equal(Box(p, "b").X, Box(p, "a").X, 3);
+    }
 }

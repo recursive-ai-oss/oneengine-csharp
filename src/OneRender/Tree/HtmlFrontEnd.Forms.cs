@@ -1016,7 +1016,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             // HTML §15.3.13: a floated or absolutely positioned legend is out of flow, so it is not the rendered legend.
-            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle, !IsHtmlTag(element.Parent, "fieldset")) : style;
+            return IsRenderedLegend(_current, element) && !_tree.Styles[style].IsOutOfFlow ? AdjustLegend(style, parentStyle) : style;
         }
 
         return AdjustControl(element, kind, style, parentStyle);
@@ -1780,7 +1780,7 @@ public sealed partial class HtmlFrontEnd
     }
 
     // HTML §15.3.13: the rendered legend is blockified and establishes a formatting context. Layout places it over the fieldset's top border.
-    private StyleId AdjustLegend(StyleId style, StyleId parentStyle, bool throughContents)
+    private StyleId AdjustLegend(StyleId style, StyleId parentStyle)
     {
         StyleTable table = _tree.Styles;
         if (table[parentStyle].SkipsContents)
@@ -1792,9 +1792,9 @@ public sealed partial class HtmlFrontEnd
         ComputedValues v = table[style];
         v.Display = v.Display.Blockified();
         v.Control = ControlKind.Legend;
-        if (throughContents && v.Width.Kind == LengthKind.Auto)
+        // HTML §15.3.13: the rendered legend, and no other legend child, uses the fit-content size when its width is auto.
+        if (v.Width.Kind == LengthKind.Auto)
         {
-            // The user agent sheet gives a fieldset's own legend child a fit-content width; the one inside display: contents elements is the same box.
             v.Width = new Length(LengthKind.FitContent, 0);
         }
 
