@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (visited links and highlights)
+
+- Only the nearest link at or above an element matches `:visited` for it; an outer link or a sibling link is matched as unvisited.
+- `::search-text` has a computed style.
+
 ### Fixed (allocations of changing pages)
 
 - A paragraph that changes from layout to layout is held only for the layout that measured it, so restyles and structural edits on a warm page allocate nothing again.
