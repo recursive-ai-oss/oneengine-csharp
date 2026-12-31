@@ -57,6 +57,7 @@ public sealed partial class BoxTree
         Visit(0);
         RunFrames(cancellationToken);
         PrepareIncremental();
+        BoxesMade = _count;
     }
 
     // Generates boxes for the frames on the stack until it is empty (an explicit stack: depth never follows the tree).
@@ -549,6 +550,17 @@ public sealed partial class BoxTree
         _parent[t] = tp;
         _twin[box] = t;
         _twinOrigin[t] = box;
+    }
+
+    // A first-line twin's parent chain follows its box's: inline layout walks it up to the block being laid out, so a box that is
+    // moved after its twin was made (into an anonymous box, or a ruby column) takes the twin along.
+    private void RehomeTwin(int box)
+    {
+        if (_twin.Count > 0 && _twin.TryGetValue(box, out int t))
+        {
+            int p = _parent[box];
+            _parent[t] = p >= 0 && (BoxKind)_kind[p] != BoxKind.Container && _twin.TryGetValue(p, out int pt) ? pt : p;
+        }
     }
 
     private readonly Dictionary<int, int> _splitOrigin = [];

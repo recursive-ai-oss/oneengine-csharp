@@ -89,8 +89,11 @@ public sealed partial class BoxTree
         return -1;
     }
 
-    /// <summary>True when the tree holds a box built by ruby layout; edits to such boxes generate the tree again.</summary>
+    /// <summary>True when the tree may hold a box built by ruby layout.</summary>
     private bool HasRuby => _rubyBoxes > 0;
+
+    // The ruby boxes that the pending changes touch: each is made again, with everything below it, by the container that holds it.
+    private readonly List<int> _rubyAgain = [];
 
     // CSS Ruby 1 section 3.3: margin, padding and border do not apply to base containers and annotation containers.
     private void StripBoxModel(int box)
@@ -198,17 +201,23 @@ public sealed partial class BoxTree
         return false;
     }
 
-    private bool InRuby(int box)
+    // A box that ruby layout built, regrouped or restyled, or a ruby box as the markup made it.
+    private bool IsRubyBox(int box) => ((BoxTraits)_flags[box] & BoxTraits.RubyPart) != 0 || InRubyContext(box);
+
+    // The outermost ruby box at or above a box, or -1. Ruby layout pairs and wraps the boxes of several elements together (CSS Ruby 1
+    // section 2), so a change below this box is only right once all of it is made again; what is around it is not touched by that.
+    private int OutermostRubyBox(int box)
     {
+        int outermost = -1;
         for (int b = box; b >= 0; b = _parent[b])
         {
-            if (((BoxTraits)_flags[b] & BoxTraits.RubyPart) != 0)
+            if (IsRubyBox(b))
             {
-                return true;
+                outermost = b;
             }
         }
 
-        return false;
+        return outermost;
     }
 
     private RubyRole RoleOf(int c, int context)
@@ -864,6 +873,8 @@ public sealed partial class BoxTree
                         {
                             _first[ruby] = c;
                         }
+
+                        RehomeTwin(c);
                     }
 
                     c = next;
@@ -1010,6 +1021,12 @@ public sealed partial class BoxTree
 
             LinkLast(row, cell);
             _kind[cell] = (byte)BoxKind.Container;
+            RehomeTwin(cell);
+            for (int kid = _first[cell]; kid >= 0; kid = _next[kid])
+            {
+                RehomeTwin(kid);
+            }
+
             _level[cell] = (byte)BoxLevel.Block;
             _ctx[cell] = (byte)FormattingContext.TableCell;
             _flags[cell] |= (ushort)BoxTraits.RubyPart;
