@@ -4,8 +4,8 @@ using OneRender.Tree;
 namespace OneRender.Layout;
 
 // Grid 2 section 12 with Break 3 section 5.1: a row gutter cut by a break is truncated like a margin, so the rows after it start at the top of
-// the next fragmentainer. The unfolding of items does that where rows can be told apart by their items; this does it from the track sizes
-// for the grids that unfolding leaves whole: ones with a set height, whose rows do not grow, and ones with no items at all.
+// the next fragmentainer. The unfolding of items does that where a break moves content within a row; this does it from the track sizes
+// for the grids that unfolding leaves whole.
 internal sealed partial class Fragmenter
 {
     private const int MaxCutGutters = 256;
@@ -33,11 +33,6 @@ internal sealed partial class Fragmenter
         }
 
         bool autoHeight = v.Height.Kind == LengthKind.Auto;
-        if (autoHeight && HasInFlowChild(fFrag))
-        {
-            return false;
-        }
-
         Rect fr = tree.BorderBoxOf(fFrag);
         Insets border = tree.BorderOf(fFrag), padding = tree.PaddingOf(fFrag);
         double contentHeight = Math.Max(0, fr.Height - border.Vertical - padding.Vertical);
@@ -108,22 +103,10 @@ internal sealed partial class Fragmenter
         return true;
     }
 
-    private bool HasInFlowChild(int frag)
-    {
-        for (int c = _t.FirstChildOf(frag); c >= 0; c = _t.NextSiblingOf(c))
-        {
-            if ((FragmentKind)_t.KindOf(c) == FragmentKind.Box && InFlowBox(c))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private bool PlainCutSkips(int grid, double gutterStart, double gutterEnd)
     {
-        bool after = false;
+        // The plain cut skips a gutter only between two items: with nothing above it there is no break to take there.
+        bool before = false, after = false;
         for (int c = _t.FirstChildOf(grid); c >= 0; c = _t.NextSiblingOf(c))
         {
             if ((FragmentKind)_t.KindOf(c) == FragmentKind.Box && InFlowBox(c))
@@ -134,11 +117,12 @@ internal sealed partial class Fragmenter
                     return false;
                 }
 
+                before |= r.Bottom < gutterStart + Eps;
                 after |= r.Y > gutterEnd - Eps;
             }
         }
 
-        return after;
+        return before && after;
     }
 
     // Where a position of the unsplit grid, from its border-box top, is once the cut parts of the gutters are gone.
