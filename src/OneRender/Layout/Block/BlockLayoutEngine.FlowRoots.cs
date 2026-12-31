@@ -297,7 +297,7 @@ public sealed partial class BlockLayoutEngine
         bool swap = (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb);
         int absBefore = _absCount;
         int plansBefore = _frag.PlanCount, fragsBefore = _out.Count;
-        Fragment r = RunFlowRoot(c, parent, swap ? borderH : borderW, swap ? contentW : contentH, containing, double.NaN, true, c.Context == FormattingContext.Table && swap);
+        Fragment r = RunFlowRoot(c, parent, swap ? borderH : borderW, swap ? contentW : contentH, containing, double.NaN, true, c.Context == FormattingContext.Table);
         if (r.IsNull)
         {
             return _out.AddBox(parent, c, default);
