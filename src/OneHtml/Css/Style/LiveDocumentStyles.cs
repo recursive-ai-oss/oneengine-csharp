@@ -1519,7 +1519,7 @@ public sealed class LiveDocumentStyles
 
         List<int> chain = t_chain ??= [];
         chain.Clear();
-        for (int i = element.Index; i >= 0 && _a.Kind[i] == (byte)NodeKind.Element; i = _a.Parent[i])
+        for (int i = element.Index; i >= 0 && _a.Kind[i] == (byte)NodeKind.Element; i = _flat ? _doc.Shadow.FlatParent(_a, i) : _a.Parent[i])
         {
             chain.Add(i);
         }

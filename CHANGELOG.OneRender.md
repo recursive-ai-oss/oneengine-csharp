@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (hover after a top layer change)
+
+- A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
+
 ### Fixed (resolved calculations)
 
 - The resolved value of a calculation with a percentage adds its font- and viewport-relative lengths to its absolute ones: `calc(100% - 6px - 2em)` is `calc(100% - 38px)`.
