@@ -1540,6 +1540,62 @@ public sealed partial class BlockLayoutEngine
         return FixedRowsOf(L, ii, out length) || FlexRowsOf(L, ii, 0, out length);
     }
 
+    // Grid 2 section 12.1: while the columns are sized, an orthogonal item's lines are as long as its rows are estimated to be. Rows that
+    // may vary up to a length are estimated at that maximum, but no longer than the grid's own definite height leaves once it shares it out.
+    private bool OrthogonalLineOf(GridLevel L, int ii, out double length)
+    {
+        length = 0;
+        int box = L.Item[ii].Box;
+        return !(box < _gridRowLength.Length && double.IsFinite(_gridRowLength[box])) && EstimatedRowsOf(L, ii, out length) || AreaRowsOf(L, ii, out length);
+    }
+
+    private bool EstimatedRowsOf(GridLevel L, int ii, out double length)
+    {
+        length = 0;
+        ref GItem it = ref L.Item[ii];
+        int owner = L.Ctx[it.Ctx].Owner1;
+        GridTrackList rows = RowsTemplateOf(L, owner);
+        if (rows.IsSubgrid || rows.HasAutoRepeat || it.Span1 <= 0 || it.O1 < 0 || it.O1 + it.Span1 > rows.Head.Length)
+        {
+            return false;
+        }
+
+        double least = 0;
+        bool ranged = false;
+        for (int r = it.O1; r < it.O1 + it.Span1; r++)
+        {
+            GridTrackSize t = rows.Head[r];
+            if (t.Max.Kind != GridBreadthKind.Length || !t.Max.Length.IsPx || t.Min.Kind is not (GridBreadthKind.Length or GridBreadthKind.Auto))
+            {
+                return false;
+            }
+
+            ranged |= t.Min.Kind != GridBreadthKind.Length || !t.Min.Length.IsPx || t.Min.Length.Value != t.Max.Length.Value;
+            length += t.Max.Length.Value;
+            least += t.Min.Kind == GridBreadthKind.Length && t.Min.Length.IsPx ? t.Min.Length.Value : 0;
+        }
+
+        // Rows of one size each are exactly as long as they say, with what align-content puts between them.
+        if (!ranged)
+        {
+            return false;
+        }
+
+        double gap = L.Ctx[it.Ctx].Eff1;
+        gap = double.IsFinite(gap) ? Math.Max(0, gap) * (it.Span1 - 1) : 0;
+        length += gap;
+        ref readonly ComputedValues v = ref _boxes.Make(L.Ctx[owner].Box).Values;
+        double height = double.IsFinite(L.Ctx[owner].CH) ? L.Ctx[owner].CH
+            : !v.Height.IsPx ? double.NaN
+            : v.BoxSizing == BoxSizingKind.BorderBox ? v.Height.Value - L.Ctx[owner].BpT - L.Ctx[owner].BpB : v.Height.Value;
+        if (double.IsFinite(height) && LogicalAxis(in L.Ctx[owner], 1) == 1)
+        {
+            length = Math.Max(least + gap, Math.Min(length, height));
+        }
+
+        return true;
+    }
+
     private static double NaturalRatioOf(Box b, in ComputedValues v)
     {
         ReplacedContentSize(b, in v, double.NaN, double.NaN, 0, 0, double.NaN, out double w, out double h);
@@ -1622,7 +1678,7 @@ public sealed partial class BlockLayoutEngine
             imin = imax = L.Ctx[it.Child].OwnExtent0;
             minC = maxC = imax + FixedPadding(b.Index, in v) + v.MarginLeft.Resolve(0) + v.MarginRight.Resolve(0);
         }
-        else if (v.IsFlowRoot && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && AreaRowsOf(L, ii, out double lineLength))
+        else if (v.IsFlowRoot && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && OrthogonalLineOf(L, ii, out double lineLength))
         {
             // An orthogonal item's width is its content's block size, which depends on the line length it gets: the rows it spans
             // when those are fixed (CSS Writing Modes 4 §7.3.1; Grid 2 §6.2).

@@ -159,7 +159,8 @@ public sealed partial class InteractivePage
         }
 
         // Only an input that lands on a pseudo-element pays for the further hit tests that name it on the events (a listener may remove it).
-        _inputOnPseudoElement = found && hit.PseudoElement != PseudoElementTarget.None;
+        // A scroll marker is a pseudo-element the hit does not name; only a page with scroll parts looks for one.
+        _inputOnPseudoElement = found && (hit.PseudoElement != PseudoElementTarget.None || _page.Styled.ScrollParts.Count > 0);
 
         if (input.Action == PointerAction.Down && input.Button == 0 && hitFragment >= 0 && ResizePress(in input, hitFragment))
         {

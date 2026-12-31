@@ -4,6 +4,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (grids and subgrids across columns and pages)
+
+- A break cuts no more than a gutter between the rows of a grid; rows with nothing in them are cut where the fragmentainer ends, and a subgrid fragments with the rows of the grid that owns them, its own gutter included.
+### Fixed (vertical writing modes, grid and flex sizing)
+
+- Baselines in vertical lines come from table rows, not captions, from multicol column lines, and from a fieldset's content, not its legend. A table with a caption in an opposed block flow no longer stretches its rows.
+- A grid item in the other writing direction over `minmax()` rows with a length maximum is estimated no longer than the grid is tall.
+- `width: stretch` on a box in an opposed block flow leaves out the margins its parent lets through.
+- A vertical column flex container keeps its synthesized baseline group on the right side under `wrap-reverse` and right-to-left direction.
+- `flex-basis: min-content` and `max-content` of an item in the other writing direction size its turned content.
+### Added (font-display by rule)
+
+- `IFontResourceResolver.LoadFont` with the rule's `font-display`, and `InteractivePage.FontTooLate`: a host can refuse a file that came too late to the faces of one `font-display` and give it to the others that name it.
+
+### Added (events on scroll markers)
+
+- `TryGetEventPseudoElement` names `::scroll-marker` (`PseudoElementTarget.ScrollMarker`) for pointer, mouse, click and double-click events on an element's marker.
+
 ### Fixed (hover after a top layer change)
 
 - A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
