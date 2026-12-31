@@ -622,6 +622,25 @@ public sealed partial class BlockLayoutEngine
                 // calculation runs on that size when the trial is back (see FlexResolve).
                 it.Flags |= BasisCalcFlag;
             }
+            else if (fb.Kind is LengthKind.MinContent or LengthKind.MaxContent && IsOrthogonalFlowRoot(k))
+            {
+                // An orthogonal item's width is its content's block size and its height its lines' length (CSS Writing Modes 4 section 7.3),
+                // so each keyword names a size of the turned content (Flexbox 1 section 9.2 step 3).
+                if (row)
+                {
+                    // The stretched height of a single-line container's item is definite, and its content is measured at it (section 9.8).
+                    basis = it.Align == AlignKind.Stretch && (mask & 12) == 0 && !fx.Wrap && !double.IsNaN(fx.SpecH)
+                        ? OrthogonalContentWidth(k, Math.Max(0, fx.SpecH - it.CS - it.CE - it.PBCross))
+                        : OrthogonalContentWidth(k);
+                }
+                else
+                {
+                    GetOrthogonalInner(k, out double innerMin, out double innerMax);
+                    basis = fb.Kind == LengthKind.MinContent ? innerMin : innerMax;
+                }
+
+                basis = double.IsFinite(basis) ? Math.Max(0, basis) : double.NaN;
+            }
             else if (row)
             {
                 if (fb.Kind == LengthKind.CalcSize)
