@@ -1323,6 +1323,11 @@ internal sealed partial class Fragmenter
                     // A stretched item is taller than its content; only content that now reaches past it makes it taller.
                     hn = _ui[k].ContentEnd > 0 ? Math.Max(hn, _ui[k].ContentEnd + cs) : hn + cs;
                 }
+                else if (cs < -Eps && grid && _boxes.Make(_t.BoxOf(_ui[k].Frag)).Values.GridTemplateRows.IsSubgrid)
+                {
+                    // A gutter of the subgrid's own that the break cuts goes from the subgrid too.
+                    hn = Math.Max(0, hn + cs);
+                }
 
                 _ui[k].Bottom = _ui[k].Top + hn;
                 bool moved = _ui[k].Push > Eps || Math.Abs(hn - had) > Eps;
