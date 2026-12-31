@@ -176,10 +176,48 @@ internal static partial class CanonicalValueText
                 c = Arc(c);
             }
 
+            if (c.Count > 0 && c[0].Word is not ("hline" or "vline"))
+            {
+                c = ShapePositions(c);
+            }
+
             sb.Append(i == 0 ? "" : ", ").Append(Join(c));
         }
 
         return sb.Append(')').ToString();
+    }
+
+    // The positions of a command (after `from`, `to`, `with` and `/`) written with keywords are put in their canonical order.
+    private static List<Item> ShapePositions(List<Item> command)
+    {
+        static bool Delimiter(Item x) => x.IsSlash || x.Word is "from" or "to" or "by" or "with" or "of" or "cw" or "ccw" or "large" or "small" or "rotate";
+        var result = new List<Item>(command.Count);
+        int i = 0;
+        while (i < command.Count)
+        {
+            Item x = command[i++];
+            result.Add(x);
+            if (!x.IsSlash && x.Word is not ("from" or "to" or "with"))
+            {
+                continue;
+            }
+
+            int end = i;
+            bool keyword = false;
+            while (end < command.Count && !Delimiter(command[end]))
+            {
+                keyword |= command[end].Word is "left" or "right" or "top" or "bottom" or "center";
+                end++;
+            }
+
+            if (keyword && Position(command.GetRange(i, end - i)) is { } position)
+            {
+                result.Add(new Item(position, CssTokenKind.Ident, ""));
+                i = end;
+            }
+        }
+
+        return result;
     }
 
     // An arc's options follow the radius as sweep, size and rotation; the defaults (ccw, small, no rotation) are left out.

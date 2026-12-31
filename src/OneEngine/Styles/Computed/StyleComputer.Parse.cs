@@ -1365,6 +1365,12 @@ internal sealed partial class StyleComputer
             return false;
         }
 
+        // 0 / 0 is no ratio, like auto, yet computes to itself: a negative width tells the two apart.
+        if (haveRatio && ratioW == 0 && ratioH == 0)
+        {
+            ratioW = -1;
+        }
+
         _r.AspectRatioAuto = auto;
         _r.AspectRatioWidth = ratioW;
         _r.AspectRatioHeight = ratioH;

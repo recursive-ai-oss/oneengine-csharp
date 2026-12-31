@@ -554,6 +554,17 @@ internal sealed partial class InlineWorker
             {
                 // CSS2 §9.4.2: the line box is as wide as the room between the floats that meet its whole height.
                 ex.Query(request.BfcTop + top, band, request.BfcLeft, request.BfcLeft + _availW, out double start, out double end, out double next);
+                if (cv.Direction == DirectionKind.Rtl && end <= start && start == request.BfcLeft)
+                {
+                    // CSS2 §9.5: a right float wider than the block pushes a line of no width past the left edge, where a right-to-left line ends.
+                    double wide = request.BfcLeft - OversizedFloatReach;
+                    ex.Query(request.BfcTop + top, band, wide, request.BfcLeft + _availW, out double open, out double floatEdge, out _);
+                    if (open == wide && floatEdge < start)
+                    {
+                        start = end = floatEdge;
+                    }
+                }
+
                 xOff = start - request.BfcLeft;
                 avail = end - start;
                 _besideFloat = avail < _availW - 0.001;
@@ -1193,6 +1204,7 @@ internal sealed partial class InlineWorker
     }
 
     private const int MaxLineAttempts = 1 << 16;
+    private const double OversizedFloatReach = 1e7;
     private bool _quirks;
     private int[] _deferred = new int[8];
     private int _deferredN;

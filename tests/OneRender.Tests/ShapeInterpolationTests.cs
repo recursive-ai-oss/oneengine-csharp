@@ -19,8 +19,8 @@ public class ShapeInterpolationTests
 
     [Theory]
     [InlineData("shape(from 0px 10px, line to 10px 20%, close)", "shape(from 10px 30px, line to 30px 40%, close)", "shape(from 5px 20px, line to 20px 30%, close)")]
-    [InlineData("shape(from 0px 0px, curve by 40px 0px with 20px 30px / 40px 50px)", "shape(from 0px 0px, curve by 40px 0px with 20px 30px / 40px 150px)", "shape(from 0% 0%, curve by 40px 0% with 20px 30px / 40px 100px)")]
-    [InlineData("shape(from 0px 0px, arc to 10px 10px of 10px)", "shape(from 0px 0px, arc to 30px 10px of 30px cw large)", "shape(from 0% 0%, arc to 20px 10px of 20px cw large)")]
+    [InlineData("shape(from 0px 0px, curve by 40px 0px with 20px 30px / 40px 50px)", "shape(from 0px 0px, curve by 40px 0px with 20px 30px / 40px 150px)", "shape(from 0px 0px, curve by 40px 0px with 20px 30px / 40px 100px)")]
+    [InlineData("shape(from 0px 0px, arc to 10px 10px of 10px)", "shape(from 0px 0px, arc to 30px 10px of 30px cw large)", "shape(from 0px 0px, arc to 20px 10px of 20px cw large)")]
     [InlineData("shape(from 0px 0px, hline by 60px, vline by 60px)", "path('M10 10 h20 v20')", "shape(from 5px 5px, hline by 40px, vline by 40px)")]
     [InlineData("shape(from top left, curve to 100% 50% with 20px 30px from origin / 40px 50px)", "shape(from top left, curve to 100% 50% with 20px 30px / 40px 150px from origin)", "shape(from 0% 0%, curve to 100% 50% with 20px 30px / 40px 100px)")]
     public void ShapeFunctionsInterpolateCommandByCommand(string from, string to, string expected) =>
