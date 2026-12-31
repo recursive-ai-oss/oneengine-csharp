@@ -166,6 +166,17 @@ public class InlineSvgHitTests
     }
 
     [Fact]
+    public void AShapeInAnInlineSvgHasOneClientRectAndAnUnrenderedOneHasNone()
+    {
+        InteractivePage p = Page("<svg width=100 height=100><defs><rect id=d width=9 height=9 /></defs><rect id=r x=10 y=20 width=30 height=40 /></svg>");
+        Span<Layout.Rect> rects = stackalloc Layout.Rect[4];
+        Assert.Equal(1, p.Layout.GetClientRects(Ix.Id(p, "r"), rects));
+        Assert.Equal(p.Layout.GetBoundingClientRect(Ix.Id(p, "r")), rects[0]);
+        Assert.Equal(30, rects[0].Width);
+        Assert.Equal(0, p.Layout.GetClientRects(Ix.Id(p, "d"), rects));
+    }
+
+    [Fact]
     public void ElementsInsideAnSvgHaveBoundingClientRects()
     {
         InteractivePage p = Page("<svg id=s width=200 height=100 viewBox='0 0 100 50'><g id=g transform='translate(10 5)'><rect id=r x=10 y=10 width=20 height=20 /><circle id=c cx=60 cy=20 r=10 /></g></svg>");

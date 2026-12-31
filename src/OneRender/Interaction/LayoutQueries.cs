@@ -123,7 +123,18 @@ public sealed partial class LayoutQueries
     /// <param name="element">The element.</param>
     /// <param name="rects">Receives the rectangles; extra ones are dropped.</param>
     /// <returns>The number written.</returns>
-    public int GetClientRects(Node element, Span<Rect> rects) => GetClientRects(StyledOf(element), rects);
+    public int GetClientRects(Node element, Span<Rect> rects)
+    {
+        StyledNode s = StyledOf(element);
+        // CSSOM View, getClientRects step 2: an element with an SVG layout box has one rectangle, that of its bounding box.
+        if (s.IsNull && rects.Length > 0 && TrySvgRect(element, out Rect svg, out _) && svg.X != double.MaxValue)
+        {
+            rects[0] = svg;
+            return 1;
+        }
+
+        return GetClientRects(s, rects);
+    }
 
     /// <summary><see cref="GetClientRects(Node, Span{Rect})"/> for a styled node.</summary>
     /// <param name="element">The styled element.</param>
