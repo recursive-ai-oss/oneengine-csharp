@@ -952,7 +952,7 @@ internal sealed partial class Fragmenter
                 return;
             }
 
-            int k = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, p.KStart, p.KEnd, in p), box, c, cTop, in p), box, c, in p);
+            int k = AfterConsumedBreak(PulledPastBreak(StaysAtColumnEnd(FindK(cTop, p.KStart, p.KEnd, in p), box, c, cTop, in p), box, c, in p), c, in p);
             bool pushedFloat = _kind == FragmentationKind.Column && !box.IsNull && (box.Flags & BoxTraits.OutOfFlow) != 0 && box.Values.Floating != FloatKind.None
                 && AvoidInside(box.Values.BreakInside) && k < p.KEnd && FindKEnd(cBot, p.KStart, p.KEnd, in p) > k && cBot - cTop <= ColumnHeightOf(k) + Eps;
             if (pushedFloat)
@@ -1092,7 +1092,7 @@ internal sealed partial class Fragmenter
 
             // Multicol 1 section 6: spanners split the columns into rows that do not follow one another down the strip. A box with
             // offsets in both axes against the container is placed by the container alone, so it stays there.
-            if (pi == 0 && _rPlan.SpanCount > 0 && _rootHoldsAbsolutes && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
+            if (pi == 0 && (_rPlan.SpanCount > 0 || cBot <= Eps) && _rootHoldsAbsolutes && !box.IsNull && IsAbsolute(box) && box.Values.Position == PositionKind.Absolute
                 && (HasTopOffset(box) || HasBottomOffset(box)) && HasInlineOffset(box))
             {
                 _t.SetBorderBox(new Fragment(_t, c), r);
@@ -1165,7 +1165,7 @@ internal sealed partial class Fragmenter
         bool oof = IsAbsolute(box) && SplitsHere(c, pi);
         int rs = oof ? _af[0].KStart : p.KStart, re = oof ? _af[0].KEnd : p.KEnd;
         AFrame rangeFrame = oof ? default : p;
-        int kS = PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p);
+        int kS = AfterConsumedBreak(PulledPastBreak(StaysAtColumnEnd(FindK(cTop, rs, re, in rangeFrame), box, c, cTop, in p), box, c, in p), c, in p);
         if (oof && r.Y < 0 && kS < p.KStart && !p.Oof && _t.FirstChildOf(c) is int text and >= 0 && (FragmentKind)_t.KindOf(text) == FragmentKind.Line
             && cTop + _t.BorderBoxOf(text).Bottom > YsV(p.KStart, in rangeFrame) + Eps && Math.Abs(YsV(p.KStart, in rangeFrame) - p.SrcTop) <= Eps)
         {
@@ -1196,6 +1196,11 @@ internal sealed partial class Fragmenter
         if (_floatReach.Count > 0 && !oof && _floatReach.TryGetValue(c, out double floatReach))
         {
             reachBot = Math.Max(cBot, floatReach);
+        }
+
+        if (_consumedReach.TryGetValue(c, out double consumedReach) && !oof)
+        {
+            reachBot = Math.Max(reachBot, consumedReach);
         }
 
         if (_kind == FragmentationKind.Column && !oof && box.Values.OverflowX != OverflowKind.Visible && !ClipsBlockOverflow(box))
@@ -1642,6 +1647,11 @@ internal sealed partial class Fragmenter
 
     // Static positions inside flex and grid containers depend on how the container fragments its items, which the strip cut does not
     // model; those boxes stay whole in the fragmentainer where they start.
+    // CSS Break 3 section 5.2: the margin after a forced break is kept, a negative one too, so the box can start above the top of the
+    // fragmentainer the break moved it to and still belong to it.
+    private int AfterConsumedBreak(int k, int c, in AFrame p) =>
+        _consumed.TryGetValue(c, out double at) ? Math.Max(k, FindK(at, p.KStart, p.KEnd, in p)) : k;
+
     // Break 3 section 3: a break between two siblings falls between their boxes, so a later sibling that a negative margin pulls back
     // over that break still belongs to the fragmentainer after it, above its top edge.
     private int PulledPastBreak(int k, Box box, int c, in AFrame p)

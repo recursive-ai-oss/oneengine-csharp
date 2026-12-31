@@ -116,6 +116,7 @@ internal sealed partial class Fragmenter
         _unevenN = 0;
         _fgN = 0;
         ClearRelative();
+        ClearConsumed();
         if (_bmUsed)
         {
             Array.Clear(_bm);
@@ -177,6 +178,9 @@ internal sealed partial class Fragmenter
 
         int planMark = _planN, rowMark = _rowN, spanMark = _spanN, pMark = _pN;
         _parallelDone = 0;
+        _consumedHeight = 0;
+        _consumedAt.Clear();
+        bool consumed = false;
         _ufN = 0;
         _ufBN = 0;
         double unfoldedAt = double.NaN;
@@ -185,6 +189,19 @@ internal sealed partial class Fragmenter
             _flexCollect = true;
             double outH = PlanOnce(tree, in inp, ct);
             _flexCollect = false;
+            if (!consumed)
+            {
+                consumed = true;
+                if (_kind == FragmentationKind.Column && TryConsumeBreaks(tree, ref inp))
+                {
+                    _planN = planMark;
+                    _rowN = rowMark;
+                    _spanN = spanMark;
+                    _pN = pMark;
+                    continue;
+                }
+            }
+
             if (!TryUnfold(tree, ref inp, ct))
             {
                 if (_kind == FragmentationKind.Column && TryParallelFloats(tree, in inp))
@@ -490,6 +507,11 @@ internal sealed partial class Fragmenter
                     {
                         // Multicol 2 section 4.2: with column-height set the block size is not flexible.
                         h = inp.ColHeight;
+                    }
+
+                    if (_consumedHeight > 0 && spans == 0 && !inp.Nested)
+                    {
+                        h = Math.Min(_consumedHeight, avail);
                     }
 
                     ClearRecord();
