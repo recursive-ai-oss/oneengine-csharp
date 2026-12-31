@@ -34,7 +34,7 @@ internal static class BuiltInActivation
             return true;
         }
 
-        return st.HasActivationRegistrations && st.GetActivation(n) is not null;
+        return st.BehaviorOf(n) is not null;
     }
 
     private sealed class PreState
@@ -73,7 +73,7 @@ internal static class BuiltInActivation
             }
         }
 
-        if (st.GetActivation(n) is { } extra)
+        if (st.BehaviorOf(n) is { } extra)
         {
             state.Extra = extra.LegacyPreActivation(n, e);
         }
@@ -103,7 +103,7 @@ internal static class BuiltInActivation
             }
         }
 
-        st.GetActivation(n)?.LegacyCanceledActivation(n, e, state.Extra);
+        st.BehaviorOf(n)?.LegacyCanceledActivation(n, e, state.Extra);
     }
 
     public static void Activate(MutableNode n, DomEvent e, MutableNode originalTarget, EventHostHooks hooks, EventState st, object? raw)
@@ -143,7 +143,7 @@ internal static class BuiltInActivation
         // The hooks and events above run host code, which may have released the element.
         if (!n.IsStale)
         {
-            st.GetActivation(n)?.Activate(n, e);
+            st.BehaviorOf(n)?.Activate(n, e);
         }
     }
 

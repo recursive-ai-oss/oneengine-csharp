@@ -327,6 +327,11 @@ internal static class SvgSerializer
 
                     sb.Append(' ').Append(a.QualifiedName).Append("=\"");
                     string shown = animatedText ?? a.Value.ToString();
+                    if (cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex))
+                    {
+                        shown = SubstituteVar(shown, a.QualifiedName, cascaded, n);
+                    }
+
                     string? lowered = lengths is not null && cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex)
                         ? lengths.Lower(shown, a.QualifiedName == "font-size" ? cascaded.Parent?.FontSizePx ?? lengths.FontSize : cascaded.FontSizePx)
                         : null;
@@ -1448,6 +1453,29 @@ internal static class SvgSerializer
 
         ColorValue c = ToColorValue(in vc, dark);
         return Rgb(new ColorValue(c.R, c.G, c.B, alpha));
+    }
+
+    // A presentation attribute is parsed as a declaration of its property (SVG 2 section 6.1), so var() in it reads the element's custom
+    // properties. The renderer knows nothing of the page's custom properties, so the substituted text is what goes out. What var() leaves is
+    // CSS: a geometry property takes no number without a unit other than 0, except in a quirks mode document (CSS Values 4 section 6).
+    private static string SubstituteVar(string value, string name, ComputedStyle style, Node element)
+    {
+        if (value.Length > 512 || !value.Contains("var(", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        SubstitutionResult result = VarSubstitution.Substitute(CssTree.ParseComponentValueList(value).Values, style.CustomProperties);
+        if (result.Status != SubstitutionStatus.Ok || result.Text is not { } substituted)
+        {
+            return value;
+        }
+
+        string text = substituted.Trim();
+        return name is "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" or "width" or "height" && element.Document!.Mode != QuirksMode.Quirks
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && number != 0
+            ? value
+            : text;
     }
 
     private static bool IsLengthProperty(string name) => name is "font-size" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "letter-spacing" or "word-spacing";

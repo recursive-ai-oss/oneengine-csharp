@@ -118,7 +118,16 @@ public sealed partial class InteractivePage
     {
         if (!ScrollTarget(scroller, out bool viewport, out int fragment))
         {
-            return -1;
+            // A multicol that does not scroll: the column a marker last made the target of the container that scrolls it, or the one it had.
+            for (Node a = scroller.FlatParent; a.IsElement; a = a.FlatParent)
+            {
+                if (ScrollTarget(a, out bool inViewport, out int at))
+                {
+                    return TryCurrentScrollTarget(a, inViewport, at, out int marked, out int its) && marked == scroller.Index && its >= 0 ? its : _page.Scroll.Columns.CurrentOf(scroller.Index);
+                }
+            }
+
+            return _page.Scroll.Columns.CurrentOf(scroller.Index);
         }
 
         if (TryCurrentScrollTarget(scroller, viewport, fragment, out int target, out int column) && target == scroller.Index && column >= 0)
@@ -195,6 +204,30 @@ public sealed partial class InteractivePage
         ScrollToOptions o = horizontal ? new ScrollToOptions { Left = positions[column] } : new ScrollToOptions { Top = positions[column] };
         bool moved = viewport ? ScrollViewportToCore(horizontal ? positions[column] : ViewportX(), horizontal ? ViewportY() : positions[column]) : ScrollTo(container, in o);
         SetCurrentScrollTarget(container, container.Index, column);
+        return moved;
+    }
+
+    // The marker of a column of a multicol that does not scroll: the group's container scrolls the column's start to the start of its
+    // scrollport on both axes.
+    private bool ActivateColumnMarker(Node container, Node multicol, int column)
+    {
+        if (container.Equals(multicol))
+        {
+            return ActivateColumnMarker(container, column);
+        }
+
+        List<Fragment> columns = _page.ColumnFragmentsOf(multicol.Index);
+        if (column < 0 || column >= columns.Count || !ScrollTarget(container, out bool viewport, out int fragment))
+        {
+            return false;
+        }
+
+        Rect to = _hits.ToViewport(columns[column], _hits.AbsoluteBox(columns[column].Index));
+        Rect port = viewport ? _queries.ViewportRect() : _queries.ScrollportOf(fragment);
+        BoxScrollState(viewport, fragment, out double x, out double y, out _);
+        double left = x + to.X - port.X, top = y + to.Y - port.Y;
+        bool moved = viewport ? ScrollViewportToCore(left, top) : ScrollTo(container, new ScrollToOptions { Left = left, Top = top });
+        SetCurrentScrollTarget(container, multicol.Index, column);
         return moved;
     }
 

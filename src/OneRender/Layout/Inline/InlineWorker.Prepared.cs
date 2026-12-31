@@ -150,7 +150,9 @@ internal sealed partial class InlineWorker
         _shaped = own.Shaped;
     }
 
-    private void SavePrepared()
+    // A paragraph that was just measured is about to be laid out in the same pass, so it is kept at once: preparing it again (line breaking,
+    // graphemes, shaping) costs far more than the copy.
+    private void SavePrepared(bool measured = false)
     {
         if (Prepared is null)
         {
@@ -163,7 +165,7 @@ internal sealed partial class InlineWorker
             return;
         }
 
-        if (!Owner!.WorthKeeping(_boxes, _container.Index, _boxes.DirtyStampOf(_container.Index)))
+        if (!measured && !Owner!.WorthKeeping(_boxes, _container.Index, _boxes.DirtyStampOf(_container.Index)))
         {
             return;
         }

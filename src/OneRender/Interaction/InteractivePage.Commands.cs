@@ -22,7 +22,29 @@ public sealed partial class InteractivePage
             AuthorWhiteSpace = AuthorStylesWhiteSpace,
             IsItem = IsFlexOrGridItem,
             IsHidden = IsUndisplayedMutable,
+            LooksAsAround = LooksAsAround,
         };
+
+    private bool LooksAsAround(MutableNode element)
+    {
+        Func<MutableNode, string, (string? Own, string? Parent)?> values = StyledValues();
+        foreach (string property in (ReadOnlySpan<string>)["color", "font-family", "font-size", "font-style", "font-weight", "text-transform", "letter-spacing"])
+        {
+            if (values(element, property) is not { } at || at.Own != at.Parent)
+            {
+                return false;
+            }
+        }
+
+        if (WhiteSpaceOfMutable(element) != WhiteSpaceOfMutable(element.Parent))
+        {
+            return false;
+        }
+
+        // These are not inherited: each is compared with its initial value.
+        return values(element, "background-color")?.Own == "rgba(0, 0, 0, 0)" && values(element, "text-decoration-line")?.Own == "none"
+            && values(element, "vertical-align")?.Own == "baseline" && values(element, "display")?.Own == "inline";
+    }
 
     // The children of an element with display: contents are items of the container around it.
     private bool IsFlexOrGridItem(MutableNode element)

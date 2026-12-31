@@ -870,6 +870,13 @@ internal static class SvgMarkup
         string tag = markup.Substring(open + 4, end - open - 4);
         string? w = Attribute(tag, "width"), h = Attribute(tag, "height"), vb = Attribute(tag, "viewBox");
         bool hasW = TryNumber(w, out double iw) && iw > 0 && !(w!.Contains('%')), hasH = TryNumber(h, out double ih) && ih > 0 && !(h!.Contains('%'));
+
+        // A drawing that says it is 0 by 0 has that natural size, and an image of no size shows nothing (CSS Images 3 §5.3).
+        if (TryNumber(w, out double zw) && zw == 0 && TryNumber(h, out double zh) && zh == 0)
+        {
+            return false;
+        }
+
         double vw = 0, vh = 0;
         if (vb is not null)
         {

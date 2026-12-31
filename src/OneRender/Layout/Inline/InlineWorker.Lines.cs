@@ -225,7 +225,7 @@ internal sealed partial class InlineWorker
             }
 
             Prepare();
-            SavePrepared();
+            SavePrepared(measured: true);
         }
 
         double indentBase = Edge(container.Values.TextIndent, 0);
