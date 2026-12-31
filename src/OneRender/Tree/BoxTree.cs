@@ -185,7 +185,7 @@ public sealed partial class BoxTree : IStyleHolder
     {
         for (int c = _count == 0 ? -1 : _first[0]; c >= 0;)
         {
-            if (_node[c] >= 0 && (BoxKind)_kind[c] == BoxKind.Container && string.Equals(NodeOf(c).TagName, "body", StringComparison.OrdinalIgnoreCase))
+            if (_node[c] >= 0 && (BoxKind)_kind[c] is BoxKind.Container or BoxKind.Inline && string.Equals(NodeOf(c).TagName, "body", StringComparison.OrdinalIgnoreCase))
             {
                 return HasEarlierBody(NodeOf(c)) ? default : new Box(this, c);
             }

@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (backgrounds)
+
+- A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.
+- The background of a `body` with `display: inline` is propagated to the canvas.
+- A background image that does not repeat lands on the same pixels whatever the fractional edges of the box it is positioned in.
 ### Added (pointer states and animations of use instances)
 
 - `:hover` and `:active` match in the instance under the pointer, not in the referenced element or other instances (SVG 2 section 5.6).
