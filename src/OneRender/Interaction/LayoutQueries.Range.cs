@@ -393,13 +393,15 @@ public sealed partial class LayoutQueries
             GlyphRun run = _fragments.GetGlyphRun(id);
             ReadOnlySpan<double> xs = _fragments.GlyphX(in run);
             ReadOnlySpan<int> cl = _fragments.GlyphClusters(in run);
-            x0 = EdgeAt(xs, cl, lo, length, run.RightToLeft);
-            x1 = EdgeAt(xs, cl, hi, length, run.RightToLeft);
+            // An upright run's glyph positions are where the origins are drawn; the boundaries between characters are at the pen.
+            double origin = run.Upright ? run.UprightOrigin : 0;
+            x0 = EdgeAt(xs, cl, lo, length, run.RightToLeft, origin);
+            x1 = EdgeAt(xs, cl, hi, length, run.RightToLeft, origin);
             if (!run.RightToLeft)
             {
                 double em = f.Box.Values.FontSize;
-                x0 += TrimmedBefore(xs, cl, lo, text, em);
-                x1 += TrimmedBefore(xs, cl, hi, text, em);
+                x0 += TrimmedBefore(xs, cl, lo, text, em, origin);
+                x1 += TrimmedBefore(xs, cl, hi, text, em, origin);
             }
             if (x1 < x0)
             {
@@ -417,7 +419,7 @@ public sealed partial class LayoutQueries
 
     // An opening mark whose blank half text-spacing-trim took (CSS Text 4 section 8.6) is drawn half an em before its pen position, so that
     // the boundary before it is where the pen was: at the run's start, or closer to the full-width character before it than that one is wide.
-    private static double TrimmedBefore(ReadOnlySpan<double> xs, ReadOnlySpan<int> clusters, int offset, ReadOnlySpan<char> text, double em)
+    private static double TrimmedBefore(ReadOnlySpan<double> xs, ReadOnlySpan<int> clusters, int offset, ReadOnlySpan<char> text, double em, double origin)
     {
         int k = 0;
         while (k < clusters.Length && clusters[k] < offset)
@@ -432,7 +434,7 @@ public sealed partial class LayoutQueries
 
         if (k == 0)
         {
-            return xs[0] < -0.25 * em ? -xs[0] : 0;
+            return xs[0] - origin < -0.25 * em ? origin - xs[0] : 0;
         }
 
         return (uint)clusters[k - 1] < (uint)text.Length && text[clusters[k - 1]] >= '\u3000' && xs[k] - xs[k - 1] < 0.75 * em ? em / 2 : 0;
@@ -440,7 +442,7 @@ public sealed partial class LayoutQueries
 
     // The x of the boundary before the character at a source offset. Glyphs are stored in visual order; a left-to-right run reaches an offset
     // at the first glyph whose cluster is at or past it, a right-to-left one at the right edge of the glyph before the last one below it.
-    private static double EdgeAt(ReadOnlySpan<double> xs, ReadOnlySpan<int> clusters, int offset, double width, bool rtl)
+    private static double EdgeAt(ReadOnlySpan<double> xs, ReadOnlySpan<int> clusters, int offset, double width, bool rtl, double origin)
     {
         int count = xs.Length;
         if (!rtl)
@@ -449,7 +451,7 @@ public sealed partial class LayoutQueries
             {
                 if (clusters[k] >= offset)
                 {
-                    return xs[k];
+                    return xs[k] - origin;
                 }
             }
 
@@ -464,7 +466,7 @@ public sealed partial class LayoutQueries
             if (clusters[k] < offset)
             {
                 // This glyph's left edge; the boundary is the leftmost such edge.
-                edge = found ? Math.Min(edge, xs[k]) : xs[k];
+                edge = found ? Math.Min(edge, xs[k] - origin) : xs[k] - origin;
                 found = true;
             }
         }

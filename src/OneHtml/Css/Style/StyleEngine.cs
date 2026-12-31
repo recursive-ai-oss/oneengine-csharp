@@ -2389,8 +2389,10 @@ internal sealed partial class StyleEngine
     public ComputedStyle ComputeNamedHighlight(Node el, string name, Func<int, long> keyOf, Func<int, ComputedStyle> styleOf, ConcurrentDictionary<long, ComputedStyle?> cache, SelectorMatchOptions? options)
     {
         Arena a = el.Document!.Arena;
+        // Highlights inherit along the flat tree, as elements do (CSS Scoping 1 section 2.2, CSS Pseudo-Elements 4 section 3.3).
+        bool flat = el.Document.Shadow.HasRoots;
         var chain = new List<int>();
-        for (int i = el.Index; i >= 0 && a.Kind[i] == (byte)NodeKind.Element; i = a.Parent[i])
+        for (int i = el.Index; i >= 0 && a.Kind[i] == (byte)NodeKind.Element; i = flat ? el.Document.Shadow.FlatParent(a, i) : a.Parent[i])
         {
             chain.Add(i);
         }

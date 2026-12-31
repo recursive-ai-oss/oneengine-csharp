@@ -1692,7 +1692,9 @@ internal sealed partial class InlineWorker
         }
 
         if (bv.IsFlowRoot && bv.Frame != FlowFrame.HorizontalTb && bv.OwnFrame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container
-            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || bv.Ext.BaselineSource != 0) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
+            && b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.Flex or FormattingContext.Grid && (bv.OverflowY is OverflowKind.Visible or OverflowKind.Clip || bv.Ext.BaselineSource != 0)
+            // A textarea asked for its last baseline has none to give and is centred, as any scroll container (below).
+            && !(bv.Control == OneRender.Forms.ControlKind.TextArea && bv.Ext.BaselineSource == 2) && CentralBaseline(in _container.Values) && !double.IsNaN(LastLineCentre(f, bv.Ext.BaselineSource == 1 || (bv.Ext.BaselineSource == 0 && b.Context is FormattingContext.Flex or FormattingContext.Grid), out double centreX, out _)))
         {
             // A vertical-lr box among vertical-rl lines: its last line box (the one on the right), or its first under baseline-source: first, holds
             // the baseline, which is the middle of that line (CSS Inline 3 §3.2 and §5). The fragment's content is in page terms, so measure

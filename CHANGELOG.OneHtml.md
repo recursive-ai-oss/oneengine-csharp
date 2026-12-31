@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (highlights in shadow trees, `vertical-align` longhands)
+
+- Highlight pseudo-elements inherit along the flat tree: from a shadow host into its shadow tree, and through slots.
+- `vertical-align` sets `alignment-baseline` and `baseline-shift`, so both have computed values.
+
 ### Fixed (forms in XHTML tables)
 
 - The user-agent rule that hides a form inside a table part applies to HTML documents only.

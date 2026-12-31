@@ -898,10 +898,13 @@ internal static partial class PropertyAnimator
     // Web Animations 1 §5.3 "discrete": the first value for progress below 0.5, the second from there on.
     private static void CopyDiscrete(StyleTable table, PropertyId id, in ComputedValues from, in ComputedValues to, double progress, ref ComputedValues result)
     {
-        if (id == PropertyId.Display && (from.Display.IsNone != to.Display.IsNone))
+        bool displays = id == PropertyId.Display && from.Display.IsNone != to.Display.IsNone;
+        if (displays || (id == PropertyId.ContentVisibility
+            && (from.ContentVisibility == ContentVisibilityKind.Hidden) != (to.ContentVisibility == ContentVisibilityKind.Hidden)))
         {
-            // CSS Display 4 §2.7: between the ends of the animation the value that is not none applies, so the element stays displayed.
-            bool useTo = progress >= 1 || (progress > 0 && from.Display.IsNone);
+            // CSS Display 4 §2.7 and CSS Containment 2 §4: between the ends of the animation the value that is not none (not hidden) applies,
+            // so the element stays displayed and its contents drawn.
+            bool useTo = progress >= 1 || (progress > 0 && (displays ? from.Display.IsNone : from.ContentVisibility == ContentVisibilityKind.Hidden));
             if (useTo)
             {
                 table.CopyProperty(id, ref result, in to);
