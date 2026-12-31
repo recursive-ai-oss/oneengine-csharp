@@ -70,4 +70,14 @@ public sealed class MulticolForcedBreakFlowTests
         Assert.Equal(Lime, PixelAt(body, 75, 25));
         Assert.Equal(White, PixelAt(body, 75, 45));
     }
+
+    // CSS Break 3 section 4: the break uses up the first column, so a positioned box that lies in the room left of it stays there.
+    [Fact]
+    public void APositionedBoxInTheRoomAForcedBreakLeavesStaysInThatColumn()
+    {
+        const string body = Outer + "<div style='position:relative'><div style='position:absolute;top:50px;left:0;width:10px;height:30px;background:lime'></div>"
+            + "<div style='break-after:column;height:50px'></div><div style='height:40px'></div></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 5, 65));
+        Assert.Equal(White, PixelAt(body, 55, 65));
+    }
 }
