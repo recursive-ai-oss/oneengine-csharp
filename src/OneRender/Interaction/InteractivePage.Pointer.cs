@@ -1364,6 +1364,8 @@ public sealed partial class InteractivePage
         e.Reset("click", true, true, p.Time);
         FillPointer(e, in p, detail, default);
         EventPseudo outer = NotePseudoElement(e, target, in p);
+        // A scroll button or marker handles the click itself, so a link around its element is not followed.
+        e.Inner.HasOwnActivation = p.Button == 0 && ScrollPartAt(p.X, p.Y) is var pressed and >= 0 && ScrollPartActs(pressed);
         bool notCanceled = DispatchClick(target, e, ref outcome, default);
         _eventPseudo = outer;
         if (notCanceled && p.Button == 0 && ScrollPartAt(p.X, p.Y) is var part and >= 0 && ActivateScrollPart(part))

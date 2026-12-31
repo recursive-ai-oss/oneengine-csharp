@@ -732,6 +732,9 @@ public sealed partial class ComputedStyle
             case "position-try-fallbacks" or "container-type" or "margin-trim" when concreteColors && Get(id).Text.Trim() is { Length: > 0 } listed:
                 // CSS Anchor Positioning 1 section 6 and Conditional 5 section 5.1: the computed value is written in the grammar's order.
                 return CanonicalValueText.Apply(name, listed);
+            case "scroll-marker-group" when Get(id).Text.Trim().ToLowerInvariant() is "before" or "after":
+                // CSS Overflow 5 section 3.2: an omitted mode is links.
+                return Get(id).Text.Trim().ToLowerInvariant() + " links";
             case "position-visibility":
                 return TypedProperties.PositionVisibilityText(Get(id).Tokens) ?? Get(id).Text;
             case "outline-style":
