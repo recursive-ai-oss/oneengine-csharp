@@ -61,7 +61,7 @@ public sealed partial class HtmlFrontEnd
                     sid = _tree.Styles.Derive(sid, in cv);
                 }
 
-                sid = MakeInitialLetter(sid, ownerIdx);
+                sid = MakeInitialLetter(sid, ownerIdx, _tree.TextOf(node).Slice(start, length));
             }
 
             _tree.SplitFirstLetter(node, start, length, sid, generated);
@@ -73,7 +73,7 @@ public sealed partial class HtmlFrontEnd
     // first line down to the baseline of line S (the sink). The author's own font-size and line-height are ignored (section 7.1). A raised
     // letter (N above S) pushes the first line down so the letter's top fits inside the block. The float's margins carry the offsets, so no
     // float or line code needs to know about initial letters except for the first line's start.
-    private StyleId MakeInitialLetter(StyleId letterStyle, int ownerIdx)
+    private StyleId MakeInitialLetter(StyleId letterStyle, int ownerIdx, ReadOnlySpan<char> letter)
     {
         StyleTable table = _tree.Styles;
         Layout.IFontProvider? fonts = table.Fonts;
@@ -152,8 +152,17 @@ public sealed partial class HtmlFrontEnd
         double borderEnd = startOnRight ? l.BorderLeftWidth : vertical ? l.BorderRightWidth : l.BorderBottomWidth;
         double startOffset = capTop0 + userStart - shift;
         double borderBottom = startOffset + shift + borderStart + padStart + boxH + padEnd + borderEnd; // the wrap below the letter does not follow the nudge
+        double after = Math.Max(userEnd, shift + (sink * lineH) - borderBottom);
+        if (!vertical && userEnd == 0 && padEnd == 0 && borderEnd == 0 && InkDescent(fonts, letter, in l) is double ink)
+        {
+            // Lines wrap beside the letter's ink, not beside the room its font keeps for descenders it does not have (CSS Inline 3 section
+            // 7.7 leaves the exclusion to the letter's size; measured against the css-inline initial-letter references).
+            double inkBottom = borderBottom - boxH + capF + ink;
+            after = Math.Max(shift + (sink * lineH), inkBottom) - borderBottom;
+        }
+
         Length marginStart = Length.FromPx(startOffset);
-        Length marginEnd = Length.FromPx(Math.Max(userEnd, shift + (sink * lineH) - borderBottom));
+        Length marginEnd = Length.FromPx(after);
         if (startOnRight)
         {
             l.MarginRight = marginStart;
@@ -207,6 +216,34 @@ public sealed partial class HtmlFrontEnd
     }
 
     private static double Px(Length v) => v.Kind == LengthKind.Px ? v.Value : 0;
+
+    // How far the letter's outlines reach below its baseline, or null where that cannot be told from its characters: a transformed letter,
+    // or a glyph with no outline bounds.
+    private static double? InkDescent(Layout.IFontProvider fonts, ReadOnlySpan<char> letter, in ComputedValues style)
+    {
+        if (letter.IsEmpty || style.TextTransform != TextTransformKind.None)
+        {
+            return null;
+        }
+
+        ShapedText shaped = fonts.Shape(letter, in style);
+        double descent = 0;
+        foreach (ShapedTextSegment segment in shaped.Segments)
+        {
+            for (int g = segment.GlyphStart; g < segment.GlyphStart + segment.GlyphCount; g++)
+            {
+                var bounds = segment.Face.Face.GetGlyphBounds(shaped.GlyphIds[g]);
+                if (bounds.IsEmpty)
+                {
+                    return null;
+                }
+
+                descent = Math.Max(descent, -bounds.MinY * style.FontSize * segment.SizeScale / segment.Face.Face.UnitsPerEm);
+            }
+        }
+
+        return descent;
+    }
 
     private readonly List<(int Node, int Start, int Length)> _letterSegments = [];
     private bool _flDutch;
