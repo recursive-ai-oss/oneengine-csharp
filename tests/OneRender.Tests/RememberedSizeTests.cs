@@ -27,6 +27,19 @@ public class RememberedSizeTests
         Assert.Equal((100d, 50d), (box.Width, box.Height));
     }
 
+    // The insets of a contained control give way to a length smaller than them, but not to one that only stands beside auto.
+    [Fact]
+    public void ASkippingSelectKeepsItsRememberedWidth()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><select id=t style='contain-intrinsic-width:auto 1px;width:max-content'><option>Lorem ipsum</option></select>");
+        InteractivePage page = InteractivePage.Create(md, Options());
+        page.Advance(0);
+        double width = page.GetBoundingClientRect(Find(md, "t")).Width;
+        Find(md, "t").SetAttribute("style", "contain-intrinsic-width:auto 1px;width:max-content;content-visibility:hidden");
+        page.Flush();
+        Assert.Equal(width, page.GetBoundingClientRect(Find(md, "t")).Width);
+    }
+
     [Fact]
     public void WithoutAFrameOrWithoutAutoTheLengthIsUsed()
     {

@@ -1915,8 +1915,11 @@ public sealed partial class HtmlFrontEnd
         if (v.HasSizeContainment && !IsVertical(in v))
         {
             // A contain-intrinsic-size smaller than the widget's insets still is the whole size, so the insets give way (observed in Chrome).
+            // While the box skips its contents, `auto` stands for the last remembered size, which layout puts in the length's place (CSS
+            // Sizing 4 §4.1): the length written beside it says nothing about the insets then.
+            bool skips = OneRender.Layout.RememberedSizes.Skips(in v);
             double over = FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight) - authorAcross - v.ContainIntrinsicWidth;
-            if (over > 0)
+            if (over > 0 && !(skips && (v.RemembersSize & 1) != 0))
             {
                 double fromRight = Math.Min(over, FormMetrics.Px(v.PaddingRight));
                 v.PaddingRight = Length.FromPx(FormMetrics.Px(v.PaddingRight) - fromRight);
@@ -1924,7 +1927,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             over = FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom) - authorAlong - v.ContainIntrinsicHeight;
-            if (over > 0)
+            if (over > 0 && !(skips && (v.RemembersSize & 2) != 0))
             {
                 double fromBottom = Math.Min(over, FormMetrics.Px(v.PaddingBottom));
                 v.PaddingBottom = Length.FromPx(FormMetrics.Px(v.PaddingBottom) - fromBottom);

@@ -75,4 +75,20 @@ public class SmallValueTests
     [Fact]
     public void A_relative_horizontal_line_takes_no_keyword() =>
         Assert.False(DeclarationSupport.IsSupported("clip-path", CssTree.ParseComponentValueList("shape(from 1px 1px, hline by left)").Values));
+
+    // A value longer than one match reads is judged item by item where it is a list, and is not supported otherwise.
+    [Theory]
+    [InlineData("clip-path", "shape(from 0 0, ", "line to 1px 2px, ", "close)", true)]
+    [InlineData("clip-path", "shape(from 0 0, ", "line to left, ", "nonsense)", false)]
+    [InlineData("clip-path", "shape(from 0 0, line to left", " ", " left)", false)]
+    [InlineData("clip-path", "shape(from 0 0, curve to 1px 1px with ", "(1px 1px /) ", ")", false)]
+    [InlineData("clip-path", "polygon(", "1px 2px, ", "3px 4px)", true)]
+    [InlineData("clip-path", "polygon(evenodd, ", "1px 2px, ", "3px 4px)", true)]
+    [InlineData("clip-path", "polygon(", "1px 2px, ", "3px)", false)]
+    public void A_long_value_is_still_judged(string property, string head, string repeated, string tail, bool expected)
+    {
+        string part = repeated == " " ? " line to left" : repeated;
+        string text = head + string.Concat(System.Linq.Enumerable.Repeat(part, 3000)) + tail;
+        Assert.Equal(expected, DeclarationSupport.IsSupported(property, CssTree.ParseComponentValueList(text).Values));
+    }
 }
