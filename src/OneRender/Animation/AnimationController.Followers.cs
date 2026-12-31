@@ -9,6 +9,16 @@ internal sealed partial class AnimationController
     /// <summary>Most descendants one animated element drags along.</summary>
     public const int MaxFollowers = 4096;
 
+    private readonly List<int> _followNodes = [];
+    private readonly List<StyleId> _followRows = [], _followOriginals = [];
+    private readonly List<ulong> _followMasks = [];
+    private readonly List<bool> _followResolved = [];
+    private readonly Stack<(int Node, ulong Mask, StyleId Plain, bool Resolves)> _followPath = new();
+
+    // By node: the stamp of the last pass that marked the element there to be followed again. An array, since every ancestor of every
+    // animated element is looked up.
+    private int[] _followMarks = [];
+
     // Inherited properties (CSS Cascade 4 §7.1): when an element's color, say, is animated, the text inside it and the descendants that
     // inherit it must show the animated value too (CSS Cascade 5: a child inherits its parent's computed value, which holds the animations).
     // Each of those descendants gets a private row of its own and receives the value in place, at each tick. A descendant that sets a
@@ -64,15 +74,21 @@ internal sealed partial class AnimationController
             return;
         }
 
-        var nodes = new List<int>();
-        var rows = new List<StyleId>();
-        var originals = new List<StyleId>();
-        var masks = new List<ulong>();
-        var resolved = new List<bool>();
+        // Kept between calls: a change of many animated elements builds these once for each.
+        List<int> nodes = _followNodes;
+        List<StyleId> rows = _followRows, originals = _followOriginals;
+        List<ulong> masks = _followMasks;
+        List<bool> resolved = _followResolved;
+        nodes.Clear();
+        rows.Clear();
+        originals.Clear();
+        masks.Clear();
+        resolved.Clear();
 
         // What each ancestor on the way down takes (a child takes no more than its parent does), and the style it has without animation.
         ulong all = inherited.Length >= 64 ? ulong.MaxValue : (1UL << inherited.Length) - 1;
-        var path = new Stack<(int Node, ulong Mask, StyleId Plain, bool Resolves)>();
+        Stack<(int Node, ulong Mask, StyleId Plain, bool Resolves)> path = _followPath;
+        path.Clear();
         path.Push((node, all, default, e.CustomDriven));
 
         // Preorder over the subtree without recursion; `next` skips the subtree below a node that does not follow.
@@ -298,7 +314,13 @@ internal sealed partial class AnimationController
             return false;
         }
 
-        top.FollowStamp = _followStamp;
+        int at = top.NodeIndex;
+        if (at >= _followMarks.Length)
+        {
+            Array.Resize(ref _followMarks, Math.Max(at + 1, _followMarks.Length * 2));
+        }
+
+        _followMarks[at] = _followStamp;
         return true;
     }
 
@@ -331,7 +353,7 @@ internal sealed partial class AnimationController
             for (int n = node; n >= 0; n = tree.ParentOf(n))
             {
                 depth++;
-                under |= IsAnimatable(tree.KindOf(n)) && _effects.TryGetValue(KeyOf(tree, n), out ElementEffects? a) && a.FollowStamp == _followStamp;
+                under |= n < _followMarks.Length && _followMarks[n] == _followStamp;
             }
 
             if (under)

@@ -1068,7 +1068,6 @@ internal sealed partial class AnimationController : IStyleHolder
             return true;
         }
 
-        IReadOnlyDictionary<string, string>? beforeCustom = prevNode >= 0 ? previous!.CustomOf(prevNode) : tree.OldCustomOf(i);
         ref readonly ComputedValues before = ref prevNode >= 0 ? ref previous!.Styles[previous.StyleOf(prevNode)] : ref tree.Styles[oldStyle];
 
         // CSS Transitions 1 section 3: with no box before there is no before-change style, and equal styles give equal values.
@@ -1079,12 +1078,17 @@ internal sealed partial class AnimationController : IStyleHolder
 
         // Anchored values are taken up for later transitions at their first use, and SVG elements have properties of their own: both are
         // left to the full update.
-        if (Interleaved(in after) || (tree.HasSvgMotion && tree.SvgStateOf(i) is not null))
+        bool whole = Interleaved(in after) || (tree.HasSvgMotion && tree.SvgStateOf(i) is not null);
+
+        // The custom properties are gathered into a set only where a target can depend on them: that costs as much as the rest of this.
+        bool readsCustom = whole || ReadsCustomValues(in after);
+        IReadOnlyDictionary<string, string>? beforeCustom = !readsCustom ? null : prevNode >= 0 ? previous!.CustomOf(prevNode) : tree.OldCustomOf(i);
+        IReadOnlyDictionary<string, string>? afterCustom = readsCustom ? tree.CustomOf(i) : null;
+        if (whole)
         {
-            return ReferenceEquals(beforeCustom, tree.CustomOf(i)) && ComputedValues.ValueEquals(in before, in after);
+            return ReferenceEquals(beforeCustom, afterCustom) && ComputedValues.ValueEquals(in before, in after);
         }
 
-        IReadOnlyDictionary<string, string>? afterCustom = tree.CustomOf(i);
         bool customStayed = ReferenceEquals(beforeCustom, afterCustom);
         bool equal = ComputedValues.ValueEquals(in before, in after);
         if (equal && customStayed)
@@ -1140,6 +1144,22 @@ internal sealed partial class AnimationController : IStyleHolder
         }
 
         return true;
+    }
+
+    // Whether a transition target of the style can start from a change of custom properties: `all` takes in the registered ones, and
+    // a custom property or a text of the box is named for itself.
+    private bool ReadsCustomValues(in ComputedValues after)
+    {
+        foreach (TransitionTarget t in after.TransitionProperty)
+        {
+            if ((t.Kind == TransitionTargetKind.All && Registry().Count > 0)
+                || (t.Kind == TransitionTargetKind.Unknown && (t.Name.StartsWith("--", StringComparison.Ordinal) || IsBoxText(t.Name))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool RegisteredStayed(IReadOnlyDictionary<string, string>? before, IReadOnlyDictionary<string, string>? after)
