@@ -71,6 +71,12 @@ public sealed partial class LayoutQueries
             }
 
             entry.Height = (remembers & (turned ? 1 : 2)) == 0 ? double.NaN : Math.Max(0, height);
+            // The size is logical: it is kept along the box's own lines and across them, so it turns with its writing mode.
+            if (v.OwnFrame != FlowFrame.HorizontalTb)
+            {
+                (entry.Width, entry.Height) = (entry.Height, entry.Width);
+            }
+
             sizes.Set(element, entry);
         }
     }

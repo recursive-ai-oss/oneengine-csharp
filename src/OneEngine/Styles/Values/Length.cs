@@ -295,7 +295,13 @@ internal sealed class CalcValue(CssQuantity quantity, in LengthContext context, 
             return text;
         }
 
-        return sb.Append(text, copied, text.Length - copied).ToString();
+        string absolute = sb.Append(text, copied, text.Length - copied).ToString();
+
+        // Terms in different units (2em, 6px) are one term once both are px (CSS Values 4 section 10.10): simplify again.
+        int first = absolute.IndexOf("px", StringComparison.Ordinal);
+        return absolute.StartsWith("calc(", StringComparison.Ordinal) && first >= 0 && absolute.IndexOf("px", first + 2, StringComparison.Ordinal) >= 0
+            ? SpecifiedValueText.Serialize(CssTree.ParseComponentValueList(absolute).Values, null)
+            : absolute;
     }
 
     /// <summary>Two calculations are the same when they print the same and were written in the same font and viewport context.</summary>

@@ -648,13 +648,13 @@ internal static partial class ComputedValueText
 
     private static string AspectRatioText(in ComputedValues v)
     {
-        if (v.AspectRatioWidth <= 0 && v.AspectRatioHeight <= 0)
+        if (v.AspectRatioWidth == 0 && v.AspectRatioHeight == 0)
         {
             return "auto";
         }
 
         // CSS Sizing 4 §5.1: a ratio serializes as "<number> / <number>", the second number written even when it is 1.
-        string ratio = CssText.Number(v.AspectRatioWidth) + " / " + CssText.Number(v.AspectRatioHeight);
+        string ratio = CssText.Number(Math.Max(0, v.AspectRatioWidth)) + " / " + CssText.Number(v.AspectRatioHeight);
         return v.AspectRatioAuto ? "auto " + ratio : ratio;
     }
 

@@ -127,7 +127,7 @@ public sealed partial class BlockLayoutEngine
         return double.IsFinite(fw) ? Math.Max(0, fw) : 0;
     }
 
-    private void MeasureFlowRoot(Box c, Fragment parent, in ComputedValues v, double containing, double basisH, double ph, double pv, double availContent, double forcedWidth, out double width, out double height, double cap = double.NaN, double pctBasis = double.NaN, bool blockLevel = false, bool contentWidth = false)
+    private void MeasureFlowRoot(Box c, Fragment parent, in ComputedValues v, double containing, double basisH, double ph, double pv, double availContent, double forcedWidth, out double width, out double height, double cap = double.NaN, double pctBasis = double.NaN, bool blockLevel = false, bool contentWidth = false, double stretchH = double.NaN)
     {
         if ((v.Frame == FlowFrame.HorizontalTb) == (v.OwnFrame == FlowFrame.HorizontalTb))
         {
@@ -150,7 +150,7 @@ public sealed partial class BlockLayoutEngine
         bool borderBox = v.BoxSizing == BoxSizingKind.BorderBox;
         // contentWidth asks for the size the lines alone give (the content size suggestion of Flexbox 1 section 4.5), not the specified width.
         double sw = contentWidth ? double.NaN : double.IsNaN(forcedWidth) ? ReplacedLength(v.Width, containing, ph, borderBox, availContent) : Math.Max(0, forcedWidth);
-        double sh = ReplacedLengthH(v.Height, basisH, pv, borderBox);
+        double sh = ReplacedLengthH(v.Height, basisH, pv, borderBox, stretchH);
         if (contentWidth && double.IsNaN(sh) && !double.IsNaN(_orthoLine))
         {
             sh = _orthoLine;
@@ -158,8 +158,8 @@ public sealed partial class BlockLayoutEngine
 
         double minW = ReplacedLength(v.MinWidth, containing, ph, borderBox, availContent);
         double maxW = ReplacedLength(v.MaxWidth, containing, ph, borderBox, availContent);
-        double minH = ReplacedLengthH(v.MinHeight, basisH, pv, borderBox);
-        double maxH = ReplacedLengthH(v.MaxHeight, basisH, pv, borderBox);
+        double minH = ReplacedLengthH(v.MinHeight, basisH, pv, borderBox, stretchH);
+        double maxH = ReplacedLengthH(v.MaxHeight, basisH, pv, borderBox, stretchH);
         minW = double.IsNaN(minW) ? 0 : minW;
         minH = double.IsNaN(minH) ? 0 : minH;
         maxW = double.IsNaN(maxW) ? double.PositiveInfinity : maxW;
