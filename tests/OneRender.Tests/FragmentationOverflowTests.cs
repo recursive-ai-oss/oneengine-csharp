@@ -1,0 +1,28 @@
+namespace OneRender.Tests;
+
+/// <summary>Columns over content that overflows its box, and table rows cut between columns (CSS Break 3 sections 4 and 5.1).</summary>
+public class FragmentationOverflowTests
+{
+    [Fact]
+    public void BalancedColumnsTakeInUnbreakableContentThatOverflowsABoxOfASetHeight()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div id='c' style='columns:2;column-gap:0;width:100px'><div style='height:10px'>"
+            + "<div style='contain:size;height:50px'></div><div id='b' style='contain:size;height:100px'></div></div></div>");
+        Assert.Equal(100, l["c"].Height, 2);
+        Assert.Equal(50, l["b"].X, 2);
+        Assert.Equal(0, l["b"].Y, 2);
+    }
+
+    [Fact]
+    public void ATableRowIsCutBetweenItsLinesByColumns()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;height:100px;width:200px;font:16px/20px serif;orphans:1;widows:1'>"
+            + "<div style='display:table;width:100%;border-spacing:0'><div style='display:table-row'>1<br>2<br>3</div>"
+            + "<div id='r' style='display:table-row'>4<br>5<br>6<br>7</div></div></div>");
+        // The second row starts in the first column, below the first row, instead of moving whole to the second one: it covers both.
+        Assert.Equal(0, l["r"].X, 2);
+        Assert.Equal(200, l["r"].Width, 2);
+    }
+}

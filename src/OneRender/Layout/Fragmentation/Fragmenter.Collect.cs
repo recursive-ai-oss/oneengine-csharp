@@ -66,6 +66,9 @@ internal sealed partial class Fragmenter
         /// <summary>Inside a table row: breaks here split the cells, so they rank with the avoid-rule breaks (level 2) but fillers stay usable.</summary>
         public bool RowUp;
 
+        /// <summary>0 until <see cref="EndsTheFlow"/> is asked, then 1 when nothing in flow follows the box and 2 when something does.</summary>
+        public byte Ends;
+
         /// <summary>Inside a table row whose cells hold nothing but blocks and lines that grow with their content (see <see cref="PlainContent"/>).</summary>
         public bool PlainRow;
 
@@ -172,6 +175,9 @@ internal sealed partial class Fragmenter
 
     // The lowest bottom edge of in-flow boxes that overflow their parent block, in strip coordinates: balanced columns hold it too.
     private double _overflowReach;
+
+    // The highest place from which the flow's last content, overflowing its box, offers breaks between its own boxes.
+    private double _trailingFrom = double.PositiveInfinity;
     private Walk[] _walk = new Walk[32];
     private int[] _fo = new int[16];
     private int _foN;
@@ -237,7 +243,8 @@ internal sealed partial class Fragmenter
         return false;
     }
 
-    private static int AvoidLevel(in Walk w) => w.AvoidTwice ? 3 : w.AvoidUp || w.RowUp ? 2 : 0;
+    // On pages a row that fits a page moves whole, so the places inside it are a last resort; columns cut rows like blocks.
+    private int AvoidLevel(in Walk w) => w.AvoidTwice ? 3 : w.AvoidUp || (w.RowUp && _kind == FragmentationKind.Page) ? 2 : 0;
 
     private bool FitsAPage(double height)
     {
@@ -285,6 +292,7 @@ internal sealed partial class Fragmenter
         _flN = 0;
         _floatReach.Clear();
         _overflowReach = 0;
+        _trailingFrom = double.PositiveInfinity;
         _spanTmpN = 0;
         _repeats.Clear();
         _pageTables.Clear();
@@ -937,11 +945,61 @@ internal sealed partial class Fragmenter
         AddPieceFiller(w.Top + Math.Max(lastBottom, top), w.Top + bottom, false, in w);
     }
 
+    // How far what overflows a box of a set height reaches. It is fragmented like the rest of the flow (CSS Break 3 section 5.1), so balanced
+    // columns take it in: lines and boxes that cannot be cut as well as those that can.
+    private void NoteOverflowReach(int wi, int c, FragmentKind kind, double bottom)
+    {
+        ref Walk w = ref _walk[wi];
+        if (_kind != FragmentationKind.Column || w.IsRoot || w.InClipOrMulticol || bottom <= w.Top + _t.BorderBoxOf(w.Frag).Height + Eps)
+        {
+            return;
+        }
+
+        if (kind == FragmentKind.Box)
+        {
+            Box box = _boxes.Make(_t.BoxOf(c));
+            if ((box.Flags & BoxTraits.OutOfFlow) != 0 || box.Values.Position == PositionKind.Relative || box.Kind == BoxKind.Marker)
+            {
+                return;
+            }
+        }
+        else if (kind != FragmentKind.Line)
+        {
+            return;
+        }
+
+        _overflowReach = Math.Max(_overflowReach, bottom);
+    }
+
+    // Whether nothing in flow follows the box being walked, or any box around it. Each box is asked once.
+    private bool EndsTheFlow(int wi)
+    {
+        int known = wi;
+        while (known > 0 && _walk[known].Ends == 0)
+        {
+            known--;
+        }
+
+        for (int i = known + 1; i <= wi; i++)
+        {
+            bool ends = _walk[i - 1].IsRoot || _walk[i - 1].Ends == 1;
+            for (int s = _t.NextSiblingOf(_walk[i].Frag); ends && s >= 0; s = _t.NextSiblingOf(s))
+            {
+                ends = (FragmentKind)_t.KindOf(s) != FragmentKind.Line && !InFlowBox(s);
+            }
+
+            _walk[i].Ends = ends ? (byte)1 : (byte)2;
+        }
+
+        return _walk[wi].Ends == 1;
+    }
+
     private void Visit(int wi, int c)
     {
         FragmentKind k = (FragmentKind)_t.KindOf(c);
         Rect r = _t.BorderBoxOf(c);
         double cTop = _walk[wi].Top + r.Y, cBot = cTop + r.Height;
+        NoteOverflowReach(wi, c, k, cBot);
         if (k == FragmentKind.Line)
         {
             ref Walk lw = ref _walk[wi];
@@ -1128,10 +1186,6 @@ internal sealed partial class Fragmenter
         {
             NoteRowChild(cTop, cBot);
         }
-        else if (_kind == FragmentationKind.Column && v.Position != PositionKind.Relative && cBot > _walk[wi].Top + _t.BorderBoxOf(_walk[wi].Frag).Height + Eps)
-        {
-            _overflowReach = Math.Max(_overflowReach, cBot);
-        }
 
         if (_walk[wi].PrevFrag < 0 && _walk[wi].Overlapping && !_walk[wi].IsRoot && _boxes.Make(_t.BoxOf(_walk[wi].Frag)).Context == FormattingContext.Flex && !_walk[wi].KeptWhole && !_walk[wi].RowUp)
         {
@@ -1152,7 +1206,15 @@ internal sealed partial class Fragmenter
             }
         }
 
+        // In columns, what overflows the last content of the flow has nothing beside it, so it is cut between its boxes like the rest
+        // (CSS Break 3 section 5.1).
         bool overflowing = !_walk[wi].IsRoot && cTop > _walk[wi].Top + _t.BorderBoxOf(_walk[wi].Frag).Height + Eps;
+        if (overflowing && _kind == FragmentationKind.Column && EndsTheFlow(wi))
+        {
+            overflowing = false;
+            _trailingFrom = Math.Min(_trailingFrom, cTop);
+        }
+
         // CSS Tables 3 §2: the table grid box sits between the top captions and the bottom ones; with no rows to fill it, the room it
         // takes (a specified block size) holds no content and can be cut anywhere, like the room after the last child of a block.
         double gapTop = double.NaN, gapEnd = 0;
@@ -1695,7 +1757,7 @@ internal sealed partial class Fragmenter
             // A negative margin after the break is kept too: the next fragmentainer starts at the margin edge, so the border box starts above it.
             ys = m < 0 ? cTop - m : cTop - Math.Clamp(m, 0, Math.Max(0, ys - ye));
         }
-        else if ((bits & AvoidMask) != 0 || w.AvoidUp || w.RowUp || (_kind == FragmentationKind.Page && _boxes.Make(_t.BoxOf(w.PrevFrag)).Context == FormattingContext.TableHeaderGroup))
+        else if ((bits & AvoidMask) != 0 || w.AvoidUp || (w.RowUp && _kind == FragmentationKind.Page) || (_kind == FragmentationKind.Page && _boxes.Make(_t.BoxOf(w.PrevFrag)).Context == FormattingContext.TableHeaderGroup))
         {
             level = Math.Max(AvoidLevel(in w), 2); // a break right after a repeated header would leave a page of header and nothing else
         }
