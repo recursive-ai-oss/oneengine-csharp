@@ -144,6 +144,42 @@ public class PaintTests
     }
 
     [Fact]
+    public void AnInlineBodysBackgroundIsPropagatedToTheCanvas()
+    {
+        // Backgrounds 3 §2.11.2: the propagation is from the body element, whatever box it generates.
+        RgbaImage img = HtmlRender.ToImage(
+            "<!DOCTYPE html><html><body style='display:inline;background:green'>x",
+            new HtmlRenderOptions { Width = 64, Height = 64 });
+        Assert.Equal(Green, Px(img, 60, 60));
+    }
+
+    [Fact]
+    public void ALocalBackgroundCoversContentThatOverflowsUpwards()
+    {
+        // Backgrounds 3 §3.10: `local` is positioned against the scrollable area, which in a column-reverse container reaches up from
+        // the box. At the initial scroll position the box shows the bottom half of that area.
+        RgbaImage img = Render(Box(
+            "display:flex;flex-direction:column-reverse;overflow:hidden;width:40px;height:40px;"
+            + "background:linear-gradient(red 50%,blue 50%) local",
+            Box("flex:none;height:80px")));
+        Assert.Equal(Blue, Px(img, 20, 5));
+        Assert.Equal(Blue, Px(img, 20, 35));
+    }
+
+    [Fact]
+    public void TwoBoxesCentringAnImageOnTheSamePointDrawItOnTheSamePixels()
+    {
+        // Both place the 38.5px wide image at x = 68.25 and y = 70: the second covers the first, however the boxes' own edges snap.
+        static string At(string at, string size, string color) => "<div style='position:absolute;left:" + at + ";top:" + at + ";width:" + size
+            + ";height:" + size + ";background:linear-gradient(" + color + "," + color + ") no-repeat center / 38.5px 35px'></div>";
+        RgbaImage img = Render(At("43.75px", "87.5px", "red") + At("17.5px", "140px", "green"), 160);
+        Assert.Equal(White, Px(img, 67, 87));
+        Assert.Equal(Green, Px(img, 68, 70));
+        Assert.Equal(Green, Px(img, 106, 104));
+        Assert.Equal(White, Px(img, 107, 87));
+    }
+
+    [Fact]
     public void PositionedBoxesPaintOverInFlowContentWhateverTheTreeOrder()
     {
         // Step 8 comes after steps 4 and 7, so an earlier positioned box is still above a later in-flow one.
