@@ -230,8 +230,15 @@ internal sealed partial class InlineWorker
 
         double indentBase = Edge(container.Values.TextIndent, 0);
         bool laterBlock = ContinuesABlock();
+        // Pass 1 may run without the breaks beside images; pass 2 has them back.
+        int glued = GlueCellImages(container);
         for (int pass = 1; pass <= 2; pass++)
         {
+            if (pass == 2 && glued > 0)
+            {
+                UnglueCellImages(glued);
+            }
+
             _measureWhich = pass;
             _measureMin = pass == 1;
             // The min-content width takes every break there is, also where a negative indent leaves room before the line is full.
@@ -275,6 +282,58 @@ internal sealed partial class InlineWorker
     }
 
     private bool _lastForced;
+
+    // The break opportunities taken away for the min-content pass, to put back after it.
+    private readonly List<(int At, byte Was)> _glued = [];
+
+    // Quirks Mode Standard section 3.8, the table cell width calculation quirk: in quirks mode, when the width of a cell is auto, its
+    // min-content width takes no break before or after an img in the lines the cell is the containing block of.
+    private int GlueCellImages(Box container)
+    {
+        if (_boxes.Styled.SourceDocument?.Mode != RecursiveAI.OneHtml.QuirksMode.Quirks)
+        {
+            return 0;
+        }
+
+        Box cell = container;
+        while (!cell.IsNull && cell.Context != FormattingContext.TableCell && cell.IsAnonymous)
+        {
+            cell = cell.Parent;
+        }
+
+        if (cell.IsNull || cell.Context != FormattingContext.TableCell || !cell.Values.Width.IsAuto)
+        {
+            return 0;
+        }
+
+        _glued.Clear();
+        for (int e = 0; e < _elN; e++)
+        {
+            if (_el[e].Kind != EK.Atomic || _boxes.Make(_el[e].Box) is not { Kind: BoxKind.Replaced } image || image.Node.TagName != "img")
+            {
+                continue;
+            }
+
+            for (int at = _el[e].Start; at <= _el[e].Start + 1; at++)
+            {
+                if (at < _opp.Length && _opp[at] == OppAllowed)
+                {
+                    _glued.Add((at, _opp[at]));
+                    _opp[at] = OppNone;
+                }
+            }
+        }
+
+        return _glued.Count;
+    }
+
+    private void UnglueCellImages(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            _opp[_glued[i].At] = _glued[i].Was;
+        }
+    }
 
     // See InlineLayoutEngine.MeasuredTextOnly.
     internal bool TextOnly { get; private set; }

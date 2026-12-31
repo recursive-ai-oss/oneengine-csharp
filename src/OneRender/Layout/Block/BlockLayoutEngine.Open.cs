@@ -542,9 +542,11 @@ public sealed partial class BlockLayoutEngine
                 basisH = Math.Max(0, basisH - f.Cursor) + pv;
             }
 
-            if (double.IsNaN(basisH) && v.Height.Kind == LengthKind.Percent && f.Box >= 0 && f.Box == _zeroPercentCell && ScrollbarBits.Applies(in v))
+            if (double.IsNaN(basisH) && v.Height.Kind == LengthKind.Percent && f.Box >= 0 && f.Box == _zeroPercentCell && ScrollbarBits.Applies(in v)
+                && (v.OverflowY is OverflowKind.Auto or OverflowKind.Scroll || v.OverflowX is OverflowKind.Auto or OverflowKind.Scroll))
             {
-                // CSS Tables 3 section 3.10: while rows are measured, a percentage-height scroll container in a cell is 0 tall.
+                // CSS Tables 3 section 3.10: while rows are measured, a percentage-height box in a cell that the user can scroll is 0 tall;
+                // one that only clips is measured by its content, as browsers have it.
                 basisH = 0;
             }
 

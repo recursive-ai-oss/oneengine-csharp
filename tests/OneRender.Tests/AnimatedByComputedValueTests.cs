@@ -48,4 +48,18 @@ public class AnimatedByComputedValueTests
     [InlineData("text-shadow", "rgb(0, 0, 0) 1px 1px 0px", "rgb(0, 0, 0) 2px 2px 0px", "rgb(0, 0, 0) 1px 1px 0px, rgb(0, 0, 0) 2px 2px 0px")]
     public void AddedOnTheUnderlyingValue(string property, string underlying, string value, string expected) =>
         Assert.Equal(expected, At(property, value, value, composite: AnimationComposite.Add, underlying: underlying));
+
+    [Fact]
+    public void TheHalvesOfBorderSpacingReadTheAnimatedValue()
+    {
+        string html = Ix.Head + "<table id=box style='border-spacing:4px'></table></body></html>";
+        var p = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300, AnimationTime = 0 });
+        PageAnimation a = p.Animate(Ix.Id(p, "box"),
+            [new AnimationKeyframe().Set("border-spacing", "10px"), new AnimationKeyframe().Set("border-spacing", "20px 30px")],
+            new AnimationTiming { Duration = 1000, Fill = AnimationFill.Both });
+        a.Pause();
+        a.CurrentTime = 500;
+        Assert.Equal("15px", p.GetAnimatedValue(Ix.Id(p, "box"), "-webkit-border-horizontal-spacing"));
+        Assert.Equal("20px", p.GetAnimatedValue(Ix.Id(p, "box"), "-webkit-border-vertical-spacing"));
+    }
 }

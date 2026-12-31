@@ -323,7 +323,7 @@ internal readonly record struct FilterFunction(FilterKind Kind, double Amount, d
     // A url() with request modifiers: the address as written and they, for serialization. Url is then the host's key.
     internal (string Written, UrlRequestModifiers Modifiers)? Request { get; init; }
 
-    internal string UrlText => "url(\"" + (Request?.Written ?? Url) + "\"" + Request?.Modifiers.CssText() + ")";
+    internal string UrlText => "url(" + RecursiveAI.OneHtml.Css.CssSerializer.SerializeString(Request?.Written ?? Url!) + Request?.Modifiers.CssText() + ")";
 }
 
 /// <summary>A computed <c>filter</c> or <c>backdrop-filter</c>. Immutable.</summary>

@@ -209,7 +209,14 @@ internal sealed partial class AnimationController
         Normalize(a, binding);
         Align(a, binding);
         double now = a.CurrentTime;
-        changed |= !now.Equals(a.SampledTime);
+        if (!now.Equals(a.SampledTime))
+        {
+            // Web Animations 1 section 4.4.15: the timeline moving is what finishes an animation, or takes it back.
+            changed = true;
+            a.UpdateFinishedState(false, false);
+            now = a.CurrentTime;
+        }
+
         a.SampledTime = now;
         return changed;
     }
@@ -524,6 +531,12 @@ internal sealed partial class AnimationController
         {
             binding.DurationAuto = durationAuto;
             KeepTiming(a, binding);
+
+            // Another timeline gives the animation its time a frame later (Web Animations 2, "set the timeline of an animation").
+            if (!binding.TimelineFromScript && !binding.Named.Equals(named) && a.CssRunning && a.PlayState == PlayStateKind.Running)
+            {
+                a.SchedulePlay();
+            }
         }
 
         // A timeline and a range that a script set stay (CSS Animations 2 section 2).

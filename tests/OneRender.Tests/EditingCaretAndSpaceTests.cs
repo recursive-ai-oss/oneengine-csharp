@@ -210,6 +210,19 @@ public class EditingCaretAndSpaceTests
         static string Point(MutableNode n, int offset) => (n.Kind == NodeKind.Text ? "'" + n.Data + "'" : n.LocalName) + " " + offset;
     }
 
+    // Deleting a word takes the elements it empties with it.
+    [Theory]
+    [InlineData("hel<i>lo wo</i><b>rld</b>", "hel<i>lo&nbsp;</i>")]
+    [InlineData("one <b>two</b>", "one&nbsp;")]
+    [InlineData("a <i><b>two</b></i>", "a&nbsp;")]
+    public void DeletingAWordRemovesTheElementsItEmpties(string inner, string expected)
+    {
+        (InteractivePage p, MutableNode h) = Host(inner);
+        Assert.True(p.ModifySelection(SelectionAlteration.Move, SelectionModifyDirection.Forward, SelectionGranularity.LineBoundary));
+        p.HandleKey(Ix.Key("Backspace", m: KeyModifiers.Control));
+        Assert.Equal(expected, h.GetHtml());
+    }
+
     private sealed class Both : IDataClipboard
     {
         public string? GetText() => "abc";
