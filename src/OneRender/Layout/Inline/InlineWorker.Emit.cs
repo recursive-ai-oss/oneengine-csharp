@@ -1756,7 +1756,8 @@ internal sealed partial class InlineWorker
                 sg.Face.SyntheticBold,
                 sg.Face.SyntheticSlant,
                 sg.IsUpright,
-                sg.Face.Wait);
+                sg.Face.Wait,
+                sg.IsUpright && ge > gs ? offs[g0 + gs] : 0);
             double ty = ob.Base - ob.A - oy;
             Fragment tf = _out.AddText(parent, tb, tmin, tmax - tmin, new Rect(p.X + x0 - ox, ty, x1 - x0, ob.A + ob.D), run);
             if (ob.Central != 0)
