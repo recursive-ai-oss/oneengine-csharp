@@ -33,7 +33,7 @@ public class FontAxisAnimationTests
     // The progress of a timed animation is not exact: the values read as the numbers they stand for.
     [Fact]
     public void VariationSettingsDoNotShowTheErrorOfTheProgress() =>
-        Assert.Equal("\"wght\" 9", At("font-variation-settings", "\"wght\" 0", "\"wght\" 30", "0.29999999"));
+        Assert.Equal("\"wght\" 9", At("font-variation-settings", "\"wght\" 0", "\"wght\" 30", "0.29999"));
 
     [Fact]
     public void ASizeAdjustKeepsItsMetric() =>
@@ -48,6 +48,17 @@ public class FontAxisAnimationTests
         InteractivePage p = InteractivePage.Create(
             "<style>@keyframes k{from{font-size-adjust:2;animation-composition:replace}to{font-size-adjust:none;animation-composition:add}}"
             + $"#t{{font-size-adjust:0.5;animation:k 100s linear({progress},{progress}) -50s paused}}</style><div id=t>x</div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
+        Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "t"), "font-size-adjust"));
+    }
+
+    [Theory]
+    [InlineData("calc(-0.5)", "0")]
+    [InlineData("cap-height calc(0.25 - 1)", "cap-height 0")]
+    public void ASizeAdjustMathFunctionIsClampedAtZero(string value, string expected)
+    {
+        InteractivePage p = InteractivePage.Create(
+            $"<div id=t style='font-size-adjust:{value}'>x</div>",
             new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
         Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "t"), "font-size-adjust"));
     }

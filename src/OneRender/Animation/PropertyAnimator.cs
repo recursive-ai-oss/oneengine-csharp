@@ -1060,8 +1060,8 @@ internal static partial class PropertyAnimator
         {
             tags[i] = a.TagAt(i);
             double value = (a.ValueAt(i) * weightA) + (AxisValue(b, tags[i])!.Value * weightB);
-            // Four decimals, so that the error of the progress and of the single precision values does not show: 9, not 8.999999.
-            values[i] = (float)Math.Clamp(Math.Round(value, 4), -float.MaxValue, float.MaxValue);
+            // Three decimals, so that the error of the progress and of the single precision values does not show: 45, not 44.9999.
+            values[i] = (float)Math.Clamp(Math.Round(value, 3), -float.MaxValue, float.MaxValue);
         }
 
         return new FontVariationSettings(tags, values);
