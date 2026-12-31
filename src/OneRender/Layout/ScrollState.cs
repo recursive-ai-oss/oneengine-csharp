@@ -11,7 +11,7 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
     /// <summary>Creates a range.</summary>
     /// <param name="minX">Smallest horizontal offset; 0, or negative for right-to-left containers whose content extends to the left.</param>
     /// <param name="maxX">Largest horizontal offset, at least <paramref name="minX"/>.</param>
-    /// <param name="minY">Smallest vertical offset; 0.</param>
+    /// <param name="minY">Smallest vertical offset; 0, or negative for containers whose content extends upwards.</param>
     /// <param name="maxY">Largest vertical offset, at least <paramref name="minY"/>.</param>
     public ScrollRange(double minX, double maxX, double minY, double maxY)
     {

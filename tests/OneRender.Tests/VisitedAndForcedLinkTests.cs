@@ -3,6 +3,7 @@ using OneRender.Interaction;
 using OneRender.Painting;
 using OneRender.TestSupport;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 using RecursiveAI.OneHtml.Css;
 using Xunit;
 
@@ -79,6 +80,29 @@ public class VisitedAndForcedLinkTests
         }
 
         Assert.Equal(0, greens);
+    }
+
+    // The computed style of the link is the same before and after: only the rules for :visited see the change.
+    [Theory]
+    [InlineData("a.on:visited{color:#0f0}", "class")]
+    [InlineData("a.on:visited span{color:#0f0}", "class")]
+    [InlineData("a[data-on]:visited{color:#0f0}", "data-on")]
+    public void AChangeThatOnlyAVisitedRuleSeesRepaintsTheLink(string rule, string attribute)
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><style>a{display:block;color:#f00}a:visited{color:#00f}span{display:block;width:50px;height:20px;background:currentColor}" + rule
+            + "</style><a id=a href=/seen><span></span></a>");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.SetVisitedLinks(IsSeen);
+        p.Flush();
+        Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
+
+        md.GetElementById("a").SetAttribute(attribute, "on");
+        p.Flush();
+        Assert.Equal((0f, 1f, 0f, 1f), FillAt(p, 50));
+
+        md.GetElementById("a").RemoveAttribute(attribute);
+        p.Flush();
+        Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
     }
 
     [Fact]
