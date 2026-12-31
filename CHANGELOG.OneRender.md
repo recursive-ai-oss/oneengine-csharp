@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Only the nearest link at or above an element matches `:visited` for it; an outer link or a sibling link is matched as unvisited.
 - `::search-text` has a computed style.
+- `::part()` rules under either name of a `::scroll-button()` direction cascade together.
 
 ### Fixed (allocations of changing pages)
 
