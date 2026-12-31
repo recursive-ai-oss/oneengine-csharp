@@ -38,6 +38,13 @@ public sealed partial class InteractivePage
     private EventPseudo NotePseudoElement(DomEvent e, Node target, in PointerInput p)
     {
         EventPseudo outer = _eventPseudo;
+        // The press was on the marker, not on the element it is dispatched at: a host's Tab starting point is the page's to choose.
+        if (_inputOnPseudoElement && e.Type == "pointerdown" && ScrollPartAt(p.X, p.Y) is var marker and >= 0
+            && (StyledNodeKind)_page.Styled.KindOf(marker) == StyledNodeKind.ScrollMarker)
+        {
+            e.Inner.HasOwnActivation = true;
+        }
+
         if (_inputOnPseudoElement && _hits.HitTest(p.X, p.Y, out HitResult hit) && Renode(hit.Node).Equals(Renode(target)))
         {
             PseudoElementTarget pseudo = !IsBoundaryEvent(e.Type) && IsOnScrollMarker(target, in p) ? PseudoElementTarget.ScrollMarker : hit.PseudoElement;

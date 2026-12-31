@@ -76,11 +76,14 @@ public class ScrollPartClickTests
             item.AddEventListener(type, e => seen.Add(e.Type + " " + (p.TryGetEventPseudoElement(e, out PseudoElementTarget pseudo, out _) ? pseudo : PseudoElementTarget.None)));
         }
 
+        bool own = false;
+        item.AddEventListener("pointerdown", e => own = e.HasOwnActivation);
         Rect box = p.GetScrollControls(Ix.Id(p, "s")).Single(c => c.Kind == ScrollControlKind.Marker).Bounds;
         double x = box.X + 5, y = box.Y + 5;
         Click(p, x, y);
         Click(p, x, y);
 
+        Assert.True(own);
         Assert.Contains("click ScrollMarker", seen);
         Assert.Contains("dblclick ScrollMarker", seen);
         Assert.Contains("pointerdown ScrollMarker", seen);

@@ -131,7 +131,8 @@ public class DomEvent
 
     /// <summary>
     /// Set by a host before it dispatches a click that was made on a control with its own activation behaviour that is not a node, such as a
-    /// CSS <c>::scroll-button()</c>: no element's activation behaviour then runs. <see cref="Reset"/> clears it.
+    /// CSS <c>::scroll-button()</c>: no element's activation behaviour then runs. Also set on a <c>pointerdown</c> made on a scroll marker,
+    /// so that a host does not take the originating element for the place the press was on. <see cref="Reset"/> clears it.
     /// </summary>
     public bool HasOwnActivation { get; set; }
 
