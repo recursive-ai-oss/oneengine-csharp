@@ -87,6 +87,15 @@ public class FormControlTests
         Assert.True(HasFill(list, c => c.R > 0.9f && c.G < 0.1f && c.B < 0.1f));
     }
 
+    [Theory]
+    [InlineData("light", 1f)]
+    [InlineData("dark", 18 / 255f)]
+    public void ATransparentAccentColorIsCompositedOverTheCanvasOfTheScheme(string scheme, float channel)
+    {
+        DisplayList list = Paint(Page("<input type=checkbox checked style='accent-color:rgba(255,0,0,0);color-scheme:" + scheme + "'>"));
+        Assert.True(HasFill(list, c => c.A == 1 && Math.Abs(c.R - channel) < 0.003f && Math.Abs(c.G - channel) < 0.003f && Math.Abs(c.B - channel) < 0.003f));
+    }
+
     [Fact]
     public void APercentageHeightThatCannotResolveLeavesAControlItsOwnHeight()
     {

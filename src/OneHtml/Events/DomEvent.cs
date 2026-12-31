@@ -129,6 +129,12 @@ public class DomEvent
     /// <summary>The phase (DOM <c>eventPhase</c>).</summary>
     public EventPhase EventPhase { get; internal set; }
 
+    /// <summary>
+    /// Set by a host before it dispatches a click that was made on a control with its own activation behaviour that is not a node, such as a
+    /// CSS <c>::scroll-button()</c>: no element's activation behaviour then runs. <see cref="Reset"/> clears it.
+    /// </summary>
+    public bool HasOwnActivation { get; set; }
+
     /// <summary>The <c>defaultPrevented</c> attribute: the canceled flag.</summary>
     public bool DefaultPrevented => _canceled;
 
@@ -319,6 +325,7 @@ public class DomEvent
         _stopImmediate = false;
         _canceled = false;
         _inPassiveListener = false;
+        HasOwnActivation = false;
         IsTrusted = false;
         TimeStamp = 0;
         Target = default;

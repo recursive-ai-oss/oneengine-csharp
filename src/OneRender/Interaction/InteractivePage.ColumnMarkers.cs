@@ -1,4 +1,6 @@
 using OneRender.Layout;
+using OneRender.Style;
+using OneRender.Tree;
 using RecursiveAI.OneHtml;
 
 namespace OneRender.Interaction;
@@ -76,6 +78,41 @@ public sealed partial class InteractivePage
         return true;
     }
 
+    private OneHtmlSource? _columnSource;
+
+    // The computed style of a multicol container's ::column pseudo-element (CSS Multi-column 2), when a rule styles it: one for all of its
+    // columns, of which only the scroll snap properties have a use here.
+    private bool ColumnStyle(StyledNode multicol, out StyleId style)
+    {
+        style = default;
+        if (multicol.IsNull || multicol.SourceIndex < 0 || !_page.Boxes.PrincipalBox(multicol).Values.IsMulticol)
+        {
+            return false;
+        }
+
+        return ColumnStyle(_page.Document.GetNode(multicol.SourceIndex), out style);
+    }
+
+    private bool ColumnStyle(Node multicol, out StyleId style)
+    {
+        style = default;
+        StyleSource styles = _live is null ? new StyleSource(_view) : new StyleSource(_live);
+        if (styles.GetPseudoStyle(styles.Document.GetNode(multicol.Index), RecursiveAI.OneHtml.Css.PseudoElementKind.Column) is not { } declared || _page.Styled.FindBySource(multicol.Index) is not { IsNull: false } node)
+        {
+            return false;
+        }
+
+        StyleTable table = _page.Styled.Styles;
+        StyleId parent = _page.Styled.StyleOf(node.Index);
+        if (!table.TryGetCached(declared, 0, parent, out style))
+        {
+            (_columnSource ??= new OneHtmlSource()).Reset(declared, false);
+            style = table.Compute(declared, 0, _columnSource, parent, true, false);
+        }
+
+        return true;
+    }
+
     // The scroll positions of a container's columns along its scrolling axis, in the order of the columns: where it would be scrolled to put each
     // column at the start of the scrollport.
     private bool ColumnPositions(Node scroller, out List<double> positions, out bool horizontal, out double port, out double range, out double offset)
@@ -101,13 +138,25 @@ public sealed partial class InteractivePage
         Rect view = viewport ? _queries.ViewportRect() : _queries.ScrollportOf(fragment);
         Fragment host = columns[0].Parent;
         double origin = horizontal ? host.Border.Left : host.Border.Top;
+        port = horizontal ? view.Width : view.Height;
+
+        // CSS Overflow 5 section 3.1: a column is a target like any other, so it is aligned as the snap properties of ::column say (with no
+        // alignment given, its start goes to the start of the scrollport).
+        ComputedValues cv = ColumnStyle(scroller, out StyleId style) ? _page.Styled.Styles[style] : default;
+        StickyPositioning.ReversedAxes(in ScrollBoxValues(viewport, fragment), out bool backX, out bool backY);
+        ScrollSnapAlignKind align = style == default ? ScrollSnapAlignKind.None
+            : PhysicalAlign(LogicalAlign(in cv, cv.WritingMode != WritingModeKind.HorizontalTb, horizontal), horizontal ? backX : backY);
+        double before = style == default ? 0 : horizontal ? cv.ScrollMarginLeft : cv.ScrollMarginTop;
+        double after = style == default ? 0 : horizontal ? cv.ScrollMarginRight : cv.ScrollMarginBottom;
         foreach (Fragment c in columns)
         {
             Rect b = c.BorderBox;
-            positions.Add((horizontal ? b.X : b.Y) - origin);
+            double start = (horizontal ? b.X : b.Y) - origin - before;
+            double extent = (horizontal ? b.Width : b.Height) + before + after;
+            positions.Add(align == ScrollSnapAlignKind.Center ? start + ((extent - port) / 2)
+                : align == ScrollSnapAlignKind.End ? start + extent - port : start);
         }
 
-        port = horizontal ? view.Width : view.Height;
         range = horizontal ? r.MaxX - r.MinX : r.MaxY - r.MinY;
         offset = horizontal ? x - r.MinX : y - r.MinY;
         return true;
@@ -225,7 +274,17 @@ public sealed partial class InteractivePage
         Rect to = _hits.ToViewport(columns[column], _hits.AbsoluteBox(columns[column].Index));
         Rect port = viewport ? _queries.ViewportRect() : _queries.ScrollportOf(fragment);
         BoxScrollState(viewport, fragment, out double x, out double y, out _);
-        double left = x + to.X - port.X, top = y + to.Y - port.Y;
+        ScrollLogicalPosition alongX = ScrollLogicalPosition.Start, alongY = ScrollLogicalPosition.Start;
+        if (ColumnStyle(multicol, out StyleId style))
+        {
+            ref readonly ComputedValues cv = ref _page.Styled.Styles[style];
+            bool vertical = cv.WritingMode != WritingModeKind.HorizontalTb;
+            alongX = FromAlign(LogicalAlign(in cv, vertical, true), alongX);
+            alongY = FromAlign(LogicalAlign(in cv, vertical, false), alongY);
+            to = new Rect(to.X - cv.ScrollMarginLeft, to.Y - cv.ScrollMarginTop, to.Width + cv.ScrollMarginLeft + cv.ScrollMarginRight, to.Height + cv.ScrollMarginTop + cv.ScrollMarginBottom);
+        }
+
+        double left = x + AlignDelta(to.X, to.Right, port.X, port.Right, alongX), top = y + AlignDelta(to.Y, to.Bottom, port.Y, port.Bottom, alongY);
         bool moved = viewport ? ScrollViewportToCore(left, top) : ScrollTo(container, new ScrollToOptions { Left = left, Top = top });
         SetCurrentScrollTarget(container, multicol.Index, column);
         return moved;

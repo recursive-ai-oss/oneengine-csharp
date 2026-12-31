@@ -307,8 +307,28 @@ public sealed partial class LayoutQueries
             return false;
         }
 
-        rect = SyncedBoundingClientRect(box);
+        rect = pseudo == PseudoElementTarget.Marker ? MarkerClientRect(box) : SyncedBoundingClientRect(box);
         return true;
+    }
+
+    // The rectangle of a ::marker box. CSS Lists 3 section 3: an outside marker is a box of its own as high as its line, so an image taller
+    // than its text is inside it.
+    internal Rect MarkerClientRect(StyledNode box)
+    {
+        Rect rect = GetBoundingClientRect(box);
+        Box marker = BoxOf(box);
+        if (!marker.IsNull && (marker.Flags & BoxTraits.OutsideRichMarker) != 0)
+        {
+            for (Box child = marker.FirstChild; !child.IsNull; child = child.NextSibling)
+            {
+                if (!_fragments.FragmentOf(child).IsNull)
+                {
+                    rect = rect.Union(BoundingUnion(child));
+                }
+            }
+        }
+
+        return rect;
     }
 
     /// <summary>
@@ -976,6 +996,9 @@ public sealed partial class LayoutQueries
 
     // ------------------------------------------------------------------ scroll*
 
+    // CSSOM View §6: in quirks mode a body that does not scroll by itself (is not potentially scrollable) reports the viewport's scrolling area.
+    private bool IsQuirksViewportBody(Node element, StyledNode s, Fragment f) => !IsRoot(s) && IsViewportElement(element, s) && !_hits.IsScrollContainer(f.Index);
+
     // The least a scrolling area measures. The root's is the viewport's in either mode; a quirks-mode body that scrolls by itself
     // (potentially scrollable) has its own box's, not the viewport's.
     private int ScrollingClient(Node element, StyledNode s, Fragment f, bool horizontal)
@@ -1007,6 +1030,11 @@ public sealed partial class LayoutQueries
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
             return 0;
+        }
+
+        if (IsQuirksViewportBody(element, s, f))
+        {
+            return ScrollWidth(_html!.Document.DocumentElement);
         }
 
         int client = ScrollingClient(element, s, f, horizontal: true);
@@ -1099,6 +1127,11 @@ public sealed partial class LayoutQueries
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
             return 0;
+        }
+
+        if (IsQuirksViewportBody(element, s, f))
+        {
+            return ScrollHeight(_html!.Document.DocumentElement);
         }
 
         int client = ScrollingClient(element, s, f, horizontal: false);

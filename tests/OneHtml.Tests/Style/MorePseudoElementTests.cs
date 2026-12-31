@@ -85,24 +85,25 @@ public class MorePseudoElementTests
     }
 
     [Theory]
-    [InlineData("up", PseudoElementKind.ScrollButtonUp)]
-    [InlineData("down", PseudoElementKind.ScrollButtonDown)]
-    [InlineData("left", PseudoElementKind.ScrollButtonLeft)]
-    [InlineData("right", PseudoElementKind.ScrollButtonRight)]
-    [InlineData("block-start", PseudoElementKind.ScrollButtonBlockStart)]
-    [InlineData("block-end", PseudoElementKind.ScrollButtonBlockEnd)]
-    [InlineData("inline-start", PseudoElementKind.ScrollButtonInlineStart)]
-    [InlineData("inline-end", PseudoElementKind.ScrollButtonInlineEnd)]
-    [InlineData("prev", PseudoElementKind.ScrollButtonPrev)]
-    [InlineData("next", PseudoElementKind.ScrollButtonNext)]
-    public void A_scroll_button_rule_styles_its_own_direction_only(string direction, PseudoElementKind kind)
+    [InlineData("up", PseudoElementKind.ScrollButtonUp, PseudoElementKind.ScrollButtonBlockStart)]
+    [InlineData("down", PseudoElementKind.ScrollButtonDown, PseudoElementKind.ScrollButtonBlockEnd)]
+    [InlineData("left", PseudoElementKind.ScrollButtonLeft, PseudoElementKind.ScrollButtonInlineStart)]
+    [InlineData("right", PseudoElementKind.ScrollButtonRight, PseudoElementKind.ScrollButtonInlineEnd)]
+    [InlineData("block-start", PseudoElementKind.ScrollButtonBlockStart, PseudoElementKind.ScrollButtonUp)]
+    [InlineData("block-end", PseudoElementKind.ScrollButtonBlockEnd, PseudoElementKind.ScrollButtonDown)]
+    [InlineData("inline-start", PseudoElementKind.ScrollButtonInlineStart, PseudoElementKind.ScrollButtonLeft)]
+    [InlineData("inline-end", PseudoElementKind.ScrollButtonInlineEnd, PseudoElementKind.ScrollButtonRight)]
+    [InlineData("prev", PseudoElementKind.ScrollButtonPrev, PseudoElementKind.ScrollButtonPrev)]
+    [InlineData("next", PseudoElementKind.ScrollButtonNext, PseudoElementKind.ScrollButtonNext)]
+    public void A_scroll_button_rule_styles_its_own_direction_only(string direction, PseudoElementKind kind, PseudoElementKind otherName)
     {
         string h = $"<style>div::scroll-button({direction}){{content:'x';color:red}}</style><div id=d></div>";
         ComputedStyle s = Style(h, "d", kind)!;
         Assert.Equal("red", s.GetPropertyValue("color"));
+        Assert.Equal("red", Style(h, "d", otherName)!.GetPropertyValue("color"));
         foreach (PseudoElementKind other in System.Enum.GetValues<PseudoElementKind>())
         {
-            if (other is >= PseudoElementKind.ScrollButtonUp and <= PseudoElementKind.ScrollButtonNext && other != kind)
+            if (other is >= PseudoElementKind.ScrollButtonUp and <= PseudoElementKind.ScrollButtonNext && other != kind && other != otherName)
             {
                 Assert.Null(Style(h, "d", other));
             }

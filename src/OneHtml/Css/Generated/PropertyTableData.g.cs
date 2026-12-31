@@ -905,7 +905,7 @@ internal static class PropertyTableData
 
         PropertyInfo[] rows =
         [
-        P("scroll-marker-group", "none", 0, 0, "scroll containers", "n/a", "specified keyword(s)", "none | [ [ before | after ] || [ links | tabs ] ]", null, null, null, null, 0),
+        P("scroll-marker-group", "none", 0, 0, "scroll containers", "n/a", "specified keyword(s)", "none | [ before | after ] [ links | tabs ]?", null, null, null, null, 0),
         P("scroll-padding", "auto", 0, 0, "scroll containers", "relative to the corresponding dimension of the scroll container\u2019s scrollport", "per side, either the keyword auto or a computed <length-percentage> value", "[ auto | <length-percentage [0,\u221E]> ]{1,4}", null, "scroll-padding-top scroll-padding-right scroll-padding-bottom scroll-padding-left", null, null, 1),
         P("scroll-padding-block", "auto", 0, 0, "scroll containers", "relative to the scroll container\u2019s scrollport", "see individual properties", "[ auto | <length-percentage [0,\u221E]> ]{1,2}", null, "scroll-padding-block-start scroll-padding-block-end", null, null, 1),
         P("scroll-padding-block-end", "auto", 0, 0, "scroll containers", "relative to the scroll container\u2019s scrollport", "the keyword auto or a computed <length-percentage> value", "auto | <length-percentage [0,\u221E]>", null, null, null, "scroll-padding", 2),
