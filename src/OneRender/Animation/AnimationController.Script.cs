@@ -852,9 +852,10 @@ internal sealed partial class AnimationController
     /// <summary>
     /// Cancels the CSS transitions, and with <paramref name="animations"/> the CSS animations, of elements that were taken out of the
     /// document and put back before the page was styled again: removal ends them all the same (CSS Transitions 1 section 3, CSS Animations 1
-    /// section 3). <c>moveBefore</c> takes nothing out. Keys are those of the styled tree as it is now.
+    /// section 3). <c>moveBefore</c> takes nothing out. Keys are those of the styled tree as it is now. With <paramref name="oldToNew"/>,
+    /// the numbering the document is about to take, elements that left for good are only cancelled: they are dropped with that numbering.
     /// </summary>
-    internal void CancelReinserted(HashSet<int> removed, bool animations)
+    internal void CancelReinserted(HashSet<int> removed, bool animations, ReadOnlySpan<int> oldToNew = default)
     {
         foreach (ElementEffects e in _effects.Values)
         {
@@ -883,9 +884,38 @@ internal sealed partial class AnimationController
             if (changed && e.HasRow)
             {
                 EffectsMayChange();
-                RefreshElement(e, e.NodeIndex);
+                if (LeavesForGood(e, oldToNew))
+                {
+                    RestoreFollowers(_tree!, e);
+                }
+                else
+                {
+                    RefreshElement(e, e.NodeIndex);
+                }
             }
         }
+    }
+
+    // Whether RemapKeys will drop the element and nothing that followed it stays: restyling and sampling it would be wasted. One with
+    // script animations is sampled all the same, since that is where their finishing is noticed.
+    private bool LeavesForGood(ElementEffects e, ReadOnlySpan<int> oldToNew)
+    {
+        if (oldToNew.IsEmpty || e.Animations.Count > 0 || e.Key == -1 || AnimationKeys.Remap(e.Key, oldToNew) != -1)
+        {
+            return false;
+        }
+
+        StyledTree tree = _tree!;
+        foreach (int node in e.FollowerNodes)
+        {
+            int source = node < tree.Count && !tree.IsFreeSlot(node) ? tree.SourceIndexOf(node) : -1;
+            if (source >= 0 && AnimationKeys.Remap(source, oldToNew) != -1)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

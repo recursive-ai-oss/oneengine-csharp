@@ -58,7 +58,8 @@ internal sealed partial class AnimationController
 
         PropertyId[] inherited = list.ToArray();
         e.Inherited = inherited;
-        if (inherited.Length == 0 && !e.CustomDriven)
+        // Most animated elements of a list have nothing below them.
+        if ((inherited.Length == 0 && !e.CustomDriven) || tree.FirstChildOf(node) < 0)
         {
             return;
         }

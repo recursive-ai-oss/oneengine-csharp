@@ -905,9 +905,13 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
         bool wantsTransitions = HasTransitionsConfigured(in after);
         bool wantsAnimations = after.HasAnimations;
-        ComputedValues starting = default;
-        bool hasStarting = wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle) && TryStartingStyle(tree, i, out starting);
-        if (e is null && !wantsAnimations && !hasStarting && (!wantsTransitions || (kept is null && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))))
+        if (wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle))
+        {
+            RecalcAppearing(tree, i, key, e, previous, useOld, oldStyle, shownRow, wantsAnimations, now);
+            return;
+        }
+
+        if (e is null && !wantsAnimations && (!wantsTransitions || (kept is null && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))))
         {
             return;
         }
@@ -923,7 +927,36 @@ internal sealed partial class AnimationController : IStyleHolder
             _effects[key] = e;
         }
 
-        RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, hasStarting, in starting, now);
+        RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, false, in NoStartingStyle, now);
+    }
+
+    // Passed where there is no starting style; never read then.
+    private static readonly ComputedValues NoStartingStyle;
+
+    // An element with transitions that was not there before may start from its starting style. Apart from RecalcNode for the same
+    // reason as RecalcEffects: clearing a computed style costs every element that is looked at.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RecalcAppearing(StyledTree tree, int i, int key, ElementEffects? e, StyledTree? previous, bool useOld, StyleId oldStyle, bool shownRow, bool wantsAnimations, double now)
+    {
+        bool hasStarting = TryStartingStyle(tree, i, out ComputedValues starting);
+        ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
+        if (e is null && !wantsAnimations && !hasStarting && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))
+        {
+            return;
+        }
+
+        if (e is null)
+        {
+            if (_effects.Count >= MaxAnimatedElements)
+            {
+                return;
+            }
+
+            e = new ElementEffects { Key = key };
+            _effects[key] = e;
+        }
+
+        RecalcEffects(tree, i, e, previous, useOld, oldStyle, null, shownRow, true, hasStarting, in starting, now);
     }
 
     // Apart from RecalcNode: a method clears its large value locals on entry, and most elements a change names or adds have no effect to
