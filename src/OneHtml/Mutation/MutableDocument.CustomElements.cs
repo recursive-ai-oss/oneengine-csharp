@@ -1169,10 +1169,16 @@ public sealed partial class MutableDocument
         }
     }
 
+    private readonly List<int> _upgradeWalk = [];
+
     // HTML 4.13.4 "upgrade particular elements within a document".
     private void CeUpgradeParticular(CustomElementRegistry reg, CustomElementDefinition def)
     {
-        foreach (int s in Subtree(0))
+        // A page defines its elements one after another: one list serves every walk of the document. Upgrades are only enqueued here.
+        List<int> all = _upgradeWalk;
+        all.Clear();
+        AppendSubtree(all, 0);
+        foreach (int s in all)
         {
             if (_kind[s] != (byte)NodeKind.Element || _ns[s] != (byte)ElementNamespace.Html || _names.NameOf(_name[s]) != def.LocalName)
             {

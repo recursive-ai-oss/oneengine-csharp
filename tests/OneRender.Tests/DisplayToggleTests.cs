@@ -347,6 +347,7 @@ public class DisplayToggleTests
         {
             Find(md, "c").Checked = true;
             p.Flush();
+            p.Advance(i * 2000); // the frame the pending animation starts at (Web Animations 1 section 4.4.8)
             p.Advance((i * 2000) + 500);
             Assert.Equal(50, p.GetBoundingClientRect(Find(md, "x")).X, 3);
             Find(md, "c").Checked = false;
@@ -365,6 +366,7 @@ public class DisplayToggleTests
         HtmlPage page = p.Page;
         Find(md, "c").Checked = true;
         p.Flush();
+        p.Advance(0); // the frame the pending transition starts at (Web Animations 1 section 4.4.8)
         p.Advance(500);
         Assert.Equal(50, p.GetBoundingClientRect(Find(md, "x")).X, 3);
         Assert.Same(page, p.Page);

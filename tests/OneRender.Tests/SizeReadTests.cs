@@ -176,9 +176,11 @@ public class SizeReadTests
         p.Advance(0);
         first.SetAttribute("class", "a");
         p.Flush();
+        p.Advance(0); // the frame the pending width transition starts at (Web Animations 1 section 4.4.8)
         p.Advance(500);
         first.SetAttribute("class", "a b");
         p.Flush();
+        p.Advance(500); // and the height transition
         p.Advance(750);
         Rect r = p.GetBoundingClientRect(first);
         Assert.Equal(175, r.Width, 0.5);

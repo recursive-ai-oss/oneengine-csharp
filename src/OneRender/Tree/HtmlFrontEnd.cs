@@ -577,6 +577,13 @@ public sealed partial class HtmlFrontEnd
                 return false;
             }
 
+            // One whose file is on its way is not missing: the box made for it before it was asked for stays.
+            if (_tree.Styles[_tree.StyleOf(idx)].BrokenImage == 4 && resolver.IsImagePending(element))
+            {
+                _tree.SetReplacedSource(idx, src);
+                return false;
+            }
+
             // An image that was not yet asked for and now names a file that is missing gets the box of a broken one.
             return broken ? NamesAnImage(element) : _tree.NaturalWidthOf(idx) > 0 || _tree.NaturalHeightOf(idx) > 0;
         }

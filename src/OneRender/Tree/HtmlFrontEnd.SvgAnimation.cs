@@ -274,7 +274,8 @@ public sealed partial class HtmlFrontEnd
     // inherited ones) the parent's value (SVG 2 section 6).
     private static Dictionary<string, string> SvgValuesOf(StyledTree tree, LayoutNode element, ComputedStyle cascaded, StyleId style, Dictionary<string, string>? parent, bool isRoot, out SvgLengthEnv lengths)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Sized at once: one is made for each element that can move, at every look at its drawing.
+        var values = new Dictionary<string, string>(SvgValues.Names.Length + (cascaded.CustomProperties?.Count ?? 0), StringComparer.Ordinal);
         if (cascaded.CustomProperties is { } custom)
         {
             foreach (KeyValuePair<string, string> kv in custom)

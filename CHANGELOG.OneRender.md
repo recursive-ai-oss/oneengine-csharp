@@ -4,6 +4,35 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (calc-size() minimum widths)
+
+- A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.
+### Fixed (styles on the clipboard)
+
+- Copied markup carries computed values: a colour written with `var()` travels as `rgb()`.
+
+### Fixed (typing style and trailing line feeds in editing hosts)
+
+- A style asked for at a caret (`execCommand("italic")`) holds over the paragraph or line break made next.
+- Deleting the last line of preformatted text keeps the empty line before it open with a `br`.
+
+### Fixed (view transitions and layers under clips)
+
+- What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
+- `view-transition-name` and `view-transition-group` reject `default` and write their keywords in lower case.
+- A layer (opacity, isolation, blend mode or filter) under a rounded or shaped clip has a smooth edge in `.Image`, as a box painted straight under it does.
+### Fixed (sizes of unrendered elements)
+
+- `GetResolvedValue` answers the sizes of an element inside `display: none` in px, not in the font-relative units written.
+
+### Fixed (word deletion)
+
+- Deleting a word removes the formatting elements and links it empties.
+
+### Fixed (computed addresses)
+
+- A quote in a computed `url()` is escaped (`\"`) instead of percent encoded.
+
 ### Fixed (positioned boxes that escape a scroller in columns)
 
 - A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.

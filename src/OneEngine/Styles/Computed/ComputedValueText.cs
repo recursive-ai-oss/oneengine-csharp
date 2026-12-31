@@ -1,4 +1,5 @@
 using System.Text;
+using RecursiveAI.OneHtml.Css;
 
 namespace OneRender.Style;
 
@@ -64,14 +65,19 @@ internal static partial class ComputedValueText
             if (p < text.Length && text[p] is '"' or '\'')
             {
                 char q = text[p];
-                int close = text.IndexOf(q, p + 1);
-                if (close < 0)
+                int close = p + 1;
+                while (close < text.Length && text[close] != q)
+                {
+                    close += text[close] == '\\' && close + 1 < text.Length ? 2 : 1;
+                }
+
+                if (close >= text.Length)
                 {
                     sb.Append(text, at, text.Length - at);
                     break;
                 }
 
-                url = text.Substring(p + 1, close - p - 1);
+                url = Unescaped(text.AsSpan(p + 1, close - p - 1));
                 end = text.IndexOf(')', close);
             }
             else
@@ -86,8 +92,54 @@ internal static partial class ComputedValueText
                 break;
             }
 
-            sb.Append("url(\"").Append(AbsoluteUrl(url).Replace("\"", "%22", StringComparison.Ordinal)).Append("\")");
+            sb.Append("url(").Append(CssSerializer.SerializeString(AbsoluteUrl(url))).Append(')');
             i = end + 1;
+        }
+
+        return sb.ToString();
+    }
+
+    // A quoted string's value: its escapes undone (CSS Syntax 3 section 4.3.7).
+    private static string Unescaped(ReadOnlySpan<char> text)
+    {
+        if (!text.Contains('\\'))
+        {
+            return text.ToString();
+        }
+
+        var sb = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '\\' || i + 1 == text.Length)
+            {
+                sb.Append(text[i]);
+                continue;
+            }
+
+            int digits = 0, code = 0;
+            while (digits < 6 && i + 1 < text.Length && char.IsAsciiHexDigit(text[i + 1]))
+            {
+                char h = text[++i];
+                code = (code * 16) + (char.IsAsciiDigit(h) ? h - '0' : (h | 32) - 'a' + 10);
+                digits++;
+            }
+
+            if (digits == 0)
+            {
+                if (text[++i] != '\n')
+                {
+                    sb.Append(text[i]);
+                }
+
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i + 1] == ' ')
+            {
+                i++;
+            }
+
+            sb.Append(Rune.TryCreate(code, out Rune rune) && code != 0 ? rune.ToString() : "\uFFFD");
         }
 
         return sb.ToString();
@@ -468,7 +520,7 @@ internal static partial class ComputedValueText
             return AbsoluteUrls(written);
         }
 
-        string url = "url(\"" + AbsoluteUrl(v.CursorUrl) + "\")";
+        string url = "url(" + CssSerializer.SerializeString(AbsoluteUrl(v.CursorUrl)) + ")";
         return v.CursorHasHotspot ? url + " " + CssText.Number(v.CursorHotspotX) + " " + CssText.Number(v.CursorHotspotY) + ", " + keyword : url + ", " + keyword;
     }
 
