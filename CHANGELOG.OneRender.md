@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (resolved calculations)
 
 - The resolved value of a calculation with a percentage adds its font- and viewport-relative lengths to its absolute ones: `calc(100% - 6px - 2em)` is `calc(100% - 38px)`.
+### Performance (form state and class changes)
+
+- Form state changes reach a document's only page without being copied on the way, and a change of class names is compared without building sets of them.
 
 ### Fixed (root scrollbar gutters and view transitions)
 

@@ -4206,38 +4206,50 @@ public sealed partial class DocumentStyles
         }
     }
 
+    // The class names one attribute value has and the other lacks, lower-cased. Every class change asks, mostly of a few short names, so the
+    // names are compared where they stand; a long list is put in a set, so that the work stays in proportion to the two lengths.
     private static void SymmetricDifference(string? a, string? b, HashSet<string> into)
     {
-        var x = new HashSet<string>(Tokens(a), StringComparer.Ordinal);
-        var y = new HashSet<string>(Tokens(b), StringComparer.Ordinal);
-        foreach (string t in x)
+        AddMissing(a, b, into);
+        AddMissing(b, a, into);
+    }
+
+    private const string ClassSeparators = " \t\n\r\f";
+
+    private const int ShortClassList = 256;
+
+    private static void AddMissing(string? from, string? other, HashSet<string> into)
+    {
+        if (string.IsNullOrEmpty(from))
         {
-            if (!y.Contains(t))
-            {
-                into.Add(t.AsciiLower());
-            }
+            return;
         }
 
-        foreach (string t in y)
+        HashSet<string>? names = other is { Length: > ShortClassList }
+            ? new HashSet<string>(other.Split([' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal)
+            : null;
+        ReadOnlySpan<char> rest = from;
+        foreach (Range range in rest.SplitAny(ClassSeparators))
         {
-            if (!x.Contains(t))
+            ReadOnlySpan<char> name = rest[range];
+            if (!name.IsEmpty && !(names is null ? HasName(other, name) : names.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name)))
             {
-                into.Add(t.AsciiLower());
+                into.Add(name.ToString().AsciiLower());
             }
         }
     }
 
-    private static IEnumerable<string> Tokens(string? s)
+    private static bool HasName(ReadOnlySpan<char> list, ReadOnlySpan<char> name)
     {
-        if (string.IsNullOrEmpty(s))
+        foreach (Range range in list.SplitAny(ClassSeparators))
         {
-            yield break;
+            if (list[range].SequenceEqual(name))
+            {
+                return true;
+            }
         }
 
-        foreach (string t in s.Split([' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            yield return t;
-        }
+        return false;
     }
 
     private static int OldIndex(int[]? newToOld, int newIndex) => newToOld is null ? newIndex : newIndex >= 0 && newIndex < newToOld.Length ? newToOld[newIndex] : -1;
