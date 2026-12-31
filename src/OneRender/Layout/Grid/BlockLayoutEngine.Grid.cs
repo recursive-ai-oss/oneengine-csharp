@@ -476,10 +476,12 @@ public sealed partial class BlockLayoutEngine
 
     /// <summary>
     /// CSS Grid 2 §12 with CSS Containment 2 §3.1: a grid with size containment has no item contributions, so an axis is as large as its
-    /// fixed-length tracks and gaps; keyword, flexible and percentage tracks count as zero. NaN when the box is not such a grid
-    /// or its template repeats to fill the room.
+    /// fixed-length tracks and gaps; keyword, flexible and percentage sizing functions count as zero. Under a min-content constraint the
+    /// tracks stay at their base size (their minimum), otherwise they grow to their fixed maximum. An auto-fill repeat counts as often as
+    /// the box's maximum or minimum size asks, once without either (§7.2.3.2); an auto-fit one collapses. NaN when the box is not such a
+    /// grid or the repeat count depends on a percentage or a ratio.
     /// </summary>
-    private static double ContainedGridExtent(Box b, bool columns)
+    private static double ContainedGridExtent(Box b, bool columns, bool minContent = false)
     {
         ref readonly ComputedValues v = ref b.Values;
         if (b.Context != FormattingContext.Grid || (LaysOutAsLanes(in v) && LanesGridAxis(in v) != (columns ? 0 : 1)))
@@ -489,20 +491,41 @@ public sealed partial class BlockLayoutEngine
         }
 
         GridTrackList list = columns ? v.GridTemplateColumns : v.GridTemplateRows;
-        if (list.IsSubgrid || list.HasAutoRepeat)
+        if (list.IsSubgrid)
         {
             return double.NaN;
         }
 
+        int repeats = 0;
+        if (list.HasAutoRepeat)
+        {
+            // Grid 2 §7.2.3.2: a definite maximum gives the room to fill, else a definite minimum the room to cover.
+            Length low = columns ? v.MinWidth : v.MinHeight, high = columns ? v.MaxWidth : v.MaxHeight;
+            if (LaysOutAsLanes(in v) || v.AspectRatio > 0 || low.Kind is LengthKind.Percent or LengthKind.Calc
+                || high.Kind is LengthKind.Percent or LengthKind.Calc)
+            {
+                return double.NaN;
+            }
+
+            double edges = v.BoxSizing != BoxSizingKind.BorderBox ? 0
+                : columns ? v.BorderLeftWidth + v.BorderRightWidth + BlockPad(v.PaddingLeft, 0) + BlockPad(v.PaddingRight, 0)
+                : v.BorderTopWidth + v.BorderBottomWidth + BlockPad(v.PaddingTop, 0) + BlockPad(v.PaddingBottom, 0);
+            double min = RepeatBound(low, double.NaN, edges), max = RepeatBound(high, double.NaN, edges);
+            double gap = ResolveGap(columns ? v.ColumnGap : v.RowGap, double.NaN);
+            int count = AutoRepetitions(list, max < min ? min : max, gap, min);
+            // An auto-fit repetition no item lands in collapses.
+            repeats = list.AutoFit ? 0 : Math.Min(count, Math.Max(1, (GridTrackList.MaxTracks - list.Head.Length - list.Tail.Length) / list.Auto.Length));
+        }
+
         double sum = 0;
         int n = 0;
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 2 + repeats; pass++)
         {
-            foreach (GridTrackSize t in pass == 0 ? list.Head : list.Tail)
+            foreach (GridTrackSize t in pass == 0 ? list.Head : pass == 1 ? list.Tail : list.Auto)
             {
-                double size = t.Max.Kind == GridBreadthKind.Length && t.Max.Length.Kind == LengthKind.Px ? t.Max.Length.Value
-                    : t.Min.Kind == GridBreadthKind.Length && t.Min.Length.Kind == LengthKind.Px ? t.Min.Length.Value : 0;
-                sum += Math.Max(0, size);
+                double floor = t.Min.Kind == GridBreadthKind.Length && t.Min.Length.Kind == LengthKind.Px ? t.Min.Length.Value : 0;
+                double most = !minContent && t.Max.Kind == GridBreadthKind.Length && t.Max.Length.Kind == LengthKind.Px ? t.Max.Length.Value : 0;
+                sum += Math.Max(0, Math.Max(floor, most));
                 n++;
             }
         }
