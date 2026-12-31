@@ -22,6 +22,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An absolutely positioned table in a vertical writing mode keeps its outer border.
 - A table side drawn cell by cell ends at the table corner, and a cell cut by a column or page paints no further than its slice.
 - A cell that overlaps a cell spanning rows leaves the slot taken in the rows below, so later cells no longer land on the spanning cell.
+### Fixed (keys on scroll buttons)
+
+- Space acts on a focused `::scroll-button()` when it is pressed, not released, and Enter and Space fire no `keypress` on one, as in Chrome.
+
 ### Fixed (fragmented grids)
 
 - A grid with gap decorations breaks between its rows like any other grid, and its rules follow the items.

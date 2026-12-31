@@ -887,7 +887,11 @@ public sealed partial class InteractivePage
         return -1;
     }
 
-    // Enter, or Space on release, on a focused scroll part.
+    private bool ScrollButtonFocused => FocusedPartNode() is var part and >= 0 && IsButtonPart(part);
+
+    private bool IsButtonPart(int part) => (StyledNodeKind)_page.Styled.KindOf(part) is StyledNodeKind.ScrollButton or StyledNodeKind.ScrollButtonSibling;
+
+    // Enter on a focused scroll part, and Space: on release for a marker, on the press for a button (observed in Chrome).
     private bool TryScrollPartKey(in KeyInput input, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
@@ -908,7 +912,7 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        if ((enter || (space && !input.Down)) && FocusedPartNode() is var part and >= 0 && ActivateScrollPart(part))
+        if (FocusedPartNode() is var part and >= 0 && (enter || (space && input.Down == IsButtonPart(part))) && ActivateScrollPart(part))
         {
             outcome = InputOutcome.Scrolled;
         }
