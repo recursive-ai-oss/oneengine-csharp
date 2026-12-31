@@ -80,7 +80,13 @@ internal sealed partial class InlineWorker
 
     private bool TryLoadPrepared()
     {
-        if (Prepared is null || !Prepared.TryGetValue(_container.Index, out PreparedParagraph? p) || !Holds(p))
+        if (Prepared is null)
+        {
+            return false;
+        }
+
+        if ((!Prepared.TryGetValue(_container.Index, out PreparedParagraph? p) || !Holds(p))
+            && (!Owner!.TryGetForThisLayout(_container.Index, out p) || !Holds(p)))
         {
             return false;
         }
@@ -150,8 +156,8 @@ internal sealed partial class InlineWorker
         _shaped = own.Shaped;
     }
 
-    // A paragraph that was just measured is about to be laid out in the same pass, so it is kept at once: preparing it again (line breaking,
-    // graphemes, shaping) costs far more than the copy.
+    // A paragraph that was just measured is about to be laid out in the same pass, so it is kept that long at least: preparing it again (line
+    // breaking, graphemes, shaping) costs far more than the copy.
     private void SavePrepared(bool measured = false)
     {
         if (Prepared is null)
@@ -165,7 +171,8 @@ internal sealed partial class InlineWorker
             return;
         }
 
-        if (!measured && !Owner!.WorthKeeping(_boxes, _container.Index, _boxes.DirtyStampOf(_container.Index)))
+        bool keep = Owner!.WorthKeeping(_boxes, _container.Index, _boxes.DirtyStampOf(_container.Index));
+        if (!keep && !measured)
         {
             return;
         }
@@ -177,7 +184,12 @@ internal sealed partial class InlineWorker
         }
 
         // A paragraph that changed takes over the arrays of its last version where they fit, so that one changing over and over allocates little.
-        if (!Prepared.TryGetValue(_container.Index, out PreparedParagraph? p))
+        PreparedParagraph? p;
+        if (!keep)
+        {
+            p = Owner.ForThisLayout(_container.Index);
+        }
+        else if (!Prepared.TryGetValue(_container.Index, out p))
         {
             Prepared[_container.Index] = p = new PreparedParagraph();
         }
