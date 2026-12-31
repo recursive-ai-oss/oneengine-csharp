@@ -37,4 +37,17 @@ public class FragmentationOverflowTests
         Assert.Equal(100, l["a"].Height, 2);
         Assert.Equal(100, l["a"].Width, 2);
     }
+
+    [Fact]
+    public void WrappedFlexLinesOfOneItemBreakInsideAColumnSetAsBlocksDo()
+    {
+        // The first item has columns of its own that run on into the second outer column; the items after it follow them there.
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='display:flex;flex-wrap:wrap'>"
+            + "<div style='width:50px;columns:2;column-gap:0;column-fill:auto'><div style='height:160px'></div>"
+            + "<div style='column-span:all;height:30px;break-inside:avoid'></div></div>"
+            + "<div style='height:50px;width:50px'></div><div id='c' style='height:20px;width:50px'></div></div></div>");
+        Assert.Equal(50, l["c"].X, 2);
+        Assert.Equal(80, l["c"].Y, 2);
+    }
 }

@@ -227,9 +227,28 @@ internal sealed partial class Fragmenter
     // (between their rows of columns, before a spanner) are its own.
     private bool StacksColumns(int frag, in ComputedValues v)
     {
+        // A column, or lines of one item each: nothing stands beside anything.
         if (v.FlexDirection != FlexDirectionKind.Column || v.FlexWrap != FlexWrapKind.NoWrap)
         {
-            return false;
+            if (v.FlexDirection != FlexDirectionKind.Row || v.FlexWrap != FlexWrapKind.Wrap)
+            {
+                return false;
+            }
+
+            double bottom = double.NegativeInfinity;
+            for (int c = _t.FirstChildOf(frag); c >= 0; c = _t.NextSiblingOf(c))
+            {
+                if (InFlowBox(c))
+                {
+                    Rect r = _t.BorderBoxOf(c);
+                    if (r.Y < bottom - Eps)
+                    {
+                        return false;
+                    }
+
+                    bottom = r.Bottom;
+                }
+            }
         }
 
         for (int c = _t.FirstChildOf(frag); c >= 0; c = _t.NextSiblingOf(c))
