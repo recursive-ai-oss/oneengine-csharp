@@ -13,7 +13,8 @@ internal sealed partial class Fragmenter
     private readonly double[] _gutterEnd = new double[MaxCutGutters];
     private readonly double[] _gutterCut = new double[MaxCutGutters];
     private int _gutterN;
-    private (int Frag, double Old, double New)[] _gutterStack = new (int, double, double)[8];
+    private double _gutterGap;
+    private (int Frag, double Old, double New, double Trim)[] _gutterStack = new (int, double, double, double)[8];
 
     private bool TruncateGutters(FragmentTree tree, int rootFrag, in FlexRec f, double l0, double h, out double rootDelta, out int bCount, out double reach)
     {
@@ -45,6 +46,7 @@ internal sealed partial class Fragmenter
         _uL0 = l0;
         _uH = h;
         _gutterN = 0;
+        _gutterGap = gap;
         double fs = f.Top, y = border.Top + padding.Top, shift = 0;
         for (int i = 0, seen = 0; i + 1 < rows.Length && seen < MaxCutGutters; i++)
         {
@@ -125,19 +127,24 @@ internal sealed partial class Fragmenter
         return before && after;
     }
 
-    // Where a position of the unsplit grid, from its border-box top, is once the cut parts of the gutters are gone.
-    private double AcrossGutters(double y)
+    // Where a position of the unsplit grid, from its border-box top, is once the cut parts of the gutters are gone. A subgrid's gutter
+    // is centred in the owner's (Grid 2 section 9) and may be narrower or wider by trim on each side: it loses only what the break cuts
+    // of its own gutter.
+    private double AcrossGutters(double y, double trim = 0)
     {
         double shift = 0;
         for (int i = 0; i < _gutterN; i++)
         {
-            if (y >= _gutterEnd[i] - Eps)
+            double end = _gutterEnd[i] - trim, width = _gutterGap - (2 * trim), at = _gutterEnd[i] - _gutterCut[i];
+            // A break before the subgrid's own gutter starts is not one in it.
+            double cut = trim == 0 ? _gutterCut[i] : at >= end - width - Eps ? Math.Clamp(end - at, 0, Math.Max(0, width)) : 0;
+            if (y >= end - Eps)
             {
-                shift += _gutterCut[i];
+                shift += cut;
                 continue;
             }
 
-            y = Math.Min(y, _gutterEnd[i] - _gutterCut[i]);
+            y = Math.Min(y, end - cut);
             break;
         }
 
@@ -149,13 +156,13 @@ internal sealed partial class Fragmenter
     private void MoveAcrossGutters(FragmentTree tree, int grid, bool moveOwnRules)
     {
         int depth = 0;
-        _gutterStack[depth++] = (grid, 0, 0);
+        _gutterStack[depth++] = (grid, 0, 0, 0);
         while (depth > 0)
         {
-            (int frag, double oldTop, double newTop) = _gutterStack[--depth];
+            (int frag, double oldTop, double newTop, double trim) = _gutterStack[--depth];
             if (moveOwnRules || frag != grid)
             {
-                MoveGapRulesAcrossGutters(tree, frag, oldTop, newTop);
+                MoveGapRulesAcrossGutters(tree, frag, oldTop, newTop, trim);
             }
 
             for (int c = tree.FirstChildOf(frag); c >= 0; c = tree.NextSiblingOf(c))
@@ -166,12 +173,19 @@ internal sealed partial class Fragmenter
                 }
 
                 Rect r = tree.BorderBoxOf(c);
-                double was = oldTop + r.Y, now = AcrossGutters(was), height = r.Height;
+                double was = oldTop + r.Y, now = AcrossGutters(was, trim), height = r.Height;
                 Box child = _boxes.Make(tree.BoxOf(c));
                 bool subgrid = child.Context == FormattingContext.Grid && child.Values.GridTemplateRows.IsSubgrid;
+                double inner = trim;
                 if (subgrid)
                 {
-                    height = Math.Max(0, AcrossGutters(was + r.Height) - now);
+                    Length own = child.Values.RowGap;
+                    if (own.Kind == LengthKind.Px)
+                    {
+                        inner = (_gutterGap - own.Value) / 2;
+                    }
+
+                    height = Math.Max(0, AcrossGutters(was + r.Height, inner) - now);
                 }
 
                 double top = now - newTop;
@@ -188,13 +202,13 @@ internal sealed partial class Fragmenter
                         Array.Resize(ref _gutterStack, depth * 2);
                     }
 
-                    _gutterStack[depth++] = (c, was, now);
+                    _gutterStack[depth++] = (c, was, now, inner);
                 }
             }
         }
     }
 
-    private void MoveGapRulesAcrossGutters(FragmentTree tree, int frag, double oldTop, double newTop)
+    private void MoveGapRulesAcrossGutters(FragmentTree tree, int frag, double oldTop, double newTop, double trim)
     {
         int n = tree.GapRulesOf(frag, out int first);
         for (int i = 0; i < n; i++)
@@ -202,12 +216,12 @@ internal sealed partial class Fragmenter
             ref GapRuleRecord r = ref tree.GapRuleEdit(first + i);
             if (r.Axis == 0 != r.Turned)
             {
-                double start = AcrossGutters(oldTop + r.Start) - newTop, end = AcrossGutters(oldTop + r.End) - newTop;
+                double start = AcrossGutters(oldTop + r.Start, trim) - newTop, end = AcrossGutters(oldTop + r.End, trim) - newTop;
                 (r.Start, r.End) = ((float)start, (float)end);
                 continue;
             }
 
-            double g0 = AcrossGutters(oldTop + r.Cross - (r.Size / 2)) - newTop, g1 = AcrossGutters(oldTop + r.Cross + (r.Size / 2)) - newTop;
+            double g0 = AcrossGutters(oldTop + r.Cross - (r.Size / 2), trim) - newTop, g1 = AcrossGutters(oldTop + r.Cross + (r.Size / 2), trim) - newTop;
             r.Cross = (float)((g0 + g1) / 2);
             r.Size = (float)(g1 - g0);
         }
