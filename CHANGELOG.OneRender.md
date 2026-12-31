@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (fragmented grids)
+
+- A grid with gap decorations breaks between its rows like any other grid, and its rules follow the items.
+- A row gap cut by a break is truncated in a grid with no items or of set height, subgrids included.
+- A gap decoration that ended at a gap cut by a break is not repeated in the next column.
+
 ### Fixed (scroll buttons, pointer states, pseudo-element styles)
 
 - The physical and flow-relative names of a `::scroll-button()` direction are one button: their rules cascade together. The inline directions of `sideways-lr` were reversed.
