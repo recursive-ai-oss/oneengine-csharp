@@ -41,4 +41,41 @@ public class ClipboardComputedStyleTests
         Assert.Contains("padding: 12px;", clip.Html);
         Assert.DoesNotContain("var(", clip.Html);
     }
+
+    [Fact]
+    public void APasteIntoTheTextItCameFromAddsNoSpan()
+    {
+        using InteractivePage p = InteractivePage.Create(
+            RecursiveAI.OneHtml.Mutation.MutableDocument.Parse("<!DOCTYPE html><span id=h contenteditable style='font-size:2em;font-weight:bold'>ABC DEF GHI</span>"),
+            new HtmlPageOptions(FontProviders.CreateDefault()));
+        var clip = new Echo();
+        p.Clipboard = clip;
+        var host = p.MutableDocument!.GetElementById("h");
+        p.Focus(host, FocusReason.Script);
+        Assert.True(p.SetBaseAndExtent(host.FirstChild, 4, host.FirstChild, 8));
+        p.HandleKey(Ix.Key("c", m: KeyModifiers.Control));
+        Assert.True(p.SetBaseAndExtent(host.FirstChild, 11, host.FirstChild, 11));
+        p.HandleKey(Ix.Key("v", m: KeyModifiers.Control));
+
+        Assert.Equal("ABC DEF GHIDEF&nbsp;", host.GetHtml());
+    }
+
+    private sealed class Echo : IDataClipboard
+    {
+        private string? _text, _html;
+
+        public string? GetText() => _text;
+
+        public void SetText(string text) => (_text, _html) = (text, null);
+
+        public void Read(DataTransfer data)
+        {
+            if (_html is not null)
+            {
+                data.SetData("text/html", _html);
+            }
+        }
+
+        public void Write(DataTransfer data) => (_text, _html) = (data.GetData("text/plain"), data.GetData("text/html"));
+    }
 }

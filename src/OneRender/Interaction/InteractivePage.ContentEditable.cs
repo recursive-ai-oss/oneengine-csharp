@@ -941,16 +941,22 @@ public sealed partial class InteractivePage
 
     // A pasted span that only repeats what the elements around the caret already declare is unwrapped: kept, a size given in em would
     // apply twice (observed in Chrome).
-    private static void DropStylesInEffect(List<MutableNode> nodes, MutableNode at)
+    private void DropStylesInEffect(List<MutableNode> nodes, MutableNode at)
     {
         var declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // What those declarations compute to: a copy writes computed values, so 2em comes back as px.
+        var computed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Func<MutableNode, string, (string? Own, string? Parent)?> styled = StyledValues();
         for (MutableNode a = at; !a.IsNull; a = a.Parent)
         {
             if (a.Kind == NodeKind.Element)
             {
                 foreach ((string name, string value) in EditingCommands.Declarations(a))
                 {
-                    declared.TryAdd(name, Weight(value));
+                    if (declared.TryAdd(name, Weight(value)) && styled(a, name)?.Own is { Length: > 0 } own)
+                    {
+                        computed.Add(name, own);
+                    }
                 }
             }
         }
@@ -959,7 +965,8 @@ public sealed partial class InteractivePage
         {
             MutableNode span = nodes[i];
             if (span.Kind != NodeKind.Element || span.LocalName != "span" || span.AttributeCount != 1 || span.GetAttribute("style") is null
-                || !EditingCommands.Declarations(span).TrueForAll(d => declared.TryGetValue(d.Name, out string? v) && v.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase)))
+                || !EditingCommands.Declarations(span).TrueForAll(d => declared.TryGetValue(d.Name, out string? v)
+                    && (v.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase) || (computed.TryGetValue(d.Name, out string? used) && used.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase)))))
             {
                 continue;
             }
