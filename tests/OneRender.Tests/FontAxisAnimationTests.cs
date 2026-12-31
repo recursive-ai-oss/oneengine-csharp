@@ -29,4 +29,26 @@ public class FontAxisAnimationTests
     [Fact]
     public void AnExtrapolatedObliqueAngleStopsAtARightAngle() =>
         Assert.Equal("oblique -90deg", At("font-style", "oblique -90deg", "oblique 90deg", "-2"));
+
+    // The progress of a timed animation is not exact: the values read as the numbers they stand for.
+    [Fact]
+    public void VariationSettingsDoNotShowTheErrorOfTheProgress() =>
+        Assert.Equal("\"wght\" 9", At("font-variation-settings", "\"wght\" 0", "\"wght\" 30", "0.29999999"));
+
+    [Fact]
+    public void ASizeAdjustKeepsItsMetric() =>
+        Assert.Equal("cap-height 0.36", At("font-size-adjust", "cap-height 0", "cap-height 1.2", "0.3"));
+
+    // CSS Values 4 section 3: keywords cannot be added, so the effect value replaces, and none to a number is discrete.
+    [Theory]
+    [InlineData("0.25", "2")]
+    [InlineData("0.75", "none")]
+    public void NothingIsAddedToSizeAdjustNone(string progress, string expected)
+    {
+        InteractivePage p = InteractivePage.Create(
+            "<style>@keyframes k{from{font-size-adjust:2;animation-composition:replace}to{font-size-adjust:none;animation-composition:add}}"
+            + $"#t{{font-size-adjust:0.5;animation:k 100s linear({progress},{progress}) -50s paused}}</style><div id=t>x</div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
+        Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "t"), "font-size-adjust"));
+    }
 }
