@@ -811,7 +811,7 @@ public sealed partial class LayoutQueries
                     return a;
                 }
             }
-            else if ((!sa.IsNull && !root && (sa.Values.Position != PositionKind.Static || sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            else if ((!sa.IsNull && (sa.Values.Position != PositionKind.Static || !root && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock)))
                 || FocusRules.IsHtml(a, "body")
                 // SVG 2 section 13.5: a foreignObject is the containing block of everything in it.
                 || IsForeignObject(a)
