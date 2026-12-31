@@ -301,7 +301,7 @@ public class GridSizingAlignRegressionTests
         Assert.True(m["0/1/0/0"].Width > 14);
     }
 
-    // Grid 3 lanes, Box Alignment 3 §9.3: single-line vertical-rl boxes keep their alphabetic baseline in a column lane (as in a plain grid),
+    // Grid 3 lanes, Box Alignment 3 §9.3: single-line vertical-rl boxes keep their alphabetic baseline in a column lane,
     // so the 20px box and the 28px box in one lane differ by the difference of their descents.
     [Fact]
     public void SingleLineSidewaysBoxesInALaneShareTheirAlphabeticBaseline()

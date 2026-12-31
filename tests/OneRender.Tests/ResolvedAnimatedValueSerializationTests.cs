@@ -62,6 +62,21 @@ public class ResolvedAnimatedValueSerializationTests
         Assert.Equal("200px", Value(p, "row-gap"));
     }
 
+    // CSS Grid 2 section 7.2.5: added track lists sum track by track, and a pair that does not combine takes the added size.
+    [Theory]
+    [InlineData("50px 10%", "100px 100px", "200px 20%", "200px calc(20% + 50px)")]
+    [InlineData("1fr 1fr", "1fr 1fr", "3fr auto", "3fr auto")]
+    [InlineData("0fr repeat(2, 0fr 10px) 1fr", "1fr repeat(2, 1fr 20px) 1fr", "2fr repeat(2, 3fr 40px) 3fr", "1.5fr repeat(2, 2fr 40px) 3fr")]
+    [InlineData("50px", "100px 1px", "200px 1px", "150px 1px")]
+    public void AddedGridTrackListsSumTrackByTrack(string underlying, string from, string to, string expected)
+    {
+        InteractivePage p = Page("@keyframes k{from{grid-template-columns:" + from + "}to{grid-template-columns:" + to + "}}#a{grid-template-columns:"
+            + underlying + ";animation:k 1s linear both;animation-composition:add}");
+        p.Advance(0);
+        p.Advance(500);
+        Assert.Equal(expected, Value(p, "grid-template-columns"));
+    }
+
     [Fact]
     public void AspectRatioWritesBothNumbers()
     {

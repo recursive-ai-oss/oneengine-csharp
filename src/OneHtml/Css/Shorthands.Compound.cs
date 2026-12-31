@@ -371,6 +371,20 @@ public static partial class Shorthands
     // auto-flow at their initial values (CSS Grid 2 section 7.8).
     private static bool Grid(TokenRange r, Dictionary<string, Slot> slots)
     {
+        if (!GridForms(r, slots))
+        {
+            return false;
+        }
+
+        // What the value leaves out is written with its initial value, as browsers report it, not as the keyword `initial`.
+        slots.TryAdd("grid-auto-rows", new Slot { Text = "auto" });
+        slots.TryAdd("grid-auto-columns", new Slot { Text = "auto" });
+        slots.TryAdd("grid-auto-flow", new Slot { Text = "row" });
+        return true;
+    }
+
+    private static bool GridForms(TokenRange r, Dictionary<string, Slot> slots)
+    {
         List<(int From, int To)> c = Components(r);
         bool hasString = c.Exists(x => r.Kind(x.From) == CssTokenKind.QuotedString);
         List<TokenRange> sides = hasString ? [] : SplitSlashes(r);
