@@ -194,6 +194,11 @@ internal sealed class AnimationInstance : TimedAnimation
     /// </summary>
     public bool ContextBound;
 
+    /// <summary>The properties the keyframes declare, and which of them were important when the tracks were built.</summary>
+    public PropertyId[] Declared = [];
+
+    public ulong ImportantDeclared;
+
     /// <summary>What this animation counts towards <see cref="AnimationController.MaxKeyframeBlocksHeld"/>.</summary>
     public int KeyframeBlocks;
 

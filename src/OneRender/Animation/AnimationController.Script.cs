@@ -790,6 +790,7 @@ internal sealed partial class AnimationController
         }
 
         BuildTracks(inst, plan);
+        NoteImportance(inst, plan, cascade);
         inst.Ranged = plan.Ranged ? plan : null;
         List<CustomFrame>? custom = null;
         for (int b = 0; b < count; b++)

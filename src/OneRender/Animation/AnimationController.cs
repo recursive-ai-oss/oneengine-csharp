@@ -1043,7 +1043,7 @@ internal sealed partial class AnimationController : IStyleHolder
         {
             // Script keyframes are computed values too: font-relative units and var() follow the element (Web Animations 1 section 5.3.3),
             // container units the query container (CSS Conditional 5 section 5).
-            if (script.ScriptFrames.Length > 0 && (keyframesMayDiffer || script.ContextBound || script.ContainerW != baseValues.ContainerW || script.ContainerH != baseValues.ContainerH))
+            if (script.ScriptFrames.Length > 0 && (keyframesMayDiffer || script.ContextBound || script.ContainerW != baseValues.ContainerW || script.ContainerH != baseValues.ContainerH || ImportanceChanged(tree, i, script)))
             {
                 ResolveScriptTracks(tree, e, i, script);
             }
