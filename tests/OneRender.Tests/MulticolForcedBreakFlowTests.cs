@@ -148,4 +148,26 @@ public sealed class MulticolForcedBreakFlowTests
         Assert.Equal(Lime, PixelAt(body, 5, 55));
         Assert.Equal(White, PixelAt(body, 55, 55));
     }
+
+    // CSS Tables 3 section 6.2: a repeated footer takes its room from the rows, not from a positioned box, which the column alone cuts.
+    [Fact]
+    public void APositionedBoxIsNotCutByTheRoomARepeatedFooterTakes()
+    {
+        const string body = "<div style='columns:4;column-gap:0;column-fill:auto;width:100px;height:100px'><div style='position:relative;display:table;width:100%'>"
+            + "<div style='position:absolute;top:70px;left:25px;width:25px;height:30px;background:lime'></div>"
+            + "<div style='display:table-row;break-after:column'><div style='height:130px'></div></div><div style='height:160px'></div>"
+            + "<div style='display:table-footer-group;break-inside:avoid'><div style='height:20px'></div></div></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 37, 90));
+    }
+
+    // CSS Break 3 section 5.1: a positioned box placed by its static position in a flex container is cut where the column ends.
+    [Fact]
+    public void APositionedBoxAtItsStaticPositionInAFlexContainerIsCutByTheColumns()
+    {
+        const string body = Outer + "<div style='position:relative;display:flex;flex-direction:column;justify-content:center;height:200px'>"
+            + "<div style='position:absolute;width:30px;height:100px;background:lime'></div></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 15, 75));
+        Assert.Equal(Lime, PixelAt(body, 65, 25));
+        Assert.Equal(White, PixelAt(body, 15, 125));
+    }
 }

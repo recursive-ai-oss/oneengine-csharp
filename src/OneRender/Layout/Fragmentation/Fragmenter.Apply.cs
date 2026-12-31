@@ -1287,6 +1287,14 @@ internal sealed partial class Fragmenter
             kE = kS;
             staticFits = true;
         }
+        else if (oof && kE > kS && _kind == FragmentationKind.Column && _repeats.Count > 0 && _rH >= 1 && _rH < 1e29 && cBot - YsV(kS, in rangeFrame) <= _rH + Eps)
+        {
+            // CSS Tables 3 section 6.2: a repeated header or footer takes its room from the rows. A positioned box is no row: it is cut
+            // only where the column itself ends.
+            kE = kS;
+            staticFits = true;
+        }
+
         if (oof)
         {
             int kOv = kE;
@@ -1570,9 +1578,9 @@ internal sealed partial class Fragmenter
     // coordinates mean nothing there.
     private bool SplitsHere(int c, int pi)
     {
-        // Under a flex or grid parent the strip cut does not know which column breaks the items' own flow made, so a box placed by its
-        // static position is cut only when no column can hold it whole (a positioned box is a flow of its own, CSS Break 3 section 5.1).
-        if (ParentIsFlexOrGrid(c) && !HasBlockOffset(c) && (ParentUnfolded(c) || !(_rH >= 1) || _t.BorderBoxOf(c).Height <= _rH + Eps))
+        // An unfolded flex or grid container has moved its items, so the strip does not say where a box placed by its static position
+        // lies and it is not cut; in one left as it was laid out it is cut like any positioned box (CSS Break 3 section 5.1).
+        if (ParentIsFlexOrGrid(c) && !HasBlockOffset(c) && (ParentUnfolded(c) || !(_rH >= 1)))
         {
             return false;
         }
