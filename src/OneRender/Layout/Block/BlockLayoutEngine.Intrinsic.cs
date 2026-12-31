@@ -572,7 +572,7 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
-    private static bool NeedsDescent(Box b) => b.Kind == BoxKind.Container && !b.Values.HasInlineSizeContainment && b.ChildLayout == ChildLayout.Block && b.Context is not (FormattingContext.Grid or FormattingContext.Table);
+    private static bool NeedsDescent(Box b) => b.Kind == BoxKind.Container && !b.Values.HasInlineSizeContainment && b.Values.Control != Forms.ControlKind.Range && b.ChildLayout == ChildLayout.Block && b.Context is not (FormattingContext.Grid or FormattingContext.Table);
 
     /// <summary>
     /// CSS Sizing 3 §5.2.1 and CSS2 §10.5: the content height of a box when it is definite without laying anything out: a length, or a

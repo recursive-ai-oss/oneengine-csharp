@@ -90,4 +90,14 @@ public class SizingAndShapesTests
         InteractivePage p = Page("<div id=t style='aspect-ratio:0 / 0'></div>");
         Assert.Equal("0 / 0", p.GetResolvedValue(Ix.Id(p, "t"), "aspect-ratio"));
     }
+
+    // CSS Sizing 3 §5.2.2: the parts of a slider say nothing about its width, and beside a percentage width its min-content width is zero.
+    [Theory]
+    [InlineData("width:50%", 66.5, 135)]
+    [InlineData("width:50%;min-width:min-content", 66.5, 135)]
+    public void ASliderContributesItsOwnWidth(string style, double width, double shrunk)
+    {
+        InteractivePage p = Page("<div id=q style='display:inline-block;border:1px solid'><input id=t type=range style='margin:2px;" + style + "'></div>");
+        Assert.Equal((width, shrunk), (Box(p, "t").Width, Box(p, "q").Width));
+    }
 }

@@ -1198,6 +1198,12 @@ public sealed partial class HtmlFrontEnd
                 }
 
                 SetContentWidth(ref v, 129 * v.Zoom, borderBox);
+                if (v.MinWidth.Kind == LengthKind.MinContent)
+                {
+                    // CSS Sizing 3 §5.2.2: a range is compressible, so beside a percentage width its min-content width is zero; on its
+                    // own it is the widget's width, not that of the thumb inside it (observed in Chrome).
+                    v.MinWidth = v.Width.IsPercentage ? Length.Zero : v.WidthIsIntrinsic || v.Width.IsAuto ? Length.FromPx((129 * v.Zoom) + (borderBox ? FormMetrics.Extra(in v, true) : 0)) : v.MinWidth;
+                }
                 bool autoHeight = v.Height.IsAuto;
                 if (!autoHeight)
                 {
