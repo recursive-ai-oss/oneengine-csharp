@@ -340,6 +340,32 @@ public sealed partial class BlockLayoutEngine
     /// where its content starts and how tall the outer columns are. The position is the one the strip gives; a break the outer container
     /// takes early (before content that must not split) is not accounted for.
     /// </summary>
+    // Multicol 1 section 7.1: column-fill: auto fills the columns in turn up to their block size, which on pages is the room left on the
+    // page when the container has none of its own. The pages then act as the rows of an outer fragmentation context.
+    private bool PagedFillContext(int ti, out double firstH, out double outerH)
+    {
+        firstH = outerH = 0;
+        double page = _out.PageBlockSize;
+        ref Frame t = ref _frames[ti];
+        ref readonly ComputedValues v = ref _boxes.Make(t.Box).Values;
+        if (page < 1 || v.ColumnFill != ColumnFillKind.Auto || v.ColumnHeight.Kind == LengthKind.Px || !double.IsNaN(t.SpecH) || !double.IsInfinity(t.MaxH)
+            || HasPositionedDescendant(_boxes.Make(t.Box)))
+        {
+            return false;
+        }
+
+        double y = t.ContentTop;
+        for (int j = 1; j <= ti; j++)
+        {
+            y += _frames[j].Y;
+        }
+
+        double used = Math.Max(0, y - (Math.Floor((y + Fragmenter.Eps) / page) * page));
+        firstH = page - used;
+        outerH = page;
+        return true;
+    }
+
     private bool NestedContext(int ti, out double firstH, out double outerH)
     {
         firstH = outerH = 0;
@@ -358,6 +384,12 @@ public sealed partial class BlockLayoutEngine
 
             // A flex container's first item starts where the container's content does, so it is placed like a first block child.
             bool flexStart = j < ti && (f.Flags & FrameFlags.Flex) != 0 && f.Box >= 0 && StartsFlexContainer(_frames[j + 1].Box, _boxes.Make(f.Box));
+            // The root of the flow: no multi-column container holds this one.
+            if (j == 0 && f.Box < 0)
+            {
+                break;
+            }
+
             FrameFlags blocking = FrameFlags.Float | FrameFlags.ScrollContainer | FrameFlags.TopPending | FrameFlags.Marker | (flexStart ? 0 : FrameFlags.Flex);
             if ((f.Flags & blocking) != 0 || f.Box < 0)
             {
@@ -415,7 +447,7 @@ public sealed partial class BlockLayoutEngine
 
         if (m < 0)
         {
-            return false;
+            return PagedFillContext(ti, out firstH, out outerH);
         }
 
         ref Frame o = ref _frames[m];
