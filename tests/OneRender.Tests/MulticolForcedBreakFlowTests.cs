@@ -94,4 +94,24 @@ public sealed class MulticolForcedBreakFlowTests
         Assert.Equal(Lime, PixelAt(body, 75, 5));
         Assert.Equal(White, PixelAt(body, 75, 50));
     }
+
+    // The reshaping costs more than linearly in depth, so past a bound the columns are cut without it: the strip is cut at the break,
+    // and what follows the box of a set height goes to the second column with it.
+    [Theory]
+    [InlineData(40, Lime)]
+    [InlineData(80, White)]
+    public void DeeplyNestedContentIsNotReshaped(int depth, uint underTheBox)
+    {
+        var open = new System.Text.StringBuilder();
+        var close = new System.Text.StringBuilder();
+        for (int i = 0; i < depth; i++)
+        {
+            open.Append("<div>");
+            close.Append("</div>");
+        }
+
+        string body = Outer + "<div style='height:40px'>" + open + "<div style='height:20px'></div><div style='break-before:column;height:10px'></div>"
+            + close + "</div><div style='height:20px;background:lime'></div></div>";
+        Assert.Equal(underTheBox, PixelAt(body, 25, 50));
+    }
 }

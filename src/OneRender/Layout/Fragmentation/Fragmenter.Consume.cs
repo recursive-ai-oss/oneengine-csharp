@@ -11,6 +11,7 @@ internal sealed partial class Fragmenter
     // to the start of the next fragmentainer, a box of automatic height grows with it, and one of a set height does not.
 
     private const int MaxConsumedBreaks = 4096;
+    private const int MaxConsumedDepth = 64;
 
     // The boxes that start after a consumed break, with the strip offset of the fragmentainer each one belongs to, and the boxes before one.
     private readonly Dictionary<int, double> _consumed = [];
@@ -26,7 +27,7 @@ internal sealed partial class Fragmenter
     // The members of the frames on the walk's stack, in flow order.
     private readonly List<ConsumeMember> _cm = [];
     private readonly List<ConsumeFrame> _cf = [];
-    private readonly List<int> _cmScan = [];
+    private readonly List<(int Frag, int Depth)> _cmScan = [];
 
     // The flex containers whose items this pass placed: unfolding them as well would move the items twice.
     private readonly HashSet<int> _consumedFlex = [];
@@ -213,14 +214,17 @@ internal sealed partial class Fragmenter
         return _consumedAt.Count > 0 || balance;
     }
 
-    // The cheap test that keeps content without forced breaks on the plain path: whether any box below asks for one.
+    // The cheap test that keeps content without forced breaks on the plain path: whether any box below asks for one. Content nested
+    // past the depth bound stays there too: the pass reshapes every box around a break, and the fragments that makes cost more than
+    // linearly in how deep the break lies.
     private bool AsksForABreak(int root)
     {
+        bool asks = false;
         _cmScan.Clear();
-        _cmScan.Add(root);
+        _cmScan.Add((root, 0));
         while (_cmScan.Count > 0)
         {
-            int node = _cmScan[^1];
+            (int node, int depth) = _cmScan[^1];
             _cmScan.RemoveAt(_cmScan.Count - 1);
             for (int g = _t.FirstChildOf(node); g >= 0; g = _t.NextSiblingOf(g))
             {
@@ -229,17 +233,18 @@ internal sealed partial class Fragmenter
                     continue;
                 }
 
-                ref readonly ComputedValues v = ref _boxes.Make(_t.BoxOf(g)).Values;
-                if (((Map(v.BreakBefore) | Map(v.BreakAfter)) & ForcedMask) != 0)
+                if (depth == MaxConsumedDepth)
                 {
-                    return true;
+                    return false;
                 }
 
-                _cmScan.Add(g);
+                ref readonly ComputedValues v = ref _boxes.Make(_t.BoxOf(g)).Values;
+                asks |= ((Map(v.BreakBefore) | Map(v.BreakAfter)) & ForcedMask) != 0;
+                _cmScan.Add((g, depth + 1));
             }
         }
 
-        return false;
+        return asks;
     }
 
     // Walks the in-flow boxes of the container. With h zero nothing changes and the walk reports what the breaks look like; with a
