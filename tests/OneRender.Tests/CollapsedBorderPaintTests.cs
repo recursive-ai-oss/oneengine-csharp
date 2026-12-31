@@ -123,6 +123,24 @@ public class CollapsedBorderPaintTests
         Assert.Equal(Pixels(fresh), Pixels(lists.Current));
     }
 
+    [Theory]
+    [InlineData("1px")]
+    [InlineData("3px")]
+    public void ATableSideDrawnByItsCellsEndsAtTheTablesCorner(string width)
+    {
+        // A cell without borders and a missing cell leave the same picture, and nothing sticks out past the table's corners (CSS2 §17.6.2).
+        string head = "<style>td{border:" + width + " solid black;width:80px;height:80px}#t{border-style:none}</style><table><tr><td><td><tr><td>";
+        var none = Render(head + "<td id=t></table>");
+        var missing = Render(head + "</table>");
+        for (int y = 0; y < 200; y++)
+        {
+            for (int x = 0; x < 200; x++)
+            {
+                Assert.True(none(x, y) == missing(x, y), $"pixel {x},{y}");
+            }
+        }
+    }
+
     private static byte[] Pixels(DisplayList list) => DisplayListRasterizer.Render(list, 200, 200, new RasterOptions { Background = PaintColor.White }).Pixels;
 
     private static MutableNode Find(MutableNode node, string id)

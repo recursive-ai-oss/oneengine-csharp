@@ -80,13 +80,25 @@ public sealed partial class Painter
             float el = (float)b.Left, er = (float)b.Right, et = (float)b.Top, eb = (float)b.Bottom;
             // Where the edge that separates the rows (top and bottom, or left and right in a vertical table) is another color than the outer
             // half across it, that edge runs through the joint and the outer half stops short of it (see JoinsDiffer).
-            bool across = BorderTableOf(f) is int tb0 && _boxes.Make(_tree.BoxOf(tb0)).Values.WritingMode != WritingModeKind.HorizontalTb;
+            int? owner = BorderTableOf(f);
+            bool across = owner is int tb0 && _boxes.Make(_tree.BoxOf(tb0)).Values.WritingMode != WritingModeKind.HorizontalTb;
             BorderSide st = TableSide(p.OuterTop, p.StyleTop, p.ColorTop, cur), sb = TableSide(p.OuterBottom, p.StyleBottom, p.ColorBottom, cur);
             BorderSide sl = TableSide(p.OuterLeft, p.StyleLeft, p.ColorLeft, cur), sr = TableSide(p.OuterRight, p.StyleRight, p.ColorRight, cur);
             (float t0, float t1) = across ? JoinStops(in left, in right, in st, rect.X, rect.Right, el, er) : (rect.X - el, rect.Right + er);
             (float b0, float b1) = across ? JoinStops(in left, in right, in sb, rect.X, rect.Right, el, er) : (rect.X - el, rect.Right + er);
             (float l0, float l1) = across ? (rect.Y - et, rect.Bottom + eb) : JoinStops(in top, in bottom, in sl, rect.Y, rect.Bottom, et, eb);
             (float r0, float r1) = across ? (rect.Y - et, rect.Bottom + eb) : JoinStops(in top, in bottom, in sr, rect.Y, rect.Bottom, et, eb);
+            if (owner is int owning)
+            {
+                // A half reaches past the cell by the cell's own share of the crossing border, which for an odd width is the larger one: at the
+                // table's edge it ends where the table's border box does.
+                RectF grid = GridRect(owning);
+                (t0, t1) = (Math.Max(t0, grid.X), Math.Min(t1, grid.Right));
+                (b0, b1) = (Math.Max(b0, grid.X), Math.Min(b1, grid.Right));
+                (l0, l1) = (Math.Max(l0, grid.Y), Math.Min(l1, grid.Bottom));
+                (r0, r1) = (Math.Max(r0, grid.Y), Math.Min(r1, grid.Bottom));
+            }
+
             if (p.OuterTop > 0) { PaintOuterHalf(f, 0, new RectF(t0, rect.Y - p.OuterTop, Math.Max(0, t1 - t0), p.OuterTop), st, none, none, none); }
             if (p.OuterBottom > 0) { PaintOuterHalf(f, 1, new RectF(b0, rect.Bottom, Math.Max(0, b1 - b0), p.OuterBottom), none, none, sb, none); }
             if (p.OuterLeft > 0) { PaintOuterHalf(f, 2, new RectF(rect.X - p.OuterLeft, l0, p.OuterLeft, Math.Max(0, l1 - l0)), none, none, none, sl); }
@@ -155,6 +167,14 @@ public sealed partial class Painter
         }
 
         return false;
+    }
+
+    // The border box of a table's grid, its captions aside.
+    private RectF GridRect(int table)
+    {
+        ref readonly ComputedValues v = ref _boxes.Make(_tree.BoxOf(table)).Values;
+        BoxGeometry g = GeometryOf(table, in v);
+        return WithoutCaptions(table, in g).Border;
     }
 
     private void PaintOuterHalf(int cell, int k, RectF area, BorderSide top, BorderSide right, BorderSide bottom, BorderSide left)
