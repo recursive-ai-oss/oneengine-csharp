@@ -59,6 +59,13 @@ public sealed class HtmlPageOptions
     public Func<string, FontDisplay, bool>? FontBlocking { get; init; }
 
     /// <summary>
+    /// Asked about a file that is there, with its address and the <c>font-display</c> of the rule whose face would use it: true when that
+    /// face is not to, its failure period having ended before the file came (CSS Fonts 4 section 4.9). The face then fails as if the file
+    /// were missing, while rules with another <c>font-display</c> that name the same file may still use it. Null: every face uses it.
+    /// </summary>
+    public Func<string, FontDisplay, bool>? FontTooLate { get; init; }
+
+    /// <summary>
     /// Returns the <c>charset</c> of the transport's <c>Content-Type</c> for a sheet returned by <see cref="StylesheetBytes"/>, or null when there is none.
     /// Per CSS Syntax 3 §3.2 that label decides how the bytes are decoded ahead of an <c>@charset</c> rule and a byte order mark;
     /// without it the sheet's own <c>@charset</c>, then UTF-8, decide. Null (the default) gives no sheet a label.
@@ -255,6 +262,7 @@ public sealed class HtmlPageOptions
         StylesheetBytes = StylesheetBytes,
         FontPending = FontPending,
         FontBlocking = FontBlocking,
+        FontTooLate = FontTooLate,
         StylesheetEncodingLabel = StylesheetEncodingLabel,
         Replaced = replaced,
         Images = images,
@@ -299,6 +307,7 @@ public sealed class HtmlPageOptions
         StylesheetBytes = StylesheetBytes,
         FontPending = FontPending,
         FontBlocking = FontBlocking,
+        FontTooLate = FontTooLate,
         StylesheetEncodingLabel = StylesheetEncodingLabel,
         Replaced = Replaced,
         Images = Images,
@@ -337,6 +346,7 @@ public sealed class HtmlPageOptions
         StylesheetBytes = StylesheetBytes,
         FontPending = FontPending,
         FontBlocking = FontBlocking,
+        FontTooLate = FontTooLate,
         StylesheetEncodingLabel = StylesheetEncodingLabel,
         Replaced = Replaced,
         Images = Images,
@@ -670,7 +680,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                 DeclarationValidator = document.Mode == QuirksMode.Quirks ? StyleValidation.QuirksValidator : StyleValidation.Validator,
                 // The cascade measures outside the operations that have the page's resolver in place, so it brings its own.
                 FontMetrics = new Style.LayoutCascadeFonts(options.Fonts, options.DevicePixelRatio, bytes is null ? null
-                    : new PageFontResolver(bytes, WithDocumentBase(document, options).BaseUrl, options.FontPending, options.FontBlocking, options.Replaced)),
+                    : new PageFontResolver(bytes, WithDocumentBase(document, options).BaseUrl, options.FontPending, options.FontBlocking, options.Replaced, options.FontTooLate)),
                 Resolver = bytes is null ? null : url =>
                 {
                     byte[]? b = bytes(url);
@@ -706,7 +716,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         catalog.StartDocument(incremental);
         if (bytes is not null)
         {
-            var fonts = new PageFontResolver(bytes, options.BaseUrl, options.FontPending, options.FontBlocking, options.Replaced);
+            var fonts = new PageFontResolver(bytes, options.BaseUrl, options.FontPending, options.FontBlocking, options.Replaced, options.FontTooLate);
             catalog.ScopeResolver(fonts);
             catalog.SetRequestKeys(options.Replaced is null ? null : fonts);
         }
@@ -1261,7 +1271,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         }
     }
 
-    internal sealed class PageFontResolver(Func<string, byte[]?> bytes, string? documentBase, Func<string, bool>? pending, Func<string, FontDisplay, bool>? blocking, Tree.IResourceResolver? keys = null) : IFontResourceResolver
+    internal sealed class PageFontResolver(Func<string, byte[]?> bytes, string? documentBase, Func<string, bool>? pending, Func<string, FontDisplay, bool>? blocking, Tree.IResourceResolver? keys = null, Func<string, FontDisplay, bool>? tooLate = null) : IFontResourceResolver
     {
         // The page host names a file asked with modifiers, as it does for the other resources of the page.
         public string AddressWithModifiers(string address, in UrlRequestModifiers modifiers)
@@ -1277,6 +1287,9 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         public bool IsBlocking(string url, string? baseUrl, FontDisplay display) => blocking?.Invoke(ResourceAddress.Resolve(baseUrl ?? documentBase, url), display) == true;
 
         public byte[]? LoadFont(string url, string? baseUrl) => bytes(ResourceAddress.Resolve(baseUrl ?? documentBase, url));
+
+        public byte[]? LoadFont(string url, string? baseUrl, FontDisplay display) =>
+            tooLate?.Invoke(ResourceAddress.Resolve(baseUrl ?? documentBase, url), display) == true ? null : LoadFont(url, baseUrl);
 
         public bool IsPending(string url, string? baseUrl) => pending?.Invoke(ResourceAddress.Resolve(baseUrl ?? documentBase, url)) == true;
     }
