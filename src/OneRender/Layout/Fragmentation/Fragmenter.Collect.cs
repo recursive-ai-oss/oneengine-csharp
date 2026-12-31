@@ -297,6 +297,16 @@ internal sealed partial class Fragmenter
         _foN = 0;
         _flexN = sub ? _flexN : 0;
         PushWalk(root, -contentTop, true, default, tree.FirstChildOf(root));
+        if (!sub)
+        {
+            // A consumed break ends its fragmentainer at the boundary, whatever the flows beside it hold there.
+            foreach (double at in _consumedAt)
+            {
+                NoteRowChild(at, at + (1.0 / 64));
+                Add(at, at, in _walk[0], 0, true, false, (kind == FragmentationKind.Column ? BreakBits.ForceColumn : BreakBits.ForcePage) | BreakBits.Unfolded);
+            }
+        }
+
         if (only.Length > 0)
         {
             // Only these children of the root are the flow (the items of one flex line of a column container).
@@ -1582,6 +1592,12 @@ internal sealed partial class Fragmenter
             }
 
             x = next;
+        }
+
+        // A break the strip has already made room for is an ordinary place to cut.
+        if (first ? _consumed.ContainsKey(frag) || _masked.Contains(frag) : _consumedAfter.Contains(frag))
+        {
+            bits &= ~ForcedMask;
         }
 
         return bits;

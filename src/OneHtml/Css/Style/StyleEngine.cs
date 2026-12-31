@@ -1876,7 +1876,59 @@ internal sealed partial class StyleEngine
     public bool NoRuleStyles(PseudoElementKind kind)
     {
         RuleIndex? index = PseudoRulesOf(kind);
-        return index is null || (PseudoNames.IsScrollButton(kind) && !index.HasOwnSelectors && !Volatile.Read(ref _kindRules)!.Scoped[(int)kind]);
+        if (!PseudoNames.IsScrollButton(kind))
+        {
+            return index is null;
+        }
+
+        // A directional name is one button with another name, which only the element's writing mode says: any directional rule may style it.
+        KindRules k = Volatile.Read(ref _kindRules)!;
+        if (kind <= PseudoElementKind.ScrollButtonInlineEnd)
+        {
+            for (PseudoElementKind other = PseudoElementKind.ScrollButtonUp; other <= PseudoElementKind.ScrollButtonInlineEnd; other++)
+            {
+                if (k.Index[(int)other] is { HasOwnSelectors: true } || k.Scoped[(int)other])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return index is null || (!index.HasOwnSelectors && !k.Scoped[(int)kind]);
+    }
+
+    // CSS Overflow 5 section 3.2: the physical and the flow-relative name of one direction are one scroll button, so the rules of both cascade
+    // together. Null when the kind has no other name or no rule uses it.
+    private RuleIndex? ScrollButtonTwinRules(PseudoElementKind kind, ComputedStyle element)
+    {
+        if (kind > PseudoElementKind.ScrollButtonInlineEnd)
+        {
+            return null;
+        }
+
+        string mode = element.GetPropertyValue("writing-mode");
+        bool rtl = element.GetPropertyValue("direction") == "rtl";
+        bool vertical = mode.StartsWith("vertical", StringComparison.Ordinal) || mode.StartsWith("sideways", StringComparison.Ordinal);
+        bool fromLeft = mode is "vertical-lr" or "sideways-lr";
+
+        // CSS Writing Modes 4 section 6.3: inline text runs upwards under sideways-lr left to right, and under the other vertical modes right to left.
+        bool upwards = rtl != (mode == "sideways-lr");
+
+        // The physical names of block-start, block-end, inline-start and inline-end, in the order of their kinds.
+        ReadOnlySpan<PseudoElementKind> physical = !vertical
+            ? [PseudoElementKind.ScrollButtonUp, PseudoElementKind.ScrollButtonDown,
+                rtl ? PseudoElementKind.ScrollButtonRight : PseudoElementKind.ScrollButtonLeft,
+                rtl ? PseudoElementKind.ScrollButtonLeft : PseudoElementKind.ScrollButtonRight]
+            : [fromLeft ? PseudoElementKind.ScrollButtonLeft : PseudoElementKind.ScrollButtonRight,
+                fromLeft ? PseudoElementKind.ScrollButtonRight : PseudoElementKind.ScrollButtonLeft,
+                upwards ? PseudoElementKind.ScrollButtonDown : PseudoElementKind.ScrollButtonUp,
+                upwards ? PseudoElementKind.ScrollButtonUp : PseudoElementKind.ScrollButtonDown];
+        PseudoElementKind other = kind >= PseudoElementKind.ScrollButtonBlockStart
+            ? physical[kind - PseudoElementKind.ScrollButtonBlockStart]
+            : (PseudoElementKind)((int)PseudoElementKind.ScrollButtonBlockStart + physical.IndexOf(kind));
+        return Db.PseudoIndex.GetValueOrDefault(PseudoNames.Of(other));
     }
 
     /// <summary>
@@ -1959,7 +2011,9 @@ internal sealed partial class StyleEngine
         contextual = false;
         boxless = false;
         // With force the style exists even when no rule styles this pseudo-element anywhere: the default highlight style of a name no rule uses.
-        if (!Db.PseudoIndex.TryGetValue(pseudo, out RuleIndex? index) && !force)
+        int buttonKind = PseudoNames.ScrollButtonKindOf(pseudo);
+        RuleIndex? twin = buttonKind < 0 ? null : ScrollButtonTwinRules((PseudoElementKind)buttonKind, elementStyle);
+        if (!Db.PseudoIndex.TryGetValue(pseudo, out RuleIndex? index) && twin is null && !force)
         {
             return null;
         }
@@ -1975,6 +2029,7 @@ internal sealed partial class StyleEngine
         s.AttrHost.Clear();
         bool userAgentOnly = s.Meter is { UserAgentOnly: true };
         (userAgentOnly ? index?.Shared ?? index : index)?.Collect(el, s.Buckets);
+        (userAgentOnly ? twin?.Shared ?? twin : twin)?.Collect(el, s.Buckets);
         bool scopedPseudo = !userAgentOnly && Db.HasScopedRules && el.Document!.Shadow.HasRoots;
         contextual = PseudoNames.InShadowScope(el.Document!, el.Index) || ReadsContext(el, s.Buckets, options, PseudoNames.ScrollButtonKindOf(pseudo) >= 0);
         if (s.Buckets.Count == 0 && !inherits && !force && !scopedPseudo && transition is null)

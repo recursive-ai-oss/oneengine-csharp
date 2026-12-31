@@ -57,6 +57,31 @@ public class ScrollButtonTests
 
     private const string Styled = "<style>#s::scroll-button(*){content:'x';background:blue} #s::scroll-button(*):enabled{background:gold} #s::scroll-button(*):disabled{background:gray}</style><div id=s></div>";
 
+    // CSS Overflow 5 section 3.2: the physical and the flow-relative name of a direction are one button.
+    [Theory]
+    [InlineData("", PseudoElementKind.ScrollButtonRight, PseudoElementKind.ScrollButtonInlineEnd)]
+    [InlineData("direction:rtl", PseudoElementKind.ScrollButtonLeft, PseudoElementKind.ScrollButtonInlineEnd)]
+    [InlineData("", PseudoElementKind.ScrollButtonUp, PseudoElementKind.ScrollButtonBlockStart)]
+    [InlineData("writing-mode:vertical-rl", PseudoElementKind.ScrollButtonRight, PseudoElementKind.ScrollButtonBlockStart)]
+    [InlineData("writing-mode:sideways-lr;direction:rtl", PseudoElementKind.ScrollButtonUp, PseudoElementKind.ScrollButtonInlineStart)]
+    public void The_rules_of_both_names_of_a_button_cascade_together(string style, PseudoElementKind physical, PseudoElementKind logical)
+    {
+        string[] names = ["up", "down", "left", "right", "block-start", "block-end", "inline-start", "inline-end"];
+        string Name(PseudoElementKind k) => names[k - PseudoElementKind.ScrollButtonUp];
+        foreach ((PseudoElementKind first, PseudoElementKind second) in new[] { (physical, logical), (logical, physical) })
+        {
+            Document doc = Parse($"<style>#s::scroll-button(*){{content:'*'}} #s::scroll-button({Name(first)}){{content:'a';color:red}} #s::scroll-button({Name(second)}){{content:'b'}}</style><div id=s style='{style}'></div>");
+            Node s = doc.GetElementById("s");
+            var styles = DocumentStyles.Create(doc);
+            foreach (PseudoElementKind kind in new[] { physical, logical })
+            {
+                ComputedStyle button = styles.GetPseudoStyle(s, kind)!;
+                Assert.Equal("'b'", button.GetPropertyValue("content"));
+                Assert.Equal("red", button.GetPropertyValue("color"));
+            }
+        }
+    }
+
     [Fact]
     public void Every_button_is_enabled_unless_the_host_says_otherwise()
     {

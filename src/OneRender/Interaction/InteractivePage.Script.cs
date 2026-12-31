@@ -281,7 +281,7 @@ public sealed partial class InteractivePage
                 {
                 }
 
-                var r = box.IsNull ? default : _queries.GetBoundingClientRect(box);
+                var r = box.IsNull ? default : _queries.MarkerClientRect(box);
                 if (r.Width <= 0 && r.Height <= 0)
                 {
                     return "auto"; // no marker box
