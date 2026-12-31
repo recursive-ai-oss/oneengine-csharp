@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (allocations of changing pages)
+
+- A paragraph that changes from layout to layout is held only for the layout that measured it, so restyles and structural edits on a warm page allocate nothing again.
+
 ### Fixed (visited links under a state outside them)
 
 - A state of an ancestor or sibling that only a `:visited` rule sees (`div:hover a:visited`) repaints the link.
