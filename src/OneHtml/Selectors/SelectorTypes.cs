@@ -458,8 +458,30 @@ public sealed class SelectorMatchOptions
     /// <summary>The limit on the work of the cascade these options are matched for; null when there is none. A live document renews it at each change.</summary>
     internal MatchBudget? Budget { get; set; }
 
+    /// <summary>
+    /// Matches in the tree of a <c>use</c> element instance (SVG 2 section 5.6): the element one below this index is the root of a shadow tree of its own, with
+    /// no parent and no siblings, and nothing is <c>:root</c>. 0 for the document tree.
+    /// </summary>
+    internal int InstanceRootPlusOne { get; private init; }
+
+    // These options for the instance tree under one element. Nothing cached for the document tree is read.
+    internal SelectorMatchOptions ForInstance(int root)
+    {
+        SelectorMatchOptions copy = WithCache(null);
+        return new()
+        {
+            Scope = copy.Scope,
+            State = copy.State,
+            Custom = copy.Custom,
+            Containers = copy.Containers,
+            Environment = copy.Environment,
+            TreeMap = copy.TreeMap,
+            InstanceRootPlusOne = root + 1,
+        };
+    }
+
     // The same options with another cache. The working storage is each thread's own already.
-    internal SelectorMatchOptions WithCache(SelectorBulkCache cache) => new()
+    internal SelectorMatchOptions WithCache(SelectorBulkCache? cache) => new()
     {
         Scope = Scope,
         State = State,

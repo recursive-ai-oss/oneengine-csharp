@@ -12,6 +12,9 @@ internal ref struct MatchCtx
     public Document Doc;
     public Arena A;
 
+    /// <summary>See <see cref="SelectorMatchOptions.InstanceRootPlusOne"/>.</summary>
+    public int InstanceRootPlusOne;
+
     /// <summary>Arena index of the element <c>:scope</c> matches, or -1 for none.</summary>
     public int Scope;
 
@@ -986,6 +989,7 @@ internal static class SelectorMatcher
             A = a,
             Scope = scope,
             State = options?.State,
+            InstanceRootPlusOne = options?.InstanceRootPlusOne ?? 0,
             Scrollbar = options?.Scrollbar ?? Css.ScrollbarState.None,
             TreeMap = options?.TreeMap,
             Custom = options?.Custom,
@@ -1214,14 +1218,14 @@ internal static class SelectorMatcher
 
             case Combinator.NextSibling:
             {
-                int q = PrevElement(a, el, ref c.Steps);
+                int q = c.InstanceRootPlusOne == el + 1 ? -1 : PrevElement(a, el, ref c.Steps);
                 return q >= 0 ? MatchFrom(ref c, s, i - 1, q) : Outcome.FailedAmongSiblings;
             }
 
             case Combinator.SubsequentSibling:
             {
                 int tried = 0;
-                for (int q = PrevElement(a, el, ref c.Steps); q >= 0; q = PrevElement(a, q, ref c.Steps))
+                for (int q = c.InstanceRootPlusOne == el + 1 ? -1 : PrevElement(a, el, ref c.Steps); q >= 0; q = PrevElement(a, q, ref c.Steps))
                 {
                     Outcome r = MatchFrom(ref c, s, i - 1, q);
                     if (r != Outcome.Failed)
@@ -1281,7 +1285,7 @@ internal static class SelectorMatcher
     /// <summary>The parent element, or, from a top-level node of the scope's shadow root, that root's host.</summary>
     private static int AncestorOf(ref MatchCtx c, int el)
     {
-        int p = c.A.Parent[el];
+        int p = c.InstanceRootPlusOne == el + 1 ? -1 : c.A.Parent[el];
         if (p < 0)
         {
             return -1;
@@ -2056,7 +2060,7 @@ internal static class SelectorMatcher
             case PseudoKind.Root:
             {
                 int p = a.Parent[el];
-                return p >= 0 && a.Kind[p] == (byte)NodeKind.Document;
+                return p >= 0 && a.Kind[p] == (byte)NodeKind.Document && c.InstanceRootPlusOne == 0;
             }
 
             case PseudoKind.Empty:
@@ -2528,6 +2532,13 @@ internal static class SelectorMatcher
     private static void SiblingPosition(ref MatchCtx c, int el, bool byType, out int pos, out int total)
     {
         Arena a = c.A;
+        if (c.InstanceRootPlusOne == el + 1)
+        {
+            pos = 1;
+            total = 1;
+            return;
+        }
+
         if (!c.Doc.IsLive)
         {
             DocumentIndex.SiblingTable t = byType ? c.Doc.Index.Types : c.Doc.Index.Siblings;
@@ -2575,7 +2586,7 @@ internal static class SelectorMatcher
         }
 
         int parent = a.Parent[el];
-        if (parent < 0)
+        if (parent < 0 || c.InstanceRootPlusOne == el + 1)
         {
             return AnB(s.A, s.B, 1);
         }

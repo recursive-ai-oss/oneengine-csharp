@@ -639,6 +639,10 @@ public sealed partial class DocumentStyles
         return _engine.ComputeStarting(element, null, parent, _match);
     }
 
+    // The style of an element of the instance a use element makes of `root` (SVG 2 section 5.6), inheriting from `parent`; made on each call.
+    internal ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent) =>
+        _engine.Compute(element, parent, _match.ForInstance(root.Index));
+
     // The style of an element without its author-origin declarations; made on each call.
     internal ComputedStyle GetRevertedStyle(Node element)
     {
