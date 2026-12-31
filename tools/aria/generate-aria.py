@@ -177,7 +177,7 @@ roles.update(parse_roles(gfx, "graphics-aria-1.0"))
 props = parse_props(aria12, "aria-1.2")
 
 # WAI-ARIA 1.3 editor's draft additions. Chrome already exposes these; see docs/accessibility-roles.md.
-ED_ROLES = ["comment", "mark", "suggestion"]
+ED_ROLES = ["comment", "mark", "sectionfooter", "sectionheader", "suggestion"]
 ED_PROPS = ["aria-braillelabel", "aria-brailleroledescription", "aria-description", "aria-colindextext", "aria-rowindextext"]
 ed_roles_all = parse_roles(ed, "aria-1.3-ed")
 for n in ED_ROLES:
