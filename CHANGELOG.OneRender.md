@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (visited links under a state outside them)
+
+- A state of an ancestor or sibling that only a `:visited` rule sees (`div:hover a:visited`) repaints the link.
+
 ### Fixed (scroll buttons, pointer states, pseudo-element styles)
 
 - The physical and flow-relative names of a `::scroll-button()` direction are one button: their rules cascade together. The inline directions of `sideways-lr` were reversed.
