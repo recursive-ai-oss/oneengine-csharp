@@ -1145,7 +1145,8 @@ internal sealed partial class StyleComputer
 
         // CSS Values 4 §10: the number may be a calc() of numbers.
         double aspect = 0;
-        bool isNumber = p.Kind == ComponentValueKind.Token ? PartNumber(p, out aspect) : p.Kind == ComponentValueKind.Function && ListNumber(ListOf(p), out aspect);
+        // A math function outside the range is clamped to it, not invalid (CSS Values 4 section 10.12).
+        bool isNumber = p.Kind == ComponentValueKind.Token ? PartNumber(p, out aspect) : p.Kind == ComponentValueKind.Function && TryMathNumber(p, out aspect) && !double.IsPositiveInfinity(aspect);
         if (isNumber)
         {
             // CSS Fonts 5 §2.5: 0 makes the used font size 0, which differs from none. It is stored as the smallest positive value, which

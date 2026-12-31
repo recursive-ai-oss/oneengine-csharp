@@ -37,4 +37,13 @@ public class FontSerializationTests
         longhands["font-variant-numeric"] = "tabular-nums";
         Assert.Equal("tabular-nums", Shorthands.SerializeFonts("font-variant", n => longhands.GetValueOrDefault(n, string.Empty)));
     }
+
+    [Theory]
+    [InlineData("oblique 45deg 24px serif", true)]
+    [InlineData("oblique -90deg 24px serif", true)]
+    [InlineData("oblique calc(100deg) 24px serif", true)]
+    [InlineData("oblique 100deg 24px serif", false)]
+    [InlineData("oblique -1.6rad 24px serif", false)]
+    public void TheShorthandTakesAnObliqueAngleWithinARightAngle(string font, bool valid) =>
+        Assert.Equal(valid, Shorthands.Expand("font", CssTree.ParseComponentValueList(font).Values).Longhands is { Count: > 0 });
 }

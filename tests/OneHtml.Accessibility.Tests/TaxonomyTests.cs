@@ -17,7 +17,7 @@ public sealed partial class TaxonomyTests
         Assert.Equal(94, AriaTaxonomy.Roles.Count(r => r.Module == AriaModule.Aria12));
         Assert.Equal(41, AriaTaxonomy.Roles.Count(r => r.Module == AriaModule.DigitalPublishing));
         Assert.Equal(3, AriaTaxonomy.Roles.Count(r => r.Module == AriaModule.Graphics));
-        Assert.Equal(3, AriaTaxonomy.Roles.Count(r => r.Module == AriaModule.Aria13Draft));
+        Assert.Equal(5, AriaTaxonomy.Roles.Count(r => r.Module == AriaModule.Aria13Draft));
         Assert.Equal(12, AriaTaxonomy.Roles.Count(r => r.IsAbstract));
         Assert.Equal(53, AriaTaxonomy.Properties.Count);
         Assert.Equal(10, AriaTaxonomy.Properties.Count(p => p.IsState));
