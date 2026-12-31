@@ -151,6 +151,15 @@ public class ScrollControlsTests
     }
 
     [Fact]
+    public void ADisabledScrollButtonLooksExactlyLikeADisabledButton()
+    {
+        var scroll = Open("<!DOCTYPE html><style>div::scroll-button(block-start){content:'label'}</style><div></div>");
+        var button = Open("<!DOCTYPE html><div></div><button disabled>label</button>");
+
+        Assert.Equal(Draw(button).Pixels, Draw(scroll).Pixels);
+    }
+
+    [Fact]
     public void ADisabledButtonDoesNothingWhenClicked()
     {
         InteractivePage p = Open();
