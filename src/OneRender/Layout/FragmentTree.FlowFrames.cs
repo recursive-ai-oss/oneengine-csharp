@@ -32,7 +32,7 @@ public sealed partial class FragmentTree
     {
         int r = root.Index;
         double rw = _f[r].W, rh = _f[r].H;
-        MapTableBorders(r, frame);
+        MapTableBorders(r, frame, rw, rh);
         MapGapRules(r, rw, rh, frame);
         int sp = 0;
         double gutterRight = 0, gutterBottom = 0;
@@ -83,7 +83,7 @@ public sealed partial class FragmentTree
                 bool nestedRoot = (FragmentKind)_f[c].Kind == FragmentKind.Box && Boxes.IsFlowRootBox(_f[c].Box) && !Boxes.HoldsItemsInOwnerFrame(_f[c].Box);
                 if (!nestedRoot)
                 {
-                    MapTableBorders(c, cf);
+                    MapTableBorders(c, cf, cw, ch);
                 }
 
                 if (_f[c].First < 0 || nestedRoot)
@@ -112,6 +112,7 @@ public sealed partial class FragmentTree
         }
 
         PutBorder(t, BorderOf(f));
+        CopyTableBorders(this, f, t);
         PutPadding(t, PaddingOf(f));
         PutOverflow(t, OverflowOf(f));
         PutContainingRect(t, ContainingRectOf(f));
@@ -162,7 +163,7 @@ public sealed partial class FragmentTree
     }
 
     // The collapsed-border winners are recorded for the sides of the frame the table was laid out in; the painter wants the page's.
-    private void MapTableBorders(int fragment, FlowFrame frame)
+    private void MapTableBorders(int fragment, FlowFrame frame, double width, double height)
     {
         if (frame == FlowFrame.HorizontalTb || _tbCount == 0 || fragment >= _tbIndex.Length || _tbIndex[fragment] < 0)
         {
@@ -193,6 +194,12 @@ public sealed partial class FragmentTree
         p.OuterBottom = Pick(o.OuterTop, o.OuterRight, o.OuterBottom, o.OuterLeft, b);
         p.OuterLeft = Pick(o.OuterTop, o.OuterRight, o.OuterBottom, o.OuterLeft, l);
         p.Segmented = (byte)(((o.Segmented >> t) & 1) | (((o.Segmented >> r) & 1) << 1) | (((o.Segmented >> b) & 1) << 2) | (((o.Segmented >> l) & 1) << 3));
+        foreach (ref TableBorderPiece piece in _tbPieces.AsSpan(p.PieceStart, p.PieceCount))
+        {
+            Rect m = MapRect(new Rect(piece.X, piece.Y, piece.Width, piece.Height), width, height, frame);
+            (piece.X, piece.Y, piece.Width, piece.Height) = ((float)m.X, (float)m.Y, (float)m.Width, (float)m.Height);
+            piece.Side = piece.Side == t ? (byte)0 : piece.Side == r ? (byte)1 : piece.Side == b ? (byte)2 : (byte)3;
+        }
     }
 
     /// <summary>

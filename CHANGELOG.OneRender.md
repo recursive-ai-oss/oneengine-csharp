@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (collapsed table borders)
+
+- Where collapsed borders meet, the joint is drawn in one of them, as the conflict rules and browsers decide, not split on a diagonal.
+- A spanning cell draws each stretch of its side in the border that won there.
+- A border beside an empty slot of the grid is drawn at its full width.
+- An odd-width border on a half-pixel grid line is centred on it.
+- An absolutely positioned table in a vertical writing mode keeps its outer border.
+
 ### Fixed (backgrounds)
 
 - A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.

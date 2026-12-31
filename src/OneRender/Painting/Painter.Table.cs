@@ -21,6 +21,12 @@ public sealed partial class Painter
             return true;
         }
 
+        if (p.PieceCount > 0)
+        {
+            PaintBorderPieces(f, in p);
+            return true;
+        }
+
         Insets b = _tree.BorderOf(f);
         PaintColor cur = PaintColor.Black;
         BorderSide top = TableSide(b.Top, p.StyleTop, p.ColorTop, cur);
@@ -88,6 +94,21 @@ public sealed partial class Painter
         }
 
         return true;
+    }
+
+    // A cell whose borders layout recorded as rectangles: the halves along its sides and the quarters of its joints (see the table layout).
+    private void PaintBorderPieces(int f, in TableBorderPaint p)
+    {
+        var none = new BorderSide(0, BorderStyle.None, PaintColor.Black);
+        ReadOnlySpan<TableBorderPiece> pieces = _tree.TableBorderPieces(in p);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            ref readonly TableBorderPiece q = ref pieces[i];
+            RectF area = SnapRect(_absX[f] + q.X, _absY[f] + q.Y, q.Width, q.Height);
+            bool across = q.Side is 0 or 2;
+            var side = new BorderSide(across ? area.Height : area.Width, MapStyle(q.Style), ToColor(q.Color, PaintColor.Black));
+            _list.DrawBorder(Id2(f, 49, i), area, default, q.Side == 0 ? side : none, q.Side == 1 ? side : none, q.Side == 2 ? side : none, q.Side == 3 ? side : none);
+        }
     }
 
     // The span along a cell's side that its outer half of the table border covers. It reaches over the neighbouring halves at both ends
