@@ -4288,7 +4288,7 @@ public sealed partial class HitTester
     }
 
     // Without its own transform: a rectangle already given in the space the fragment is placed in.
-    internal Rect ToViewport(Fragment fragment, Rect rect, bool ownTransform)
+    internal Rect ToViewport(Fragment fragment, Rect rect, bool ownTransform, bool transforms = true)
     {
         if (fragment.IsNull || !ReferenceEquals(fragment.Tree, _tree))
         {
@@ -4304,7 +4304,7 @@ public sealed partial class HitTester
         for (int k = 0; k < count; k++)
         {
             int a = _chain[k];
-            _chainMoves[k] = (_flags[a] & FlagTransform) != 0 && (ownTransform || !(selfFirst && k == 0)) && TransformOf(a, out _chainMatrix[k]);
+            _chainMoves[k] = transforms && (_flags[a] & FlagTransform) != 0 && (ownTransform || !(selfFirst && k == 0)) && TransformOf(a, out _chainMatrix[k]);
             anyMoves |= _chainMoves[k];
         }
 

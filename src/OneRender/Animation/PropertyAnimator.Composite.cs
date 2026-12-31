@@ -170,6 +170,27 @@ internal static partial class PropertyAnimator
                 return;
             }
 
+            case Kind.Grid:
+            {
+                GridTrackList a = GridOf(in underlying, id), b = GridOf(in effect, id);
+                if (!GridInterpolable(a, b))
+                {
+                    break;
+                }
+
+                GridTrackList sum = AddGrid(a, b);
+                if (id == PropertyId.GridTemplateColumns)
+                {
+                    result.GridTemplateColumns = sum;
+                }
+                else
+                {
+                    result.GridTemplateRows = sum;
+                }
+
+                return;
+            }
+
             case Kind.VerticalAlign:
             {
                 if (!CanInterpolate(id, in underlying, in effect))
