@@ -728,6 +728,7 @@ internal sealed partial class AnimationController
         var values = new ComputedValues[count];
         var declared = new bool[count * pc];
         inst.ContextBound = false;
+        inst.FontSizeUsed = e.Base.FontSize;
         for (int b = 0; b < count; b++)
         {
             inst.ContextBound |= frames[b].ContextBound;
