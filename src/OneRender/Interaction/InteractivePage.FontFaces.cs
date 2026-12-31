@@ -251,6 +251,18 @@ public sealed partial class InteractivePage
         return outcome | InputOutcome.Relaid;
     }
 
+    /// <summary>
+    /// Asked about a file that is there, with its address and the <c>font-display</c> of the rule whose face would use it: true when that
+    /// face is not to, its failure period having ended before the file came (CSS Fonts 4 section 4.9). The face then fails as if the file
+    /// were missing, while rules with another <c>font-display</c> that name the same file may still use it. Null: every face uses it.
+    /// Set it before the file comes.
+    /// </summary>
+    public Func<string, FontDisplay, bool>? FontTooLate
+    {
+        get => _page.FontTooLate;
+        set => _page.FontTooLate = value;
+    }
+
     private HtmlPage.PageFontResolver? _fontResolver;
 
     // Faces load the first time layout needs them, which can be long after the page was made; the page's own resolver is in place for the
@@ -261,7 +273,7 @@ public sealed partial class InteractivePage
         IFontResourceResolver? saved = catalog.Resolver;
         if (_options.StylesheetBytes is { } bytes)
         {
-            catalog.ScopeResolver(_fontResolver ??= new HtmlPage.PageFontResolver(bytes, _options.BaseUrl, _options.FontPending, _options.FontBlocking, _options.Replaced, _options.FontTooLate));
+            catalog.ScopeResolver(_fontResolver ??= new HtmlPage.PageFontResolver(bytes, _options.BaseUrl, _options.FontPending, _options.FontBlocking, _options.Replaced, (address, display) => FontTooLate?.Invoke(address, display) == true));
         }
 
         return saved;

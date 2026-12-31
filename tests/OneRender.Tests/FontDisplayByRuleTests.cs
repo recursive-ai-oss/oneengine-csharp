@@ -24,8 +24,8 @@ public class FontDisplayByRuleTests
             BaseUrl = "https://example.test/",
             StylesheetBytes = _ => here ? Face : null,
             FontPending = _ => !here,
-            FontTooLate = (_, display) => display == FontDisplay.Optional,
         });
+        page.FontTooLate = (_, display) => display == FontDisplay.Optional;
         double Width(string id) => page.GetBoundingClientRect(document.GetElementById(id)).Width;
         double fallback = Width("plain");
         Assert.Equal(fallback, Width("s"));

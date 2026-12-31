@@ -687,7 +687,6 @@ internal sealed class NestedFrames
             StylesheetBytes = parent.StylesheetBytes,
             FontPending = parent.FontPending,
             FontBlocking = parent.FontBlocking,
-            FontTooLate = parent.FontTooLate,
             StylesheetEncodingLabel = parent.StylesheetEncodingLabel,
             Replaced = parent.Replaced is null ? null : resources,
             Images = parent.Images is null ? null : resources,

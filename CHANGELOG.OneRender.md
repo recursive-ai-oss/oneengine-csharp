@@ -16,7 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `flex-basis: min-content` and `max-content` of an item in the other writing direction size its turned content.
 ### Added (font-display by rule)
 
-- `IFontResourceResolver.LoadFont` with the rule's `font-display`, and `HtmlPageOptions.FontTooLate`: a host can refuse a file that came too late to the faces of one `font-display` and give it to the others that name it.
+- `IFontResourceResolver.LoadFont` with the rule's `font-display`, and `InteractivePage.FontTooLate`: a host can refuse a file that came too late to the faces of one `font-display` and give it to the others that name it.
 
 ### Added (events on scroll markers)
 
