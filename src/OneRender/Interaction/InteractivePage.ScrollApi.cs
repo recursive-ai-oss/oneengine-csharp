@@ -673,8 +673,10 @@ public sealed partial class InteractivePage
                 if ((alignX || alignY) && (isColumn || SnapAreaBounds(i, stop, out a)))
                 {
                     a = isColumn ? _hits.BoundsWithinScroller(i, stop) : a;
-                    double cx = alignX ? range.ClampX(SnapPosition(a.X - av.ScrollMarginLeft, a.Right + av.ScrollMarginRight, portX, portW, pl, pr, px)) : x;
-                    double cy = alignY ? range.ClampY(SnapPosition(a.Y - av.ScrollMarginTop, a.Bottom + av.ScrollMarginBottom, portY, portH, pt, pb, py)) : y;
+                    // An offset rests on a whole device pixel, so a snap position is one too: a container already resting on it is not
+                    // short of it, and a key press goes on to the next one.
+                    double cx = alignX ? range.ClampX(SnapScroll(SnapPosition(a.X - av.ScrollMarginLeft, a.Right + av.ScrollMarginRight, portX, portW, pl, pr, px))) : x;
+                    double cy = alignY ? range.ClampY(SnapScroll(SnapPosition(a.Y - av.ScrollMarginTop, a.Bottom + av.ScrollMarginBottom, portY, portH, pt, pb, py))) : y;
                     // CSS Scroll Snap 1 §5.2.1: a position that would leave the snap area entirely outside the snapport is not a snap position.
                     // The axis the area does not snap on stays where the scroll is going.
                     // What is visible is the snap area: the border box with its scroll-margin around it (§5.1).
