@@ -1434,7 +1434,9 @@ internal sealed partial class Fragmenter
             }
 
             double runsTo = botCol;
-            if (k != kE && !clone && box.Context == FormattingContext.Grid && _kind == FragmentationKind.Column && GridBreakBottom(firstChild, cTop, YeV(k, in p), out double rowsEnd))
+            // A subgrid of its rows ends where the rows of the grid that owns them do, which its own items do not tell: it runs to the break.
+            if (k != kE && !clone && box.Context == FormattingContext.Grid && !box.Values.GridTemplateRows.IsSubgrid && _kind == FragmentationKind.Column
+                && GridBreakBottom(c, firstChild, cTop, YeV(k, in p), out double rowsEnd))
             {
                 // CSS Grid 2 §12: a grid container broken between rows ends with the last row before the break; the space the pushed row
                 // leaves below it is not part of the fragment.
@@ -2319,10 +2321,11 @@ internal sealed partial class Fragmenter
 
     // Where the last in-flow child of a grid container that ends by the break at strip position cut ends, when a later child is pushed past the
     // break and none straddles it (a child cut by the break keeps the fragment running to it). False when the break is not between rows.
-    private bool GridBreakBottom(int firstChild, double cTop, double cut, out double end)
+    private bool GridBreakBottom(int grid, int firstChild, double cTop, double cut, out double end)
     {
         end = double.NaN;
         bool pushed = false;
+        double endArea = double.NaN, pushedArea = double.PositiveInfinity;
         for (int ch = firstChild; ch >= 0; ch = _t.NextSiblingOf(ch))
         {
             Box cb = _boxes.Make(_t.BoxOf(ch));
@@ -2338,17 +2341,21 @@ internal sealed partial class Fragmenter
                 return false;
             }
 
+            bool placed = _t.TryGridArea(ch, out double areaOffset, out double areaHeight);
             if (top >= cut - Eps && bottom > top + Eps)
             {
                 pushed = true;
+                pushedArea = placed ? Math.Min(pushedArea, r.Y + areaOffset) : pushedArea;
             }
             else if (bottom <= cut + Eps && (double.IsNaN(end) || bottom > end))
             {
                 end = bottom;
+                endArea = placed ? r.Y + areaOffset + areaHeight : double.NaN;
             }
         }
 
-        return pushed && !double.IsNaN(end);
+        // Rows with nothing in them between the last row before the break and the one after it run on to the break themselves.
+        return pushed && !double.IsNaN(end) && !(pushedArea < double.MaxValue && pushedArea - endArea > RowGutter(grid) + Eps);
     }
 
     // CSS Break 3 §5.4: with box-decoration-break: slice the box is drawn as if cut from one unfragmented box, so the corners that

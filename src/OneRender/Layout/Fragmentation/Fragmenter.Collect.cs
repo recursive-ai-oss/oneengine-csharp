@@ -1284,6 +1284,25 @@ internal sealed partial class Fragmenter
             {
                 int before = _cn;
                 ClassA(wi, c, cTop, in v);
+                // The space between the items of a grid is tracks, gutters and the items' own margins, which lie inside their rows (CSS
+                // Grid 2 section 12): a break there cuts off no more than a gutter, and the rows with nothing in them can be cut anywhere.
+                double gutter = _walk[wi].Overlapping ? RowGutter(_walk[wi].Frag) : double.PositiveInfinity;
+                if (!double.IsPositiveInfinity(gutter) && _cn > before && !_c[_cn - 1].Forced)
+                {
+                    double next = cTop - Math.Max(0, BlockMargin(v.MarginTop, _t.BorderBoxOf(_walk[wi].Frag).Width));
+                    double track = next - _walk[wi].PrevBottom - gutter;
+                    if (next > _walk[wi].PrevBottom - Eps)
+                    {
+                        _c[_cn - 1].Ys = Math.Min(_c[_cn - 1].Ys, next);
+                    }
+
+                    if (track > Eps)
+                    {
+                        _c[_cn - 1].Ye = _walk[wi].PrevBottom + track;
+                        AddPieceFiller(_walk[wi].PrevBottom, _walk[wi].PrevBottom + track, false, in _walk[wi]);
+                    }
+                }
+
                 if (!double.IsNaN(gapTop) && _cn > before)
                 {
                     // The next fragmentainer starts with the room of the grid, which the break does not skip.
