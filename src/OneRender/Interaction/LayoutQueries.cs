@@ -307,8 +307,15 @@ public sealed partial class LayoutQueries
             return false;
         }
 
-        rect = SyncedBoundingClientRect(box);
-        // CSS Lists 3 section 3: an outside marker is a box of its own as high as its line, so an image taller than its text is inside it.
+        rect = pseudo == PseudoElementTarget.Marker ? MarkerClientRect(box) : SyncedBoundingClientRect(box);
+        return true;
+    }
+
+    // The rectangle of a ::marker box. CSS Lists 3 section 3: an outside marker is a box of its own as high as its line, so an image taller
+    // than its text is inside it.
+    internal Rect MarkerClientRect(StyledNode box)
+    {
+        Rect rect = GetBoundingClientRect(box);
         Box marker = BoxOf(box);
         if (!marker.IsNull && (marker.Flags & BoxTraits.OutsideRichMarker) != 0)
         {
@@ -321,7 +328,7 @@ public sealed partial class LayoutQueries
             }
         }
 
-        return true;
+        return rect;
     }
 
     /// <summary>

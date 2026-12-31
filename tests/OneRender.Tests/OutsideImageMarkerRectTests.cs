@@ -20,5 +20,7 @@ public class OutsideImageMarkerRectTests
         Assert.True(p.Layout.TryGetPseudoElementRect(Ix.Id(p, "t"), PseudoElementTarget.Marker, out var r));
         Assert.Equal(holds, r.Height > 150);
         Assert.True(r.Width >= 300);
+        // getComputedStyle(li, "::marker") reports the same box.
+        Assert.Equal(holds, double.Parse(p.GetResolvedValue(Ix.Id(p, "t"), "height", PseudoElementTarget.Marker)![..^2], System.Globalization.CultureInfo.InvariantCulture) > 150);
     }
 }
