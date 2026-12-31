@@ -9,8 +9,9 @@ namespace OneRender.Interaction;
 // CSS Scroll Snap 2 §5: scrollsnapchanging and scrollsnapchange, for the boxes a snap container is snapped to on its block and inline axes.
 public sealed partial class InteractivePage
 {
-    // What a container was last said to be snapping to (changing) and snapped to (changed).
-    private readonly record struct SnapTargets(MutableNode Scroller, MutableNode ChangingBlock, MutableNode ChangingInline, MutableNode ChangedBlock, MutableNode ChangedInline);
+    // What a container was last said to be snapping to (changing) and snapped to (changed). The pseudo values tell the pseudo-elements
+    // of one element apart, which the events all name by that element (CSS Scroll Snap 2 §5.1).
+    private readonly record struct SnapTargets(MutableNode Scroller, MutableNode ChangingBlock, MutableNode ChangingInline, MutableNode ChangedBlock, MutableNode ChangedInline, int ChangingPseudo, int ChangedPseudo);
 
     // By the scroll container's node; the viewport's is under 0.
     private readonly Dictionary<ulong, SnapTargets> _snapTargets = [];
@@ -47,9 +48,10 @@ public sealed partial class InteractivePage
         ScrollBoxValues(viewport, fragment).ScrollSnapType != ScrollSnapAxis.None && (viewport || _hits.IsSnapContainer(fragment));
 
     // The boxes the container is snapped to at (x, y).
-    private void SnapTargetsAt(bool viewport, int fragment, MutableNode scroller, double x, double y, out MutableNode block, out MutableNode inline)
+    private void SnapTargetsAt(bool viewport, int fragment, MutableNode scroller, double x, double y, out MutableNode block, out MutableNode inline, out int pseudo)
     {
         block = inline = default;
+        pseudo = 0;
         if (!Snaps(viewport, fragment))
         {
             return;
@@ -57,24 +59,28 @@ public sealed partial class InteractivePage
 
         BoxScrollState(viewport, fragment, out _, out _, out ScrollRange range);
         SnappedAreas(viewport, fragment, scroller, in range, x, y, out MutableNode areaX, out MutableNode areaY);
-        areaX = areaX.IsNull ? OwnerOfPseudo(_alignedX) : areaX;
-        areaY = areaY.IsNull ? OwnerOfPseudo(_alignedY) : areaY;
+        StyledNodeKind pseudoX = default, pseudoY = default;
+        areaX = areaX.IsNull ? OwnerOfPseudo(_alignedX, out pseudoX) : areaX;
+        areaY = areaY.IsNull ? OwnerOfPseudo(_alignedY, out pseudoY) : areaY;
         areaX = areaX.IsNull ? AreaNode(CoveringArea(viewport, fragment, in range, x, y, horizontal: true)) : areaX;
         areaY = areaY.IsNull ? AreaNode(CoveringArea(viewport, fragment, in range, x, y, horizontal: false)) : areaY;
         bool vertical = ScrollFlow(viewport, fragment, out _, out _);
         block = vertical ? areaX : areaY;
         inline = vertical ? areaY : areaX;
+        pseudo = ((int)(vertical ? pseudoX : pseudoY) << 8) | (int)(vertical ? pseudoY : pseudoX);
     }
 
     // A pseudo-element has no node of its own: the element it belongs to stands for it.
-    private MutableNode OwnerOfPseudo(List<int> aligned)
+    private MutableNode OwnerOfPseudo(List<int> aligned, out StyledNodeKind pseudo)
     {
+        pseudo = default;
         if (aligned.Count == 0)
         {
             return default;
         }
 
         StyledNode n = _page.Fragments.Make(aligned[0]).Box.Node;
+        pseudo = !n.IsNull && n.SourceIndex < 0 ? n.Kind : default;
         for (int guard = 0; !n.IsNull && n.SourceIndex < 0 && guard < 4; guard++)
         {
             n = n.Parent;
@@ -93,8 +99,8 @@ public sealed partial class InteractivePage
         }
 
         BoxScrollState(viewport, fragment, out double x, out double y, out _);
-        SnapTargetsAt(viewport, fragment, scroller, x, y, out MutableNode block, out MutableNode inline);
-        KeepSnapTargets(new SnapTargets(scroller, block, inline, block, inline));
+        SnapTargetsAt(viewport, fragment, scroller, x, y, out MutableNode block, out MutableNode inline, out int pseudo);
+        KeepSnapTargets(new SnapTargets(scroller, block, inline, block, inline, pseudo, pseudo));
     }
 
     private void KeepSnapTargets(in SnapTargets t)
@@ -121,16 +127,16 @@ public sealed partial class InteractivePage
             return;
         }
 
-        SnapTargetsAt(viewport, fragment, scroller, x, y, out MutableNode block, out MutableNode inline);
+        SnapTargetsAt(viewport, fragment, scroller, x, y, out MutableNode block, out MutableNode inline, out int pseudo);
         if (!known)
         {
-            KeepSnapTargets(new SnapTargets(scroller, block, inline, block, inline));
+            KeepSnapTargets(new SnapTargets(scroller, block, inline, block, inline, pseudo, pseudo));
             return;
         }
 
-        bool changing = block != t.ChangingBlock || inline != t.ChangingInline;
-        bool changed = arrived && (block != t.ChangedBlock || inline != t.ChangedInline);
-        KeepSnapTargets(new SnapTargets(scroller, block, inline, arrived ? block : t.ChangedBlock, arrived ? inline : t.ChangedInline));
+        bool changing = block != t.ChangingBlock || inline != t.ChangingInline || pseudo != t.ChangingPseudo;
+        bool changed = arrived && (block != t.ChangedBlock || inline != t.ChangedInline || pseudo != t.ChangedPseudo);
+        KeepSnapTargets(new SnapTargets(scroller, block, inline, arrived ? block : t.ChangedBlock, arrived ? inline : t.ChangedInline, pseudo, arrived ? pseudo : t.ChangedPseudo));
         if (!changing && !changed)
         {
             return;
