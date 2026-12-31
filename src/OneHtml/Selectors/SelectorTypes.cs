@@ -347,6 +347,22 @@ public sealed class InteractionState
     /// <summary>Points the state at the live style state's own set of current-target indices, which it edits in place. Not touched by <see cref="Set"/> or <see cref="CopyFrom"/>.</summary>
     internal void SetCurrentIndices(HashSet<int>? live) => _targetCurrentLive = live;
 
+    /// <summary>The scroll targets before the current one of their group (<c>:target-before</c>); null for none.</summary>
+    internal NodeSet? TargetBeforeNodes { get; set; }
+
+    /// <summary>The scroll targets after it (<c>:target-after</c>); null for none.</summary>
+    internal NodeSet? TargetAfterNodes { get; set; }
+
+    private HashSet<long>? _targetOrderLive;
+
+    /// <summary>Points the state at the live style state's set of <see cref="TargetOrderKey"/>s, which it edits in place.</summary>
+    internal void SetTargetOrder(HashSet<long>? live) => _targetOrderLive = live;
+
+    internal static long TargetOrderKey(int el, bool after) => ((long)el << 1) | (after ? 1L : 0L);
+
+    internal bool InTargetOrder(int el, bool after) =>
+        ((after ? TargetAfterNodes : TargetBeforeNodes) is { } nodes && nodes.Contains(el)) || (_targetOrderLive is not null && _targetOrderLive.Contains(TargetOrderKey(el, after)));
+
     /// <summary>Whether the element is a member of the current-target sets (not the single <see cref="TargetCurrent"/> node).</summary>
     internal bool InTargetCurrentSets(int el) =>
         (_targetCurrentNodes is not null && _targetCurrentNodes.Contains(el)) || (_targetCurrentLive is not null && _targetCurrentLive.Contains(el));

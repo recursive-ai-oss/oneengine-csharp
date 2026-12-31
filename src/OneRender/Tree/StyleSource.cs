@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RecursiveAI.OneHtml;
 using RecursiveAI.OneHtml.Css;
 
@@ -79,38 +80,45 @@ internal readonly struct StyleSource
         _live is not null ? _live.GetPseudoStyle(element, kind, state) : _snapshot!.GetPseudoStyle(element, kind, state);
 
     /// <summary>
-    /// The style of the container's <c>::column::scroll-marker</c> as a marker that is, or is not, the current one: the cascade has one style per
-    /// container, so the variant the other state gives is read from the same cascade with the container added to or taken out of the set that
-    /// matches <c>:target-current</c>.
+    /// The style of the container's <c>::column::scroll-marker</c> as a marker before (-1), at (0) or after (1) the current one: the cascade has one
+    /// style per container, so the variant of another relation is read from the same cascade with the container moved between the sets that match
+    /// <c>:target-before</c>, <c>:target-current</c> and <c>:target-after</c>.
     /// </summary>
-    public ComputedStyle? GetColumnMarkerStyle(Node container, bool current)
+    public ComputedStyle? GetColumnMarkerStyle(Node container, int relation)
     {
         StyleContext context = _live is not null ? _live.GetContext() : _snapshot!.Context;
-        bool inSet = false;
-        var others = new List<Node>();
-        foreach (Node n in context.TargetCurrentSet)
+        bool same = true;
+        IReadOnlyCollection<Node> With(IReadOnlyCollection<Node> set, bool member)
         {
-            if (n.Index == container.Index)
+            var nodes = new List<Node>();
+            bool had = false;
+            foreach (Node n in set)
             {
-                inSet = true;
+                if (n.Index == container.Index)
+                {
+                    had = true;
+                }
+                else
+                {
+                    nodes.Add(n);
+                }
             }
-            else
+
+            if (member)
             {
-                others.Add(n);
+                nodes.Add(container);
             }
+
+            same &= had == member;
+            return nodes;
         }
 
-        if (inSet == current)
-        {
-            return GetPseudoStyle(container, PseudoElementKind.ColumnScrollMarker);
-        }
-
-        if (current)
-        {
-            others.Add(container);
-        }
-
-        return ToSnapshot().WithContext(context.WithTargetCurrentSet(others)).GetPseudoStyle(container, PseudoElementKind.ColumnScrollMarker);
+        IReadOnlyCollection<Node> current = With(context.TargetCurrentSet, relation == 0);
+        IReadOnlyCollection<Node> before = With(context.TargetBeforeSet, relation < 0);
+        IReadOnlyCollection<Node> after = With(context.TargetAfterSet, relation > 0);
+        return same
+            ? GetPseudoStyle(container, PseudoElementKind.ColumnScrollMarker)
+            : ToSnapshot().WithContext(context with { TargetCurrentSet = current, TargetBeforeSet = before, TargetAfterSet = after }).GetPseudoStyle(container, PseudoElementKind.ColumnScrollMarker);
     }
 
     /// <summary>The keyframes of each animation in the style's <c>animation-name</c> list (see OneHtml's <c>GetAnimationKeyframes</c>).</summary>

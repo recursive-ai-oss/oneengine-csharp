@@ -7,6 +7,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (forms in XHTML tables)
 
 - The user-agent rule that hides a form inside a table part applies to HTML documents only.
+### Added (`:target-before` and `:target-after`)
+
+- The pseudo-classes match the elements in `StyleContext.TargetBeforeSet` and `TargetAfterSet`, which `ElementStateChange.TargetOrder` sets on live styles.
+
+### Fixed (container queries of scroll marker groups and scroll buttons)
+
+- `::scroll-marker-group` and `::scroll-button()` no longer take their originating element as a query container, except on the root.
 
 ### Fixed (timeline trigger values)
 

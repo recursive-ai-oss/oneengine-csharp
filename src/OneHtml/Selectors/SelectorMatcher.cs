@@ -2197,6 +2197,11 @@ internal static class SelectorMatcher
             case PseudoKind.TargetCurrent:
                 // CSS Overflow 5 section 3.3.1: only the scroll target itself (and its scroll marker), no ancestors.
                 return c.State is { } tc && (InChain(ref c, tc.TargetCurrent, el, true) || tc.InTargetCurrentSets(el));
+            // Section 3.3.1: the markers before and after the current one in their group, which the host that keeps the order names.
+            case PseudoKind.TargetBefore:
+                return c.State is { } tb && tb.InTargetOrder(el, after: false);
+            case PseudoKind.TargetAfter:
+                return c.State is { } ta && ta.InTargetOrder(el, after: true);
 
             // CSS View Transitions 2 section 9: the document element, while a transition is active.
             case PseudoKind.ActiveViewTransition:

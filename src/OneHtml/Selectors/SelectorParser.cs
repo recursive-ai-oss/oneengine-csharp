@@ -1288,9 +1288,8 @@ internal static class SelectorParser
         ["future"] = PseudoKind.Never,
         ["target-current"] = PseudoKind.TargetCurrent,
 
-        // :target-before and :target-after (CSS Overflow 5 section 3.3.1) need the order of the scroll markers, which the host keeps; no state feeds them.
-        ["target-before"] = PseudoKind.Never,
-        ["target-after"] = PseudoKind.Never,
+        ["target-before"] = PseudoKind.TargetBefore,
+        ["target-after"] = PseudoKind.TargetAfter,
         ["host"] = PseudoKind.Never,
         ["has-slotted"] = PseudoKind.HasSlotted,
         ["active-view-transition"] = PseudoKind.ActiveViewTransition,
@@ -1574,7 +1573,7 @@ internal static class SelectorParser
             PseudoKind.Active => SelectorDependencies.Active,
             PseudoKind.Focus or PseudoKind.FocusVisible => SelectorDependencies.Focus,
             PseudoKind.FocusWithin => SelectorDependencies.FocusWithin,
-            PseudoKind.Target or PseudoKind.TargetWithin or PseudoKind.TargetCurrent => SelectorDependencies.Target,
+            PseudoKind.Target or PseudoKind.TargetWithin or PseudoKind.TargetCurrent or PseudoKind.TargetBefore or PseudoKind.TargetAfter => SelectorDependencies.Target,
             PseudoKind.Defined or PseudoKind.State => SelectorDependencies.CustomState,
             PseudoKind.Never => SelectorDependencies.NeverMatches,
             PseudoKind.ActiveViewTransition => SelectorDependencies.HostState,

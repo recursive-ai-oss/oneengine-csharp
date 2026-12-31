@@ -13,6 +13,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (editing hosts in design mode)
 
 - A focused contenteditable element in a document with designMode on takes editing commands and keys.
+### Added (scroll markers and scroll promises)
+
+- `InteractivePage.TrackScroll` reports when the smooth scrolls of a call have ended and whether one was interrupted.
+- `::scroll-marker:target-before` and `:target-after`, and the links of a `scroll-target-group`, are styled by where the current one is.
 
 ### Fixed (timeline triggers and progress timelines)
 

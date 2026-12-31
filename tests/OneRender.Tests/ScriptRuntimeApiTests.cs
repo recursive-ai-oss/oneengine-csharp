@@ -418,6 +418,35 @@ public class ScriptRuntimeApiTests
     }
 
     [Fact]
+    public void ATrackedScrollReportsItsEndAndWhetherItWasInterrupted()
+    {
+        InteractivePage p = Ix.Page(Scroller, 300, 200);
+        Node s = Ix.Id(p, "s");
+        var ends = new List<(string Call, bool Interrupted)>();
+        void Track(string call, double top, ScrollBehavior behavior = ScrollBehavior.Smooth) =>
+            p.TrackScroll(() => p.ScrollTo(s, new ScrollToOptions { Top = top, Behavior = behavior }), interrupted => ends.Add((call, interrupted)));
+
+        Track("first", 400);
+        Track("joins", 400);
+        Assert.Empty(ends);
+        Track("replaces", 300);
+        Assert.Equal([("first", true), ("joins", true)], ends);
+        ends.Clear();
+        p.Advance(1000);
+        p.Advance(3000);
+        Assert.Equal([("replaces", false)], ends);
+        Assert.Equal(300, p.Layout.ScrollTop(s));
+
+        ends.Clear();
+        Track("moving", 0);
+        p.ScrollElementTo(s, 0, 100);
+        Track("instant", 50, ScrollBehavior.Instant);
+        Track("cancelled", 0);
+        p.CancelScrollAnimations();
+        Assert.Equal([("moving", true), ("instant", false), ("cancelled", true)], ends);
+    }
+
+    [Fact]
     public void SmoothScrollingRunsOnTheHostClockAndEndsWithOneScrollend()
     {
         InteractivePage p = Ix.Page(Scroller, 300, 200);
