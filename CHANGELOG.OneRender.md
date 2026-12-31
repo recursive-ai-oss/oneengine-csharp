@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (joins, carets and presses beside the content)
+
+- A span or font without style that is all of what a join moves is left behind, as in Chrome.
+- The caret after the line break that ends an editing host is drawn on the line the break holds.
+- A double or triple press in the empty space beside or below the content selects the nearest word or paragraph.
+
+### Fixed (editing hosts in design mode)
+
+- A focused contenteditable element in a document with designMode on takes editing commands and keys.
+
 ### Fixed (timeline triggers and progress timelines)
 
 - Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.
