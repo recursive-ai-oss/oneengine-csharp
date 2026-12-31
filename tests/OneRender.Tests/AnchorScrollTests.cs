@@ -115,4 +115,24 @@ public class AnchorScrollTests
         p.Advance(64);
         Assert.Equal(new Rect(0, 90, 10, 40), Box(p, "t"));
     }
+
+    [Theory]
+    [InlineData("clip", "scroll", 50, 100)]
+    [InlineData("scroll", "clip", 100, 50)]
+    [InlineData("scroll", "scroll", 100, 100)]
+    public void ABoxThatOnlyClipsAnAxisIsPassedOverForThatAxis(string x, string y, double left, double top)
+    {
+        // CSS Overflow 3 section 3 (single-axis scroll container), Anchor Positioning 1 section 3.3.
+        InteractivePage p = InteractivePage.Create(
+            "<!DOCTYPE html><style>body{margin:0}.s{position:relative;width:200px;height:200px;overflow:scroll}.w{width:500px;height:500px}" +
+            "#d,#g{position:absolute;top:100px;left:100px;width:10px;height:10px}#d{anchor-name:--d}#g{anchor-name:--g}" +
+            "#i{overflow-x:" + x + ";overflow-y:" + y + "}#p{position:fixed;position-anchor:--d;width:10px;height:10px;top:anchor(--g top);left:anchor(--g left)}</style>" +
+            "<div id=o class=s><div id=i class=s><div class=w></div><div id=d></div></div><div class=w></div><div id=g></div></div><div id=p></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        p.Advance(0);
+        p.ScrollElementTo(Ix.Id(p, "o"), 50, 50);
+        p.Advance(16);
+        Rect r = Box(p, "p");
+        Assert.Equal((left, top), (r.X, r.Y));
+    }
 }

@@ -29,6 +29,12 @@ public class RubyLineHeightTests
     }
 
     [Fact]
+    public void AnAnnotationOverNoBaseGrowsAFirstLine()
+    {
+        Assert.True(HeightOf("<div id=a style='line-height:1'><ruby><rt>rt</rt></ruby></div>", "a") > 16);
+    }
+
+    [Fact]
     public void ALaterLineGrowsByWhatThePreviousLineDoesNotLeave()
     {
         Assert.Equal(43, HeightOf("<div id=a>line one<br><ruby>base<rt>rt</rt></ruby></div>", "a"));

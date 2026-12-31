@@ -38,6 +38,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.
 - The background of a `body` with `display: inline` is propagated to the canvas.
 - A background image that does not repeat lands on the same pixels whatever the fractional edges of the box it is positioned in.
+### Fixed (anchor scroll, spanners in columns, positioned boxes in vertical-lr)
+
+- An anchored box follows its default anchor per axis past a box that only clips the other axis.
+- A column spanner's containing block is the multi-column container, for anchors, offsets and `offsetLeft`; boxes offset past a spanner inside a positioned block continue after it.
+- An absolutely positioned replaced element in a `vertical-lr` containing block sits at its offsets instead of mirrored.
+- A box positioned in a block that outer columns cut measures an anchor in nested columns along that block.
 ### Added (pointer states and animations of use instances)
 
 - `:hover` and `:active` match in the instance under the pointer, not in the referenced element or other instances (SVG 2 section 5.6).

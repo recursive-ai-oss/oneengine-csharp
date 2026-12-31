@@ -18,4 +18,18 @@ public class VerticalPositionedRootTests
         var boxes = GeometryProbe.LayOut(html, null, null, 800, 600, FontProviders.ForCurrentThread());
         Assert.Contains(boxes, b => b.Width == 30 && b.Height == 20);
     }
+
+    // A positioned box sits in no line, so a replaced one is placed as any other box (CSS Writing Modes 4 section 7.1).
+    [Theory]
+    [InlineData("canvas")]
+    [InlineData("img")]
+    [InlineData("div")]
+    public void APositionedBoxInVerticalLrSitsAtItsLeftOffset(string tag)
+    {
+        string html = "<!DOCTYPE html><style>body{margin:0}#c{position:relative;writing-mode:vertical-lr;width:100px;height:50px}" +
+            "#t{position:absolute;left:5px;top:3px;width:30px;height:20px}</style><div id=c><" + tag + " id=t></" + tag + ">";
+        var boxes = GeometryProbe.LayOut(html, null, null, 800, 600, FontProviders.ForCurrentThread());
+        var t = Assert.Single(boxes, b => b.Width == 30 && b.Height == 20);
+        Assert.Equal((5d, 3d), (t.X, t.Y));
+    }
 }

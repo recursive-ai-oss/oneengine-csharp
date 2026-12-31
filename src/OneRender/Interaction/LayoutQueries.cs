@@ -875,6 +875,7 @@ public sealed partial class LayoutQueries
             Fragment pf = FirstFragment(SyncedStyledOf(parent));
             if (!pf.IsNull)
             {
+                pf = SpannedFrom(f, pf);
                 Rect pr = _hits.AbsoluteBox(pf.Index);
                 _hits.ShiftOf(pf.Index, out double pdx, out double pdy);
                 v -= vertical ? pr.Y + pdy + pf.Border.Top : pr.X + pdx + pf.Border.Left;
@@ -882,6 +883,44 @@ public sealed partial class LayoutQueries
         }
 
         return Round(v / Z(s));
+    }
+
+    // A spanner's containing block is the multi-column container (CSS Multicol 1 section 6), so for the spanner, and for a box positioned
+    // against the container from inside it, a positioned ancestor between the two is no origin: the offsets count from the container,
+    // as Chrome 156 reports them.
+    private Fragment SpannedFrom(Fragment element, Fragment parent)
+    {
+        Box own = element.Box;
+        bool positioned = own.Values.Position == PositionKind.Absolute;
+        bool passed = false;
+        for (Box x = own; !x.IsNull; x = x.Parent)
+        {
+            passed |= x.Index == parent.Box.Index;
+            if (x.Kind == BoxKind.Container && x.Level == BoxLevel.Block && (x.Flags & BoxTraits.OutOfFlow) == 0 && x.Values.ColumnSpan == ColumnSpanKind.All
+                && !passed && (positioned || x.Index == own.Index))
+            {
+                bool between = false;
+                for (Box m = x.Parent; !m.IsNull; m = m.Parent)
+                {
+                    if (m.Values.IsMulticol)
+                    {
+                        return between && _fragments.FragmentOf(m) is { IsNull: false } container ? container : parent;
+                    }
+
+                    // A box that positions its own descendants holds them inside the spanner's subtree only when it is inside it.
+                    between |= m.Index == parent.Box.Index;
+                }
+
+                break;
+            }
+
+            if (positioned && x.Index != own.Index && x.Values.Position != PositionKind.Static && !x.Parent.IsNull && x.Values.ColumnSpan != ColumnSpanKind.All)
+            {
+                break;
+            }
+        }
+
+        return parent;
     }
 
     private static bool IsForeignObject(Node node) =>
