@@ -141,6 +141,14 @@ public sealed partial class InteractivePage
             _suppressText = false;
         }
 
+        // A ::scroll-button() takes Enter and Space itself: they fire no keypress, and no text comes of them (observed in Chrome).
+        bool onScrollButton = key is "Enter" or " " && ScrollButtonFocused;
+        if (textFollows && onScrollButton)
+        {
+            textFollows = false;
+            _suppressText = true;
+        }
+
         e.Reset(input.Down ? "keydown" : "keyup", true, cancelable, input.Time);
         e.Detail = 0;
         e.Key = key;
@@ -175,7 +183,7 @@ public sealed partial class InteractivePage
         if (input.Down && (input.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
         {
             int charCode = key.Length == 1 ? key[0] : key == "Enter" ? 13 : 0;
-            if (charCode != 0 && !FireKeyPress(target, in input, key, charCode) && !(key is "Enter" or " " && PicksOnKeyDown()))
+            if (!onScrollButton && charCode != 0 && !FireKeyPress(target, in input, key, charCode) && !(key is "Enter" or " " && PicksOnKeyDown()))
             {
                 if (key == " ")
                 {

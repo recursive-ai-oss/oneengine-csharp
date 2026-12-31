@@ -54,6 +54,25 @@ public class SvgPresentationAttributeTests
         }
     }
 
+    // Later versions of a document reuse the rule made for the same attributes; an element whose attributes differ never takes it.
+    [Fact]
+    public void Hints_follow_the_attributes_from_version_to_version()
+    {
+        MutableDocument md = MutableDocument.Parse("<svg><path id=a class=one fill=red d='M 0 0 h 1'/><path id=b class=two fill=red d='M 0 0 h 1'/><path id=c fill=blue d='M 0 0 h 1'/></svg>");
+        DocumentStyles styles = DocumentStyles.Create(md.Snapshot().Document);
+        string Read(string id, string property) => styles.GetStyle(md.Snapshot().ToNode(md.GetElementById(id))).GetPropertyValue(property);
+        Assert.Equal(("red", "red", "blue"), (Read("a", "fill"), Read("b", "fill"), Read("c", "fill")));
+        Assert.Equal(Read("a", "d"), Read("b", "d"));
+
+        md.GetElementById("a").SetAttribute("fill", "blue");
+        md.GetElementById("b").SetAttribute("d", "M 0 0 h 2");
+        md.GetElementById("c").SetAttribute("class", "three");
+        styles = styles.Restyle(md.Commit()).Styles;
+        Assert.Equal(("blue", "red", "blue"), (Read("a", "fill"), Read("b", "fill"), Read("c", "fill")));
+        Assert.NotEqual(Read("a", "d"), Read("b", "d"));
+        Assert.Equal(Read("a", "d"), Read("c", "d"));
+    }
+
     [Fact]
     public void Fill_attribute_computes_like_the_property()
     {
