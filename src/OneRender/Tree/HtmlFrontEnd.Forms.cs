@@ -1906,6 +1906,26 @@ public sealed partial class HtmlFrontEnd
         // The widget's own room for the arrow and its insets is part of what contain-intrinsic-size gives it.
         inner = ContainedControlSize(in v, inner, v.ContainIntrinsicWidth, FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight) - authorAcross);
         double blockSize = ContainedControlSize(in v, line, v.ContainIntrinsicHeight, FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom) - authorAlong);
+        if (v.HasSizeContainment && !IsVertical(in v))
+        {
+            // A contain-intrinsic-size smaller than the widget's insets still is the whole size, so the insets give way (observed in Chrome).
+            double over = FormMetrics.Px(v.PaddingLeft) + FormMetrics.Px(v.PaddingRight) - authorAcross - v.ContainIntrinsicWidth;
+            if (over > 0)
+            {
+                double fromRight = Math.Min(over, FormMetrics.Px(v.PaddingRight));
+                v.PaddingRight = Length.FromPx(FormMetrics.Px(v.PaddingRight) - fromRight);
+                v.PaddingLeft = Length.FromPx(Math.Max(0, FormMetrics.Px(v.PaddingLeft) - (over - fromRight)));
+            }
+
+            over = FormMetrics.Px(v.PaddingTop) + FormMetrics.Px(v.PaddingBottom) - authorAlong - v.ContainIntrinsicHeight;
+            if (over > 0)
+            {
+                double fromBottom = Math.Min(over, FormMetrics.Px(v.PaddingBottom));
+                v.PaddingBottom = Length.FromPx(FormMetrics.Px(v.PaddingBottom) - fromBottom);
+                v.PaddingTop = Length.FromPx(Math.Max(0, FormMetrics.Px(v.PaddingTop) - (over - fromBottom)));
+            }
+        }
+
         if (!IsVertical(in v) && v.AspectRatio > 0 && v.Height.Kind == LengthKind.Px && v.Width.IsAuto)
         {
             // CSS Sizing 4 §5.1: the height and the ratio give the width; the widest option is the automatic minimum (min-width: auto).

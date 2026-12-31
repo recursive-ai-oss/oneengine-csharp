@@ -59,4 +59,20 @@ public class SmallValueTests
     [Fact]
     public void A_shape_may_start_at_a_position_named_by_keywords() =>
         Assert.True(DeclarationSupport.IsSupported("clip-path", CssTree.ParseComponentValueList("shape(from top left, line to 1px 2px)").Values));
+
+    // CSS Shapes 2 section 3.2: an end point is a position when absolute, and a keyword of hline or vline goes with `to` alone.
+    [Theory]
+    [InlineData("shape(from 20px 40px, curve to top left with 10px 30px)", "shape(from 20px 40px, curve to left top with 10px 30px)")]
+    [InlineData("shape(from bottom right, curve to left with center right / bottom center)", "shape(from right bottom, curve to left center with right center / center bottom)")]
+    [InlineData("shape(from 0 0, hline to x-end, vline by 3%)", "shape(from 0px 0px, hline to x-end, vline by 3%)")]
+    public void A_shape_writes_its_positions_in_their_canonical_order(string written, string expected)
+    {
+        var value = CssTree.ParseComponentValueList(written).Values;
+        Assert.True(DeclarationSupport.IsSupported("clip-path", value));
+        Assert.Equal(expected, SpecifiedValueText.Serialize("clip-path", value));
+    }
+
+    [Fact]
+    public void A_relative_horizontal_line_takes_no_keyword() =>
+        Assert.False(DeclarationSupport.IsSupported("clip-path", CssTree.ParseComponentValueList("shape(from 1px 1px, hline by left)").Values));
 }

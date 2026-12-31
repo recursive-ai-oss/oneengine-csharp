@@ -1155,7 +1155,7 @@ public sealed partial class BlockLayoutEngine
             else
             {
                 // CSS Sizing 4 §5.2: the automatic minimum size (min-width: auto) is the content's min-content size.
-                a = b = v.MinWidth.Kind == LengthKind.CalcSize ? rw : Math.Max(rw, a);
+                a = b = v.MinWidth.IsAuto ? Math.Max(rw, a) : rw;
             }
         }
 
