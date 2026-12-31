@@ -651,7 +651,7 @@ internal sealed partial class Fragmenter
             w.CloneBottom = parent.CloneBottom + (clone ? border.Bottom + pad.Bottom : 0);
         }
 
-        if (!isRoot && box.Context == FormattingContext.Table && !v.IsScrollContainer && !v.IsMulticol && (_kind == FragmentationKind.Page || (!w.InClipOrMulticol && !_collectNested)))
+        if (!isRoot && box.Context == FormattingContext.Table && !v.IsMulticol && (_kind == FragmentationKind.Page || (!w.InClipOrMulticol && !_collectNested)))
         {
             NoteRepeats(frag, box, ref w);
             if (_kind == FragmentationKind.Page)
