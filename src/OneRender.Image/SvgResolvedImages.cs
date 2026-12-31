@@ -72,5 +72,9 @@ internal static class SvgResolvedImages
         return true;
     }
 
-    private static string Encode(RgbaImage image) => "data:image/png;base64," + Convert.ToBase64String(image.ToPng());
+    // An SVG picture goes in as its source: the image element then gives it its viewport (SVG 2 section 12.2), where pixels made at the
+    // picture's own size, 300 by 150 for one that states none, would be fitted into the element.
+    private static string Encode(RgbaImage image) => image.Vector is { } vector
+        ? "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(vector.Markup))
+        : "data:image/png;base64," + Convert.ToBase64String(image.ToPng());
 }
