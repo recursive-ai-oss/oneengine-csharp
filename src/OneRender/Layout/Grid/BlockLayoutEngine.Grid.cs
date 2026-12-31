@@ -476,10 +476,12 @@ public sealed partial class BlockLayoutEngine
 
     /// <summary>
     /// CSS Grid 2 §12 with CSS Containment 2 §3.1: a grid with size containment has no item contributions, so an axis is as large as its
-    /// fixed-length tracks and gaps; keyword, flexible and percentage tracks count as zero. NaN when the box is not such a grid
-    /// or its template repeats to fill the room.
+    /// fixed-length tracks and gaps; keyword, flexible and percentage sizing functions count as zero. Under a min-content constraint the
+    /// tracks stay at their base size (their minimum), otherwise they grow to their fixed maximum. An auto-fill repeat with nothing to
+    /// fill repeats once (§7.2.3.2), an auto-fit one collapses. NaN when the box is not such a grid or a minimum or maximum size decides
+    /// the repeat count.
     /// </summary>
-    private static double ContainedGridExtent(Box b, bool columns)
+    private static double ContainedGridExtent(Box b, bool columns, bool minContent = false)
     {
         ref readonly ComputedValues v = ref b.Values;
         if (b.Context != FormattingContext.Grid || (LaysOutAsLanes(in v) && LanesGridAxis(in v) != (columns ? 0 : 1)))
@@ -489,20 +491,33 @@ public sealed partial class BlockLayoutEngine
         }
 
         GridTrackList list = columns ? v.GridTemplateColumns : v.GridTemplateRows;
-        if (list.IsSubgrid || list.HasAutoRepeat)
+        if (list.IsSubgrid)
         {
             return double.NaN;
         }
 
+        bool repeats = false;
+        if (list.HasAutoRepeat)
+        {
+            Length least = columns ? v.MinWidth : v.MinHeight, most = columns ? v.MaxWidth : v.MaxHeight;
+            if (LaysOutAsLanes(in v) || v.AspectRatio > 0 || least.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc
+                || most.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc)
+            {
+                return double.NaN;
+            }
+
+            repeats = !list.AutoFit;
+        }
+
         double sum = 0;
         int n = 0;
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 3; pass++)
         {
-            foreach (GridTrackSize t in pass == 0 ? list.Head : list.Tail)
+            foreach (GridTrackSize t in pass == 0 ? list.Head : pass == 1 ? list.Tail : repeats ? list.Auto : [])
             {
-                double size = t.Max.Kind == GridBreadthKind.Length && t.Max.Length.Kind == LengthKind.Px ? t.Max.Length.Value
-                    : t.Min.Kind == GridBreadthKind.Length && t.Min.Length.Kind == LengthKind.Px ? t.Min.Length.Value : 0;
-                sum += Math.Max(0, size);
+                double floor = t.Min.Kind == GridBreadthKind.Length && t.Min.Length.Kind == LengthKind.Px ? t.Min.Length.Value : 0;
+                double most = !minContent && t.Max.Kind == GridBreadthKind.Length && t.Max.Length.Kind == LengthKind.Px ? t.Max.Length.Value : 0;
+                sum += Math.Max(0, Math.Max(floor, most));
                 n++;
             }
         }

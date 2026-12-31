@@ -28,6 +28,19 @@ public class ContainSizingTests
         throw new InvalidOperationException("no " + tag);
     }
 
+    [Theory]
+    [InlineData("grid:repeat(auto-fill,25px 20% 25px)/repeat(auto-fill,50px 10% 50px)", 100, 50)]
+    [InlineData("border:5px solid;grid:repeat(auto-fill,40px)/repeat(auto-fill,40px)", 50, 50)]
+    [InlineData("border:5px solid;grid-template:repeat(auto-fill,40px)/repeat(auto-fill,40px)", 50, 50)]
+    [InlineData("grid:minmax(50%,100px)/minmax(200%,100px);width:min-content;height:min-content", 0, 100)]
+    public void AContainedGridWithAnIndefiniteSizeRepeatsOnce(string grid, int width, int height)
+    {
+        ElementBox[] boxes = Lay("<div style='display:inline-grid;contain:size;" + grid + "'><div style='grid-area:1/1/-1/-1;width:100px;height:100px'></div></div>");
+        ElementBox box = Find(boxes, "div");
+        Assert.Equal(width, box.Width, 3);
+        Assert.Equal(height, box.Height, 3);
+    }
+
     [Fact]
     public void AContainedGridIsAsLargeAsItsFixedTracksAndGaps()
     {
