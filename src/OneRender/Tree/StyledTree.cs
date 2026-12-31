@@ -680,6 +680,15 @@ public sealed partial class StyledTree : IStyleHolder
             c = c.NextSibling;
         }
 
+        // HTML §15.3.13: a fieldset's generated content sits in its anonymous content box.
+        for (StyledNode content = owner.FirstChild; c.IsNull && !behind && !content.IsNull; content = content.NextSibling)
+        {
+            if (content.Values.IsFieldsetContent)
+            {
+                return FindPseudoBox(content, pseudo);
+            }
+        }
+
         return c;
     }
 

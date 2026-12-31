@@ -123,7 +123,18 @@ public sealed partial class LayoutQueries
     /// <param name="element">The element.</param>
     /// <param name="rects">Receives the rectangles; extra ones are dropped.</param>
     /// <returns>The number written.</returns>
-    public int GetClientRects(Node element, Span<Rect> rects) => GetClientRects(StyledOf(element), rects);
+    public int GetClientRects(Node element, Span<Rect> rects)
+    {
+        StyledNode s = StyledOf(element);
+        // CSSOM View, getClientRects step 2: an element with an SVG layout box has one rectangle, that of its bounding box.
+        if (s.IsNull && rects.Length > 0 && TrySvgRect(element, out Rect svg, out _) && svg.X != double.MaxValue)
+        {
+            rects[0] = svg;
+            return 1;
+        }
+
+        return GetClientRects(s, rects);
+    }
 
     /// <summary><see cref="GetClientRects(Node, Span{Rect})"/> for a styled node.</summary>
     /// <param name="element">The styled element.</param>
@@ -757,7 +768,8 @@ public sealed partial class LayoutQueries
 
             seen = ShadowIncludingParentElement(a);
             StyledNode sa = SyncedStyledOf(a);
-            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            // SVG 2 section 13.5: a foreignObject holds its fixed descendants too.
+            if (IsForeignObject(a) || !sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 inFixedCb = true;
                 break;
@@ -794,7 +806,7 @@ public sealed partial class LayoutQueries
             bool root = !sa.IsNull && IsRoot(sa);
             if (inFixedCb)
             {
-                if (!sa.IsNull && !root && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+                if (IsForeignObject(a) || !sa.IsNull && !root && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
                 {
                     return a;
                 }
@@ -812,14 +824,14 @@ public sealed partial class LayoutQueries
         return default;
     }
 
-    // The nearest ancestor of the node in the flat tree that is a containing block for fixed-positioned descendants (a transform, perspective
-    // or filter; the root element is excepted unless it has layout or paint containment), or the null node.
+    // The nearest ancestor of the node in the flat tree that is a containing block for fixed-positioned descendants (a foreignObject, a
+    // transform, perspective or filter; the root element is excepted unless it has layout or paint containment), or the null node.
     private Node FixedContainingBlockAbove(Node n)
     {
         for (Node a = n.FlatParent; a.IsElement; a = a.FlatParent)
         {
             StyledNode sa = SyncedStyledOf(a);
-            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            if (IsForeignObject(a) || !sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 return a;
             }
@@ -1216,6 +1228,13 @@ public sealed partial class LayoutQueries
             Box sb = f.Box;
             ScrollbarBits.PhysicalGuttersOf(_boxes, sb.Index, in sb.Values, out _, out _, out double bottomGutter);
             reach -= bottomGutter;
+        }
+
+        // HTML §15.5.14: a textarea scrolls its text, and an empty one still has the line its caret stands on.
+        if (f.Box.Values.Control == Forms.ControlKind.TextArea)
+        {
+            double line = Forms.FormMetrics.UsedLineHeight(_styled.Styles.Fonts, in f.Box.Values);
+            reach = Math.Max(reach, f.Border.Top + f.Padding.Vertical + line);
         }
 
         double zoom = Z(s);

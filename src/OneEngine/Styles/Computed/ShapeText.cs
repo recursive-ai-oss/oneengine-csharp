@@ -57,11 +57,6 @@ internal static class ShapeText
         }
 
         Length l = a.Offset;
-        if (l.Kind == LengthKind.Px && l.Value == 0)
-        {
-            return "0%";
-        }
-
         return l.Kind == LengthKind.Calc && TryParts(l, out double pct, out double px) && px == 0 ? CssText.Number(pct) + "%" : l.ToCss();
     }
 

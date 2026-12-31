@@ -25,4 +25,18 @@ public class SvgImageThroughResolverTests
         Assert.Equal(0, drawn.Pixels[(20 * 40 + 19) * 4]);
         Assert.Equal(255, drawn.Pixels[(20 * 40 + 20) * 4]);
     }
+
+    [Fact]
+    public void APictureWithNoSizeInAnImageElementTakesTheElementsViewport()
+    {
+        const string svg = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='40' height='40' fill='#000'/></svg>";
+        var store = new ImageStore(_ => Encoding.UTF8.GetBytes(svg), "http://t/");
+        Assert.True(store.TryGetImage("a.svg", out ImageInfo info));
+        var list = new DisplayList();
+        list.SvgImage(new ItemId(1), new RectF(0, 0, 40, 40),
+            "<svg xmlns='http://www.w3.org/2000/svg'><image width='40' height='40' href='a.svg'/></svg>", new PaintColor(0, 0, 0, 1), [info.Handle]);
+        RgbaImage drawn = DisplayListRasterizer.Render(list, 40, 40, new RasterOptions { Images = new HandsOn(store), Background = PaintColor.White });
+        Assert.Equal(0, drawn.Pixels[(5 * 40 + 35) * 4]);
+        Assert.Equal(0, drawn.Pixels[(35 * 40 + 35) * 4]);
+    }
 }

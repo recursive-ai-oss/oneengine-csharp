@@ -151,6 +151,12 @@ public sealed partial class InteractivePage
                 next |= old & (Relevance.Near | Relevance.Focused);
             }
 
+            // A skipped element's descendants are no target anchor elements, so a reference to one made while it skips does not wake it.
+            if (determined && old == Relevance.None)
+            {
+                next &= ~Relevance.Anchoring;
+            }
+
             kept.SetRelevance(element, next);
             bool skipped = next == Relevance.None;
             if (!determined || skipped != (old == Relevance.None))

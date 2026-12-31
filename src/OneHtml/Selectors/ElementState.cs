@@ -1697,7 +1697,21 @@ internal static class ElementState
 
     // Selectors 4 section 8.2 with SVG 2 section 16: an SVG a element with an href or xlink:href is a link to selectors as well.
     public static bool IsSelectorLink(Node n) =>
-        IsLink(n) || (n.Namespace == ElementNamespace.Svg && n.LocalName == "a" && (Has(n, "href") || Has(n, "xlink:href")));
+        IsLink(n) || (n.Namespace == ElementNamespace.Svg && n.LocalName == "a" && (Has(n, "href") || HasXLinkHref(n)));
+
+    // A parsed xlink:href is the XLink namespace's href, which Has, a lookup by name among attributes of no namespace, does not see.
+    private static bool HasXLinkHref(Node n)
+    {
+        foreach (Attr a in n.Attributes)
+        {
+            if (a.Namespace == AttributeNamespace.XLink && a.LocalName == "href")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static bool IsListBoxSelect(Node n) =>
         IsHtml(n, "select") && (Has(n, "multiple") || (n.GetAttribute("size") is { } size && int.TryParse(size, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int rows) && rows > 1));

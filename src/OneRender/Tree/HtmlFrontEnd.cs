@@ -281,7 +281,7 @@ public sealed partial class HtmlFrontEnd
                 }
 
                 // Children done: ::after comes last (CSS Pseudo-Elements 4 §4).
-                AddPseudo(styles, f.Owner, f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
+                AddPseudo(styles, f.Owner, f.Fieldset >= 0 ? FieldsetContent(in f) : f.StyledParent, PseudoElementKind.After, ChildDepth(top, f.StyledParent));
                 if (f.Select && !IsListbox(f.Owner))
                 {
                     AddSelectPart(f.Owner, f.StyledParent, PseudoElementKind.PickerIcon, ChildDepth(top, f.StyledParent));
@@ -747,6 +747,23 @@ public sealed partial class HtmlFrontEnd
             changed = true;
         }
 
+        // SVG 2 §8.2 (width and height auto compute to 100%): an svg that is the whole document fills the viewport where nothing sizes
+        // it. One inside an HTML page is sized as a replaced element instead.
+        if (!element.Parent.IsElement)
+        {
+            if (v.Width.Kind == LengthKind.Auto)
+            {
+                v.Width = new Length(LengthKind.Percent, 100);
+                changed = true;
+            }
+
+            if (v.Height.Kind == LengthKind.Auto)
+            {
+                v.Height = new Length(LengthKind.Percent, 100);
+                changed = true;
+            }
+        }
+
         if (changed)
         {
             _tree.ReplaceStyle(idx, _tree.Styles.Derive(_tree.StyleOf(idx), in v));
@@ -1133,7 +1150,8 @@ public sealed partial class HtmlFrontEnd
         // The classic list box draws an option group's label as generated content; with base appearance the label is a box of its own.
         if (!inBaseSelect || !tag.Equals("optgroup", StringComparison.Ordinal) || IsAuthorGenerated(styles, element))
         {
-            AddPseudo(styles, element, idx, PseudoElementKind.Before, depth + 1);
+            // HTML §15.3.13: a fieldset's generated content is in its anonymous content box, which is made first.
+            AddPseudo(styles, element, FieldsetOrig.ContainsKey(idx) ? _tree.FirstChildOf(idx) : idx, PseudoElementKind.Before, depth + 1);
         }
 
         if (inBaseSelect && tag.Equals("optgroup", StringComparison.Ordinal))

@@ -143,6 +143,13 @@ public class SvgAnimationTests
         Assert.Equal(["beginEvent", "endEvent"], seen);
     }
 
+    [Fact] // SVG 2 section 11.8.2: the path attribute of a textPath is animatable path data
+    public void TheInlinePathOfATextPathInterpolates()
+    {
+        InteractivePage p = Page("<text><textPath id=r path='M 0 100 L 90 100'>A<animate attributeName=path from='M 0 100 L 90 100' to='M 0 300 L 90 300' dur=10s fill=freeze /></textPath></text>");
+        Assert.Contains("200", At(p, 5, "r", "path"));
+    }
+
     [Fact]
     public void AUseInAnotherDrawingFollowsTheAnimationOfWhatItCopies()
     {

@@ -12,6 +12,17 @@ public class DynamicRegressionTests
     private static InteractivePage Open(MutableDocument document, ImageStore? store = null) =>
         InteractivePage.Create(document, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 200, Images = store, Replaced = store });
 
+    [Theory] // SVG 2 section 8.2: an svg that is the document is as large as the viewport unless something sizes it
+    [InlineData("", 300, 200)]
+    [InlineData("width='40'", 40, 200)]
+    [InlineData("viewBox='0 0 10 10'", 300, 200)]
+    public void AnSvgDocumentWithNoSizeFillsTheViewport(string attributes, int width, int height)
+    {
+        InteractivePage page = Open(MutableDocument.ParseXml("<svg xmlns='http://www.w3.org/2000/svg' " + attributes + "/>", "image/svg+xml"));
+        OneRender.Layout.Rect r = page.Layout.GetBoundingClientRect(page.Page.Document.DocumentElement);
+        Assert.Equal((width, height), ((int)r.Width, (int)r.Height));
+    }
+
     [Theory]
     [InlineData("none", "from-image", 8, 16)]
     [InlineData("from-image", "none", 16, 8)]

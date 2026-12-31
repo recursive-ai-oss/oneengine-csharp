@@ -152,6 +152,9 @@ internal static partial class ValueGrammar
         private bool _imprecise;
         private bool _overrun;
         private int _refDepth;
+        private GNode? _longNode;
+        private int _longAt;
+        private bool _longFits;
 
         private static bool TryPropertyGrammar(string name, out GNode? grammar)
         {
@@ -169,7 +172,7 @@ internal static partial class ValueGrammar
             Seq? s = Split(r);
             if (s is null)
             {
-                return Outcome.Unknown;
+                return MatchLong(g, r) ? Outcome.Match : _imprecise ? Outcome.Unknown : Outcome.NoMatch;
             }
 
             bool[] start = new bool[s.Count + 1];
@@ -186,6 +189,99 @@ internal static partial class ValueGrammar
             }
 
             return _imprecise ? Outcome.Unknown : Outcome.NoMatch;
+        }
+
+        // A value of more components than one match reads (MaxComponents). A comma-separated list is judged item by item, which takes time in
+        // proportion to its length, so a long valid list stays valid. Anything else that long is not supported: it is never left undecided,
+        // which would accept it unread.
+        private bool MatchLong(GNode g, TokenRange r)
+        {
+            switch (g.Kind)
+            {
+                case GKind.Alt:
+                    foreach (GNode k in g.Kids)
+                    {
+                        if (MatchLong(k, r))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                case GKind.Repeat when g.CommaSeparated && g.Max < 0:
+                    return MatchItems(g.Kids[0], r, r.From);
+                case GKind.Seq when g.Kids.Length > 1 && g.Kids[^1] is { Kind: GKind.Repeat, CommaSeparated: true, Max: < 0 } list:
+                {
+                    // What stands before the list ends with a comma, if there is anything: no item of it, or one.
+                    var head = new GNode { Kind = GKind.Seq, Kids = g.Kids[..^1] };
+                    int comma = NextComma(r, r.From);
+                    return (MatchesWhole(head, r.Sub(r.From, r.From)) && MatchItems(list.Kids[0], r, r.From))
+                        || (comma < r.To && MatchesWhole(head, r.Sub(r.From, comma + 1)) && MatchItems(list.Kids[0], r, comma + 1));
+                }
+
+                case GKind.PropRef when _refDepth < MaxRefDepth && TryPropertyGrammar(g.Text, out GNode? sub):
+                {
+                    _refDepth++;
+                    bool fits = MatchLong(sub!, r);
+                    _refDepth--;
+                    return fits;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
+        private bool MatchItems(GNode item, TokenRange r, int from)
+        {
+            while (true)
+            {
+                int comma = NextComma(r, from);
+                if (!MatchesWhole(item, r.Sub(from, comma)))
+                {
+                    return false;
+                }
+
+                if (comma >= r.To)
+                {
+                    return true;
+                }
+
+                from = comma + 1;
+            }
+        }
+
+        // True when the range matches, or holds something the type checks cannot judge.
+        private bool MatchesWhole(GNode g, TokenRange r)
+        {
+            Seq? s = Split(r);
+            if (s is null)
+            {
+                return false;
+            }
+
+            // Each item has its own allowance of steps: their number grows with the value's length, the work for one does not.
+            (int steps, bool imprecise, bool overrun) = (_steps, _imprecise, _overrun);
+            (_steps, _imprecise, _overrun) = (0, false, false);
+            bool[] start = new bool[s.Count + 1];
+            start[0] = true;
+            bool fits = Eval(g, s, start)[s.Count];
+            bool undecided = _imprecise && !_overrun;
+            (_steps, _imprecise, _overrun) = (steps, imprecise || undecided, overrun);
+            return fits || undecided;
+        }
+
+        private static int NextComma(TokenRange r, int i)
+        {
+            for (; i < r.To; i = r.Next(i))
+            {
+                if (r.Kind(i) == CssTokenKind.Comma)
+                {
+                    return i;
+                }
+            }
+
+            return r.To;
         }
 
         private static Seq? Split(TokenRange r)
@@ -292,9 +388,7 @@ internal static partial class ValueGrammar
                 Seq? inner = Split(s.Range.Inner(i));
                 if (inner is null)
                 {
-                    _imprecise = true;
-                    res[p + 1] = true;
-                    continue;
+                    continue; // more line names than are read
                 }
 
                 bool[] st = new bool[inner.Count + 1];
@@ -484,8 +578,13 @@ internal static partial class ValueGrammar
             Seq? s = Split(inner);
             if (s is null)
             {
-                _imprecise = true;
-                return true;
+                // The grammar reaches one function along several paths, and a long list is not read again for each.
+                if (_longNode != n || _longAt != i)
+                {
+                    (_longNode, _longAt, _longFits) = (n, i, MatchLong(n.Kids[0], inner));
+                }
+
+                return _longFits;
             }
 
             bool[] start = new bool[s.Count + 1];

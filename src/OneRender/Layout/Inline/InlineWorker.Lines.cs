@@ -75,6 +75,9 @@ internal sealed partial class InlineWorker
         public double Shift;
         public double Abs;     // baseline offset from the root inline box's baseline, y down
         public double Base;    // baseline y in line coordinates
+        public int Aligned;    // the slot of the top- or bottom-aligned box whose aligned subtree holds this one, -1 for none
+        public double SubTop;  // on such a box: the extent of its aligned subtree from its own baseline, y down
+        public double SubBottom;
         public double Central; // set in vertical text: how far below the central baseline its glyphs' alphabetic baseline lies
     }
 
@@ -554,6 +557,17 @@ internal sealed partial class InlineWorker
             {
                 // CSS2 §9.4.2: the line box is as wide as the room between the floats that meet its whole height.
                 ex.Query(request.BfcTop + top, band, request.BfcLeft, request.BfcLeft + _availW, out double start, out double end, out double next);
+                if (cv.Direction == DirectionKind.Rtl && end <= start && start == request.BfcLeft)
+                {
+                    // CSS2 §9.5: a right float wider than the block pushes a line of no width past the left edge, where a right-to-left line ends.
+                    double wide = request.BfcLeft - OversizedFloatReach;
+                    ex.Query(request.BfcTop + top, band, wide, request.BfcLeft + _availW, out double open, out double floatEdge, out _);
+                    if (open == wide && floatEdge < start)
+                    {
+                        start = end = floatEdge;
+                    }
+                }
+
                 xOff = start - request.BfcLeft;
                 avail = end - start;
                 _besideFloat = avail < _availW - 0.001;
@@ -1193,6 +1207,7 @@ internal sealed partial class InlineWorker
     }
 
     private const int MaxLineAttempts = 1 << 16;
+    private const double OversizedFloatReach = 1e7;
     private bool _quirks;
     private int[] _deferred = new int[8];
     private int _deferredN;
@@ -1452,6 +1467,19 @@ internal sealed partial class InlineWorker
         for (int i = a; i < b; i++)
         {
             if (!IsBidiControl(_t[el.Start + cls[(el.Flags & EF.Rtl) != 0 ? k - 1 - i : i].TextStart]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool OnlyEmbeddingOpeners(int e, int a, int b)
+    {
+        for (int i = a; i < b; i++)
+        {
+            if (!OpensEmbedding(ClusterChar(e, i)))
             {
                 return false;
             }
