@@ -168,7 +168,9 @@ public sealed partial class InteractivePage
     {
         if (_designMode && host.Equals(_page.Document.DocumentElement))
         {
-            return _focused.IsNull || !FocusRules.IsTextEntry(_focused);
+            // A focused editing host inside the designed document is no host of its own: its keys and commands are the document's
+            // (HTML §6.8.1).
+            return _focused.IsNull || !FocusRules.IsTextEntry(_focused) || (StateOf(_focused) != EditState.No && HostOf(_focused).Equals(host));
         }
 
         if (!_focused.IsNull && IsInclusiveAncestor(host, _focused))
@@ -1185,6 +1187,14 @@ public sealed partial class InteractivePage
             p = new DomPoint(p.Node, p.Offset - 1);
         }
 
+        // After the break that ends the content, the caret stays where that break is (observed in Chrome).
+        if (_mutable is not null && HostOf(n) is { IsNull: false } host && NewHostDom(host, _snap!.ToMutable(host)).BreakHoldingCaret(p) is { IsNull: false } br && SnapNode(br) is { IsNull: false } held)
+        {
+            Rect b = _queries.GetBoundingClientRect(held);
+            rect = new Rect(b.X, b.Y, 0, b.Height > 0 ? b.Height : LineHeightOf(HostDom.IsText(p.Node) ? n.Parent : n));
+            return rect.Height > 0;
+        }
+
         if (HostDom.IsText(p.Node))
         {
             Span<Rect> buf = stackalloc Rect[2];
@@ -1990,7 +2000,13 @@ public sealed partial class InteractivePage
         {
             DomPoint p = HostDom.Canonical(new DomPoint(_snap.ToMutable(_selFocus), _selFocusOffset));
             Node pn = SnapNode(p.Node);
-            if (HostDom.IsText(p.Node) && !pn.IsNull)
+            if (dom.BreakHoldingCaret(p) is { IsNull: false } br && SnapNode(br) is { IsNull: false } held)
+            {
+                v.CaretElementSource = held.Index;
+                v.CaretEdge = 1;
+                ReadCaretStyle(held.Parent, v);
+            }
+            else if (HostDom.IsText(p.Node) && !pn.IsNull)
             {
                 v.CaretTextSource = pn.Index;
                 v.CaretOffset = p.Offset;

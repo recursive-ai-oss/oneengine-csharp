@@ -10,6 +10,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A column spanner's containing block is the multi-column container, for anchors, offsets and `offsetLeft`; boxes offset past a spanner inside a positioned block continue after it.
 - An absolutely positioned replaced element in a `vertical-lr` containing block sits at its offsets instead of mirrored.
 - A box positioned in a block that outer columns cut measures an anchor in nested columns along that block.
+### Fixed (joins, carets and presses beside the content)
+
+- A span or font without style that is all of what a join moves is left behind, as in Chrome.
+- The caret after the line break that ends an editing host is drawn on the line the break holds.
+- A double or triple press in the empty space beside or below the content selects the nearest word or paragraph.
+
+### Fixed (editing hosts in design mode)
+
+- A focused contenteditable element in a document with designMode on takes editing commands and keys.
 
 ### Fixed (timeline triggers and progress timelines)
 

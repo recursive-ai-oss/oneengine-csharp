@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (forms in XHTML tables)
+
+- The user-agent rule that hides a form inside a table part applies to HTML documents only.
+
 ### Fixed (timeline trigger values)
 
 - `timeline-trigger` takes a name, a source or both; `animation-trigger` and `timeline-trigger-source` reject invalid values.
