@@ -126,6 +126,10 @@ public readonly struct GlyphRun
     // and the glyphs are drawn unturned.
     internal bool Upright { get; init; }
 
+    // How far along the line an upright run's first glyph is drawn after its pen position: the vertical origin the font gives it.
+    // Geometry queries take it back off, so that a character's rectangle starts where its advance does.
+    internal float UprightOrigin { get; init; }
+
     // The pending fonts the run's text waits for: it is not painted while one of them is in its block period.
     internal Text.FontWait? Wait { get; init; }
 }

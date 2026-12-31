@@ -447,6 +447,13 @@ internal sealed partial class AnimationController
                 {
                     SampleElement(e, Clock, true);
                     AddChanged(e.NodeIndex);
+                    // The boxes of what inherits from it may not have been told of the rows it follows with: an animation that took
+                    // its place before a change of style gave them out while nothing was looking.
+                    foreach (int follower in e.FollowerNodes)
+                    {
+                        AddChanged(follower);
+                    }
+
                     _opsLevel = MotionLevel.Layout;
                     if (!_active.Contains(e))
                     {
