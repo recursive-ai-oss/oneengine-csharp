@@ -261,4 +261,52 @@ public class ContentVisibilityScrollTests
         p.Advance(48);
         Assert.Equal(2000, p.Layout.ScrollTop(p.NodeOf(t)));
     }
+
+    // CSS Containment 2 section 4.3: a query after the selection changed is answered for the selection as it is now, without a frame between.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AQueryAfterTheSelectionLeavesAnElementFindsItSkippedAgain(bool mutable)
+    {
+        var md = MutableDocument.Parse(Ix.Head + "<div style='height:3000px'></div>"
+            + "<div id=c style='content-visibility:auto;contain-intrinsic-size:10px 20px'><div id=kid style='height:10px'>x</div></div></body></html>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        MutableNode c = md.GetElementById("c"), kid = md.GetElementById("kid");
+        double CurrentHeight() => mutable ? p.Layout.GetBoundingClientRect(c).Height : p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Height;
+        Assert.Equal(20, CurrentHeight());
+        for (int turn = 0; turn < 2; turn++)
+        {
+            if (mutable)
+            {
+                p.SetBaseAndExtent(kid, 0, kid, 1);
+            }
+            else
+            {
+                p.SelectAllChildren(Ix.Id(p, "kid"));
+            }
+
+            Assert.Equal(10, CurrentHeight());
+            p.RemoveSelection();
+            Assert.Equal(20, CurrentHeight());
+        }
+    }
+
+    // CSS Containment 2 section 4.3: an svg element is replaced, so content-visibility applies to it although it is display: inline.
+    [Fact]
+    public void AnInlineSvgIsToldThatItStartedSkipping()
+    {
+        InteractivePage p = Ix.Page("<svg id=near style='content-visibility:auto'></svg><div style='height:3000px'></div><svg id=s style='content-visibility:auto'></svg><span id=i style='content-visibility:auto'>x</span>");
+        var told = new List<string>();
+        foreach (string id in new[] { "near", "s", "i" })
+        {
+            p.Events.AddEventListener(Ix.Id(p, id), "contentvisibilityautostatechange", e => told.Add(id + ":" + ((ContentVisibilityAutoStateChangeEvent)e).Skipped));
+        }
+
+        p.Advance(16);
+        Assert.Equal(["near:False", "s:True"], told);
+        told.Clear();
+        p.ScrollViewport(new ScrollToOptions { Top = 3000 });
+        p.Advance(32);
+        Assert.Equal(["near:True", "s:False"], told);
+    }
 }
