@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (root scrollbar gutters and view transitions)
+
+- What scrolls out into a gutter at the start of the viewport is clipped there, the pseudo-element tree of a view transition included.
+- A page that was painted before a view transition started shows it, and shows the page again when it ends.
+
 ### Fixed (collapsed table borders)
 
 - Where collapsed borders meet, the joint is drawn in one of them, as the conflict rules and browsers decide, not split on a diagonal.

@@ -627,6 +627,18 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         _canvasCount = _list.Count - _canvasStart;
+
+        // Overflow 4 section 4: what scrolls out into a gutter the root keeps free at the start of the viewport is not seen; the canvas is. A root
+        // that groups the canvas with its content (an opacity or a filter) is left unclipped.
+        bool gutterClip = false;
+        _paintedGutterLeft = _boxes.ViewportGutterLeft;
+        _paintedGutterRight = _boxes.ViewportGutterRight;
+        if (_captureRoot < 0 && !_canvasInRoot && _boxes.ViewportGutterLeft > 0)
+        {
+            RectF canvas = CanvasRect(_vw, _vh);
+            gutterClip = PushViewportGutterClip(_list, _boxes, _scroll is null ? double.PositiveInfinity : _vw, canvas.Y, canvas.Bottom, ItemId.Of(0, 5, 2));
+        }
+
         if (!reuse)
         {
             LinkSorted();
@@ -663,6 +675,11 @@ public sealed partial class Painter : IBoxMatrixSource
         while (_list.TopIsTag)
         {
             _list.EndTag();
+        }
+
+        if (gutterClip)
+        {
+            _list.PopClip();
         }
 
         _vbStart = _list.Count;
@@ -1546,6 +1563,28 @@ public sealed partial class Painter : IBoxMatrixSource
         double left = Math.Min(Math.Min(rb.X, ov.X), 0);
         double top = Math.Min(Math.Min(rb.Y, ov.Y), 0);
         return new RectF(C(left), C(top), C(right - left), C(bottom - top));
+    }
+
+    private double _paintedGutterLeft, _paintedGutterRight;
+
+    // Whether the clip at the root's gutters in the list still fits the boxes: patches write none, so a gutter that moved takes a full paint.
+    internal bool GutterClipStands(BoxTree boxes) =>
+        boxes.ViewportGutterLeft == _paintedGutterLeft && (_paintedGutterLeft == 0 || boxes.ViewportGutterRight == _paintedGutterRight);
+
+    // Clips to the viewport without the gutters the root's scrollbar-gutter or scrollbar keeps at its sides, when there is one at its start.
+    private static bool PushViewportGutterClip(DisplayList list, BoxTree boxes, double viewportWidth, double top, double bottom, ItemId id)
+    {
+        double left = boxes.ViewportGutterLeft;
+        if (!(left > 0) || !(bottom > top))
+        {
+            return false;
+        }
+
+        // A page painted whole has no end to its width.
+        const double Far = 1 << 24;
+        double right = double.IsPositiveInfinity(viewportWidth) ? Far : viewportWidth - boxes.ViewportGutterRight;
+        list.PushClipRect(id, new RectF(C(left), C(top), C(Math.Max(0, right - left)), C(bottom - top)));
+        return true;
     }
 
     // Filter Effects 2 §2: the backdrop of a backdrop-filter stops at the nearest ancestor that is a backdrop root (opacity below 1, a filter,
