@@ -30,4 +30,19 @@ public class FlexContentSizeSuggestionTests
             + "<div style='width:80px;flex:0 0 1px;min-height:0'></div></div>");
         Assert.Equal(100, p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Width, 2);
     }
+
+    // CSS Sizing 3 section 5.2.2: what is fixed in a text field's calc() percentage size holds its automatic minimum in a flex line.
+    [Theory]
+    [InlineData("row", "width:calc(140px + 100%)", 140)]
+    [InlineData("row", "width:100%", 100)]
+    [InlineData("column", "writing-mode:vertical-lr;height:calc(140px + 100%)", 140)]
+    [InlineData("column", "writing-mode:vertical-lr;height:100%", 100)]
+    public void TheFixedPartOfACalcPercentageHoldsACompressibleControl(string direction, string size, double expected)
+    {
+        bool row = direction == "row";
+        InteractivePage p = Page("<div style='display:flex;flex-direction:" + direction + (row ? ";width:300px" : ";height:300px") + "'>"
+            + "<div style='flex:0 0 200px'></div><input id=a style='appearance:none;border:0;padding:0;margin:0;" + size + "'></div>");
+        var box = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(expected, row ? box.Width : box.Height, 2);
+    }
 }

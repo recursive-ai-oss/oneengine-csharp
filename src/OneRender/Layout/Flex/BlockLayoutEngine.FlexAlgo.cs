@@ -69,6 +69,22 @@ public sealed partial class BlockLayoutEngine
 
     private static bool AutoBasedCalcMin(Length l) => l.Kind == LengthKind.CalcSize && !l.CalcSize!.Any && l.CalcSize.Basis.Kind == LengthKind.Auto;
 
+    // CSS Sizing 3 §5.2.2: the percentage in the preferred size of a compressible replaced element or form control counts as zero in its
+    // min-content contribution; what is fixed in a calc() stays, and holds the automatic minimum (Flexbox 1 §4.5).
+    private static void KeepFixedPartOfPercentage(ref FlexItem it, Box k, bool row, double specified)
+    {
+        ref readonly ComputedValues v = ref k.Values;
+        Length preferred = row ? v.Width : v.Height;
+        // A single-line control scrolls its value without being a scroll container to its own layout, unlike a text area.
+        bool compressible = k.Kind == BoxKind.Replaced ? (it.Flags & ScrollFlag) == 0 : v.Control is not (Forms.ControlKind.None or Forms.ControlKind.TextArea);
+        if (preferred.Kind == LengthKind.Calc && preferred.IsPercentage && compressible)
+        {
+            double kept = preferred.Resolve(0) - (v.BoxSizing == BoxSizingKind.BorderBox ? it.PBMain : 0);
+            double cap = double.IsNaN(specified) ? it.MaxM : Math.Min(specified, it.MaxM);
+            it.MinM = Math.Max(it.MinM, Math.Min(kept, cap));
+        }
+    }
+
     // The calculation of a calc-size(auto, ...) minimum, run on the automatic minimum size <paramref name="auto"/> (a content-box size).
     private double ApplyCalcMin(in FlexItem it, bool row, double auto)
     {
@@ -813,6 +829,11 @@ public sealed partial class BlockLayoutEngine
             it.MinM = double.IsNaN(minMain) ? mainFloor : minMain;
         }
 
+        if (minAuto)
+        {
+            KeepFixedPartOfPercentage(ref it, k, row, mainS);
+        }
+
         if (!row && k.Kind == BoxKind.Container && k.Context == FormattingContext.Table && !scroll)
         {
             // CSS Tables 3 §3.2 and §4: a table is never shorter than its rows need, whatever min-height and height say, so the content
@@ -937,6 +958,10 @@ public sealed partial class BlockLayoutEngine
                     it.MinM = (it.Flags & TableMinFlag) != 0
                         ? Math.Max(it.MinExplicit, content)
                         : ApplyCalcMin(in it, fx.Row, Math.Min(Math.Min(spec, suggestion), (it.Flags & MinKeywordFlag) != 0 ? double.PositiveInfinity : it.MaxM));
+                    if ((it.Flags & TableMinFlag) == 0)
+                    {
+                        KeepFixedPartOfPercentage(ref it, _boxes.Make(it.Box), fx.Row, it.MainSpec);
+                    }
                 }
             }
 
