@@ -18,10 +18,25 @@ public static class CssSerializer
     public static string SerializeIdentifier(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (IsPlainIdentifier(value))
+        {
+            return value;
+        }
+
         var sb = new StringBuilder(value.Length + 2);
         AppendIdentifier(sb, value, identStart: true);
         return sb.ToString();
     }
+
+    private static readonly System.Buffers.SearchValues<char> PlainIdentifierChars =
+        System.Buffers.SearchValues.Create("-_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
+    // Whether the identifier is written as it is: the usual class, id or name, which then needs no copy of itself.
+    private static bool IsPlainIdentifier(string value) =>
+        value.Length > 0
+        && !value.AsSpan().ContainsAnyExcept(PlainIdentifierChars)
+        && !char.IsAsciiDigit(value[0])
+        && (value[0] != '-' || (value.Length > 1 && !char.IsAsciiDigit(value[1])));
 
     /// <summary>Serializes a string including its double quotes (CSSOM "serialize a string").</summary>
     /// <param name="value">The string's value (unescaped).</param>

@@ -12,7 +12,7 @@ internal readonly record struct DomPoint(MutableNode Node, int Offset);
 /// merge of the blocks it joins, and the caret steps that deleting and the arrow keys share. Everything is done on the mutable document, so
 /// the page commits it like any script edit. The host decides what a block is and what holds its whitespace.
 /// </summary>
-internal sealed class HostDom
+internal sealed partial class HostDom
 {
     private const int MaxSteps = 1_000_000;
 
@@ -50,6 +50,12 @@ internal sealed class HostDom
 
     /// <summary>Whether an element is an item of a flex or grid container.</summary>
     public Func<MutableNode, bool> IsItem { get; init; } = static _ => false;
+
+    /// <summary>Whether an element is not shown (<c>display: none</c>).</summary>
+    public Func<MutableNode, bool> IsHidden { get; init; } = static _ => false;
+
+    /// <summary>Set for a deletion from a caret, not of a selection.</summary>
+    public bool FromCaret { get; set; }
 
     /// <summary>Set for a deletion that joins two blocks.</summary>
     public bool JoinsBlocks { get; set; }
@@ -121,6 +127,9 @@ internal sealed class HostDom
 
         switch (n.LocalName)
         {
+            case "object" when n.FirstChild.IsNull || n.GetAttribute("data") is not null:
+            case "progress":
+            case "meter":
             case "img":
             case "input":
             case "textarea":
@@ -132,7 +141,6 @@ internal sealed class HostDom
             case "video":
             case "audio":
             case "iframe":
-            case "object":
             case "embed":
                 return true;
         }
@@ -405,8 +413,9 @@ internal sealed class HostDom
                 return new DomPoint(cur, crossed ? d.Length : PreviousBoundary(d, d.Length));
             }
 
-            if (!IsElement(cur))
+            if (!IsElement(cur) || IsHidden(cur))
             {
+                // What is not shown is stepped over, and stays.
                 cur = forward ? cur.NextSibling : cur.PreviousSibling;
                 continue;
             }
@@ -418,7 +427,7 @@ internal sealed class HostDom
                     if (crossed && BreakBefore(cur.Parent, cur))
                     {
                         // An empty line: its only content is the break that holds it open.
-                        return new DomPoint(container, IsBlock(container.FirstChild) || container.Equals(Host) ? IndexOf(cur) : 0);
+                        return new DomPoint(container, IndexOf(cur));
                     }
 
                     cur = forward ? cur.NextSibling : cur.PreviousSibling;
@@ -438,7 +447,8 @@ internal sealed class HostDom
             MutableNode child = forward ? cur.FirstChild : cur.LastChild;
             if (child.IsNull)
             {
-                if (IsBlock(cur))
+                // A block that holds nothing takes no line, so a step past a block's edge goes on; list items and cells show without content.
+                if (IsBlock(cur) && !(crossed && cur.LocalName is "div" or "p" && cur.GetAttribute("style") is null && cur.GetAttribute("class") is null && cur.GetAttribute("id") is null))
                 {
                     return new DomPoint(cur, 0);
                 }
@@ -792,8 +802,9 @@ internal sealed class HostDom
         }
 
         NormalizeSeam(p);
+        // Typing brings no other space to the edge of a line: one that did not show there stays as it was written.
         MutableNode block = BlockOf(p.Node);
-        if (block.IsNull)
+        if (block.IsNull || TypesText)
         {
             return;
         }
@@ -1200,6 +1211,13 @@ internal sealed class HostDom
         if (!IsText(from.Node) && !from.Node.Equals(to.Node) && ChildAt(from.Node, from.Offset) is { IsNull: false } crossed && IsBr(crossed))
         {
             to = new DomPoint(from.Node, from.Offset + 1);
+            // A break that is all an inline element holds takes the element with it.
+            while (!from.Node.Equals(Host) && !IsBlock(from.Node) && from.Offset == 0 && ChildCount(from.Node) == 1)
+            {
+                from = new DomPoint(from.Node.Parent, IndexOf(from.Node));
+                to = new DomPoint(from.Node, from.Offset + 1);
+            }
+
             return;
         }
 
@@ -1588,7 +1606,7 @@ internal sealed class HostDom
         return true;
     }
 
-    private MutableNode LinkAround(MutableNode n)
+    public MutableNode LinkAround(MutableNode n)
     {
         for (; !n.IsNull && !n.Equals(Host); n = n.Parent)
         {
@@ -2054,7 +2072,7 @@ internal sealed class HostDom
         DomPoint caret = DeleteBetween(a, b);
         foreach (MutableNode e in around)
         {
-            if (e.Parent.IsNull || HasContent(e) || (KeepsTypingPlace && e.LocalName != "a" && (IsInclusiveAncestor(e, caret.Node) || IsInclusiveAncestor(e, a.Node))))
+            if (e.Parent.IsNull || HasContent(e) || e.Equals(KeptLink) || (KeepsTypingPlace && e.LocalName != "a" && (IsInclusiveAncestor(e, caret.Node) || IsInclusiveAncestor(e, a.Node))))
             {
                 continue;
             }
@@ -2074,6 +2092,40 @@ internal sealed class HostDom
         }
 
         return caret;
+    }
+
+    /// <summary>A link that typing over its text leaves in place while it is empty.</summary>
+    public MutableNode KeptLink { get; set; }
+
+    /// <summary>Whether a selection ending at a point takes nothing that lies after an element.</summary>
+    public static bool EndsIn(MutableNode element, DomPoint end)
+    {
+        if (IsInclusiveAncestor(element, end.Node))
+        {
+            return true;
+        }
+
+        MutableNode before;
+        if (!IsText(end.Node) && end.Offset > 0)
+        {
+            before = ChildAt(end.Node, end.Offset - 1);
+        }
+        else if (end.Offset == 0)
+        {
+            MutableNode n = end.Node;
+            while (n.PreviousSibling.IsNull && !n.Parent.IsNull && !n.Parent.Equals(element.Parent))
+            {
+                n = n.Parent;
+            }
+
+            before = n.PreviousSibling;
+        }
+        else
+        {
+            return false;
+        }
+
+        return before.Equals(element);
     }
 
     /// <summary>Set for typing over a selection and for deleting: formatting and links left empty go.</summary>
@@ -2103,7 +2155,7 @@ internal sealed class HostDom
             next = ChildAt(s.Node, s.Offset);
         }
 
-        while (!next.IsNull && IsElement(next) && !IsAtomic(next) && IsFormatting(next))
+        while (!next.IsNull && IsElement(next) && !IsAtomic(next) && (IsFormatting(next) || next.LocalName == "a"))
         {
             next = next.FirstChild;
         }
@@ -2212,7 +2264,8 @@ internal sealed class HostDom
 
         if (merge)
         {
-            JoinFirstLine(blockA, blockB, lineStart);
+            // A deletion from the start of the line after a break leaves that break: what joins starts that line.
+            JoinFirstLine(blockA, blockB, lineStart, keepBreak: FromCaret && !IsText(a.Node) && a.Offset > 0 && ChildAt(a.Node, a.Offset - 1) is { IsNull: false } broken && IsBr(broken));
         }
 
         if (emptiesBlock && !HasContent(blockA) && !IsTablePart(blockA) && !blockA.Parent.IsNull)
@@ -2339,7 +2392,7 @@ internal sealed class HostDom
     // Moves the first line of `from`, starting at its child `first`, to the end of the line in `to`: up to a line break (which is
     // removed), a preserved line feed (removed too) or a block. Where the two blocks treat white space differently, the moved
     // content keeps its own treatment on a span.
-    private void JoinFirstLine(MutableNode to, MutableNode from, MutableNode first)
+    private void JoinFirstLine(MutableNode to, MutableNode from, MutableNode first, bool keepBreak = false)
     {
         if (first.IsNull || !first.Parent.Equals(from))
         {
@@ -2413,12 +2466,14 @@ internal sealed class HostDom
         int end = SplitUp(stopAt, from);
         MutableNode before = !to.Equals(from) && IsInclusiveAncestor(to, from) ? TopChild(to, from) : default;
         int count = first.IsNull || !first.Parent.Equals(from) ? 0 : end - IndexOf(first);
-        if (count > 0 && before.IsNull && !to.LastChild.IsNull && IsBr(to.LastChild))
+        if (count > 0 && before.IsNull && !keepBreak && !to.LastChild.IsNull && IsBr(to.LastChild))
         {
             // The break that ended the line, or held an empty one, gives way to what joins it.
             to.RemoveChild(to.LastChild);
         }
 
+        List<(string Name, string Value)> carried = Plain ? [] : CarriedStyle(from, to);
+        MutableNode tail = before.IsNull ? to.LastChild : before.PreviousSibling;
         var run = new List<MutableNode>();
         for (MutableNode move = first; count-- > 0 && !move.IsNull;)
         {
@@ -2448,6 +2503,7 @@ internal sealed class HostDom
         }
 
         MoveKeeping(run, source, to, before);
+        WriteCarried(carried, tail.IsNull ? to.FirstChild : tail.NextSibling, before);
 
         for (MutableNode up = from; !up.IsNull && !up.Equals(Host) && !IsInclusiveAncestor(up, to) && IsLeftOver(up) && !up.Parent.IsNull;)
         {

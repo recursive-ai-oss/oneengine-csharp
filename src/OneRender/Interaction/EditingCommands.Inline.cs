@@ -38,7 +38,7 @@ internal sealed partial class EditingCommands
 
     private static bool HasActivatedValues(string command) => command is "bold" or "italic" or "underline" or "strikethrough" or "subscript" or "superscript";
 
-    private static bool TryColor(string? text, out (double R, double G, double B, double A) color)
+    internal static bool TryColor(string? text, out (double R, double G, double B, double A) color)
     {
         color = default;
         if (string.IsNullOrEmpty(text) || text.Length > 100 || !CssColor.TryParse(text, out CssColor c) || c.IsCurrentColor)

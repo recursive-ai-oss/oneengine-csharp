@@ -311,8 +311,8 @@ public class EditingWordAndJoinTests
     [Theory]
     [InlineData("Backspace", 2, 0, "abc &nbsp;ghi")]
     [InlineData("Backspace", 2, 3, "abc <span>def</span> i")]
-    [InlineData("Delete", 0, 3, "abc<span></span> ghi")]
-    [InlineData("Delete", 0, 4, "abc <span></span>&nbsp;ghi")]
+    [InlineData("Delete", 0, 3, "abc ghi")]
+    [InlineData("Delete", 0, 4, "abc &nbsp;ghi")]
     public void AWordRunsOnThroughInlineElements(string key, int text, int offset, string expected)
     {
         (_, InteractivePage p, MutableNode ed) = Make("abc <span>def</span> ghi");

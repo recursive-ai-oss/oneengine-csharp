@@ -1137,7 +1137,7 @@ public sealed partial class BlockLayoutEngine
             sizeH = !double.IsNaN(specH) ? specH : (!double.IsNaN(ratioH) ? ratioH : double.NaN);
             // CSS Sizing 4 §5.2: the content-based minimum size of a box with a preferred aspect ratio holds its height up, so the
             // layout finds the height itself from the ratio and its content instead of being forced to the ratio's.
-            heightFromRatio = double.IsNaN(specH) && !double.IsNaN(ratioH) && v.MinHeight.Kind == LengthKind.Auto && !v.IsScrollContainer && v.Height.Kind == LengthKind.Auto;
+            heightFromRatio = double.IsNaN(specH) && !double.IsNaN(ratioH) && v.MinHeight.Kind == LengthKind.Auto && !ScrollsIn(v.OverflowY) && v.Height.Kind == LengthKind.Auto;
         }
 
         // Grid 2 §10.2: with auto insets the static position rectangle of a box with a grid placement is its grid area.
@@ -1958,6 +1958,21 @@ public sealed partial class BlockLayoutEngine
         cb.Kind == BoxKind.Container && cb.Values.Height.Kind == LengthKind.Auto
         && !(cb.Values.Position is PositionKind.Absolute or PositionKind.Fixed && !cb.Values.Top.IsAuto && !cb.Values.Bottom.IsAuto)
         && cb.Values.Position is PositionKind.Absolute or PositionKind.Fixed;
+
+    private static bool CalcSizeBasisIsAuto(Length l)
+    {
+        for (int depth = 0; l.Kind == LengthKind.CalcSize && depth < 16; depth++)
+        {
+            if (l.CalcSize!.Any)
+            {
+                return false;
+            }
+
+            l = l.CalcSize.Basis;
+        }
+
+        return l.Kind == LengthKind.Auto;
+    }
 
     /// <summary>True when the innermost basis of a calc-size() is a content keyword, which only the box's own layout can measure.</summary>
     private static bool CalcSizeBasisIsContent(Length l)

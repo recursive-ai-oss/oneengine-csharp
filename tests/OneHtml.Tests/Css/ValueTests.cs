@@ -496,6 +496,7 @@ public class MediaAndSupportsTests
     [InlineData("(prefers-reduced-motion: reduce)", false)]
     [InlineData("(prefers-reduced-motion: no-preference)", true)]
     [InlineData("(prefers-color-scheme: dark), (hover)", true)]
+    [InlineData("not (display-mode: unframed)", true)]
     [InlineData("(scripting: none)", true)]
     [InlineData("(scripting)", false)]
     [InlineData("(unknown-feature: 1)", false)]

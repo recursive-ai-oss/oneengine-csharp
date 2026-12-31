@@ -1408,7 +1408,7 @@ public sealed partial class BlockLayoutEngine
             }
 
             double autoMin = 0;
-            if (!double.IsNaN(ratioW) && !v.IsScrollContainer)
+            if (!double.IsNaN(ratioW) && !ScrollsIn(v.OverflowX))
             {
                 GetIntrinsic(c, out autoMin, out _);
             }
@@ -1467,7 +1467,7 @@ public sealed partial class BlockLayoutEngine
         {
             // CSS Sizing 4 §5.1: an auto inline size follows from a definite block size through the preferred aspect ratio.
             cw = ratioW;
-            if (v.MinWidth.Kind == LengthKind.Auto && !v.IsScrollContainer)
+            if (v.MinWidth.Kind == LengthKind.Auto && !ScrollsIn(v.OverflowX))
             {
                 // CSS Sizing 4 §5.2: the automatic minimum size of a box with a preferred ratio is its min-content size.
                 GetIntrinsic(c, out double rmin, out _);

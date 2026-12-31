@@ -29,6 +29,10 @@ public class ImageArrivalTests
     {
         public void Forget(string address) => store.Forget(address);
 
+        public readonly HashSet<string> Pending = [];
+
+        public bool IsImagePending(Node element) => Pending.Contains(element.GetAttribute("src") ?? string.Empty);
+
         public bool TryGetElementSource(Node element, out string address) => chosen.TryGetValue(element.GetAttribute("src") ?? string.Empty, out address!);
 
         public bool TryGetImage(string address, out ImageInfo image) => store.TryGetImage(address, out image);
@@ -173,6 +177,53 @@ public class ImageArrivalTests
         }
 
         return body.Append("<p>after</p>").ToString();
+    }
+
+    // A lazy image whose fetch has begun is looked at again when another image arrives: it keeps its empty box, and is not laid out as a
+    // broken one.
+    [Theory]
+    [InlineData("width=60 height=30")]
+    [InlineData("width=60")]
+    [InlineData("width=60 alt=pic")]
+    public void APendingImageKeepsItsBox(string attributes)
+    {
+        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var chosen = new Dictionary<string, string>(StringComparer.Ordinal) { ["x.png"] = "" };
+        var page = new Surface($"<!DOCTYPE html><body><img src=x.png loading=lazy {attributes}><img src=y.png width=20 height=20><p>after</p>", bytes, W, chosen);
+        string before = page.Describe();
+        int layout = page.Page.Page.Fragments.Version;
+
+        chosen["x.png"] = "x.png";
+        page.Store.Pending.Add("x.png");
+        bytes["y.png"] = Png(20, 20, 1);
+        page.Store.Forget("y.png");
+        page.Page.ImageAvailable();
+
+        Assert.Equal(before, page.Describe());
+        Assert.Equal(layout, page.Page.Page.Fragments.Version);
+    }
+
+    // Its file then arrives: where the attributes gave the box its size and ratio it is only painted, with no layout.
+    [Theory]
+    [InlineData("width=60 height=30")]
+    [InlineData("width=60 height=30 style='height:auto'")]
+    public void APendingImageOfTheStatedSizeArrivesWithoutLayout(string attributes)
+    {
+        string html = $"<!DOCTYPE html><body><img src=x.png loading=lazy {attributes}><p>after</p>";
+        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var chosen = new Dictionary<string, string>(StringComparer.Ordinal) { ["x.png"] = "x.png" };
+        var page = new Surface(html, bytes, W, chosen);
+        page.Store.Pending.Add("x.png");
+        page.Page.ImageAvailable();
+        int layout = page.Page.Page.Fragments.Version;
+
+        bytes["x.png"] = Png(120, 60, 1);
+        page.Store.Pending.Clear();
+        page.Store.Forget("x.png");
+        page.Page.ImageAvailable();
+
+        Assert.Equal(layout, page.Page.Page.Fragments.Version);
+        Assert.Equal(new Surface(html, bytes).Paint(), page.Paint());
     }
 
     [Theory]

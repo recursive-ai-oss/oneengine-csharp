@@ -96,6 +96,12 @@ public interface IResourceResolver
     bool AllowsEmbeddedResource(RecursiveAI.OneHtml.Node element, string address) => true;
 
     /// <summary>
+    /// Whether the file of an <c>img</c> is still on its way, or is to be fetched later: neither at hand nor failed. Such an image shows
+    /// nothing yet and keeps a box of the size its style and attributes say, instead of taking the box of a broken one.
+    /// </summary>
+    bool IsImagePending(RecursiveAI.OneHtml.Node element) => false;
+
+    /// <summary>
     /// Supplies the source text of an HTML document that an <c>iframe</c>, <c>object</c> or <c>embed</c> shows (HTML Standard §4.8.5 to §4.8.7).
     /// The engine lays the document out in the element's content box and paints it into the page's display list.
     /// </summary>
