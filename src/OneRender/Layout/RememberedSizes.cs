@@ -13,7 +13,7 @@ internal sealed partial class RememberedSizes
 
     internal struct Entry
     {
-        /// <summary>NaN for an axis that did not have <c>auto</c> when recorded.</summary>
+        /// <summary>The inline and the block size in the element's own writing mode; NaN for an axis that did not have <c>auto</c> when recorded.</summary>
         public double Width, Height;
     }
 
@@ -70,8 +70,9 @@ internal sealed partial class RememberedSizes
             return length;
         }
 
-        // The sizes are kept as they lie on the page; a box in a turned frame reads them the other way round.
-        double kept = width == (v.Frame == FlowFrame.HorizontalTb) ? e.Width : e.Height;
+        // Which of the box's own axes is asked for: a box in a turned frame reads the page's the other way round.
+        bool inline = width == (v.Frame == FlowFrame.HorizontalTb) == (v.OwnFrame == FlowFrame.HorizontalTb);
+        double kept = inline ? e.Width : e.Height;
         return double.IsNaN(kept) ? length : kept;
     }
 }

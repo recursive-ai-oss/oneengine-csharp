@@ -50,4 +50,16 @@ public class RememberedSizeTests
         page.Flush();
         Assert.Equal(9, page.GetBoundingClientRect(Find(md, "t")).Height);
     }
+
+    [Fact]
+    public void TheRememberedSizeIsLogicalAndTurnsWithTheWritingMode()
+    {
+        var md = MutableDocument.Parse(Html);
+        InteractivePage page = InteractivePage.Create(md, Options());
+        page.Advance(0);
+        Find(md, "t").SetAttribute("style", "contain-intrinsic-width:auto 1px;contain-intrinsic-height:auto 1px;width:max-content;height:max-content;content-visibility:hidden;writing-mode:vertical-lr");
+        page.Flush();
+        var box = page.GetBoundingClientRect(Find(md, "t"));
+        Assert.Equal((50d, 100d), (box.Width, box.Height));
+    }
 }
