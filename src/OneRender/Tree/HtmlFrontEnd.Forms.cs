@@ -2060,12 +2060,12 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The height of a vertical widget is its size along its lines. A percentage one that does not resolve floors nothing, and these are
-    // compressible: in a flex column they shrink below it (CSS Sizing 3 section 5.2.1).
+    // compressible: in a flex column they shrink below it, down to what is fixed in a calc() (CSS Sizing 3 sections 5.2.1 and 5.2.2).
     private static void SetInlineHeight(ref ComputedValues v, double content, bool borderBox)
     {
         if (v.Height.IsPercentage && v.MinHeight.IsAuto)
         {
-            v.MinHeight = Length.Zero;
+            v.MinHeight = v.Height.Kind == LengthKind.Calc ? Length.FromPx(Math.Max(0, v.Height.Resolve(0))) : Length.Zero;
         }
         else
         {

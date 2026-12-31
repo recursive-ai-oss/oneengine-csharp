@@ -104,9 +104,9 @@ public class CompoundShorthandTests
     {
         Assert.Equal(rows, Longhand("grid", value, "grid-template-rows"));
         Assert.Equal(columns, Longhand("grid", value, "grid-template-columns"));
-        Assert.Equal(autoRows, Longhand("grid", value, "grid-auto-rows") is "initial" ? "auto" : Longhand("grid", value, "grid-auto-rows"));
-        Assert.Equal(autoColumns, Longhand("grid", value, "grid-auto-columns") is "initial" ? "auto" : Longhand("grid", value, "grid-auto-columns"));
-        Assert.Equal(flow, Longhand("grid", value, "grid-auto-flow") is "initial" ? "row" : Longhand("grid", value, "grid-auto-flow"));
+        Assert.Equal(autoRows, Longhand("grid", value, "grid-auto-rows"));
+        Assert.Equal(autoColumns, Longhand("grid", value, "grid-auto-columns"));
+        Assert.Equal(flow, Longhand("grid", value, "grid-auto-flow"));
     }
 
     [Theory]

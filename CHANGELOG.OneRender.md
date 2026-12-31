@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added (pointer states and animations of use instances)
+
+- `:hover` and `:active` match in the instance under the pointer, not in the referenced element or other instances (SVG 2 section 5.6).
+
+### Fixed (animations in use instances)
+
+- An instance styled differently from its referenced element still shows the element's animations.
+
 ### Fixed (joins, carets and presses beside the content)
 
 - A span or font without style that is all of what a join moves is left behind, as in Chrome.
