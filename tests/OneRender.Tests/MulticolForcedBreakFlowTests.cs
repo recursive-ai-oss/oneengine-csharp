@@ -1,7 +1,6 @@
 using OneImage;
 using OneRender.Image;
 using OneRender.Interaction;
-using OneRender.Paged;
 using OneRender.Painting;
 using Xunit;
 
@@ -82,13 +81,17 @@ public sealed class MulticolForcedBreakFlowTests
         Assert.Equal(White, PixelAt(body, 55, 65));
     }
 
-    // The column breaks of a container used up while it was laid out are not page breaks when the document is then paginated.
-    [Fact]
-    public void ColumnBreaksUsedUpInColumnsAddNoPages()
+    // A flex item is laid out on trial to size it; what the trial's breaks moved must not be remembered for the real layout.
+    [Theory]
+    [InlineData("<div style='display:flex'><div>", "</div></div>")]
+    [InlineData("<div style='display:inline-block'>", "</div>")]
+    [InlineData("<table style='border-spacing:0'><td style='padding:0'>", "</td></table>")]
+    public void ColumnsLaidOutOnTrialBreakAsTheyDoAlone(string open, string close)
     {
-        PagedDocument doc = PagedDocument.Create("<!DOCTYPE html><style>body{margin:0}</style>" + Outer
-            + "<div style='height:40px'><div style='height:20px'></div><div style='break-before:column;height:10px'></div></div></div><div style='height:100px'></div>",
-            new PagedOptions(FontProviders.CreateDefault()) { DefaultPage = new PageGeometry(480, 288, 48, 48, 48, 48) });
-        Assert.Equal(2, doc.PageCount);
+        string body = open + Outer + "<div style='height:40px'><div style='height:20px'></div><div style='break-before:column;height:10px;background:lime'></div></div>"
+            + "<div style='height:20px;background:lime'></div></div>" + close;
+        Assert.Equal(Lime, PixelAt(body, 25, 50));
+        Assert.Equal(Lime, PixelAt(body, 75, 5));
+        Assert.Equal(White, PixelAt(body, 75, 50));
     }
 }

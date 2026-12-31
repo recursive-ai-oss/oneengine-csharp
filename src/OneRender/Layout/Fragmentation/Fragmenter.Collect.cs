@@ -1595,7 +1595,7 @@ internal sealed partial class Fragmenter
         }
 
         // A break the strip has already made room for is an ordinary place to cut.
-        if (_kind == FragmentationKind.Column && (first ? _consumed.ContainsKey(frag) || _masked.Contains(frag) : _consumedAfter.Contains(frag)))
+        if (first ? _consumed.ContainsKey(frag) || _masked.Contains(frag) : _consumedAfter.Contains(frag))
         {
             bits &= ~ForcedMask;
         }

@@ -28,6 +28,9 @@ internal sealed partial class Fragmenter
     private readonly List<ConsumeFrame> _cf = [];
     private readonly List<int> _cmScan = [];
 
+    // The flex containers whose items this pass placed: unfolding them as well would move the items twice.
+    private readonly HashSet<int> _consumedFlex = [];
+
     // The column height balanced columns take from their forced segments; 0 when the breaks do not set it.
     private double _consumedHeight;
 
@@ -76,6 +79,9 @@ internal sealed partial class Fragmenter
         public double SegmentStart;
         public int Segments;
 
+        /// <summary>The furthest boundary a break inside the box moved content to; 0 when none did.</summary>
+        public double BreakReach;
+
         /// <summary>Where the segment the container starts in began, as the flow around it sees it.</summary>
         public double OuterStart;
     }
@@ -106,6 +112,36 @@ internal sealed partial class Fragmenter
         _consumedAt.Clear();
         _masked.Clear();
         _consumedReach.Clear();
+        _consumedFlex.Clear();
+    }
+
+    // A trial layout gave up its fragments, and their indices are used again.
+    private void DropConsumedFrom(int fragmentCount)
+    {
+        if (_consumed.Count == 0 && _consumedAfter.Count == 0 && _consumedReach.Count == 0 && _masked.Count == 0 && _consumedFlex.Count == 0)
+        {
+            return;
+        }
+
+        foreach (int frag in _consumed.Keys)
+        {
+            if (frag >= fragmentCount)
+            {
+                _consumed.Remove(frag);
+            }
+        }
+
+        foreach (int frag in _consumedReach.Keys)
+        {
+            if (frag >= fragmentCount)
+            {
+                _consumedReach.Remove(frag);
+            }
+        }
+
+        _consumedAfter.RemoveWhere(frag => frag >= fragmentCount);
+        _masked.RemoveWhere(frag => frag >= fragmentCount);
+        _consumedFlex.RemoveWhere(frag => frag >= fragmentCount);
     }
 
     private bool TryConsumeBreaks(FragmentTree tree, ref PlanInput inp)
@@ -226,6 +262,16 @@ internal sealed partial class Fragmenter
 
                 result.Segments = Math.Max(result.Segments, f.Segments);
                 LeaveConsume(f.Node, grown, h);
+                if (f.BreakReach > 0)
+                {
+                    // The boxes around one a break moved reach as far as it did; handing that up a level at a time keeps the cost
+                    // of a break independent of how deep it lies.
+                    _consumedReach[f.Node] = f.BreakReach;
+                    ConsumeFrame around = _cf[^1];
+                    around.BreakReach = Math.Max(around.BreakReach, f.BreakReach);
+                    _cf[^1] = around;
+                }
+
                 result.Reach = Math.Max(result.Reach, _cf[^1].NewEnd);
                 ConsumeFrame parent = _cf[^1];
                 if (f.Start != f.End)
@@ -313,6 +359,10 @@ internal sealed partial class Fragmenter
                     f.Boundary = j;
                     f.Shift = b + mt - top;
                     NoteConsumed(i, f.Start, f.End, b);
+                    if (_cf.Count > 1)
+                    {
+                        f.BreakReach = Math.Max(f.BreakReach, b + (1.0 / 64));
+                    }
                 }
             }
 
@@ -340,10 +390,9 @@ internal sealed partial class Fragmenter
             }
 
             bool fixedHere = f.Fixed || !GrowsWithContent(box);
-            if (h > 0 && box.Context == FormattingContext.Flex && !FlexKnown(m.Frag))
+            if (h > 0 && box.Context == FormattingContext.Flex)
             {
-                // Its items are placed here, breaks and all; unfolding it as well would move them twice.
-                AddRec(m.Frag, 0, -1);
+                _consumedFlex.Add(m.Frag);
             }
 
             PushConsume(m.Frag, top, fixedHere, f.Positioned || box.Values.Position != PositionKind.Static, f.SegmentStart);
@@ -451,11 +500,6 @@ internal sealed partial class Fragmenter
         for (int k = i - 1; k >= start && _cm[k].Flow == _cm[i].Flow && _cm[k].Group == _cm[i - 1].Group; k--)
         {
             _consumedAfter.Add(_cm[k].Frag);
-        }
-
-        for (int k = 1; k < _cf.Count; k++)
-        {
-            _consumedReach[_cf[k].Node] = boundary + (1.0 / 64);
         }
 
         if (!_consumedAt.Contains(boundary))

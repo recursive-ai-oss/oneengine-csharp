@@ -134,6 +134,7 @@ internal sealed partial class Fragmenter
     internal void DropPlansFrom(int fragmentCount)
     {
         DropRelativeFrom(fragmentCount);
+        DropConsumedFrom(fragmentCount);
         while (_fgN > 0 && _fg[_fgN - 1].Frag >= fragmentCount)
         {
             _fgN--;
@@ -180,6 +181,7 @@ internal sealed partial class Fragmenter
         _parallelDone = 0;
         _consumedHeight = 0;
         _consumedAt.Clear();
+        _consumedFlex.Clear();
         bool consumed = false;
         _ufN = 0;
         _ufBN = 0;
@@ -219,8 +221,6 @@ internal sealed partial class Fragmenter
                     NoteUnfoldHeight(inp.Box, unfoldedAt, _rows[rowMark].H, _rows[rowMark].FkCount > inp.Columns);
                 }
 
-                // The boundaries belong to this plan; a later pass over the strip, for another container or for pages, has its own.
-                _consumedAt.Clear();
                 return outH;
             }
 
