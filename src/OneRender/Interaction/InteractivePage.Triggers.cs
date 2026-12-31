@@ -12,6 +12,7 @@ public sealed partial class InteractivePage
 
     internal void SetTriggerRanges(ScriptTrigger trigger, PageTriggerRange[] ranges)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (ranges.Length == 0)
         {
             trigger.Watches = false;
@@ -47,6 +48,7 @@ public sealed partial class InteractivePage
 
     internal void AddTriggered(ScriptTrigger trigger, PageAnimation animation, AnimationTriggerAction enter, AnimationTriggerAction exit)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(animation);
         if ((uint)enter > (uint)AnimationTriggerAction.Replay || (uint)exit > (uint)AnimationTriggerAction.Replay)
         {

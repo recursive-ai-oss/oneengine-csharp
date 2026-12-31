@@ -217,7 +217,7 @@ public sealed partial class HtmlPage
         // differs in content from the recorded old style (rows are rewritten under their ids), so the boxes are generated again rather
         // than compared; the walk over the styles and the cascade are still skipped. This comes before anything below gives up on the page in place:
         // the full build that follows compares against this tree, whose styles are already the new ones, so a transition not started here is lost.
-        if (!unshown && Motion is { } motion && motion.RecalcPending(st, now, styles))
+        if (!unshown && RecalcMotion(st, now, styles))
         {
             _updater.InvalidateBoxes();
         }
@@ -332,6 +332,25 @@ public sealed partial class HtmlPage
         return false;
     }
 
+    // True when motion needs the boxes made again.
+    private bool RecalcMotion(StyledTree st, double now, StyleSource styles)
+    {
+        if (Motion is not { } motion)
+        {
+            return false;
+        }
+
+        st.ShowMovedAsAdded(false);
+        try
+        {
+            return motion.RecalcPending(st, now, styles);
+        }
+        finally
+        {
+            st.ShowMovedAsAdded(true);
+        }
+    }
+
     // Restyles in place the elements that started or stopped skipping their contents under content-visibility: auto; which boxes exist does
     // not change. False when the page cannot be patched and is to be built again.
     internal bool TryRestyleRelevance(List<int> elements, double now, CancellationToken cancellationToken)
@@ -353,7 +372,7 @@ public sealed partial class HtmlPage
             return false;
         }
 
-        Motion?.RecalcPending(st, now, _front.CurrentStyles);
+        RecalcMotion(st, now, _front.CurrentStyles);
         _updater.InvalidateBoxes();
         _updater.UpdateBoxesAndLayout(cancellationToken);
         return true;
@@ -388,7 +407,7 @@ public sealed partial class HtmlPage
             return false;
         }
 
-        if (Motion is { } motion && motion.RecalcPending(st, now, styles))
+        if (RecalcMotion(st, now, styles))
         {
             _updater.InvalidateBoxes();
         }

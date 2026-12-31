@@ -4,6 +4,40 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline triggers and progress timelines)
+
+- Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.
+- A CSS animation finishes when its scroll or view timeline passes its end, and stays pending after its style names another timeline or pauses it at the end.
+- `PageTimelineTrigger.Ranges` and `AddAnimation` throw `ObjectDisposedException` after the page is disposed.
+### Fixed (calc-size() minimum widths)
+
+- A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.
+### Fixed (styles on the clipboard)
+
+- Copied markup carries computed values: a colour written with `var()` travels as `rgb()`.
+
+### Fixed (typing style and trailing line feeds in editing hosts)
+
+- A style asked for at a caret (`execCommand("italic")`) holds over the paragraph or line break made next.
+- Deleting the last line of preformatted text keeps the empty line before it open with a `br`.
+
+### Fixed (view transitions and layers under clips)
+
+- What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
+- `view-transition-name` and `view-transition-group` reject `default` and write their keywords in lower case.
+- A layer (opacity, isolation, blend mode or filter) under a rounded or shaped clip has a smooth edge in `.Image`, as a box painted straight under it does.
+### Fixed (sizes of unrendered elements)
+
+- `GetResolvedValue` answers the sizes of an element inside `display: none` in px, not in the font-relative units written.
+
+### Fixed (word deletion)
+
+- Deleting a word removes the formatting elements and links it empties.
+
+### Fixed (computed addresses)
+
+- A quote in a computed `url()` is escaped (`\"`) instead of percent encoded.
+
 ### Fixed (positioned boxes that escape a scroller in columns)
 
 - A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.
@@ -33,6 +67,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Enter in a `plaintext-only` host breaks the line instead of splitting the block the caret is in.
 - `insertText` of a line feed alone is `insertParagraph`, so the typing style carries to the new line.
 - Backspace removes the last combining mark or Hangul jamo of a cluster, and `insertLineBreak` and pasted markup leave no emptied formatting behind.
+### Fixed (state-preserving moves)
+
+- A style change made by `moveBefore` starts CSS transitions.
+- A style query (`InteractivePage.FlushStyles`) no longer moves a stationary pointer onto other content; the next frame does.
 
 ### Fixed (balanced columns and floats at page breaks)
 

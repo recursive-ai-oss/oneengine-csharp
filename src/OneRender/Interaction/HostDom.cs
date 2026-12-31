@@ -2766,6 +2766,31 @@ internal sealed partial class HostDom
             return p;
         }
 
+        // A preserved line feed that now ends the block shows no line after it: a br holds that line open.
+        if (HoldsEmptiedLines && IsText(p.Node) && p.Offset == p.Node.Data.Length && p.Offset > 0 && p.Node.Data[^1] == '\n'
+            && PreservesBreaks(p.Node.Parent) && LastOnLine(p.Node))
+        {
+            p.Node.Parent.InsertBefore(_doc.CreateElement("br"), p.Node.NextSibling);
+            return p;
+        }
+
         return Canonical(p);
+    }
+
+    // Whether no content of its block follows a node.
+    private bool LastOnLine(MutableNode n)
+    {
+        for (; !n.IsNull && !n.Equals(Host) && !IsBlock(n); n = n.Parent)
+        {
+            for (MutableNode next = n.NextSibling; !next.IsNull; next = next.NextSibling)
+            {
+                if (IsElement(next) || (IsText(next) && next.Data.Length > 0))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }

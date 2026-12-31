@@ -11,6 +11,9 @@ public class CanonicalValueTextTests
 
     [Theory]
     [InlineData("page", "AUTO", "auto")]
+    [InlineData("view-transition-name", "maTch-element", "match-element")]
+    [InlineData("view-transition-name", "Card", "Card")]
+    [InlineData("view-transition-group", "Nearest", "nearest")]
     [InlineData("page", "Chapter", "Chapter")]
     [InlineData("paint-order", "fill stroke", "fill")]
     [InlineData("touch-action", "pan-y pan-x", "pan-x pan-y")]
@@ -43,6 +46,7 @@ public class CanonicalValueTextTests
     [InlineData("timeline-trigger-active-range-end", "COVER 100%", "cover")]
     [InlineData("scroll-timeline", "none block", "none")]
     [InlineData("scroll-timeline", "--a inline, --b block, --c y", "--a inline, --b, --c y")]
+    [InlineData("scroll-timeline", @"--a\,b inline, --c", @"--a\,b inline, --c")]
     [InlineData("view-timeline", "--a block auto auto", "--a")]
     [InlineData("view-timeline", "--a 1px 2px inline", "--a inline 1px 2px")]
     [InlineData("view-timeline", "--a block 1px 1px", "--a 1px")]
@@ -149,4 +153,12 @@ public class CanonicalValueTextTests
 
         Assert.NotNull(Text(property, sb.ToString()));
     }
+
+    // CSS View Transitions 1 section 2.1: both take a <custom-ident>, which "default" is not (CSS Values 4 section 4.2).
+    [Theory]
+    [InlineData("view-transition-name", "default")]
+    [InlineData("view-transition-group", "default")]
+    [InlineData("view-transition-group", "foo none")]
+    public void ViewTransitionNamesRejectReservedWords(string property, string value) =>
+        Assert.False(DeclarationSupport.IsSupported(property, CssTree.ParseComponentValueList(value).Values));
 }

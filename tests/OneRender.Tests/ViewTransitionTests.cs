@@ -711,4 +711,53 @@ public class ViewTransitionTests
         page.Frame(616);
         Assert.Equal((0, 0, 255), page.Pixel(130, 60));
     }
+
+    // CSS View Transitions 1 section 7.3.1: what content-visibility skips is not captured, so its name is free for another element.
+    [Fact]
+    public void SkippedContentIsNotCaptured()
+    {
+        var page = new Page("#skip{content-visibility:hidden}#inner{view-transition-name:box}");
+        MutableNode skip = page.Document.CreateElement("div");
+        skip.SetAttribute("id", "skip");
+        MutableNode inner = page.Document.CreateElement("div");
+        inner.SetAttribute("id", "inner");
+        skip.AppendChild(inner);
+        page.Box.Parent.AppendChild(skip);
+        page.Frame(0);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+
+        Assert.Contains((ViewTransitionEventKind.Ready, ViewTransitionError.None), page.Events().Concat(page.Frame(16)));
+    }
+
+    // CSS View Transitions 1 section 7.3: the picture of an inline box split over lines shows its piece on every line.
+    [Fact]
+    public void AnInlineSplitOverLinesIsCapturedWhole()
+    {
+        var page = new Page("#box{display:none}#wrap{width:40px;font-size:0}#span{view-transition-name:span;font-size:20px;line-height:20px;background:rgb(0,0,255)}"
+            + "#span i{display:inline-block;width:40px;height:20px}" + Paused
+            + "::view-transition-old(span){animation:unset}"
+            // The root picture is left out, so only the span's own picture can show it.
+            + "::view-transition{background:white}::view-transition-group(root){display:none}");
+        MutableNode wrap = page.Document.CreateElement("div");
+        wrap.SetAttribute("id", "wrap");
+        MutableNode span = page.Document.CreateElement("span");
+        span.SetAttribute("id", "span");
+        span.AppendChild(page.Document.CreateElement("i"));
+        span.AppendChild(page.Document.CreateElement("i"));
+        wrap.AppendChild(span);
+        page.Box.Parent.AppendChild(wrap);
+        page.Frame(0);
+        (int, int, int) first = page.Pixel(20, 10), second = page.Pixel(20, 30);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        wrap.SetAttribute("style", "display:none");
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal((0, 0, 255), first);
+        Assert.Equal((0, 0, 255), second);
+        Assert.Equal((first, second), (page.Pixel(20, 10), page.Pixel(20, 30)));
+    }
 }

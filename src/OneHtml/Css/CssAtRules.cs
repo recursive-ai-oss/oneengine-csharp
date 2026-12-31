@@ -171,6 +171,61 @@ public readonly struct LayerRule
     public bool IsStatement => !Node.HasBlock;
 
     /// <summary>
+    /// True when the prelude is what the rule's form takes: one or more layer names separated by commas for a statement, one name
+    /// or none for a block (CSS Cascade 5 section 6.4.1). A layer name is identifiers joined by dots with no white space, none of
+    /// them a CSS-wide keyword. An invalid rule is ignored whole.
+    /// </summary>
+    public bool IsValid
+    {
+        get
+        {
+            // Where the name being read stands: before it, after one of its identifiers, after a dot, or after white space that ends it.
+            const int Before = 0, AfterName = 1, AfterDot = 2, Ended = 3;
+            int state = Before, commas = 0;
+            foreach (ComponentValue v in Node.Prelude.Trimmed())
+            {
+                if (v.IsWhitespace)
+                {
+                    if (state == AfterDot)
+                    {
+                        return false;
+                    }
+
+                    state = state == AfterName ? Ended : state;
+                    continue;
+                }
+
+                if (v.Kind != ComponentValueKind.Token)
+                {
+                    return false;
+                }
+
+                CssToken t = v.Token;
+                if (t.Kind == CssTokenKind.Ident && state is Before or AfterDot && CssWideKeywords.FromName(t.Value) == CssWideKeyword.None)
+                {
+                    state = AfterName;
+                }
+                else if (t.Kind == CssTokenKind.Delim && v.Raw is "." && state == AfterName)
+                {
+                    state = AfterDot;
+                }
+                else if (t.Kind == CssTokenKind.Comma && state is AfterName or Ended)
+                {
+                    state = Before;
+                    commas++;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            bool ended = state is AfterName or Ended;
+            return IsStatement ? ended : commas == 0 && (ended || state == Before);
+        }
+    }
+
+    /// <summary>
     /// The layer names written in the prelude, each as its trimmed source text (a dotted name such as <c>a.b</c> is one
     /// entry). A block rule has zero entries (anonymous layer) or one; a statement has one or more.
     /// </summary>

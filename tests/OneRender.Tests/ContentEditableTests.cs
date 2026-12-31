@@ -561,7 +561,7 @@ public class ContentEditableTests
         for (int i = 0; i < list.Count; i++)
         {
             DisplayItem it = list[i];
-            if (it.Kind == ItemKind.FillRect && it.Paint.Color.B > 0.8f && it.Paint.Color.R < 0.3f)
+            if (it.Kind == ItemKind.FillRect && it.Paint.Color.B > 0.75f && it.Paint.Color.R < 0.3f) // the system colour Highlight, #0041c6 at 80% here (CSS Color 4 section 6.2)
             {
                 fill = i;
             }

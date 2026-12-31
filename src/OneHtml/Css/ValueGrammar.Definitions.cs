@@ -239,7 +239,8 @@ internal static partial class ValueGrammar
         ["animation-range-end"] = "[ <anim-range-edge> ]#",
         ["animation-range"] = "[ <anim-range-edge> <anim-range-edge>? ]#",
         // Animation Triggers 1: one trigger an animation, for now (csswg-drafts#12399), and `none` as any item of the name list.
-        ["animation-trigger"] = "[ none | <dashed-ident> <animation-action>+ ]#",
+        ["animation-trigger"] = "[ none | <dashed-ident> [ none | play | play-once | play-forwards | play-backwards | pause | reset | replay ]{1,2} ]#",
+        ["timeline-trigger-source"] = "<single-animation-timeline>#",
         ["timeline-trigger-name"] = "[ none | <dashed-ident> ]#",
         ["object-position"] = "<position>",
         ["perspective-origin"] = "<position>",
@@ -394,6 +395,8 @@ internal static partial class ValueGrammar
         ["rotate"] = "none | <angle-strict> | [ x | y | z | <number>{3} ] && <angle-strict>",
         ["hyphenate-limit-chars"] = "[ auto | <integer [1,\u221E]> ]{1,3}",
         ["view-transition-class"] = "none | <ident-not:none>+",
+        ["view-transition-group"] = "normal | contain | nearest | <custom-ident>",
+        ["view-transition-name"] = "none | match-element | auto | <custom-ident>",
         // CSS Gap Decorations 1: the longhands take lists, the insets lengths.
         ["column-rule-inset-cap-start"] = "<inset-value>",
         ["column-rule-inset-cap-end"] = "<inset-value>",
