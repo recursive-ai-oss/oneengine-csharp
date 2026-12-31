@@ -703,7 +703,9 @@ internal sealed partial class AnimationController
 
             int ti = entryOf[p];
             bool allowDiscrete = Pick(after.TransitionBehavior, ti);
-            if (!PropertyAnimator.IsAnimatable(id) || (!PropertyAnimator.IsInterpolable(id) && !allowDiscrete))
+            // A running transition is looked at even when transition-behavior no longer lets one start: a new value cancels it (CSS
+            // Transitions 1 section 3).
+            if (!PropertyAnimator.IsAnimatable(id) || (!PropertyAnimator.IsInterpolable(id) && !allowDiscrete && !IsTransitioning(e, id)))
             {
                 continue;
             }
