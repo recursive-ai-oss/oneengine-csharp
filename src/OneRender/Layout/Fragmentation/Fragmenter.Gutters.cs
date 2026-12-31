@@ -58,7 +58,11 @@ internal sealed partial class Fragmenter
                 seen++; // bounds the passes over the items as well as the cuts kept
                 double cut = end - Math.Max(start, boundary);
                 // With an item to break before after the gutter and none across it, the plain cut already starts the next column there.
-                if (PlainCutSkips(fFrag, y, y + gap))
+                // A grid of automatic height keeps a gutter that an item spans: cutting it would shorten the grid beside that item.
+                if (autoHeight && Spanned(fFrag, y, y + gap))
+                {
+                }
+                else if (PlainCutSkips(fFrag, y, y + gap))
                 {
                     shift += cut;
                 }
@@ -103,6 +107,23 @@ internal sealed partial class Fragmenter
         }
 
         return true;
+    }
+
+    private bool Spanned(int grid, double gutterStart, double gutterEnd)
+    {
+        for (int c = _t.FirstChildOf(grid); c >= 0; c = _t.NextSiblingOf(c))
+        {
+            if ((FragmentKind)_t.KindOf(c) == FragmentKind.Box && InFlowBox(c))
+            {
+                Rect r = _t.BorderBoxOf(c);
+                if (r.Y < gutterStart + Eps && r.Bottom > gutterEnd - Eps)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private bool PlainCutSkips(int grid, double gutterStart, double gutterEnd)

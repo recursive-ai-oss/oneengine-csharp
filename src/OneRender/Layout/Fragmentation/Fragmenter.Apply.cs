@@ -2324,7 +2324,7 @@ internal sealed partial class Fragmenter
     private bool GridBreakBottom(int grid, int firstChild, double cTop, double cut, out double end)
     {
         end = double.NaN;
-        bool pushed = false;
+        bool pushed = false, forced = false;
         double endArea = double.NaN, pushedArea = double.PositiveInfinity;
         for (int ch = firstChild; ch >= 0; ch = _t.NextSiblingOf(ch))
         {
@@ -2345,6 +2345,7 @@ internal sealed partial class Fragmenter
             if (top >= cut - Eps && bottom > top + Eps)
             {
                 pushed = true;
+                forced |= (ChainBits(ch, true, out _) & ForcedMask) != 0;
                 pushedArea = placed ? Math.Min(pushedArea, r.Y + areaOffset) : pushedArea;
             }
             else if (bottom <= cut + Eps && (double.IsNaN(end) || bottom > end))
@@ -2354,8 +2355,9 @@ internal sealed partial class Fragmenter
             }
         }
 
-        // Rows with nothing in them between the last row before the break and the one after it run on to the break themselves.
-        return pushed && !double.IsNaN(end) && !(pushedArea < double.MaxValue && pushedArea - endArea > RowGutter(grid) + Eps);
+        // Rows with nothing in them between the last row before the break and the one after it run on to the break themselves, and a
+        // forced break uses up what is left of the column (Break 3 section 4).
+        return pushed && !forced && !double.IsNaN(end) && !(pushedArea < double.MaxValue && pushedArea - endArea > RowGutter(grid) + Eps);
     }
 
     // CSS Break 3 §5.4: with box-decoration-break: slice the box is drawn as if cut from one unfragmented box, so the corners that

@@ -38,6 +38,26 @@ public class GridFragmentTrackTests
         Assert.Equal(50, l.Pieces("g")[1].Height, 2);
     }
 
+    [Fact]
+    public void AForcedBreakBeforeARowRunsTheGridToTheEndOfTheColumn()
+    {
+        var l = Grid(72, "grid-template-rows:repeat(3,20px);row-gap:10px", Item("a", "grid-row:1") + Item("b", "grid-row:2;break-before:column"));
+        Assert.Equal(72, l.Pieces("g")[0].Height, 2);
+    }
+
+    [Fact]
+    public void AGutterThatAnItemSpansIsKeptInAGridOfAutomaticHeight()
+    {
+        var l = Grid(80, "grid-template-rows:repeat(3,70px);row-gap:10px", Item("a", "grid-row:1/4;grid-column:1") + Item("b", "grid-row:1;grid-column:2") + Item("c", "grid-row:3;grid-column:2"));
+        double total = 0;
+        foreach (var piece in l.Pieces("g"))
+        {
+            total += piece.Height;
+        }
+
+        Assert.Equal(230, total, 2);
+    }
+
     private const string Sub = "display:grid;grid-template-rows:subgrid;grid-template-columns:subgrid;grid-column:1/-1;grid-row:2/-2;";
 
     private static MulticolTests.Lay Subgrid(double columnHeight, string subStyle, string items) =>
