@@ -43,7 +43,8 @@ public class ComputedCanonicalValueTests
     [InlineData("rotate", "400grad x", "x 360deg")]
     [InlineData("rotate", "0 0 -1 90deg", "-90deg")]
     [InlineData("will-change", "scroll-position, contents", "scroll-position, contents")]
-    [InlineData("font-variation-settings", "\"wght\" 100, \"wdth\" 200, \"wght\" calc(1em / 1px)", "\"wdth\" 200, \"wght\" 40")]
+    // CSS Values 4 section 6.1.1: a font-relative length in a font property is of the parent's font, here the initial 16px.
+    [InlineData("font-variation-settings", "\"wght\" 100, \"wdth\" 200, \"wght\" calc(1em / 1px)", "\"wdth\" 200, \"wght\" 16")]
     [InlineData("animation-timing-function", "linear(0% 0, 100% 1)", "linear(0 0%, 1 100%)")]
     [InlineData("animation-timing-function", "steps(calc(5 / 2), start)", "steps(3, start)")]
     [InlineData("grid-template-rows", "1px [a] repeat(1, 2px 3px) [b] 4px", "1px [a] repeat(1, 2px 3px) [b] 4px")]
