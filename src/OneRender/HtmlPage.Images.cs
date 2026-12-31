@@ -10,6 +10,10 @@ namespace OneRender;
 
 public sealed partial class HtmlPage
 {
+    // Kept from one arrival to the next, so that a picture that only needs painting costs no allocation.
+    private readonly List<int> _arrivedRemade = [], _arrivedTaken = [], _arrivedRepainted = [];
+    private readonly List<(int Node, double Ratio, StyleId Style)> _arrivedBefore = [];
+
     /// <summary>True when the host now chooses another source for some img than the one its box shows.</summary>
     internal bool ImageChoicesMoved()
     {
@@ -56,8 +60,12 @@ public sealed partial class HtmlPage
         }
 
         _front.CurrentStyles = styles;
-        List<int>? remade = null, taken = null, repainted = null;
-        List<(int Node, double Ratio, StyleId Style)>? before = null;
+        List<int> remade = _arrivedRemade, taken = _arrivedTaken, repainted = _arrivedRepainted;
+        List<(int Node, double Ratio, StyleId Style)> before = _arrivedBefore;
+        remade.Clear();
+        taken.Clear();
+        repainted.Clear();
+        before.Clear();
         for (int i = 0; i < st.Count; i++)
         {
             if (st.IsFreeSlot(i) || (i != 0 && st.ParentOf(i) < 0) || (StyledNodeKind)st.KindOf(i) != StyledNodeKind.Element || st.SourceIndexOf(i) < 0)
@@ -87,7 +95,7 @@ public sealed partial class HtmlPage
 
                     if (repaint)
                     {
-                        (repainted ??= []).Add(i);
+                        repainted.Add(i);
                     }
 
                     break;
@@ -98,7 +106,7 @@ public sealed partial class HtmlPage
                 case "canvas":
                     if (_front.RefreshCanvas(element, i))
                     {
-                        (repainted ??= []).Add(i);
+                        repainted.Add(i);
                     }
 
                     break;
@@ -110,17 +118,17 @@ public sealed partial class HtmlPage
                     {
                         if (!string.Equals(source, st.ReplacedSourceOf(i), System.StringComparison.Ordinal))
                         {
-                            (repainted ??= []).Add(i);
+                            repainted.Add(i);
                         }
                     }
                     else if (Motion?.MovesUnder(st, i) != true && _front.TryTakeImage(element, i, resolver))
                     {
-                        (taken ??= []).Add(i);
-                        (before ??= []).Add((i, ratio, style));
+                        taken.Add(i);
+                        before.Add((i, ratio, style));
                     }
                     else
                     {
-                        (remade ??= []).Add(i);
+                        remade.Add(i);
                     }
 
                     break;
@@ -128,13 +136,13 @@ public sealed partial class HtmlPage
         }
 
         bool sprites = _front.SpriteFilesArrived(resolver);
-        if (remade is null && taken is null && repainted is null && !sprites)
+        if (remade.Count == 0 && taken.Count == 0 && repainted.Count == 0 && !sprites)
         {
             relaid = false;
             return true;
         }
 
-        if (remade is not null)
+        if (remade.Count != 0)
         {
             DocumentStyles view = styles.ToSnapshot();
             foreach (int node in remade)
@@ -163,7 +171,7 @@ public sealed partial class HtmlPage
             }
         }
 
-        if (taken is not null)
+        if (taken.Count != 0)
         {
             // The rules for a missing image may have shaped the style, so it is computed again.
             foreach (int node in taken)
@@ -173,8 +181,8 @@ public sealed partial class HtmlPage
         }
 
         _updater.Restyle();
-        bool layout = remade is not null || sprites;
-        if (!layout && before is not null)
+        bool layout = remade.Count != 0 || sprites;
+        if (!layout)
         {
             foreach ((int node, double ratio, StyleId style) in before)
             {
@@ -192,7 +200,7 @@ public sealed partial class HtmlPage
             return true;
         }
 
-        if (taken is not null)
+        if (taken.Count != 0)
         {
             foreach (int node in taken)
             {
@@ -201,7 +209,7 @@ public sealed partial class HtmlPage
         }
 
         _updater.UpdateBoxesAndLayout(cancellationToken);
-        if (repainted is not null)
+        if (repainted.Count != 0)
         {
             _updater.Boxes.TouchNodes(repainted);
         }
@@ -252,7 +260,8 @@ public sealed partial class HtmlPage
 
         ComputedValues old = st.Styles[was];
         old.BrokenImage = st.Styles[now].BrokenImage;
-        return old.Equals(st.Styles[now]);
+        // Not old.Equals, which boxes both.
+        return ComputedValues.ValueEquals(in old, in st.Styles[now]);
     }
 
     // The ratio layout takes from the file itself; 0 when it has none.

@@ -31,9 +31,22 @@ public class ImageArrivalTests
 
         public readonly HashSet<string> Pending = [];
 
-        public bool IsImagePending(Node element) => Pending.Contains(element.GetAttribute("src") ?? string.Empty);
+        public bool IsImagePending(Node element) => Pending.Contains(Source(element));
 
-        public bool TryGetElementSource(Node element, out string address) => chosen.TryGetValue(element.GetAttribute("src") ?? string.Empty, out address!);
+        // Reading an attribute makes a string; this host keeps them, so that what an arrival allocates is the engine's.
+        private readonly Dictionary<Node, string> _sources = [];
+
+        private string Source(Node element)
+        {
+            if (!_sources.TryGetValue(element, out string? source))
+            {
+                _sources[element] = source = element.GetAttribute("src") ?? string.Empty;
+            }
+
+            return source;
+        }
+
+        public bool TryGetElementSource(Node element, out string address) => chosen.TryGetValue(Source(element), out address!);
 
         public bool TryGetImage(string address, out ImageInfo image) => store.TryGetImage(address, out image);
 
@@ -85,6 +98,25 @@ public class ImageArrivalTests
         public string Describe() => Page.Page.Boxes.Dump() + Page.Page.Fragments.Dump();
 
         public DamageRegion Damage => _list.Damage;
+
+        public void ClearDamage() => _list.ClearDamage();
+
+        // Paints after a change and tells what the paint allocated.
+        public long Repaint()
+        {
+            _options = _options with { Scroll = Page.Page.Scroll };
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Page.Repaint(_painter, _list, in _options);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        public void FullPaint() => _painter.Paint(Page.Page.Fragments, _list, _options with { Scroll = Page.Page.Scroll });
+
+        public byte[] Pixels(int height)
+        {
+            Paint();
+            return DisplayListRasterizer.Render(_list.Current, W, height, new RasterOptions { Images = Store }).Pixels;
+        }
     }
 
     private static readonly string[] Containers =
@@ -224,6 +256,125 @@ public class ImageArrivalTests
 
         Assert.Equal(layout, page.Page.Page.Fragments.Version);
         Assert.Equal(new Surface(html, bytes).Paint(), page.Paint());
+    }
+
+    // Images of a long page arrive one at a time at the size the page already gave them: each is patched into the display list, damaging its
+    // own rectangle only, and once warm allocates nothing in the paint. The list ends as a full paint of the same state would leave it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ArrivalsAtTheStatedSizeAreEachPatchedIntoALongList(bool pending)
+    {
+        const int Count = 8, Height = 3000;
+        var html = new StringBuilder("<!DOCTYPE html><style>body{margin:0;font:10px/12px sans-serif}p{margin:0;background:#eee}img{display:block}</style><body>");
+        for (int i = 0; i < Count; i++)
+        {
+            html.Append($"<p>line {i} before the picture</p><img src=i{i}.png loading=lazy width=60 height=30>");
+        }
+
+        // Two of them show one file, and one stands far below the viewport.
+        html.Append("<p>again</p><img src=i7.png width=60 height=30>");
+        for (int i = 0; i < 150; i++)
+        {
+            html.Append($"<p>row {i} of a long page</p>");
+        }
+
+        html.Append("<img src=far.png width=60 height=30>");
+        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
+        var names = Enumerable.Range(0, Count).Select(i => $"i{i}.png").Append("far.png").ToList();
+        foreach (string name in names)
+        {
+            chosen[name] = name;
+        }
+
+        // A lazy image not yet asked for shows nothing; asked for, its file is on the way.
+        if (pending)
+        {
+            names.ForEach(name => chosen[name] = "");
+        }
+
+        var page = new Surface(html.ToString(), bytes, W, chosen);
+        if (pending)
+        {
+            names.ForEach(name => chosen[name] = name);
+            page.Store.Pending.UnionWith(names);
+            page.Page.ImageAvailable();
+        }
+
+        page.Paint();
+        // A pending image that goes away again is not pending as it was before its first arrival, so only the other case goes round again.
+        int rounds = pending ? 1 : 3;
+        for (int round = 0; round < rounds; round++)
+        {
+            int layout = page.Page.Page.Fragments.Version;
+            for (int i = 0; i < names.Count; i++)
+            {
+                bytes[names[i]] = Png(120, 60, i + 1);
+                page.Store.Pending.Remove(names[i]);
+                page.Store.Forget(names[i]);
+                page.ClearDamage();
+                int patched = page.Patched;
+                // The host decodes the file on its own account.
+                Assert.True(page.Store.TryGetImage(names[i], out _));
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                page.Page.ImageAvailable();
+                long arrival = GC.GetAllocatedBytesForCurrentThread() - before;
+                long paint = page.Repaint();
+
+                Assert.Equal(patched + 1, page.Patched);
+                Assert.Equal(layout, page.Page.Page.Fragments.Version);
+                // The first arrivals size the buffers, the list's among them, which grows by an item each time.
+                if (round == 2)
+                {
+                    Assert.Equal((0, 0), (arrival, paint));
+                }
+                else if (i is > 0 and < Count)
+                {
+                    Assert.Equal(0, arrival);
+                }
+
+                var rects = new List<RectF>();
+                for (int r = 0; r < page.Damage.Count; r++)
+                {
+                    rects.Add(page.Damage[r]);
+                }
+
+                float[] tops = i == Count ? [(Count * 42) + 42 + (150 * 12)] : i == 7 ? [(7 * 42) + 12, (Count * 42) + 12] : [(i * 42) + 12];
+                Assert.Equal(tops.Select(y => new RectF(0, y, 60, 30)), rects.OrderBy(r => r.Y));
+            }
+
+            var fresh = new Surface(html.ToString(), bytes, W, chosen);
+            Assert.Equal(fresh.Pixels(Height), page.Pixels(Height));
+
+            // The pictures go away again, so the next round brings them to a page that has held them before.
+            foreach (string name in names)
+            {
+                bytes.Remove(name);
+                page.Store.Forget(name);
+            }
+
+            if (pending)
+            {
+                page.Store.Pending.UnionWith(names);
+            }
+
+            page.Page.ImageAvailable();
+            page.FullPaint();
+        }
+    }
+
+    // A picture drawn as a background as well is not only its img's own: the list is painted again.
+    [Fact]
+    public void AnArrivalAlsoDrawnAsABackgroundIsPaintedEverywhere()
+    {
+        const string Html = "<!DOCTYPE html><body style='margin:0'><img src=x.png width=60 height=30><div style='width:60px;height:30px;background:url(x.png)'></div>";
+        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var page = new Surface(Html, bytes);
+        bytes["x.png"] = Png(120, 60, 1);
+        page.Store.Forget("x.png");
+        page.Page.ImageAvailable();
+        Assert.Equal(new Surface(Html, bytes).Paint(), page.Paint());
     }
 
     [Theory]
