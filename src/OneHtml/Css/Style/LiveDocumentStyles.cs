@@ -1202,8 +1202,8 @@ public sealed class LiveDocumentStyles
     }
 
     // The style of an element of a use element's instance, as DocumentStyles.GetInstanceStyle, under the current state.
-    internal ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent) =>
-        _engine.Compute(element, parent, _cur.ForInstance(root.Index));
+    internal ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent, Node hover = default, Node active = default) =>
+        _engine.Compute(element, parent, _cur.ForInstance(root.Index, hover, active));
 
     // The style of an element without its author-origin declarations; made on each call.
     internal ComputedStyle GetRevertedStyle(Node element)

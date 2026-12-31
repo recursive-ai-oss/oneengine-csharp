@@ -47,8 +47,11 @@ internal readonly struct StyleSource
     /// The style of an element in the instance a use element makes of <paramref name="root"/> (SVG 2 section 5.6): selectors see the root as the
     /// top of a tree of its own, and it inherits from <paramref name="parent"/>.
     /// </summary>
-    public ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent) =>
-        _live is not null ? _live.GetInstanceStyle(element, root, parent) : _snapshot!.GetInstanceStyle(element, root, parent);
+    public ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent, Node hover = default, Node active = default) =>
+        _live is not null ? _live.GetInstanceStyle(element, root, parent, hover, active) : _snapshot!.GetInstanceStyle(element, root, parent, hover, active);
+
+    /// <summary>The elements the pointer is over and presses.</summary>
+    public (Node Hover, Node Active) Pointer => _live is not null ? (_live.Hover, _live.Active) : (_snapshot!.Context.Hover, _snapshot.Context.Active);
 
     public ComputedStyle GetRevertedStyle(Node element) =>
         _live is not null ? _live.GetRevertedStyle(element) : _snapshot!.GetRevertedStyle(element);

@@ -93,6 +93,7 @@ public sealed partial class HtmlPage
         }
 
         _countAfterSheets |= countNow;
+        Tree.HtmlFrontEnd.MarkUseDrawings(Styled);
         if (counterStyles.Count > 0 && !_front.TryTakeCounterStyles(after, counterStyles))
         {
             return "counter style rules";

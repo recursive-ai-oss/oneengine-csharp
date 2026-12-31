@@ -45,6 +45,12 @@ internal struct PlanInput
     /// </summary>
     public bool CutRows;
 
+    /// <summary>The columns in a row of the outer container when it balances the last row of a wrapped grid that holds this container alone; 0 otherwise.</summary>
+    public int NestOuterRow;
+
+    /// <summary><c>column-wrap: wrap</c> without a column height: the columns that forced breaks add make further rows.</summary>
+    public bool WrapForced;
+
     /// <summary>The nested container holds absolutely positioned boxes.</summary>
     public bool NestOof;
 
@@ -107,6 +113,7 @@ internal sealed partial class Fragmenter
         _rowN = 0;
         _spanN = 0;
         _pN = 0;
+        _unevenN = 0;
         _fgN = 0;
         ClearRelative();
         if (_bmUsed)
@@ -161,7 +168,9 @@ internal sealed partial class Fragmenter
         PlanInput inp = input;
         UnshiftRelative(tree, inp.Frag, inp.ColW);
         _overflownSpanners.Clear();
-        if (!inp.Nested)
+        // A nested container with positioned boxes keeps the blocks around a spanner whole: its outer columns do not yet place a
+        // positioned box whose containing block the spanner splits.
+        if (!inp.Nested || !inp.NestOof)
         {
             inp.StripH += LiftSpanners(tree, inp.Frag);
         }
@@ -225,6 +234,10 @@ internal sealed partial class Fragmenter
     }
 
     private double[] _wsz = new double[8];
+
+    // The rows of wrapped containers whose rows differ in height (see RowRecord.Uneven): where each starts and how tall it is.
+    private (double Top, double Height)[] _uneven = [];
+    private int _unevenN;
 
     // Whether the candidates in [c0, c1) hold an authored forced break with content after it (a forced break at the very end of the content
     // starts nothing, and the breaks an unfolded flex container carries are the fragmenter's own, so neither makes columns beyond the count).
@@ -495,6 +508,15 @@ internal sealed partial class Fragmenter
                     count = sr.Count;
                 }
 
+                // Multicol 2 section 4.4: with column-wrap: wrap the columns forced breaks add beyond the column count start new rows,
+                // each as tall as its tallest column when no column height sets one.
+                double wrapped = double.NaN;
+                if (inp.WrapForced && spans == 0 && inp.Columns > 0 && count > inp.Columns && AllForced(c0, c1, count, ce))
+                {
+                    wrapped = NoteUnevenRows(ref row, inp.Columns, inp.RowGap, out h);
+                    plan.Wrap = true;
+                }
+
                 for (int i = 0; i < _fkN; i++)
                 {
                     if (_pN == _pYs.Length)
@@ -538,7 +560,7 @@ internal sealed partial class Fragmenter
                 }
                 else
                 {
-                    cursor += h;
+                    cursor += double.IsNaN(wrapped) ? h : wrapped;
                     stripPos = balancedLast ? inp.StripH : ce;
                     stripReach = Math.Max(stripReach, ce);
                     prevSpanner = false;
@@ -635,10 +657,49 @@ internal sealed partial class Fragmenter
         return cursor;
     }
 
+    // Whether every one of the count columns after the first starts at a forced break.
+    private bool AllForced(int c0, int c1, int count, double contentEnd)
+    {
+        int forced = 0;
+        for (int i = c0; i < c1; i++)
+        {
+            forced += _c[i].Forced && (_c[i].Bits & BreakBits.Unfolded) == 0 && _c[i].Ye < contentEnd - Eps ? 1 : 0;
+        }
+
+        return forced >= count - 1;
+    }
+
+    // The heights and offsets of the rows the recorded columns make, perRow to a row. Returns the height of all rows with their gaps.
+    private double NoteUnevenRows(ref RowRecord row, int perRow, double gap, out double firstHeight)
+    {
+        row.Uneven = _unevenN + 1;
+        double top = 0;
+        firstHeight = 0;
+        for (int first = 0; first < _fkN; first += perRow)
+        {
+            double height = 0;
+            for (int k = first; k < Math.Min(_fkN, first + perRow); k++)
+            {
+                height = Math.Max(height, _fkYe[k] - _fkYs[k] + _fkT[k] + _fkB[k]);
+            }
+
+            if (_unevenN == _uneven.Length)
+            {
+                Array.Resize(ref _uneven, Math.Max(8, _unevenN * 2));
+            }
+
+            _uneven[_unevenN++] = (top, height);
+            firstHeight = first == 0 ? height : firstHeight;
+            top += height + gap;
+        }
+
+        return top - gap;
+    }
+
     // Slices the nested container's content into rows of columns (see NestedRowSize for the heights; auto: the first row first tall and the
     // later ones rest tall), balancing the row that ends the content when asked, and leaves the fragmentainers recorded. cost is the worst
     // rule the cut breaks: 0 none, 1 orphans or widows, 2 an avoid rule, 3 content that does not fit.
-    private void NestedSlice(double first, double rest, double spec, int cols, bool balance, double ce, out int cost, out double balancedH)
+    private void NestedSlice(double first, double rest, double spec, int cols, bool balance, double ce, out int cost, out double balancedH, bool emptyOk = true)
     {
         bool definite = !double.IsNaN(spec);
         // Rows past the container's height (overflow) are as tall as the outer columns, so one more row of that size ends the list.
@@ -671,10 +732,10 @@ internal sealed partial class Fragmenter
         }
 
         ClearRecord();
-        _emptyOk = true;
+        _emptyOk = emptyOk;
         _nestMode = true;
         _nestTail = 0;
-        _monoH = rest; // content that fits a whole outer column is moved to one, not cut
+        _monoH = emptyOk ? rest : 0; // content that fits a whole outer column is moved to one, not cut
         SliceResult res = Slice(0, CandidateCount, 0, ce, new ReadOnlySpan<double>(_nestSizes, 0, n), int.MaxValue, true);
         _emptyOk = false;
         balancedH = double.NaN;
@@ -700,6 +761,45 @@ internal sealed partial class Fragmenter
         cost = res.Overflow ? 4 : res.MaxLevel;
         // Content that does not fit a whole outer column, cut or not.
         _nestedDidNotFit |= res.Overflow || res.MaxExtent > rest + Eps;
+    }
+
+    // Multicol 1 section 7 with Multicol 2 section 4.4: the outer container balances the last row of its grid, so the rows of nested
+    // columns that fall in it share what is left among all their columns. The rows before it are full outer columns. Returns one
+    // more than the first such row, or 0 when the content does not get shorter.
+    private int BalanceOuterRow(double rest, int cols, int outerRow, double ce, ref double balancedH)
+    {
+        int rows = (_fkN + cols - 1) / cols;
+        int start = (rows - 1) / outerRow * outerRow;
+        if ((long)cols * outerRow > 4096)
+        {
+            return 0;
+        }
+
+        double ys = start == 0 ? 0 : _fkYs[start * cols];
+        _nestMode = true;
+        double h = Balance(0, CandidateCount, ys, ce, cols * outerRow, rest);
+        int tail = 0;
+        if (h < rest - Eps)
+        {
+            _fkN = start * cols;
+            Slice(0, CandidateCount, ys, ce, h, int.MaxValue, true);
+            balancedH = h;
+            tail = start + 1;
+        }
+
+        _nestMode = false;
+        return tail;
+    }
+
+    private bool FirstRowEmpty(int cols)
+    {
+        int empty = 0;
+        while (empty < cols && empty < _fkN && _fkYe[empty] - _fkYs[empty] < Eps)
+        {
+            empty++;
+        }
+
+        return empty == cols && _fkN > cols;
     }
 
     // The columns planned for the container with fragment frag, when they are all the same height after the first: where the content box
@@ -752,6 +852,22 @@ internal sealed partial class Fragmenter
         }
 
         NestedSlice(first, rest, spec, cols, inp.Balance, ce, out int cost, out double balancedH);
+        if (inp.NestAvoidBefore && first < rest - Eps && FirstRowEmpty(cols))
+        {
+            // Leaving the whole first row empty is a break before the container, which is to be avoided: cutting the content where it
+            // stands breaks a rule of the same rank at worst and is then preferred (Fragmentation 3 section 4.4).
+            NestedSlice(first, rest, spec, cols, inp.Balance, ce, out int cutCost, out double cutBalanced, false);
+            if (cutCost <= 2)
+            {
+                cost = cutCost;
+                balancedH = cutBalanced;
+            }
+            else
+            {
+                NestedSlice(first, rest, spec, cols, inp.Balance, ce, out cost, out balancedH);
+            }
+        }
+
         double lead = 0;
         bool pushed = false;
         if (first < rest - Eps && cost > 0)
@@ -773,6 +889,12 @@ internal sealed partial class Fragmenter
                     NestedSlice(first, rest, spec, cols, inp.Balance, ce, out _, out balancedH);
                 }
             }
+        }
+
+        int tail = 0;
+        if (inp.NestOuterRow > 1 && inp.Balance && !definite && _fkN > 0)
+        {
+            tail = BalanceOuterRow(rest, cols, inp.NestOuterRow, ce, ref balancedH);
         }
 
         int count = _fkN;
@@ -824,6 +946,11 @@ internal sealed partial class Fragmenter
             colLastH = Math.Min(lastCap, double.IsNaN(balancedH) ? lastExt : Math.Max(balancedH, lastExt));
             // min-height makes the container taller than its content; the extra room is in its last row of columns.
             double before = lead + (contentRows == 1 ? 0 : first + ((contentRows - 2) * rest));
+            if (tail > 0)
+            {
+                before = lead + (tail == 1 ? 0 : first + ((tail - 2) * rest)) + ((contentRows - tail) * balancedH);
+            }
+
             colLastH = Math.Min(lastCap, Math.Max(colLastH, inp.NestMinH - before));
             total = before + colLastH + Math.Max(0, inp.StripH - ce);
             if (inp.NestOof && ce - cs < 1)
@@ -890,6 +1017,7 @@ internal sealed partial class Fragmenter
             LastH = colLastH,
             ContentRows = contentRows,
             SubRows = subRows,
+            Tail = tail,
             OutH = total,
             Columns = count,
             MaxRowColumns = count,
