@@ -49,6 +49,12 @@ public sealed partial class MutableDocument
     {
         int s = Check(node);
         int root = TreeRootOf(s);
+        // DOM §4.2.2: a shadow tree has its host's node document, so a shadow tree whose host is template content is one too.
+        while (_kind[root] == (byte)NodeKind.ShadowRoot && _owner[root] >= 0)
+        {
+            root = TreeRootOf(_owner[root]);
+        }
+
         if (_kind[root] != (byte)NodeKind.DocumentFragment || _owner[root] < 0)
         {
             return this;

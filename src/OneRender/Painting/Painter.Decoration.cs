@@ -264,7 +264,7 @@ public sealed partial class Painter
 
     // A box of the element's own stretched over its scrollable area.
     private static RectF Scrollable(in RectF r, in ScrollRange range) =>
-        new(r.X + C(range.MinX), r.Y, r.Width + C(range.MaxX - range.MinX), r.Height + C(range.MaxY));
+        new(r.X + C(range.MinX), r.Y + C(range.MinY), r.Width + C(range.MaxX - range.MinX), r.Height + C(range.MaxY - range.MinY));
 
     private void PushLocalClip(ItemId id, in RectF r, in CornerRadii radii)
     {
@@ -1304,6 +1304,37 @@ public sealed partial class Painter
         _cellClip = RectF.Empty;
     }
 
+    // The positioning area of a box before pixel snapping, in the layout's 1/64 px steps; false where the area in use is not the
+    // plain box (a table layer's, a sliced piece's), which snapping it again shows.
+    private bool ExactArea(int f, BackgroundBoxKind kind, in RectF snapped, out double x, out double y, out double w, out double h)
+    {
+        Rect bb = _tree.BorderBoxOf(f);
+        x = _absX[f];
+        y = _absY[f];
+        w = bb.Width;
+        h = bb.Height;
+        if (kind != BackgroundBoxKind.BorderBox)
+        {
+            Insets b = _tree.BorderOf(f);
+            Insets p = kind == BackgroundBoxKind.ContentBox ? _tree.PaddingOf(f) : default;
+            x += b.Left + p.Left;
+            y += b.Top + p.Top;
+            w = Math.Max(0, w - b.Left - b.Right - p.Left - p.Right);
+            h = Math.Max(0, h - b.Top - b.Bottom - p.Top - p.Bottom);
+        }
+
+        if (kind == BackgroundBoxKind.MarginBox || SnapRect(x, y, w, h) != snapped)
+        {
+            return false;
+        }
+
+        x = Trunc64(x * _dpr) / _dpr;
+        y = Trunc64(y * _dpr) / _dpr;
+        w = Trunc64(w * _dpr) / _dpr;
+        h = Trunc64(h * _dpr) / _dpr;
+        return true;
+    }
+
     // Backgrounds 4 §3.7: an even-odd clip of the border edge and the padding edge leaves the ring the borders occupy.
     private void PushBorderRingClip(int f, ItemId id, in BoxGeometry g)
     {
@@ -1482,6 +1513,7 @@ public sealed partial class Painter
 
         // An image drawn once on an axis covers whole device pixels there: its size and then its offset are rounded, as Chrome does, so that
         // it lines up with the snapped box edges. A repeated axis keeps the exact size and phase.
+        double exactW = tw, exactH = th;
         if (rx == BackgroundRepeatKind.NoRepeat)
         {
             tw = SnapLength(tw);
@@ -1499,6 +1531,14 @@ public sealed partial class Painter
         bool repX = rx != BackgroundRepeatKind.NoRepeat, repY = ry != BackgroundRepeatKind.NoRepeat;
         x0 = repX ? x0 : Snap(x0);
         y0 = repY ? y0 : Snap(y0);
+        // A single image that does not fill its area is placed from the area's and its own exact geometry, and only the result is
+        // snapped: two boxes that centre it on the same point then draw it on the same pixels, however their own edges fall.
+        if (attach == BackgroundAttachmentKind.Scroll && !canvas && ExactArea(f, originKind, in origin, out double ex, out double ey, out double ew, out double eh))
+        {
+            x0 = rx == BackgroundRepeatKind.NoRepeat && tw < origin.Width ? Snap(ex + pos.X.Resolve(ew - exactW)) : x0;
+            y0 = ry == BackgroundRepeatKind.NoRepeat && th < origin.Height ? Snap(ey + pos.Y.Resolve(eh - exactH)) : y0;
+        }
+
         if (rx == BackgroundRepeatKind.Space)
         {
             int n = (int)Math.Floor((origin.Width / tw) + 1e-9);
