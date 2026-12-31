@@ -55,6 +55,12 @@ public sealed partial class HtmlFrontEnd
         }
 
         _svgCopies.Clear();
+        MarkUseDrawings(tree);
+    }
+
+    // Also after the rules changed: an instance may be styled otherwise although no element's own style is.
+    internal static void MarkUseDrawings(StyledTree tree)
+    {
         int node = tree.Root.IsNull ? -1 : 0;
         while (node >= 0)
         {

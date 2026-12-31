@@ -136,6 +136,29 @@ public class SvgSpriteTests
         Assert.Equal("0,0,255", img.Pixels[o] + "," + img.Pixels[o + 1] + "," + img.Pixels[o + 2]);
     }
 
+    // The element keeps its style, held by a rule its instance is out of reach of; only the instance's changes.
+    [Fact]
+    public void ARuleThatChangesOnlyAnInstanceRedrawsIt()
+    {
+        MutableDocument document = MutableDocument.Parse(Head + "<style id=s>.in rect{fill:#f00} defs .in rect{fill:#f00}</style>"
+            + "<svg width=100 height=40><defs><g id=g><g class=in><rect width=40 height=40></rect></g></g></defs><use href='#g'></use></svg>");
+        InteractivePage p = InteractivePage.Create(document, new HtmlPageOptions(FontProviders.ForCurrentThread()) { ViewportWidth = 100, ViewportHeight = 100 });
+        var list = new OneRender.Painting.RetainedDisplayList();
+        string At()
+        {
+            p.Repaint(new OneRender.Painting.Painter(), list, new OneRender.Painting.PaintOptions(100, 100) { Fonts = FontProviders.ForCurrentThread(), Scroll = p.Page.Scroll });
+            RgbaImage img = OneRender.Image.DisplayListRasterizer.Render(list.Current, 100, 100, new OneRender.Image.RasterOptions());
+            int o = ((20 * img.Width) + 20) * 4;
+            return img.Pixels[o] + "," + img.Pixels[o + 1] + "," + img.Pixels[o + 2];
+        }
+
+        Assert.Equal("255,0,0", At());
+        MutableNode style = document.GetElementById("s");
+        style.SetTextContent(".in rect{fill:#008000} defs .in rect{fill:#f00}");
+        p.Flush();
+        Assert.Equal("0,128,0", At());
+    }
+
     [Fact]
     public void ReferencesThatFormACycleEnd()
     {
