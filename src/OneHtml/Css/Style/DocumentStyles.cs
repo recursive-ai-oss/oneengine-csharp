@@ -2323,6 +2323,7 @@ public sealed partial class DocumentStyles
         }
 
         AddContainerAttributeReach(engine.Db, newDocument, change, affected, pseudoAffected);
+        view.AddVisitedReach(change, affected);
 
         if (beside.Count > 0)
         {
@@ -4629,22 +4630,44 @@ public sealed partial class DocumentStyles
 
     // Whether the element is a visited link or lies in one. The second cascade, with :visited matching, may then match other rules for it
     // and give other colors where this one sees no change (Selectors 4 section 8.3).
-    private bool MatchesVisitedApart(int idx)
+    private bool MatchesVisitedApart(int idx) => VisitedLinkAround(idx) >= 0;
+
+    // The outermost visited link the element is or lies in, or -1.
+    private int VisitedLinkAround(int idx)
     {
         if (_context.VisitedLinks is not { } visited)
         {
-            return false;
+            return -1;
         }
 
+        int found = -1;
         for (Node n = new(_doc, idx); !n.IsNull && n.Kind == NodeKind.Element; n = n.Parent)
         {
             if (n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n))
             {
-                return true;
+                found = n.Index;
             }
         }
 
-        return false;
+        return found;
+    }
+
+    // An edit inside a visited link can turn a :visited selector, which no comparison here sees: the whole link is cascaded again.
+    private void AddVisitedReach(StyleChange change, HashSet<int> affected)
+    {
+        if (_context.VisitedLinks is null)
+        {
+            return;
+        }
+
+        foreach (ElementChange ch in change.Elements)
+        {
+            if (ch.NodeIndex >= 0 && ch.NodeIndex < _doc.NodeCount && _doc.Arena.Kind[ch.NodeIndex] == (byte)NodeKind.Element
+                && VisitedLinkAround(ch.NodeIndex) is >= 0 and var link && affected.Add(link))
+            {
+                AddDescendants(_doc.GetNode(link), affected, null);
+            }
+        }
     }
 
     // A renderer makes the parts of a form control (::placeholder, the slider track) again when the control itself is listed, and need not
