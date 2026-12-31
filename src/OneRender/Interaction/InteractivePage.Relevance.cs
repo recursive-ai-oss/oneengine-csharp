@@ -100,7 +100,9 @@ public sealed partial class InteractivePage
             }
 
             int element = boxes.Styled.SourceIndexOf(node.Index);
-            if (element >= 0 && v.ContentVisibility == ContentVisibilityKind.Auto && v.ContainmentApplies)
+            if (element >= 0 && v.ContentVisibility == ContentVisibilityKind.Auto
+                // A replaced element is display: inline too and is contained all the same (CSS Containment 2 §4).
+                && (v.ContainmentApplies || box.Kind == BoxKind.Replaced || node.Replaced == ReplacedKind.Svg))
             {
                 _autoBoxes.Add(i);
                 _autoNodes.Add(element);
@@ -124,8 +126,6 @@ public sealed partial class InteractivePage
 
         AddSelectionReasons();
         AddAnchorReasons();
-        // What an element that is about to skip was sized with is what contain-intrinsic-size: auto gives it from now on.
-        RememberSizes();
         LayoutQueries queries = _queries;
         Rect view = queries.ViewportRect();
         double dx = view.Width * ProximityMargin, dy = view.Height * ProximityMargin;

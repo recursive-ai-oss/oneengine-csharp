@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (hover after a top layer change)
+
+- A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
+### Fixed (scroll markers)
+
+- After a press on a links-mode scroll marker, Tab goes on from its element, or from the first element of its column, which can itself take the focus.
+- A `::scroll-marker-group` that scrolls is scrolled to show the current marker, and its element gets the scroll events a frame later.
+- A wheel scroll that snaps back to where it started still fires `scrollend`.
+- Style and scroll-state container queries of `::scroll-marker-group` rules ask the originating element.
+- A scroll button is painted from its computed colors, as a `button` element is.
+- `getComputedStyle()` has no `::scroll-marker` style for an element whose scroll container asks for no marker group.
+
 ### Fixed (resolved calculations)
 
 - The resolved value of a calculation with a percentage adds its font- and viewport-relative lengths to its absolute ones: `calc(100% - 6px - 2em)` is `calc(100% - 38px)`.

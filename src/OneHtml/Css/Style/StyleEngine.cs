@@ -2237,7 +2237,7 @@ internal sealed partial class StyleEngine
         s.ContainerInclusive = (pseudo != "scroll-marker-group" && PseudoNames.ScrollButtonKindOf(pseudo) < 0) || el.Equals(el.Document!.DocumentElement);
         if (Db.HasContainerRules)
         {
-            FilterContainers(el, options, s, s.ContainerInclusive);
+            FilterContainers(el, options, s, s.ContainerInclusive, beside: pseudo == "scroll-marker-group");
             if (s.Sources.Count == 0 && !inherits && !force && transition is null)
             {
                 s.Options = null;
@@ -2389,8 +2389,10 @@ internal sealed partial class StyleEngine
     public ComputedStyle ComputeNamedHighlight(Node el, string name, Func<int, long> keyOf, Func<int, ComputedStyle> styleOf, ConcurrentDictionary<long, ComputedStyle?> cache, SelectorMatchOptions? options)
     {
         Arena a = el.Document!.Arena;
+        // Highlights inherit along the flat tree, as elements do (CSS Scoping 1 section 2.2, CSS Pseudo-Elements 4 section 3.3).
+        bool flat = el.Document.Shadow.HasRoots;
         var chain = new List<int>();
-        for (int i = el.Index; i >= 0 && a.Kind[i] == (byte)NodeKind.Element; i = a.Parent[i])
+        for (int i = el.Index; i >= 0 && a.Kind[i] == (byte)NodeKind.Element; i = flat ? el.Document.Shadow.FlatParent(a, i) : a.Parent[i])
         {
             chain.Add(i);
         }
@@ -2424,7 +2426,7 @@ internal sealed partial class StyleEngine
 
     // Drops the sources whose enclosing @container conditions are not true for the element (CSS Conditional 5 §5.4: a rule applies only when its
     // condition is true; unknown, which includes having no size or no container, does not apply it).
-    private static void FilterContainers(Node el, SelectorMatchOptions? options, CascadeScratch s, bool inclusive)
+    private static void FilterContainers(Node el, SelectorMatchOptions? options, CascadeScratch s, bool inclusive, bool beside = false)
     {
         ContainerEnv? env = options?.Containers;
         MatchMeter? meter = s.Meter;
@@ -2447,7 +2449,7 @@ internal sealed partial class StyleEngine
             }
 
             if (condition is { Starting: true, Outer: null }
-                || (env is not null && ContainerEvaluator.Holds(condition, el.Index, inclusive, env, s.CondMemo, meter)))
+                || (env is not null && ContainerEvaluator.Holds(condition, el.Index, inclusive, env, s.CondMemo, meter, beside)))
             {
                 s.Sources[w++] = (rule, spec);
                 s.SawStarting |= starting;
