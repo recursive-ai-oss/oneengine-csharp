@@ -474,9 +474,9 @@ public sealed partial class BlockLayoutEngine
             it.Flags |= last ? BaselineFlag | LastBaselineFlag : BaselineFlag;
             // Items whose baselines lie on the same side share one group (§9.3): an item's first baseline sits at its block-start side, its
             // last one at the other. An item with a synthesized baseline goes with the container.
-            // A vertical column's item with lines across the main axis has a synthesized baseline; its group starts where the writing mode
-            // does, which wrap-reverse puts at the line's end.
-            bool end = last ^ (!row && !alongMain && cv.WritingMode != WritingModeKind.HorizontalTb && cv.FlexWrap is FlexWrapKind.WrapReverse or FlexWrapKind.BalanceReverse);
+            // A vertical column's item with lines across the main axis has a synthesized baseline. Its group starts at the line's cross start
+            // as it is for left-to-right text, wrap-reverse or not, so right-to-left text finds it at the line's end (observed in Chrome).
+            bool end = last ^ (!row && !alongMain && cv.WritingMode != WritingModeKind.HorizontalTb && cv.Direction == DirectionKind.Rtl);
             if (alongMain)
             {
                 bool lowSide = StartIsLow(iv.OwnFrame, iv.Direction == DirectionKind.Rtl, crossVertical) != last;
