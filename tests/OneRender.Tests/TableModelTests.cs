@@ -1,5 +1,9 @@
 using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Layout;
+using OneRender.Tests.Support;
 using OneRender.Painting;
+using OneRender.Style;
 using Xunit;
 
 namespace OneRender.Tests;
@@ -39,6 +43,13 @@ public class TableModelTests
     {
         TableLayoutTests.Lay l = TableLayoutTests.Run("<table id=t><tr><td id=a style='max-width:40px'>" + Box(100, 10) + "</td></tr></table>", Flat);
         TableLayoutTests.Is(l, "t", 0, 0, 40, 10);
+    }
+
+    [Fact]
+    public void ACellMinWidthWinsOverASmallerMaxWidth()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run("<table id=t><tr><td id=a style='width:200px;min-width:150px;max-width:100px'></td></tr></table>", Flat);
+        TableLayoutTests.Is(l, "t", 0, 0, 150, 0);
     }
 
     [Fact]
@@ -198,5 +209,108 @@ public class TableModelTests
         }
 
         Assert.True(green >= 1);
+    }
+
+    [Fact]
+    public void ABaselineCellsOwnHeightCoversTheShiftInsteadOfAddingToIt()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table id=t><tr><td id=a style='height:200px'>" + Box(10, 20) + "</td><td>" + Box(10, 100) + "</td></tr></table>",
+            "table{border-spacing:0}td{padding:0;vertical-align:baseline}");
+        TableLayoutTests.Is(l, "t", 0, 0, 20, 200);
+    }
+
+    [Fact]
+    public void PercentContentLinesUpByTheHeightItEndsUpWith()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table id=t style='height:100px'><tr><td><div id=a style='width:10px;height:50%'></div></td><td><div id=b style='width:10px;height:80%'></div></td></tr></table>",
+            "table{border-spacing:0}td{padding:0;vertical-align:baseline}");
+        Assert.Equal(30, l["a"].Y - l["b"].Y, 3);
+    }
+
+    [Theory]
+    [InlineData("hidden", 66.667)]
+    [InlineData("auto", 0)]
+    public void OnlyAScrollerCountsAsNothingWhileRowsAreMeasured(string overflow, double first)
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table id=t style='height:100px'><tr id=r><td><div style='height:100%;overflow:" + overflow + "'>" + Box(10, 40) + "</div></td></tr><tr><td>" + Box(10, 20) + "</td></tr></table>",
+            Flat);
+        Assert.Equal(first, l["r"].Height, 2);
+    }
+
+    [Fact]
+    public void PercentContentFillsARowThatOutgrowsItsCellsOwnHeight()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table><tr><td style='height:20px'><div id=a style='height:50%'></div></td><td>" + Box(10, 100) + "</td></tr></table>", Flat);
+        Assert.Equal(50, l["a"].Height, 3);
+    }
+
+    [Fact]
+    public void AFixedPercentageTableInACellAsksForAllTheRoom()
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<div style='width:600px'><table id=t><tr><td><table style='table-layout:fixed;width:100%'><tr><td></td></tr></table></td></tr></table></div>", Flat);
+        Assert.Equal(600, l["t"].Width, 3);
+    }
+
+    [Theory]
+    [InlineData("", 150)]
+    [InlineData("<!DOCTYPE html>", 100)]
+    public void ImagesInAnAutoCellDoNotBreakInQuirksMode(string doctype, double width)
+    {
+        string image = "<img style='width:50px;height:10px' src='data:,'>";
+        Pipeline p = Pipeline.FromHtml(doctype + "<style>table{border-spacing:0;width:100px}td{padding:0}img{display:inline}</style><table id=t><tr><td>"
+            + image + image + image + "</td></tr></table>", 800, 600, userAgentSheet: true);
+        var f = new FragmentTree(p.Boxes);
+        new BlockLayoutEngine().Layout(p.Boxes, new LayoutInput(800, double.NaN, OneRender.Image.FontProviders.CreateDefault()), f);
+        Assert.Equal(width, f.BorderBoxOf(f.FragmentOf(p.Boxes.PrincipalBox(p.Styled.FindBySource(p.Document.GetElementById("t").Index))).Index).Width, 3);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("border:10px solid")]
+    public void AShrunkToFitCollapsingTableKeepsItsOuterBorders(string tableBorder)
+    {
+        string table = "<table style='border-collapse:collapse;" + tableBorder + "'><tr><td id=a style='width:100px;border:4px solid'></td></tr></table>";
+        TableLayoutTests.Lay flow = TableLayoutTests.Run(table, "td{padding:0}");
+        TableLayoutTests.Lay shrunk = TableLayoutTests.Run("<div style='position:absolute'>" + table + "</div>", "td{padding:0}");
+        Assert.Equal(flow["a"].Width, shrunk["a"].Width, 3);
+    }
+
+    [Theory]
+    [InlineData("<table><thead align=justify><tr><td id=a>x</td></tr></thead></table>")]
+    [InlineData("<table><tr><th id=a align=justify>x</th></tr></table>")]
+    public void AlignJustifyOnATablePartJustifiesItsText(string table)
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(table);
+        Assert.Equal(TextAlignKind.Justify, l.P.Styled.FindBySource(l.P.Document.GetElementById("a").Index).Values.TextAlign);
+    }
+
+    [Theory]
+    [InlineData("margin-left:20%", "margin-left", "40px")]
+    [InlineData("margin:auto 0", "margin-top", "75px")]
+    public void ACaptionInAVerticalTableResolvesItsMarginsAlongTheTableHeight(string style, string property, string expected)
+    {
+        var p = InteractivePage.Create(
+            "<!DOCTYPE html><div style='display:table;width:300px;height:200px;writing-mode:vertical-lr'><div id=a style='display:table-caption;height:50px;width:120px;writing-mode:horizontal-tb;"
+            + style + "'>c</div></div>", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 });
+        Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "a"), property));
+    }
+
+    // Values observed in Chrome.
+    [Theory]
+    [InlineData("colspan=10 style='width:50px'", "width:50px", 180, 160)]
+    [InlineData("colspan=3 style='width:10%'", "width:50px", 70, 270)]
+    [InlineData("colspan=3 style='width:30%'", "width:10%", 265, 75)]
+    public void AFixedLayoutSharesASpanningCellsWidthAmongItsColumns(string spanning, string other, double first, double second)
+    {
+        TableLayoutTests.Lay l = TableLayoutTests.Run(
+            "<table style='table-layout:fixed;width:400px;border-spacing:20px'><tr><td id=a " + spanning + "></td><td id=b style='" + other + "'></td></tr></table>",
+            "td{padding:0}");
+        Assert.Equal(first, l["a"].Width, 3);
+        Assert.Equal(second, l["b"].Width, 3);
     }
 }

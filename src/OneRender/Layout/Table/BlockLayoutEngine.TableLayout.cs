@@ -249,20 +249,21 @@ public sealed partial class BlockLayoutEngine
                     }
 
                     // A cell with nothing in it has no baseline for the row to line up with.
+                    h = Math.Max(h, cell.Height);
                     if (IsBaselineAligned(_boxes.Make(cell.Box).Values.VerticalAlign) && !(cell.Synth && _boxes.Make(cell.Box).FirstChild.IsNull))
                     {
                         asc = Math.Max(asc, cell.Baseline);
-                        below = Math.Max(below, cell.Height - cell.Baseline);
-                    }
-                    else
-                    {
-                        h = Math.Max(h, cell.Height);
+                        below = Math.Max(below, cell.Extent - cell.Baseline);
                     }
                 }
             }
 
             row.Ascent = asc;
             row.Height = Math.Max(Math.Max(double.IsNaN(row.Spec) ? 0 : row.Spec, h), asc + below);
+            if (redone)
+            {
+                row.Height = Math.Max(row.Height, row.Floor);
+            }
         }
 
         MakeEmptyGroupFragments(L, tableFragment, nextGroup, L.GroupCount);
@@ -325,7 +326,10 @@ public sealed partial class BlockLayoutEngine
                 bool orthogonal = IsOrthogonalCell(L, in cellBox.Values);
                 bool percentChild = !orthogonal && _tableDepth <= MaxPercentRelayoutDepth
                     && !(double.IsNaN(specH) && _boxes.Make(L.BoxIndex).Values.Height.IsAuto) && cellBox.Values.Height.Kind == LengthKind.Auto && HasPercentHeightChild(cellBox, scrollersOnly: double.IsNaN(specH));
-                if (!orthogonal && !percentChild)
+                // A cell with a height of its own that its rows outgrow: its content's percentages are of the height it ends up with.
+                bool outgrown = !orthogonal && !percentChild && _tableDepth <= MaxPercentRelayoutDepth && cellBox.Values.Height.Kind == LengthKind.Px
+                    && HasPercentHeightChild(cellBox, scrollersOnly: false);
+                if (!orthogonal && !percentChild && !outgrown)
                 {
                     continue;
                 }
@@ -357,6 +361,12 @@ public sealed partial class BlockLayoutEngine
                 MemoTruncate(_out.Count);
                 _frag.DropPlansFrom(_out.Count);
                 _absCount = Math.Min(_absCount, rowsAbs);
+                // The rows keep the heights the first pass gave them; the percentages fill them and are not shared out a second time.
+                for (int r = 0; r < R; r++)
+                {
+                    L.Rows[r].Floor = L.Rows[r].Height;
+                }
+
                 goto RedoRows;
             }
         }
@@ -780,12 +790,16 @@ public sealed partial class BlockLayoutEngine
         cell.Frag = f.Index;
         Rect r = _out.BorderBoxOf(f.Index);
         cell.Height = r.Height;
+        // A cell's own height, or the row's handed back to it, is not part of what sits under its baseline: browsers line the row up by
+        // the content and then let the height cover the shift (CSS Tables 3 section 3.10).
+        bool sized = (cell.ForceH > 0 || !cb.Values.Height.IsAuto) && !IsOrthogonalCell(L, in cb.Values);
+        cell.Extent = sized ? Math.Min(r.Height, ContentBottom(f.Index, w) + cell.Bb + BlockPad(cb.Values.PaddingBottom, tableContentW)) : r.Height;
         double bl = _out.BaselineOf(f.Index);
         if (double.IsNaN(bl))
         {
             // CSS2 §17.5.3: a cell without a line box has its baseline at the bottom of its content.
             cell.SynthBelow = cell.Bb + BlockPad(cb.Values.PaddingBottom, tableContentW);
-            bl = r.Height - cell.SynthBelow;
+            bl = cell.Extent - cell.SynthBelow;
             cell.Synth = true;
         }
         else
@@ -809,6 +823,21 @@ public sealed partial class BlockLayoutEngine
 
     // Moves a table part's border box by its own relative offset; percentages resolve against the part's containing block width, and a height that
     // depends on content makes a percentage inset auto; the height basis is the containing part's specified height (CSS Position 3 §3.1).
+    // The bottom of what a cell holds, margins and floats included, from the cell's border-box top.
+    private double ContentBottom(int cellFragment, double cellWidth)
+    {
+        double bottom = 0;
+        for (int c = _out.FirstChildOf(cellFragment); c >= 0; c = _out.NextSiblingOf(c))
+        {
+            Rect child = _out.BorderBoxOf(c);
+            int box = _out.BoxOf(c);
+            double margin = (FragmentKind)_out.KindOf(c) == FragmentKind.Box && box >= 0 ? _boxes.Make(box).Values.MarginBottom.Resolve(cellWidth) : 0;
+            bottom = Math.Max(bottom, child.Y + child.Height + (double.IsNaN(margin) ? 0 : margin));
+        }
+
+        return bottom;
+    }
+
     private void ShiftRelative(TableLevel L, int frag, int box, double basisW, double basisH)
     {
         ref readonly ComputedValues v = ref _boxes.Make(box).Values;

@@ -233,8 +233,10 @@ public sealed partial class BlockLayoutEngine
         return new ExcessGroup(best, weight, count);
     }
 
-    // Fixed layout: a first-row cell that spans columns gives those without a width of their own what its width leaves over the others.
-    private static void SplitFixedSpans(TableLevel L, double avail)
+    // Fixed layout: a first-row cell that spans columns gives each of those without a width of their own an equal share of its width, as
+    // browsers have it (CSS2 §17.5.2.1 leaves the division open). A column of width 0 is still one with a width, which takes none of the
+    // table's spare room while others can.
+    private static void SplitFixedSpans(TableLevel L)
     {
         for (int i = 0; i < L.CellCount && L.Cells[i].Row == 0; i++)
         {
@@ -245,31 +247,23 @@ public sealed partial class BlockLayoutEngine
             }
 
             // A length covers the spacing between its columns; a percentage is shared out whole.
-            double left = double.IsNaN(cell.Fixed) ? cell.Percent * avail / 100 : cell.Fixed - (L.SpacingH * (cell.ColSpan - 1));
-            int open = 0;
+            double length = Math.Max(0, cell.Fixed - (L.SpacingH * (cell.ColSpan - 1))) / cell.ColSpan;
             for (int j = cell.Col; j < cell.Col + cell.ColSpan; j++)
             {
                 ref TableColumn col = ref L.Columns[j];
-                if (col.HasFixed)
+                if (col.HasFixed || !double.IsNaN(col.Percent) || col.Collapsed)
                 {
-                    left -= col.Fixed;
+                    continue;
                 }
-                else if (!double.IsNaN(col.Percent))
-                {
-                    left -= col.Percent * avail / 100;
-                }
-                else if (!col.Collapsed)
-                {
-                    open++;
-                }
-            }
 
-            for (int j = cell.Col; open > 0 && left > 0 && j < cell.Col + cell.ColSpan; j++)
-            {
-                ref TableColumn col = ref L.Columns[j];
-                if (!col.HasFixed && double.IsNaN(col.Percent) && !col.Collapsed)
+                if (double.IsNaN(cell.Fixed))
                 {
-                    col.Fixed = left / open;
+                    col.Percent = cell.Percent / cell.ColSpan;
+                    col.PercentExtra = 0;
+                }
+                else
+                {
+                    col.Fixed = length;
                     col.HasFixed = true;
                 }
             }
