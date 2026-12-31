@@ -262,6 +262,8 @@ internal sealed partial class Fragmenter
             DiscardOverflowColumns(tree, root, plan.PerRow);
         }
 
+        double aligned = _kind == FragmentationKind.Column ? AlignColumnsContent(tree, in plan, root) : 0;
+
         // Scrollable overflow of the container: its own area and the columns, which may stick out sideways (Multicol 1 §8).
         Rect ov = tree.OverflowOf(root);
         double l = ov.X, t = ov.Y, rr = ov.Right, bb = ov.Bottom;
@@ -277,7 +279,9 @@ internal sealed partial class Fragmenter
 
         bool skipped = _boxes.Make(tree.BoxOf(root)).Values.SkipsContents;
         tree.SetOverflowRaw(root, skipped ? new Rect(0, 0, tree.BorderBoxOf(root).Width, tree.BorderBoxOf(root).Height) : new Rect(l, t, rr - l, bb - t));
-        RecordMulticolGaps(tree, plan, root);
+        PlanRecord placed = plan;
+        placed.ContentTop += aligned;
+        RecordMulticolGaps(tree, placed, root);
         if (_repeats.Count > 0)
         {
             ApplyRepeats(tree);
@@ -285,6 +289,55 @@ internal sealed partial class Fragmenter
 
         FitRowGroups(tree);
     }
+
+    // Box Alignment 3 §5.3: align-content of a multi-column container moves its rows of columns and spanners as one within its content box.
+    // Returns how far down they went.
+    private double AlignColumnsContent(FragmentTree tree, in PlanRecord plan, int root)
+    {
+        int box = tree.BoxOf(root);
+        if (box < 0)
+        {
+            return 0;
+        }
+
+        ref readonly ComputedValues v = ref _boxes.Make(box).Values;
+        if (!v.IsMulticol || v.AlignContent is not (AlignKind.Center or AlignKind.SpaceAround or AlignKind.SpaceEvenly or AlignKind.End or AlignKind.FlexEnd))
+        {
+            return 0;
+        }
+
+        double bottom = plan.ContentTop;
+        for (int c = tree.FirstChildOf(root); c >= 0; c = tree.NextSiblingOf(c))
+        {
+            if (!IsOutOfFlow(tree, c))
+            {
+                Rect r = tree.BorderBoxOf(c);
+                bottom = Math.Max(bottom, r.Y + r.Height);
+            }
+        }
+
+        double padding = v.PaddingBottom.Resolve(plan.ContentW);
+        double free = tree.BorderBoxOf(root).Height - v.BorderBottomWidth - padding - bottom;
+        if (double.IsNaN(free) || (free < 0 && v.AlignContentOverflow != AlignOverflowKind.Unsafe))
+        {
+            return 0;
+        }
+
+        double dy = Math.Floor((v.AlignContent is AlignKind.End or AlignKind.FlexEnd ? free : free / 2) * 64) / 64;
+        for (int c = tree.FirstChildOf(root); dy != 0 && c >= 0; c = tree.NextSiblingOf(c))
+        {
+            if (!IsOutOfFlow(tree, c))
+            {
+                Rect r = tree.BorderBoxOf(c);
+                tree.SetBorderBox(new Fragment(tree, c), new Rect(r.X, r.Y + dy, r.Width, r.Height));
+            }
+        }
+
+        return dy;
+    }
+
+    private bool IsOutOfFlow(FragmentTree tree, int c) =>
+        (FragmentKind)tree.KindOf(c) == FragmentKind.Box && tree.BoxOf(c) >= 0 && _boxes.Make(tree.BoxOf(c)).Values.Position is PositionKind.Absolute or PositionKind.Fixed;
 
     // CSS Tables 3 §9 with CSS Break 3 §5.4: on each page of a broken table the box of a row group goes from its first row there to its
     // last. The cut gives it the whole height of the page's content, with the room below the last row and any kept for repeated groups.
