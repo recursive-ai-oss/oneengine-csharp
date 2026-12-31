@@ -25,4 +25,16 @@ public class FragmentationOverflowTests
         Assert.Equal(0, l["r"].X, 2);
         Assert.Equal(200, l["r"].Width, 2);
     }
+
+    [Fact]
+    public void ColumnsThreeDeepAreCutByTheOutermostColumns()
+    {
+        PositioningTests.Lay l = PositioningTests.Run(
+            "<div style='columns:5;column-gap:0;column-fill:auto;width:100px;height:100px'>"
+            + "<div style='columns:2;column-gap:0;column-fill:auto'><div style='columns:2;column-gap:0;column-fill:auto'>"
+            + "<div id='a' style='height:2000px'></div></div></div></div>");
+        // Twenty columns of 5 px by 100 px, instead of one column as tall as the content.
+        Assert.Equal(100, l["a"].Height, 2);
+        Assert.Equal(100, l["a"].Width, 2);
+    }
 }
