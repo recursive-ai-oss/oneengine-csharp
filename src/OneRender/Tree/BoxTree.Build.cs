@@ -253,6 +253,13 @@ public sealed partial class BoxTree
             d = DisplayType.Inline;
         }
 
+        bool isWbr = kind == StyledNodeKind.Element && replaced == ReplacedKind.None && !isBr && st.TagNameOf(s).Equals("wbr", StringComparison.Ordinal);
+        if (isWbr && !d.IsNone)
+        {
+            // As for br: a wbr stays an inline break opportunity under any display.
+            d = DisplayType.Inline;
+        }
+
         // CSS Writing Modes 3 §3.1: an inline box whose block flow direction differs from its parent's computes to inline-block.
         if (d.Outside == OuterDisplay.Inline && d.Inside == InnerDisplay.Flow && parentBox >= 0 && replaced == ReplacedKind.None && !isBr
             && BlockFlowOf(v.WritingMode) != BlockFlowOf(st.Styles[new StyleId(_style[parentBox])].WritingMode))
@@ -319,7 +326,7 @@ public sealed partial class BoxTree
             flags |= BoxTraits.CombinedText;
         }
 
-        if (kind == StyledNodeKind.Element && replaced == ReplacedKind.None && !isBr && st.TagNameOf(s).Equals("wbr", StringComparison.Ordinal))
+        if (isWbr)
         {
             flags |= BoxTraits.Wbr;
         }

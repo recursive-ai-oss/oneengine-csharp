@@ -218,6 +218,12 @@ public sealed partial class BlockLayoutEngine
         {
             col.Percent = v.Width.Value;
         }
+
+        // CSS Tables 3 column measures: a column or column group is never narrower than its min-width.
+        if (v.MinWidth.Kind == LengthKind.Px && v.MinWidth.Value > 0 && double.IsNaN(col.Percent) && !(col.Fixed >= v.MinWidth.Value))
+        {
+            col.Fixed = v.MinWidth.Value;
+        }
     }
 
     private void PlaceGroup(TableLevel L, Box group)

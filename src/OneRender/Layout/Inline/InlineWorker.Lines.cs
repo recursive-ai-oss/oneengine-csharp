@@ -75,6 +75,9 @@ internal sealed partial class InlineWorker
         public double Shift;
         public double Abs;     // baseline offset from the root inline box's baseline, y down
         public double Base;    // baseline y in line coordinates
+        public int Aligned;    // the slot of the top- or bottom-aligned box whose aligned subtree holds this one, -1 for none
+        public double SubTop;  // on such a box: the extent of its aligned subtree from its own baseline, y down
+        public double SubBottom;
         public double Central; // set in vertical text: how far below the central baseline its glyphs' alphabetic baseline lies
     }
 
@@ -1464,6 +1467,19 @@ internal sealed partial class InlineWorker
         for (int i = a; i < b; i++)
         {
             if (!IsBidiControl(_t[el.Start + cls[(el.Flags & EF.Rtl) != 0 ? k - 1 - i : i].TextStart]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool OnlyEmbeddingOpeners(int e, int a, int b)
+    {
+        for (int i = a; i < b; i++)
+        {
+            if (!OpensEmbedding(ClusterChar(e, i)))
             {
                 return false;
             }
