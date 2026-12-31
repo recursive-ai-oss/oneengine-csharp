@@ -308,6 +308,19 @@ public sealed partial class LayoutQueries
         }
 
         rect = SyncedBoundingClientRect(box);
+        // CSS Lists 3 section 3: an outside marker is a box of its own as high as its line, so an image taller than its text is inside it.
+        Box marker = BoxOf(box);
+        if (!marker.IsNull && (marker.Flags & BoxTraits.OutsideRichMarker) != 0)
+        {
+            for (Box child = marker.FirstChild; !child.IsNull; child = child.NextSibling)
+            {
+                if (!_fragments.FragmentOf(child).IsNull)
+                {
+                    rect = rect.Union(BoundingUnion(child));
+                }
+            }
+        }
+
         return true;
     }
 
