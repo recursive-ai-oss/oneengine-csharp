@@ -1544,7 +1544,8 @@ internal static class ContainerEvaluator
             SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom, null, counting ?? (subject.Attribute is { } get ? new AttrScope(get) : null));
             if (!sub.IsValid)
             {
-                return Tri.Unknown;
+                // A failed var() leaves the guaranteed-invalid value, which matches a property that has no value.
+                return sub.Status != SubstitutionStatus.InvalidAtComputedValueTime ? Tri.Unknown : has ? Tri.False : Tri.True;
             }
 
             query = sub.Text;
