@@ -982,7 +982,8 @@ public sealed partial class InteractivePage
         bool onMarker = TryPressedMarker(in p, out Node markerOwner, out Node markerContainer, out long markerKey);
         bool mayDrag = !onMarker && BeginDragCandidate(target, in p, out _);
         target = Renode(target);
-        bool markerFocus = onMarker && IsTabsMode(markerContainer);
+        // A pressed marker takes the focus, held by its container; the root's is left alone.
+        bool markerFocus = onMarker && (IsTabsMode(markerContainer) || !markerContainer.Equals(_page.Document.DocumentElement));
         Node focusable = !onMarker ? FocusableAncestorOrSelf(target) : markerFocus ? markerContainer : default;
         _navigationStart = _scrollStart = onMarker ? markerOwner : target;
         _pressMayBeCancelled = !mayDrag && BeforeSelectionStart is not null;
@@ -993,6 +994,7 @@ public sealed partial class InteractivePage
         if (markerFocus)
         {
             FocusMarker(markerKey, visible: false);
+            _pressedMarker = IsTabsMode(markerContainer) ? -1 : markerKey;
         }
 
         target = Renode(target);

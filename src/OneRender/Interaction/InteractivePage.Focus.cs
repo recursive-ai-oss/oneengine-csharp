@@ -441,6 +441,7 @@ public sealed partial class InteractivePage
 
         int token = ++_focusToken;
         _focusPart = -1;
+        _pressedMarker = -1;
         if (!old.IsNull)
         {
             EndEditing(old, _lastTime);

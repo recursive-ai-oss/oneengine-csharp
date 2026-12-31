@@ -67,6 +67,12 @@ public sealed partial class InteractivePage
             _ringAppliedKey = _focusPartKey;
         }
 
+        _pressedMarker = NewKey(_pressedMarker);
+        if (_shownMarkers is not null)
+        {
+            _shownMarkers = _shownMarkers.Select(p => (Group: NewKey(p.Key), Marker: NewKey(p.Value))).Where(p => p.Group >= 0).ToDictionary(p => p.Group, p => p.Marker);
+        }
+
         (_hoverPartKey, _hoverGroupKey) = (NewKey(_hoverPartKey), NewKey(_hoverGroupKey));
         (_activePartKey, _activeGroupKey) = (NewKey(_activePartKey), NewKey(_activeGroupKey));
         if (_appliedPartStates.Length > 0)
@@ -137,6 +143,19 @@ public sealed partial class InteractivePage
     /// <returns>True when a state changed and the parts were restyled.</returns>
     /// <param name="cancellationToken">Cancels the restyle that follows a change.</param>
     internal bool UpdateScrollControls(CancellationToken cancellationToken = default)
+    {
+        bool changed = ApplyScrollControlStates(cancellationToken);
+        if (_page.Styled.ScrollParts.Count > 0 && ShowCurrentMarkers())
+        {
+            _hits.Invalidate();
+            _generation++;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private bool ApplyScrollControlStates(CancellationToken cancellationToken)
     {
         bool changed = ApplyPartFocusRing(cancellationToken);
         for (int pass = 0; pass < 3; pass++)
