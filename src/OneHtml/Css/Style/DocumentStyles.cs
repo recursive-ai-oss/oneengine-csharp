@@ -4088,7 +4088,7 @@ public sealed partial class DocumentStyles
                 {
                     StyleEngine.MatchSet(oldNode, set.Index, _match, cand, oldM, pseudo);
                     StyleEngine.MatchSet(e, set.Index, view._match, cand, newM, pseudo);
-                    if (!SameMatches(oldM, newM))
+                    if (!SameMatches(oldM, newM) || view.MatchesVisitedApart(e.Index))
                     {
                         affected.Add(e.Index);
                         break;
@@ -4562,6 +4562,12 @@ public sealed partial class DocumentStyles
             bool forced = replace?.Contains(idx) == true;
             bool same = ReferenceEquals(fresh, old) || (!forced && fresh.FastValueEquals(old) && (sameParent || ((classify || !_overlay!.ContainsKey(p)) && ComputedStyle.Alike(old.Parent, parent, ref alikeStyles)))
                 && (compareByValue || !_engine.Made(old) || fresh.IsBuiltAs(old, parentsAlike: !sameParent)));
+            // Listed even with the very same style: the renderer reads the second cascade again only for what is listed.
+            if (MatchesVisitedApart(idx))
+            {
+                (same, forced) = (false, true);
+            }
+
             if (same)
             {
                 continue;
@@ -4619,6 +4625,26 @@ public sealed partial class DocumentStyles
 
         NodeSetPool.Return(queued);
         return customOnly;
+    }
+
+    // Whether the element is a visited link or lies in one. The second cascade, with :visited matching, may then match other rules for it
+    // and give other colors where this one sees no change (Selectors 4 section 8.3).
+    private bool MatchesVisitedApart(int idx)
+    {
+        if (_context.VisitedLinks is not { } visited)
+        {
+            return false;
+        }
+
+        for (Node n = new(_doc, idx); !n.IsNull && n.Kind == NodeKind.Element; n = n.Parent)
+        {
+            if (n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A renderer makes the parts of a form control (::placeholder, the slider track) again when the control itself is listed, and need not
