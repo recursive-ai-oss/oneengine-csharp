@@ -25,6 +25,9 @@ internal static class UserAgentSheets
     private const string ChromeDifferences = """
 
         li { text-align: inherit; }
+
+        /* Chrome maps align=absbottom on embedded content and images to the bottom of the line. */
+        embed[align=absbottom i], iframe[align=absbottom i], img[align=absbottom i], input[type=image i][align=absbottom i], object[align=absbottom i] { vertical-align: bottom; }
         """;
 
     // CSS View Transitions 1 section 5: the document element takes part in a view transition under the name "root".
@@ -129,6 +132,8 @@ internal static class UserAgentSheets
     private const string SvgDefaults = """
 
         *|svg:not(:root), *|symbol, *|image, *|marker, *|pattern, *|foreignObject { overflow: hidden; }
+        /* A link in SVG shows the hand as an HTML one does. */
+        *|a:any-link { cursor: pointer; }
         """;
 
     // What Chrome's computed style of ::placeholder shows (black-box): grey text, no pointer events, a block box, the line height an input sets

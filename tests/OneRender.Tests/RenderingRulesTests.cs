@@ -101,4 +101,23 @@ public class RenderingRulesTests
         Assert.True(Box(p, "a").Y >= -1, "the large text starts inside the line");
         Assert.True(Box(p, "d").Height >= Box(p, "a").Height - 1);
     }
+
+    [Theory]
+    [InlineData("<img id=a align=absbottom>", "vertical-align", "bottom")]
+    [InlineData("<svg><a id=a href=x>x</a></svg>", "cursor", "pointer")]
+    [InlineData("<img id=a width=0 height=0>", "aspect-ratio", "auto 0 / 0")]
+    [InlineData("<div id=a style='aspect-ratio:0 / 0'></div>", "aspect-ratio", "0 / 0")]
+    [InlineData("<div id=a></div>", "aspect-ratio", "auto")]
+    public void AResolvedValueSaysWhatTheRenderingRulesGive(string body, string property, string expected)
+    {
+        InteractivePage p = Page(body);
+        Assert.Equal(expected, p.GetResolvedValue(Ix.Id(p, "a"), property));
+    }
+
+    [Fact]
+    public void TheRootElementsContentsComputesToBlock()
+    {
+        InteractivePage p = Page("x", "html{display:contents}");
+        Assert.Equal("block", p.GetResolvedValue(p.Page.Document.DocumentElement, "display"));
+    }
 }

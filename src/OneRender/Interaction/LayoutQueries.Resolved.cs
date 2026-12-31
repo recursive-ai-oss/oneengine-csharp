@@ -184,6 +184,12 @@ public sealed partial class LayoutQueries
             return null;
         }
 
+        // A ratio with two zero terms is kept as "auto" alone here; the computed value still says what was declared (CSS Sizing 4 section 5.1).
+        if (name == "aspect-ratio" && node.Values.AspectRatioWidth == 0 && node.Values.AspectRatioHeight == 0)
+        {
+            return null;
+        }
+
         return ComputedStyleSerializer.Get(node, name, f);
     }
 
