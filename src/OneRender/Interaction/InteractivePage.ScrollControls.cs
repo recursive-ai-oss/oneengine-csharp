@@ -539,6 +539,25 @@ public sealed partial class InteractivePage
         return -1;
     }
 
+    // CSS Overflow 5 section 3.4: a button of an element that is no scroll container does nothing; a marker always has somewhere to go.
+    private bool ScrollPartActs(int part)
+    {
+        StyledTree st = _page.Styled;
+        int owner = st.PartOwnerOf(part);
+        if (owner < 0)
+        {
+            return false;
+        }
+
+        if ((StyledNodeKind)st.KindOf(part) is not (StyledNodeKind.ScrollButton or StyledNodeKind.ScrollButtonSibling))
+        {
+            return (StyledNodeKind)st.KindOf(part) == StyledNodeKind.ScrollMarker;
+        }
+
+        StyledNode s = st.FindBySource(owner);
+        return !s.IsNull && st.ScrollBox(s).Values.IsScrollContainer;
+    }
+
     /// <summary>
     /// The default action of a scroll button or marker: a button scrolls its container one page toward where it points, a marker brings its
     /// element to the start of the container.

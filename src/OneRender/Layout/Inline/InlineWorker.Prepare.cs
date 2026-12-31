@@ -1797,8 +1797,9 @@ internal sealed partial class InlineWorker
                 // A scrolled-away baseline is held to the border box (CSS Align 3 §9.1).
                 e.Base = m.Top + (bv.IsScrollContainer && source != 0 ? Math.Clamp(last, 0, bb.Height) : last);
             }
-            else if (bv.Control == OneRender.Forms.ControlKind.Button)
+            else if (bv.Control == OneRender.Forms.ControlKind.Button && b.Node.Kind is not (Tree.StyledNodeKind.ScrollButton or Tree.StyledNodeKind.ScrollButtonSibling))
             {
+                // A ::scroll-button() with no line keeps the bottom margin edge (observed in Chrome), unlike a button element.
                 // Probe: a button whose content has no line (a block child) sits on the bottom edge of its content box, not of its margin box.
                 e.Base = m.Top + bb.Height - f.Border.Bottom - f.Padding.Bottom;
             }

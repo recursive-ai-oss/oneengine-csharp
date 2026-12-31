@@ -144,7 +144,7 @@ public static class EventDispatcher
             }
 
             bool isActivationEvent = e is MouseEvent && e.Type == "click";
-            if (isActivationEvent && st is not null)
+            if (isActivationEvent && st is not null && !e.HasOwnActivation)
             {
                 for (int i = 0; i < count; i++)
                 {
