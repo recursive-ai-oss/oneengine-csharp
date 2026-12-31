@@ -141,7 +141,7 @@ public sealed partial class HtmlFrontEnd
             : null;
         bool dark = tree.Styles[style].DarkScheme;
         var percent = new List<SvgPercentTransform>();
-        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, percent, lengths: SvgLengthsOf(tree, style), visitedStyle: VisitedSvgStyles(element, styles), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone));
+        string? markup = SvgSerializer.Serialize(element, _svgText, styles, tree.Styles[style].Color, dark, motion, percent, lengths: SvgLengthsOf(tree, style), visitedStyle: VisitedSvgStyles(element, styles), styleOf: SvgStyleOf(style), visit: visit, animated: animated, cssMask: SvgCssMaskOf(styles, style), smil: SvgTimed, pictureSize: PictureSizes(node, tree.Styles[style].ImageOrientationNone), retarget: LitUseTarget(styles));
         markup = WithSvgReferences(element, node, markup, styles, dark);
         SvgPercentTransforms.Attach(markup, percent);
         tree.NoteSvgInk(node, markup, tree.Styles[style].Color);

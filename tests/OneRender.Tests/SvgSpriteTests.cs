@@ -89,6 +89,53 @@ public class SvgSpriteTests
         Assert.Equal("0,128,0", Pixel(Head + body, 2, 50));
     }
 
+    // SVG 2 section 5.6: :hover and :active match the instance the pointer is on, not the element it was made from nor the other instances.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheInstanceUnderThePointerAloneIsHoveredAndActive(bool apart)
+    {
+        const string defs = "<defs><g id=r><rect width=40 height=40></rect></g></defs>";
+        const string uses = "<use href='#r'/><use href='#r' x=60 />";
+        string html = Head + "<style>rect{fill:#f00} rect:hover{fill:#008000} rect:active{fill:#00f}</style>"
+            + (apart ? "<svg width=0 height=0 style='position:absolute'>" + defs + "</svg><svg width=100 height=40>" + uses : "<svg width=100 height=40>" + defs + uses) + "</svg>";
+        InteractivePage p = Ix.Page(html, 100, 100);
+        var list = new OneRender.Painting.RetainedDisplayList();
+        string At(int x)
+        {
+            p.Repaint(new OneRender.Painting.Painter(), list, new OneRender.Painting.PaintOptions(100, 100) { Fonts = FontProviders.ForCurrentThread(), Scroll = p.Page.Scroll });
+            RgbaImage img = OneRender.Image.DisplayListRasterizer.Render(list.Current, 100, 100, new OneRender.Image.RasterOptions());
+            int o = ((20 * img.Width) + x) * 4;
+            return img.Pixels[o] + "," + img.Pixels[o + 1] + "," + img.Pixels[o + 2];
+        }
+
+        Assert.Equal(("255,0,0", "255,0,0"), (At(20), At(80)));
+        p.HandlePointer(Ix.Move(20, 20));
+        Assert.Equal(("0,128,0", "255,0,0"), (At(20), At(80)));
+        p.HandlePointer(Ix.Down(20, 20));
+        Assert.Equal(("0,0,255", "255,0,0"), (At(20), At(80)));
+        p.HandlePointer(Ix.Up(20, 20));
+        p.HandlePointer(Ix.Move(80, 20));
+        Assert.Equal(("255,0,0", "0,128,0"), (At(20), At(80)));
+        p.HandlePointer(Ix.Move(50, 60));
+        Assert.Equal(("255,0,0", "255,0,0"), (At(20), At(80)));
+    }
+
+    [Fact]
+    public void AnInstanceStyledForItselfStillShowsTheAnimationOfItsElement()
+    {
+        const string html = Head + "<style>@keyframes go{from,to{fill:#00f}} #r{animation:go 100s linear} g rect{stroke:#f00}</style>"
+            + "<svg width=100 height=40><defs><g><rect id=r width=40 height=40></rect></g></defs><use href='#r' x=60 /></svg>";
+        InteractivePage p = Ix.Page(html, 100, 100);
+        p.Advance(0);
+        p.Advance(1000);
+        var list = new OneRender.Painting.RetainedDisplayList();
+        p.Repaint(new OneRender.Painting.Painter(), list, new OneRender.Painting.PaintOptions(100, 100) { Fonts = FontProviders.ForCurrentThread(), Scroll = p.Page.Scroll });
+        RgbaImage img = OneRender.Image.DisplayListRasterizer.Render(list.Current, 100, 100, new OneRender.Image.RasterOptions());
+        int o = ((20 * img.Width) + 80) * 4;
+        Assert.Equal("0,0,255", img.Pixels[o] + "," + img.Pixels[o + 1] + "," + img.Pixels[o + 2]);
+    }
+
     [Fact]
     public void ReferencesThatFormACycleEnd()
     {

@@ -464,14 +464,15 @@ public sealed class SelectorMatchOptions
     /// </summary>
     internal int InstanceRootPlusOne { get; private init; }
 
-    // These options for the instance tree under one element. Nothing cached for the document tree is read.
-    internal SelectorMatchOptions ForInstance(int root)
+    // These options for the instance tree under one element. Nothing cached for the document tree is read. The pointer's states are the
+    // instance's own: the nodes given are those of the instance it is over and presses, not where it is in the document tree.
+    internal SelectorMatchOptions ForInstance(int root, Node hover, Node active)
     {
         SelectorMatchOptions copy = WithCache(null);
         return new()
         {
             Scope = copy.Scope,
-            State = copy.State,
+            State = hover.IsNull && active.IsNull ? null : new InteractionState { Hover = hover, Active = active },
             Custom = copy.Custom,
             Containers = copy.Containers,
             Environment = copy.Environment,
