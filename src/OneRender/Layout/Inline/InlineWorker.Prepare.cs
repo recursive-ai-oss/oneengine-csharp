@@ -645,6 +645,9 @@ internal sealed partial class InlineWorker
         return false;
     }
 
+    // LRE, RLE, LRO and RLO: not PDF, and not the isolate controls, which keep a level.
+    private static bool OpensEmbedding(char c) => c is '\u202A' or '\u202B' or '\u202D' or '\u202E';
+
     private static bool IsBidiControl(char c) => c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069';
 
     // A break that UAX #14 puts before a closing bidi control (a PDI or PDF after a space) is also a break after the control: the
@@ -884,15 +887,15 @@ internal sealed partial class InlineWorker
                 {
                     // A start edge takes the level of the content after it and an end edge the level of the content before it, so a
                     // box's edges stay next to its content when the line is reordered.
-                    // A bidi control has no level of its own (UAX #9 rule X9), so the content is what follows or precedes it.
-                    int p = e.Kind == EK.Open ? e.Start : e.Start - 1;
-                    int step = e.Kind == EK.Open ? 1 : -1;
-                    while (p >= 0 && p < _n && p + step >= 0 && p + step < _n && IsBidiControl(_t[p]))
+                    // The controls that open an embedding or an override have no level of their own (UAX #9 rule X9), so a box that
+                    // starts with one takes the level of the content after it.
+                    int p = e.Start;
+                    while (e.Kind == EK.Open && p + 1 < _n && OpensEmbedding(_t[p]))
                     {
-                        p += step;
+                        p++;
                     }
 
-                    e.Level = LevelAt(p);
+                    e.Level = e.Kind == EK.Open ? LevelAt(p) : LevelAt(p - 1);
                     e.Flags |= (e.Level & 1) != 0 ? EF.Rtl : EF.None;
                     AddElem(in e, null);
                     break;

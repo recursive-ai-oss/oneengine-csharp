@@ -1106,12 +1106,12 @@ internal sealed partial class InlineWorker
             _plv[i] = _pc[i].Level;
         }
 
-        // A piece of bidi controls alone has no glyphs, and rule X9 removes its characters: it goes with what follows, so that it
+        // A piece of embedding or override openers alone has no glyphs, and rule X9 removes them: it goes with what follows, so that it
         // does not cut a box's start edge off from the box's content.
         for (int i = _pn - 2; i >= 0; i--)
         {
             ref readonly Piece q = ref _pc[i];
-            if (q.Kind == PK.Text && OnlyBidiControls(q.Elem, q.Ca, q.Cb))
+            if (q.Kind == PK.Text && OnlyEmbeddingOpeners(q.Elem, q.Ca, q.Cb))
             {
                 _plv[i] = _plv[i + 1];
             }

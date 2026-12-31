@@ -1463,6 +1463,19 @@ internal sealed partial class InlineWorker
         return true;
     }
 
+    private bool OnlyEmbeddingOpeners(int e, int a, int b)
+    {
+        for (int i = a; i < b; i++)
+        {
+            if (!OpensEmbedding(ClusterChar(e, i)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private char ClusterChar(int e, int i)
     {
         ref Elem el = ref _el[e];
