@@ -202,7 +202,7 @@ public sealed partial class InteractivePage
         // Forwards from a marker's start, that node itself is the first candidate: look from the one before it.
         if (_includeNavigationStart && forward && exited.IsNull && _focused.IsNull && !from.IsNull)
         {
-            from = Before(from);
+            from = Before(_navigationColumn >= 0 ? FirstElementInColumn(from, _navigationColumn) : from);
         }
 
         _includeNavigationStart = false;

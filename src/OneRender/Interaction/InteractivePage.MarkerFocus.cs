@@ -72,13 +72,16 @@ public sealed partial class InteractivePage
             // CSS Overflow 5 section 3.1.9: sequential navigation goes on from the marker's element, or from the first element of its column,
             // and can stop there.
             _scrollStart = owner;
-            _navigationStart = (int)(key >> 40) - 1 is var column and >= 0 ? FirstElementInColumn(owner, column) : owner;
+            _navigationStart = owner;
+            // The column's first element is found when Tab is pressed, from the layout there is then.
+            _navigationColumn = (int)(key >> 40) - 1;
             _includeNavigationStart = true;
         }
     }
 
     // The navigation start is a marker's, which Tab can stop at.
     private bool _includeNavigationStart;
+    private int _navigationColumn;
 
     private static Node Before(Node node)
     {
