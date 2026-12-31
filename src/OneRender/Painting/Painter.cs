@@ -584,6 +584,8 @@ public sealed partial class Painter : IBoxMatrixSource
         _opaqueCanvas = options.OpaqueCanvas;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         Diagnostics.Clear();
+        _attributed = 0;
+        _canvasReported = false;
         _scopeLimitReported = false;
         _tileFills = 0;
         _vw = options.ViewportWidth;
@@ -623,7 +625,14 @@ public sealed partial class Painter : IBoxMatrixSource
         }
         else
         {
+            int said = Diagnostics.Items.Count;
             PaintCanvas(options);
+            int added = Diagnostics.Items.Count - said;
+            if (added == 1 && Diagnostics.Items[said].Kind == DiagnosticKind.MissingResource)
+            {
+                _canvasReported = true;
+                _attributed++;
+            }
         }
 
         _canvasCount = _list.Count - _canvasStart;
@@ -675,7 +684,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _vbCount = _list.Count - _vbStart;
         _vbEntries = _patchCount - _vbEntry;
 
-        _journalPending = !_noPatch && _list.Clashes == 0 && Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0;
+        _journalPending = !_noPatch && _list.Clashes == 0 && Diagnostics.Items.Count == _attributed && Diagnostics.Dropped == 0 && !MetPaintLimit();
     }
 
     private void EnsureCapacity(int n)
@@ -1825,8 +1834,13 @@ public sealed partial class Painter : IBoxMatrixSource
                     continue;
                 }
 
+                int said = Diagnostics.Items.Count;
                 Enter(top);
                 RecordEnter(top, enterStart, entries);
+                if (_fullPaint)
+                {
+                    NoteReported(_stack[top].Fragment, said);
+                }
                 _stack[top].Phase = 0;
                 _stack[top].Cursor = FirstEntry(_stack[top].Fragment, 0);
                 continue;
@@ -1890,9 +1904,15 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 SyncTags(entry, true);
                 int start = _list.Count;
+                int said = Diagnostics.Items.Count;
                 if (!(_cullOn && !_elAny && TryCullText(entry, top)))
                 {
                     PaintText(entry);
+                }
+
+                if (_fullPaint)
+                {
+                    NoteReported(entry, said);
                 }
 
                 _spanStart[entry] = start;
@@ -1902,9 +1922,15 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 SyncTags(entry, false);
                 int start = _list.Count;
+                int said = Diagnostics.Items.Count;
                 if (!(_cullOn && !_elAny && TryCullBox(entry, top)))
                 {
                     PaintBoxDecoration(entry);
+                }
+
+                if (_fullPaint)
+                {
+                    NoteReported(entry, said);
                 }
 
                 _spanStart[entry] = start;

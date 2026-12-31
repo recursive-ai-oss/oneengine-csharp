@@ -640,7 +640,7 @@ public sealed partial class InteractivePage
 
             if ((painter.TryPatch(fragments, list, in framed, delta, layoutRan, layouts)
                     || painter.TryRepaintUnit(fragments, list, in framed, delta, layoutRan, layouts))
-                && (_patchCount == 0 || painter.PatchAnimated(list, new ReadOnlySpan<int>(_patchBoxes, 0, _patchCount), QuietBoxes()) >= 0))
+                && (_patchCount == 0 || painter.PatchAnimated(list, new ReadOnlySpan<int>(_patchBoxes, 0, _patchCount), QuietBoxes()) >= 0 || painter.DeclineAnimated()))
             {
                 _page.Boxes.ClearTouched();
                 updater.History.Painted(fragments.Version);

@@ -48,6 +48,15 @@ public sealed class DiagnosticBag
         Dropped = 0;
     }
 
+    // Takes back what was raised since the bag held <paramref name="count"/> items: painting an item again reports what it already said.
+    internal void Truncate(int count)
+    {
+        if (count < _items.Count)
+        {
+            _items.RemoveRange(count, _items.Count - count);
+        }
+    }
+
     /// <summary>Adds a diagnostic, or counts it in <see cref="Dropped"/> when the bag is full.</summary>
     /// <param name="kind">What happened.</param>
     /// <param name="message">A short description.</param>

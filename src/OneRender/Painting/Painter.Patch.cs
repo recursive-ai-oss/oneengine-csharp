@@ -47,6 +47,9 @@ public sealed partial class Painter
     // Set with JUnpatchable on a scroll container whose only scopes are its clip, its scroll transform and its bars: its items can be moved with the box.
     private const byte JScroller = 32;
 
+    // Painting the box reported that the host did not supply one image. A patch that paints it again must hear the same, once.
+    private const byte JReported = 128;
+
     // Something in this fragment's subtree is painted from other fragments of it (the ellipsis of a line, column and gap rules, collapsed borders and
     // backgrounds under table cells, a select or a range from their parts): a change anywhere inside paints the page again, as does moving such
     // a box; one outside does not.
@@ -81,6 +84,14 @@ public sealed partial class Painter
     private bool _journalPending;
     private bool _journalValid;
     private bool _journalRecoverable;
+
+    // How many of the diagnostics of the last full paint are tied to the boxes or the canvas that raised them, and whether the canvas raised one. A list
+    // whose diagnostics are not all tied, or that met a limit, is not patched: a patch could not tell which of them still hold.
+    private int _attributed;
+    private bool _canvasReported;
+
+    // How many diagnostics there were when the patch or repaint under way began.
+    private int _patchSaid;
     private FragmentTree? _journalTree;
     private RetainedDisplayList? _journalRetained;
     private int _journalVersion;
@@ -327,7 +338,7 @@ public sealed partial class Painter
         if (_scrollingPerspective)
         {
             // A scroll moves matrices under such a scroller, which no option or layout shows.
-            return false;
+            return Fail();
         }
 
         if (_has3D)
@@ -351,19 +362,19 @@ public sealed partial class Painter
 
         if (!CulledStayAway(fragments, delta, layoutRan))
         {
-            return false;
+            return Fail();
         }
 
         BoxTree boxes = fragments.Boxes;
         DisplayList list = retained.Current;
         if (boxes.TouchedExotic)
         {
-            return false;
+            return Fail();
         }
 
         if ((boxes.TouchedOverflow && !boxes.TouchedOverflowOnlyByRegeneration) || list.Count != _journalItems || list.PayloadSize > (2 * _journalPayload) + 4096 || list.Rewriting)
         {
-            return false;
+            return Fail();
         }
 
         _shiftBroken = false;
@@ -374,7 +385,16 @@ public sealed partial class Painter
         _list.RemapClashes = true;
         try
         {
-            bool ok = Patch(retained, delta, layoutRan, in options, mapped) && list.Clashes == 0 && !_has3D;
+            bool ok = Patch(retained, delta, layoutRan, in options, mapped);
+            if (ok && (list.Clashes != 0 || _has3D))
+            {
+                ok = Fail();
+            }
+            else if (!ok && LastPatchDecline == 0)
+            {
+                Fail();
+            }
+
             if (!ok)
             {
                 // Items were rewritten in their own slots, so the list is as sound as before; only the record of what each fragment painted can no longer be
@@ -425,12 +445,12 @@ public sealed partial class Painter
             }
 
             PatchedPaints++;
-            if (Diagnostics.Items.Count > 0 || Diagnostics.Dropped > 0)
+            if (Diagnostics.Dropped > 0)
             {
                 _journalValid = false;
             }
 
-            return RepaintFrames(fragments, retained);
+            return RepaintFrames(fragments, retained) || Fail();
         }
         finally
         {
@@ -445,6 +465,9 @@ public sealed partial class Painter
 
     /// <summary>The fragment the last patch could not classify again (a diagnostic for tests).</summary>
     internal int LastReclassifyFragment { get; private set; } = -1;
+
+    // For <see cref="LastPatchDecline"/>: the patch stood, but the animated items over it could not be written. Always false.
+    internal bool DeclineAnimated() => Fail();
 
     private bool Fail([System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
@@ -508,6 +531,8 @@ public sealed partial class Painter
         }
 
         _ordBoxCount = 0;
+        _patchSaid = Diagnostics.Items.Count;
+        int reporters = mapped ? CountReporters() : 0;
         if (mapped && !MapFragments(delta!, in options))
         {
             // The records may be partly at their new places: nothing else may build on them.
@@ -587,7 +612,13 @@ public sealed partial class Painter
                     canvasMoved = true;
                 }
 
-                if (delta.ShiftCount > 0 && (i == 0 || i == _skipBackground) && PaintsNothingOfItsOwn(i) && (dflags & LayoutDelta.Moved) == 0)
+                if (i == 0 && !_canvasInRoot && _canvasCount > 0)
+                {
+                    // An image on the canvas is placed by the root's box, which can change while the canvas keeps its size.
+                    canvasMoved = true;
+                }
+
+                if ((i == 0 || i == _skipBackground) && PaintsNothingOfItsOwn(i) && (dflags & LayoutDelta.Moved) == 0 && (delta.ShiftCount > 0 || (dflags & LayoutDelta.BoxChanged) == 0))
                 {
                     // The root and the body whose background went to the canvas paint nothing of their own; the canvas follows the root's size above.
                     continue;
@@ -647,15 +678,11 @@ public sealed partial class Painter
             }
             else
             {
-                // A plain colored canvas is one item: it is painted again over its slot with the new extent.
-                if (_canvasCount != 1)
-                {
-                    return Fail();
-                }
-
-                _list.BeginRewrite(_canvasStart, 1, retained.Damage);
+                // The canvas is painted again over its slots with the new extent: the same items, and no scroll or effect records of its own.
+                _list.BeginRewrite(_canvasStart, _canvasCount, retained.Damage);
+                int said = Diagnostics.Items.Count, entries = _patchCount;
                 PaintCanvas(_journalOptions);
-                if (!_list.EndRewrite())
+                if (!_list.EndRewrite() || !CanvasSaidTheSame(said) || _patchCount != entries)
                 {
                     return Fail();
                 }
@@ -742,7 +769,8 @@ public sealed partial class Painter
             {
                 int x = _chain[--sp];
                 _rDone[x] = _rStamp;
-                if (!Reclassify(x))
+                int said = Diagnostics.Items.Count;
+                if (!Reclassify(x) || Diagnostics.Items.Count != said)
                 {
                     LastReclassifyFragment = x;
                     return Fail();
@@ -789,6 +817,12 @@ public sealed partial class Painter
             {
                 _list.ImagesRewritten = true;
             }
+        }
+
+        // A box that reported something and is gone, or was made again, leaves a report a full paint would not make.
+        if (mapped && CountReporters() != reporters)
+        {
+            return Fail();
         }
 
         SnapshotHostEditing();
@@ -1007,7 +1041,7 @@ public sealed partial class Painter
 
     private bool Reclassify(int x)
     {
-        if ((x == 0 && !_rootPaintsBackground) || x == _skipBackground)
+        if (((x == 0 && !_rootPaintsBackground) || x == _skipBackground) && WasTouched(_tree.BoxOf(x)))
         {
             // The canvas background belongs to the root and body boxes and is painted outside any fragment's span.
             return Fail();
@@ -1048,17 +1082,191 @@ public sealed partial class Painter
                 was &= ~JSpecial;
             }
 
-            if (((was | now) & (JUnpatchable | JDecoration | JSpecial | JBelow | JWhole)) != 0 || ((was | now) & JOutline) != 0 && _olStart[x] < 0
+            if (((was | now) & (JUnpatchable | JSpecial | JBelow | JWhole)) != 0 || ((was | now) & JOutline) != 0 && _olStart[x] < 0
                 || (_tree.HasGapRules && _tree.GapRulesOf(x, out _) > 0))
             {
                 return Fail();
+            }
+
+            // A decoration is drawn with the text of the box's descendants, which is painted again with it.
+            if (((was | now) & JDecoration) != 0)
+            {
+                if (!MarkDecoratedText(x, b))
+                {
+                    return Fail();
+                }
+
+                _jflags[x] = (byte)((_jflags[x] & ~JDecoration) | (now & JDecoration));
             }
         }
 
         return true;
     }
 
-    private bool Rewrite(int x, DamageRegion damage) => RewriteItems(x, damage) && RewriteOutline(x, damage);
+    private bool WasTouched(int box)
+    {
+        for (int t = 0; t < _boxes.TouchedCount; t++)
+        {
+            if (_boxes.TouchedAt(t) == box)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Marks the text under a box whose decoration may have changed. False when some of that text is painted in a way a patch does not follow.
+    private bool MarkDecoratedText(int x, Box box)
+    {
+        // Text Decoration 3 section 2: a block inside an inline box splits it, and the block's text, though decorated, is not below the inline's fragments.
+        if (box.Kind == BoxKind.Inline && !HoldsOnlyInlines(box.Node))
+        {
+            return false;
+        }
+
+        for (int f = _tree.FirstChildOf(x); f >= 0;)
+        {
+            if ((_jflags[f] & (JSpecial | JWhole)) != 0)
+            {
+                return false;
+            }
+
+            if ((FragmentKind)_tree.KindOf(f) == FragmentKind.Text)
+            {
+                Mark(f);
+            }
+
+            int next = _tree.FirstChildOf(f);
+            while (next < 0 && f != x)
+            {
+                next = _tree.NextSiblingOf(f);
+                f = _tree.ParentOf(f);
+            }
+
+            f = next;
+        }
+
+        return true;
+    }
+
+    // Whether every element in this one is inline level or out of flow, looking at no more than a few hundred nodes.
+    private bool HoldsOnlyInlines(StyledNode element)
+    {
+        if (element.IsNull)
+        {
+            return false;
+        }
+
+        int left = 256;
+        for (StyledNode n = element.FirstChild; !n.IsNull;)
+        {
+            if (--left < 0)
+            {
+                return false;
+            }
+
+            Box b = _boxes.PrincipalBox(n);
+            if (!b.IsNull && b.Kind is not (BoxKind.Inline or BoxKind.Text) && !b.IsAtomicInline && b.Values.Floating == FloatKind.None
+                && b.Values.Position is not (PositionKind.Absolute or PositionKind.Fixed))
+            {
+                return false;
+            }
+
+            StyledNode next = b.IsNull || !b.IsAtomicInline ? n.FirstChild : default;
+            while (next.IsNull && !n.IsNull && n.Index != element.Index)
+            {
+                next = n.NextSibling;
+                n = n.Parent;
+            }
+
+            n = next;
+        }
+
+        return true;
+    }
+
+    // Painting a box again must report what painting it reported before, and no more: the diagnostics then stand as a full paint leaves them.
+    private bool Rewrite(int x, DamageRegion damage)
+    {
+        int said = Diagnostics.Items.Count;
+        bool ok = RewriteBoth(x, damage);
+        int added = Diagnostics.Items.Count - said;
+        bool reported = (_jflags[x] & JReported) != 0;
+        if (ok && !reported && added == 0 && Diagnostics.Dropped == 0)
+        {
+            return true;
+        }
+
+        // A box painted as a unit paints what it holds too, whose reports are not its own.
+        ok = ok && added == 1 && (_flags[x] & FlagAtomic) == 0 && Diagnostics.Dropped == 0 && Diagnostics.Items[said].Kind == DiagnosticKind.MissingResource;
+        if (ok && !reported)
+        {
+            _jflags[x] |= JReported;
+        }
+        else
+        {
+            Diagnostics.Truncate(said);
+        }
+
+        return ok || Fail();
+    }
+
+    // A limit on work counts over the whole paint, so painting a part again would not stop where the full paint stops.
+    private bool MetPaintLimit()
+    {
+        for (int k = 0; k < Diagnostics.Items.Count; k++)
+        {
+            if (Diagnostics.Items[k].Kind == DiagnosticKind.LimitExceeded)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private int CountReporters()
+    {
+        int n = 0;
+        if (Diagnostics.Items.Count != 0)
+        {
+            for (int i = 0; i < _n; i++)
+            {
+                n += (_jflags[i] & JReported) != 0 ? 1 : 0;
+            }
+        }
+
+        return n;
+    }
+
+    private bool CanvasSaidTheSame(int said)
+    {
+        int added = Diagnostics.Items.Count - said;
+        bool same = added == (_canvasReported ? 1 : 0) && Diagnostics.Dropped == 0 && (added == 0 || Diagnostics.Items[said].Kind == DiagnosticKind.MissingResource);
+        Diagnostics.Truncate(said);
+        return same;
+    }
+
+    // Ties what a full paint has just reported to the box it was painting.
+    private void NoteReported(int f, int said)
+    {
+        int added = Diagnostics.Items.Count - said;
+        if (added <= 0)
+        {
+            return;
+        }
+
+        _attributed += added;
+        _jflags[f] |= JReported;
+        if (added > 1 || Diagnostics.Items[said].Kind != DiagnosticKind.MissingResource)
+        {
+            // More than a patch can compare: the box paints with the page.
+            _jflags[f] |= JSpecial;
+        }
+    }
+
+    private bool RewriteBoth(int x, DamageRegion damage) => RewriteItems(x, damage) && RewriteOutline(x, damage);
 
     // The outline follows the box: its items are painted again over the ones the last paint wrote.
     private bool RewriteOutline(int x, DamageRegion damage)

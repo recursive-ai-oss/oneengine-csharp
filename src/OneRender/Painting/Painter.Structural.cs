@@ -840,7 +840,7 @@ public sealed partial class Painter
         Visit(f);
         // The allowed fragments: plain text, lines and boxes with no stacking, clip, atomic, scroll, sticky, anchor, decoration or outline of their own. What
         // their items are and where they go then follows from the tree order alone.
-        if ((_flags[f] & ~FlagIsText) != 0 || _jflags[f] != 0)
+        if ((_flags[f] & ~FlagIsText) != 0 || (_jflags[f] & ~JReported) != 0)
         {
             return MFail();
         }
@@ -918,7 +918,7 @@ public sealed partial class Painter
 
             // Allowed to stand between the added fragment and the one its items follow: an ancestor (checked on its own), or a plain fragment, which has no scope,
             // clip, effect or box of its own to paint inside. Anything else could put its items anywhere among the ones that are added.
-            if (!IsAncestorOf(g, f) && ((_flags[g] & ~FlagIsText) != 0 || _jflags[g] != 0))
+            if (!IsAncestorOf(g, f) && ((_flags[g] & ~FlagIsText) != 0 || (_jflags[g] & ~JReported) != 0))
             {
                 return MFail();
             }
@@ -1022,7 +1022,7 @@ public sealed partial class Painter
                     _spanCount[f] = _list.Count - start;
                 }
 
-                if (!_list.EndStage() || _noPatch || Diagnostics.Items.Count != 0 || Diagnostics.Dropped != 0)
+                if (!_list.EndStage() || _noPatch || Diagnostics.Items.Count != _patchSaid || Diagnostics.Dropped != 0)
                 {
                     _list.AbortStage(tail);
                     return MFail();

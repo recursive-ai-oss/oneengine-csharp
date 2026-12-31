@@ -1,0 +1,147 @@
+using System.Linq;
+using OneRender.Image;
+using OneRender.Interaction;
+using OneRender.Painting;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+// Changes that are patched into the list although the page has something a patch once could not account for: an image the host does not
+// supply, a root that grows, and a decoration that comes and goes with its box.
+public sealed class PatchReachTests
+{
+    private const int W = 400, H = 300;
+
+    private sealed class View
+    {
+        private readonly PaintOptions _options;
+
+        public MutableDocument Document { get; }
+
+        public InteractivePage Page { get; }
+
+        public Painter Painter { get; } = new();
+
+        public RetainedDisplayList List { get; } = new();
+
+        public View(string html)
+        {
+            var fonts = FontProviders.CreateDefault();
+            Document = MutableDocument.Parse("<!DOCTYPE html>" + html);
+            Page = InteractivePage.Create(Document, new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H, Scrollbars = Layout.ScrollbarMode.Hidden }, null);
+            _options = new PaintOptions(W, H) { Fonts = fonts, Scroll = Page.Page.Scroll };
+            Page.Repaint(Painter, List, in _options);
+        }
+
+        public MutableNode Element(string selector) => Document.Root.QuerySelector(selector);
+
+        public void Hover(double x, double y, double time) => Page.HandlePointer(new PointerInput { Action = PointerAction.Move, X = x, Y = y, Time = time });
+
+        // Repaints after a change and holds the list, its pixels and what the painter reports against a full paint of the same state.
+        public void Check(bool? patched, string where)
+        {
+            int before = Painter.PatchedPaints + Painter.UnitRepaints;
+            Page.Repaint(Painter, List, in _options);
+            var fresh = new Painter();
+            var full = new RetainedDisplayList();
+            fresh.Paint(Page.Page.Fragments, full, in _options);
+            var damage = new DamageRegion();
+            DisplayList.ComputeDamage(full.Current, List.Current, damage);
+            Assert.True(damage.Count == 0, where + ": the list differs from a painted one");
+            Assert.True(DisplayListRasterizer.Render(List.Current, W, H, new RasterOptions()).Pixels.AsSpan()
+                .SequenceEqual(DisplayListRasterizer.Render(full.Current, W, H, new RasterOptions()).Pixels), where + ": the pixels differ");
+            Assert.Equal(fresh.Diagnostics.Items.Order(), Painter.Diagnostics.Items.Order());
+            Assert.True(patched is null || (Painter.PatchedPaints + Painter.UnitRepaints > before) == patched, $"{where}: patched is {!patched}, decline {Painter.LastPatchDecline}");
+        }
+    }
+
+    private const string Missing = "<style>body{margin:8px;font-size:10px}#m{background:url(gone.png) #ccc;width:100px;height:20px}p{margin:4px 0}</style>";
+
+    [Theory]
+    [InlineData("<div id=m>one</div>")]
+    [InlineData("<style>body{background:url(gone.png) #eee}</style><div id=m style='background:red'>one</div>")]
+    public void APageWithAMissingBackgroundIsPatched(string body)
+    {
+        var view = new View(Missing + body + "<p id=other>other</p><p>more</p><p>more</p><p>more</p>");
+        Assert.NotEmpty(view.Painter.Diagnostics.Items);
+
+        view.Element("#other").SetAttribute("style", "color:#080");
+        view.Check(true, "another box");
+        view.Element("#other").SetAttribute("style", "color:#008;background:#ffc");
+        view.Check(true, "another box again");
+
+        // The box that reports is painted again, and says what it said.
+        view.Element("#m").SetAttribute("style", view.Element("#m").GetAttribute("style") + ";color:#800");
+        view.Check(true, "the reporting box");
+    }
+
+    [Fact]
+    public void ABoxThatStopsReportingIsPaintedInFull()
+    {
+        var view = new View(Missing + "<div id=m>one</div><p>more</p><p>more</p><p>more</p>");
+        view.Element("#m").SetAttribute("style", "background:red");
+        view.Check(false, "the background went");
+        Assert.Empty(view.Painter.Diagnostics.Items);
+    }
+
+    [Fact]
+    public void AddingBesideAMissingBackgroundIsPatchedAndRemovingItIsNot()
+    {
+        var view = new View(Missing + "<div id=c><div id=m>one</div></div><div id=list><p>a</p><p>b</p></div><p>more</p><p>more</p><p>more</p>");
+        MutableNode added = view.Document.CreateElement("p");
+        added.SetAttribute("style", "color:#080");
+        view.Element("#list").AppendChild(added);
+        view.Check(true, "added");
+
+        view.Element("#m").Remove();
+        view.Page.Repaint(view.Painter, view.List, new PaintOptions(W, H) { Fonts = FontProviders.CreateDefault(), Scroll = view.Page.Page.Scroll });
+        Assert.Empty(view.Painter.Diagnostics.Items);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<style>html{background:#eee}body{border:2px solid red}</style>")]
+    [InlineData("<style>body{background:#eee;border-left:3px solid blue}</style>")]
+    [InlineData("<style>html{background:linear-gradient(red,white) no-repeat}</style>")]
+    public void ADocumentThatGrowsAndShrinksIsPatched(string style)
+    {
+        var view = new View("<style>body{margin:8px;font-size:10px}p{margin:4px 0}</style>" + style + "<p>a</p><p>b</p><p>c</p><p>d</p><div id=last style='height:20px;background:green'></div>");
+        view.Element("#last").SetAttribute("style", "height:60px;background:green");
+        view.Check(true, "grown");
+        view.Element("#last").SetAttribute("style", "height:10px;background:green");
+        view.Check(true, "shrunk");
+    }
+
+    [Theory]
+    [InlineData("a:hover{text-decoration:underline}", "a <b>bold</b> link")]
+    [InlineData("a:hover{text-decoration:underline;color:#800}", "a link that is long enough to break over more than one line of this narrow page")]
+    [InlineData("a{text-decoration:underline}a:hover{text-decoration:none}", "a <span>nested <i>deeply</i></span> link")]
+    [InlineData("a:hover{text-decoration:underline}", "a link <span style='display:inline-block'>with a box</span>")]
+    public void AHoveredLinksUnderlineIsPatched(string rule, string content)
+    {
+        var view = new View("<style>body{margin:0;font-size:10px;width:200px}p{margin:0}a{text-decoration:none}" + rule + "</style><p><a href=x>" + content + "</a></p>"
+            + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
+        for (int i = 0; i < 2; i++)
+        {
+            int items = view.List.Current.Count;
+            view.Hover(3, 5, 10 + (i * 100));
+            view.Check(true, "hovered");
+            Assert.NotEqual(items, view.List.Current.Count);
+            view.Hover(300, 200, 60 + (i * 100));
+            view.Check(true, "left");
+        }
+    }
+
+    // The block's text is decorated by the link but is not inside the link's own pieces.
+    [Fact]
+    public void AnUnderlinedLinkAroundABlockShowsTheSameAsAFullPaint()
+    {
+        var view = new View("<style>body{margin:0;font-size:10px}a{text-decoration:none}a:hover{text-decoration:underline}</style><a href=x>before<div>inside</div>after</a>"
+            + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
+        int items = view.List.Current.Count;
+        view.Hover(3, 5, 10);
+        view.Check(null, "hovered");
+        Assert.True(view.List.Current.Count > items, "nothing was underlined");
+    }
+}
