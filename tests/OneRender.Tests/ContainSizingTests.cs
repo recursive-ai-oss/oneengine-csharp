@@ -32,6 +32,8 @@ public class ContainSizingTests
     [InlineData("grid:repeat(auto-fill,25px 20% 25px)/repeat(auto-fill,50px 10% 50px)", 100, 50)]
     [InlineData("border:5px solid;grid:repeat(auto-fill,40px)/repeat(auto-fill,40px)", 50, 50)]
     [InlineData("border:5px solid;grid-template:repeat(auto-fill,40px)/repeat(auto-fill,40px)", 50, 50)]
+    [InlineData("border:5px solid;min-width:55px;min-height:55px;grid:repeat(auto-fill,40px)/repeat(auto-fill,40px)", 90, 90)]
+    [InlineData("border:5px solid;max-width:70px;max-height:70px;grid:repeat(auto-fill,40px)/repeat(auto-fill,40px)", 50, 50)]
     [InlineData("grid:minmax(50%,100px)/minmax(200%,100px);width:min-content;height:min-content", 0, 100)]
     public void AContainedGridWithAnIndefiniteSizeRepeatsOnce(string grid, int width, int height)
     {
