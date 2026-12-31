@@ -119,7 +119,7 @@ public sealed partial class FragmentTree
         }
 
         int n = _count, m = old._count;
-        if (n == 0 || m == 0 || !ReferenceEquals(Boxes, old.Boxes) || _tbCount != 0 || old._tbCount != 0 || _grTotal != 0 || old._grTotal != 0
+        if (n == 0 || m == 0 || !ReferenceEquals(Boxes, old.Boxes) || _grTotal != 0 || old._grTotal != 0
             || _freeCount != 0 || _f[0].Kind != old._f[0].Kind || _f[0].Parent >= 0 || old._f[0].Parent >= 0)
         {
             return delta.MapFail();
@@ -243,6 +243,11 @@ public sealed partial class FragmentTree
             }
 
             _pairSeen[o] = _pairSeenStamp;
+        }
+
+        if (!SameMappedTableBorders(old, map, n))
+        {
+            return delta.MapFail();
         }
 
         for (int o = 0; o < m; o++)

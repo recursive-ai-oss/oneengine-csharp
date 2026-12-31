@@ -102,7 +102,7 @@ public sealed partial class Painter
         }
 
         BoxTree boxes = _boxes;
-        if (_tree.HasTableBorders || _tree.HasGapRules || boxes.Styled.Styles.HasVertical
+        if (_tree.HasGapRules || boxes.Styled.Styles.HasVertical
             || options.HostEditing is not null || _journalSpell is not null || _jsRange || _selRange || _jhCaretFragment >= 0 || _jhSegCount > 0
             || _jhEmptyBox >= 0 || _jhCompBox >= 0 || _hostEdit is not null || (options.Spelling?.Count ?? 0) > 0)
         {
@@ -854,6 +854,12 @@ public sealed partial class Painter
         if (kind == FragmentKind.Box)
         {
             Box b = _boxes.Make(box);
+            if (b.Context == FormattingContext.Table && b.Values.BorderCollapse == BorderCollapseKind.Collapse)
+            {
+                // Its borders would be a stretch of their own, which only a paint of the page lays out.
+                return MFail();
+            }
+
             if (b.Level == BoxLevel.Block && b.Values.Display.IsListItem && b.Values.ListStyleType is not ("none" or "disc" or "circle" or "square"))
             {
                 // Its number and the numbers of the items after it depend on its place among them.
@@ -923,6 +929,13 @@ public sealed partial class Painter
                 return MFail();
             }
 
+            // The borders of a collapsed table stand after whatever is in it: with nothing after them found, they are what comes before.
+            if (_journalBorders && _bordersLater[g] && _olCount[g] > 0 && (_jflags[g] & JOutline) == 0 && _hid[g] == 0 && ListKeyOf(g, false) == list && !IsAncestorOf(g, f))
+            {
+                pred = g;
+                break;
+            }
+
             // A fragment with no items stands nowhere in particular: where its empty span sits among the items of its neighbours is only as exact as the ties the
             // earlier patches broke, so the items follow the nearest fragment before this one that has items of its own.
             if (_spanStart[g] < 0 || _spanCount[g] == 0 || _hid[g] != 0 || ListKeyOf(g, false) != list)
@@ -949,8 +962,36 @@ public sealed partial class Painter
             Array.Resize(ref _adds, _addCount * 2);
         }
 
-        _adds[_addCount++] = new AddRecord { Fragment = f, Stretch = stretch, Pred = pred, Pos = _spanStart[pred] + _spanCount[pred], Rank = rank, Seq = seq, List = list };
+        int at = PositionAfter(pred, f);
+        if (at < 0)
+        {
+            return MFail();
+        }
+
+        _adds[_addCount++] = new AddRecord { Fragment = f, Stretch = stretch, Pred = pred, Pos = at, Rank = rank, Seq = seq, List = list };
         return true;
+    }
+
+    // Where what follows a fragment's items starts. The collapsed borders of a table stand after all the table's blocks, so what comes after the table
+    // in tree order comes after them too.
+    private int PositionAfter(int pred, int f)
+    {
+        int pos = _spanStart[pred] + _spanCount[pred];
+        for (int a = pred; a >= 0 && _journalBorders; a = _tree.ParentOf(a))
+        {
+            if (_bordersLater[a] && a != f && !IsAncestorOf(a, f) && _olStart[a] >= 0)
+            {
+                // An outline's place is kept instead of the borders' on a table that has one.
+                if ((_jflags[a] & JOutline) != 0)
+                {
+                    return -1;
+                }
+
+                pos = Math.Max(pos, _olStart[a] + _olCount[a]);
+            }
+        }
+
+        return pos;
     }
 
     private bool IsAncestorOf(int a, int f)

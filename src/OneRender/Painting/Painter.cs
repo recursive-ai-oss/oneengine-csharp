@@ -1934,7 +1934,14 @@ public sealed partial class Painter : IBoxMatrixSource
             }
             else if (entry >= 2 * _n)
             {
-                PaintDeferredContent(entry - (2 * _n));
+                int later = entry - (2 * _n), start = _list.Count;
+                PaintDeferredContent(later);
+                if (_fullPaint && _bordersLater[later])
+                {
+                    // Where the table's borders stand, so a change in the table can write them again in place.
+                    _olStart[later] = start;
+                    _olCount[later] = _list.Count - start;
+                }
             }
             else if ((_flags[entry] & FlagAnchor) != 0)
             {

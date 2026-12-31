@@ -48,7 +48,7 @@ public sealed partial class Painter
         }
 
         // A repaint of one unit does not measure sticky boxes again.
-        if (_hasWhole || _hasSticky || (layoutRan && (_journalGaps || fragments.HasGapRules)) || (layoutRan && (delta is null || (!delta.Aligned && !reshaped))))
+        if (_hasWhole || _hasSticky || _journalBorders || fragments.HasTableBorders || (layoutRan && (_journalGaps || fragments.HasGapRules)) || (layoutRan && (delta is null || (!delta.Aligned && !reshaped))))
         {
             return false;
         }

@@ -90,6 +90,16 @@ public sealed partial class Painter
     private int _attributed;
     private bool _canvasReported;
 
+    // Whether the tree of the record had collapsed table borders, each table's painted as one stretch whose place is kept where an outline's would be.
+    private bool _journalBorders;
+
+    // The tables whose borders the patch under way paints again.
+    private int[] _borderTables = new int[4];
+    private int _borderTableCount;
+
+    // Where the stretch being replaced ended, while the records are moved for a splice of a table's borders; -1 otherwise.
+    private int _splicedStretchEnd = -1;
+
     // How many diagnostics there were when the patch or repaint under way began.
     private int _patchSaid;
     private FragmentTree? _journalTree;
@@ -145,8 +155,9 @@ public sealed partial class Painter
             }
         }
 
-        // A table whose rows paint only themselves (no column, no row group with a background laid under its cells) is patched like any block.
-        bool tableWhole = b.Context == FormattingContext.Table && (v.BorderCollapse == BorderCollapseKind.Collapse || !TablePaintsRowsAlone(b));
+        // A table whose rows paint only themselves (no column, no row group with a background laid under its cells) is patched like any block. Its collapsed
+        // borders are painted together after its blocks, and are painted again with whatever changes in it; an outline on such a table is painted with the page.
+        bool tableWhole = b.Context == FormattingContext.Table && (!TablePaintsRowsAlone(b) || (v.BorderCollapse == BorderCollapseKind.Collapse && v.HasOutline));
         if (v.IsMulticol || tableWhole || v.Position == PositionKind.Sticky || (!ownScopes && v.CreatesEffectContext))
         {
             f |= JSpecial;
@@ -165,7 +176,7 @@ public sealed partial class Painter
     }
 
     // CSS2 §17.5.1: the background of a column, column group or row group shows under their cells, so it is painted from the cells and a row added or dropped
-    // changes it; a row's is painted from its own cells and goes with the row. Separate borders only (collapsed ones are declined before this).
+    // changes it; a row's is painted from its own cells and goes with the row.
     private static bool TablePaintsRowsAlone(Box table)
     {
         for (Box c = table.FirstChild; !c.IsNull; c = c.NextSibling)
@@ -241,6 +252,7 @@ public sealed partial class Painter
         _journalCount = fragments.Count;
         _journalItems = retained.Current.Count;
         _journalGaps = fragments.HasGapRules;
+        _journalBorders = fragments.HasTableBorders;
         // Only a full paint sets this: patches that replace a range leave the old payload behind, and the limit on it is what ends that.
         _journalPayload = retained.Current.PayloadSize;
         _journalOptions = options;
@@ -530,6 +542,12 @@ public sealed partial class Painter
             return Fail();
         }
 
+        // Borders where there were none have no stretch in the list to be written over.
+        if (layoutRan && !_journalBorders && _tree.HasTableBorders)
+        {
+            return Fail();
+        }
+
         _ordBoxCount = 0;
         _patchSaid = Diagnostics.Items.Count;
         int reporters = mapped ? CountReporters() : 0;
@@ -794,6 +812,12 @@ public sealed partial class Painter
                 _snapActive = false;
                 return Fail();
             }
+        }
+
+        if (!RewriteTableBorders(layoutRan ? delta : null, damage))
+        {
+            _snapActive = false;
+            return Fail();
         }
 
         DetectRowMove(retained);
@@ -1064,6 +1088,12 @@ public sealed partial class Painter
         if ((FragmentKind)_tree.KindOf(x) == FragmentKind.Box)
         {
             Box b = _boxes.Make(_tree.BoxOf(x));
+            // A table that takes up or gives up the collapsing model moves its borders between its own stretch and its boxes'.
+            if (bordersLater != (_journalBorders && b.Context == FormattingContext.Table && b.Values.BorderCollapse == BorderCollapseKind.Collapse))
+            {
+                return Fail();
+            }
+
             // A box painted as a unit writes its own scopes with its items, so having them is no reason to refuse it (RewriteScoped checks that they stand).
             bool scoped = (flags & FlagAtomic) != 0;
             byte now = JournalFlagsOf(b, in b.Values, scoped);
@@ -1101,6 +1131,97 @@ public sealed partial class Painter
         }
 
         return true;
+    }
+
+    // A collapsed table's borders are drawn from the boxes in it, over its blocks: any box painted again in a table has them drawn again.
+    private bool RewriteTableBorders(LayoutDelta? delta, DamageRegion damage)
+    {
+        if (!_journalBorders)
+        {
+            return true;
+        }
+
+        _borderTableCount = 0;
+        for (int k = 0; k < _rCount; k++)
+        {
+            if ((FragmentKind)_tree.KindOf(_rList[k]) == FragmentKind.Box)
+            {
+                NoteBorderTables(_rList[k]);
+            }
+        }
+
+        // Boxes that only moved inside a table are not marked, and its borders follow its rows and cells.
+        for (int r = 0; delta is not null && r < delta.ShiftCount; r++)
+        {
+            NoteBorderTables(_tree.ParentOf(delta.ShiftFirstAt(r)));
+        }
+
+        for (int k = 0; k < _borderTableCount; k++)
+        {
+            int table = _borderTables[k];
+            if (_olStart[table] < 0)
+            {
+                return false;
+            }
+
+            if (_olCount[table] == 0)
+            {
+                // A table with no borders to draw: it must still have none.
+                int tail = _list.Count;
+                PaintCollapsedBorders(table);
+                bool none = _list.Count == tail;
+                _list.TruncateTo(tail);
+                if (!none)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            // Borders that now meet in another way can come out in another number of items, which the stretch is replaced with.
+            int start = _olStart[table], built = _list.Count, entries = _patchCount;
+            _list.BeginRewrite(start, _olCount[table], damage, true);
+            PaintCollapsedBorders(table);
+            if (_patchCount != entries || !_list.EndRewriteSplicing(built, damage, out bool spliced, out int newCount))
+            {
+                _list.TruncateTo(built);
+                return false;
+            }
+
+            if (spliced)
+            {
+                // The stretch is no fragment's span: the table's own stands before it and stays.
+                int own = _spanStart[table], ownCount = _spanCount[table];
+                _splicedStretchEnd = start + _olCount[table];
+                AfterSplice(table, start, newCount);
+                _splicedStretchEnd = -1;
+                _spanStart[table] = own;
+                _spanCount[table] = ownCount;
+                _olStart[table] = start;
+                _olCount[table] = newCount;
+            }
+        }
+
+        return true;
+    }
+
+    private void NoteBorderTables(int f)
+    {
+        for (int a = f; a >= 0; a = _tree.ParentOf(a))
+        {
+            if (!_bordersLater[a] || _borderTables.AsSpan(0, _borderTableCount).Contains(a))
+            {
+                continue;
+            }
+
+            if (_borderTableCount == _borderTables.Length)
+            {
+                Array.Resize(ref _borderTables, _borderTableCount * 2);
+            }
+
+            _borderTables[_borderTableCount++] = a;
+        }
     }
 
     private bool WasTouched(int box)
@@ -1573,7 +1694,12 @@ public sealed partial class Painter
             {
                 if (insertion)
                 {
-                    if (sameListOrdered && _phaseOf[f] == phase)
+                    if (_splicedStretchEnd >= 0)
+                    {
+                        // What stands where the stretch ended comes after the table; what stands where it began is in the table.
+                        _spanStart[f] = j >= _splicedStretchEnd ? j + d : j;
+                    }
+                    else if (sameListOrdered && _phaseOf[f] == phase)
                     {
                         // Fragments keep their slots when others come and go, so only the tree tells which comes first.
                         _spanStart[f] = PrecedesInTree(f, x) ? j : j + d;
