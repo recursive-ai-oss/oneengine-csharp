@@ -101,6 +101,39 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void APageAlreadyPaintedShowsTheTransitionAndThenThePageAgain()
+    {
+        var page = new Page(Paused);
+        Assert.Equal(Red, page.Pixel(20, 20));
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Move();
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        // The paused group stays where the box was, though the box has moved.
+        Assert.Equal(Red, page.Pixel(20, 20));
+        page.Live.ActiveViewTransition!.Skip();
+        page.Frame(32);
+        Assert.Equal(White, page.Pixel(20, 20));
+        Assert.Equal(Green, page.Pixel(120, 20));
+    }
+
+    [Fact]
+    public void TheRootsStableGuttersStayAboveThePseudoElementTree()
+    {
+        var page = new Page(Paused + ":root{scrollbar-gutter:stable both-edges;view-transition-name:none}::view-transition{background:green}", ScrollbarMode.Classic);
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+
+        Assert.Equal(White, page.Pixel(3, 80));
+        Assert.Equal(Green, page.Pixel(100, 80));
+        Assert.Equal(White, page.Pixel(196, 80));
+    }
+
+    [Fact]
     public void ARuleAddedAfterTheStartIsSeenAtOnce()
     {
         var page = new Page(Paused);

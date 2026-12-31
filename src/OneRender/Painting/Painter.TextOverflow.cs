@@ -202,6 +202,34 @@ public sealed partial class Painter
         return sb.ToString();
     }
 
+    // How far a block container has scrolled its content along its lines' axis: a scroll container by its offset, a text field by its own.
+    private double ScrolledAlongLine(int fragment, Box block)
+    {
+        foreach ((int textBox, _, _, double x) in _scrolledFields)
+        {
+            for (Box b = _boxes.Make(textBox); !b.IsNull; b = b.Parent)
+            {
+                if (b.Index == block.Index)
+                {
+                    return _elVert ? 0 : x;
+                }
+
+                if (!b.IsAnonymous && b.Index != textBox)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (_scroll is null || fragment == _captureRoot)
+        {
+            return 0;
+        }
+
+        (double sx, double sy) = _scroll.GetOffset(_tree, block);
+        return !_elVert ? sx : _elFlip ? -sy : sy;
+    }
+
     // The ellipsis string as shaped runs in visual order, and their total width. CSS Overflow 3 §3.1 puts a custom string in an isolate
     // inside the line's paragraph, so its own right-to-left text (Hebrew, Arabic) is reordered by UAX #9 on the block's direction.
     private double ShapeEllipsis(string text, in ComputedValues v, bool rtl)
@@ -454,6 +482,12 @@ public sealed partial class Painter
                 }
             }
         }
+
+        // CSS Overflow 3 §3.1: the ellipsis stays at the scrollport's end while the block's own content scrolls, so where the line is cut moves
+        // over the content with the scroll.
+        double scrolled = ScrolledAlongLine(p, blk);
+        cl += scrolled;
+        cr += scrolled;
 
         bool rtl = v.UnicodeBidi == UnicodeBidiKind.Plaintext ? PlaintextIsRtl(line, v.Direction == DirectionKind.Rtl) : v.Direction == DirectionKind.Rtl;
 

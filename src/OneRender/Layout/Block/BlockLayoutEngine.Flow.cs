@@ -1465,6 +1465,8 @@ public sealed partial class BlockLayoutEngine
         // no natural size either. (A block's own size stays what its styles give: it is the contents that are skipped.)
         bool contained = v.HasSizeContainment;
         bool inlineContained = !contained && v.HasInlineSizeContainment;
+        // The box's own inline axis is the height here when its lines run across those of the axes it is sized in.
+        bool inlineIsHeight = (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb);
         if (contained)
         {
             // CSS Sizing 4 §6: size containment replaces the natural size by contain-intrinsic-size (0 for none) and drops the natural ratio.
@@ -1475,8 +1477,8 @@ public sealed partial class BlockLayoutEngine
         else if (inlineContained)
         {
             // CSS Containment 3 §3.2: inline-size containment does the same to the inline axis alone.
-            double ciw = ContainIntrinsic(c, in v, width: true);
-            nw = double.IsNaN(ciw) ? 0 : ciw;
+            double given = ContainIntrinsic(c, in v, width: !inlineIsHeight);
+            (nw, nh) = inlineIsHeight ? (nw, double.IsNaN(given) ? 0 : given) : (double.IsNaN(given) ? 0 : given, nh);
         }
 
         bool noNaturalRatio = contained || inlineContained;
@@ -1486,12 +1488,12 @@ public sealed partial class BlockLayoutEngine
             || (v.BrokenImage == 4 && !(v.AspectRatio > 0 && (v.Width.Kind != LengthKind.Auto || v.Height.Kind != LengthKind.Auto)));
         // A document of 100% by 100% (an embedded SVG without a size) takes the available width and the default height.
         bool percentWidth = node.Replaced == ReplacedKind.Embedded && double.IsPositiveInfinity(nw) && double.IsPositiveInfinity(nh);
-        if (nw < 0 || (nw == 0 && !svgZero && !inlineContained) || double.IsInfinity(nw))
+        if (nw < 0 || (nw == 0 && !svgZero && !(inlineContained && !inlineIsHeight)) || double.IsInfinity(nw))
         {
             nw = double.NaN;
         }
 
-        if (nh < 0 || (nh == 0 && !svgZero) || double.IsInfinity(nh))
+        if (nh < 0 || (nh == 0 && !svgZero && !(inlineContained && inlineIsHeight)) || double.IsInfinity(nh))
         {
             nh = double.NaN;
         }

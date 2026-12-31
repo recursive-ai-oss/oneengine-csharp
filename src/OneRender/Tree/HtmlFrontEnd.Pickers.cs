@@ -154,8 +154,21 @@ public sealed partial class HtmlFrontEnd
         double line = FormMetrics.UsedLineHeight(fonts, in v);
         double inner = IconHeight(type, line, in v);
         // The measured width counts the pixel of padding.
+        // The field is a widget with one size of its own: its min-content and max-content widths are its automatic width.
+        if (v.Width.Kind is LengthKind.MinContent or LengthKind.MaxContent)
+        {
+            v.Width = Length.Auto;
+        }
+
         SetContentWidth(ref v, Math.Floor((width - v.Zoom) * 64) / 64, borderBox);
         SetContentHeight(ref v, inner + (2 * v.Zoom), borderBox, stretchable: true);
+        // A min-height taller than the row is the field's height, so the row and its baseline are centered in it as with height.
+        if (v.Height.Kind == LengthKind.Px && v.MinHeight.Kind == LengthKind.Px && v.MinHeight.Value > v.Height.Value)
+        {
+            v.Height = v.MinHeight;
+            v.MinHeight = Length.Auto;
+        }
+
         // An author height taller than the row centers the row in it, as Chrome does.
         CenterVertically(ref v, inner + (2 * v.Zoom), borderBox);
         SingleLine(ref v);

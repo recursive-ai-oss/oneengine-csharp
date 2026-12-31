@@ -218,6 +218,12 @@ public sealed partial class BlockLayoutEngine
         {
             col.Percent = v.Width.Value;
         }
+
+        // CSS Tables 3 column measures: a column or column group is never narrower than its min-width.
+        if (v.MinWidth.Kind == LengthKind.Px && v.MinWidth.Value > 0 && double.IsNaN(col.Percent) && !(col.Fixed >= v.MinWidth.Value))
+        {
+            col.Fixed = v.MinWidth.Value;
+        }
     }
 
     private void PlaceGroup(TableLevel L, Box group)
@@ -296,7 +302,8 @@ public sealed partial class BlockLayoutEngine
             int busyTo = rs == 0 ? limit : (int)Math.Min(limit, (long)r + rs);
             for (int k = col; k < col + cs; k++)
             {
-                L.Busy[k] = busyTo;
+                // Cells may overlap; the slot stays taken as long as any of them covers it (HTML, forming a table).
+                L.Busy[k] = Math.Max(L.Busy[k], busyTo);
             }
 
             ref TableCell cell = ref L.AddCell();

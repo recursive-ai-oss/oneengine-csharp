@@ -696,7 +696,8 @@ public sealed partial class ComputedStyle
                 // The initial value is "depends on user agent" (CSS Fonts 4 section 2.1): the context names the platform's default.
                 return Basis.DefaultFontFamily;
             case "display":
-                return Display.ToCss();
+                // CSS Display 3 section 2.8: the root element is blockified, so its contents computes to block.
+                return Parent is null && Display is { Kind: DisplayKind.Contents } ? "block" : Display.ToCss();
             // CSS Sizing 4 section 5.2.1: content-visibility: auto adds auto to contain-intrinsic-size, so there is a last remembered size.
             case "contain-intrinsic-width" or "contain-intrinsic-height" when GetComputedValue("content-visibility", concreteColors: false) == "auto"
                 && Get(id).Text.Trim() is var size && !size.StartsWith("auto", StringComparison.OrdinalIgnoreCase):

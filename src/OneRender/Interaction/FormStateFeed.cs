@@ -316,6 +316,23 @@ internal sealed class FormStateFeed
     }
 
     // Takes the document's changes and puts them in the box of every page that follows it.
+    private int TakeAlone(MutableDocument doc, WorkingSnapshot snapshot, List<FormStateChange> into)
+    {
+        int before = into.Count;
+        doc.TakeFormStateChanges(snapshot, into);
+        for (int i = before; i < into.Count; i++)
+        {
+            FormStateChange c = into[i];
+            if (c.Value == true && c.Kind is FormStateKind.Modal or FormStateKind.PopoverOpen or FormStateKind.Fullscreen
+                && snapshot.ToMutable(c.Element) is { IsNull: false } raised)
+            {
+                _raised.Add(raised);
+            }
+        }
+
+        return into.Count - before;
+    }
+
     private void Distribute(MutableDocument doc, WorkingSnapshot snapshot)
     {
         _taken.Clear();
@@ -357,6 +374,12 @@ internal sealed class FormStateFeed
     {
         lock (_gate)
         {
+            // One page follows the document, as a rule: what the document holds then goes straight to it, with no copy kept for others.
+            if (page.Inbox.Count == 0 && _pages.Count == 1 && _pages[0].TryGetTarget(out Subscription? only) && ReferenceEquals(only, page))
+            {
+                return TakeAlone(doc, snapshot, into);
+            }
+
             Distribute(doc, snapshot);
 
             List<Entry> mine = page.Inbox;

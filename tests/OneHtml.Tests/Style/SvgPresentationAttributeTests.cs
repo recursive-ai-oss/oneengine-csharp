@@ -34,7 +34,7 @@ public class SvgPresentationAttributeTests
         var random = new System.Random(1);
         var numbers = new System.Collections.Generic.List<string>
         {
-            "0", "-0", "-0.0", "00", "007", "+5", "5.", ".5", "-.5", "0.5", "-0.5", "0.50", "1.0", "100", "123456", "1234567", "1000000", "0.0001", "0.00012345",
+            "0", "-0", "-0.0", "00", "007", "+5", ".5", "-.5", "0.5", "-0.5", "0.50", "1.0", "100", "123456", "1234567", "1000000", "0.0001", "0.00012345",
             "0.000012", "0.000001", "0.0000001", "-0.0000001", "1.234567", "12.34567", "123456.5", "1e3", "1E-7", "999999.95", "0.1234565",
         };
         for (int i = 0; i < 2000; i++)
@@ -52,6 +52,25 @@ public class SvgPresentationAttributeTests
             string expected = "M " + (rounded + 0.0).ToString("0.######", invariant) + " 1";
             Assert.Equal(expected, SvgPresentationAttributes.CanonicalPath("M " + number + " 1"));
         }
+    }
+
+    // Later versions of a document reuse the rule made for the same attributes; an element whose attributes differ never takes it.
+    [Fact]
+    public void Hints_follow_the_attributes_from_version_to_version()
+    {
+        MutableDocument md = MutableDocument.Parse("<svg><path id=a class=one fill=red d='M 0 0 h 1'/><path id=b class=two fill=red d='M 0 0 h 1'/><path id=c fill=blue d='M 0 0 h 1'/></svg>");
+        DocumentStyles styles = DocumentStyles.Create(md.Snapshot().Document);
+        string Read(string id, string property) => styles.GetStyle(md.Snapshot().ToNode(md.GetElementById(id))).GetPropertyValue(property);
+        Assert.Equal(("red", "red", "blue"), (Read("a", "fill"), Read("b", "fill"), Read("c", "fill")));
+        Assert.Equal(Read("a", "d"), Read("b", "d"));
+
+        md.GetElementById("a").SetAttribute("fill", "blue");
+        md.GetElementById("b").SetAttribute("d", "M 0 0 h 2");
+        md.GetElementById("c").SetAttribute("class", "three");
+        styles = styles.Restyle(md.Commit()).Styles;
+        Assert.Equal(("blue", "red", "blue"), (Read("a", "fill"), Read("b", "fill"), Read("c", "fill")));
+        Assert.NotEqual(Read("a", "d"), Read("b", "d"));
+        Assert.Equal(Read("a", "d"), Read("c", "d"));
     }
 
     [Fact]
@@ -151,7 +170,13 @@ public class SvgPresentationAttributeTests
     public void Path_numbers_too_large_to_hold_are_rejected_however_they_are_written()
     {
         Assert.Equal("none", Prop($"<svg><path id=x d='M {new string('9', 400)} 0'></path></svg>", "x", "d"));
-        Assert.NotEqual("none", Prop($"<svg><path id=x d='M {new string('9', 301)} 1. -.5 +2e-3 1E2 0'></path></svg>", "x", "d"));
+        Assert.NotEqual("none", Prop($"<svg><path id=x d='M {new string('9', 301)} 1.0 -.5 +2e-3 1E2 0'></path></svg>", "x", "d"));
+    }
+
+    [Fact] // SVG 2 section 9.3.9: a number ending in a decimal point is an error, so the data is not taken as a d property value
+    public void A_number_ending_in_a_point_is_an_error_in_path_data()
+    {
+        Assert.Equal("none", Prop("<svg><path id=x d='M 0 0 L 10 10 L 20 30.'></path></svg>", "x", "d"));
     }
 
     [Fact]

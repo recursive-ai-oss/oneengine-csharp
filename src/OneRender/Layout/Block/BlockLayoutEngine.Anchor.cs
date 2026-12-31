@@ -560,7 +560,8 @@ public sealed partial class BlockLayoutEngine
         StyledNodeKind kind = node.Kind;
         if (kind is StyledNodeKind.Before or StyledNodeKind.After or StyledNodeKind.Marker or StyledNodeKind.FirstLetter)
         {
-            Box origin = _boxes.PrincipalBox(node.Parent);
+            // HTML §15.3.13: a fieldset's generated content sits in its anonymous content box; the fieldset still originates it.
+            Box origin = _boxes.PrincipalBox(node.Parent.Values.IsFieldsetContent ? node.Parent.Parent : node.Parent);
             if (!origin.IsNull && AcceptableAnchor(origin.Index, query, null))
             {
                 return origin.Index;

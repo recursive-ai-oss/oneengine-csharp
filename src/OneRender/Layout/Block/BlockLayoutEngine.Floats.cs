@@ -777,6 +777,17 @@ public sealed partial class BlockLayoutEngine : IFloatMover
         // CSS2 section 9.4.3: a relatively positioned float is moved after it is placed; the space it took stays where it was.
         bool containerRtl = !floatBox.Parent.IsNull && floatBox.Parent.Values.Direction == DirectionKind.Rtl;
         RelativeOffset(in floatBox.Values, request.AvailableWidth, double.NaN, containerRtl, out double relDx, out double relDy, bb.Width);
+        // CSS2 section 9.4.3: a relatively positioned inline box moves what it holds, its floats too.
+        for (Box p = floatBox.Parent; !p.IsNull && p.Kind == BoxKind.Inline; p = p.Parent)
+        {
+            if (p.Values.Position == PositionKind.Relative)
+            {
+                RelativeOffset(in p.Values, request.AvailableWidth, double.NaN, containerRtl, out double ax, out double ay);
+                relDx += ax;
+                relDy += ay;
+            }
+        }
+
         var rec = new PendingFloat
         {
             Frag = frag.Index,

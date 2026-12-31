@@ -239,7 +239,6 @@ public sealed partial class BlockLayoutEngine
         double availContent = Math.Max(0, w - mlFixed - mrFixed - ph);
 
         bool replaced = c.Kind == BoxKind.Replaced || island;
-        bool topAdjoinsParent = (f.Flags & (FrameFlags.AnyChild | FrameFlags.TopPending)) == FrameFlags.TopPending;
         double replacedH = double.NaN, replacedW = 0;
         bool bfc;
         if (replaced)
@@ -247,7 +246,17 @@ public sealed partial class BlockLayoutEngine
             bfc = true;
             if (island)
             {
-                MeasureFlowRoot(c, preFragment >= 0 ? new Fragment(_out, preFragment) : FragmentAt(in f), in v, w, !c.Parent.IsNull && c.Parent.Context == FormattingContext.Grid && v.Height.Kind == LengthKind.Auto ? GridAreaBasis(c) : f.Box >= 0 && SizeContainedAuto(f.Box) ? double.NaN : PercentBasisFor(in f, in v), ph, pv, availContent, forced && !isFloat ? _absW - ph : double.NaN, out replacedW, out replacedH, FlowCap(pi, in f), blockLevel: !shrink && !isFloat && !forced && !parentIsFlex && c.Values.Display.Outside == OuterDisplay.Block);
+                double rootBasisH = !c.Parent.IsNull && c.Parent.Context == FormattingContext.Grid && v.Height.Kind == LengthKind.Auto ? GridAreaBasis(c) : f.Box >= 0 && SizeContainedAuto(f.Box) ? double.NaN : PercentBasisFor(in f, in v);
+                double stretchH = double.NaN;
+                if ((v.Height.Kind == LengthKind.Stretch || v.MinHeight.Kind == LengthKind.Stretch || v.MaxHeight.Kind == LengthKind.Stretch) && !double.IsNaN(rootBasisH) && !forced && !isFloat && !parentIsFlex)
+                {
+                    // CSS Sizing 4 §4.2: the same stretched size as for any other block-level box.
+                    StretchMargins(pi, out bool dropTop, out bool dropBottom);
+                    stretchH = Math.Max(0, rootBasisH - (dropTop ? 0 : mt) - (dropBottom ? 0 : mb) - pv);
+                    f = ref _frames[pi];
+                }
+
+                MeasureFlowRoot(c, preFragment >= 0 ? new Fragment(_out, preFragment) : FragmentAt(in f), in v, w, rootBasisH, ph, pv, availContent, forced && !isFloat ? _absW - ph : double.NaN, out replacedW, out replacedH, FlowCap(pi, in f), blockLevel: !shrink && !isFloat && !forced && !parentIsFlex && c.Values.Display.Outside == OuterDisplay.Block, stretchH: stretchH);
                 if (forced && !isFloat && !double.IsNaN(_absH))
                 {
                     // The size a grid or positioned box settled on is the root's physical height; its own size rules gave only a first guess.
@@ -276,9 +285,8 @@ public sealed partial class BlockLayoutEngine
                         basisH = _atomicStretchBasis;
                     }
 
-                    // A box on a line keeps both margins: it is laid out as a root of its own, where no margin adjoins anything.
-                    bool onLine = _frames[pi].Box < 0;
-                    stretchH = double.IsNaN(basisH) ? double.NaN : Math.Max(0, basisH - (topAdjoinsParent && !onLine ? 0 : mt) - (!onLine && f.BottomEdge == 0 && IsLastInFlow(c) ? 0 : mb) - pv);
+                    StretchMargins(pi, out bool dropTop, out bool dropBottom);
+                    stretchH = double.IsNaN(basisH) ? double.NaN : Math.Max(0, basisH - (dropTop ? 0 : mt) - (dropBottom ? 0 : mb) - pv);
                 }
 
                 ReplacedContentSize(c, in v, w, PercentBasisFor(in f, in v), ph, pv, availContent, out replacedW, out replacedH, stretchH);
@@ -512,20 +520,12 @@ public sealed partial class BlockLayoutEngine
         }
         else
         {
-            // CSS Sizing 4 §4.2 (stretch-fit): a margin that adjoins the containing block's edge, the top one of a first child whose parent's
-            // top margin is still collapsing and the bottom one of a last child with nothing below it, is treated as 0 for the size.
             double smt = mt, smb = mb;
             if (v.Height.Kind == LengthKind.Stretch || v.MinHeight.Kind == LengthKind.Stretch || v.MaxHeight.Kind == LengthKind.Stretch)
             {
-                if (topAdjoinsParent && _frames[pi].Box >= 0)
-                {
-                    smt = 0;
-                }
-
-                if (_frames[pi].Box >= 0 && f.BottomEdge == 0 && IsLastInFlow(c))
-                {
-                    smb = 0;
-                }
+                StretchMargins(pi, out bool dropTop, out bool dropBottom);
+                smt = dropTop ? 0 : mt;
+                smb = dropBottom ? 0 : mb;
             }
 
             if (v.Height.Kind == LengthKind.Percent && !double.IsNaN(f.SpecH))
@@ -973,7 +973,9 @@ public sealed partial class BlockLayoutEngine
             ClearBfc = clearedEdge,
             TrimTop = MarginTrimApplies(c, in v) && ((v.Ext.MarginTrim & 1) != 0 || (trimmedStart && pending)),
             TrimmedStart = trimmedStart,
-            TrimBottom = (MarginTrimApplies(c, in v) && (v.Ext.MarginTrim & 2) != 0) || (trimmedEnd && !bfc && bb + pb == 0 && double.IsNaN(specH)),
+            TrimBottom = (MarginTrimApplies(c, in v) && (v.Ext.MarginTrim & 2) != 0) || (trimmedEnd && !bfc && bb + pb == 0 && double.IsNaN(specH))
+                // A box trimmed whole collapses through, so the margins inside it reach the trimmed edge too, whatever its height of 0.
+                || (trimAll && !bfc && bb + pb == 0),
             TrimAll = trimAll,
             TrimLast = -1,
         };
@@ -1705,6 +1707,32 @@ public sealed partial class BlockLayoutEngine
         return borderW + margins <= room + FitEpsilon;
     }
 
+    // CSS Sizing 4 §4.2 and csswg-drafts issue 11044: a stretched block size ignores a child's margin on a side where the containing block
+    // lets margins through (it establishes no formatting context and has no border or padding there), whether or not the two meet.
+    private void StretchMargins(int pi, out bool top, out bool bottom)
+    {
+        top = bottom = false;
+        if (LetsMarginsThrough(ref pi, out Box box))
+        {
+            ref readonly ComputedValues v = ref box.Values;
+            top = v.BorderTopWidth == 0 && v.PaddingTop.Resolve(100) == 0;
+            bottom = _frames[pi].BottomEdge == 0;
+        }
+    }
+
+    private bool LetsMarginsThrough(ref int pi, out Box box)
+    {
+        // The block an anonymous box wraps content for is the containing block.
+        while (pi > 0 && _frames[pi].Box >= 0 && _boxes.Make(_frames[pi].Box).IsAnonymous)
+        {
+            pi--;
+        }
+
+        ref Frame p = ref _frames[pi];
+        box = p.Box < 0 ? default : _boxes.Make(p.Box);
+        return p.Box >= 0 && (p.Flags & (FrameFlags.Bfc | FrameFlags.Flex | FrameFlags.Multicol)) == 0 && box.Context == FormattingContext.Block;
+    }
+
     private int SettledOf(int i) => (_frames[i].Flags & FrameFlags.TopPending) != 0 ? _frames[i].Settled : i;
 
     /// <summary>
@@ -1757,20 +1785,6 @@ public sealed partial class BlockLayoutEngine
     }
 
     private const int MaxMarginChain = 64;
-
-    /// <summary>The height children's percentages resolve against (CSS2 §10.5): the specified height, or NaN when the box's height is indefinite.</summary>
-    private static bool IsLastInFlow(Box c)
-    {
-        for (Box n = c.NextSibling; !n.IsNull; n = n.NextSibling)
-        {
-            if ((n.Flags & BoxTraits.OutOfFlow) == 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     // CSS Sizing 4 00a75.1: a block size that follows from a preferred aspect ratio and a definite inline size is definite for percentages.
     private double FlowCap(int pi, in Frame f)

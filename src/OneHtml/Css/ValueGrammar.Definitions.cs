@@ -83,8 +83,10 @@ internal static partial class ValueGrammar
         // CSS Motion Path 1 section 2.1: path() inside offset-path has no fill rule.
         ["offset-shape"] = "<basic-shape-base> | path(<svg-path>)",
         ["coordinate-pair"] = "[ left | center | right | x-start | x-end | <length-percentage> ] [ top | center | bottom | y-start | y-end | <length-percentage> ]",
-        ["shape-command"] = "move <by-to> <coordinate-pair> | line <by-to> <coordinate-pair> | hline <by-to> [ <length-percentage> | left | center | right | x-start | x-end ] | vline <by-to> [ <length-percentage> | top | center | bottom | y-start | y-end ] | curve <by-to> <coordinate-pair> with [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] [ / [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] ]? | smooth <by-to> <coordinate-pair> [ with [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] ]? | arc <by-to> <coordinate-pair> of <length-percentage>{1,2} [ [ cw | ccw ] || [ small | large ] || [ rotate <angle-strict> ] ]? | close",
+        ["shape-command"] = "move <command-end> | line <command-end> | hline [ to [ <length-percentage> | left | center | right | x-start | x-end ] | by <length-percentage> ] | vline [ to [ <length-percentage> | top | center | bottom | y-start | y-end ] | by <length-percentage> ] | curve <command-end> with [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] [ / [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] ]? | smooth <command-end> [ with [ <coordinate-pair> [ from [ start | end | origin ] ]? | <position> ] ]? | arc <command-end> of <length-percentage>{1,2} [ [ cw | ccw ] || [ small | large ] || [ rotate <angle-strict> ] ]? | close",
         ["by-to"] = "by | to",
+        // CSS Shapes 2 section 3.2: an absolute end point is any position, `top left` included.
+        ["command-end"] = "to <position> | <by-to> <coordinate-pair>",
         // CSS Motion Path 1.
         ["ray-fn"] = "ray([ <angle-strict> && [ closest-side | closest-corner | farthest-side | farthest-corner | sides ]? && contain? && [ at <position> ]? ])",
         ["offset-path-value"] = "none | [ <ray-fn> | <url> | <offset-shape> ] || <coord-box>",
