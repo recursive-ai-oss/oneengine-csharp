@@ -19,26 +19,24 @@ public class GridVerticalBaselineTests
         return map;
     }
 
-    // The inline axis of a vertical-lr grid runs down the page. Parallel items in one column share a baseline group; having none of their
-    // own they take the bottom border edge (the axis-compatible mode is horizontal-tb), and the group sits at the track start.
+    // The inline axis of a vertical-lr grid runs down the page. Parallel items in one column share a baseline group; having no baseline of
+    // their own across it, they synthesize the grid's dominant one, which is central in vertical mixed text.
     [Fact]
-    public void ParallelItemsAlignOnTheirBottomEdgesAtTheTrackStart()
+    public void ParallelItemsAlignOnTheirCentresAtTheTrackStart()
     {
         var m = Lay("<div class='g'><div style='height:100px;width:10px'></div><div style='height:60px;width:10px'></div></div>",
             ".g{display:grid;writing-mode:vertical-lr;justify-items:baseline;width:100px;height:200px}");
         Assert.Equal(0, m["0/1/0/0"].Y, 6);
-        Assert.Equal(100, m["0/1/0/0"].Y + m["0/1/0/0"].Height, 6);
-        Assert.Equal(40, m["0/1/0/1"].Y, 6);
-        Assert.Equal(100, m["0/1/0/1"].Y + m["0/1/0/1"].Height, 6);
+        Assert.Equal(20, m["0/1/0/1"].Y, 6);
     }
 
-    // The border edge, not the margin edge, is the baseline: a margin below the item stays below the shared edge.
+    // The border box is what gets centred: a margin below the item does not move it.
     [Fact]
-    public void BottomMarginIsOutsideTheSharedEdge()
+    public void BottomMarginDoesNotMoveTheCentre()
     {
         var m = Lay("<div class='g'><div style='height:100px;width:10px'></div><div style='height:60px;width:10px;margin-bottom:8px'></div></div>",
             ".g{display:grid;writing-mode:vertical-lr;justify-items:baseline;width:100px;height:200px}");
-        Assert.Equal(m["0/1/0/0"].Y + m["0/1/0/0"].Height, m["0/1/0/1"].Y + m["0/1/0/1"].Height, 6);
+        Assert.Equal(20, m["0/1/0/1"].Y, 6);
     }
 
     // Box Alignment 3 section 9.3: vertical boxes in fixed rows are as wide as their lines need at the row's height, and a shim
@@ -82,13 +80,46 @@ public class GridVerticalBaselineTests
         Assert.Equal(40, m["0/1/0/2"].X, 6);
     }
 
-    // An empty box aligned on its last baseline keeps its block-start margin (here the right one) as its distance from the group's edge,
-    // which is what the subgrid-baseline-009 test expects of such boxes.
+    // An empty box aligned on its last baseline synthesizes it on its line-under (left) edge, like one aligned on its first.
     [Fact]
-    public void AnEmptyLastBaselineVerticalItemIsOffsetByItsBlockStartMargin()
+    public void AnEmptyLastBaselineVerticalItemSharesItOnItsLeftEdge()
     {
         var m = Lay("<div class=g><div class=t><b></b></div><div class=e></div></div>",
             ".g{display:grid;grid:50px 50px/200px;font-size:0;line-height:0}.g>div{writing-mode:vertical-rl;justify-self:last baseline;margin:0 10px 0 15px}b{display:inline-block;width:25px;height:25px;vertical-align:top}.e{width:20px}");
-        Assert.Equal(45, m["0/1/0/1"].X, 6);
+        Assert.Equal(40, m["0/1/0/1"].X, 6);
+    }
+
+    // Box Alignment 3 section 9.1: a box whose block flow crosses a horizontal grid's has no baseline along the columns, and takes its
+    // line-under edge as one.
+    [Fact]
+    public void AnOrthogonalItemSynthesizesItsRowBaselineFromItsBottomEdge()
+    {
+        var m = Lay("<div class=g><div><b></b></div><div class=v><i></i></div></div>",
+            ".g{display:grid;grid:120px/50px 50px;align-items:baseline;line-height:0;font-size:0}b,i{display:inline-block;width:20px;height:20px}"
+            + "i{width:10px;height:10px}.v{writing-mode:vertical-lr}");
+        Assert.Equal(10, m["0/1/0/1"].Y, 6);
+    }
+
+    // In a vertical grid with mixed text the dominant baseline is central: a parallel box with none of its own is centred on the group's.
+    [Fact]
+    public void AParallelItemOfAVerticalGridSharesALastBaselineByItsCentre()
+    {
+        var m = Lay("<div class=g><div class=h><b></b></div><div><i></i></div></div>",
+            ".g{display:grid;writing-mode:vertical-lr;grid-template-columns:120px;justify-items:last baseline;width:100px;line-height:0;font-size:0}"
+            + "b,i{display:inline-block;width:20px;height:20px}i{width:10px;height:10px}.h{writing-mode:horizontal-tb;margin-bottom:20px}");
+        Assert.Equal(80, m["0/1/0/0"].Y, 6);
+        Assert.Equal(95, m["0/1/0/1"].Y, 6);
+    }
+
+    // Grid 2 section 9 and Box Alignment 3 section 9.3: an item of a column subgrid shares its column's baseline group with the items of the
+    // grid, and moves to the group's end with them: here its first line, a central baseline, meets the empty box's left edge.
+    [Fact]
+    public void ASubgridItemSharesTheColumnBaselineOfTheGridsItems()
+    {
+        var m = Lay("<div class=g><div class=s><div class=t><b></b></div></div><div class=e></div></div>",
+            ".g{display:grid;grid:50px 50px/200px;font-size:0;line-height:0}.s{display:grid;grid-template-columns:subgrid;padding-right:10px}"
+            + ".t,.e{writing-mode:vertical-rl;justify-self:baseline;width:80px}.e{width:20px}b{display:inline-block;width:20px;height:20px}");
+        Assert.Equal(110, m["0/1/0/0/0"].X, 6);
+        Assert.Equal(180, m["0/1/0/1"].X, 6);
     }
 }

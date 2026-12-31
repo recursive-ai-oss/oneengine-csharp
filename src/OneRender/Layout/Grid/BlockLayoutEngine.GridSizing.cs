@@ -25,7 +25,8 @@ public sealed partial class BlockLayoutEngine
                 break;
             }
 
-            for (int i = 0; i < L.Ctx[k].ItemCount; i++)
+            // The items of a column subgrid take their baseline shims from the grid that owns the columns, which was sized before this one.
+            for (int i = 0; i < L.Ctx[k].ItemCount && !L.Ctx[k].Sub0; i++)
             {
                 ref GItem bi = ref L.Item[L.Ctx[k].FirstItem + i];
                 bi.JB = bi.JL = false;
@@ -59,7 +60,12 @@ public sealed partial class BlockLayoutEngine
             ref GCtx cx = ref L.Ctx[k];
             for (int i = 0; i < cx.ItemCount; i++)
             {
-                ResolveInline(L, cx.FirstItem + i);
+                // The owner of the columns has already placed the items that share a baseline across subgrids.
+                ref GItem ci = ref L.Item[cx.FirstItem + i];
+                if (!(cx.Sub0 && (ci.JB | ci.JL)))
+                {
+                    ResolveInline(L, cx.FirstItem + i);
+                }
             }
 
             // Items of subgrids were placed before this grid knew its baseline shims: place those that take part again.
@@ -72,7 +78,10 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
-            PlaceBaselineGroupsAtEnd(L, k);
+            if (!cx.Sub0)
+            {
+                PlaceBaselineGroupsAtEnd(L, k, L.ColLeaves);
+            }
         }
     }
 
@@ -406,15 +415,21 @@ public sealed partial class BlockLayoutEngine
                 // direction, share a group: the boxes that line up from the same side of the track.
                 int slot = (atStart ? 0 : 1) * stride + track;
                 double m;
-                double synth = SynthesizedBaseline(_boxes.Make(it.Box).Values.Frame, it.MeasH);
+                Box box = _boxes.Make(it.Box);
+                // Box Alignment 3 §9.1: the lines of a box whose block flow crosses the grid's run the other way, so it has no baseline
+                // along this axis and takes a synthesized one, from the dominant baseline of the grid: central in vertical mixed text.
+                bool crossing = it.Child < 0 && box.Values.Frame == FlowFrame.HorizontalTb != (box.Values.OwnFrame == FlowFrame.HorizontalTb);
+                double synth = InlineWorker.CentralBaseline(in _boxes.Make(L.Ctx[it.Ctx].Box).Values)
+                    ? it.MeasH / 2
+                    : SynthesizedBaseline(box.Values.Frame, it.MeasH);
                 if (first)
                 {
-                    double bl = double.IsNaN(it.MeasBase) ? synth : it.MeasBase;
+                    double bl = crossing || double.IsNaN(it.MeasBase) ? synth : it.MeasBase;
                     m = atStart ? it.ES1 + it.MT + bl : it.MeasH - bl + it.MB + it.EE1;
                 }
                 else
                 {
-                    double bl = double.IsNaN(it.MeasLastBase) ? synth : it.MeasLastBase;
+                    double bl = crossing || double.IsNaN(it.MeasLastBase) ? synth : it.MeasLastBase;
                     m = atStart ? it.ES1 + it.MT + bl : it.MeasH - bl + it.MB + it.EE1;
                 }
 
@@ -508,9 +523,6 @@ public sealed partial class BlockLayoutEngine
         return it.O1 >= 0 && e < tracks ? e : -1;
     }
 
-    // Set while the columns of a grid line up both vertical-lr and vertical-rl boxes on baselines: both then keep their central one.
-    private bool _centralColumnGroups;
-
     /// <summary>
     /// Finds the shims that line up items aligned on a baseline in the inline axis (Box Alignment 3 §9.2, §9.3). Items in the same
     /// column share a group. A box in a block flow orthogonal to the grid's has a baseline running across the axis, and a parallel box has
@@ -519,7 +531,6 @@ public sealed partial class BlockLayoutEngine
     private void MeasureColumnBaselines(GridLevel L, int k, int leaves, int tracks, int direct = -1)
     {
         bool any = false;
-        _centralColumnGroups = false;
         for (int i = 0; i < leaves; i++)
         {
             ref GItem it = ref L.Item[direct >= 0 ? direct + i : L.SizeMap[i]];
@@ -541,7 +552,6 @@ public sealed partial class BlockLayoutEngine
             it.JL = j == AlignKind.LastBaseline && !cyclic;
             it.CBX = ContentBaselineColumnOf(ib, in ib.Values, it.Replaced, L.Ctx[it.Ctx].LaneAxis);
             any |= it.JB | it.JL | (it.CBX != 0);
-            _centralColumnGroups |= L.Ctx[0].LaneAxis < 0 && (it.JB | it.JL) && ib.Values.OwnFrame == FlowFrame.VerticalLr && InlineWorker.CentralBaseline(in ib.Values);
         }
 
         if (!any)
@@ -621,19 +631,15 @@ public sealed partial class BlockLayoutEngine
                 it.GKey = key;
                 if (it.JB && IsParallelVerticalLtr(L, ref it))
                 {
-                    // The baseline is the border box's bottom edge: its distance from the start margin edge is the margin box's
-                    // max-content extent less the end margin.
-                    Contribution(_boxes.Make(it.Box), out double minC, out double maxC);
-                    // In columns of a fixed size the box fits its content into its area, and its edge is where that leaves it.
-                    if (FixedColumnsOf(L, it, out double room))
+                    // The bottom border edge is the margin box's max-content extent less the end margin from the start margin edge; a central
+                    // baseline is half a border box above that.
+                    double extent = ParallelMarginExtent(L, ref it);
+                    ref readonly ComputedValues iv = ref _boxes.Make(it.Box).Values;
+                    d = Math.Max(0, extent + it.ES0 - MarginPx(iv.MarginRight, 0));
+                    if (InlineWorker.CentralBaseline(in _boxes.Make(L.Ctx[it.Ctx].Box).Values))
                     {
-                        ref readonly ComputedValues iv = ref _boxes.Make(it.Box).Values;
-                        maxC = iv.Width.Kind == LengthKind.Percent
-                            ? iv.Width.Resolve(room) + MarginPx(iv.MarginLeft, room) + MarginPx(iv.MarginRight, room)
-                            : Math.Min(maxC, Math.Max(minC, room));
+                        d -= Math.Max(0, extent - MarginPx(iv.MarginLeft, 0) - MarginPx(iv.MarginRight, 0)) / 2;
                     }
-
-                    d = Math.Max(0, maxC + it.ES0 - MarginPx(_boxes.Make(it.Box).Values.MarginRight, 0));
                 }
 
                 double[] g = lanes && !it.JB ? L.GroupBaseLast : L.GroupBase;
@@ -649,8 +655,8 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
-    // Writing Modes 4 and Box Alignment 3 section 9.1: a box parallel to a vertical grid has no baseline along the grid's inline axis, which
-    // runs down the page; the axis-compatible writing mode is horizontal-tb, so the alphabetic baseline is the bottom edge.
+    // Box Alignment 3 section 9.1: a box parallel to a vertical grid has no baseline along the grid's inline axis, which runs down the page,
+    // and synthesizes one from the grid's dominant baseline: central in mixed or upright text, the bottom border edge in sideways text.
     private bool IsParallelVerticalLtr(GridLevel L, ref GItem it)
     {
         ref GCtx cx = ref L.Ctx[it.Ctx];
@@ -661,6 +667,23 @@ public sealed partial class BlockLayoutEngine
 
         ref readonly ComputedValues v = ref _boxes.Make(it.Box).Values;
         return !v.IsFlowRoot && v.OwnFrame != FlowFrame.HorizontalTb;
+    }
+
+    /// <summary>The margin box of a box parallel to a vertical grid, along the grid's inline axis: its max-content size, or what a fixed area leaves it.</summary>
+    private double ParallelMarginExtent(GridLevel L, ref GItem it)
+    {
+        Box b = _boxes.Make(it.Box);
+        Contribution(b, out double minC, out double maxC);
+        // In columns of a fixed size the box fits its content into its area, and its edge is where that leaves it.
+        if (FixedColumnsOf(L, it, out double room))
+        {
+            ref readonly ComputedValues iv = ref b.Values;
+            maxC = iv.Width.Kind == LengthKind.Percent
+                ? iv.Width.Resolve(room) + MarginPx(iv.MarginLeft, room) + MarginPx(iv.MarginRight, room)
+                : Math.Min(maxC, Math.Max(minC, room));
+        }
+
+        return maxC;
     }
 
     /// <summary>The distance from an item's start (first baseline) or end (last baseline) margin edge to its baseline in the inline axis.</summary>
@@ -678,7 +701,13 @@ public sealed partial class BlockLayoutEngine
         bool lanes = L.Ctx[0].LaneAxis >= 0;
         if (!v.IsFlowRoot || (v.Frame == FlowFrame.HorizontalTb) == (v.OwnFrame == FlowFrame.HorizontalTb))
         {
-            return (content || lanes ? last : EndsGroup(it.JB, rtl, rtl)) ? mEnd : mStart;
+            double central = 0;
+            if (!content && !lanes && it.JL && IsParallelVerticalLtr(L, ref it) && InlineWorker.CentralBaseline(in _boxes.Make(cx.Box).Values))
+            {
+                central = Math.Max(0, ParallelMarginExtent(L, ref it) - mL - mR) / 2;
+            }
+
+            return (content || lanes ? last : EndsGroup(it.JB, rtl, rtl)) ? mEnd + central : mStart;
         }
 
         // A horizontal box in a vertical grid has its block axis along the grid's inline axis, so its ordinary first baseline counts, from its top.
@@ -697,9 +726,9 @@ public sealed partial class BlockLayoutEngine
         MeasureFlowRoot(b, _out.Count == 0 ? default : _out.Root, in v, double.NaN, lineLength, ph, 0, double.NaN, double.NaN, out double fw, out _);
         _measureRootLast = false;
         double bl = trueLast ? _measuredRootLastBaseline : _measuredRootBaseline;
-        // A vertical box with no line of its own has its first baseline synthesized on its line-under edge, the left one in both vertical-rl
-        // and vertical-lr (Box Alignment 3 §9.1): where its group sits at the end of the track, that is a whole box width from the end.
-        bool synthesized = double.IsNaN(bl) && it.JB && !content && !lanes && !inVertical && EndsGroup(true, flowsRl, rtl);
+        // A vertical box with no line of its own has its baseline synthesized on its line-under edge, the left one in both vertical-rl and
+        // vertical-lr (Box Alignment 3 §9.1): where its group sits at the end of the track, that is a whole box width from the end.
+        bool synthesized = double.IsNaN(bl) && !content && !lanes && !inVertical;
         if ((double.IsNaN(bl) && !synthesized) || !double.IsFinite(fw))
         {
             return last ? mEnd : mStart;
@@ -713,16 +742,6 @@ public sealed partial class BlockLayoutEngine
             // in: the lanes tests expect it where a flex container puts such a box with a synthesized baseline, flush with the start
             // edge. A single line keeps its alphabetic baseline, as in a plain grid.
             return mStart;
-        }
-
-        if (InlineWorker.CentralBaseline(in v) && !_measuredRootEmpty && v.OwnFrame != FlowFrame.VerticalLr && !_centralColumnGroups)
-        {
-            // A vertical-rl box with mixed or upright text sits on its central baseline, but the grid's context is horizontal, so the
-            // boxes align on the alphabetic one: it lies half the difference of ascent and descent beyond the middle of the line, away
-            // from the block start (CSS Inline 3 §3.2, Box Alignment 3 §9.2). A vertical-lr box keeps its central baseline: the
-            // grid-self-baseline-changes-grid-area-size tests only line up that way.
-            FontMetricsInfo fm = _fonts.GetMetrics(in v);
-            bl += (Math.Round(fm.Ascent, MidpointRounding.AwayFromZero) - Math.Round(fm.Descent, MidpointRounding.AwayFromZero)) / 2;
         }
 
         if (content)
@@ -748,14 +767,18 @@ public sealed partial class BlockLayoutEngine
         return cx.Sub0 ? L.Ctx[cx.Owner0].Rtl : cx.Rtl;
     }
 
-    /// <summary>Moves each inline-axis baseline group whose fallback alignment is the end of its track to the end (Box Alignment 3 §9.3).</summary>
-    private static void PlaceBaselineGroupsAtEnd(GridLevel L, int k)
+    /// <summary>
+    /// Moves each inline-axis baseline group whose fallback alignment is the end of its track to the end (Box Alignment 3 §9.3). The members
+    /// are the first <paramref name="leaves"/> entries of the size map, so those of subgrids move with their group; -1 for the grid's own items.
+    /// </summary>
+    private static void PlaceBaselineGroupsAtEnd(GridLevel L, int k, int leaves = -1)
     {
         ref GCtx cx = ref L.Ctx[k];
+        int count = leaves < 0 ? cx.ItemCount : leaves;
         bool any = false;
-        for (int i = 0; i < cx.ItemCount && !any; i++)
+        for (int i = 0; i < count && !any; i++)
         {
-            ref GItem it = ref L.Item[cx.FirstItem + i];
+            ref GItem it = ref L.Item[leaves < 0 ? cx.FirstItem + i : L.SizeMap[i]];
             any = (it.JB | it.JL) && it.GEnd;
         }
 
@@ -774,9 +797,9 @@ public sealed partial class BlockLayoutEngine
         Array.Fill(L.GroupBase, double.NegativeInfinity, 0, slots);
         for (int pass = 0; pass < 2; pass++)
         {
-            for (int i = 0; i < cx.ItemCount; i++)
+            for (int i = 0; i < count; i++)
             {
-                ref GItem it = ref L.Item[cx.FirstItem + i];
+                ref GItem it = ref L.Item[leaves < 0 ? cx.FirstItem + i : L.SizeMap[i]];
                 if (!((it.JB | it.JL) && it.GEnd) || it.GKey < 0 || it.GKey >= slots)
                 {
                     continue;

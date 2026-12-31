@@ -86,9 +86,6 @@ public sealed partial class BlockLayoutEngine
     /// <summary>The first baseline, in the root's own frame, of the box the last <see cref="MeasureFlowRoot"/> laid out (NaN when it has none).</summary>
     private double _measuredRootBaseline = double.NaN;
 
-    /// <summary>Whether that box had no content at all (so its baseline is synthesized, not read from a line).</summary>
-    private bool _measuredRootEmpty;
-
     /// <summary>The last baseline of that box in its own frame, read only when <see cref="_measureRootLast"/> is set (NaN otherwise or when it has none).</summary>
     private double _measuredRootLastBaseline = double.NaN;
 
@@ -189,12 +186,10 @@ public sealed partial class BlockLayoutEngine
         double blockExtent = 0, lineExtent = 0;
         _measuredRootBaseline = double.NaN;
         _measuredRootLastBaseline = double.NaN;
-        _measuredRootEmpty = true;
         if (!r.IsNull)
         {
             Rect rb = r.BorderBox;
             _measuredRootBaseline = r.Baseline;
-            _measuredRootEmpty = r.FirstChild.IsNull;
             _measuredRootLastBaseline = _measureRootLast ? LastBaselineFromFragment(r, rb.Height, true) : double.NaN;
             lineExtent = rb.Width;
             blockExtent = rb.Height;
