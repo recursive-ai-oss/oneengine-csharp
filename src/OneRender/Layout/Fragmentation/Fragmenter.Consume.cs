@@ -139,9 +139,21 @@ internal sealed partial class Fragmenter
             }
         }
 
-        _consumedAfter.RemoveWhere(frag => frag >= fragmentCount);
-        _masked.RemoveWhere(frag => frag >= fragmentCount);
-        _consumedFlex.RemoveWhere(frag => frag >= fragmentCount);
+        DropFrom(_consumedAfter, fragmentCount);
+        DropFrom(_masked, fragmentCount);
+        DropFrom(_consumedFlex, fragmentCount);
+    }
+
+    // A loop rather than RemoveWhere: this runs on relayout, where a capturing predicate would allocate.
+    private static void DropFrom(HashSet<int> set, int fragmentCount)
+    {
+        foreach (int frag in set)
+        {
+            if (frag >= fragmentCount)
+            {
+                set.Remove(frag);
+            }
+        }
     }
 
     private bool TryConsumeBreaks(FragmentTree tree, ref PlanInput inp)
