@@ -27,6 +27,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A grid with gap decorations breaks between its rows like any other grid, and its rules follow the items.
 - A row gap cut by a break is truncated in a grid with no items or of set height, subgrids included.
 - A gap decoration that ended at a gap cut by a break is not repeated in the next column.
+### Performance
+
+- The presentation attributes of SVG elements are no longer written out as text again for every version of a document, which saves most of that allocation on pages with many icons.
+
 ### Fixed (visited links and highlights)
 
 - Only the nearest link at or above an element matches `:visited` for it; an outer link or a sibling link is matched as unvisited.
