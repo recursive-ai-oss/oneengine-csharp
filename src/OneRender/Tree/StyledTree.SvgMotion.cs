@@ -22,6 +22,12 @@ public sealed partial class StyledTree
         public Dictionary<string, string> OldValues = new(StringComparer.Ordinal);
         public StyleId OldStyle;
         public bool Added = true; // no before-change style yet
+
+        // For an element of the instance a use element makes (SVG 2 section 5.6): the source nodes of the use and of the element it
+        // was made from, and the instance's own cascade. Such a node has no source of its own, so that its effects are not the element's.
+        public int Use = -1;
+        public int Element = -1;
+        public ComputedStyle? Cascade;
         public SvgLengthEnv? Lengths;
 
         // What the running effects show now, as the drawing takes it; null when they show nothing.
@@ -72,7 +78,11 @@ public sealed partial class StyledTree
         _source[i] = sourceIndex;
         var state = new SvgMotionState { Node = i, Owner = owner, OldStyle = style };
         (_svgStates ??= [])[i] = state;
-        _svgBySource[sourceIndex] = i;
+        if (sourceIndex >= 0)
+        {
+            _svgBySource[sourceIndex] = i;
+        }
+
         if (!_svgByOwner.TryGetValue(owner, out List<int>? nodes))
         {
             _svgByOwner[owner] = nodes = [];
@@ -80,6 +90,50 @@ public sealed partial class StyledTree
 
         nodes.Add(i);
         return state;
+    }
+
+    // The nodes of use instances, by use and element, and by drawing the use elements that have them.
+    private readonly Dictionary<(int Use, int Element), int> _svgInstances = [];
+    private readonly Dictionary<int, List<int>> _svgMovingUses = [];
+
+    internal int SvgInstanceNodeOf(int use, int element) => _svgInstances.TryGetValue((use, element), out int n) ? n : -1;
+
+    internal List<int>? SvgMovingUses(int owner) => _svgMovingUses.GetValueOrDefault(owner);
+
+    internal SvgMotionState? AddSvgInstanceNode(int owner, int parent, StyleId style, int use, int element)
+    {
+        if (AddSvgMotionNode(owner, parent, style, -1) is not { } state)
+        {
+            return null;
+        }
+
+        (state.Use, state.Element) = (use, element);
+        _svgInstances[(use, element)] = state.Node;
+        return state;
+    }
+
+    // What a drawing's use instances are now; nodes of the drawing's instances that are not among those kept go.
+    internal void KeepSvgInstances(int owner, HashSet<int> kept, List<int> uses)
+    {
+        if (uses.Count > 0)
+        {
+            _svgMovingUses[owner] = uses;
+        }
+        else
+        {
+            _svgMovingUses.Remove(owner);
+        }
+
+        if (_svgByOwner.TryGetValue(owner, out List<int>? nodes))
+        {
+            foreach (int node in nodes.ToArray())
+            {
+                if (SvgStateOf(node) is { Use: >= 0 } && !kept.Contains(node))
+                {
+                    RemoveSvgMotionNode(node);
+                }
+            }
+        }
     }
 
     // The outermost svg has its styled node already; only its SVG property values are kept beside it.
@@ -122,7 +176,7 @@ public sealed partial class StyledTree
         var kept = new List<int>(nodes.Count);
         foreach (int node in nodes)
         {
-            if (sources.Contains(_source[node]))
+            if (sources.Contains(_source[node]) || SvgStateOf(node) is { Use: >= 0 })
             {
                 kept.Add(node);
             }
@@ -158,12 +212,18 @@ public sealed partial class StyledTree
             _svgBySource.Remove(_source[node]);
         }
 
+        if (state.Use >= 0 && SvgInstanceNodeOf(state.Use, state.Element) == node)
+        {
+            _svgInstances.Remove((state.Use, state.Element));
+        }
+
         _svgByOwner.GetValueOrDefault(state.Owner)?.Remove(node);
         FreeSlot(node);
     }
 
     private void RemoveSvgMotionOf(int owner)
     {
+        _svgMovingUses.Remove(owner);
         if (_svgByOwner.Remove(owner, out List<int>? nodes))
         {
             foreach (int node in nodes)
@@ -224,6 +284,8 @@ public sealed partial class StyledTree
         _svgStates = null;
         _svgBySource.Clear();
         _svgByOwner.Clear();
+        _svgInstances.Clear();
+        _svgMovingUses.Clear();
         SvgRestyled.Clear();
         SvgDropped.Clear();
         SvgSettled();
@@ -237,8 +299,9 @@ public sealed partial class StyledTree
     }
 
     // After the document's nodes were renumbered (the slots' own source indices have moved already).
-    private void RemapSvgMotion()
+    private void RemapSvgMotion(ReadOnlySpan<int> oldToNew)
     {
+        RemapSvgInstances(oldToNew);
         if (_svgBySource.Count == 0)
         {
             return;
@@ -250,6 +313,49 @@ public sealed partial class StyledTree
             if (kv.Value.Owner != kv.Key && _source[kv.Key] >= 0)
             {
                 _svgBySource[_source[kv.Key]] = kv.Key;
+            }
+        }
+    }
+
+    // An instance whose use or element is gone keeps an id that names nothing until its drawing is read again, which drops it.
+    private void RemapSvgInstances(ReadOnlySpan<int> oldToNew)
+    {
+        if (_svgInstances.Count == 0)
+        {
+            return;
+        }
+
+        _svgInstances.Clear();
+        foreach (SvgMotionState state in _svgStates!.Values)
+        {
+            if (state.Use >= 0)
+            {
+                state.Use = state.Use < oldToNew.Length ? oldToNew[state.Use] : -1;
+                state.Element = state.Element >= 0 && state.Element < oldToNew.Length ? oldToNew[state.Element] : -1;
+                if (state.Use >= 0 && state.Element >= 0)
+                {
+                    _svgInstances[(state.Use, state.Element)] = state.Node;
+                }
+                else
+                {
+                    state.Use = int.MaxValue;
+                }
+            }
+        }
+
+        foreach (List<int> uses in _svgMovingUses.Values)
+        {
+            for (int i = uses.Count - 1; i >= 0; i--)
+            {
+                int moved = uses[i] < oldToNew.Length ? oldToNew[uses[i]] : -1;
+                if (moved >= 0)
+                {
+                    uses[i] = moved;
+                }
+                else
+                {
+                    uses.RemoveAt(i);
+                }
             }
         }
     }

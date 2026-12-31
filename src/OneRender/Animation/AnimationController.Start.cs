@@ -246,6 +246,12 @@ internal sealed partial class AnimationController
             return PseudoCascade.CascadeOf(node);
         }
 
+        // An element of a use instance has a cascade of its own (SVG 2 section 5.6).
+        if (tree.HasSvgMotion && tree.SvgStateOf(node)?.Cascade is { } instance)
+        {
+            return instance;
+        }
+
         if (_styles.IsNull || tree.SourceDocument is null)
         {
             return null;
