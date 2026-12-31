@@ -57,6 +57,19 @@ public sealed class PatchReachTests
         }
     }
 
+    [Theory]
+    [InlineData("flex")]
+    [InlineData("grid")]
+    public void AChangeInAFlexOrGridContainerWithTextOverflowIsPatched(string display)
+    {
+        var view = new View("<style>body{margin:8px;font-size:10px}#a{display:" + display + ";width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}p{margin:4px 0}</style>"
+            + "<a id=a><span id=s>a label that is much wider than its box</span></a>" + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
+        view.Element("#s").SetAttribute("style", "color:#800");
+        view.Check(true, "recoloured");
+        view.Element("#a").SetAttribute("style", "color:#080");
+        view.Check(true, "container recoloured");
+    }
+
     private const string Missing = "<style>body{margin:8px;font-size:10px}#m{background:url(gone.png) #ccc;width:100px;height:20px}p{margin:4px 0}</style>";
 
     [Theory]

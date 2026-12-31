@@ -165,8 +165,9 @@ public sealed partial class Painter
 
         _hasSticky |= v.Position == PositionKind.Sticky;
 
-        // text-overflow is decided per line while painting.
-        if (v.IsMulticol || tableWhole || (v.TextOverflow != TextOverflowKind.Clip && v.OverflowX != OverflowKind.Visible))
+        // text-overflow is decided per line while painting. It cuts no line of a flex or grid container, whose text stands in items of their own.
+        bool cutsLines = v.TextOverflow != TextOverflowKind.Clip && v.OverflowX != OverflowKind.Visible && b.Context is not (FormattingContext.Flex or FormattingContext.Grid);
+        if (v.IsMulticol || tableWhole || cutsLines)
         {
             _hasWhole = true;
             f |= JWhole;
