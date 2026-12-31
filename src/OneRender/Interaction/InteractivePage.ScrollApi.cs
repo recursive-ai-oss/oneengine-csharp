@@ -626,9 +626,13 @@ public sealed partial class InteractivePage
         int start = viewport ? 0 : fragment;
         for (int i = start; i >= 0;)
         {
-            if (i != fragment && (FragmentKind)tree.KindOf(i) == FragmentKind.Box)
+            // CSS Multi-column 2: the columns of a container are snap areas too, aligned as its ::column style says.
+            var kind = (FragmentKind)tree.KindOf(i);
+            StyleId column = default;
+            bool isColumn = kind == FragmentKind.Column && ColumnStyle(boxes.Make(tree.BoxOf(tree.ParentOf(i))).Node, out column);
+            if (i != fragment && (kind == FragmentKind.Box || isColumn))
             {
-                ref readonly ComputedValues av = ref boxes.Make(tree.BoxOf(i)).Values;
+                ref readonly ComputedValues av = ref isColumn ? ref _page.Styled.Styles[column] : ref boxes.Make(tree.BoxOf(i)).Values;
                 // CSS Scroll Snap 1 §4.1: an area that reaches this container through a single-axis scroll container is aligned in that inner
                 // container's writing mode, which says which of its two values belongs to which physical axis.
                 bool areaVertical = vertical, areaBackX = backX, areaBackY = backY;
@@ -653,8 +657,10 @@ public sealed partial class InteractivePage
                 // the other axis belongs to the next scroll container up.
                 alignX = alignX && NearestScrollContainer(i, true) == stop;
                 alignY = alignY && NearestScrollContainer(i, false) == stop;
-                if ((alignX || alignY) && SnapAreaBounds(i, stop, out Rect a))
+                Rect a = default;
+                if ((alignX || alignY) && (isColumn || SnapAreaBounds(i, stop, out a)))
                 {
+                    a = isColumn ? _hits.BoundsWithinScroller(i, stop) : a;
                     double cx = alignX ? range.ClampX(SnapPosition(a.X - av.ScrollMarginLeft, a.Right + av.ScrollMarginRight, portX, portW, pl, pr, px)) : x;
                     double cy = alignY ? range.ClampY(SnapPosition(a.Y - av.ScrollMarginTop, a.Bottom + av.ScrollMarginBottom, portY, portH, pt, pb, py)) : y;
                     // CSS Scroll Snap 1 §5.2.1: a position that would leave the snap area entirely outside the snapport is not a snap position.
