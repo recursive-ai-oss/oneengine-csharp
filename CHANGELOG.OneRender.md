@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (timeline triggers and progress timelines)
+
+- Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.
+- A CSS animation finishes when its scroll or view timeline passes its end, and stays pending after its style names another timeline or pauses it at the end.
+- `PageTimelineTrigger.Ranges` and `AddAnimation` throw `ObjectDisposedException` after the page is disposed.
 ### Fixed (calc-size() minimum widths)
 
 - A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.

@@ -565,9 +565,9 @@ internal sealed partial class AnimationController
     private MotionLevel SampleAnimation(StyleTable table, ElementEffects e, AnimationInstance a, double now, ref ComputedValues row, in InterpolationContext ctx)
     {
         double local = a.CurrentTimeAt(now);
-        if (a.Trigger is { } trigger && IsHeld(a, trigger))
+        if (a.Trigger is { } trigger && (IsHeld(a, trigger) || (trigger.Rewound && a.HoldTime == 0 && double.IsNaN(a.StartTime))))
         {
-            // Not triggered yet: only a backwards fill shows, and no event is due.
+            // Not triggered yet, or reset: only a backwards fill shows, and no event is due.
             local = Math.Min(local, a.Delay) - 1;
         }
 
