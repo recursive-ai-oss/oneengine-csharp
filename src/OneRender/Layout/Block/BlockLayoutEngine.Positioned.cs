@@ -1365,12 +1365,13 @@ public sealed partial class BlockLayoutEngine
                 hx = _ox[a.Parent] - _ox[holder];
                 hy = _oy[a.Parent] - _oy[holder];
             }
-            else if (a.Cb == a.Parent && !double.IsNaN(top) && y >= _out.BorderBoxOf(a.Parent).Height - 0.01
+            else if (a.Cb == a.Parent && !anchored && !a.HasArea && !double.IsNaN(top) && y >= _out.BorderBoxOf(a.Parent).Height - 0.01
                 && _out.BoxOf(holder) == _out.BoxOf(a.Parent) && _oy[holder] > _oy[a.Parent] + _out.BorderBoxOf(a.Parent).Height)
             {
                 // A box offset past the part before the spanner continues after it: the spanner is no part of the flow the box is
                 // placed in (Multicol 1 section 6), so the offset runs on from the start of the part after. The cut measures a box
-                // in that part from where the whole block began, so the spanner's height goes in too.
+                // in that part from where the whole block began, so the spanner's height goes in too. A position taken from an anchor is
+                // already where the anchor shows, so this is for offsets alone.
                 hx = _ox[a.Parent] - _ox[holder];
                 hy = _oy[holder] - _oy[a.Parent] - (2 * _out.BorderBoxOf(a.Parent).Height);
             }

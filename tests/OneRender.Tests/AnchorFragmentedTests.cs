@@ -97,4 +97,17 @@ public class AnchorFragmentedTests
         var t = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
         Assert.Equal((170d, 0d, 250d, 100d), (t.X, t.Y, t.Width, t.Height));
     }
+
+    [Fact]
+    public void AnAnchoredPositionPastASpannerIsNotMovedOnAgain()
+    {
+        InteractivePage p = Page(
+            "body{margin:0}#m{position:relative;column-count:2;column-fill:auto;column-gap:10px;width:210px;height:100px}" +
+            "#s{column-span:all;height:20px}#r{position:relative}#a{anchor-name:--a;width:30px;height:20px}" +
+            "#t{position:absolute;left:anchor(--a left);top:anchor(--a bottom);width:10px;height:10px}",
+            "<div id=m><div style='height:40px'></div><div id=r><div id=s></div><div style='height:10px'></div><div id=a></div><div id=t></div></div>" +
+            "<div style='height:80px'></div></div>");
+        var t = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
+        Assert.Equal((0d, 70d), (t.X, t.Y));
+    }
 }
