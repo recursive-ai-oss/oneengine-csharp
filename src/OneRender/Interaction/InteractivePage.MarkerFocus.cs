@@ -69,13 +69,7 @@ public sealed partial class InteractivePage
         // A press has already taken the focus away. A marker the keyboard activates keeps it, as in the reference browser.
         if (_focusPart < 0)
         {
-            // CSS Overflow 5 section 3.1.9: sequential navigation goes on from the marker's element, or from the first element of its column,
-            // and can stop there.
-            _scrollStart = owner;
-            _navigationStart = owner;
-            // The column's first element is found when Tab is pressed, from the layout there is then.
-            _navigationColumn = (int)(key >> 40) - 1;
-            _includeNavigationStart = true;
+            _navigationStart = _scrollStart = Renode(owner);
         }
     }
 
