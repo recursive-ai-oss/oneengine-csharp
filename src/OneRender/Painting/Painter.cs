@@ -283,6 +283,7 @@ public sealed partial class Painter : IBoxMatrixSource
     private struct PatchEntry
     {
         public byte Kind;
+        public bool CutsText; // a scroll container with text-overflow: where its lines are cut moves with the scroll
         public int Box;
         public int Node;
         public int Generation;
@@ -2269,6 +2270,7 @@ public sealed partial class Painter : IBoxMatrixSource
     {
         int k = AddEntry(PatchScrollKind, _tree.BoxOf(f), id.Value);
         _patch[k].Range = ScrollRange.Of(_tree, f, in v);
+        _patch[k].CutsText = v.TextOverflow != TextOverflowKind.Clip;
         if (_scrollEntryOf[f] < 0)
         {
             _scrollEntryOf[f] = k;
@@ -2840,6 +2842,19 @@ public sealed partial class Painter : IBoxMatrixSource
         if (_cullUsed && !ScrollWithinCull())
         {
             return CullExceeded;
+        }
+
+        // Moving what was painted would take an ellipsis along with it: such a scroll paints the list again.
+        for (int k = 0; _elAny && k < _patchCount; k++)
+        {
+            if (_patch[k].CutsText && _patch[k].Kind == PatchScrollKind)
+            {
+                ComputeEntry(k, out float tx, out float ty);
+                if (tx != _patch[k].LastX || ty != _patch[k].LastY)
+                {
+                    return CullExceeded;
+                }
+            }
         }
 
         // One scroll that changes and nothing else but scroll bar thumbs: the picture it leaves may be the last one moved (DamageRegion moves). The
