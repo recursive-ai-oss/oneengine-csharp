@@ -160,6 +160,12 @@ public sealed partial class BlockLayoutEngine
             hasPercent = HasPercentTrack(list, LogicalAxis(in cx, 1) == 0 ? v.GridAutoColumns : v.GridAutoRows);
         }
 
+        if (k == 0 && double.IsNaN(avail) && cx.Eff1 > 0 && v.RowGap.Kind is LengthKind.Percent or LengthKind.Calc && v.RowGap.IsPercentage)
+        {
+            // Sized again before the height is known: the gap an earlier sizing resolved counts as zero once more (Box Alignment 3 section 8.1).
+            cx.Gap1 = cx.Eff1 = ResolveGap(v.RowGap, double.NaN);
+        }
+
         int mode = double.IsNaN(avail) ? 2 : 0;
         SizeAxisFor(L, k, 1, avail, mode, min, max);
         GridAxis ax = L.AxisOf(k, 1);
