@@ -110,25 +110,30 @@ public class VisitedAndForcedLinkTests
     [InlineData("a:visited:hover{color:#0f0}")]
     [InlineData("a:visited:hover span{color:#0f0}")]
     [InlineData("a:visited:active span{color:#0f0}")]
+    [InlineData("div:hover a:visited{color:#0f0}")]
+    [InlineData("div:hover > a:visited span{color:#0f0}")]
+    [InlineData("i:hover + a:visited{color:#0f0}")]
     public void APointerStateThatOnlyAVisitedRuleSeesRepaintsTheLink(string rule)
     {
-        string html = "<!DOCTYPE html><style>body{margin:0}a{display:block;color:#f00}a:visited{color:#00f}span{display:block;width:50px;height:20px;background:currentColor}"
-            + rule + "</style><a href=/seen><span></span></a>";
+        string html = "<!DOCTYPE html><style>body{margin:0}a{display:block;color:#f00}a:visited{color:#00f}span{display:block;width:50px;height:20px;background:currentColor}i{display:block;height:20px}"
+            + rule + "</style><div><i></i><a href=/seen><span></span></a></div>";
         InteractivePage p = InteractivePage.Create(html, Options());
         p.SetVisitedLinks(IsSeen);
         p.Flush();
         Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));
 
-        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 10, Y = 10 });
+        // A sibling before the link is hovered; else the link itself.
+        double y = rule.StartsWith("i:", StringComparison.Ordinal) ? 10 : 30;
+        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 10, Y = y });
         if (rule.Contains(":active", StringComparison.Ordinal))
         {
-            p.HandlePointer(new PointerInput { Action = PointerAction.Down, X = 10, Y = 10 });
+            p.HandlePointer(new PointerInput { Action = PointerAction.Down, X = 10, Y = y });
         }
 
         p.Flush();
         Assert.Equal((0f, 1f, 0f, 1f), FillAt(p, 50));
 
-        p.HandlePointer(new PointerInput { Action = PointerAction.Up, X = 10, Y = 10 });
+        p.HandlePointer(new PointerInput { Action = PointerAction.Up, X = 10, Y = y });
         p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 200, Y = 200 });
         p.Flush();
         Assert.Equal((0f, 0f, 1f, 1f), FillAt(p, 50));

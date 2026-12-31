@@ -33,6 +33,10 @@ public sealed partial class BoxTree
     private int[] _rel = new int[64];
     private int[] _created = new int[64];
     private int _createdCount;
+    private bool _rubyHoisted;
+
+    /// <summary>The number of boxes the last pass over pending structural changes made.</summary>
+    internal int BoxesMade { get; private set; }
 
     /// <summary>The number of boxes reachable from the root; for tests, which compare it with <see cref="LiveBoxes"/>.</summary>
     internal int ReachableCount()
@@ -155,6 +159,11 @@ public sealed partial class BoxTree
         if (_spanOverride.Count > 0)
         {
             _spanOverride.Remove(b);
+        }
+
+        if (_rubyHome.Count > 0)
+        {
+            _rubyHome.Remove(b);
         }
 
         _parent[b] = -1;
@@ -383,11 +392,6 @@ public sealed partial class BoxTree
             return false; // run-ins live in another box's subtree than their element's parent: see BoxTree.RunIn.cs
         }
 
-        if (HasRuby)
-        {
-            return false; // ruby wraps and regroups boxes of several elements together (BoxTree.Ruby.cs): made one by one they would differ
-        }
-
         if (++_markStamp == int.MaxValue)
         {
             Array.Clear(_mark);
@@ -397,6 +401,7 @@ public sealed partial class BoxTree
 
         int n = st.PendingCount;
         _tgtCount = 0;
+        _rubyHoisted = false;
         // Which nodes are made again, and which containers hold them.
         for (int k = 0; k < n; k++)
         {
@@ -433,14 +438,22 @@ public sealed partial class BoxTree
             }
 
             NodeChanges kinds = st.PendingKinds(k);
-            if ((kinds & NodeChanges.Children) != 0 && _mark[node] != _markStamp)
+            if ((kinds & NodeChanges.Children) != 0 && _mark[node] != _markStamp && !AddTargetOutsideRuby(FindTarget(node), st))
             {
-                AddTarget(FindTarget(node), st);
+                return false;
             }
 
-            if (_mark[node] == _markStamp && node != 0)
+            if (_mark[node] == _markStamp && node != 0 && !AddTargetOutsideRuby(FindTarget(st.ParentOf(node)), st))
             {
-                AddTarget(FindTarget(st.ParentOf(node)), st);
+                return false;
+            }
+        }
+
+        foreach (int ruby in _rubyAgain)
+        {
+            if (!AddTargetAround(ruby, st))
+            {
+                return false;
             }
         }
 
@@ -479,7 +492,7 @@ public sealed partial class BoxTree
                     WindowDecline = 100000 + _tgtCount;
                 }
 
-                if (_tgtCount == 1 && TryRegenerateWindow(x, c, cancellationToken))
+                if (_tgtCount == 1 && !_rubyHoisted && TryRegenerateWindow(x, c, cancellationToken))
                 {
                     ok = !_regenFailed;
                     continue;
@@ -493,6 +506,7 @@ public sealed partial class BoxTree
         {
             _structMode = false;
             _regenBox = -1;
+            BoxesMade = _createdCount;
             for (int i = 0; i < _createdCount; i++)
             {
                 _fresh[_created[i]] = 0;
@@ -504,6 +518,45 @@ public sealed partial class BoxTree
         // Boxes were added, removed and renumbered under the painter's touched list.
         _touchedOverflow = true;
         return ok;
+    }
+
+    // Adds the container to generate again. One inside ruby is not made alone: the ruby is made again by the container around it.
+    private bool AddTargetOutsideRuby(int node, StyledTree st)
+    {
+        if (HasRuby && node >= 0 && _nodeBox[node] is int box and >= 0 && OutermostRubyBox(box) is int ruby and >= 0)
+        {
+            return AddTargetAround(ruby, st);
+        }
+
+        AddTarget(node, st);
+        return true;
+    }
+
+    // Adds the container around an outermost ruby box, marking the box's node so that it is not kept. False when there is no such
+    // container: the ruby is the root.
+    private bool AddTargetAround(int ruby, StyledTree st)
+    {
+        if (_node[ruby] >= 0)
+        {
+            _mark[_node[ruby]] = _markStamp;
+        }
+
+        int around = _parent[ruby];
+        while (around >= 0 && _node[around] < 0)
+        {
+            around = _parent[around];
+        }
+
+        if (around < 0)
+        {
+            return false;
+        }
+
+        // The container found is outside every ruby box, as the box above an outermost one is. A windowed pass goes by the pending
+        // nodes alone, and the ruby box may be none of theirs.
+        _rubyHoisted = true;
+        AddTarget(FindTarget(_node[around]), st);
+        return true;
     }
 
     private static bool IsDead(StyledTree st, int node) => node != 0 && (st.IsFreeSlot(node) || st.ParentOf(node) < 0);
@@ -536,6 +589,13 @@ public sealed partial class BoxTree
             int b = _ds[--sp];
             if ((_flags[b] & (ushort)BoxTraits.Anonymous) != 0 && _node[b] < 0)
             {
+                if (IsRubyBox(b))
+                {
+                    // An anonymous ruby container wraps the parts it found side by side: they are paired again, from the start.
+                    ReleaseSubtree(b);
+                    continue;
+                }
+
                 for (int ch = _last[b]; ch >= 0; ch = _prev[ch])
                 {
                     Ensure(ref _ds, sp + 1);
