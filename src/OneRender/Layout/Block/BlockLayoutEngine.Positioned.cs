@@ -1070,6 +1070,17 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
+            // CSS Position 3 §3.2: the containing block is sized by now, so a percentage or inset-stretched height of the box is definite
+            // while its content width is measured, also where the containing block's own height came from its content.
+            if (v.Position == PositionKind.Absolute && c.Index < _gridRowLength.Length)
+            {
+                double known = double.IsNaN(sizeW) && v.Width.Kind == LengthKind.Auto && (v.Height.Kind == LengthKind.Percent || StretchedByInsets(in v)) ? cbh : double.NaN;
+                if (!_gridRowLength[c.Index].Equals(known))
+                {
+                    ChangeRowLength(c, known);
+                }
+            }
+
             if (double.IsNaN(sizeW))
             {
                 GetIntrinsic(c, out fitMin, out fitMax);

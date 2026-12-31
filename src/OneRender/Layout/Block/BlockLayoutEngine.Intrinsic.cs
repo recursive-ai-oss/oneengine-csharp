@@ -718,6 +718,11 @@ public sealed partial class BlockLayoutEngine
             {
                 basis = _icbH;
             }
+            else if (v.Position == PositionKind.Absolute && b.Index < _gridRowLength.Length && double.IsFinite(_gridRowLength[b.Index]))
+            {
+                // The containing block has been sized and its height given to the box being placed.
+                basis = _gridRowLength[b.Index];
+            }
             else if (v.Position == PositionKind.Absolute)
             {
                 Box anc = b.Parent;
