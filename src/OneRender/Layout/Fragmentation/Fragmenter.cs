@@ -145,6 +145,9 @@ internal struct PlanRecord
     /// <summary>Columns in one row when <see cref="Wrap"/> is set.</summary>
     public int PerRow;
 
+    /// <summary>Only the rows with <see cref="RowRecord.Uneven"/> set wrap: those of a nested container that did not fit the outer column.</summary>
+    public bool SplitRows;
+
     /// <summary>The gap between rows of columns when <see cref="Wrap"/> is set.</summary>
     public double RowGap;
 
