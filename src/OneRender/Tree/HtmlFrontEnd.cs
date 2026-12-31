@@ -698,6 +698,8 @@ public sealed partial class HtmlFrontEnd
             motion = (node, cs) => OffsetTransformOf(node, cs, _tree.StyleOf(idx), vw, vh);
         }
 
+        // Before the drawing is written: its elements may name these shapes as offset paths.
+        SvgOffsetShapes.Collect(element, _tree.OffsetShapes, _svgText);
         string? markup = SvgMarkup(_tree, idx, element, styles, _tree.StyleOf(idx), motion, sync: true);
         if (markup is null)
         {
@@ -707,7 +709,6 @@ public sealed partial class HtmlFrontEnd
         _tree.SetReplacedSource(idx, markup);
         SvgClipDefs.Collect(element, _tree.ClipPaths, _svgText, _tree.SvgDefs, styles, _tree.Styles[_tree.StyleOf(idx)].Color, _tree.Styles[_tree.StyleOf(idx)].DarkScheme);
         SvgFilterDefs.Collect(element, _tree.FilterDefs, _svgText, styles, _tree.Styles[_tree.StyleOf(idx)].Color, _tree.Styles[_tree.StyleOf(idx)].DarkScheme);
-        SvgOffsetShapes.Collect(element, _tree.OffsetShapes, _svgText);
         _tree.SetNatural(idx, w, h);
         _tree.SetNaturalRatio(idx, ratio);
         _pendingForeign = markup is null || _tree.Styles[_tree.StyleOf(idx)].Display.IsNone ? null : CollectForeignObjects(styles, element);

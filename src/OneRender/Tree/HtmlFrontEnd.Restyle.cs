@@ -125,7 +125,11 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         {
             // The shapes inside are not styled nodes; the page's rules reach them through the markup the renderer reads, which is made again
             // when a rule, attribute or state that touches the svg or anything in it changed.
-            string? markup = SvgMarkup(tree, node, element, styles, resolved, null, sync: true);
+            // The shapes offset paths name may have changed with it, and its own elements may move along them.
+            SvgOffsetShapes.Refresh(element, tree.OffsetShapes, _svgText);
+            SvgSerializer.ReadSize(element, out double w, out double h, out _);
+            double vw = double.IsNaN(w) ? 300 : w, vh = double.IsNaN(h) ? 150 : h;
+            string? markup = SvgMarkup(tree, node, element, styles, resolved, (n, cs) => OffsetTransformOf(n, cs, resolved, vw, vh), sync: true);
             if (!SvgPercentTransforms.Same(markup, tree.ReplacedSourceOf(node)))
             {
                 _svgDefsStale |= HasSvgDefs(markup) || HasSvgDefs(tree.ReplacedSourceOf(node));
