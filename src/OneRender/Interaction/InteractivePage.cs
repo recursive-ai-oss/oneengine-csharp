@@ -626,6 +626,9 @@ public sealed partial class InteractivePage : IDisposable
             MirrorFocusState(_focused, true, FocusRingVisible);
         }
 
+        // A use element's instance has pointer states of its own (SVG 2 section 5.6), which no element's style shows: the drawing is written again.
+        Node leftUse = InstanceUseAbove(_appliedHover), pressedUse = InstanceUseAbove(_appliedActive);
+        Node overUse = InstanceUseAbove(_hovered), pressingUse = InstanceUseAbove(_active);
         _appliedHover = _hovered;
         _appliedActive = _active;
         _appliedFocus = _focused;
@@ -634,6 +637,11 @@ public sealed partial class InteractivePage : IDisposable
         live.ApplyState(change);
         _viewStale = true;
         InputOutcome outcome = InputOutcome.StatesChanged;
+        if (!leftUse.Equals(overUse) || !pressedUse.Equals(pressingUse))
+        {
+            outcome |= RedrawInstances(new StyleSource(live), [leftUse, overUse, pressedUse, pressingUse]);
+        }
+
         if (_changeCount == 0)
         {
             return outcome;
@@ -650,6 +658,29 @@ public sealed partial class InteractivePage : IDisposable
         }
 
         return outcome;
+    }
+
+    private static Node InstanceUseAbove(Node n)
+    {
+        while (n.IsElement && !(n.Namespace == ElementNamespace.Svg && n.LocalName == "use"))
+        {
+            n = n.FlatParent;
+        }
+
+        return n.IsElement ? n : default;
+    }
+
+    // Writes the drawings of these use elements again under the new states.
+    private InputOutcome RedrawInstances(StyleSource styles, ReadOnlySpan<Node> uses)
+    {
+        if (!_page.RedrawInstances(styles, uses))
+        {
+            return InputOutcome.None;
+        }
+
+        _hits.Invalidate();
+        _generation++;
+        return InputOutcome.Relaid;
     }
 
     // Brings the page up to date with a new view of the cascade, in place when the change allows it, else by building the page again.

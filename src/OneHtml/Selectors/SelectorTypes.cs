@@ -347,6 +347,22 @@ public sealed class InteractionState
     /// <summary>Points the state at the live style state's own set of current-target indices, which it edits in place. Not touched by <see cref="Set"/> or <see cref="CopyFrom"/>.</summary>
     internal void SetCurrentIndices(HashSet<int>? live) => _targetCurrentLive = live;
 
+    /// <summary>The scroll targets before the current one of their group (<c>:target-before</c>); null for none.</summary>
+    internal NodeSet? TargetBeforeNodes { get; set; }
+
+    /// <summary>The scroll targets after it (<c>:target-after</c>); null for none.</summary>
+    internal NodeSet? TargetAfterNodes { get; set; }
+
+    private HashSet<long>? _targetOrderLive;
+
+    /// <summary>Points the state at the live style state's set of <see cref="TargetOrderKey"/>s, which it edits in place.</summary>
+    internal void SetTargetOrder(HashSet<long>? live) => _targetOrderLive = live;
+
+    internal static long TargetOrderKey(int el, bool after) => ((long)el << 1) | (after ? 1L : 0L);
+
+    internal bool InTargetOrder(int el, bool after) =>
+        ((after ? TargetAfterNodes : TargetBeforeNodes) is { } nodes && nodes.Contains(el)) || (_targetOrderLive is not null && _targetOrderLive.Contains(TargetOrderKey(el, after)));
+
     /// <summary>Whether the element is a member of the current-target sets (not the single <see cref="TargetCurrent"/> node).</summary>
     internal bool InTargetCurrentSets(int el) =>
         (_targetCurrentNodes is not null && _targetCurrentNodes.Contains(el)) || (_targetCurrentLive is not null && _targetCurrentLive.Contains(el));
@@ -442,8 +458,31 @@ public sealed class SelectorMatchOptions
     /// <summary>The limit on the work of the cascade these options are matched for; null when there is none. A live document renews it at each change.</summary>
     internal MatchBudget? Budget { get; set; }
 
+    /// <summary>
+    /// Matches in the tree of a <c>use</c> element instance (SVG 2 section 5.6): the element one below this index is the root of a shadow tree of its own, with
+    /// no parent and no siblings, and nothing is <c>:root</c>. 0 for the document tree.
+    /// </summary>
+    internal int InstanceRootPlusOne { get; private init; }
+
+    // These options for the instance tree under one element. Nothing cached for the document tree is read. The pointer's states are the
+    // instance's own: the nodes given are those of the instance it is over and presses, not where it is in the document tree.
+    internal SelectorMatchOptions ForInstance(int root, Node hover, Node active)
+    {
+        SelectorMatchOptions copy = WithCache(null);
+        return new()
+        {
+            Scope = copy.Scope,
+            State = hover.IsNull && active.IsNull ? null : new InteractionState { Hover = hover, Active = active },
+            Custom = copy.Custom,
+            Containers = copy.Containers,
+            Environment = copy.Environment,
+            TreeMap = copy.TreeMap,
+            InstanceRootPlusOne = root + 1,
+        };
+    }
+
     // The same options with another cache. The working storage is each thread's own already.
-    internal SelectorMatchOptions WithCache(SelectorBulkCache cache) => new()
+    internal SelectorMatchOptions WithCache(SelectorBulkCache? cache) => new()
     {
         Scope = Scope,
         State = State,
