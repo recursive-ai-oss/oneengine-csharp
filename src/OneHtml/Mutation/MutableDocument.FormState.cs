@@ -439,6 +439,9 @@ public sealed partial class MutableDocument
         elements.Sort();
         topLayer.Sort();
 
+        // Each element gives one change per state; growing into that by doubling would allocate the list several times over.
+        into.EnsureCapacity(into.Count + (elements.Count * ((int)(_hadFullscreen ? FormStateKind.Fullscreen : FormStateKind.Open) + 1)) + topLayer.Count);
+
         foreach ((long _, ulong key) in elements)
         {
             if (!Alive(key))
