@@ -300,27 +300,26 @@ internal sealed partial class AnimationController
     // Marks the outermost element with effects at or above a node: everything from it downwards is followed again.
     private bool MarkOutermost(StyledTree tree, int node)
     {
-        ElementEffects? top = null;
+        int top = -1;
         for (int n = node; n >= 0 && !tree.IsFreeSlot(n); n = tree.ParentOf(n))
         {
             if (IsAnimatable(tree.KindOf(n)) && _effects.TryGetValue(KeyOf(tree, n), out ElementEffects? e) && e.HasRow)
             {
-                top = e;
+                top = n;
             }
         }
 
-        if (top is null)
+        if (top < 0)
         {
             return false;
         }
 
-        int at = top.NodeIndex;
-        if (at >= _followMarks.Length)
+        if (top >= _followMarks.Length)
         {
-            Array.Resize(ref _followMarks, Math.Max(at + 1, _followMarks.Length * 2));
+            Array.Resize(ref _followMarks, Math.Max(top + 1, _followMarks.Length * 2));
         }
 
-        _followMarks[at] = _followStamp;
+        _followMarks[top] = _followStamp;
         return true;
     }
 
