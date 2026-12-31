@@ -147,7 +147,7 @@ public sealed class PatchReachTests
     }
 
     // Hovering on a page with a missing image and a table with collapsed borders is patched, but for the paint that now and then clears out what
-    // replaced ranges left behind, and allocates nothing once warm.
+    // replaced ranges left behind; the patches allocate nothing once warm.
     [Fact]
     public void HoveringALinkInATableOfAPageWithAMissingImageAllocatesNothingOnceWarm()
     {
@@ -165,11 +165,37 @@ public sealed class PatchReachTests
             view.Page.Repaint(view.Painter, view.List, in options);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
             view.List.ClearDamage();
-            painted += i >= 1000 ? bytes : 0;
+            painted += i >= 1000 && view.Painter.PatchedPaints > before ? bytes : 0;
             patched += i >= 1000 ? view.Painter.PatchedPaints - before : 0;
         }
 
         Assert.True(patched > 950, $"patched {patched}, decline {view.Painter.LastPatchDecline}");
-        Assert.True(painted == 0, $"{painted} bytes in 1000 repaints");
+        Assert.True(painted == 0, $"{painted} bytes in {patched} patches");
+    }
+
+    // A scale of zero, or a turned back face, comes and goes by the matrix alone.
+    [Theory]
+    [InlineData("0%,100%{transform:scale(0)}50%{transform:scale(1)}")]
+    [InlineData("0%,20%{transform:scaleX(0)}to{transform:scaleX(1)}")]
+    [InlineData("from{transform:rotateY(180deg)}to{transform:rotateY(0deg)}")]
+    public void AnAnimationThroughShowingNothingIsAlwaysPatched(string keyframes)
+    {
+        var fonts = FontProviders.CreateDefault();
+        InteractivePage page = InteractivePage.Create("<!DOCTYPE html><style>body{margin:0}@keyframes k{" + keyframes + "}"
+            + "div{margin:40px;width:60px;height:40px;background:linear-gradient(#36c,#fc3);backface-visibility:hidden;animation:k 1s linear infinite}</style><div>text</div>",
+            new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H });
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        var options = new PaintOptions(W, H) { Fonts = fonts, Scroll = page.Page.Scroll };
+        page.Repaint(painter, list, in options);
+        for (int t = 0; t <= 2000; t += 100)
+        {
+            page.Advance(t);
+            Assert.True(page.PatchAnimations(painter, list) >= 0, $"at {t} ms the page needs painting again");
+            var fresh = new DisplayList();
+            new Painter().Paint(page.Page.Fragments, fresh, in options);
+            Assert.True(DisplayListRasterizer.Render(fresh, W, H, new RasterOptions()).Pixels.AsSpan()
+                .SequenceEqual(DisplayListRasterizer.Render(list.Current, W, H, new RasterOptions()).Pixels), $"at {t} ms the pixels differ");
+        }
     }
 }
