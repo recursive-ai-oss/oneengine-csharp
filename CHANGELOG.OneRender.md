@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (grids and subgrids across columns and pages)
+
+- A break cuts no more than a gutter between the rows of a grid; rows with nothing in them are cut where the fragmentainer ends, and a subgrid fragments with the rows of the grid that owns them, its own gutter included.
+
 ### Fixed (hover after a top layer change)
 
 - A popover or modal dialog that a script shows or hides under a still pointer is hovered from the next frame on.
