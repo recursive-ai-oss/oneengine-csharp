@@ -27,6 +27,19 @@ public class HtmlIncrementalTests
         "<div class=g><input class=cb type=radio name=r><input class=cb type=radio name=r><input class=cb type=radio name=r checked></div>" +
         "<fieldset disabled><input class=cb type=checkbox><input class=cb type=radio name=q></fieldset><button>ok</button></body></html>";
 
+    // Columns whose forced breaks reshape the flow: a box of a set height, flex lines and a negative margin, all resized on hover.
+    private const string BrokenColumnsPage =
+        "<!DOCTYPE html><html><head><style>body{margin:0}.c{columns:3;column-gap:0;column-fill:auto;width:300px;height:100px}" +
+        ".f{height:40px}.b{break-before:column;height:20px;background:#0f0}.x{display:flex;flex-direction:column;flex-wrap:wrap;height:150px}" +
+        ".x div{width:40px;height:30px;flex:none}.n{margin-top:-10px}div:hover{height:55px}.c:hover{height:120px}</style></head><body>" +
+        "<div class=c><div class=f><div style='height:10px'></div><div class=b></div></div><div style='height:30px;background:#00f'></div></div>" +
+        "<div class=c><div class=x><div></div><div class='b n'></div><div></div><div class=b></div></div></div></body></html>";
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ColumnsWithForcedBreaksRelayOutLikeAFreshPage(int seed) => Drive(BrokenColumnsPage, 400, 300, seed, 40);
+
     private static string Describe(InteractivePage p) => p.Page.Styled.Dump() + "\n--\n" + p.Page.Boxes.Dump() + "\n--\n" + p.Page.Fragments.Dump();
 
     private static void Drive(string html, int w, int h, int seed, int steps)

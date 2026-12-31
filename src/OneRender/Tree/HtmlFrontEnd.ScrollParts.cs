@@ -38,11 +38,12 @@ public sealed partial class HtmlFrontEnd
         }
 
         bool blockFromLeft = v.WritingMode is WritingModeKind.VerticalLr or WritingModeKind.SidewaysLr;
+        bool upwards = rtl != (v.WritingMode == WritingModeKind.SidewaysLr);
         return slot switch
         {
             0 => blockFromLeft ? PseudoElementKind.ScrollButtonLeft : PseudoElementKind.ScrollButtonRight,
-            1 => rtl ? PseudoElementKind.ScrollButtonDown : PseudoElementKind.ScrollButtonUp,
-            2 => rtl ? PseudoElementKind.ScrollButtonUp : PseudoElementKind.ScrollButtonDown,
+            1 => upwards ? PseudoElementKind.ScrollButtonDown : PseudoElementKind.ScrollButtonUp,
+            2 => upwards ? PseudoElementKind.ScrollButtonUp : PseudoElementKind.ScrollButtonDown,
             _ => blockFromLeft ? PseudoElementKind.ScrollButtonRight : PseudoElementKind.ScrollButtonLeft,
         };
     }

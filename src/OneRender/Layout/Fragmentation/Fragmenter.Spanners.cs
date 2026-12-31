@@ -172,7 +172,8 @@ internal sealed partial class Fragmenter
                         tree.SetRaw(c, new Rect(r.X, r.Y + shift, r.Width, r.Height), tree.BorderOf(c), tree.PaddingOf(c));
                     }
 
-                    added += reach - boxes;
+                    // A negative margin pulls the spanner, and what follows it, back up over the end of that overflow (CSS2 section 8.3).
+                    added += reach - boxes + Math.Min(0, margin);
 
                     _overflownSpanners.Add((c, margin));
                 }

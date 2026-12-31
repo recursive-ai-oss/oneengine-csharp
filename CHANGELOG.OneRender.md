@@ -4,8 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (scroll buttons, pointer states, pseudo-element styles)
+
+- The physical and flow-relative names of a `::scroll-button()` direction are one button: their rules cascade together. The inline directions of `sideways-lr` were reversed.
+- A middle or right button press sets `:active`.
+- `getComputedStyle()` of `::first-line` and `::first-letter` answers when no rule styles them.
+
 ### Fixed (visited links)
 
+- A pointer or focus state that only a `:visited` rule sees (`a:visited:hover`) repaints the link, and an attribute change inside a visited link repaints what such a rule styles.
 - A class change that only a `:visited` rule sees repaints the link and what is inside it, as does an attribute change for a rule on the link itself.
 
 ### Fixed (backgrounds)
