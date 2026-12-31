@@ -455,6 +455,12 @@ public sealed partial class BlockLayoutEngine
             return -1;
         }
 
+        // A spanner's containing block is the multi-column container, whatever is between them (CSS Multicol 1 section 6).
+        if (MulticolOfSpanner(box) is >= 0 and int multicol)
+        {
+            return multicol;
+        }
+
         int p = _boxes.ParentOf(box);
         while (p >= 0 && _boxes.Make(p).Kind != BoxKind.Container)
         {
@@ -462,6 +468,33 @@ public sealed partial class BlockLayoutEngine
         }
 
         return p;
+    }
+
+    // The multi-column container a spanner spans, or -1 for a box that spans none.
+    private int MulticolOfSpanner(int box)
+    {
+        Box b = _boxes.Make(box);
+        if (b.Kind != BoxKind.Container || b.Level != BoxLevel.Block || (b.Flags & BoxTraits.OutOfFlow) != 0 || b.Values.ColumnSpan != ColumnSpanKind.All)
+        {
+            return -1;
+        }
+
+        for (int x = _boxes.ParentOf(box), n = 0; x >= 0 && n < 4096; x = _boxes.ParentOf(x), n++)
+        {
+            Box above = _boxes.Make(x);
+            if (above.Values.IsMulticol)
+            {
+                return x;
+            }
+
+            // Anything with a formatting context of its own between the two keeps the box from spanning.
+            if (above.Kind == BoxKind.Container && above.Context != FormattingContext.Block)
+            {
+                break;
+            }
+        }
+
+        return -1;
     }
 
     // §2.3 "laid out strictly before", second half: same original containing block, or the element generating the anchor's containing block
@@ -706,13 +739,14 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
-    // The nearest scroll container around a fragment's box, as its fragment; -1 when that is the viewport.
-    private int ScrollerAround(int f)
+    // The nearest box around a fragment's box that scrolls along a page axis, as its fragment; -1 when that is the viewport. A box that only
+    // clips the axis is passed over (CSS Overflow 3 §3: a single-axis scroll container).
+    private int ScrollerAround(int f, bool vertical)
     {
         for (int p = _out.ParentOf(f), n = 0; p >= 0 && n < 4096; p = _out.ParentOf(p), n++)
         {
             int box = _out.BoxOf(p);
-            if ((FragmentKind)_out.KindOf(p) == FragmentKind.Box && box >= 0 && box != _vpSource && _boxes.Make(box).Values.IsScrollContainer)
+            if ((FragmentKind)_out.KindOf(p) == FragmentKind.Box && box >= 0 && box != _vpSource && StickyPositioning.ScrollsAlong(in _boxes.Make(box).Values, vertical))
             {
                 return p;
             }
@@ -721,9 +755,9 @@ public sealed partial class BlockLayoutEngine
         return -1;
     }
 
-    // Anchor Positioning 1 §3.3: a box compensates for the default anchor's scrolling also when what an inset refers to scrolls with that
-    // anchor.
-    private bool ScrollsWithDefaultAnchor(int target)
+    // Anchor Positioning 1 §3.3: a box compensates for the default anchor's scrolling in an axis also when what an inset refers to has the
+    // same nearest scroll container in that axis.
+    private bool ScrollsWithDefaultAnchor(int target, bool vertical)
     {
         int def = ResolveDefaultAnchor();
         if (def < 0 || AnchorScrollState is null)
@@ -732,7 +766,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         int a = _out.FirstFragmentOfBox(target), b = _out.FirstFragmentOfBox(def);
-        return a >= 0 && b >= 0 && ScrollerAround(a) == ScrollerAround(b);
+        return a >= 0 && b >= 0 && ScrollerAround(a, vertical) == ScrollerAround(b, vertical);
     }
 
     // Anchor Positioning 1 §2 (fragmented anchors): a box outside the fragmentation context that holds the anchor measures the bounding
@@ -1299,7 +1333,7 @@ public sealed partial class BlockLayoutEngine
             return double.NaN; // anchor() is for the inset properties only
         }
 
-        if (e.Name is null || FindAnchor(e.Name, _anQuery, e.Tree) is int named && (named == ResolveDefaultAnchor() || (named >= 0 && ScrollsWithDefaultAnchor(named))))
+        if (e.Name is null || FindAnchor(e.Name, _anQuery, e.Tree) is int named && (named == ResolveDefaultAnchor() || (named >= 0 && ScrollsWithDefaultAnchor(named, vertical: !horizontalSlot))))
         {
             _anRefAxes |= horizontalSlot ? 1 : 2;
         }

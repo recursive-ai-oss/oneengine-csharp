@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (anchor scroll, spanners in columns, positioned boxes in vertical-lr)
+
+- An anchored box follows its default anchor per axis past a box that only clips the other axis.
+- A column spanner's containing block is the multi-column container, for anchors, offsets and `offsetLeft`; boxes offset past a spanner inside a positioned block continue after it.
+- An absolutely positioned replaced element in a `vertical-lr` containing block sits at its offsets instead of mirrored.
+
 ### Fixed (timeline triggers and progress timelines)
 
 - Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.

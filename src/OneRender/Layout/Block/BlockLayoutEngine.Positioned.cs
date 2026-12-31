@@ -1365,12 +1365,30 @@ public sealed partial class BlockLayoutEngine
                 hx = _ox[a.Parent] - _ox[holder];
                 hy = _oy[a.Parent] - _oy[holder];
             }
+            else if (a.Cb == a.Parent && !double.IsNaN(top) && y >= _out.BorderBoxOf(a.Parent).Height - 0.01
+                && _out.BoxOf(holder) == _out.BoxOf(a.Parent) && _oy[holder] > _oy[a.Parent] + _out.BorderBoxOf(a.Parent).Height)
+            {
+                // A box offset past the part before the spanner continues after it: the spanner is no part of the flow the box is
+                // placed in (Multicol 1 section 6), so the offset runs on from the start of the part after. The cut measures a box
+                // in that part from where the whole block began, so the spanner's height goes in too.
+                hx = _ox[a.Parent] - _ox[holder];
+                hy = _oy[holder] - _oy[a.Parent] - (2 * _out.BorderBoxOf(a.Parent).Height);
+            }
             else if (_oy[a.Parent] + y < _oy[holder])
             {
                 // A column spanner split the parent and the placeholder stayed in the part after it. A box that starts before
                 // that part belongs to the columns before the spanner, so it goes back to the first part (Multicol 1 section 6).
                 _out.Reparent(frag, new Fragment(_out, a.Parent));
             }
+        }
+
+        // A box inside a spanner that is offset from the multi-column container itself sits where the offsets say in the container, not where
+        // the cut moves the spanner to (Multicol 1 section 6: the spanner's containing block is the container).
+        if (a.Cb >= 0 && a.Parent >= 0 && holder >= 0 && a.Cb != holder && !(double.IsNaN(top) && double.IsNaN(bottom)) && !(double.IsNaN(left) && double.IsNaN(right))
+            && OffsetFromMulticolThroughSpanner(a))
+        {
+            _out.Reparent(frag, new Fragment(_out, a.Cb));
+            (hx, hy) = (px - _ox[a.Cb], py - _oy[a.Cb]);
         }
 
         _out.SetBorderBox(frag, new Rect(x + hx, y + hy, bb.Width, bb.Height));
@@ -1381,6 +1399,32 @@ public sealed partial class BlockLayoutEngine
         FillOrigins(Math.Max(before, 0), _out.Count);
         _cbOf[a.Frag] = a.Fixed || (a.Cb < 0 && _aloneRun) ? -2 : (a.Cb >= 0 ? a.Cb : 0);
         MoveToEffectInline(a, frag);
+    }
+
+    private bool OffsetFromMulticolThroughSpanner(in AbsEntry a)
+    {
+        int cbBox = _out.BoxOf(a.Cb);
+        if (cbBox < 0 || !_boxes.Make(cbBox).Values.IsMulticol)
+        {
+            return false;
+        }
+
+        Box own = _boxes.Make(a.Box);
+        if (own.Values.Position != PositionKind.Absolute)
+        {
+            return false;
+        }
+
+        for (int f = a.Parent; f >= 0 && f != a.Cb; f = _out.ParentOf(f))
+        {
+            int box = _out.BoxOf(f);
+            if (box >= 0 && _boxes.ParentOf(box) >= 0 && MulticolOfSpanner(box) == cbBox)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Position 3 section 3.5.1: with both insets auto, the inset-modified containing block runs from the static position to the far edge of the

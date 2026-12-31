@@ -265,7 +265,9 @@ public sealed partial class BoxTree
             return levelFrame;
         }
 
-        if (outer == FlowFrame.VerticalLr && ((BoxKind)_kind[box] != BoxKind.Container || (BoxLevel)_level[box] == BoxLevel.Inline))
+        // A positioned box sits in no line, replaced or not.
+        if (outer == FlowFrame.VerticalLr && styles[new StyleId(_phys[box])].Position is not (PositionKind.Absolute or PositionKind.Fixed)
+            && ((BoxKind)_kind[box] != BoxKind.Container || (BoxLevel)_level[box] == BoxLevel.Inline))
         {
             return FlowFrame.VerticalRl;
         }

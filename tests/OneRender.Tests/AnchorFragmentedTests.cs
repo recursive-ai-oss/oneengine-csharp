@@ -52,4 +52,33 @@ public class AnchorFragmentedTests
         var r = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
         Assert.Equal((10d, 20d, 40d, 20d), (r.X, r.Y, r.Width, r.Height));
     }
+
+    [Fact]
+    public void ASpannersContainingBlockIsTheMultiColumnContainer()
+    {
+        // Multicol 1 section 6: what lies between the spanner and the container is in neither containing block chain.
+        InteractivePage p = Page(
+            "body{margin:0}.r{position:relative}#m{column-count:2;column-fill:auto;column-gap:10px;width:210px;height:100px}" +
+            "#s{column-span:all}#a{anchor-name:--a;margin-left:10px;width:40px;height:20px}" +
+            ".t{position:absolute;position-anchor:--a;left:anchor(left);top:anchor(top);width:anchor-size(width);height:anchor-size(height)}",
+            "<div id=m class=r><div style='height:40px'></div><div id=w class=r><div id=s><div class=r><div id=a></div></div>" +
+            "<div id=in class=t></div></div><div id=out class=t></div></div><div style='height:80px'></div></div>");
+        var inside = p.Layout.GetBoundingClientRect(Ix.Id(p, "in"));
+        Assert.Equal((10d, 20d, 40d, 20d), (inside.X, inside.Y, inside.Width, inside.Height));
+        Assert.Equal((10, 20), (p.Layout.OffsetLeft(Ix.Id(p, "in")), p.Layout.OffsetTop(Ix.Id(p, "in"))));
+        var outside = p.Layout.GetBoundingClientRect(Ix.Id(p, "out"));
+        Assert.Equal((0d, 0d), (outside.Width, outside.Height));
+        Assert.Equal((0, 0), (p.Layout.OffsetLeft(Ix.Id(p, "out")), p.Layout.OffsetTop(Ix.Id(p, "out"))));
+    }
+
+    [Fact]
+    public void AnOffsetPastASpannerContinuesAfterIt()
+    {
+        InteractivePage p = Page(
+            "body{margin:0}#m{position:relative;column-count:2;column-fill:auto;column-gap:10px;width:210px;height:100px}" +
+            "#s{column-span:all;height:20px}#r{position:relative}#t{position:absolute;left:5px;top:3px;width:10px;height:10px}",
+            "<div id=m><div style='height:40px'></div><div id=r><div id=s></div><div id=t></div></div><div style='height:80px'></div></div>");
+        var t = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
+        Assert.Equal((5d, 43d), (t.X, t.Y));
+    }
 }
