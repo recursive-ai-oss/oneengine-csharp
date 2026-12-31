@@ -62,6 +62,33 @@ public class SvgSpriteTests
         Assert.Equal((10d, 10d, 20d, 20d), (use.X, use.Y, use.Width, use.Height));
     }
 
+    // SVG 2 section 5.6: the instance is a tree of its own, so `use rect`, `.container rect` and `rect:root` say nothing of it, `rect` does, and
+    // what it declares nothing about comes from the use. The sprite is in the same svg or in another.
+    [Theory]
+    [InlineData("use rect", ".container rect", false)]
+    [InlineData(":nth-child(1 of use rect)", ":nth-last-child(1 of .container rect)", false)]
+    [InlineData("use rect", ".container rect", true)]
+    public void AnInstanceIsStyledAsATreeOfItsOwn(string ofUse, string ofContainer, bool apart)
+    {
+        string sheet = "<style>" + ofUse + "{stroke:red} " + ofContainer + "{fill:red;stroke:red} rect{stroke-width:20px;stroke:green} rect:root{opacity:0}</style>";
+        const string defs = "<defs><g class=container><rect id=r x=20 y=20 width=60 height=60 style='fill-opacity:1'/></g></defs>";
+        const string use = "<use href='#r' style='fill:green;fill-opacity:0'/>";
+        string body = apart
+            ? "<svg width=0 height=0 style='position:absolute'>" + defs + "</svg><svg width=100 height=100>" + use + "</svg>"
+            : "<svg width=100 height=100>" + defs + "<g>" + use + "</g></svg>";
+        Assert.Equal("0,128,0", Pixel(Head + sheet + body, 50, 50));
+        Assert.Equal("0,128,0", Pixel(Head + sheet + body, 15, 50));
+    }
+
+    [Fact]
+    public void ADescendantRuleWithinTheInstanceStillApplies()
+    {
+        const string body = "<style>#test rect{stroke:red;stroke-width:10px} .inside rect{fill:green} defs .inside rect{fill:red}</style>"
+            + "<svg width=100 height=100><defs><g id=square><g class=inside><rect width=100 height=100></rect></g></g></defs><g id=test><use href='#square'></use></g></svg>";
+        Assert.Equal("0,128,0", Pixel(Head + body, 50, 50));
+        Assert.Equal("0,128,0", Pixel(Head + body, 2, 50));
+    }
+
     [Fact]
     public void ReferencesThatFormACycleEnd()
     {

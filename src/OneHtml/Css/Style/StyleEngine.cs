@@ -1616,7 +1616,7 @@ internal sealed partial class StyleEngine
         }
 
         MatchRules(el, options, s, staticMatches);
-        if (overrides is null && !baseSelect && !s.NoAuthor)
+        if (overrides is null && !baseSelect && !s.NoAuthor && options is not { InstanceRootPlusOne: > 0 })
         {
             Matched?.Invoke(el, s.Matched);
         }
@@ -1654,7 +1654,7 @@ internal sealed partial class StyleEngine
 
         // An element whose parent style and rules are those of one cascaded before has its style. Not where the answer reads the element or
         // its tree, such as for a rule that counts for another tree (see Remember for the rest). The root is one of a kind.
-        bool shares = _known is not null && parent is not null && overrides is null && knownMode < 0 && !baseSelect && !s.MixedRanks && !s.Scoped;
+        bool shares = _known is not null && parent is not null && options is not { InstanceRootPlusOne: > 0 } && overrides is null && knownMode < 0 && !baseSelect && !s.MixedRanks && !s.Scoped;
         int flags = 0, hash = 0;
         if (shares)
         {
@@ -2087,10 +2087,12 @@ internal sealed partial class StyleEngine
         }
 
         s.Options = options;
-        s.ContainerInclusive = true;
+        // A scroll marker group and the scroll buttons are boxes beside their originating element's, so that element is not their query container;
+        // the root's are inside its box (CSS Overflow 5 sections 3.2 and 3.4).
+        s.ContainerInclusive = (pseudo != "scroll-marker-group" && PseudoNames.ScrollButtonKindOf(pseudo) < 0) || el.Equals(el.Document!.DocumentElement);
         if (Db.HasContainerRules)
         {
-            FilterContainers(el, options, s, true);
+            FilterContainers(el, options, s, s.ContainerInclusive);
             if (s.Sources.Count == 0 && !inherits && !force && transition is null)
             {
                 s.Options = null;

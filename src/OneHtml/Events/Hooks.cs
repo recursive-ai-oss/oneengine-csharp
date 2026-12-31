@@ -103,12 +103,27 @@ public class EventHostHooks
     /// <param name="node">The node, of this document.</param>
     /// <param name="create">True when a listener is about to be added.</param>
     public virtual IEventListenerOwner? GetListenerOwner(MutableNode node, bool create) => null;
+
+    /// <summary>
+    /// The host's extra activation behaviour for an element, or null (the default). It is what <see cref="NodeEvents.SetActivationBehavior"/>
+    /// registers, asked for when a click needs it instead, so a host whose behaviour follows from the element's name and attributes
+    /// registers nothing: it answers from the element as it is now (HTML: an input's activation behaviour is that of its current type).
+    /// A behaviour registered for the element takes the place of this answer.
+    /// <para>
+    /// Only the hooks set as <see cref="MutableDocument.EventHooks"/> are asked, not hooks passed to a dispatch. A click asks for each
+    /// element on its path up to the activation target (not for the <c>a</c>, <c>area</c>, <c>input</c>, <c>button</c>, <c>label</c> and
+    /// <c>summary</c> elements, which the name already settles), and again for the target before and after the listeners run, so answer
+    /// quickly, return the same behaviour for the same element while it stays the same, and do not change the document here.
+    /// </para>
+    /// </summary>
+    /// <param name="element">The element, of this document.</param>
+    public virtual ActivationBehavior? GetActivationBehavior(MutableNode element) => null;
 }
 
 /// <summary>
 /// Extra activation behaviour a host registers for an element (DOM 2.9 "activation behavior" and its legacy variants), for elements whose
 /// behaviour OneHtml does not own: a select that opens a popup, a text control that places a caret, a custom control. It runs after the
-/// element's built-in behaviour. See <see cref="NodeEvents.SetActivationBehavior"/>.
+/// element's built-in behaviour. See <see cref="NodeEvents.SetActivationBehavior"/> and <see cref="EventHostHooks.GetActivationBehavior"/>.
 /// </summary>
 public abstract class ActivationBehavior
 {

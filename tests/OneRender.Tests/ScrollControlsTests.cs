@@ -364,6 +364,36 @@ public class ScrollControlsTests
         Assert.Equal(Draw(fresh).Pixels, drawn.Pixels);
     }
 
+    private static readonly string[] LinkIds = ["la", "lb", "lc", "ld"];
+    private static readonly int[] VisitOrder = [0, 2, 3, 1];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MarkersAndGroupLinksBeforeAndAfterTheCurrentOneAreStyled(bool build)
+    {
+        const string html = "<!DOCTYPE html><style>#nav{scroll-target-group:auto}#nav a{color:#000}#nav a:target-before{color:#f00}#nav a:target-current{color:#0f0}#nav a:target-after{color:#00f}" +
+            "#s{scroll-marker-group:after;height:100px;overflow:auto}#s div{height:100px}#s div::scroll-marker{content:'x';color:#000}" +
+            "#s div::scroll-marker:target-before{color:#f00}#s div::scroll-marker:target-current{color:#0f0}#s div::scroll-marker:target-after{color:#00f}</style>" +
+            "<div id=s><div id=a></div><div id=b></div><div id=c></div><div id=d></div></div><div id=nav><a id=la href='#a'>A</a><a id=lb href='#b'>B</a><a id=lc href='#c'>C</a><a id=ld href='#d'>D</a></div>";
+        InteractivePage p = Open(html);
+        p.DisableInPlaceRestyle = build;
+        Draw(p);
+        foreach (int current in VisitOrder)
+        {
+            p.ScrollElementTo(Ix.Id(p, "s"), 0, current * 100);
+            var st = p.Page.Styled;
+            string Colour(int node) => st.Styles[st.StyleOf(node)].Color.ToString();
+            string[] markers = [.. st.ScrollParts.Keys.Where(i => (OneRender.Tree.StyledNodeKind)st.KindOf(i) == OneRender.Tree.StyledNodeKind.ScrollMarker).Order().Select(Colour)];
+            string[] links = [.. LinkIds.Select(id => Colour(st.FindBySource(Ix.Id(p, id).Index).Index))];
+            Assert.Equal(links, markers);
+            Assert.Equal(1, links.Count(c => c == links[current]));
+            Assert.All(links.Take(current), c => Assert.Equal(links.Take(current).First(), c));
+            Assert.All(links.Skip(current + 1), c => Assert.Equal(links.Skip(current + 1).First(), c));
+            Assert.Equal(Math.Min(1, current) + Math.Min(1, 3 - current) + 1, links.Distinct().Count());
+        }
+    }
+
     [Fact]
     public void TheLiveDocumentMatchesTargetCurrentOnALinkAndNotOnAMarkersElement()
     {
