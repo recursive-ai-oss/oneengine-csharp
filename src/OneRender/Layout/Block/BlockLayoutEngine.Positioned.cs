@@ -1000,6 +1000,17 @@ public sealed partial class BlockLayoutEngine
             // CSS Position 3 §5.3: a form control is semi-replaced; with both insets given an automatic size fills the space (the
             // widget width only stands in for auto).
             // CSS Position 3 §5.3 and Sizing 4 §4.2: a stretch size, minimum or maximum is the room the given insets and margins leave.
+            // CSS Position 3 section 3.2: the containing block is sized by now, so a percentage or inset-stretched height of the box is definite
+            // while its content width is measured, also where the containing block's own height came from its content.
+            if (v.Position == PositionKind.Absolute && c.Index < _gridRowLength.Length)
+            {
+                double known = v.Width.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent && (v.Height.Kind == LengthKind.Percent || StretchedByInsets(in v)) ? cbh : double.NaN;
+                if (!_gridRowLength[c.Index].Equals(known))
+                {
+                    ChangeRowLength(c, known);
+                }
+            }
+
             double stretchW = double.NaN;
             if (v.Width.Kind == LengthKind.Stretch || v.MinWidth.Kind == LengthKind.Stretch || v.MaxWidth.Kind == LengthKind.Stretch
                 || (v.WidthIsIntrinsic && !double.IsNaN(left) && !double.IsNaN(right)))
@@ -1067,17 +1078,6 @@ public sealed partial class BlockLayoutEngine
                         double rh = Math.Max(0, room);
                         sizeW = v.BoxSizing == BoxSizingKind.BorderBox && !v.AspectRatioAuto ? Math.Max(0, (rh + pv) * v.AspectRatio - ph) : rh * v.AspectRatio;
                     }
-                }
-            }
-
-            // CSS Position 3 §3.2: the containing block is sized by now, so a percentage or inset-stretched height of the box is definite
-            // while its content width is measured, also where the containing block's own height came from its content.
-            if (v.Position == PositionKind.Absolute && c.Index < _gridRowLength.Length)
-            {
-                double known = double.IsNaN(sizeW) && v.Width.Kind == LengthKind.Auto && (v.Height.Kind == LengthKind.Percent || StretchedByInsets(in v)) ? cbh : double.NaN;
-                if (!_gridRowLength[c.Index].Equals(known))
-                {
-                    ChangeRowLength(c, known);
                 }
             }
 

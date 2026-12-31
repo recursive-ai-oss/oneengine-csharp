@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
+
+- A block-level absolutely positioned box in inline content goes under its line only when something is drawn before it after bidi reordering.
+- An orthogonal subgrid is as wide as the rows it keeps of its own, and items in it that are turned back against it contribute their widths.
+- A ruby column overhangs a preserved tab by no more than the tab's advance, and tab stops after the column take no notice of its overhang.
+- A balanced flex row with `flex-line-count` and a definite height measures the lines of its orthogonal items at one share of that height.
+- A percentage or inset-stretched height of an absolutely positioned box counts while its content width is measured, also where the containing block's height comes from its content; a box aligned away from `stretch` keeps an indefinite height.
+- A percentage width with a preferred aspect ratio and a definite height contributes the width the ratio gives to the box around it.
+
 ### Fixed (grids and subgrids across columns and pages)
 
 - A break cuts no more than a gutter between the rows of a grid; rows with nothing in them are cut where the fragmentainer ends, and a subgrid fragments with the rows of the grid that owns them, its own gutter included.
