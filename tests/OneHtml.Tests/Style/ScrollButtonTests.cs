@@ -82,6 +82,19 @@ public class ScrollButtonTests
         }
     }
 
+    [Theory]
+    [InlineData("right", "inline-end")]
+    [InlineData("inline-end", "right")]
+    public void Part_rules_of_both_names_of_a_button_cascade_together(string first, string second)
+    {
+        Document doc = Document.Parse(Encoding.UTF8.GetBytes($"<!doctype html><style>#h::part(p)::scroll-button({first}){{content:'a';color:red}} #h::part(p)::scroll-button({second}){{content:'b'}}</style>"
+            + "<div id=h><template shadowrootmode=open><div part=p></div></template></div>"));
+        Node part = doc.GetElementById("h").ShadowRoot.FirstChild;
+        ComputedStyle button = DocumentStyles.Create(doc).GetPseudoStyle(part, PseudoElementKind.ScrollButtonRight)!;
+        Assert.Equal("'b'", button.GetPropertyValue("content"));
+        Assert.Equal("red", button.GetPropertyValue("color"));
+    }
+
     [Fact]
     public void Every_button_is_enabled_unless_the_host_says_otherwise()
     {

@@ -295,6 +295,7 @@ public sealed partial class PagedDocument
             HostRunsScripts = options.HostRunsScripts,
             Environment = options.Environment,
             PrintMedia = true,
+            PageBlockSize = h,
             DeferRootFlowMap = true,
             // Media queries see the default page area, not the size an @page rule picks, so a rule that sets the size cannot change
             // which rules apply to it (the way shipping browsers evaluate width and height in print).

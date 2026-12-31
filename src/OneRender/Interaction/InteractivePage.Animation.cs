@@ -525,6 +525,9 @@ public sealed partial class InteractivePage
     private Painter? _repaintPainter;
     private RetainedDisplayList? _repaintList;
 
+    // The list holds a view transition's pictures, which no patch writes or takes away.
+    private bool _paintedTransition;
+
     /// <summary>
     /// Has the next <see cref="Repaint"/> paint everything, so that every <c>paint()</c> image is asked for again: a host calls this when a
     /// paint worklet registered a name or changed what it draws. A host that paints afresh each time needs nothing.
@@ -569,6 +572,11 @@ public sealed partial class InteractivePage
             _repaintList = null;
         }
 
+        if (_paintedTransition)
+        {
+            _repaintList = null;
+        }
+
         if (!HasViewTransitions && _repaintList is not null && ListIsCurrent(painter, list, in options))
         {
             return list.Current.Count;
@@ -578,6 +586,7 @@ public sealed partial class InteractivePage
         if (TransitionToPaint() is { } transition)
         {
             framed = framed with { Transition = transition };
+            _repaintList = null;
         }
 
         FragmentTree fragments = _page.Fragments;
@@ -610,7 +619,7 @@ public sealed partial class InteractivePage
         RefreshHighlightsAfterEdit();
         bool highlights = _highlightsChanged || _page.Form.Highlights is not null;
         _highlightsChanged = false;
-        if (same && updater is not null && !MediaNeedsFullPaint && framesStand && !imagesMoved && !highlights)
+        if (same && updater is not null && !MediaNeedsFullPaint && framesStand && !imagesMoved && !highlights && painter.GutterClipStands(_page.Boxes))
         {
             // A caret blink alone: one item changes color. The rest of the list stands as painted.
             if (_patchCount == 0 && !frameImages && !arrived && painter.TryPatchCaret(fragments, list, in framed))
@@ -662,6 +671,7 @@ public sealed partial class InteractivePage
         }
 
         painter.Paint(fragments, list, in framed);
+        _paintedTransition = framed.Transition is not null;
         // A new frame may have been written into the list before it was painted again, which then finds nothing to compare.
         if (swapped)
         {

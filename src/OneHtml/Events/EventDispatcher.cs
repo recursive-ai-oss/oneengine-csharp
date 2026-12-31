@@ -144,7 +144,7 @@ public static class EventDispatcher
             }
 
             bool isActivationEvent = e is MouseEvent && e.Type == "click";
-            if (isActivationEvent && st is not null)
+            if (isActivationEvent && st is not null && !e.HasOwnActivation)
             {
                 for (int i = 0; i < count; i++)
                 {
@@ -504,9 +504,20 @@ public static class EventDispatcher
             for (int i = 0; i < n; i++)
             {
                 ListenerEntry l = list.Items[i];
-                if (l.Removed || !string.Equals(l.Type, type, StringComparison.Ordinal))
+                if (l.Removed)
                 {
                     continue;
+                }
+
+                if (!ReferenceEquals(l.Type, type))
+                {
+                    if (l.Type != type)
+                    {
+                        continue;
+                    }
+
+                    // The same name in another string: the listener takes this one, which the next event of the name is likely to carry.
+                    l.Type = type;
                 }
 
                 found |= !l.Observer;

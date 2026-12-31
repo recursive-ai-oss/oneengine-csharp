@@ -19,6 +19,19 @@ internal sealed partial class InlineWorker
         return own || _besideFloat || cv.BorderTopWidth > 0 ? 0 : double.PositiveInfinity;
     }
 
+    private static bool HoldsNothing(Fragment row)
+    {
+        for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
+        {
+            if (!cell.FirstChild.IsNull)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private void FontBox(in ComputedValues v, StyleId style, out double a, out double d, out double gap, out double xh)
     {
         int slot = style.Index & 255;
@@ -704,9 +717,11 @@ internal sealed partial class InlineWorker
                 double dpr = _boxes.Styled.Styles.DevicePixelRatio;
                 // Only text sets the edge: a base row made taller by an atomic inline has its own top, which the rows sit on.
                 Fragment colFrag = _out.Make(el.Frag);
-                bool textRow = FindRubyBaseRow(colFrag, out _, out _, out _, out double rowH) && rowH <= Math.Max(ob.A + ob.D + ob.HL + ob.HB, LineHeightOf(in av, ra, rd, rgap)) + 0.001;
+                bool textRow = FindRubyBaseRow(colFrag, out Fragment baseRow, out _, out _, out double rowH) && rowH <= Math.Max(ob.A + ob.D + ob.HL + ob.HB, LineHeightOf(in av, ra, rd, rgap)) + 0.001;
                 double inset = !textRow || av.OwnFrame != FlowFrame.HorizontalTb || HoldsRubyColumn(colFrag) ? 0 : ra - (Math.Round(av.FontSize * 0.8 * dpr, MidpointRounding.AwayFromZero) / dpr);
-                double room = !textRow ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
+                // An annotation with nothing under it has no base to reach over from: on a first line it makes the line grow (as measured in
+                // Chrome 156, also below a margin).
+                double room = !textRow || (_lineFirst && HoldsNothing(baseRow)) ? 0 : _lineFirst ? FirstLineRoom() : Math.Max(0, ob.HB);
                 // Under rows hang from the content area's bottom edge, also when an atomic inline in the base makes the base row taller.
                 double under = BaseAtomicBottom(colFrag) > 0 ? rowH - (ob.HL + ob.A + ob.D) : ob.HB;
                 RubyOverlap(_out.Make(el.Frag), ob.HL, under, inset, room, ref el);

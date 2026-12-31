@@ -818,6 +818,7 @@ internal sealed partial class InlineWorker
         }
 
         BuildElements();
+        CollectRubyCuts();
     }
 
     /// <summary>True when UAX #9 resolves every character to level 0 under a left-to-right base: nothing at U+0590 or above except the object replacement character (neutral).</summary>
@@ -1797,8 +1798,9 @@ internal sealed partial class InlineWorker
                 // A scrolled-away baseline is held to the border box (CSS Align 3 §9.1).
                 e.Base = m.Top + (bv.IsScrollContainer && source != 0 ? Math.Clamp(last, 0, bb.Height) : last);
             }
-            else if (bv.Control == OneRender.Forms.ControlKind.Button)
+            else if (bv.Control == OneRender.Forms.ControlKind.Button && b.Node.Kind is not (Tree.StyledNodeKind.ScrollButton or Tree.StyledNodeKind.ScrollButtonSibling))
             {
+                // A ::scroll-button() with no line keeps the bottom margin edge (observed in Chrome), unlike a button element.
                 // Probe: a button whose content has no line (a block child) sits on the bottom edge of its content box, not of its margin box.
                 e.Base = m.Top + bb.Height - f.Border.Bottom - f.Padding.Bottom;
             }
@@ -1815,6 +1817,8 @@ internal sealed partial class InlineWorker
     private void ApplyRubyOverhang(ref Elem e, Box table, double tableWidth)
     {
         RubyOverhang(in e, table, tableWidth, out double left, out double right);
+        left = _rubyCutLeft ? 0 : left;
+        right = _rubyCutRight ? 0 : right;
         e.Ml -= left;
         e.W -= left + right;
     }

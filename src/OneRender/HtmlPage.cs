@@ -146,6 +146,9 @@ public sealed class HtmlPageOptions
     // Paged output whose pages differ in width: per box index, how much wider or narrower than the layout width the page a box starts on is.
     internal double[]? PageWidthDeltas { get; set; }
 
+    /// <summary>The block size of the pages this layout is to be cut into, or 0 for a continuous one.</summary>
+    internal double PageBlockSize { get; init; }
+
     /// <summary>Whether media queries see the <c>print</c> media type instead of <c>screen</c> (CSS Media Queries 5 §2.3). Default false.</summary>
     public bool PrintMedia { get; init; }
 
@@ -887,7 +890,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
 
         var boxes = new BoxTree(styled);
         boxes.Build(cancellationToken);
-        var fragments = new FragmentTree(boxes) { DeferRootMap = options.DeferRootFlowMap, PageWidthDeltas = options.PageWidthDeltas };
+        var fragments = new FragmentTree(boxes) { DeferRootMap = options.DeferRootFlowMap, PageWidthDeltas = options.PageWidthDeltas, PageBlockSize = options.PageBlockSize };
         // An interactive page keeps what it needs to restyle and lay out only what a state change reaches.
         BlockLayoutEngine? reusing = incremental && options.Layout is null ? new BlockLayoutEngine() : null;
         ILayoutEngine engine = options.Layout ?? reusing ?? new BlockLayoutEngine();

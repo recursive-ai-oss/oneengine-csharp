@@ -192,7 +192,7 @@ internal static class PseudoNames
 
     /// <summary>
     /// The index name of the highlight <c>GetHighlightStyle</c> was asked for: <c>::selection</c>, <c>::spelling-error</c>, <c>::grammar-error</c> and
-    /// <c>::target-text</c> (written with their colons, ASCII case-insensitive) name the user agent's highlights, anything else is the name of a custom
+    /// <c>::target-text</c> and <c>::search-text</c> (written with their colons, ASCII case-insensitive) name the user agent's highlights, anything else is the name of a custom
     /// highlight, as <c>::highlight(name)</c> writes it (case-sensitive).
     /// </summary>
     public static string HighlightIndexNameOf(string name)
@@ -218,13 +218,13 @@ internal static class PseudoNames
         return HighlightIndexName(name);
     }
 
-    private static readonly string[] UserAgentHighlights = ["selection", "spelling-error", "grammar-error", "target-text"];
+    private static readonly string[] UserAgentHighlights = ["selection", "spelling-error", "grammar-error", "target-text", "search-text"];
 
     /// <summary>The name a custom highlight's rules are indexed under.</summary>
     public static string HighlightIndexName(string customIdent) => "highlight(" + customIdent + ")";
 
-    /// <summary>True for the index name of a highlight pseudo-element that has no <see cref="PseudoElementKind"/>: <c>::highlight()</c> and <c>::target-text</c>.</summary>
-    public static bool IsNamedHighlightIndex(string indexName) => indexName == "target-text" || indexName.StartsWith("highlight(", StringComparison.Ordinal);
+    /// <summary>True for the index name of a highlight pseudo-element that has no <see cref="PseudoElementKind"/>: <c>::highlight()</c>, <c>::target-text</c> and <c>::search-text</c>.</summary>
+    public static bool IsNamedHighlightIndex(string indexName) => indexName is "target-text" or "search-text" || indexName.StartsWith("highlight(", StringComparison.Ordinal);
 
     /// <summary>
     /// The name a style is indexed under for a pseudo-element written in a selector (lowercased), or null when no style is served for it.
@@ -235,7 +235,7 @@ internal static class PseudoNames
     {
         "picker" or "picker-icon" or "checkmark" => selectorName,
         "before" or "after" or "marker" or "selection" or "placeholder" or "slider-thumb" or "slider-track" or "slider-fill" or "first-line" or "first-letter"
-            or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "file-selector-button" or "details-content" or "backdrop" or "view-transition" or "view-transition-group" or "view-transition-group-children"
+            or "scroll-marker-group" or "scroll-marker" or "column" or "spelling-error" or "grammar-error" or "target-text" or "search-text" or "file-selector-button" or "details-content" or "backdrop" or "view-transition" or "view-transition-group" or "view-transition-group-children"
             or "view-transition-image-pair" or "view-transition-old" or "view-transition-new" => selectorName,
         "-webkit-color-swatch-wrapper" or "-webkit-color-swatch" or "-webkit-inner-spin-button" or "-webkit-search-cancel-button" => selectorName,
         "-webkit-file-upload-button" => "file-selector-button",

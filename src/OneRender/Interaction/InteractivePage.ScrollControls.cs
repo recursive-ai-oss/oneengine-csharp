@@ -539,6 +539,25 @@ public sealed partial class InteractivePage
         return -1;
     }
 
+    // CSS Overflow 5 section 3.4: a button of an element that is no scroll container does nothing; a marker always has somewhere to go.
+    private bool ScrollPartActs(int part)
+    {
+        StyledTree st = _page.Styled;
+        int owner = st.PartOwnerOf(part);
+        if (owner < 0)
+        {
+            return false;
+        }
+
+        if ((StyledNodeKind)st.KindOf(part) is not (StyledNodeKind.ScrollButton or StyledNodeKind.ScrollButtonSibling))
+        {
+            return (StyledNodeKind)st.KindOf(part) == StyledNodeKind.ScrollMarker;
+        }
+
+        StyledNode s = st.FindBySource(owner);
+        return !s.IsNull && st.ScrollBox(s).Values.IsScrollContainer;
+    }
+
     /// <summary>
     /// The default action of a scroll button or marker: a button scrolls its container one page toward where it points, a marker brings its
     /// element to the start of the container.
@@ -868,7 +887,11 @@ public sealed partial class InteractivePage
         return -1;
     }
 
-    // Enter, or Space on release, on a focused scroll part.
+    private bool ScrollButtonFocused => FocusedPartNode() is var part and >= 0 && IsButtonPart(part);
+
+    private bool IsButtonPart(int part) => (StyledNodeKind)_page.Styled.KindOf(part) is StyledNodeKind.ScrollButton or StyledNodeKind.ScrollButtonSibling;
+
+    // Enter on a focused scroll part, and Space: on release for a marker, on the press for a button (observed in Chrome).
     private bool TryScrollPartKey(in KeyInput input, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
@@ -889,7 +912,7 @@ public sealed partial class InteractivePage
             return false;
         }
 
-        if ((enter || (space && !input.Down)) && FocusedPartNode() is var part and >= 0 && ActivateScrollPart(part))
+        if (FocusedPartNode() is var part and >= 0 && (enter || (space && input.Down == IsButtonPart(part))) && ActivateScrollPart(part))
         {
             outcome = InputOutcome.Scrolled;
         }

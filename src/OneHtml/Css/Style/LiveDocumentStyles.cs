@@ -231,9 +231,9 @@ public sealed class LiveDocumentStyles
     private readonly List<FormStateKind> _formTouchedKind = [];
     private readonly List<int> _turned = [];
     private readonly List<int> _formRoots = [];
-    private readonly SelectorMatchOptions _cur;
+    private SelectorMatchOptions _cur;
     private EnvironmentValues _env;
-    private readonly SelectorMatchOptions _prev;
+    private SelectorMatchOptions _prev;
     private readonly SelectorBulkCache? _bulk;
     // Generated-box styles, kept for as long as what they were computed from is unchanged (see GetPseudoStyle). Never cleared; an entry is
     // overwritten in place, so a change and the reads after it allocate nothing once every box has been built.
@@ -324,7 +324,7 @@ public sealed class LiveDocumentStyles
     private int[] _changed = new int[64];
     private int _changedCount;
 
-    // The elements of the visited links the last state change moved in: listed as changed though their styles may stay.
+    // The elements in visited links whose second cascade the last state change moved: listed as changed though their styles may stay.
     private HashSet<int>? _visitedListed;
     private readonly PriorityQueue<int, int> _queue = new();
     private readonly List<FocusAnchor> _anchorsChanged = [];
@@ -1692,28 +1692,17 @@ public sealed class LiveDocumentStyles
             return;
         }
 
+        _pseudoStamp ??= new NodeSlots<int>(_queuedStamp.Length);
+        int[]? apart = _snapshot.Context.VisitedLinks is { } visited ? MatchedApartWhenVisited(visited) : null;
         BeginEpoch();
         _affectedCount = 0;
-        _pseudoStamp ??= new NodeSlots<int>(_queuedStamp.Length);
         _pseudoReachKnown = db.FocusAnchors is not null && !db.PseudoNestedReach;
-        if (db.FocusAnchors is null)
-        {
-            ScanAll(db.DynamicIndex);
-        }
-        else
-        {
-            Anchored();
-            if (db.StateNestedReach)
-            {
-                ScanAll(db.NestedReachIndex);
-            }
-        }
-
+        WalkStateChange();
         AddScopedStateAffected();
         AddDetailsContentReach(_prevState.Hover, hover);
         AddDetailsContentReach(_prevState.Active, active);
         AddDetailsContentAffected();
-        AddVisitedStateAffected();
+        AddVisitedAffected(apart);
         Restyle();
         _visitedListed?.Clear();
         if (_pseudoReachKnown)
@@ -3272,48 +3261,75 @@ public sealed class LiveDocumentStyles
         _changed[_changedCount++] = index;
     }
 
-    // :visited matches only in the second cascade, which the walk above does not ask: a state that moved to or from inside a visited link
-    // may change the link's colors there, so the whole link is restyled and listed (Selectors 4 section 8.3).
-    private void AddVisitedStateAffected()
+    // The elements whose rules differ between the two states, found into _affected.
+    private void WalkStateChange()
     {
-        if (_snapshot.Context.VisitedLinks is not { } visited)
+        RuleDatabase db = _engine.Db;
+        if (db.FocusAnchors is null)
+        {
+            ScanAll(db.DynamicIndex);
+        }
+        else
+        {
+            Anchored();
+            if (db.StateNestedReach)
+            {
+                ScanAll(db.NestedReachIndex);
+            }
+        }
+    }
+
+    // :visited matches only in the second cascade, so `a:visited:hover` or `div:hover a:visited` differ for no walk of the unvisited pass:
+    // the same walk is made with visited links matching (Selectors 4 section 8.3).
+    private int[] MatchedApartWhenVisited(Func<Node, bool> visited)
+    {
+        (SelectorMatchOptions cur, SelectorMatchOptions prev) = (_cur, _prev);
+        var scratch = new MatchScratch();
+        SelectorMatchOptions Visited(SelectorMatchOptions of) => new() { Scope = of.Scope, State = of.State!.ForVisitedPass(visited), Scratch = scratch, Containers = of.Containers, Environment = of.Environment, TreeMap = of.TreeMap };
+        try
+        {
+            (_cur, _prev) = (Visited(cur), Visited(prev));
+            BeginEpoch();
+            _affectedCount = 0;
+            WalkStateChange();
+            return _affected.AsSpan(0, _affectedCount).ToArray();
+        }
+        finally
+        {
+            (_cur, _prev) = (cur, prev);
+            _pseudoCount = 0;
+        }
+    }
+
+    // In a visited link what matched apart paints other colors, its descendants inherit them, and the style kept here may be the very same:
+    // all of them are restyled and listed.
+    private void AddVisitedAffected(int[]? apart)
+    {
+        if (apart is null)
         {
             return;
         }
 
-        InteractionState p = _prevState;
-        InteractionState c = _state;
-        if (!p.Hover.Equals(c.Hover))
+        Func<Node, bool> visited = _snapshot.Context.VisitedLinks!;
+        foreach (int index in apart)
         {
-            AddVisitedLinks(p.Hover, visited);
-            AddVisitedLinks(c.Hover, visited);
-        }
-
-        if (!p.Active.Equals(c.Active))
-        {
-            AddVisitedLinks(p.Active, visited);
-            AddVisitedLinks(c.Active, visited);
-        }
-
-        if (!p.Focus.Equals(c.Focus) || p.FocusVisible != c.FocusVisible)
-        {
-            AddVisitedLinks(p.Focus, visited);
-            AddVisitedLinks(c.Focus, visited);
-        }
-    }
-
-    private void AddVisitedLinks(Node from, Func<Node, bool> visited)
-    {
-        for (Node n = from; !n.IsNull && n.IsElement; n = n.Parent)
-        {
-            if (n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n) && (_visitedListed ??= []).Add(n.Index))
+            var element = new Node(_doc, index);
+            bool inLink = false;
+            for (Node n = element; !n.IsNull && n.IsElement && !inLink; n = n.Parent)
             {
-                AddAffected(n.Index);
-                foreach (Node below in n.DescendantElements)
-                {
-                    _visitedListed.Add(below.Index);
-                    AddAffected(below.Index);
-                }
+                inLink = n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n);
+            }
+
+            if (!inLink || !(_visitedListed ??= []).Add(index))
+            {
+                continue;
+            }
+
+            AddAffected(index);
+            foreach (Node below in element.DescendantElements)
+            {
+                _visitedListed.Add(below.Index);
+                AddAffected(below.Index);
             }
         }
     }

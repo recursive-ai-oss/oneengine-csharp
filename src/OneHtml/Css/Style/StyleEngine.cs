@@ -1409,11 +1409,96 @@ internal sealed partial class StyleEngine
         int i = el.Index;
         if ((Volatile.Read(ref t.State.Slot(i)) & 1) == 0)
         {
-            t.Hints[i] = PresentationalHints.For(el) is { } hints ? InlineRule(hints, DeclarationKind.PresentationalHint, el.Namespace == ElementNamespace.Svg) : null;
+            t.Hints[i] = el.Namespace == ElementNamespace.Svg ? SvgHintRule(el)
+                : PresentationalHints.For(el) is { } hints ? InlineRule(hints, DeclarationKind.PresentationalHint) : null;
             Interlocked.Or(ref t.State.Slot(i), 1);
         }
 
         return t.Hints[i];
+    }
+
+    // The hints of an SVG element follow from its name and its presentation attributes alone. Every version of a document asks again, and
+    // writing a long path's data out only to find the rule made from that text allocates far more than comparing the attributes does.
+    private const int MaxSvgHints = 512, MaxSvgHintLength = 8192;
+
+    private readonly BoundedCache<int, SvgHint> _svgHints = new(MaxSvgHints);
+
+    private sealed record SvgHint(string Tag, (string Name, string Value)[] Attributes, StyleRule? Rule);
+
+    private StyleRule? SvgHintRule(Node el)
+    {
+        if (!el.HasAttributes)
+        {
+            return null;
+        }
+
+        string tag = el.LocalName;
+        var hash = new HashCode();
+        hash.Add(tag, StringComparer.Ordinal);
+        int count = 0, length = 0;
+        foreach (Attr a in el.Attributes)
+        {
+            if (a.Namespace == AttributeNamespace.None && SvgPresentationAttributes.Maps(tag, a.LocalName))
+            {
+                hash.Add(a.LocalName, StringComparer.Ordinal);
+                hash.Add(string.GetHashCode(a.Value));
+                count++;
+                length += a.Value.Length;
+            }
+        }
+
+        if (count == 0)
+        {
+            return null;
+        }
+
+        int key = hash.ToHashCode();
+        if (_svgHints.TryGet(key, out SvgHint known) && SameHintSource(known, el, tag, count))
+        {
+            return known.Rule;
+        }
+
+        StyleRule? rule = PresentationalHints.For(el) is { } hints ? InlineRule(hints, DeclarationKind.PresentationalHint, strict: true) : null;
+        if (length <= MaxSvgHintLength)
+        {
+            var attributes = new (string, string)[count];
+            int n = 0;
+            foreach (Attr a in el.Attributes)
+            {
+                if (a.Namespace == AttributeNamespace.None && SvgPresentationAttributes.Maps(tag, a.LocalName))
+                {
+                    attributes[n++] = (a.LocalName, a.Value.ToString());
+                }
+            }
+
+            _svgHints.Set(key, new SvgHint(tag, attributes, rule));
+        }
+
+        return rule;
+    }
+
+    // The same presentation attributes in the same order: the order of the declarations is theirs.
+    private static bool SameHintSource(SvgHint known, Node el, string tag, int count)
+    {
+        if (known.Tag != tag || known.Attributes.Length != count)
+        {
+            return false;
+        }
+
+        int n = 0;
+        foreach (Attr a in el.Attributes)
+        {
+            if (a.Namespace == AttributeNamespace.None && SvgPresentationAttributes.Maps(tag, a.LocalName))
+            {
+                (string name, string value) = known.Attributes[n++];
+                if (a.LocalName != name || !a.Value.SequenceEqual(value))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The declarations an element brings itself: its presentational hints and its style attribute.</summary>
@@ -1900,8 +1985,8 @@ internal sealed partial class StyleEngine
     }
 
     // CSS Overflow 5 section 3.2: the physical and the flow-relative name of one direction are one scroll button, so the rules of both cascade
-    // together. Null when the kind has no other name or no rule uses it.
-    private RuleIndex? ScrollButtonTwinRules(PseudoElementKind kind, ComputedStyle element)
+    // together. The index name of the other one, or null when the kind has none.
+    private static string? ScrollButtonTwin(PseudoElementKind kind, ComputedStyle element)
     {
         if (kind > PseudoElementKind.ScrollButtonInlineEnd)
         {
@@ -1928,7 +2013,7 @@ internal sealed partial class StyleEngine
         PseudoElementKind other = kind >= PseudoElementKind.ScrollButtonBlockStart
             ? physical[kind - PseudoElementKind.ScrollButtonBlockStart]
             : (PseudoElementKind)((int)PseudoElementKind.ScrollButtonBlockStart + physical.IndexOf(kind));
-        return Db.PseudoIndex.GetValueOrDefault(PseudoNames.Of(other));
+        return PseudoNames.Of(other);
     }
 
     /// <summary>
@@ -2012,7 +2097,8 @@ internal sealed partial class StyleEngine
         boxless = false;
         // With force the style exists even when no rule styles this pseudo-element anywhere: the default highlight style of a name no rule uses.
         int buttonKind = PseudoNames.ScrollButtonKindOf(pseudo);
-        RuleIndex? twin = buttonKind < 0 ? null : ScrollButtonTwinRules((PseudoElementKind)buttonKind, elementStyle);
+        string? twinName = buttonKind < 0 ? null : ScrollButtonTwin((PseudoElementKind)buttonKind, elementStyle);
+        RuleIndex? twin = twinName is null ? null : Db.PseudoIndex.GetValueOrDefault(twinName);
         if (!Db.PseudoIndex.TryGetValue(pseudo, out RuleIndex? index) && twin is null && !force)
         {
             return null;
@@ -2056,6 +2142,10 @@ internal sealed partial class StyleEngine
         if (scopedPseudo)
         {
             ScopedPasses(el, options, s, pseudo);
+            if (twinName is not null)
+            {
+                ScopedPasses(el, options, s, twinName);
+            }
         }
 
         if (s.Meter is { UserAgentOnly: false } meter)

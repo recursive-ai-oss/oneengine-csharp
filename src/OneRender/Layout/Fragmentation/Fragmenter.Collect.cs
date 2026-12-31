@@ -418,7 +418,7 @@ internal sealed partial class Fragmenter
         // block size does not is cut only in that empty tail, and as monolithic overflow: it starts the next column when a break before it
         // is available, and carries on in the columns after it.
         bool trailingMargin = _kind == FragmentationKind.Column && !avoidSelf && bv.Height.Kind == LengthKind.Auto && bv.MinHeight.Kind is LengthKind.Auto or LengthKind.Px && (bv.MinHeight.Kind == LengthKind.Auto || bv.MinHeight.Value <= 0)
-            && box.Context is FormattingContext.Block or FormattingContext.FlowRoot && w.PrevFrag >= 0 && w.LineNo == 0 && Math.Abs(w.PrevBottom - last) <= Eps;
+            && (box.Context is FormattingContext.Block or FormattingContext.FlowRoot || (box.Context == FormattingContext.Flex && bv.FlexDirection == FlexDirectionKind.Row && bv.FlexWrap == FlexWrapKind.NoWrap)) && w.PrevFrag >= 0 && w.LineNo == 0 && Math.Abs(w.PrevBottom - last) <= Eps;
         if (trailingMargin)
         {
             // The gap must be the last child's own bottom margin and nothing else.
@@ -651,7 +651,7 @@ internal sealed partial class Fragmenter
             w.CloneBottom = parent.CloneBottom + (clone ? border.Bottom + pad.Bottom : 0);
         }
 
-        if (!isRoot && box.Context == FormattingContext.Table && !v.IsScrollContainer && !v.IsMulticol && (_kind == FragmentationKind.Page || (!w.InClipOrMulticol && !_collectNested)))
+        if (!isRoot && box.Context == FormattingContext.Table && !v.IsMulticol && (_kind == FragmentationKind.Page || (!w.InClipOrMulticol && !_collectNested)))
         {
             NoteRepeats(frag, box, ref w);
             if (_kind == FragmentationKind.Page)

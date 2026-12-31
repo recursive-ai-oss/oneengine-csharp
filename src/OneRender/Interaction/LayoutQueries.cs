@@ -318,8 +318,28 @@ public sealed partial class LayoutQueries
             return false;
         }
 
-        rect = SyncedBoundingClientRect(box);
+        rect = pseudo == PseudoElementTarget.Marker ? MarkerClientRect(box) : SyncedBoundingClientRect(box);
         return true;
+    }
+
+    // The rectangle of a ::marker box. CSS Lists 3 section 3: an outside marker is a box of its own as high as its line, so an image taller
+    // than its text is inside it.
+    internal Rect MarkerClientRect(StyledNode box)
+    {
+        Rect rect = GetBoundingClientRect(box);
+        Box marker = BoxOf(box);
+        if (!marker.IsNull && (marker.Flags & BoxTraits.OutsideRichMarker) != 0)
+        {
+            for (Box child = marker.FirstChild; !child.IsNull; child = child.NextSibling)
+            {
+                if (!_fragments.FragmentOf(child).IsNull)
+                {
+                    rect = rect.Union(BoundingUnion(child));
+                }
+            }
+        }
+
+        return rect;
     }
 
     /// <summary>
@@ -867,6 +887,7 @@ public sealed partial class LayoutQueries
             Fragment pf = FirstFragment(SyncedStyledOf(parent));
             if (!pf.IsNull)
             {
+                pf = SpannedFrom(f, pf);
                 Rect pr = _hits.AbsoluteBox(pf.Index);
                 _hits.ShiftOf(pf.Index, out double pdx, out double pdy);
                 v -= vertical ? pr.Y + pdy + pf.Border.Top : pr.X + pdx + pf.Border.Left;
@@ -874,6 +895,44 @@ public sealed partial class LayoutQueries
         }
 
         return Round(v / Z(s));
+    }
+
+    // A spanner's containing block is the multi-column container (CSS Multicol 1 section 6), so for the spanner, and for a box positioned
+    // against the container from inside it, a positioned ancestor between the two is no origin: the offsets count from the container,
+    // as Chrome 156 reports them.
+    private Fragment SpannedFrom(Fragment element, Fragment parent)
+    {
+        Box own = element.Box;
+        bool positioned = own.Values.Position == PositionKind.Absolute;
+        bool passed = false;
+        for (Box x = own; !x.IsNull; x = x.Parent)
+        {
+            passed |= x.Index == parent.Box.Index;
+            if (x.Kind == BoxKind.Container && x.Level == BoxLevel.Block && (x.Flags & BoxTraits.OutOfFlow) == 0 && x.Values.ColumnSpan == ColumnSpanKind.All
+                && !passed && (positioned || x.Index == own.Index))
+            {
+                bool between = false;
+                for (Box m = x.Parent; !m.IsNull; m = m.Parent)
+                {
+                    if (m.Values.IsMulticol)
+                    {
+                        return between && _fragments.FragmentOf(m) is { IsNull: false } container ? container : parent;
+                    }
+
+                    // A box that positions its own descendants holds them inside the spanner's subtree only when it is inside it.
+                    between |= m.Index == parent.Box.Index;
+                }
+
+                break;
+            }
+
+            if (positioned && x.Index != own.Index && x.Values.Position != PositionKind.Static && !x.Parent.IsNull && x.Values.ColumnSpan != ColumnSpanKind.All)
+            {
+                break;
+            }
+        }
+
+        return parent;
     }
 
     private static bool IsForeignObject(Node node) =>
@@ -988,6 +1047,9 @@ public sealed partial class LayoutQueries
 
     // ------------------------------------------------------------------ scroll*
 
+    // CSSOM View §6: in quirks mode a body that does not scroll by itself (is not potentially scrollable) reports the viewport's scrolling area.
+    private bool IsQuirksViewportBody(Node element, StyledNode s, Fragment f) => !IsRoot(s) && IsViewportElement(element, s) && !_hits.IsScrollContainer(f.Index);
+
     // The least a scrolling area measures. The root's is the viewport's in either mode; a quirks-mode body that scrolls by itself
     // (potentially scrollable) has its own box's, not the viewport's.
     private int ScrollingClient(Node element, StyledNode s, Fragment f, bool horizontal)
@@ -1019,6 +1081,11 @@ public sealed partial class LayoutQueries
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
             return 0;
+        }
+
+        if (IsQuirksViewportBody(element, s, f))
+        {
+            return ScrollWidth(_html!.Document.DocumentElement);
         }
 
         int client = ScrollingClient(element, s, f, horizontal: true);
@@ -1111,6 +1178,11 @@ public sealed partial class LayoutQueries
         if (f.IsNull || f.Box.Kind == BoxKind.Inline)
         {
             return 0;
+        }
+
+        if (IsQuirksViewportBody(element, s, f))
+        {
+            return ScrollHeight(_html!.Document.DocumentElement);
         }
 
         int client = ScrollingClient(element, s, f, horizontal: false);

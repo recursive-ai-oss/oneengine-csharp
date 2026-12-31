@@ -304,6 +304,7 @@ public sealed partial class BoxTree
         for (int c = head; c >= 0; c = _next[c])
         {
             _parent[c] = anon;
+            RehomeTwin(c);
         }
 
         _childLayout[anon] = (byte)(kind == BoxKind.Container ? ChildLayout.Block : ChildLayout.Inline);
