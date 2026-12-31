@@ -26,6 +26,7 @@ internal sealed partial class Fragmenter
     // The members of the frames on the walk's stack, in flow order.
     private readonly List<ConsumeMember> _cm = [];
     private readonly List<ConsumeFrame> _cf = [];
+    private readonly List<int> _cmScan = [];
 
     // The column height balanced columns take from their forced segments; 0 when the breaks do not set it.
     private double _consumedHeight;
@@ -116,6 +117,11 @@ internal sealed partial class Fragmenter
 
         _t = tree;
         UseBoxes(tree.Boxes);
+        if (!AsksForABreak(inp.Frag))
+        {
+            return false;
+        }
+
         RowRecord row = _rows[plan.RowStart];
         bool balance = inp.Balance || double.IsNaN(inp.Height) || double.IsInfinity(inp.Height);
         ConsumeResult dry = WalkBreaks(in inp, 0);
@@ -150,6 +156,35 @@ internal sealed partial class Fragmenter
         }
 
         return _consumedAt.Count > 0 || balance;
+    }
+
+    // The cheap test that keeps content without forced breaks on the plain path: whether any box below asks for one.
+    private bool AsksForABreak(int root)
+    {
+        _cmScan.Clear();
+        _cmScan.Add(root);
+        while (_cmScan.Count > 0)
+        {
+            int node = _cmScan[^1];
+            _cmScan.RemoveAt(_cmScan.Count - 1);
+            for (int g = _t.FirstChildOf(node); g >= 0; g = _t.NextSiblingOf(g))
+            {
+                if ((FragmentKind)_t.KindOf(g) != FragmentKind.Box || _t.BoxOf(g) < 0)
+                {
+                    continue;
+                }
+
+                ref readonly ComputedValues v = ref _boxes.Make(_t.BoxOf(g)).Values;
+                if (((Map(v.BreakBefore) | Map(v.BreakAfter)) & ForcedMask) != 0)
+                {
+                    return true;
+                }
+
+                _cmScan.Add(g);
+            }
+        }
+
+        return false;
     }
 
     // Walks the in-flow boxes of the container. With h zero nothing changes and the walk reports what the breaks look like; with a
