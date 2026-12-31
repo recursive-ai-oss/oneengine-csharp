@@ -128,8 +128,12 @@ PROPERTY_PATCHES = {
 }
 
 
-# Grammars a later draft widens, replacing the extract's: CSS Anchor Positioning 2 section 2.1 adds "anchored" to container-type.
-SYNTAX_UPDATES = {"container-type": "normal | [ [ size | inline-size ] || scroll-state || anchored ]"}
+# Grammars replacing the extract's. A later draft widens some: CSS Anchor Positioning 2 section 2.1 adds "anchored" to container-type.
+SYNTAX_UPDATES = {
+    "container-type": "normal | [ [ size | inline-size ] || scroll-state || anchored ]",
+    # CSS Overflow 5 section 3.2: the placement comes first and the mode is optional (the extract's "||" would take either order).
+    "scroll-marker-group": "none | [ before | after ] [ links | tabs ]?",
+}
 
 # Editor's placeholders in a draft, not properties: CSS Backgrounds 4 has a "background-tbd" definition table standing in for names not yet chosen.
 PLACEHOLDERS = {"background-tbd"}

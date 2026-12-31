@@ -850,7 +850,8 @@ public sealed partial class InteractivePage
         InputOutcome outcome = InputOutcome.None;
         int button = Math.Clamp(p.Button, 0, 4);
         _downTarget[button] = target;
-        if (button == 0)
+        // HTML, being actively pointed at: any of the three mouse buttons does it; a second button leaves it where the first put it.
+        if (button == 0 || (button <= 2 && _active.IsNull))
         {
             _active = target;
             MarkDirty();
@@ -1031,7 +1032,7 @@ public sealed partial class InteractivePage
         int button = Math.Clamp(p.Button, 0, 4);
         bool chorded = !touch && OtherButtonsDown(in p);
         InputOutcome released = InputOutcome.None;
-        if (button == 0 && !_active.IsNull)
+        if ((button == 0 || (button <= 2 && !chorded)) && !_active.IsNull)
         {
             // The element is no longer being actively pointed at once the button is up: :active is gone before any release listener runs.
             _active = default;
@@ -1192,7 +1193,7 @@ public sealed partial class InteractivePage
             Array.Clear(_downTarget);
         }
 
-        if ((p.Action == PointerAction.Cancel || (p.Action == PointerAction.Up && p.Button == 0)) && !_active.IsNull)
+        if ((p.Action == PointerAction.Cancel || (p.Action == PointerAction.Up && (p.Button == 0 || (p.Button <= 2 && !OtherButtonsDown(in p))))) && !_active.IsNull)
         {
             _active = default;
             MarkDirty();
@@ -1363,6 +1364,8 @@ public sealed partial class InteractivePage
         e.Reset("click", true, true, p.Time);
         FillPointer(e, in p, detail, default);
         EventPseudo outer = NotePseudoElement(e, target, in p);
+        // A scroll button or marker handles the click itself, so a link around its element is not followed.
+        e.Inner.HasOwnActivation = p.Button == 0 && ScrollPartAt(p.X, p.Y) is var pressed and >= 0 && ScrollPartActs(pressed);
         bool notCanceled = DispatchClick(target, e, ref outcome, default);
         _eventPseudo = outer;
         if (notCanceled && p.Button == 0 && ScrollPartAt(p.X, p.Y) is var part and >= 0 && ActivateScrollPart(part))

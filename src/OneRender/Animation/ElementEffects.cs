@@ -365,8 +365,6 @@ internal sealed class ElementEffects
     /// <summary>Inherited properties among <see cref="Touched"/>, and the descendants whose private rows receive them.</summary>
     public PropertyId[] Inherited = [];
 
-    /// <summary>The last <c>RefollowChanged</c> that walked this element's descendants.</summary>
-    public int FollowStamp;
     public int[] FollowerNodes = [];
 
     // Which of Inherited each follower takes: bit i for Inherited[i]. One that declares a property itself still takes the others.

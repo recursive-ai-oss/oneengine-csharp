@@ -323,6 +323,9 @@ public sealed class LiveDocumentStyles
     private int _affectedCount;
     private int[] _changed = new int[64];
     private int _changedCount;
+
+    // The elements of the visited links the last state change moved in: listed as changed though their styles may stay.
+    private HashSet<int>? _visitedListed;
     private readonly PriorityQueue<int, int> _queue = new();
     private readonly List<FocusAnchor> _anchorsChanged = [];
     private readonly List<FocusAnchor> _anchorsPicked = [];
@@ -1710,7 +1713,9 @@ public sealed class LiveDocumentStyles
         AddDetailsContentReach(_prevState.Hover, hover);
         AddDetailsContentReach(_prevState.Active, active);
         AddDetailsContentAffected();
+        AddVisitedStateAffected();
         Restyle();
+        _visitedListed?.Clear();
         if (_pseudoReachKnown)
         {
             _allStaleAt = allStaleAt;
@@ -3210,6 +3215,13 @@ public sealed class LiveDocumentStyles
 
             if (ReferenceEquals(fresh, _styles[idx]))
             {
+                // Listed even so: the renderer reads the second cascade again only for what is listed.
+                if (_visitedListed is not null && _visitedListed.Contains(idx))
+                {
+                    _generation++;
+                    AddChanged(idx);
+                }
+
                 continue;
             }
 
@@ -3236,12 +3248,7 @@ public sealed class LiveDocumentStyles
             _generation++;
             _replacedSinceLast[idx >> 6] |= 1UL << idx;
             _replacedEver[idx >> 6] |= 1UL << idx;
-            if (_changedCount == _changed.Length)
-            {
-                Array.Resize(ref _changed, _changed.Length * 2);
-            }
-
-            _changed[_changedCount++] = idx;
+            AddChanged(idx);
             for (int c = _flat ? _doc.Shadow.FlatFirstChild(_a, idx) : _a.First[idx]; c >= 0; c = _flat ? _doc.Shadow.FlatNextSibling(_a, c) : _a.Next[c])
             {
                 if (_a.Kind[c] == (byte)NodeKind.Element && _queuedStamp[c] != _epoch)
@@ -3253,6 +3260,62 @@ public sealed class LiveDocumentStyles
         }
 
         _changed.AsSpan(0, _changedCount).Sort();
+    }
+
+    private void AddChanged(int index)
+    {
+        if (_changedCount == _changed.Length)
+        {
+            Array.Resize(ref _changed, _changed.Length * 2);
+        }
+
+        _changed[_changedCount++] = index;
+    }
+
+    // :visited matches only in the second cascade, which the walk above does not ask: a state that moved to or from inside a visited link
+    // may change the link's colors there, so the whole link is restyled and listed (Selectors 4 section 8.3).
+    private void AddVisitedStateAffected()
+    {
+        if (_snapshot.Context.VisitedLinks is not { } visited)
+        {
+            return;
+        }
+
+        InteractionState p = _prevState;
+        InteractionState c = _state;
+        if (!p.Hover.Equals(c.Hover))
+        {
+            AddVisitedLinks(p.Hover, visited);
+            AddVisitedLinks(c.Hover, visited);
+        }
+
+        if (!p.Active.Equals(c.Active))
+        {
+            AddVisitedLinks(p.Active, visited);
+            AddVisitedLinks(c.Active, visited);
+        }
+
+        if (!p.Focus.Equals(c.Focus) || p.FocusVisible != c.FocusVisible)
+        {
+            AddVisitedLinks(p.Focus, visited);
+            AddVisitedLinks(c.Focus, visited);
+        }
+    }
+
+    private void AddVisitedLinks(Node from, Func<Node, bool> visited)
+    {
+        for (Node n = from; !n.IsNull && n.IsElement; n = n.Parent)
+        {
+            if (n.LocalName is "a" or "area" && n.HasAttribute("href") && visited(n) && (_visitedListed ??= []).Add(n.Index))
+            {
+                AddAffected(n.Index);
+                foreach (Node below in n.DescendantElements)
+                {
+                    _visitedListed.Add(below.Index);
+                    AddAffected(below.Index);
+                }
+            }
+        }
     }
 
     // A query of a pseudo-element rule finds another container from anywhere below, whether or not the element's own style moves.

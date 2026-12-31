@@ -905,9 +905,13 @@ internal sealed partial class AnimationController : IStyleHolder
         ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
         bool wantsTransitions = HasTransitionsConfigured(in after);
         bool wantsAnimations = after.HasAnimations;
-        ComputedValues starting = default;
-        bool hasStarting = wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle) && TryStartingStyle(tree, i, out starting);
-        if (e is null && !wantsAnimations && !hasStarting && (!wantsTransitions || (kept is null && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))))
+        if (wantsTransitions && kept is null && Appears(tree, i, previous, useOld, oldStyle))
+        {
+            RecalcAppearing(tree, i, key, e, previous, useOld, oldStyle, shownRow, wantsAnimations, now);
+            return;
+        }
+
+        if (e is null && !wantsAnimations && (!wantsTransitions || (kept is null && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))))
         {
             return;
         }
@@ -923,7 +927,36 @@ internal sealed partial class AnimationController : IStyleHolder
             _effects[key] = e;
         }
 
-        RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, hasStarting, in starting, now);
+        RecalcEffects(tree, i, e, previous, useOld, oldStyle, kept, shownRow, wantsTransitions, false, in NoStartingStyle, now);
+    }
+
+    // Passed where there is no starting style; never read then.
+    private static readonly ComputedValues NoStartingStyle;
+
+    // An element with transitions that was not there before may start from its starting style. Apart from RecalcNode for the same
+    // reason as RecalcEffects: clearing a computed style costs every element that is looked at.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RecalcAppearing(StyledTree tree, int i, int key, ElementEffects? e, StyledTree? previous, bool useOld, StyleId oldStyle, bool shownRow, bool wantsAnimations, double now)
+    {
+        bool hasStarting = TryStartingStyle(tree, i, out ComputedValues starting);
+        ref readonly ComputedValues after = ref shownRow ? ref e!.Cascaded : ref tree.Styles[tree.StyleOf(i)];
+        if (e is null && !wantsAnimations && !hasStarting && NothingCanTransition(tree, i, previous, useOld, oldStyle, in after))
+        {
+            return;
+        }
+
+        if (e is null)
+        {
+            if (_effects.Count >= MaxAnimatedElements)
+            {
+                return;
+            }
+
+            e = new ElementEffects { Key = key };
+            _effects[key] = e;
+        }
+
+        RecalcEffects(tree, i, e, previous, useOld, oldStyle, null, shownRow, true, hasStarting, in starting, now);
     }
 
     // Apart from RecalcNode: a method clears its large value locals on entry, and most elements a change names or adds have no effect to
@@ -1035,7 +1068,6 @@ internal sealed partial class AnimationController : IStyleHolder
             return true;
         }
 
-        IReadOnlyDictionary<string, string>? beforeCustom = prevNode >= 0 ? previous!.CustomOf(prevNode) : tree.OldCustomOf(i);
         ref readonly ComputedValues before = ref prevNode >= 0 ? ref previous!.Styles[previous.StyleOf(prevNode)] : ref tree.Styles[oldStyle];
 
         // CSS Transitions 1 section 3: with no box before there is no before-change style, and equal styles give equal values.
@@ -1046,12 +1078,17 @@ internal sealed partial class AnimationController : IStyleHolder
 
         // Anchored values are taken up for later transitions at their first use, and SVG elements have properties of their own: both are
         // left to the full update.
-        if (Interleaved(in after) || (tree.HasSvgMotion && tree.SvgStateOf(i) is not null))
+        bool whole = Interleaved(in after) || (tree.HasSvgMotion && tree.SvgStateOf(i) is not null);
+
+        // The custom properties are gathered into a set only where a target can depend on them: that costs as much as the rest of this.
+        bool readsCustom = whole || ReadsCustomValues(in after);
+        IReadOnlyDictionary<string, string>? beforeCustom = !readsCustom ? null : prevNode >= 0 ? previous!.CustomOf(prevNode) : tree.OldCustomOf(i);
+        IReadOnlyDictionary<string, string>? afterCustom = readsCustom ? tree.CustomOf(i) : null;
+        if (whole)
         {
-            return ReferenceEquals(beforeCustom, tree.CustomOf(i)) && ComputedValues.ValueEquals(in before, in after);
+            return ReferenceEquals(beforeCustom, afterCustom) && ComputedValues.ValueEquals(in before, in after);
         }
 
-        IReadOnlyDictionary<string, string>? afterCustom = tree.CustomOf(i);
         bool customStayed = ReferenceEquals(beforeCustom, afterCustom);
         bool equal = ComputedValues.ValueEquals(in before, in after);
         if (equal && customStayed)
@@ -1107,6 +1144,22 @@ internal sealed partial class AnimationController : IStyleHolder
         }
 
         return true;
+    }
+
+    // Whether a transition target of the style can start from a change of custom properties: `all` takes in the registered ones, and
+    // a custom property or a text of the box is named for itself.
+    private bool ReadsCustomValues(in ComputedValues after)
+    {
+        foreach (TransitionTarget t in after.TransitionProperty)
+        {
+            if ((t.Kind == TransitionTargetKind.All && Registry().Count > 0)
+                || (t.Kind == TransitionTargetKind.Unknown && (t.Name.StartsWith("--", StringComparison.Ordinal) || IsBoxText(t.Name))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool RegisteredStayed(IReadOnlyDictionary<string, string>? before, IReadOnlyDictionary<string, string>? after)

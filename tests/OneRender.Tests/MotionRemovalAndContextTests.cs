@@ -49,6 +49,43 @@ public class MotionRemovalAndContextTests
         Assert.Equal(cancel, string.Join(',', log));
     }
 
+    // What followed an inherited value of a removed element must not keep it, and what runs elsewhere goes on.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingATransitioningElementLeavesNoInheritedValueBehind(bool keepTheChild)
+    {
+        InteractivePage p = InteractivePage.Create(
+            MutableDocument.Parse("<!DOCTYPE html><style>li{color:#000;transition:color 10s linear}li.go{color:rgb(200,0,0)}</style>"
+                + "<body><ul><li id=a><span id=s>x</span></li><li id=b><span id=t>y</span></li></ul><div id=d></div>"),
+            new HtmlPageOptions(FontProviders.CreateDefault()));
+        MutableDocument doc = p.MutableDocument!;
+        MutableNode a = doc.GetElementById("a"), s = doc.GetElementById("s"), t = doc.GetElementById("t");
+        p.Advance(0);
+        a.SetAttribute("class", "go");
+        doc.GetElementById("b").SetAttribute("class", "go");
+        p.Advance(10);
+        p.Advance(5010);
+        Assert.Equal("rgb(100, 0, 0)", p.GetResolvedValue(s, "color"));
+
+        if (keepTheChild)
+        {
+            doc.GetElementById("d").AppendChild(s);
+        }
+
+        a.Remove();
+        if (keepTheChild)
+        {
+            Assert.Equal("rgb(0, 0, 0)", p.GetResolvedValue(s, "color"));
+        }
+
+        Assert.Equal("rgb(100, 0, 0)", p.GetResolvedValue(t, "color"));
+        p.Advance(7510);
+        Assert.Equal("rgb(150, 0, 0)", p.GetResolvedValue(t, "color"));
+        p.Advance(20000);
+        Assert.Equal("rgb(200, 0, 0)", p.GetResolvedValue(t, "color"));
+    }
+
     [Fact]
     public void AnEventOfARemovedElementOutlivesLaterFlushes()
     {

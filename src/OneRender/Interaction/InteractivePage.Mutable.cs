@@ -1295,7 +1295,7 @@ public sealed partial class InteractivePage
         _page.Reinserted = left;
         if (left is not null)
         {
-            _page.Motion?.CancelReinserted(left, true);
+            _page.Motion?.CancelReinserted(left, true, oldToNew);
         }
 
         _page.Scroll.Forget(_page.Styled, left);

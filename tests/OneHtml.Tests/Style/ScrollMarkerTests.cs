@@ -444,7 +444,7 @@ public class ScrollMarkerTests
     [InlineData("scroll-marker-group", "none", "none")]
     [InlineData("scroll-marker-group", "before", "before")]
     [InlineData("scroll-marker-group", "after links", "after links")]
-    [InlineData("scroll-marker-group", "tabs before", "tabs before")]
+    [InlineData("scroll-marker-group", "tabs before", "none")]
     public void The_two_properties_are_typed_by_their_grammar(string property, string value, string computed)
     {
         Document doc = Parse($"<style>#a{{{property}:{value}}}</style><div id=a></div><div id=b></div>");
