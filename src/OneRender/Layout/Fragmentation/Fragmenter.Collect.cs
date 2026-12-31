@@ -1252,7 +1252,7 @@ internal sealed partial class Fragmenter
             int nlevel = Math.Max(AvoidLevel(in nw), AvoidInside(v.BreakInside) ? nw.AvoidUp ? 3 : 2 : 0);
             for (int j = np.Lead > 0 ? 0 : 1; j < np.SubRows; j++)
             {
-                double y = cTop + np.ContentTop + np.Lead + (j == 0 ? 0 : np.FirstH + ((j - 1) * np.RestH));
+                double y = cTop + np.ContentTop + np.Lead + NestedRowTop(in np, j);
                 Add(y, y, in nw, nlevel, false, false, BreakBits.None);
             }
 

@@ -149,7 +149,125 @@ public sealed partial class HtmlFrontEnd
             color = SvgSerializer.ToColorValue(in parsed, dark);
         }
 
-        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default), smil: SvgTimed);
+        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default), smil: SvgTimed,
+            cascade: definition || styles.IsNull ? null : InstanceCascade(target, styles));
+    }
+
+    // SVG 2 section 5.6: what a use shows of an element is a shadow tree with that element as its root, so a rule reaches into it only by what
+    // it says of the tree itself. The values it takes from the use are the renderer's inheritance; a var() or `inherit` reads where the element stands.
+    private static Func<Node, ComputedStyle> InstanceCascade(Node root, StyleSource styles)
+    {
+        var made = new Dictionary<int, ComputedStyle>();
+        ComputedStyle Of(Node n)
+        {
+            if (made.TryGetValue(n.Index, out ComputedStyle? style))
+            {
+                return style;
+            }
+
+            // Down from the nearest styled ancestor, without recursion: the page decides how deep the tree is.
+            var pending = new Stack<Node>();
+            for (Node a = n; !made.ContainsKey(a.Index); a = a.Parent)
+            {
+                pending.Push(a);
+                if (a.Index == root.Index)
+                {
+                    break;
+                }
+            }
+
+            while (pending.TryPop(out Node next))
+            {
+                ComputedStyle parent = next.Index != root.Index ? made[next.Parent.Index] : styles.GetStyle(next.Parent.IsElement ? next.Parent : next);
+                made[next.Index] = style = styles.GetInstanceStyle(next, root, parent);
+            }
+
+            return style!;
+        }
+
+        return Of;
+    }
+
+    // A use of an element of its own svg is drawn from that element where it stands, styled for that place. Where its instance is styled
+    // otherwise, the use is pointed at a copy styled as the instance.
+    private string CopyLocalInstances(LayoutNode svg, string markup, StyleSource styles, bool dark, StringBuilder copies)
+    {
+        if (styles.IsNull)
+        {
+            return markup;
+        }
+
+        LayoutNode scope = svg.ContainingShadowRoot;
+        HashSet<string>? done = null;
+        // What the targets are written as is bounded together: a page chooses how many there are and how large.
+        int guard = 0, made = 0, examined = 0;
+        for (LayoutNode n = svg; !n.IsNull && examined <= MaxSvgCopyChars && guard++ < SvgSerializer.MaxNodes; n = NextWithin(n, svg))
+        {
+            if (n.Kind != NodeKind.Element || n.LocalName != "use" || (n.GetAttribute("href") ?? XLinkHref(n)) is not { Length: > 1 } href
+                || href[0] != '#' || !(done ??= new(StringComparer.Ordinal)).Add(href) || done.Count > MaxSvgCopies)
+            {
+                continue;
+            }
+
+            string id = href[1..];
+            LayoutNode target = scope.IsNull ? svg.Document!.GetElementById(id) : scope.GetElementById(id);
+            if (target.IsNull || target.Namespace != ElementNamespace.Svg || !Contains(svg, target) || Contains(target, n)
+                || SvgCopyOf(target, styles, dark) is not { } instance || (examined += instance.Length) > MaxSvgCopyChars || copies.Length + instance.Length > MaxSvgCopyChars
+                || string.Equals(instance, SvgSerializer.Serialize(target, _svgText, styles, dark: dark, referenced: true, styleOf: SvgStyleOf(default), smil: SvgTimed), StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var written = new StringBuilder(" id=\"");
+            SvgSerializer.Escape(written, id, true);
+            string original = written.Append('"').ToString();
+            int at = instance.IndexOf(original, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                continue;
+            }
+
+            string name = "or-use-" + (++made);
+            copies.Append(instance, 0, at).Append(" id=\"").Append(name).Append('"').Append(instance, at + original.Length, instance.Length - at - original.Length);
+            markup = UsesPointedAt(markup, href, name);
+        }
+
+        return markup;
+    }
+
+    private static LayoutNode NextWithin(LayoutNode n, LayoutNode root)
+    {
+        if (!n.FirstChild.IsNull)
+        {
+            return n.FirstChild;
+        }
+
+        while (n.Index != root.Index && n.NextSibling.IsNull)
+        {
+            n = n.Parent;
+        }
+
+        return n.Index == root.Index ? default : n.NextSibling;
+    }
+
+    // Repoints the use elements alone: a gradient or a textPath that names the same id still means the element itself.
+    private static string UsesPointedAt(string markup, string href, string id)
+    {
+        var sb = new StringBuilder(markup.Length + 32);
+        int from = 0;
+        for (int at = markup.IndexOf("<use ", StringComparison.Ordinal); at >= 0; at = markup.IndexOf("<use ", from, StringComparison.Ordinal))
+        {
+            int end = markup.IndexOf('>', at);
+            if (end < 0)
+            {
+                break;
+            }
+
+            sb.Append(markup, from, at - from).Append(PointedAtCopy(markup[at..end], href, id));
+            from = end;
+        }
+
+        return sb.Append(markup, from, markup.Length - from).ToString();
     }
 
     /// <summary>Marks every svg that copies something from outside itself, so that its markup is made again.</summary>
@@ -199,6 +317,7 @@ public sealed partial class HtmlFrontEnd
 
         var copies = new StringBuilder();
         markup = CopySpriteFileTargets(svg, idx, markup, dark, copies);
+        markup = CopyLocalInstances(svg, markup, styles, dark, copies);
         close = markup.LastIndexOf("</svg>", StringComparison.Ordinal);
 
         var ids = new List<string>();

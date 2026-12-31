@@ -229,7 +229,7 @@ public sealed partial class HtmlFrontEnd : INodeStyler
         var partKind = (StyledNodeKind)tree.KindOf(node);
         int column = tree.ColumnIndexOf(node);
         ComputedStyle? ps = column >= 0 && Columns is not null
-            ? ColumnMarkerStyle(styles, cn, column == Columns.CurrentOf(ownerSource))
+            ? ColumnMarkerStyle(styles, cn, Math.Sign(column - Columns.CurrentOf(ownerSource)))
             : styles.GetPseudoStyle(cn, partKind == StyledNodeKind.ScrollMarkerGroup ? PseudoElementKind.ScrollMarkerGroup : tree.PseudoOf(node));
         if (ps is not null && partKind != StyledNodeKind.ScrollMarkerGroup)
         {

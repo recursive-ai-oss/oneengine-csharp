@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
@@ -15,6 +17,7 @@ public sealed partial class InteractivePage
         public bool Viewport;
         public Node Target;
         public double FromX, FromY, ToX, ToY, Start, Duration;
+        public List<ScrollWatch>? Watches;
     }
 
     private SmoothScroll[] _smooth = new SmoothScroll[4];
@@ -22,6 +25,89 @@ public sealed partial class InteractivePage
 
     /// <summary>True while a smooth scroll started by a script is still moving; the host keeps calling <see cref="Advance"/> every frame.</summary>
     public bool IsScrollAnimating => _smoothCount > 0;
+
+    // The smooth scrolls one call of TrackScroll started or joined, and who to tell when the last of them has ended.
+    private sealed class ScrollWatch(Action<bool> completed)
+    {
+        private int _moving;
+        private bool _interrupted, _sealed, _done;
+
+        public void Join() => _moving++;
+
+        public void End(bool interrupted)
+        {
+            _moving--;
+            _interrupted |= interrupted;
+            Report();
+        }
+
+        // The call has returned: no more scrolls join.
+        public void Seal()
+        {
+            _sealed = true;
+            Report();
+        }
+
+        private void Report()
+        {
+            if (_sealed && !_done && _moving == 0)
+            {
+                _done = true;
+                completed(_interrupted);
+            }
+        }
+    }
+
+    private ScrollWatch? _watching;
+
+    /// <summary>
+    /// Makes a scrolling call (any of the page's <c>Scroll...</c> methods, or several) and reports when the smooth scrolls it started have ended:
+    /// the promise of CSSOM View section 7. <paramref name="completed"/> is called once, with true when one of them was interrupted, that is ended before
+    /// it arrived: by another scroll of the same box (a call or input), by <see cref="CancelScrollAnimations"/> or by the box leaving the page.
+    /// A call that asks a moving box to go where it is already going joins that scroll. When nothing is left moving, it is called before this method
+    /// returns. It runs on the page's thread, possibly inside the call that interrupts, so it should only settle a promise or post work, not scroll.
+    /// </summary>
+    /// <param name="scroll">The scrolling call.</param>
+    /// <param name="completed">Told whether the scroll was interrupted.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public void TrackScroll(Action scroll, Action<bool> completed)
+    {
+        ArgumentNullException.ThrowIfNull(scroll);
+        ArgumentNullException.ThrowIfNull(completed);
+        var watch = new ScrollWatch(completed);
+        ScrollWatch? outer = _watching;
+        _watching = watch;
+        try
+        {
+            scroll();
+        }
+        finally
+        {
+            _watching = outer;
+        }
+
+        watch.Seal();
+    }
+
+    private void Watch(ref SmoothScroll moving)
+    {
+        if (_watching is { } watch && !(moving.Watches?.Contains(watch) ?? false))
+        {
+            (moving.Watches ??= []).Add(watch);
+            watch.Join();
+        }
+    }
+
+    private static void EndWatches(List<ScrollWatch>? watches, bool interrupted)
+    {
+        if (watches is not null)
+        {
+            foreach (ScrollWatch watch in watches)
+            {
+                watch.End(interrupted);
+            }
+        }
+    }
 
     // ------------------------------------------------------------------ scrollingElement
 
@@ -233,6 +319,7 @@ public sealed partial class InteractivePage
         {
             if (_smooth[i].Viewport == viewport && (viewport || _smooth[i].Target.Equals(node)) && _smooth[i].ToX == tx && _smooth[i].ToY == ty)
             {
+                Watch(ref _smooth[i]);
                 return false;
             }
         }
@@ -1083,6 +1170,7 @@ public sealed partial class InteractivePage
             Start = double.NaN,
             Duration = Math.Clamp(Math.Sqrt(distance) * 25, 100, 750),
         };
+        Watch(ref _smooth[_smoothCount - 1]);
     }
 
     private bool IsScrollingSmoothly(bool viewport, Node node)
@@ -1109,8 +1197,10 @@ public sealed partial class InteractivePage
         }
     }
 
-    private void RemoveSmooth(int index)
+    // Takes a scroll off the list; one that has not arrived is interrupted.
+    private void RemoveSmooth(int index, bool arrived = false)
     {
+        List<ScrollWatch>? watches = arrived ? null : _smooth[index].Watches;
         _smoothCount--;
         if (index < _smoothCount)
         {
@@ -1118,13 +1208,16 @@ public sealed partial class InteractivePage
         }
 
         _smooth[_smoothCount] = default;
+        EndWatches(watches, interrupted: true);
     }
 
     /// <summary>Ends every smooth scroll where it is, without a <c>scrollend</c> (the page is being shown something else, for instance).</summary>
     public void CancelScrollAnimations()
     {
-        Array.Clear(_smooth, 0, _smoothCount);
-        _smoothCount = 0;
+        while (_smoothCount > 0)
+        {
+            RemoveSmooth(_smoothCount - 1);
+        }
     }
 
     // Moves the running smooth scrolls to `now`: a step fires scroll when the position changed, the last one fires scrollend.
@@ -1147,7 +1240,7 @@ public sealed partial class InteractivePage
             double x = s.FromX + ((s.ToX - s.FromX) * e), y = s.FromY + ((s.ToY - s.FromY) * e);
             if (done)
             {
-                RemoveSmooth(i);
+                RemoveSmooth(i, arrived: true);
             }
             else
             {
@@ -1176,6 +1269,11 @@ public sealed partial class InteractivePage
             if (done && !endTarget.IsNull)
             {
                 FireScrollEnd(endTarget);
+            }
+
+            if (done)
+            {
+                EndWatches(s.Watches, interrupted: false);
             }
         }
 

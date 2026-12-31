@@ -13,6 +13,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (editing hosts in design mode)
 
 - A focused contenteditable element in a document with designMode on takes editing commands and keys.
+### Fixed (rules and inheritance in use instances)
+
+- What a `use` shows is styled as a tree of its own (SVG 2 section 5.6): rules written for the referenced element's place, its siblings or `:root` no longer reach the instance.
+
+### Added (scroll markers and scroll promises)
+
+- `InteractivePage.TrackScroll` reports when the smooth scrolls of a call have ended and whether one was interrupted.
+- `::scroll-marker:target-before` and `:target-after`, and the links of a `scroll-target-group`, are styled by where the current one is.
 
 ### Fixed (timeline triggers and progress timelines)
 

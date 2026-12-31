@@ -192,6 +192,7 @@ public sealed partial class BlockLayoutEngine
             input.NestOof = HasPositionedDescendant(_boxes.Make(_frames[ti].Box));
             input.NestFirstH = firstH;
             input.NestH = outerH;
+            input.NestOuterRow = BalancedOuterRow(ti, firstH, outerH);
             if (v.BoxDecorationBreak == BoxDecorationBreakKind.Clone)
             {
                 // Break 3 section 5.4: every fragment has its own border and padding, which its columns leave room for.
@@ -219,6 +220,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         input.CutRows = wrap && NestedContext(ti, out _, out _);
+        input.WrapForced = v.ColumnWrap == ColumnWrapKind.Wrap && double.IsNaN(colHeight) && !input.Nested;
 
         double outH = _frag.Plan(_out, in input, _token);
         PlanRecord plan = _frag.PlanAt(_frag.PlanCount - 1);
@@ -265,6 +267,34 @@ public sealed partial class BlockLayoutEngine
         }
 
         return contentH;
+    }
+
+    // The number of columns in a row of the outer container when it wraps rows of a set column height, balances the last of them and
+    // holds nothing but the container at frame ti, which starts at the top of a column; 0 otherwise.
+    private int BalancedOuterRow(int ti, double firstH, double outerH)
+    {
+        Box box = _boxes.Make(_frames[ti].Box);
+        Box parent = box.Parent;
+        if (firstH < outerH - Fragmenter.Eps || parent.IsNull || !parent.Values.IsMulticol || parent.FirstChild.Index != box.Index || !box.NextSibling.IsNull)
+        {
+            return 0;
+        }
+
+        ref readonly ComputedValues v = ref parent.Values;
+        if (v.ColumnHeight.Kind != LengthKind.Px || v.ColumnWrap == ColumnWrapKind.Nowrap || v.ColumnFill != ColumnFillKind.Balance)
+        {
+            return 0;
+        }
+
+        for (int j = ti - 1; j >= 0; j--)
+        {
+            if (_frames[j].Box == parent.Index)
+            {
+                return (_frames[j].Flags & FrameFlags.Multicol) != 0 ? _frames[j].McCount : 0;
+            }
+        }
+
+        return 0;
     }
 
     // Whether the container holds absolutely positioned boxes, which may reach columns its flow does not.

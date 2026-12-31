@@ -164,12 +164,51 @@ public class ScrollMarkerTests
     }
 
     [Fact]
-    public void Target_before_and_target_after_are_valid_and_match_nothing()
+    public void Target_before_and_after_follow_the_sets_the_host_names()
     {
-        Document doc = Parse("<style>a:target-before{color:red} a:target-after{color:red}</style><a id=a>x</a>");
-        Node a = doc.GetElementById("a");
-        DocumentStyles st = DocumentStyles.Create(doc, StyleContext.Default with { TargetCurrent = a });
-        Assert.NotEqual("red", st.GetStyle(a).GetPropertyValue("color"));
+        const string h = "<style>a::scroll-marker{content:'';color:black} a::scroll-marker:target-before{color:red} a::scroll-marker:target-after{color:blue} p:target-after{color:blue}</style><a id=a>x</a><a id=b>y</a><p id=p>z</p>";
+        Document doc = Parse(h);
+        DocumentStyles baseStyles = DocumentStyles.Create(doc);
+        Node a = doc.GetElementById("a"), b = doc.GetElementById("b"), p = doc.GetElementById("p");
+        string Marker(LiveDocumentStyles s, Node n) => s.GetPseudoStyle(n, PseudoElementKind.ScrollMarker)!.GetPropertyValue("color");
+        LiveDocumentStyles live = LiveDocumentStyles.Create(baseStyles);
+        Assert.Equal("black", Marker(live, a));
+
+        live.ApplyState(ElementStateChange.TargetOrder([a], [b, p]));
+        Assert.Equal("red", Marker(live, a));
+        Assert.Equal("blue", Marker(live, b));
+        Assert.Equal("blue", live.GetStyle(p).GetPropertyValue("color"));
+
+        // An element that moves from one side to the other is restyled, though it was never the current one.
+        live.ApplyState(ElementStateChange.TargetOrder([a, b, p], []));
+        Assert.Equal("red", Marker(live, b));
+        Assert.NotEqual("blue", live.GetStyle(p).GetPropertyValue("color"));
+        Assert.Contains(p.Index, live.ChangedElementIndices.ToArray());
+        Assert.Equal([a.Index, b.Index, p.Index], live.GetContext().TargetBeforeSet.Select(n => n.Index));
+        Assert.Equal("red", baseStyles.WithContext(live.GetContext()).GetPseudoStyle(b, PseudoElementKind.ScrollMarker)!.GetPropertyValue("color"));
+    }
+
+    [Fact]
+    public void A_scroll_marker_group_is_not_queried_against_its_scroller()
+    {
+        const string h = "<style>#c{container-type:inline-size;width:400px} #s{container-type:inline-size;width:200px;scroll-marker-group:before} "
+            + "@container (width: 400px){#s::scroll-marker-group{--t:outer} #s::before{content:'';--t:outer}} "
+            + ":root{container-type:inline-size} @container (width > 0px){:root::scroll-marker-group{--t:root}}</style><div id=c><div id=s></div></div>";
+        Document doc = Parse(h);
+        Node s = doc.GetElementById("s");
+        var sizes = ContainerSizes.Create([new(doc.GetElementById("c"), new ContainerSize(400, 0)), new(s, new ContainerSize(200, 0)), new(doc.DocumentElement, new ContainerSize(800, 0))]);
+        DocumentStyles st = DocumentStyles.Create(doc, StyleContext.Default with { ContainerSizes = sizes });
+        Assert.Equal("outer", st.GetPseudoStyle(s, PseudoElementKind.ScrollMarkerGroup)!.GetPropertyValue("--t"));
+        // ::before is inside its element's box, so the element is its container.
+        Assert.NotEqual("outer", st.GetPseudoStyle(s, PseudoElementKind.Before)?.GetPropertyValue("--t"));
+        Assert.Equal("root", st.GetPseudoStyle(doc.DocumentElement, PseudoElementKind.ScrollMarkerGroup)!.GetPropertyValue("--t"));
+    }
+
+    [Fact]
+    public void A_column_rule_is_served_as_the_column_style()
+    {
+        ComputedStyle? column = Style("<style>#m{columns:3} #m::column{scroll-snap-align:center}</style><div id=m></div>", "m", PseudoElementKind.Column);
+        Assert.Equal("center", column!.GetPropertyValue("scroll-snap-align"));
     }
 
     [Fact]
