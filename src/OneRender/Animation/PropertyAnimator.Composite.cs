@@ -33,6 +33,17 @@ internal static partial class PropertyAnimator
         {
             case Kind.Number:
             case Kind.Integer:
+                // font-size-adjust: nothing can be added to or from the keywords none and from-font, or across two metrics.
+                if (id == PropertyId.FontSizeAdjust)
+                {
+                    if (!CanInterpolate(id, in underlying, in effect))
+                    {
+                        break;
+                    }
+
+                    result.Ext.FontSizeAdjustMetric = effect.Ext.FontSizeAdjustMetric;
+                }
+
                 SetNumber(ref result, id, GetNumber(in underlying, id) + GetNumber(in effect, id));
                 return;
             case Kind.Px:
