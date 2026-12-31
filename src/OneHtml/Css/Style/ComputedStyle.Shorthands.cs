@@ -255,10 +255,8 @@ public sealed partial class ComputedStyle
                 parts.Add(distance);
             }
 
-            if (rotate != "auto")
-            {
-                parts.Add(rotate);
-            }
+            // The computed auto is auto with an angle of 0deg (Motion Path 1 section 2.5), which the computed shorthand writes out.
+            parts.Add(rotate == "auto" ? "auto 0deg" : rotate);
         }
 
         string text = parts.Count == 0 ? "normal" : string.Join(' ', parts);
