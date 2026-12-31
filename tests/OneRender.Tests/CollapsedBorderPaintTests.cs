@@ -141,6 +141,37 @@ public class CollapsedBorderPaintTests
         }
     }
 
+    [Fact]
+    public void ALineInsideOneOfTwoOverlappingCellsIsNoBorder()
+    {
+        // The second row's cell overlaps the two that span rows, which keep their columns taken for the third.
+        var pixel = Render("<style>table{background:green;border:30px solid green}tr,col{border:10px solid red}td{width:20px;height:20px;border:10px solid green}"
+            + "td[rowspan],td[colspan]{border:none}</style><table><col><col><col><col><tr><td><td rowspan=3><td><td rowspan=3>"
+            + "<tr><td colspan=4><tr><td><td></table>");
+        for (int y = 0; y < 100; y++)
+        {
+            for (int x = 0; x < 120; x++)
+            {
+                Assert.True(pixel(x, y) != Red, $"pixel {x},{y}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ASliceOfACellPaintsNoFurtherThanTheSlice()
+    {
+        // Columns 80 high cut the second cell, 100 high; its borders end where its column does.
+        var pixel = Render("<style>td{border:10px solid black}#a{border-color:lime}</style><div style='columns:2;column-fill:auto;height:80px;width:190px'>"
+            + "<table style='width:100%'><tr style='height:30px'><td id=a><tr style='height:100px'><td></table></div>");
+        for (int y = 81; y < 200; y++)
+        {
+            for (int x = 0; x < 95; x++)
+            {
+                Assert.True(pixel(x, y) == White, $"pixel {x},{y}");
+            }
+        }
+    }
+
     private static byte[] Pixels(DisplayList list) => DisplayListRasterizer.Render(list, 200, 200, new RasterOptions { Background = PaintColor.White }).Pixels;
 
     private static MutableNode Find(MutableNode node, string id)

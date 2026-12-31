@@ -122,16 +122,8 @@ public sealed partial class FragmentTree
 
         int i = _count++;
         DropTableBorders(i);
-        if (TryGetTableBorders(source, out TableBorderPaint sourceBorders))
-        {
-            // CSS Tables 3 §2: every piece of a collapsed-border table or cell draws the borders that won on its sides.
-            // The rectangles of an uneven border are those of the whole cell: a slice of a cell draws its four sides instead.
-            ReadOnlySpan<TableBorderPiece> parts = Math.Abs(rect.Height - _f[source].H) < 0.01 && Math.Abs(rect.Width - _f[source].W) < 0.01
-                ? TableBorderPieces(in sourceBorders) : default;
-            sourceBorders.PieceStart = sourceBorders.PieceCount = 0;
-            SetTableBorders(i, in sourceBorders);
-            SetTableBorderPieces(i, parts);
-        }
+        // CSS Tables 3 §2: every piece of a collapsed-border table or cell draws the borders that won on its sides.
+        CopyTableBorders(this, source, i);
 
         DropGapRules(i);
         _f[i].Kind = _f[source].Kind;

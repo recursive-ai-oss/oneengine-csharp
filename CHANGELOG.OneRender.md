@@ -20,6 +20,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A border beside an empty slot of the grid is drawn at its full width.
 - An odd-width border on a half-pixel grid line is centred on it.
 - An absolutely positioned table in a vertical writing mode keeps its outer border.
+- A table side drawn cell by cell ends at the table corner, and a cell cut by a column or page paints no further than its slice.
+- A cell that overlaps a cell spanning rows leaves the slot taken in the rows below, so later cells no longer land on the spanning cell.
+
 ### Fixed (visited links)
 
 - A class change that only a `:visited` rule sees repaints the link and what is inside it, as does an attribute change for a rule on the link itself.

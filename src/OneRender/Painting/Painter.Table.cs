@@ -21,7 +21,7 @@ public sealed partial class Painter
             return true;
         }
 
-        if (p.PieceCount > 0)
+        if (p.PieceCount > 0 && Math.Abs((float)_tree.BorderBoxOf(f).Width - p.PiecesWidth) < 0.01f && Math.Abs((float)_tree.BorderBoxOf(f).Height - p.PiecesHeight) < 0.01f)
         {
             PaintBorderPieces(f, in p);
             return true;

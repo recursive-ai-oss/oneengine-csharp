@@ -22,6 +22,9 @@ internal struct TableBorderPaint
     /// the tree's pieces. No pieces (a count of 0) means the four sides above describe what it paints.
     /// </summary>
     public int PieceStart, PieceCount;
+
+    /// <summary>The size of the cell's border box the pieces were computed for; a slice of the cell, of another size, draws its four sides instead.</summary>
+    public float PiecesWidth, PiecesHeight;
 }
 
 /// <summary>
@@ -157,7 +160,8 @@ public sealed partial class FragmentTree
 
         return !has || (a.StyleTop == b.StyleTop && a.StyleRight == b.StyleRight && a.StyleBottom == b.StyleBottom && a.StyleLeft == b.StyleLeft
             && a.ColorTop.Equals(b.ColorTop) && a.ColorRight.Equals(b.ColorRight) && a.ColorBottom.Equals(b.ColorBottom) && a.ColorLeft.Equals(b.ColorLeft)
-            && a.Segmented == b.Segmented && a.OuterTop == b.OuterTop && a.OuterRight == b.OuterRight && a.OuterBottom == b.OuterBottom && a.OuterLeft == b.OuterLeft);
+            && a.Segmented == b.Segmented && a.OuterTop == b.OuterTop && a.OuterRight == b.OuterRight && a.OuterBottom == b.OuterBottom && a.OuterLeft == b.OuterLeft
+            && a.PiecesWidth == b.PiecesWidth && a.PiecesHeight == b.PiecesHeight);
     }
 
     internal bool TryGetTableBorders(int fragment, out TableBorderPaint paint)

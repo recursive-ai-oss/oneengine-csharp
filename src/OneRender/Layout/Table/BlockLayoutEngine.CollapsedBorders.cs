@@ -27,6 +27,14 @@ public sealed partial class BlockLayoutEngine
             for (int r = cell.Row; cell.Frag >= 0 && r < cell.Row + cell.RowSpan; r++)
             {
                 L.Slots.AsSpan((r * C) + cell.Col, cell.ColSpan).Fill(cell.Frag);
+
+                // No border runs inside a spanning cell, whatever the rows and columns it crosses ask for (CSS2 §17.6.2). Where cells
+                // overlap, the line is inside as soon as one of them spans it.
+                L.Vertical.AsSpan((r * (C + 1)) + cell.Col + 1, cell.ColSpan - 1).Clear();
+                if (r > cell.Row)
+                {
+                    L.Horizontal.AsSpan((r * C) + cell.Col, cell.ColSpan).Clear();
+                }
             }
         }
     }

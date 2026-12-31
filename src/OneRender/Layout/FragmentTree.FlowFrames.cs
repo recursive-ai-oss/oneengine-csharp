@@ -194,6 +194,8 @@ public sealed partial class FragmentTree
         p.OuterBottom = Pick(o.OuterTop, o.OuterRight, o.OuterBottom, o.OuterLeft, b);
         p.OuterLeft = Pick(o.OuterTop, o.OuterRight, o.OuterBottom, o.OuterLeft, l);
         p.Segmented = (byte)(((o.Segmented >> t) & 1) | (((o.Segmented >> r) & 1) << 1) | (((o.Segmented >> b) & 1) << 2) | (((o.Segmented >> l) & 1) << 3));
+        Rect size = MapRect(new Rect(0, 0, o.PiecesWidth, o.PiecesHeight), width, height, frame);
+        (p.PiecesWidth, p.PiecesHeight) = ((float)size.Width, (float)size.Height);
         foreach (ref TableBorderPiece piece in _tbPieces.AsSpan(p.PieceStart, p.PieceCount))
         {
             Rect m = MapRect(new Rect(piece.X, piece.Y, piece.Width, piece.Height), width, height, frame);

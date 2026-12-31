@@ -882,6 +882,7 @@ public sealed partial class BlockLayoutEngine
             if ((L.Segmented & 2) != 0 && (L.Rtl ? cell.Col == 0 : cell.Col + cell.ColSpan == cols)) { cp.OuterRight = (float)(cell.Er.Width - HalfBefore(cell.Er.Width)); }
             if ((L.Segmented & 4) != 0 && cell.Row + cell.RowSpan == rows) { cp.OuterBottom = (float)(cell.Eb.Width - HalfBefore(cell.Eb.Width)); }
             if ((L.Segmented & 8) != 0 && (L.Rtl ? cell.Col + cell.ColSpan == cols : cell.Col == 0)) { cp.OuterLeft = (float)HalfBefore(cell.El.Width); }
+            (cp.PiecesWidth, cp.PiecesHeight) = ((float)cell.Width, (float)h);
             _out.SetTableBorders(cell.Frag, cp);
         }
 
