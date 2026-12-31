@@ -1900,8 +1900,8 @@ internal sealed partial class StyleEngine
     }
 
     // CSS Overflow 5 section 3.2: the physical and the flow-relative name of one direction are one scroll button, so the rules of both cascade
-    // together. Null when the kind has no other name or no rule uses it.
-    private RuleIndex? ScrollButtonTwinRules(PseudoElementKind kind, ComputedStyle element)
+    // together. The index name of the other one, or null when the kind has none.
+    private static string? ScrollButtonTwin(PseudoElementKind kind, ComputedStyle element)
     {
         if (kind > PseudoElementKind.ScrollButtonInlineEnd)
         {
@@ -1928,7 +1928,7 @@ internal sealed partial class StyleEngine
         PseudoElementKind other = kind >= PseudoElementKind.ScrollButtonBlockStart
             ? physical[kind - PseudoElementKind.ScrollButtonBlockStart]
             : (PseudoElementKind)((int)PseudoElementKind.ScrollButtonBlockStart + physical.IndexOf(kind));
-        return Db.PseudoIndex.GetValueOrDefault(PseudoNames.Of(other));
+        return PseudoNames.Of(other);
     }
 
     /// <summary>
@@ -2012,7 +2012,8 @@ internal sealed partial class StyleEngine
         boxless = false;
         // With force the style exists even when no rule styles this pseudo-element anywhere: the default highlight style of a name no rule uses.
         int buttonKind = PseudoNames.ScrollButtonKindOf(pseudo);
-        RuleIndex? twin = buttonKind < 0 ? null : ScrollButtonTwinRules((PseudoElementKind)buttonKind, elementStyle);
+        string? twinName = buttonKind < 0 ? null : ScrollButtonTwin((PseudoElementKind)buttonKind, elementStyle);
+        RuleIndex? twin = twinName is null ? null : Db.PseudoIndex.GetValueOrDefault(twinName);
         if (!Db.PseudoIndex.TryGetValue(pseudo, out RuleIndex? index) && twin is null && !force)
         {
             return null;
@@ -2056,6 +2057,10 @@ internal sealed partial class StyleEngine
         if (scopedPseudo)
         {
             ScopedPasses(el, options, s, pseudo);
+            if (twinName is not null)
+            {
+                ScopedPasses(el, options, s, twinName);
+            }
         }
 
         if (s.Meter is { UserAgentOnly: false } meter)

@@ -42,7 +42,9 @@ Absolutely positioned content of a nested container may need more rows of inner 
 
 ## Grid containers
 
-A grid breaks between its rows. When a break pushes down content inside an item, the row grows to hold it, unless the grid has a set height (Grid 2 §13). This is done only for grids whose rows can be told apart by where their items lie: not with an item spanning rows, a positioned child, `break-before` or `break-after: avoid` on an item, gap decorations, or content too tall for any column. Those keep the plain cut.
+A grid breaks between its rows. When a break pushes down content inside an item, the row grows to hold it, unless the grid has a set height (Grid 2 §13). This is done only for grids whose rows can be told apart by where their items lie: not with an item spanning rows, a positioned child, `break-before` or `break-after: avoid` on an item, or content too tall for any column. Those keep the plain cut. A grid's gap decorations follow the rows where this moves them.
+
+A row gap cut by a break is truncated like a margin (Break 3 §5.1). Where rows cannot be told apart by items (a grid with no items, or one of set height with a subgrid or other item across the gap) the track sizes say where the gaps are: the rows below move up by the cut part, a subgrid of those rows loses it too, and the decorations of a grid of set height stay where they were resolved.
 
 In a grid-lanes container whose lanes are columns, each lane breaks on its own, like a line of a wrapping column flex container. It keeps the plain cut when an item spans lanes or is itself a grid-lanes container, when a child is positioned, with gap decorations, or with `fill-reverse`.
 

@@ -951,7 +951,7 @@ public sealed partial class DocumentStyles
 
     /// <summary>
     /// The computed style of an element's highlight pseudo-element (CSS Pseudo-Elements 4 section 3): <c>::highlight(name)</c> for a custom highlight,
-    /// or one of the user agent's, <c>"::selection"</c>, <c>"::spelling-error"</c>, <c>"::grammar-error"</c> and <c>"::target-text"</c> (the colons are
+    /// or one of the user agent's, <c>"::selection"</c>, <c>"::spelling-error"</c>, <c>"::grammar-error"</c>, <c>"::target-text"</c> and <c>"::search-text"</c> (the colons are
     /// required and the letters are ASCII case-insensitive; anything else is a custom name, which is case-sensitive). The library holds no highlight
     /// registry, so the caller says which names exist and which ranges they cover.
     /// <para>

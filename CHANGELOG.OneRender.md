@@ -22,11 +22,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An absolutely positioned table in a vertical writing mode keeps its outer border.
 - A table side drawn cell by cell ends at the table corner, and a cell cut by a column or page paints no further than its slice.
 - A cell that overlaps a cell spanning rows leaves the slot taken in the rows below, so later cells no longer land on the spanning cell.
+### Fixed (fragmented grids)
+
+- A grid with gap decorations breaks between its rows like any other grid, and its rules follow the items.
+- A row gap cut by a break is truncated in a grid with no items or of set height, subgrids included.
+- A gap decoration that ended at a gap cut by a break is not repeated in the next column.
+### Fixed (visited links and highlights)
+
+- Only the nearest link at or above an element matches `:visited` for it; an outer link or a sibling link is matched as unvisited.
+- `::search-text` has a computed style.
+- `::part()` rules under either name of a `::scroll-button()` direction cascade together.
+
+### Fixed (allocations of changing pages)
+
+- A paragraph that changes from layout to layout is held only for the layout that measured it, so restyles and structural edits on a warm page allocate nothing again.
+
+### Fixed (visited links under a state outside them)
+
+- A state of an ancestor or sibling that only a `:visited` rule sees (`div:hover a:visited`) repaints the link.
+
 ### Fixed (scroll buttons, pointer states, pseudo-element styles)
 
 - The physical and flow-relative names of a `::scroll-button()` direction are one button: their rules cascade together. The inline directions of `sideways-lr` were reversed.
 - A middle or right button press sets `:active`.
 - `getComputedStyle()` of `::first-line` and `::first-letter` answers when no rule styles them.
+### Fixed (patching after a layout that reuses the one before)
+
+- A layout that takes a subtree from the layout before keeps the order of its fragments, so that a resized image leaves a change the painted list is patched from instead of painting it again in full.
 
 ### Fixed (visited links)
 

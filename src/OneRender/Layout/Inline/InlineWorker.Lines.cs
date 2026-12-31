@@ -196,7 +196,7 @@ internal sealed partial class InlineWorker
 
         BeginFirstLine();
         Prepare();
-        if (request.HardLines is null)
+        if (request.HardLines is null && _rubyCell is null)
         {
             SavePrepared();
             return LayoutKept(in request);
@@ -521,7 +521,7 @@ internal sealed partial class InlineWorker
         int clampLast = request.PastClampPoint ? _out.LastChildOf(_parent.Index) : -1; // the last fragment before the clamp point
         bool balancing = cv.Ext.TextWrapStyle == 1 && cv.TextWrapMode == TextWrapModeKind.Wrap && !request.NoBalance && !(request.HasLineLimit && request.LineLimit <= 0);
         double balanceInset = 0;
-        _tabOrigin = 0;
+        _tabOrigin = AmbientTabOrigin;
         if (request.HasLineLimit && request.LineLimit <= 0)
         {
             // The clamp point is before the first line: all of this container's lines are visually suppressed.
@@ -576,7 +576,7 @@ internal sealed partial class InlineWorker
                 }
 
                 // CSS Text 3 section 4.1.1: tab stops count from the block's starting content edge, not from where a float leaves the line to start.
-                _tabOrigin = cv.Direction == DirectionKind.Rtl ? Math.Max(0, _availW - xOff - avail) : xOff;
+                _tabOrigin = AmbientTabOrigin + (cv.Direction == DirectionKind.Rtl ? Math.Max(0, _availW - xOff - avail) : xOff);
                 _ellW = 0;
                 _ellAnywhere = false;
                 _ellAll = false;
@@ -857,7 +857,7 @@ internal sealed partial class InlineWorker
             DiscardAfterClamp(in request, e, _elN, y);
         }
 
-        _tabOrigin = 0;
+        _tabOrigin = AmbientTabOrigin;
         return new InlineLayoutResult(height, lines, _firstBaseline, _lastBaseline, _ovL, _ovT, _ovR, _ovB, _host is not null) { InflowStartX = _inflowStart, InflowEndX = _inflowEnd, ClampReached = clamped, FullHeight = y, ClampLastFragment = clampLast };
     }
 
@@ -1534,6 +1534,11 @@ internal sealed partial class InlineWorker
 
                     break;
                 case EK.Atomic:
+                    if ((_boxes.Make(el.Box).Flags & BoxTraits.RubyColumn) != 0)
+                    {
+                        LayoutRubyPart(e, e == e0 ? c0 : 0, e == e1 ? c1 : 0, x - tabBase);
+                    }
+
                     AddPiece(PK.Atomic, e, 0, 0, el.W, el.Owner, el.Level);
                     _pc[_pn - 1].Seps = V(el.Box).TextJustify == TextJustifyKind.InterCharacter && MayJustify() ? 1 : 0;
                     x += el.W;
