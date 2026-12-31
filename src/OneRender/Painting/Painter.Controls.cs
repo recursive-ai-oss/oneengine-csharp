@@ -135,8 +135,10 @@ public sealed partial class Painter
             return new PaintColor(a.R, a.G, a.B, a.A);
         }
 
-        // CSS UI 4 §6.2: a translucent accent color is composited over the canvas of the light scheme (white).
-        return new PaintColor((a.R * a.A) + (1 - a.A), (a.G * a.A) + (1 - a.A), (a.B * a.A) + (1 - a.A), 1);
+        // CSS UI 4 §6.2: a translucent accent color is composited over the canvas of the used color scheme.
+        ColorValue canvas = SystemColors.Canvas(v.DarkScheme);
+        float rest = 1 - a.A;
+        return new PaintColor((a.R * a.A) + (canvas.R * rest), (a.G * a.A) + (canvas.G * rest), (a.B * a.A) + (canvas.B * rest), 1);
     }
 
     // ------------------------------------------------------------------ border and background replaced by the native look
