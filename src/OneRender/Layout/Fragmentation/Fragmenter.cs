@@ -101,6 +101,9 @@ internal struct RowRecord
 
     /// <summary>The strip offset where such a row's columns start.</summary>
     public double RoomStart;
+
+    /// <summary>One more than where the heights of a wrapped container's rows start, when the rows differ in height; 0 when they do not.</summary>
+    public int Uneven;
 }
 
 internal struct SpannerRecord
@@ -166,6 +169,12 @@ internal struct PlanRecord
     /// <summary>The rows of columns that hold content, and all the rows the container's height makes (more when the height is definite).</summary>
     public int ContentRows;
     public int SubRows;
+
+    /// <summary>
+    /// One more than the first row of a nested container that lies in the outer container's balanced last row, where all rows are
+    /// <see cref="LastH"/> tall; 0 when there is none.
+    /// </summary>
+    public int Tail;
 }
 
 /// <summary>
