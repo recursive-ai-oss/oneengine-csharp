@@ -150,7 +150,8 @@ balanced in the columns before the spanner (Multicol 1 section 6.1), and a posit
 such a row is balanced with it (section 7.1). A positioned box placed by its static position in a flex container is cut by the
 columns like any other unless the fragmenter moved that container's items. Beside a repeated table header or footer it is cut only
 where the column ends. The margin a flex item keeps after it in a row container of automatic height is dropped at a column break
-(Break 3 section 5.2). Each of these matches Chrome 156's black-box output.
+(Break 3 section 5.2). Each of these puts content where Chrome 156 does in black-box probes, though Chrome still paints
+such a flex container at its full height, past the column.
 
 **Monolithic overflow on pages.** Content that cannot break and runs past a page keeps its own positions: the pages it runs over are
 cut at their full height, and neither repeated table headers and footers nor cloned borders keep room there (the repeats are drawn
