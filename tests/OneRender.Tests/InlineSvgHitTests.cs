@@ -176,6 +176,14 @@ public class InlineSvgHitTests
         Assert.Equal(0, p.Layout.GetClientRects(Ix.Id(p, "d"), rects));
     }
 
+    [Fact] // SVG 2 section 13.5: a foreignObject is the containing block of fixed boxes in it, so their offsets count from it
+    public void AFixedBoxInAForeignObjectHasItAsOffsetParent()
+    {
+        InteractivePage p = Page("<svg style='margin:15px'><foreignObject id=f width=100 height=100><div id=d style='position:fixed;left:6px;top:7px;width:5px;height:5px'></div></foreignObject></svg>");
+        Assert.Equal(Ix.Id(p, "f"), p.Layout.OffsetParent(Ix.Id(p, "d")));
+        Assert.Equal((6, 7), (p.Layout.OffsetLeft(Ix.Id(p, "d")), p.Layout.OffsetTop(Ix.Id(p, "d"))));
+    }
+
     [Fact]
     public void ElementsInsideAnSvgHaveBoundingClientRects()
     {

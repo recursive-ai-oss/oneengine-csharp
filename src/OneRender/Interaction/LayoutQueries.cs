@@ -748,7 +748,8 @@ public sealed partial class LayoutQueries
 
             seen = ShadowIncludingParentElement(a);
             StyledNode sa = SyncedStyledOf(a);
-            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            // SVG 2 section 13.5: a foreignObject holds its fixed descendants too.
+            if (IsForeignObject(a) || !sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 inFixedCb = true;
                 break;
@@ -785,7 +786,7 @@ public sealed partial class LayoutQueries
             bool root = !sa.IsNull && IsRoot(sa);
             if (inFixedCb)
             {
-                if (!sa.IsNull && !root && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+                if (IsForeignObject(a) || !sa.IsNull && !root && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
                 {
                     return a;
                 }
@@ -803,14 +804,14 @@ public sealed partial class LayoutQueries
         return default;
     }
 
-    // The nearest ancestor of the node in the flat tree that is a containing block for fixed-positioned descendants (a transform, perspective
-    // or filter; the root element is excepted unless it has layout or paint containment), or the null node.
+    // The nearest ancestor of the node in the flat tree that is a containing block for fixed-positioned descendants (a foreignObject, a
+    // transform, perspective or filter; the root element is excepted unless it has layout or paint containment), or the null node.
     private Node FixedContainingBlockAbove(Node n)
     {
         for (Node a = n.FlatParent; a.IsElement; a = a.FlatParent)
         {
             StyledNode sa = SyncedStyledOf(a);
-            if (!sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            if (IsForeignObject(a) || !sa.IsNull && (!IsRoot(sa) || sa.Values.HasLayoutOrPaintContainment) && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
             {
                 return a;
             }
