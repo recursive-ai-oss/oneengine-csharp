@@ -149,7 +149,7 @@ internal sealed partial class Fragmenter
             _consumedHeight = h;
         }
 
-        return _consumedAt.Count > 0 || _masked.Count > 0 || balance;
+        return _consumedAt.Count > 0 || balance;
     }
 
     // Walks the in-flow boxes of the container. With h zero nothing changes and the walk reports what the breaks look like; with a
@@ -182,6 +182,7 @@ internal sealed partial class Fragmenter
                     result.Extent = Math.Max(result.Extent, f.Top + Math.Max(own.Height, _t.OverflowOf(f.Node).Bottom) - (double.IsNaN(f.OuterStart) ? f.Top : f.OuterStart));
                 }
 
+                result.Segments = Math.Max(result.Segments, f.Segments);
                 LeaveConsume(f.Node, grown, h);
                 result.Reach = Math.Max(result.Reach, _cf[^1].NewEnd);
                 ConsumeFrame parent = _cf[^1];
@@ -243,20 +244,6 @@ internal sealed partial class Fragmenter
                 else if (h > 0)
                 {
                     _masked.Add(m.Frag);
-                }
-            }
-
-            if (newFlow && i == f.Start && f.Top <= Eps && RowLineBrokenAtStart(f.Node, i, f.End))
-            {
-                // The same for the items of a row container's first line: their breaks are the container's own, which stands where a
-                // fragmentainer starts, so none of them moves an item alone.
-                result.Matters = true;
-                if (h > 0)
-                {
-                    for (int q = i; q < f.End && _cm[q].Group == m.Group; q++)
-                    {
-                        _masked.Add(_cm[q].Frag);
-                    }
                 }
             }
 
@@ -389,27 +376,6 @@ internal sealed partial class Fragmenter
         _t.SetBorderBox(new Fragment(_t, frag), new Rect(r.X, r.Y + d, r.Width, r.Height));
     }
 
-    // Whether a row flex container's first line holds several items that all ask for a break and are pulled above it.
-    private bool RowLineBrokenAtStart(int node, int i, int end)
-    {
-        Box b = _boxes.Make(_t.BoxOf(node));
-        if (b.Context != FormattingContext.Flex || b.Values.FlexDirection != FlexDirectionKind.Row)
-        {
-            return false;
-        }
-
-        int items = 0;
-        for (int k = i; k < end && _cm[k].Group == _cm[i].Group; k++, items++)
-        {
-            if ((ChainBits(_cm[k].Frag, true, out _) & ForcedMask) == 0 || BlockMargin(_boxes.Make(_t.BoxOf(_cm[k].Frag)).Values.MarginTop, 0) >= 0)
-            {
-                return false;
-            }
-        }
-
-        return items > 1;
-    }
-
     private bool ForcedBefore(int i, int end)
     {
         BreakBits bits = BreakBits.None;
@@ -478,7 +444,7 @@ internal sealed partial class Fragmenter
         bool cells = box.Context == FormattingContext.TableRow;
         int start = _cm.Count;
         int flow = 0, group = 0;
-        double lineEnd = double.NegativeInfinity;
+        double lineStart = double.PositiveInfinity, lineEnd = double.NegativeInfinity;
         for (int g = _t.FirstChildOf(node); g >= 0; g = _t.NextSiblingOf(g))
         {
             if ((FragmentKind)_t.KindOf(g) != FragmentKind.Box || _t.BoxOf(g) < 0)
@@ -502,9 +468,11 @@ internal sealed partial class Fragmenter
             if (!isFloat && flex)
             {
                 // Flex lines: a column container's lie side by side, each its own flow; a row container's follow one another.
+                // A column line's items share a horizontal range that the next line leaves; a row line's items sit side by side, so
+                // one that goes back over them starts the next line (its height can be nothing, which positions down the page can't tell).
                 Rect r = _t.BorderBoxOf(g);
-                double from = column ? r.X : r.Y, to = column ? r.Right : r.Bottom;
-                if (from >= lineEnd - Eps && !double.IsNegativeInfinity(lineEnd))
+                bool apart = !double.IsNegativeInfinity(lineEnd) && (column ? r.X >= lineEnd - Eps : r.X < lineEnd - Eps && r.Right > lineStart + Eps);
+                if (apart)
                 {
                     if (column)
                     {
@@ -515,11 +483,13 @@ internal sealed partial class Fragmenter
                         group++;
                     }
 
-                    lineEnd = to;
+                    lineStart = r.X;
+                    lineEnd = r.Right;
                 }
                 else
                 {
-                    lineEnd = Math.Max(lineEnd, to);
+                    lineStart = Math.Min(lineStart, r.X);
+                    lineEnd = Math.Max(lineEnd, r.Right);
                 }
 
                 if (column)
