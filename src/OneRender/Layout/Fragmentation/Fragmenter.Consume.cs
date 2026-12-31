@@ -31,6 +31,9 @@ internal sealed partial class Fragmenter
     // The column height balanced columns take from their forced segments; 0 when the breaks do not set it.
     private double _consumedHeight;
 
+    // The column height of the plan that was made before any reshaping.
+    private double _rowH;
+
     private struct ConsumeMember
     {
         public int Frag;
@@ -89,6 +92,9 @@ internal sealed partial class Fragmenter
         /// <summary>A column flex container holds several lines.</summary>
         public bool SideBySide;
 
+        /// <summary>A forced break lies past the first fragmentainer of a container with repeated table groups.</summary>
+        public bool Repeats;
+
         /// <summary>The strip offset the moved content reaches.</summary>
         public double Reach;
     }
@@ -124,8 +130,9 @@ internal sealed partial class Fragmenter
 
         RowRecord row = _rows[plan.RowStart];
         bool balance = inp.Balance || double.IsNaN(inp.Height) || double.IsInfinity(inp.Height);
+        _rowH = row.H;
         ConsumeResult dry = WalkBreaks(in inp, 0);
-        if (!dry.Matters)
+        if (!dry.Matters || dry.Repeats)
         {
             return false;
         }
@@ -287,6 +294,13 @@ internal sealed partial class Fragmenter
                 double mt = BlockMargin(box.Values.MarginTop, _t.BorderBoxOf(f.Node).Width);
                 f.Segments++;
                 f.SegmentStart = top - Math.Min(0, mt);
+                // The boundaries below know nothing of the room a repeated header or footer takes, so a table that repeats one is
+                // only reshaped within its first fragmentainer.
+                if (_repeats.Count > 0 && f.PrevBottom > (h > 0 ? h : _rowH))
+                {
+                    result.Repeats = true;
+                }
+
                 if (f.Fixed || f.Positioned || mt < 0)
                 {
                     result.Matters = true;
@@ -456,18 +470,55 @@ internal sealed partial class Fragmenter
 
     private bool ConsumesInto(Box b, int frag)
     {
-        if (IsMono(frag, b) || IsNested(frag) || IsSpanNested(frag) || b.Values.IsMulticol || AvoidInside(b.Values.BreakInside))
+        // What a clipping box hides takes no columns (CSS Break 3 section 5.1), so breaks out of sight use up none.
+        if (ClipsBlockOverflow(b) || IsMono(frag, b) || IsNested(frag) || IsSpanNested(frag) || b.Values.IsMulticol || AvoidInside(b.Values.BreakInside))
         {
             return false;
         }
 
         if (b.Context == FormattingContext.Flex)
         {
-            return b.Values.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.Column && b.Values.FlexWrap != FlexWrapKind.WrapReverse;
+            return ConsumesIntoFlex(b, frag);
         }
 
         return b.Context is FormattingContext.Block or FormattingContext.FlowRoot or FormattingContext.TableCell or FormattingContext.Table
             or FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup or FormattingContext.TableRow;
+    }
+
+    // A flex container is otherwise unfolded line by line when the columns cut it (see TryUnfold), which places its items better than
+    // this walk. What unfolding cannot show is the lines of a column container that break on their own, and the negative margin kept
+    // after a forced break (CSS Break 3 section 5.2).
+    private bool ConsumesIntoFlex(Box b, int frag)
+    {
+        bool column = b.Values.FlexDirection == FlexDirectionKind.Column;
+        if (!column && b.Values.FlexDirection != FlexDirectionKind.Row || b.Values.FlexWrap == FlexWrapKind.WrapReverse)
+        {
+            return false;
+        }
+
+        double left = double.NaN;
+        bool lines = false, forced = false;
+        for (int g = _t.FirstChildOf(frag); g >= 0; g = _t.NextSiblingOf(g))
+        {
+            if ((FragmentKind)_t.KindOf(g) != FragmentKind.Box || !InFlowBox(g))
+            {
+                continue;
+            }
+
+            ref readonly ComputedValues v = ref _boxes.Make(_t.BoxOf(g)).Values;
+            bool breaks = (Map(v.BreakBefore) & ForcedMask) != 0;
+            if (breaks && BlockMargin(v.MarginTop, _t.BorderBoxOf(frag).Width) < 0)
+            {
+                return true;
+            }
+
+            forced |= breaks;
+            double x = _t.BorderBoxOf(g).X - MarginPx(v.MarginLeft, _t.BorderBoxOf(frag).Width);
+            lines |= !double.IsNaN(left) && Math.Abs(x - left) > Eps;
+            left = double.IsNaN(left) ? x : left;
+        }
+
+        return column && lines && forced && b.Values.FlexWrap != FlexWrapKind.NoWrap;
     }
 
     // Lists the boxes of a container that take part in its flows.
