@@ -454,6 +454,12 @@ public sealed partial class BlockLayoutEngine
 
     private void ComputeIntrinsicHere(Box root)
     {
+        // Flex and grid containers measure their items one call at a time, and an item with only text never enters the loop below.
+        if ((++_counter & 255) == 0)
+        {
+            _token.ThrowIfCancellationRequested();
+        }
+
         if (root.Kind == BoxKind.Container && root.Values.IsFlowRoot && root.Index != _innerOrthogonal && (root.Values.Frame == FlowFrame.HorizontalTb) != (root.Values.OwnFrame == FlowFrame.HorizontalTb) && IsFlowRootContext(root.Context))
         {
             // An orthogonal flow root is as wide as its content is tall (CSS Writing Modes 4 §7.3.1), whatever the room it is given.
