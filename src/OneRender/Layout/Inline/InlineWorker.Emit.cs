@@ -243,6 +243,7 @@ internal sealed partial class InlineWorker
         m.Shift = 0;
         m.Abs = 0;
         m.Parent = -1;
+        m.Aligned = -1;
         m.Texty = false;
         m.Bare = _quirks && !isRoot && _boxes.Make(b).Kind == BoxKind.Inline && v.BorderLeftWidth == 0 && v.BorderRightWidth == 0 && v.PaddingLeft.Resolve(0) == 0 && v.PaddingRight.Resolve(0) == 0;
         if (_tn == _touched.Length)
@@ -268,6 +269,7 @@ internal sealed partial class InlineWorker
         m.ExclHard = m.Mode != 0 || p.ExclHard;
         m.Excl = m.ExclHard || p.Excl || (bx.Flags & BoxTraits.OutsideRichMarker) != 0;
         m.Abs = p.Abs + m.Shift;
+        m.Aligned = m.Mode != 0 ? b : p.Aligned;
     }
 
     /// <summary>
@@ -379,6 +381,7 @@ internal sealed partial class InlineWorker
         m.Excl = m.Mode != 0 || root.Excl;
         m.ExclHard = m.Mode != 0 || root.ExclHard;
         m.Abs = root.Abs + m.Shift;
+        m.Aligned = m.Mode != 0 ? slot : -1;
         if (_tn == _touched.Length)
         {
             Array.Resize(ref _touched, _tn * 2);
@@ -676,6 +679,14 @@ internal sealed partial class InlineWorker
         _ => rtl ? 1 : 0, // start, match-parent (resolved when computed)
     };
 
+    // Takes the extent a box of an aligned subtree covers (on the first chain of baselines) into its subtree's root.
+    private void GrowAligned(in BM member, double top, double bottom)
+    {
+        ref BM root = ref _bm[member.Aligned];
+        root.SubTop = Math.Min(root.SubTop, top - root.Abs);
+        root.SubBottom = Math.Max(root.SubBottom, bottom - root.Abs);
+    }
+
     /// <summary>
     /// Vertical metrics of the line in <c>_pc</c> (CSS2 §10.8, CSS Inline 3 §4): the box and atomic baselines, the line box height
     /// and the baseline's distance from the line top.
@@ -820,6 +831,37 @@ internal sealed partial class InlineWorker
             }
         }
 
+        // CSS2 section 10.8.1: top and bottom align the aligned subtree, so its height takes in every descendant aligned to the box.
+        for (int i = 0; i < _tn; i++)
+        {
+            ref BM m = ref _bm[_touched[i]];
+            if (m.Mode != 0)
+            {
+                m.SubTop = -(m.A + m.HL);
+                m.SubBottom = m.D + m.HB;
+            }
+        }
+
+        for (int i = 0; i < _tn; i++)
+        {
+            ref BM m = ref _bm[_touched[i]];
+            if (m.Aligned >= 0 && m.Mode == 0 && !(m.Bare && !m.Texty))
+            {
+                GrowAligned(in m, m.Abs - (m.A + m.HL), m.Abs + m.D + m.HB);
+            }
+        }
+
+        for (int i = 0; i < _pn; i++)
+        {
+            ref Piece q = ref _pc[i];
+            if (q.Kind == PK.Atomic && q.VMode == 0 && _bm[BmOf(q.Owner)] is { Aligned: >= 0 } owner)
+            {
+                ref Elem el = ref _el[q.Elem];
+                double y = owner.Abs + q.Shift;
+                GrowAligned(in owner, y - el.Base, y + el.H - el.Base);
+            }
+        }
+
         for (int i = 0; i < _tn; i++)
         {
             ref BM m = ref _bm[_touched[i]];
@@ -830,7 +872,7 @@ internal sealed partial class InlineWorker
 
             if (m.Mode != 0)
             {
-                double hgt = m.A + m.D + m.HL + m.HB;
+                double hgt = m.SubBottom - m.SubTop;
                 tallAligned = Math.Max(tallAligned, hgt);
                 if (m.Mode == 2)
                 {
@@ -869,9 +911,9 @@ internal sealed partial class InlineWorker
                 ref BM par = ref _bm[m.Parent];
                 m.Abs = m.Mode switch
                 {
-                    1 => m.A + m.HL - rb,
-                    2 => lineH - rb - (m.D + m.HB),
-                    3 => (lineH / 2) - ((m.A + m.D + m.HL + m.HB) / 2) + m.A + m.HL - rb,
+                    1 => -m.SubTop - rb,
+                    2 => lineH - rb - m.SubBottom,
+                    3 => (lineH / 2) - ((m.SubTop + m.SubBottom) / 2) - rb,
                     _ => par.Abs + m.Shift,
                 };
             }

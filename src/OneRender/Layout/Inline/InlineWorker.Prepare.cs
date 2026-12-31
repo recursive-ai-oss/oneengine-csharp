@@ -2420,6 +2420,15 @@ internal sealed partial class InlineWorker
                     inColumnsDone = true;
                 }
 
+                // CSS Align 3 section 9.1, for an inline-block's last baseline: a block inside it that is a scroll container gives its
+                // block-end margin edge, whatever lines it holds (observed in Chrome).
+                if (!first && !inColumnsDone && !v.IsOutOfFlow && cur.Box.Level == BoxLevel.Block && cur.Box.Kind == BoxKind.Container && cur.Box.Context is FormattingContext.Block or FormattingContext.FlowRoot
+                    && v.IsScrollContainer && v.Control == OneRender.Forms.ControlKind.None && v.OwnFrame == FlowFrame.HorizontalTb && !v.HidesBaseline)
+                {
+                    best = off + r.Y + r.Height + (v.MarginBottom.IsAuto ? 0 : v.MarginBottom.Resolve(r.Width));
+                    inColumnsDone = true;
+                }
+
                 // The rows and cells of a table are searched too: a table's baseline comes from its rows (CSS2 §17.4, §10.8.1).
                 // CSS Align 3 §9.1: an orthogonal flow contributes no baseline to its parent, so the walk skips over it.
                 // CSS Containment 2 §3.2: a box with layout containment has no baseline, so no line inside it is looked at.
