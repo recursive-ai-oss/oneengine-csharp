@@ -38,6 +38,9 @@ internal struct TableCell
     public double Height;
     public double Baseline;
 
+    /// <summary>The height the cell needs apart from any height given to it: what its content, padding and borders come to.</summary>
+    public double Extent;
+
     /// <summary>Set when the cell has no line box and its baseline was made up from the bottom of its content; <see cref="SynthBelow"/> is what lies under that edge in the cell.</summary>
     public bool Synth;
     public double SynthBelow;
@@ -57,6 +60,9 @@ internal struct TableRow
     public int CellCount;
     public double Spec;
     public bool SpecifiedHeight;
+
+    /// <summary>The height the row had before its cells were laid out again; it keeps at least that.</summary>
+    public double Floor;
 
     /// <summary>The percentage height of the row or of a cell of its own (NaN when none).</summary>
     public double Percent;

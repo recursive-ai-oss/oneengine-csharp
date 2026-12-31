@@ -140,8 +140,10 @@ internal sealed partial class AnimationController
             {
                 // CSS Animations 2 §4.5: the procedures to play or pause run when the resolved value is newly running or paused.
                 inst.CssRunning = running;
-                // A finished or cancelled animation has nothing to wait for, and a task would bring a cancelled one back.
-                if (inst.Pending != PendingKind.None || inst.PlayState is not (PlayStateKind.Finished or PlayStateKind.Idle))
+                // A finished or cancelled animation has nothing to wait for, and a task would bring a cancelled one back. One held at the
+                // end of a progress timeline is still paused a frame later.
+                if (inst.Pending != PendingKind.None || inst.PlayState is not (PlayStateKind.Finished or PlayStateKind.Idle)
+                    || (!running && inst.Progress is not null && inst.PlayState == PlayStateKind.Finished))
                 {
                     inst.AwaitFrame(running ? PendingKind.Play : PendingKind.Pause);
                 }

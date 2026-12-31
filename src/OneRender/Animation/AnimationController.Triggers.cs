@@ -197,6 +197,7 @@ internal sealed partial class AnimationController
     {
         bool held = IsHeld(a, binding);
         binding.Awaiting = false;
+        binding.Rewound = false;
         PlayStateKind state = a.PlayState;
         bool stopped = state is PlayStateKind.Idle or PlayStateKind.Paused;
         double rate = Math.Abs(a.EffectiveRate);
@@ -207,13 +208,12 @@ internal sealed partial class AnimationController
                 case TriggerAction.Play or TriggerAction.PlayOnce when stopped:
                     a.Play(true);
                     break;
+                // These two turn a finished animation round but never start it over (Animation Triggers 1 section 5.1).
                 case TriggerAction.PlayForwards:
-                    a.UpdatePlaybackRate(rate);
-                    a.Play(true);
+                    Turn(a, rate, state);
                     break;
                 case TriggerAction.PlayBackwards:
-                    a.UpdatePlaybackRate(-rate);
-                    a.Play(true);
+                    Turn(a, -rate, state);
                     break;
                 case TriggerAction.Pause when state == PlayStateKind.Running:
                     a.Pause();
@@ -221,6 +221,14 @@ internal sealed partial class AnimationController
                 case TriggerAction.Reset when state != PlayStateKind.Idle && !held:
                     a.SetCurrentTime(0);
                     a.Pause();
+
+                    // At once: a frame's wait would move it off its start.
+                    if (a.Progress is null)
+                    {
+                        a.RunPendingTask();
+                        binding.Rewound = true;
+                    }
+
                     break;
                 case TriggerAction.Replay:
                     if (state != PlayStateKind.Idle)
@@ -239,6 +247,58 @@ internal sealed partial class AnimationController
         {
             // An infinite animation cannot be played backwards from its end; it stays as it is.
         }
+    }
+
+    /// <summary>
+    /// Acts on the triggers as soon as a scroll has happened, before its events are sent: what a listener reads then already shows what
+    /// the scroll did to the animations, as of the frame it was made in.
+    /// </summary>
+    internal void UpdateTriggersNow()
+    {
+        if (TriggeredCount == 0 || ReferenceBoxes is not ITimelineGeometry geometry || _tree is null)
+        {
+            return;
+        }
+
+        _timelinePass++;
+        geometry.BeginPass();
+        foreach (KeyValuePair<int, ElementEffects> kv in _effects)
+        {
+            foreach (AnimationInstance a in kv.Value.Animations)
+            {
+                if (a.Trigger is { Source: null } trigger && RefreshTrigger(geometry, kv.Value, a, trigger))
+                {
+                    ReadyNow(a);
+                }
+            }
+        }
+
+        UpdateScriptTriggers(geometry, ready: true);
+    }
+
+    // Completes what an action left waiting for a frame, at the time of the frame on screen.
+    private static void ReadyNow(AnimationInstance a)
+    {
+        if (a.Progress is null)
+        {
+            a.RunPendingTask();
+        }
+    }
+
+    private static void Turn(AnimationInstance a, double rate, PlayStateKind state)
+    {
+        if (state != PlayStateKind.Finished)
+        {
+            a.UpdatePlaybackRate(rate);
+            a.Play(true);
+            return;
+        }
+
+        // From where it stands, not from the time that has run on past its end.
+        double at = a.CurrentTime;
+        a.UpdatePlaybackRate(rate);
+        a.SetCurrentTime(at);
+        a.Play(false);
     }
 
     private void PruneTriggers()
@@ -344,6 +404,9 @@ internal sealed class TriggerBinding
 
     /// <summary>The animation was made with its trigger and nothing has started it: it has no effect before its start.</summary>
     public bool Awaiting;
+
+    /// <summary>A <c>reset</c> put it back at its start, where it counts as not yet begun.</summary>
+    public bool Rewound;
 
     /// <summary>The state of the trigger the animation last acted on.</summary>
     public bool Applied;

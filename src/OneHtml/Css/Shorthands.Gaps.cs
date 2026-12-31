@@ -336,18 +336,23 @@ public static partial class Shorthands
 
     /// <summary>
     /// The value of a gap decoration shorthand (CSS Gap Decorations 1: <c>rule</c>, <c>column-rule</c>, <c>rule-width</c>, <c>rule-break</c>,
-    /// <c>rule-inset</c> and the rest) as its longhands form it, in the shortest form. The longhand texts may be specified or computed values.
+    /// <c>rule-inset</c> and the rest), or of a scroll, view or trigger timeline shorthand, as its longhands form it, in the shortest form. The longhand texts may be specified or computed values.
     /// </summary>
     /// <param name="shorthand">A property name in lower case.</param>
     /// <param name="longhand">The value of a longhand by name; an empty string when it has none.</param>
     /// <returns>
-    /// Null when <paramref name="shorthand"/> is not a gap decoration shorthand; the empty string when the longhands cannot be written with it
+    /// Null when <paramref name="shorthand"/> is none of those shorthands; the empty string when the longhands cannot be written with it
     /// (or one is missing, or is a CSS-wide keyword that the others do not share).
     /// </returns>
     public static string? SerializeGaps(string shorthand, Func<string, string> longhand)
     {
         ArgumentNullException.ThrowIfNull(shorthand);
         ArgumentNullException.ThrowIfNull(longhand);
+        if (SerializeTimelines(shorthand, longhand) is { } timelines)
+        {
+            return timelines;
+        }
+
         (GapForm form, bool column, bool row) = GapShorthand(shorthand);
         if (form == GapForm.None)
         {

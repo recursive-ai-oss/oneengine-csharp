@@ -74,6 +74,7 @@ public sealed class PageTimelineTrigger
 
     /// <summary>The ranges watched. The values are read when the list is set.</summary>
     /// <exception cref="ArgumentException">More than <see cref="MaxRanges"/> ranges, a value that is no range offset, or a timeline of another page.</exception>
+    /// <exception cref="ObjectDisposedException">The page has been disposed.</exception>
     public IReadOnlyList<PageTriggerRange> Ranges
     {
         get => _ranges;
@@ -105,6 +106,7 @@ public sealed class PageTimelineTrigger
     /// <param name="exit">What is done when it deactivates.</param>
     /// <exception cref="ArgumentException">The animation is of another page or is a CSS transition.</exception>
     /// <exception cref="AnimationStateException">Another trigger holds the animation, or a limit is reached.</exception>
+    /// <exception cref="ObjectDisposedException">The page has been disposed.</exception>
     public void AddAnimation(PageAnimation animation, AnimationTriggerAction enter, AnimationTriggerAction exit = AnimationTriggerAction.None) =>
         _page.AddTriggered(Core, animation, enter, exit);
 

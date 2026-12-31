@@ -508,7 +508,7 @@ public sealed partial class InteractivePage
                 bool tabs = IsTabsMode(container);
                 if (st.ColumnIndexOf(part) is var column and >= 0)
                 {
-                    bool scrolled = ActivateColumnMarker(owner, column);
+                    bool scrolled = ActivateColumnMarker(container, owner, column);
                     MarkerActivated(key, container, owner, tabs, byArrowKey);
                     return scrolled;
                 }

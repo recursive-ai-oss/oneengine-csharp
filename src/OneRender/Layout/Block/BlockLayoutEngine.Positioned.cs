@@ -762,6 +762,21 @@ public sealed partial class BlockLayoutEngine
             cbx = _boxes.ViewportGutterLeft;
         }
 
+        // In the frame of a turned root whose lines run upward, the root is put on the initial containing block's bottom edge only after this,
+        // so the block is measured from where the root will be. The margins read here are in the frame's own axes: a sideways-lr frame starts
+        // at the root's bottom edge (its margin-left), the other two at its top, with the page's margin-bottom as their margin-right.
+        if (a.Cb < 0 && v.Frame != FlowFrame.HorizontalTb && _boxes.Root.Values.OwnFrame != FlowFrame.HorizontalTb && _out.Count > 0)
+        {
+            ref readonly ComputedValues root = ref _boxes.Root.Values;
+            ScrollRange.Origin(in root, flexContainer: false, out _, out bool upward);
+            if (upward)
+            {
+                cbx = root.OwnFrame == FlowFrame.SidewaysLr
+                    ? -root.MarginLeft.ResolveOr(_icbH, 0)
+                    : _out.BorderBoxOf(0).Width + root.MarginRight.ResolveOr(_icbH, 0) - _icbH;
+            }
+        }
+
         bool cbRtl = _boxes.Root.Values.Direction == DirectionKind.Rtl;
         if (a.Cb < 0 && !a.Fixed && _outerCb >= 0)
         {

@@ -535,8 +535,10 @@ public sealed partial class InteractivePage
     {
         bool context = TryHostContext(out HostCtx hc);
         TypingStyle? style = null;
+        bool pending = false;
         InputOutcome outcome = HostEdit(context && hc.Dom.Plain ? "insertLineBreak" : "insertParagraph", null, time, (d, s, e) =>
         {
+            pending = _editing.Any;
             d.KeepsNoBreakSpaces = true;
             DomPoint at = ReplaceSelection(d, s, e);
             TypingStyle? carried = d.Plain ? null : new EditingCommands(_mutable!, d.Host, _editing, StyledValues(), ct).StyleAt(at.Node);
@@ -544,24 +546,35 @@ public sealed partial class InteractivePage
             style = d.IsEmptyLine(after) ? carried : null;
             return after;
         }, ct);
-        if (style is { } typed)
+        style?.AddTo(_editing);
+        // A style asked for at the caret before the break holds on the new line too.
+        if (style is not null || pending)
         {
-            typed.AddTo(_editing);
             _editing.At = SelectionKey();
         }
 
         return outcome;
     }
 
-    private InputOutcome HostInsertLineBreak(double time, CancellationToken ct) =>
-        HostEdit("insertLineBreak", null, time, (d, s, e) =>
+    private InputOutcome HostInsertLineBreak(double time, CancellationToken ct)
+    {
+        bool pending = false;
+        InputOutcome outcome = HostEdit("insertLineBreak", null, time, (d, s, e) =>
         {
+            pending = _editing.Any;
             // The break goes inside the formatting the selection started in.
             d.KeepsTypingPlace = true;
             DomPoint at = ReplaceSelection(d, s, e);
             d.KeepsTypingPlace = false;
             return d.InsertLineBreak(at);
         }, ct);
+        if (pending)
+        {
+            _editing.At = SelectionKey();
+        }
+
+        return outcome;
+    }
 
     private InputOutcome HostDelete(bool forward, bool word, double time, CancellationToken ct)
     {
@@ -928,16 +941,22 @@ public sealed partial class InteractivePage
 
     // A pasted span that only repeats what the elements around the caret already declare is unwrapped: kept, a size given in em would
     // apply twice (observed in Chrome).
-    private static void DropStylesInEffect(List<MutableNode> nodes, MutableNode at)
+    private void DropStylesInEffect(List<MutableNode> nodes, MutableNode at)
     {
         var declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // What those declarations compute to: a copy writes computed values, so 2em comes back as px.
+        var computed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Func<MutableNode, string, (string? Own, string? Parent)?> styled = StyledValues();
         for (MutableNode a = at; !a.IsNull; a = a.Parent)
         {
             if (a.Kind == NodeKind.Element)
             {
                 foreach ((string name, string value) in EditingCommands.Declarations(a))
                 {
-                    declared.TryAdd(name, Weight(value));
+                    if (declared.TryAdd(name, Weight(value)) && styled(a, name)?.Own is { Length: > 0 } own)
+                    {
+                        computed.Add(name, own);
+                    }
                 }
             }
         }
@@ -946,7 +965,8 @@ public sealed partial class InteractivePage
         {
             MutableNode span = nodes[i];
             if (span.Kind != NodeKind.Element || span.LocalName != "span" || span.AttributeCount != 1 || span.GetAttribute("style") is null
-                || !EditingCommands.Declarations(span).TrueForAll(d => declared.TryGetValue(d.Name, out string? v) && v.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase)))
+                || !EditingCommands.Declarations(span).TrueForAll(d => declared.TryGetValue(d.Name, out string? v)
+                    && (v.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase) || (computed.TryGetValue(d.Name, out string? used) && used.Equals(Weight(d.Value), StringComparison.OrdinalIgnoreCase)))))
             {
                 continue;
             }
