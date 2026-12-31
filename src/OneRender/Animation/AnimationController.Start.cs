@@ -415,6 +415,7 @@ internal sealed partial class AnimationController
 
             source.Reset(decl, fontSize, lineHeight);
             values[b] = table.ComputeDetached(source, parent, hasParent);
+            KeepOpacityUnclamped(decl, ref values[b]);
             easings[b] = frame.TimingFunction.Equals(resolved.TimingFunction, StringComparison.Ordinal) ? null : StyleComputer.ParseEasing(frame.TimingFunction);
             for (int i = 0; i < Properties.Count; i++)
             {
@@ -520,6 +521,21 @@ internal sealed partial class AnimationController
 
     private bool ImportanceChanged(StyledTree tree, int node, AnimationInstance inst) =>
         inst.Declared.Length > 0 && CascadeStyleOf(tree, node) is { } cascade && ImportantAmong(inst.Declared, cascade) != inst.ImportantDeclared;
+
+    // Web Animations 1 section 5.3: a keyframe's value is interpolated as written, and opacity is clamped only where it is used
+    // (CSS Color 4 section 16), so half way from -0.5 to 2 is 0.75.
+    private static void KeepOpacityUnclamped(StyleDeclaration? declaration, ref ComputedValues values)
+    {
+        if (declaration is not null && declaration.Get(PropertyId.Opacity, out ComponentValueList written) == ValueOrigin.Specified
+            && CssQuantity.TryParse(written, QuantityKinds.Number | QuantityKinds.Percentage, out CssQuantity q) && q.Calc is null)
+        {
+            double opacity = q.Unit == CssUnit.Percent ? q.Value / 100 : q.Value;
+            if (double.IsFinite(opacity))
+            {
+                values.Opacity = opacity;
+            }
+        }
+    }
 
     /// <summary>Declarations of one keyframe as the computer's input; font-size is the element's, so <c>em</c> in a keyframe means the element's em.</summary>
     private sealed class KeyframeSource : OneRender.Style.DeclarationSource

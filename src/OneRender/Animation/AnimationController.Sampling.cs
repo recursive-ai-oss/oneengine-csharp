@@ -221,6 +221,8 @@ internal sealed partial class AnimationController
             level = custom;
         }
 
+        // Keyframes keep opacities outside 0 to 1 so that what is between them is right; the value shown is clamped.
+        row.Opacity = Math.Clamp(row.Opacity, 0, 1);
         table.ResolveAnimatedWidths(ref row);
         _structureStale |= !_preserveRows && row.Display != shown;
         PropagateToFollowers(_tree!, table, e);

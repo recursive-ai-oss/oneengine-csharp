@@ -744,6 +744,7 @@ internal sealed partial class AnimationController
 
             source.Reset(frames[b].Declaration, fontSize, lineHeight);
             values[b] = table.ComputeDetached(source, parent, hasParent);
+            KeepOpacityUnclamped(frames[b].Declaration, ref values[b]);
             for (int i = 0; i < pc; i++)
             {
                 if (frames[b].Declaration.Get((PropertyId)i, out _) != ValueOrigin.Unset && PropertyAnimator.IsAnimatable((PropertyId)i))
