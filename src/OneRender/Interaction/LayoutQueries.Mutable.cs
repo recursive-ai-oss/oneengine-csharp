@@ -46,6 +46,11 @@ public sealed partial class LayoutQueries
     /// <returns>The rectangle in viewport coordinates, in fractional px; all zero when no page shows the element or it has no box.</returns>
     public Rect GetBoundingClientRect(MutableNode element) => Resolve(element, out LayoutQueries q, out Node n) ? q.GetBoundingClientRect(n) : default;
 
+    /// <summary><see cref="GetBorderBoxIgnoringTransforms(Node)"/> for a node of the mutable document.</summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The rectangle.</returns>
+    public Rect GetBorderBoxIgnoringTransforms(MutableNode element) => Resolve(element, out LayoutQueries q, out Node n) ? q.GetBorderBoxIgnoringTransforms(n) : default;
+
     /// <summary><c>offsetWidth</c> for a node of a mutable document, after committing its pending edits; 0 without a box.</summary>
     /// <param name="element">The element.</param>
     public int OffsetWidth(MutableNode element) => Resolve(element, out LayoutQueries q, out Node n) ? q.OffsetWidth(n) : 0;

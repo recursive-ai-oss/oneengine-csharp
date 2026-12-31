@@ -295,12 +295,13 @@ public sealed partial class HtmlFrontEnd
             && !(_tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, default, out _, out _));
     }
 
-    // An img whose chosen source the host leaves empty shows no image yet, such as a lazy one it has not fetched (HTML §4.8.4.3). An image
+    // An img whose chosen source the host leaves empty, or whose file it says is pending, shows no image yet, such as a lazy one (HTML §4.8.4.3). An image
     // that did load and has no size of its own is another case: it takes the default size of replaced content.
     private bool IsImageNotFetched(LayoutNode element, StyleId style)
     {
         ref readonly ComputedValues v = ref _tree.Styles[style];
-        return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None && ShowsNothing(element);
+        return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None
+            && (ShowsNothing(element) || (element.LocalName.Equals("img", StringComparison.Ordinal) && _tree.Resolver?.IsImagePending(element) == true));
     }
 
     private bool ShowsNothing(LayoutNode element) =>
@@ -2059,12 +2060,12 @@ public sealed partial class HtmlFrontEnd
     }
 
     // The height of a vertical widget is its size along its lines. A percentage one that does not resolve floors nothing, and these are
-    // compressible: in a flex column they shrink below it (CSS Sizing 3 section 5.2.1).
+    // compressible: in a flex column they shrink below it, down to what is fixed in a calc() (CSS Sizing 3 sections 5.2.1 and 5.2.2).
     private static void SetInlineHeight(ref ComputedValues v, double content, bool borderBox)
     {
         if (v.Height.IsPercentage && v.MinHeight.IsAuto)
         {
-            v.MinHeight = Length.Zero;
+            v.MinHeight = v.Height.Kind == LengthKind.Calc ? Length.FromPx(Math.Max(0, v.Height.Resolve(0))) : Length.Zero;
         }
         else
         {

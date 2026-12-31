@@ -205,7 +205,12 @@ public sealed partial class HtmlFrontEnd
                     _tree.SetPartOwner(_madePseudo, cur.Index);
                 }
 
-                if (ScrollValues(sn.Index).IsScrollContainer && (sn.Values.Ext.ScrollMarkerGroup & 3) != 0)
+                if (!ScrollValues(sn.Index).IsScrollContainer)
+                {
+                    // The columns of a multicol the container scrolls have their markers in its group too, after the element's own.
+                    AddColumnMarkers(styles, cur, sn.Index, groupIdx, depth);
+                }
+                else if ((sn.Values.Ext.ScrollMarkerGroup & 3) != 0)
                 {
                     descend = false;
                 }
@@ -258,23 +263,24 @@ public sealed partial class HtmlFrontEnd
     // The page's memory of the columns the last layout made (see ColumnMarkerState); null for a front end that builds without a page.
     internal ColumnMarkerState? Columns { get; set; }
 
-    private readonly Dictionary<(int Owner, bool Current), ComputedStyle?> _columnStyles = [];
+    private readonly Dictionary<(int Owner, int Relation), ComputedStyle?> _columnStyles = [];
 
-    // The style of a column marker of the container: the one for the current column differs by what :target-current rules give it. Kept until the
+    // The style of a column marker of the container before (-1), at (0) or after (1) the current column: they differ by what the :target-before,
+    // :target-current and :target-after rules give them. Kept until the
     // cascade the front end reads from changes.
-    internal ComputedStyle? ColumnMarkerStyle(StyleSource styles, LayoutNode owner, bool current)
+    internal ComputedStyle? ColumnMarkerStyle(StyleSource styles, LayoutNode owner, int relation)
     {
-        if (!_columnStyles.TryGetValue((owner.Index, current), out ComputedStyle? cs))
+        if (!_columnStyles.TryGetValue((owner.Index, relation), out ComputedStyle? cs))
         {
-            cs = styles.GetColumnMarkerStyle(owner, current);
-            _columnStyles[(owner.Index, current)] = cs;
+            cs = styles.GetColumnMarkerStyle(owner, relation);
+            _columnStyles[(owner.Index, relation)] = cs;
         }
 
         return cs;
     }
 
-    // CSS Multicol 2: a multicol scroll container whose ::column::scroll-marker has content gets one marker per column in the container's group,
-    // after the markers of the elements inside it. How many columns there are is known only after layout, so the page lays out first with the
+    // CSS Multicol 2: a multicol container whose ::column::scroll-marker has content gets one marker per column, in its own group when it is a
+    // scroll container and otherwise in the group of the container that scrolls it. How many columns there are is known only after layout, so the page lays out first with the
     // count it last measured (none the first time) and builds again when the count differs (see HtmlPage.SyncColumnMarkers).
     private void AddColumnMarkers(StyleSource styles, LayoutNode owner, int ownerIdx, int groupIdx, int depth)
     {
@@ -291,7 +297,7 @@ public sealed partial class HtmlFrontEnd
         int made = 0;
         for (int c = 0; c < count; c++)
         {
-            if (ColumnMarkerStyle(source, owner, c == current) is { } cs
+            if (ColumnMarkerStyle(source, owner, Math.Sign(c - current)) is { } cs
                 && CreatePseudoNode(StyledNodeKind.ScrollMarker, cs, groupIdx, owner, depth, styles, PseudoElementKind.ColumnScrollMarker, ownerIdx))
             {
                 _tree.SetPartOwner(_madePseudo, owner.Index);

@@ -19,7 +19,7 @@ internal static class SvgSerializer
     public const int MaxChars = 1 << 20;
 
     /// <summary>Serializes <paramref name="root"/>; null when the subtree has too many nodes or is too large.</summary>
-    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null)
+    public static string? Serialize(Node root, StringBuilder sb, StyleSource styles = default, ColorValue rootColor = default, bool dark = false, Func<Node, ComputedStyle, string?>? motion = null, List<SvgPercentTransform>? percent = null, bool skipFilterRegion = false, SvgLengthEnv? lengths = null, Func<Node, ComputedStyle?>? visitedStyle = null, Func<Node, bool>? rootChildFilter = null, bool referenced = false, string? idOverride = null, Func<Node, ComputedStyle, int>? styleOf = null, Action<Node, ComputedStyle>? visit = null, Func<Node, StyledTree.SvgMotionState?>? animated = null, Func<Node, ComputedStyle, int, (string Defs, string Url)?>? cssMask = null, Func<Node, Animation.Smil.SmilOverride?>? smil = null, Func<Node, (double Width, double Height, double Ratio)?>? pictureSize = null, Func<Node, ComputedStyle>? cascade = null, Func<Node, string?>? retarget = null)
     {
         // A copy of a referenced element is written as a child is: nothing it inherits where it stands, so that it inherits from its use.
         int rootIndex = referenced ? -1 : root.Index;
@@ -50,7 +50,7 @@ internal static class SvgSerializer
             {
                 StyledTree.SvgMotionState? moving = animated?.Invoke(n);
                 Animation.Smil.SmilOverride? timed = smil?.Invoke(n);
-                ComputedStyle? cascaded = !styles.IsNull && n.Namespace == ElementNamespace.Svg ? styles.GetStyle(n) : null;
+                ComputedStyle? cascaded = !styles.IsNull && n.Namespace == ElementNamespace.Svg ? cascade?.Invoke(n) ?? styles.GetStyle(n) : null;
                 Dictionary<string, string>? overrides = WithTimed(moving?.Animated, timed?.Properties, cascaded);
 
                 // A CSS shape in clip-path on an SVG element becomes a <clipPath> written ahead of it.
@@ -235,6 +235,14 @@ internal static class SvgSerializer
                         continue;
                     }
 
+                    if (retarget is not null && n.LocalName == "use" && a.QualifiedName is "href" or "xlink:href" && retarget(n) is { } now)
+                    {
+                        sb.Append(' ').Append(a.QualifiedName).Append("=\"");
+                        Escape(sb, now, true);
+                        sb.Append('"');
+                        continue;
+                    }
+
                     if (maskUrl is not null && a.QualifiedName == "mask")
                     {
                         continue;
@@ -327,6 +335,11 @@ internal static class SvgSerializer
 
                     sb.Append(' ').Append(a.QualifiedName).Append("=\"");
                     string shown = animatedText ?? a.Value.ToString();
+                    if (cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex))
+                    {
+                        shown = SubstituteVar(shown, a.QualifiedName, cascaded, n);
+                    }
+
                     string? lowered = lengths is not null && cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex)
                         ? lengths.Lower(shown, a.QualifiedName == "font-size" ? cascaded.Parent?.FontSizePx ?? lengths.FontSize : cascaded.FontSizePx)
                         : null;
@@ -1448,6 +1461,29 @@ internal static class SvgSerializer
 
         ColorValue c = ToColorValue(in vc, dark);
         return Rgb(new ColorValue(c.R, c.G, c.B, alpha));
+    }
+
+    // A presentation attribute is parsed as a declaration of its property (SVG 2 section 6.1), so var() in it reads the element's custom
+    // properties. The renderer knows nothing of the page's custom properties, so the substituted text is what goes out. What var() leaves is
+    // CSS: a geometry property takes no number without a unit other than 0, except in a quirks mode document (CSS Values 4 section 6).
+    private static string SubstituteVar(string value, string name, ComputedStyle style, Node element)
+    {
+        if (value.Length > 512 || !value.Contains("var(", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        SubstitutionResult result = VarSubstitution.Substitute(CssTree.ParseComponentValueList(value).Values, style.CustomProperties);
+        if (result.Status != SubstitutionStatus.Ok || result.Text is not { } substituted)
+        {
+            return value;
+        }
+
+        string text = substituted.Trim();
+        return name is "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" or "width" or "height" && element.Document!.Mode != QuirksMode.Quirks
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && number != 0
+            ? value
+            : text;
     }
 
     private static bool IsLengthProperty(string name) => name is "font-size" or "stroke-width" or "stroke-dasharray" or "stroke-dashoffset" or "letter-spacing" or "word-spacing";

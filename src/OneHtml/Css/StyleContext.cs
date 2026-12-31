@@ -311,6 +311,18 @@ public sealed record StyleContext
     /// </summary>
     public IReadOnlyCollection<Node> TargetCurrentSet { get => _targetCurrentSet; init => _targetCurrentSet = NodeSet.From(value); }
 
+    private NodeSet _targetBeforeSet = NodeSet.Empty;
+    private NodeSet _targetAfterSet = NodeSet.Empty;
+
+    /// <summary>
+    /// The scroll targets whose scroll marker comes before the current one of its group (<c>:target-before</c>, CSS Overflow 5 section 3.3.1); the host that keeps
+    /// the order of the markers names them. Empty by default; null reads as empty. Like <see cref="TargetCurrentSet"/>, sorted by document order.
+    /// </summary>
+    public IReadOnlyCollection<Node> TargetBeforeSet { get => _targetBeforeSet; init => _targetBeforeSet = NodeSet.From(value); }
+
+    /// <summary>The scroll targets whose scroll marker comes after the current one of its group (<c>:target-after</c>). See <see cref="TargetBeforeSet"/>.</summary>
+    public IReadOnlyCollection<Node> TargetAfterSet { get => _targetAfterSet; init => _targetAfterSet = NodeSet.From(value); }
+
     /// <summary>
     /// The types of the document's active view transition (CSS View Transitions 2), an empty collection for a transition without types, or null, the
     /// default, when no transition is active. The document element matches <c>:active-view-transition</c> and <c>:active-view-transition-type()</c> by it.
@@ -411,7 +423,7 @@ public sealed record StyleContext
     public bool HasFormState => !_formState.IsEmpty;
 
     /// <summary>True when any of focus, hover, active, target or target-current is set.</summary>
-    public bool HasInteractionState => !Focus.IsNull || !Hover.IsNull || !Active.IsNull || !Target.IsNull || !TargetCurrent.IsNull || _targetCurrentSet.Count > 0 || ActiveViewTransitionTypes is not null;
+    public bool HasInteractionState => !Focus.IsNull || !Hover.IsNull || !Active.IsNull || !Target.IsNull || !TargetCurrent.IsNull || _targetCurrentSet.Count > 0 || _targetBeforeSet.Count > 0 || _targetAfterSet.Count > 0 || ActiveViewTransitionTypes is not null;
 
     /// <summary>A length context for the viewport of <see cref="Media"/> with the usual 16px initial font size.</summary>
     public LengthContext CreateLengthContext() => LengthContext.Default with { ViewportWidth = Media.Width, ViewportHeight = Media.Height };
@@ -434,7 +446,7 @@ public sealed record StyleContext
     public StyleContext WithHover(Node element) => this with { Hover = element };
 
     /// <summary>The same context without any focus, hover, active or target state (form-state overrides stay).</summary>
-    public StyleContext WithoutInteraction() => this with { Focus = default, Hover = default, Active = default, Target = default, TargetCurrent = default, TargetCurrentSet = NodeSet.Empty, FocusSource = FocusSource.Keyboard };
+    public StyleContext WithoutInteraction() => this with { Focus = default, Hover = default, Active = default, Target = default, TargetCurrent = default, TargetCurrentSet = NodeSet.Empty, TargetBeforeSet = NodeSet.Empty, TargetAfterSet = NodeSet.Empty, FocusSource = FocusSource.Keyboard };
 
     /// <summary>
     /// The interaction state for the selector matcher, or null when there is none. <c>:focus-visible</c> matches after
@@ -460,6 +472,8 @@ public sealed record StyleContext
             TargetCurrent = TargetCurrent,
             ActiveViewTransitionTypes = ActiveViewTransitionTypes,
             TargetCurrentNodes = _targetCurrentSet.Count > 0 ? _targetCurrentSet : null,
+            TargetBeforeNodes = _targetBeforeSet.Count > 0 ? _targetBeforeSet : null,
+            TargetAfterNodes = _targetAfterSet.Count > 0 ? _targetAfterSet : null,
             FormState = HasFormState ? _formState : null,
             VisitedPass = VisitedPass,
             VisitedLinks = VisitedPass ? VisitedLinks : null,

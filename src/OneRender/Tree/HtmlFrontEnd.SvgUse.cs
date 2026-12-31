@@ -149,7 +149,238 @@ public sealed partial class HtmlFrontEnd
             color = SvgSerializer.ToColorValue(in parsed, dark);
         }
 
-        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default), smil: SvgTimed);
+        return _svgCopies[(target.Index, dark)] = SvgSerializer.Serialize(target, _svgText, styles, color, dark, referenced: !definition, styleOf: definition ? null : SvgStyleOf(default), smil: SvgTimed,
+            cascade: definition || styles.IsNull ? null : InstanceCascade(target, styles));
+    }
+
+    // SVG 2 section 5.6: what a use shows of an element is a shadow tree with that element as its root, so a rule reaches into it only by what
+    // it says of the tree itself. The values it takes from the use are the renderer's inheritance; a var() or `inherit` reads where the element stands.
+    private static Func<Node, ComputedStyle> InstanceCascade(Node root, StyleSource styles, Node hover = default, Node active = default)
+    {
+        var made = new Dictionary<int, ComputedStyle>();
+        ComputedStyle Of(Node n)
+        {
+            if (made.TryGetValue(n.Index, out ComputedStyle? style))
+            {
+                return style;
+            }
+
+            // Down from the nearest styled ancestor, without recursion: the page decides how deep the tree is.
+            var pending = new Stack<Node>();
+            for (Node a = n; !made.ContainsKey(a.Index); a = a.Parent)
+            {
+                pending.Push(a);
+                if (a.Index == root.Index)
+                {
+                    break;
+                }
+            }
+
+            while (pending.TryPop(out Node next))
+            {
+                ComputedStyle parent = next.Index != root.Index ? made[next.Parent.Index] : styles.GetStyle(next.Parent.IsElement ? next.Parent : next);
+                made[next.Index] = style = styles.GetInstanceStyle(next, root, parent, hover, active);
+            }
+
+            return style!;
+        }
+
+        return Of;
+    }
+
+    // The id the copy drawn for the use under the pointer goes by.
+    private const string LitCopy = "or-use-lit";
+
+    // SVG 2 section 5.6: :hover and :active match in the instance the user points at, not in the element it was made from, nor in other
+    // instances. The pointer reaches the use element, so that is the one instance that has the states.
+    private static (Node Use, bool Hover, bool Active) LitUse(StyleSource styles)
+    {
+        if (styles.IsNull)
+        {
+            return default;
+        }
+
+        (Node hover, Node active) = styles.Pointer;
+        Node over = UseAbove(hover), pressed = UseAbove(active);
+        Node use = over.IsNull ? pressed : over;
+        return use.IsNull ? default : (use, !over.IsNull && over.Index == use.Index, !pressed.IsNull && pressed.Index == use.Index);
+
+        static Node UseAbove(Node n)
+        {
+            while (n.IsElement && !(n.Namespace == ElementNamespace.Svg && n.LocalName == "use"))
+            {
+                n = n.FlatParent;
+            }
+
+            return n.IsElement ? n : default;
+        }
+    }
+
+    // Whether the lit use shows something of this document that a copy can be made of.
+    private static LayoutNode LocalTarget(LayoutNode svg, LayoutNode use)
+    {
+        if ((use.GetAttribute("href") ?? XLinkHref(use)) is not { Length: > 1 } href || href[0] != '#')
+        {
+            return default;
+        }
+
+        LayoutNode scope = svg.ContainingShadowRoot;
+        LayoutNode target = scope.IsNull ? svg.Document!.GetElementById(href[1..]) : scope.GetElementById(href[1..]);
+        return target.IsNull || target.Namespace != ElementNamespace.Svg || Contains(target, use) ? default : target;
+    }
+
+    private static Func<Node, string?>? LitUseTarget(StyleSource styles)
+    {
+        Node lit = LitUse(styles).Use;
+        if (lit.IsNull)
+        {
+            return null;
+        }
+
+        return n => n.Index == lit.Index && !LocalTarget(n, n).IsNull ? "#" + LitCopy : null;
+    }
+
+    // The pointer is over, or presses, the one shape of an instance: the root and what is alone under it. Which of several shapes is under the
+    // pointer is not told apart, so the states stop where the tree branches.
+    private static Node PointedAt(Node root)
+    {
+        for (int depth = 0; depth < 64; depth++)
+        {
+            Node only = default;
+            int count = 0;
+            for (Node c = root.FirstChild; !c.IsNull && count < 2; c = c.NextSibling)
+            {
+                if (c.IsElement && c.LocalName is not ("title" or "desc" or "metadata"))
+                {
+                    only = c;
+                    count++;
+                }
+            }
+
+            if (count != 1)
+            {
+                break;
+            }
+
+            root = only;
+        }
+
+        return root;
+    }
+
+    // The target as this instance shows it now. Animations that run on the referenced elements show in the instance too.
+    private string? InstanceCopy(LayoutNode target, StyleSource styles, bool dark, bool hover, bool active)
+    {
+        Node pointed = hover || active ? PointedAt(target) : default;
+        Func<Node, StyledTree.SvgMotionState?>? animated = _tree.HasSvgMotion ? n => _tree.SvgStateOf(_tree.SvgMotionNodeOf(n.Index)) : null;
+        return SvgSerializer.Serialize(target, _svgText, styles, dark: dark, referenced: true, styleOf: SvgStyleOf(default), smil: SvgTimed, animated: animated,
+            cascade: InstanceCascade(target, styles, hover ? pointed : default, active ? pointed : default));
+    }
+
+    // Appends the copy under a name of its own; false when it has no id to rename or is over the limit.
+    private static bool AppendNamed(StringBuilder copies, string copy, string id, string name)
+    {
+        var written = new StringBuilder(" id=\"");
+        SvgSerializer.Escape(written, id, true);
+        string original = written.Append('"').ToString();
+        int at = copy.IndexOf(original, StringComparison.Ordinal);
+        if (at < 0 || copies.Length + copy.Length > MaxSvgCopyChars)
+        {
+            return false;
+        }
+
+        copies.Append(copy, 0, at).Append(" id=\"").Append(name).Append('"').Append(copy, at + original.Length, copy.Length - at - original.Length);
+        return true;
+    }
+
+    // A use of an element of its own svg is drawn from that element where it stands, styled for that place. Where its instance is styled
+    // otherwise, the use is pointed at a copy styled as the instance.
+    private string CopyLocalInstances(LayoutNode svg, string markup, StyleSource styles, bool dark, StringBuilder copies)
+    {
+        if (styles.IsNull)
+        {
+            return markup;
+        }
+
+        LayoutNode scope = svg.ContainingShadowRoot;
+        HashSet<string>? done = null;
+        // What the targets are written as is bounded together: a page chooses how many there are and how large.
+        int guard = 0, made = 0, examined = 0;
+        (Node litUse, bool hover, bool active) = LitUse(styles);
+        for (LayoutNode n = svg; !n.IsNull && examined <= MaxSvgCopyChars && guard++ < SvgSerializer.MaxNodes; n = NextWithin(n, svg))
+        {
+            if (n.Kind != NodeKind.Element || n.LocalName != "use" || (!litUse.IsNull && n.Index == litUse.Index) || (n.GetAttribute("href") ?? XLinkHref(n)) is not { Length: > 1 } href
+                || href[0] != '#' || !(done ??= new(StringComparer.Ordinal)).Add(href) || done.Count > MaxSvgCopies)
+            {
+                continue;
+            }
+
+            string id = href[1..];
+            LayoutNode target = scope.IsNull ? svg.Document!.GetElementById(id) : scope.GetElementById(id);
+            if (target.IsNull || target.Namespace != ElementNamespace.Svg || !Contains(svg, target) || Contains(target, n)
+                || SvgCopyOf(target, styles, dark) is not { } instance || (examined += instance.Length) > MaxSvgCopyChars || copies.Length + instance.Length > MaxSvgCopyChars
+                || string.Equals(instance, SvgSerializer.Serialize(target, _svgText, styles, dark: dark, referenced: true, styleOf: SvgStyleOf(default), smil: SvgTimed), StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string name = "or-use-" + (made + 1);
+            string? shown = _tree.HasSvgMotion ? InstanceCopy(target, styles, dark, false, false) : instance;
+            if (shown is null || !AppendNamed(copies, shown, id, name))
+            {
+                continue;
+            }
+
+            made++;
+            markup = UsesPointedAt(markup, href, name);
+        }
+
+        // The use under the pointer has a copy of its own, which the serializer has already pointed it at.
+        if (!litUse.IsNull && Contains(svg, litUse) && LocalTarget(svg, litUse) is { IsNull: false } pointed
+            && (InstanceCopy(pointed, styles, dark, hover, active) is not { } litCopy
+                || (!_tree.HasSvgMotion && string.Equals(litCopy, SvgSerializer.Serialize(pointed, _svgText, styles, dark: dark, referenced: true, styleOf: SvgStyleOf(default), smil: SvgTimed), StringComparison.Ordinal))
+                || !AppendNamed(copies, litCopy, pointed.GetAttribute("id")!, LitCopy)))
+        {
+            // The states change nothing, or there is no copy to show: the use goes back to the element.
+            markup = UsesPointedAt(markup, "#" + LitCopy, pointed.GetAttribute("id")!);
+        }
+
+        return markup;
+    }
+
+    private static LayoutNode NextWithin(LayoutNode n, LayoutNode root)
+    {
+        if (!n.FirstChild.IsNull)
+        {
+            return n.FirstChild;
+        }
+
+        while (n.Index != root.Index && n.NextSibling.IsNull)
+        {
+            n = n.Parent;
+        }
+
+        return n.Index == root.Index ? default : n.NextSibling;
+    }
+
+    // Repoints the use elements alone: a gradient or a textPath that names the same id still means the element itself.
+    private static string UsesPointedAt(string markup, string href, string id)
+    {
+        var sb = new StringBuilder(markup.Length + 32);
+        int from = 0;
+        for (int at = markup.IndexOf("<use ", StringComparison.Ordinal); at >= 0; at = markup.IndexOf("<use ", from, StringComparison.Ordinal))
+        {
+            int end = markup.IndexOf('>', at);
+            if (end < 0)
+            {
+                break;
+            }
+
+            sb.Append(markup, from, at - from).Append(PointedAtCopy(markup[at..end], href, id));
+            from = end;
+        }
+
+        return sb.Append(markup, from, markup.Length - from).ToString();
     }
 
     /// <summary>Marks every svg that copies something from outside itself, so that its markup is made again.</summary>
@@ -199,10 +430,12 @@ public sealed partial class HtmlFrontEnd
 
         var copies = new StringBuilder();
         markup = CopySpriteFileTargets(svg, idx, markup, dark, copies);
+        markup = CopyLocalInstances(svg, markup, styles, dark, copies);
         close = markup.LastIndexOf("</svg>", StringComparison.Ordinal);
 
         var ids = new List<string>();
         CollectReferencedIds(markup, ids);
+        CollectReferencedIds(copies.ToString(), ids);
         LayoutNode scope = svg.ContainingShadowRoot;
         int taken = 0;
         for (int i = 0; i < ids.Count; i++)

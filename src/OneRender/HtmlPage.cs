@@ -798,6 +798,37 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
     /// <summary>Makes the markup of the inline svgs whose animated values changed again; <paramref name="noteChange"/> records it for the update in progress.</summary>
     internal bool RemakeSvgs(bool noteChange) => _front?.RemakeSvgs(Styled, noteChange) == true;
 
+    /// <summary>Writes the drawings that hold these use elements again, under these styles.</summary>
+    internal bool RedrawInstances(StyleSource styles, ReadOnlySpan<RecursiveAI.OneHtml.Node> uses)
+    {
+        if (_front is null)
+        {
+            return false;
+        }
+
+        _front.CurrentStyles = styles;
+        bool any = false;
+        foreach (RecursiveAI.OneHtml.Node use in uses)
+        {
+            for (RecursiveAI.OneHtml.Node above = use; above.IsElement; above = above.Parent)
+            {
+                StyledNode box = Styled.FindBySource(above.Index);
+                if (!box.IsNull)
+                {
+                    if (Styled.ReplacedOf(box.Index) == ReplacedKind.Svg)
+                    {
+                        Styled.MarkSvgDirty(box.Index);
+                        any = true;
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        return any && RemakeSvgs(noteChange: true);
+    }
+
     internal void ReachDrawn(HashSet<int> elements) => _front?.ReachDrawn(Styled, elements);
 
     private static HtmlPage BuildOnce(Document document, DocumentStyles styles, HtmlPageOptions options, ScrollState? scroll, ReferenceTable? references, CancellationToken cancellationToken,
@@ -971,6 +1002,11 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
                     case AtRuleKind.Layer:
                         // @layer a, b; fixes the order of the names; @layer a { } puts its rules in that layer.
                         LayerRule layerRule = node.AsLayer()!.Value;
+                        if (!layerRule.IsValid)
+                        {
+                            break;
+                        }
+
                         foreach (string layerName in layerRule.Names)
                         {
                             string trimmed = layerName.Trim();

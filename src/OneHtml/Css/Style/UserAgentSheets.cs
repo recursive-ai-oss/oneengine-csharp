@@ -8,7 +8,10 @@ namespace RecursiveAI.OneHtml.Css;
 /// <summary>The user-agent sheets, parsed once: the CSS of the HTML Standard's Rendering section (see <c>docs/cascade.md</c>).</summary>
 internal static class UserAgentSheets
 {
-    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard + "dialog::backdrop { position: fixed; inset: 0; }" + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules + ViewTransitionRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<Stylesheet> StandardSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Standard.Replace(FormInTable, string.Empty, StringComparison.Ordinal) + "dialog::backdrop { position: fixed; inset: 0; }" + ChromeDifferences + FormControlDefaults + SvgDefaults + PseudoElementDefaults + ForcedColorsDefaults + FullscreenRules + ViewTransitionRules, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
+    // HTML Rendering "Tables": this rule is for HTML documents only, so it is taken out of the shared sheet (XHTML shows such a form).
+    private const string FormInTable = ":is(table, thead, tbody, tfoot, tr) > form { display: none !important; }";
+    private static readonly Lazy<Stylesheet> HtmlDocumentSheet = new(() => Stylesheet.Parse("@namespace \"http://www.w3.org/1999/xhtml\";\n" + FormInTable, "about:user-agent", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
     private static readonly Lazy<Stylesheet> QuirksSheet = new(() => Stylesheet.Parse(UserAgentStylesheetData.Quirks, "about:user-agent-quirks", null, default), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // What Chrome's computed style of a form control shows beyond the HTML Standard's rendering section (black-box, Chrome for Testing 156 on Linux with light colours):
@@ -187,6 +190,9 @@ internal static class UserAgentSheets
     public static Stylesheet Standard => StandardSheet.Value;
 
     public static Stylesheet Quirks => QuirksSheet.Value;
+
+    /// <summary>The rules that apply to HTML documents and not to XML ones.</summary>
+    public static Stylesheet HtmlDocumentsOnly => HtmlDocumentSheet.Value;
 }
 
 /// <summary>

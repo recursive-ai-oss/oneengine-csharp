@@ -262,6 +262,8 @@ internal sealed partial class Fragmenter
             DiscardOverflowColumns(tree, root, plan.PerRow);
         }
 
+        double aligned = _kind == FragmentationKind.Column ? AlignColumnsContent(tree, in plan, root) : 0;
+
         // Scrollable overflow of the container: its own area and the columns, which may stick out sideways (Multicol 1 §8).
         Rect ov = tree.OverflowOf(root);
         double l = ov.X, t = ov.Y, rr = ov.Right, bb = ov.Bottom;
@@ -277,7 +279,9 @@ internal sealed partial class Fragmenter
 
         bool skipped = _boxes.Make(tree.BoxOf(root)).Values.SkipsContents;
         tree.SetOverflowRaw(root, skipped ? new Rect(0, 0, tree.BorderBoxOf(root).Width, tree.BorderBoxOf(root).Height) : new Rect(l, t, rr - l, bb - t));
-        RecordMulticolGaps(tree, plan, root);
+        PlanRecord placed = plan;
+        placed.ContentTop += aligned;
+        RecordMulticolGaps(tree, placed, root);
         if (_repeats.Count > 0)
         {
             ApplyRepeats(tree);
@@ -285,6 +289,55 @@ internal sealed partial class Fragmenter
 
         FitRowGroups(tree);
     }
+
+    // Box Alignment 3 §5.3: align-content of a multi-column container moves its rows of columns and spanners as one within its content box.
+    // Returns how far down they went.
+    private double AlignColumnsContent(FragmentTree tree, in PlanRecord plan, int root)
+    {
+        int box = tree.BoxOf(root);
+        if (box < 0)
+        {
+            return 0;
+        }
+
+        ref readonly ComputedValues v = ref _boxes.Make(box).Values;
+        if (!v.IsMulticol || v.AlignContent is not (AlignKind.Center or AlignKind.SpaceAround or AlignKind.SpaceEvenly or AlignKind.End or AlignKind.FlexEnd))
+        {
+            return 0;
+        }
+
+        double bottom = plan.ContentTop;
+        for (int c = tree.FirstChildOf(root); c >= 0; c = tree.NextSiblingOf(c))
+        {
+            if (!IsOutOfFlow(tree, c))
+            {
+                Rect r = tree.BorderBoxOf(c);
+                bottom = Math.Max(bottom, r.Y + r.Height);
+            }
+        }
+
+        double padding = v.PaddingBottom.Resolve(plan.ContentW);
+        double free = tree.BorderBoxOf(root).Height - v.BorderBottomWidth - padding - bottom;
+        if (double.IsNaN(free) || (free < 0 && v.AlignContentOverflow != AlignOverflowKind.Unsafe))
+        {
+            return 0;
+        }
+
+        double dy = Math.Floor((v.AlignContent is AlignKind.End or AlignKind.FlexEnd ? free : free / 2) * 64) / 64;
+        for (int c = tree.FirstChildOf(root); dy != 0 && c >= 0; c = tree.NextSiblingOf(c))
+        {
+            if (!IsOutOfFlow(tree, c))
+            {
+                Rect r = tree.BorderBoxOf(c);
+                tree.SetBorderBox(new Fragment(tree, c), new Rect(r.X, r.Y + dy, r.Width, r.Height));
+            }
+        }
+
+        return dy;
+    }
+
+    private bool IsOutOfFlow(FragmentTree tree, int c) =>
+        (FragmentKind)tree.KindOf(c) == FragmentKind.Box && tree.BoxOf(c) >= 0 && _boxes.Make(tree.BoxOf(c)).Values.Position is PositionKind.Absolute or PositionKind.Fixed;
 
     // CSS Tables 3 §9 with CSS Break 3 §5.4: on each page of a broken table the box of a row group goes from its first row there to its
     // last. The cut gives it the whole height of the page's content, with the room below the last row and any kept for repeated groups.
@@ -501,7 +554,12 @@ internal sealed partial class Fragmenter
             if (plan.Nested)
             {
                 colH = NestedColumnHeight(in plan, sub);
-                rowOffset = plan.Lead + (sub == 0 ? 0 : plan.FirstH + ((sub - 1) * plan.RestH));
+                rowOffset = plan.Lead + NestedRowTop(in plan, sub);
+            }
+
+            else if (rec.Uneven > 0)
+            {
+                colH = _uneven[rec.Uneven - 1 + (k / plan.PerRow)].Height;
             }
 
             colH = Math.Max(1, colH); // Break 3 section 4: a fragmentainer is at least 1px high
@@ -522,8 +580,13 @@ internal sealed partial class Fragmenter
     }
 
     // Multicol 2 section 4.4: the row below a spanner that ended inside a grid row is as tall as what is left of that row, and the rows after it are a row gap apart.
-    private static double WrapRowOffset(in RowRecord rec, int subRow, double gap)
+    private double WrapRowOffset(in RowRecord rec, int subRow, double gap)
     {
+        if (rec.Uneven > 0)
+        {
+            return _uneven[rec.Uneven - 1 + subRow].Top;
+        }
+
         if (subRow == 0)
         {
             return 0;
@@ -534,12 +597,20 @@ internal sealed partial class Fragmenter
     }
 
     private static double NestedColumnHeight(in PlanRecord plan, int subRow) =>
-        subRow == plan.ContentRows - 1 ? plan.LastH : subRow == 0 ? plan.FirstH : plan.RestH;
+        subRow == plan.ContentRows - 1 || (plan.Tail > 0 && subRow >= plan.Tail - 1) ? plan.LastH : subRow == 0 ? plan.FirstH : plan.RestH;
+
+    // Where row subRow of a nested container starts, below the start of its first.
+    private static double NestedRowTop(in PlanRecord plan, int subRow)
+    {
+        int full = plan.Tail > 0 ? Math.Min(subRow, plan.Tail - 1) : subRow;
+        double top = full == 0 ? 0 : plan.FirstH + ((full - 1) * plan.RestH);
+        return top + ((subRow - full) * plan.LastH);
+    }
 
     // The block size of fragmentainer k of the row being applied.
     private double ColumnHeightOf(int k) => Math.Max(1, ColumnHeightRaw(k));
 
-    private double ColumnHeightRaw(int k) => _rNest ? NestedColumnHeight(in _rPlan, _rPlan.Definite ? Math.Min(k / _rPlan.PerRow, _rPlan.SubRows - 1) : k / _rPlan.PerRow) : BalancedRowColumn(k / Math.Max(1, _rPlan.PerRow)) ? _rLastH : _rPlan.Wrap && k < _rPlan.PerRow && _rFirstH > 0 ? _rFirstH : _rH;
+    private double ColumnHeightRaw(int k) => _rNest ? NestedColumnHeight(in _rPlan, _rPlan.Definite ? Math.Min(k / _rPlan.PerRow, _rPlan.SubRows - 1) : k / _rPlan.PerRow) : _rRec.Uneven > 0 ? _uneven[_rRec.Uneven - 1 + (k / _rPlan.PerRow)].Height : BalancedRowColumn(k / Math.Max(1, _rPlan.PerRow)) ? _rLastH : _rPlan.Wrap && k < _rPlan.PerRow && _rFirstH > 0 ? _rFirstH : _rH;
 
     // How far down a box that continues past column k fills it: the column's height, but in a wrapped container that balances
     // (Multicol 2 section 4.2) each row's columns are only as tall as the content of the tallest one, which forced breaks can

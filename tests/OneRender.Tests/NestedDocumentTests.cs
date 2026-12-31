@@ -346,6 +346,7 @@ public class NestedDocumentTests
         Interaction.InteractivePage page = FramePage("<style>@keyframes k{from{background:#f00}to{background:#00f}} #a{height:30px;animation:k 1s linear forwards}</style><body style='margin:0'><div id=a></div>", out Painter painter, out RetainedDisplayList retained);
         Assert.True(page.IsAnimating);
         Assert.True(HasFill(retained.Current, c => c.R > 0.9f && c.B < 0.1f, out _, out _));
+        page.Advance(0); // the first frame, where an animation made at load starts (Web Animations 1 section 4.4.8)
         Interaction.InputOutcome o = page.Advance(1000);
         Assert.True((o & Interaction.InputOutcome.Animated) != 0 && (o & Interaction.InputOutcome.Relaid) != 0);
         page.Repaint(painter, retained, new PaintOptions(800, 600));

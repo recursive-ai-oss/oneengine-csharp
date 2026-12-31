@@ -588,7 +588,7 @@ public sealed partial class DocumentStyles
             throw new ArgumentException("The style context's container sizes name elements of another document.", nameof(context));
         }
 
-        foreach (Node n in new[] { context.Focus, context.Hover, context.Active, context.Target, context.TargetCurrent }.Concat(context.TargetCurrentSet).Concat(context.DisabledScrollButtons.Select(p => p.Element)).Concat(context.ScrollPartStates.Select(p => p.Element)))
+        foreach (Node n in new[] { context.Focus, context.Hover, context.Active, context.Target, context.TargetCurrent }.Concat(context.TargetCurrentSet).Concat(context.TargetBeforeSet).Concat(context.TargetAfterSet).Concat(context.DisabledScrollButtons.Select(p => p.Element)).Concat(context.ScrollPartStates.Select(p => p.Element)))
         {
             if (!n.IsNull && (!ReferenceEquals(n.Document, document) || !n.IsElement))
             {
@@ -638,6 +638,10 @@ public sealed partial class DocumentStyles
         ComputedStyle? parent = up >= 0 && _doc.Arena.Kind[up] == (byte)NodeKind.Element ? StyleOf(up) : null;
         return _engine.ComputeStarting(element, null, parent, _match);
     }
+
+    // The style of an element of the instance a use element makes of `root` (SVG 2 section 5.6), inheriting from `parent`; made on each call.
+    internal ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent, Node hover = default, Node active = default) =>
+        _engine.Compute(element, parent, _match.ForInstance(root.Index, hover, active));
 
     // The style of an element without its author-origin declarations; made on each call.
     internal ComputedStyle GetRevertedStyle(Node element)
@@ -1704,7 +1708,7 @@ public sealed partial class DocumentStyles
         // In a document with shadow trees the walk follows the flat tree, and a selector that looks sideways or reads focus through a
         // combinator inside a logical argument takes the full scan, as do the cases below.
         bool flat = _doc.Shadow.HasRoots;
-        if (anchors is null || ((_engine.Db.StateNestedReach || _engine.Db.PseudoNestedReach) && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.FormState.Equals(to.FormState) || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes))
+        if (anchors is null || ((_engine.Db.StateNestedReach || _engine.Db.PseudoNestedReach) && flat) || (_engine.Db.HasSidewaysFocus && flat) || !from.Hover.Equals(to.Hover) || !from.Active.Equals(to.Active) || !from.Target.Equals(to.Target) || !from.TargetCurrent.Equals(to.TargetCurrent) || !from.TargetCurrentSet.Equals(to.TargetCurrentSet) || !from.TargetBeforeSet.Equals(to.TargetBeforeSet) || !from.TargetAfterSet.Equals(to.TargetAfterSet) || !from.FormState.Equals(to.FormState) || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes))
         {
             return false;
         }
@@ -1918,7 +1922,7 @@ public sealed partial class DocumentStyles
     }
 
     private static bool SameInteraction(StyleContext a, StyleContext b) =>
-        a.Focus.Equals(b.Focus) && a.Hover.Equals(b.Hover) && a.Active.Equals(b.Active) && a.Target.Equals(b.Target) && a.TargetCurrent.Equals(b.TargetCurrent) && a.TargetCurrentSet.Equals(b.TargetCurrentSet)
+        a.Focus.Equals(b.Focus) && a.Hover.Equals(b.Hover) && a.Active.Equals(b.Active) && a.Target.Equals(b.Target) && a.TargetCurrent.Equals(b.TargetCurrent) && a.TargetCurrentSet.Equals(b.TargetCurrentSet) && a.TargetBeforeSet.Equals(b.TargetBeforeSet) && a.TargetAfterSet.Equals(b.TargetAfterSet)
         && (a.Focus.IsNull || a.FocusSource == b.FocusSource) && a.FormState.Equals(b.FormState) && ReferenceEquals(a.ActiveViewTransitionTypes, b.ActiveViewTransitionTypes);
 
     private static bool SameMatches(List<RuleSel> a, List<RuleSel> b)
@@ -2062,7 +2066,8 @@ public sealed partial class DocumentStyles
             c |= InteractionContexts.Target;
         }
 
-        if ((!before.TargetCurrent.IsNull && after.TargetCurrent.IsNull) || before.TargetCurrentSet.Count > after.TargetCurrentSet.Count)
+        if ((!before.TargetCurrent.IsNull && after.TargetCurrent.IsNull) || before.TargetCurrentSet.Count > after.TargetCurrentSet.Count
+            || before.TargetBeforeSet.Count > after.TargetBeforeSet.Count || before.TargetAfterSet.Count > after.TargetAfterSet.Count)
         {
             c |= InteractionContexts.TargetCurrent;
         }
@@ -3344,7 +3349,7 @@ public sealed partial class DocumentStyles
             return i < 0 || i >= doc.NodeCount ? default : doc.GetNode(i);
         }
 
-        StyleContext moved = c with { Focus = Map(c.Focus), Hover = Map(c.Hover), Active = Map(c.Active), Target = Map(c.Target), TargetCurrent = Map(c.TargetCurrent), TargetCurrentSet = NodeSet.From(c.TargetCurrentSet.Select(Map)), DisabledScrollButtons = ScrollButtonSet.From(c.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind))), ScrollPartStates = ScrollPartStateSet.From(c.ScrollPartStates.Select(p => (Map(p.Element), p.Kind, p.States))), FormState = c.FormState.Rebind(doc, oldToNew), ContainerSizes = c.ContainerSizes.Rebind(doc, oldToNew) };
+        StyleContext moved = c with { Focus = Map(c.Focus), Hover = Map(c.Hover), Active = Map(c.Active), Target = Map(c.Target), TargetCurrent = Map(c.TargetCurrent), TargetCurrentSet = NodeSet.From(c.TargetCurrentSet.Select(Map)), TargetBeforeSet = NodeSet.From(c.TargetBeforeSet.Select(Map)), TargetAfterSet = NodeSet.From(c.TargetAfterSet.Select(Map)), DisabledScrollButtons = ScrollButtonSet.From(c.DisabledScrollButtons.Select(p => (Map(p.Element), p.Kind))), ScrollPartStates = ScrollPartStateSet.From(c.ScrollPartStates.Select(p => (Map(p.Element), p.Kind, p.States))), FormState = c.FormState.Rebind(doc, oldToNew), ContainerSizes = c.ContainerSizes.Rebind(doc, oldToNew) };
         return c.VisitedSet is { } visited ? moved.WithVisitedLinks(visited.Select(Map)) : moved;
     }
 

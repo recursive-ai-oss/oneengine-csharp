@@ -9,12 +9,66 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.
 - The background of a `body` with `display: inline` is propagated to the canvas.
 - A background image that does not repeat lands on the same pixels whatever the fractional edges of the box it is positioned in.
+### Added (pointer states and animations of use instances)
+
+- `:hover` and `:active` match in the instance under the pointer, not in the referenced element or other instances (SVG 2 section 5.6).
+
+### Fixed (animations in use instances)
+
+- An instance styled differently from its referenced element still shows the element's animations.
+
+### Fixed (joins, carets and presses beside the content)
+
+- A span or font without style that is all of what a join moves is left behind, as in Chrome.
+- The caret after the line break that ends an editing host is drawn on the line the break holds.
+- A double or triple press in the empty space beside or below the content selects the nearest word or paragraph.
+
+### Fixed (editing hosts in design mode)
+
+- A focused contenteditable element in a document with designMode on takes editing commands and keys.
+### Fixed (rules and inheritance in use instances)
+
+- What a `use` shows is styled as a tree of its own (SVG 2 section 5.6): rules written for the referenced element's place, its siblings or `:root` no longer reach the instance.
+
+### Added (scroll markers and scroll promises)
+
+- `InteractivePage.TrackScroll` reports when the smooth scrolls of a call have ended and whether one was interrupted.
+- `::scroll-marker:target-before` and `:target-after`, and the links of a `scroll-target-group`, are styled by where the current one is.
+
+### Fixed (timeline triggers and progress timelines)
+
+- Triggered animations act as soon as the page scrolls, before the scroll events; `play-forwards` and `play-backwards` no longer start a finished animation over; a `reset` animation counts as not yet begun.
+- A CSS animation finishes when its scroll or view timeline passes its end, and stays pending after its style names another timeline or pauses it at the end.
+- `PageTimelineTrigger.Ranges` and `AddAnimation` throw `ObjectDisposedException` after the page is disposed.
+### Fixed (calc-size() minimum widths)
+
+- A `min-width` calculated on `min-content` or `max-content` counts in the box's intrinsic contribution, so a shrink-to-fit parent makes room for it.
+### Fixed (styles on the clipboard)
+
+- Copied markup carries computed values: a colour written with `var()` travels as `rgb()`.
+
+### Fixed (typing style and trailing line feeds in editing hosts)
+
+- A style asked for at a caret (`execCommand("italic")`) holds over the paragraph or line break made next.
+- Deleting the last line of preformatted text keeps the empty line before it open with a `br`.
 
 ### Fixed (view transitions and layers under clips)
 
 - What `content-visibility` skips is not captured by a view transition, and an inline box split over lines is captured whole.
 - `view-transition-name` and `view-transition-group` reject `default` and write their keywords in lower case.
 - A layer (opacity, isolation, blend mode or filter) under a rounded or shaped clip has a smooth edge in `.Image`, as a box painted straight under it does.
+### Fixed (sizes of unrendered elements)
+
+- `GetResolvedValue` answers the sizes of an element inside `display: none` in px, not in the font-relative units written.
+
+### Fixed (word deletion)
+
+- Deleting a word removes the formatting elements and links it empties.
+
+### Fixed (computed addresses)
+
+- A quote in a computed `url()` is escaped (`\"`) instead of percent encoded.
+
 ### Fixed (positioned boxes that escape a scroller in columns)
 
 - A positioned box inside an empty-height `overflow: hidden` box, with its containing block outside it, is split across the columns.

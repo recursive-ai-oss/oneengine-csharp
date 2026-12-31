@@ -371,7 +371,12 @@ internal sealed partial class Fragmenter
                     && !(_kind == FragmentationKind.Column && _fillerAvoidMono && cut >= 0 && _c[cut].Level == 0 && _c[cut].Ye > s + Eps))
                 {
                     filler = true;
-                    if ((_fillerMonoCut || _fillerBeforeTail) && _kind == FragmentationKind.Column)
+                    if (_fillerAvoidMono && !_emptyOk && _nestMode)
+                    {
+                        // Content that only asks not to be cut, cut because the column it stands in is to be used.
+                        res.MaxLevel = Math.Max(res.MaxLevel, 2);
+                    }
+                    else if ((_fillerMonoCut || _fillerBeforeTail) && _kind == FragmentationKind.Column)
                     {
                         // Multicol 1 section 7.1: a monolithic box cannot be shortened by balancing, so the columns cannot be that short; nor
                         // is a box cut off from its bottom padding and border to balance them.
@@ -395,10 +400,13 @@ internal sealed partial class Fragmenter
                     lead = true;
                 }
 
-                if (cut < 0 && !filler && _emptyOk && LaterSizeAbove(sizes, k, h))
+                // A nested container also leaves the column empty rather than break the orphans and widows rule here when a taller row follows.
+                bool shortLines = cut >= 0 && !filler && !_c[cut].Forced && (_c[cut].Level == 1 || (_c[cut].IsLine && OrphansShort(cut, lastCut)));
+                if ((cut < 0 || shortLines) && !filler && _emptyOk && LaterSizeAbove(sizes, k, h))
                 {
                     // Fragmentation 3 section 4.4 in a nested container: nothing fits this column and the later rows are taller, so the
                     // column stays empty and the content starts the next row, in the next outer column.
+                    cut = -1;
                     filler = true;
                     fy = s;
                     fT = t;
@@ -587,18 +595,27 @@ internal sealed partial class Fragmenter
     internal double Balance(int c0, int c1, double rowStart, double rowEnd, int columns, double upper)
     {
         double total = rowEnd - rowStart;
-        // Positioned boxes can reach past content that has no block size of its own; the columns are then balanced to hold them.
-        for (int i = 0; !(rowEnd > rowStart) && i < _balIvN; i++)
+        double reach = total;
+        for (int i = 0; i < _balIvN; i++)
         {
-            total = Math.Max(total, _balIv[i].End - _balRowStart);
+            reach = Math.Max(reach, _balIv[i].End - _balRowStart);
         }
 
-        if (!(total > 0))
+        if (!(reach > 0))
         {
             return 0;
         }
 
-        double hi = Math.Min(upper, total);
+        // Positioned boxes can reach past the in-flow content, however short it is. Where columns as tall as the in-flow content cannot hold
+        // them, the columns are balanced up to their reach (measured with Chrome: 400 px of positioned content beside 40 px in flow gives two
+        // columns of 200 px). Where they can, the search stays below the in-flow height: a taller trial is not always a better one, because a
+        // box that cannot break may straddle its column end again.
+        double hi = Math.Min(upper, total > 0 ? total : reach);
+        if (reach > total && total > 0 && !Fits(c0, c1, rowStart, rowEnd, hi, columns, false))
+        {
+            hi = Math.Min(upper, reach);
+        }
+
         for (int strict = 1; strict >= 0; strict--)
         {
             long loU = 63;

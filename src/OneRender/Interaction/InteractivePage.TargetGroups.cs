@@ -35,6 +35,7 @@ public sealed partial class InteractivePage
             return _groupAnchors = [];
         }
 
+        _groupOfAnchor.Clear();
         List<(Node, Node)>? found = null; // made only for a page that has such links, since every edit asks
         Document doc = _page.Document;
         DocumentStyles view = CurrentView();
@@ -50,7 +51,7 @@ public sealed partial class InteractivePage
 
             string? href = a.GetAttribute("href");
             // InAutoGroup reads the styles of every ancestor, so it is asked only where the property is written at all.
-            if (href is not { Length: > 1 } || href[0] != '#' || !InAutoGroup(a, styles))
+            if (href is not { Length: > 1 } || href[0] != '#' || AutoGroupOf(a, styles) is not { IsNull: false } group)
             {
                 continue;
             }
@@ -59,6 +60,7 @@ public sealed partial class InteractivePage
             if (!target.IsNull)
             {
                 (found ??= []).Add((a, target));
+                _groupOfAnchor[a.Index] = group.Index;
             }
         }
 
@@ -84,17 +86,45 @@ public sealed partial class InteractivePage
         return false;
     }
 
-    private static bool InAutoGroup(Node anchor, StyleSource styles)
+    // Each anchor's group (element indices), filled with the anchors.
+    private readonly Dictionary<int, int> _groupOfAnchor = [];
+
+    // The other links of a current link's group, in tree order: before it and after it (CSS Overflow 5 section 3.3.1).
+    private void OrderGroupAnchors(List<int> current, List<int> before, List<int> after)
+    {
+        foreach (int link in current)
+        {
+            if (!_groupOfAnchor.TryGetValue(link, out int group))
+            {
+                continue;
+            }
+
+            bool passed = false;
+            foreach ((Node anchor, Node _) in _groupAnchors)
+            {
+                if (anchor.Index == link)
+                {
+                    passed = true;
+                }
+                else if (_groupOfAnchor.TryGetValue(anchor.Index, out int its) && its == group)
+                {
+                    (passed ? after : before).Add(anchor.Index);
+                }
+            }
+        }
+    }
+
+    private static Node AutoGroupOf(Node anchor, StyleSource styles)
     {
         for (Node e = anchor.FlatParent; e.IsElement; e = e.FlatParent)
         {
             if (styles.GetStyle(styles.Document.GetNode(e.Index)).GetPropertyValue("scroll-target-group").Equals("auto", StringComparison.Ordinal))
             {
-                return true;
+                return e;
             }
         }
 
-        return false;
+        return default;
     }
 
     // The links that match :target-current now (element indices): for each scroll container, the link of its current target among the group's

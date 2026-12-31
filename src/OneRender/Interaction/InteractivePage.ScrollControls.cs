@@ -16,6 +16,9 @@ public sealed partial class InteractivePage
     // What the cascade was last told: the disabled buttons as (element index * 64 + kind) and the current targets as element indices, sorted.
     private long[] _appliedDisabled = [];
     private int[] _appliedCurrent = [];
+    // The targets before and after the current one of their group (:target-before, :target-after), sorted.
+    private int[] _appliedBefore = [];
+    private int[] _appliedAfter = [];
 
     private const double ScrollEdgeTolerance = 0.5;
 
@@ -36,6 +39,9 @@ public sealed partial class InteractivePage
         {
             _appliedCurrent = [.. _appliedCurrent.Select(i => New(i)).Where(i => i >= 0).Order()];
         }
+
+        _appliedBefore = [.. _appliedBefore.Select(i => New(i)).Where(i => i >= 0).Order()];
+        _appliedAfter = [.. _appliedAfter.Select(i => New(i)).Where(i => i >= 0).Order()];
 
         if (_appliedDisabled.Length > 0)
         {
@@ -144,6 +150,8 @@ public sealed partial class InteractivePage
 
             var disabled = new List<(long Key, Node Element, PseudoElementKind Kind)>();
             var current = new List<int>();
+            var before = new List<int>();
+            var after = new List<int>();
             foreach ((int part, int ownerSource) in st.ScrollParts)
             {
                 if (part >= st.Count || st.IsFreeSlot(part) || ownerSource < 0)
@@ -172,6 +180,7 @@ public sealed partial class InteractivePage
                         if (target >= 0)
                         {
                             current.Add(target);
+                            OrderMarkers(st, part, target, before, after);
                             MoveFocusToCurrentMarker(part, target);
                         }
 
@@ -183,6 +192,7 @@ public sealed partial class InteractivePage
             List<int> links = CurrentGroupAnchors();
             MirrorCurrentLinks(links);
             current.AddRange(links);
+            OrderGroupAnchors(links, before, after);
             disabled.Sort(static (a, b) => a.Key.CompareTo(b.Key));
             current.Sort();
             long[] keys = new long[disabled.Count];
@@ -194,16 +204,14 @@ public sealed partial class InteractivePage
             }
 
             int[] targets = [.. current];
-            var targetNodes = new Node[targets.Length];
-            for (int i = 0; i < targets.Length; i++)
-            {
-                targetNodes[i] = InSnapshot(_page.Document.GetNode(targets[i]));
-            }
+            Node[] targetNodes = SnapshotNodes(targets);
+            int[] beforeTargets = [.. before.Distinct().Order()];
+            int[] afterTargets = [.. after.Distinct().Order()];
 
             (int Owner, int Column)[] columns = CurrentColumns();
             (int Owner, int Column)[] oldColumns = ColumnsAsBuilt();
             (long Key, ScrollPartStates States)[] states = ReadPartStates();
-            if (keys.AsSpan().SequenceEqual(_appliedDisabled) && targets.AsSpan().SequenceEqual(_appliedCurrent) && columns.AsSpan().SequenceEqual(oldColumns) && states.AsSpan().SequenceEqual(_appliedPartStates))
+            if (keys.AsSpan().SequenceEqual(_appliedDisabled) && targets.AsSpan().SequenceEqual(_appliedCurrent) && beforeTargets.AsSpan().SequenceEqual(_appliedBefore) && afterTargets.AsSpan().SequenceEqual(_appliedAfter) && columns.AsSpan().SequenceEqual(oldColumns) && states.AsSpan().SequenceEqual(_appliedPartStates))
             {
                 return changed;
             }
@@ -216,6 +224,12 @@ public sealed partial class InteractivePage
             _appliedPartStates = states;
             _appliedDisabled = keys;
             _appliedCurrent = targets;
+            var flippedTargets = new HashSet<int>(oldTargets);
+            flippedTargets.SymmetricExceptWith(targets);
+            flippedTargets.UnionWith(Flipped(_appliedBefore, beforeTargets));
+            flippedTargets.UnionWith(Flipped(_appliedAfter, afterTargets));
+            _appliedBefore = beforeTargets;
+            _appliedAfter = afterTargets;
             ColumnMarkerState columnState = _page.Scroll.Columns;
             columnState.Current.Clear();
             foreach ((int owner, int column) in columns)
@@ -226,13 +240,11 @@ public sealed partial class InteractivePage
             LiveDocumentStyles live = EnsureLive();
             var changedParts = new List<int>();
             bool sameContent = true;
-            CollectChangedParts(st, oldKeys, keys, oldTargets, targets, oldColumns, columns, changedParts);
+            CollectChangedParts(st, oldKeys, keys, flippedTargets, oldColumns, columns, changedParts);
             CollectStateParts(st, oldStates, states, changedParts);
-            // A link of a scroll-target-group is an ordinary element: its own styled node is restyled when it gains or loses :target-current.
-            var flippedLinks = new HashSet<int>(oldTargets);
-            flippedLinks.SymmetricExceptWith(targets);
+            // A link of a scroll-target-group is an ordinary element: its own styled node is restyled when it gains or loses one of the states.
             var linkNodes = new List<int>();
-            foreach (int flipped in flippedLinks)
+            foreach (int flipped in flippedTargets)
             {
                 // Also a link that has just left its group (its href or the group's property is gone).
                 Node anchor = _page.Document.GetNode(flipped);
@@ -242,21 +254,21 @@ public sealed partial class InteractivePage
                     linkNodes.Add(link.Index);
                 }
             }
-            var before = new StyleSource(live);
+            var stylesBefore = new StyleSource(live);
             string[] oldContent = new string[changedParts.Count];
             for (int i = 0; i < oldContent.Length; i++)
             {
-                oldContent[i] = ContentOf(before, st, changedParts[i]);
+                oldContent[i] = ContentOf(stylesBefore, st, changedParts[i]);
             }
 
             live.SetDisabledScrollButtons(buttons);
             live.SetScrollPartStates(PartStatesOfSnapshot(states));
-            live.ApplyState(RecursiveAI.OneHtml.Css.ElementStateChange.TargetCurrentSet(targetNodes));
+            live.ApplyState(RecursiveAI.OneHtml.Css.ElementStateChange.TargetCurrentSet(targetNodes).WithTargetOrder(SnapshotNodes(beforeTargets), SnapshotNodes(afterTargets)));
             _viewStale = true;
-            var after = new StyleSource(live);
+            var stylesAfter = new StyleSource(live);
             for (int i = 0; i < oldContent.Length && sameContent; i++)
             {
-                sameContent = string.Equals(oldContent[i], ContentOf(after, st, changedParts[i]), StringComparison.Ordinal);
+                sameContent = string.Equals(oldContent[i], ContentOf(stylesAfter, st, changedParts[i]), StringComparison.Ordinal);
             }
 
             // A column marker's content may differ between the current column and the others, which the pseudo-class does not show to ContentOf.
@@ -265,13 +277,15 @@ public sealed partial class InteractivePage
                 if (st.ColumnIndexOf(changedParts[i]) >= 0)
                 {
                     Node host = _page.Document.GetNode(st.PartOwnerOf(changedParts[i]));
-                    sameContent = string.Equals(ContentOfStyle(after.GetColumnMarkerStyle(host, true)), ContentOfStyle(after.GetColumnMarkerStyle(host, false)), StringComparison.Ordinal);
+                    string? content = ContentOfStyle(stylesAfter.GetColumnMarkerStyle(host, 0));
+                    sameContent = string.Equals(content, ContentOfStyle(stylesAfter.GetColumnMarkerStyle(host, -1)), StringComparison.Ordinal)
+                        && string.Equals(content, ContentOfStyle(stylesAfter.GetColumnMarkerStyle(host, 1)), StringComparison.Ordinal);
                 }
             }
 
             // Only the parts whose state changed are restyled, unless a part's generated content or display depends on the state (then the boxes
             // differ and the page is built again).
-            if (sameContent && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyleScrollParts(after, [.. changedParts, .. linkNodes], _motionNow, cancellationToken))
+            if (sameContent && !DisableInPlaceRestyle && _page.CanRestyleInPlace && _page.TryRestyleScrollParts(stylesAfter, [.. changedParts, .. linkNodes], _motionNow, cancellationToken))
             {
                 _hits.Invalidate();
                 SettleContainers(cancellationToken);
@@ -286,15 +300,56 @@ public sealed partial class InteractivePage
         return changed;
     }
 
-    // The styled nodes of the parts whose :disabled or :target-current state differs between two readings.
-    private static void CollectChangedParts(StyledTree st, long[] oldKeys, long[] newKeys, int[] oldTargets, int[] newTargets, (int Owner, int Column)[] oldColumns, (int Owner, int Column)[] newColumns, List<int> parts)
+    private Node[] SnapshotNodes(int[] elements)
+    {
+        var nodes = new Node[elements.Length];
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            nodes[i] = InSnapshot(_page.Document.GetNode(elements[i]));
+        }
+
+        return nodes;
+    }
+
+    private static HashSet<int> Flipped(int[] old, int[] now)
+    {
+        var flipped = new HashSet<int>(old);
+        flipped.SymmetricExceptWith(now);
+        return flipped;
+    }
+
+    // CSS Overflow 5 section 3.3.1: the targets whose markers come before and after the current target's marker in the group.
+    private static void OrderMarkers(StyledTree st, int group, int current, List<int> before, List<int> after)
+    {
+        bool passed = false;
+        for (int m = st.FirstChildOf(group); m >= 0; m = st.NextSiblingOf(m))
+        {
+            int src = st.PartOwnerOf(m);
+            if (src < 0 || (StyledNodeKind)st.KindOf(m) != StyledNodeKind.ScrollMarker || st.ColumnIndexOf(m) >= 0)
+            {
+                continue;
+            }
+
+            if (src == current)
+            {
+                passed = true;
+            }
+            else
+            {
+                (passed ? after : before).Add(src);
+            }
+        }
+    }
+
+    // The styled nodes of the parts whose :disabled or target state differs between two readings.
+    private static void CollectChangedParts(StyledTree st, long[] oldKeys, long[] newKeys, HashSet<int> flippedTargets, (int Owner, int Column)[] oldColumns, (int Owner, int Column)[] newColumns, List<int> parts)
     {
         var flipped = new HashSet<long>(oldKeys);
         flipped.SymmetricExceptWith(newKeys);
-        var flippedTargets = new HashSet<int>(oldTargets);
-        flippedTargets.SymmetricExceptWith(newTargets);
-        var flippedColumns = new HashSet<(int, int)>(oldColumns);
-        flippedColumns.SymmetricExceptWith(newColumns);
+        // A container whose current column moved has columns that changed between before, current and after.
+        var moved = new HashSet<(int Owner, int Column)>(oldColumns);
+        moved.SymmetricExceptWith(newColumns);
+        var movedOwners = moved.Select(c => c.Owner).ToHashSet();
         foreach ((int part, int owner) in st.ScrollParts)
         {
             if (part >= st.Count || st.IsFreeSlot(part))
@@ -313,9 +368,9 @@ public sealed partial class InteractivePage
 
                     break;
                 case StyledNodeKind.ScrollMarker:
-                    if (st.ColumnIndexOf(part) is var column and >= 0)
+                    if (st.ColumnIndexOf(part) >= 0)
                     {
-                        if (flippedColumns.Contains((owner, column)))
+                        if (movedOwners.Contains(owner))
                         {
                             parts.Add(part);
                         }
@@ -508,7 +563,7 @@ public sealed partial class InteractivePage
                 bool tabs = IsTabsMode(container);
                 if (st.ColumnIndexOf(part) is var column and >= 0)
                 {
-                    bool scrolled = ActivateColumnMarker(owner, column);
+                    bool scrolled = ActivateColumnMarker(container, owner, column);
                     MarkerActivated(key, container, owner, tabs, byArrowKey);
                     return scrolled;
                 }

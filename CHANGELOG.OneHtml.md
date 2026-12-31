@@ -4,6 +4,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (forms in XHTML tables)
+
+- The user-agent rule that hides a form inside a table part applies to HTML documents only.
+### Added (`:target-before` and `:target-after`)
+
+- The pseudo-classes match the elements in `StyleContext.TargetBeforeSet` and `TargetAfterSet`, which `ElementStateChange.TargetOrder` sets on live styles.
+
+### Fixed (container queries of scroll marker groups and scroll buttons)
+
+- `::scroll-marker-group` and `::scroll-button()` no longer take their originating element as a query container, except on the root.
+
+### Fixed (timeline trigger values)
+
+- `timeline-trigger` takes a name, a source or both; `animation-trigger` and `timeline-trigger-source` reject invalid values.
+- `timeline-trigger`, its activation and active ranges, `scroll-timeline` and `view-timeline` serialize from their longhands in the shortest form.
+### Fixed (layer names, transform properties, palette mixes)
+
+- An `@layer` rule with an invalid layer name is ignored whole, and `insertRule` refuses it. `LayerRule.IsValid` (new) says which.
+- A registered `<transform-function>` or `<transform-list>` computes with absolute lengths and resolved math functions.
+- A computed `palette-mix()` has its calculated percentages worked out, also under an animation.
+- `(display-mode: unframed)` is a known media query.
 ### Added (events)
 
 - `DomEvent.CurrentTargetInShadowTree`: whether the current target was in a shadow tree when the event path was built (DOM 2.9), which decides `window.event`.

@@ -45,6 +45,8 @@ public class BorderSpacingTests
     [InlineData("@layer x, y; @layer y{#t{-webkit-border-horizontal-spacing:9px}} @layer x{#t{border-spacing:5px}}", "9px 5px", "9px", "5px")]
     [InlineData("@layer x, y; @layer x{#t{border-spacing:5px}} @layer y{#t{-webkit-border-horizontal-spacing:revert-layer}}", "5px", "5px", "5px")]
     [InlineData("#p{border-spacing:3px 4px} #t{border-spacing:8px; all:initial}", "0px", "0px", "0px")]
+    [InlineData("#t{font-size:40px; border-spacing:calc(10px + 0.5em) calc(10px - 0.5em)}", "30px 0px", "30px", "0px")]
+    [InlineData("#t{font-size:40px; border-spacing:calc(10px - 0.5em) calc(10px + 0.5em)}", "0px 30px", "0px", "30px")]
     public void The_halves_cascade_as_longhands(string css, string whole, string horizontal, string vertical) =>
         Assert.Equal((whole, horizontal, vertical), Read("<style>" + css + "</style><div id=p><div id=t></div></div>"));
 
