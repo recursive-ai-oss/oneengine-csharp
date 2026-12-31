@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (visited links)
+
+- A class change that only a `:visited` rule sees repaints the link and what is inside it, as does an attribute change for a rule on the link itself.
+
 ### Fixed (backgrounds)
 
 - A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.
