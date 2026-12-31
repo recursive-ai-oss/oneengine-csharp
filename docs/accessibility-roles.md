@@ -20,18 +20,19 @@ downloads them and checks the hashes; `generate-aria.py CACHE` rewrites the JSON
 | HTML Accessibility API Mappings 1.0, W3C Working Draft, 21 October 2026 | element and attribute mapping tables (text extract) |
 | WAI-ARIA 1.3, W3C Editor's Draft, 21 October 2026 | only what browsers already ship and the 1.2 text lacks (below) |
 
-**Draft additions.** Three roles, `comment`, `mark` and `suggestion`, and five properties, `aria-braillelabel`,
+**Draft additions.** Five roles, `comment`, `mark`, `sectionfooter`, `sectionheader` and `suggestion`, and five properties, `aria-braillelabel`,
 `aria-brailleroledescription`, `aria-description`, `aria-colindextext` and `aria-rowindextext`, come from the 1.3 draft
 (module `Aria13Draft`). `mark` is needed by HTML-AAM's `mark` element. The draft properties are added to the supported
 lists of the roles they apply to (the first three to every role). `image` is not a role of its own: it is treated as
-the preferred synonym of `img`, as the draft and Core-AAM's computed role do. The draft's `sectionheader` and
-`sectionfooter` roles are not included (see the profile entry `section-header-footer`).
+the preferred synonym of `img`, as the draft and Core-AAM's computed role do. `sectionheader` and `sectionfooter` are
+roles an author can give; a `header` or `footer` outside the body scope keeps `generic` with that internal role (see the
+profile entry `section-header-footer`).
 
 ### Counts
 
 | | |
 |---|---|
-| Roles | 141: WAI-ARIA 1.2 94 (12 abstract), Digital Publishing 41, Graphics 3, 1.3 draft 3 |
+| Roles | 143: WAI-ARIA 1.2 94 (12 abstract), Digital Publishing 41, Graphics 3, 1.3 draft 5 |
 | States and properties | 53: 10 states and 43 properties; 20 are global |
 | HTML-AAM element entries | 147 |
 | HTML-AAM attribute entries | 162 |
@@ -150,11 +151,11 @@ and the `get_computed_role` assertions of those pages, with a name probe of `ari
 
 | Result | Count |
 |---|---|
-| Pass | 536 |
-| Known failure (tentative pages) | 18 |
+| Pass | 540 |
+| Known failure (tentative pages) | 14 |
 | Not applicable | 5 |
 
-Known failures are all on tentative pages: `sectionheader`/`sectionfooter` for `header` and `footer` inside sectioning
+Known failures are all on tentative pages: `sectionheader`/`sectionfooter` for `header` and `footer` elements inside sectioning
 content or `main` (the profile exposes `generic`), the draft "minimum role" rule that gives `div` elements with
 `autofocus`, `draggable` or `popover` the `group` role, and a `li` that only `aria-owns` makes a list item. The five
 not-applicable cases are expectations the pages themselves mark ambiguous (`SPEC_AMBIGUOUS_LOG_VALUE`). Cases a page

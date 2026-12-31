@@ -527,6 +527,8 @@ public sealed partial class InteractivePage
 
         if (topLayerChanged)
         {
+            // The next frame looks under the pointer again (CSS Position 4: the top layer is hit first).
+            _topLayerMoved = true;
             _page.Form.TopLayerCount = _topLayer.Count;
             HookTopLayer();
         }
