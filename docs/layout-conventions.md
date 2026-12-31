@@ -251,7 +251,8 @@ Gap decorations (CSS Gaps 1) are resolved by layout and recorded on the containe
 - **Values.** Each gap takes its width, style and color from its list by position (Gaps 1 section 4.6). Lists are limited to 2048 items after `repeat()` expansion, and a longer list makes the declaration invalid.
 - **Painting.** A rule is a border-style line centered in its gap, snapped as the box edges are. `inset` paints as `ridge` and `outset` as `groove`. Column rules are drawn first and row rules over them (`rule-overlap: row-over-column`). Decorations sit above the container's border and background and below its items, inside the clip and scroll transform of a scroll container so they scroll with the content. A lone dotted or dashed border side (and so a decoration) is stroked as a line from its start, top to bottom or left to right, so the pattern does not depend on which side of a box carries it.
 - **Bounds.** A grid of more than 4 million cells, or items whose areas cover more than 40 million cells in all, gets no decorations and a `LimitExceeded` diagnostic.
-- **Known gaps.** Fragmented containers (paged media, fragmented flex and grid), subgrid decorations, grid lanes containers, `column-wrap` and `column-height` in multi-column, vertical writing modes and `:visited` colors are not done.
+- **Fragmentation.** Each piece of a fragmented grid or flex container keeps the part of each segment in it; a gap across the break axis that a break cuts has no decoration, and a segment that ended at it runs to the break (with `overlap-join`, what reached into the cut gap from before the break is not repeated after it).
+- **Known gaps.** `column-wrap` and `column-height` in multi-column, vertical writing modes and `:visited` colors are not done.
 
 ## Known deviations kept
 
