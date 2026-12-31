@@ -81,4 +81,20 @@ public class AnchorFragmentedTests
         var t = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
         Assert.Equal((5d, 43d), (t.X, t.Y));
     }
+
+    [Fact]
+    public void AnAnchorInNestedColumnsIsMeasuredAlongItsCutContainingBlock()
+    {
+        // The inner columns' content holds the containing block; the outer columns cut that block in two, 90 then 110 tall.
+        InteractivePage p = Page(
+            "body{margin:0}#o{column-count:4;column-fill:auto;column-gap:10px;width:630px;height:100px}" +
+            "#i{column-count:2;column-fill:auto;column-gap:10px;width:130px;height:200px}#cb{position:relative}" +
+            "#a{anchor-name:--a;margin-left:10px;width:20px;height:150px}" +
+            "#t{position:absolute;left:anchor(--a left);top:anchor(--a top);width:anchor-size(--a width);height:anchor-size(--a height)}",
+            "<div id=o><div id=cb><div style='height:110px'></div><div id=i><div style='position:relative'><div style='height:60px'></div>" +
+            "<div id=a></div></div></div><div id=t></div></div></div>");
+        // Along the block the anchor's pieces span both inner columns: 90 wide, shown in two outer columns.
+        var t = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
+        Assert.Equal((170d, 0d, 250d, 100d), (t.X, t.Y, t.Width, t.Height));
+    }
 }

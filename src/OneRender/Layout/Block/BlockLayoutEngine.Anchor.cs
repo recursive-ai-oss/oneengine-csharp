@@ -785,6 +785,7 @@ public sealed partial class BlockLayoutEngine
     private int _anWantN;
     private bool _anFinalPass;
     private Rect[] _anWantColumns = new Rect[8]; // per wanted anchor: its multi-column container in the measured, physical tree
+    private int[] _anWantCb = new int[8]; // per wanted anchor: the cut containing block it is measured in, or -1
 
     private int MulticolOfBox(int box)
     {
@@ -811,10 +812,13 @@ public sealed partial class BlockLayoutEngine
                 int cbBox = _anCbFrag >= 0 ? _out.BoxOf(_anCbFrag) : -1;
                 if (cbBox == m || !IsDescendantOrSelf(cbBox, m))
                 {
+                    // A containing block that outer columns cut is one continuous flow to the box positioned in it (CSS Break 3 section 5.1):
+                    // the anchor's pieces are then taken as they follow one another in that block, not where the columns show them.
+                    int stitch = cbBox >= 0 && cbBox != m && _anFrame == FlowFrame.HorizontalTb && MulticolOfBox(cbBox) >= 0 && IsDescendantOrSelf(box, cbBox) ? cbBox : -1;
                     int w = -1;
                     for (int i = 0; i < _anWantN; i++)
                     {
-                        if (_anWant[i] == box)
+                        if (_anWant[i] == box && _anWantCb[i] == stitch)
                         {
                             w = i;
                             break;
@@ -844,6 +848,12 @@ public sealed partial class BlockLayoutEngine
                             _anChainHas = _anFrHas[j];
                             TransformToContainingBlock(box, ref fl, ref ft, ref fr, ref fb);
                             _anChainBox = -1;
+                            if (stitch >= 0)
+                            {
+                                // Measured from the containing block's own start.
+                                (fl, fr, ft, fb) = (fl + _ox[_anCbFrag], fr + _ox[_anCbFrag], ft + _oy[_anCbFrag], fb + _oy[_anCbFrag]);
+                            }
+
                             l = Math.Min(l, fl);
                             t = Math.Min(t, ft);
                             r = Math.Max(r, fr);
@@ -858,8 +868,10 @@ public sealed partial class BlockLayoutEngine
                         if (_anWantN == _anWant.Length)
                         {
                             Array.Resize(ref _anWant, _anWantN * 2);
+                            Array.Resize(ref _anWantCb, _anWantN * 2);
                         }
 
+                        _anWantCb[_anWantN] = stitch;
                         _anWant[_anWantN++] = box;
                     }
                 }
@@ -900,13 +912,19 @@ public sealed partial class BlockLayoutEngine
                     }
 
                     Rect bb = _out.BorderBoxOf(f);
+                    double x = _ox[f], y = _oy[f];
+                    if (_anWantCb[i] >= 0)
+                    {
+                        (x, y) = InStitchedBlock(f, _anWantCb[i]);
+                    }
+
                     _anFrWant[_anFrN] = i;
                     _anFrFrag[_anFrN] = f;
-                    _anFrR[_anFrN * 4] = _ox[f];
-                    _anFrR[(_anFrN * 4) + 1] = _oy[f];
-                    _anFrR[(_anFrN * 4) + 2] = _ox[f] + bb.Width;
-                    _anFrR[(_anFrN * 4) + 3] = _oy[f] + bb.Height;
-                    var own = new RectF((float)_ox[f], (float)_oy[f], (float)bb.Width, (float)bb.Height);
+                    _anFrR[_anFrN * 4] = x;
+                    _anFrR[(_anFrN * 4) + 1] = y;
+                    _anFrR[(_anFrN * 4) + 2] = x + bb.Width;
+                    _anFrR[(_anFrN * 4) + 3] = y + bb.Height;
+                    var own = new RectF((float)x, (float)y, (float)bb.Width, (float)bb.Height);
                     Matrix4x4 om = Matrix4x4.Identity;
                     _anFrHas[_anFrN] = _boxes.Make(piece).Values.HasTransform && TransformGeometry.Compute(in _boxes.Make(piece).Values, in own, in own, out om);
                     _anFrM[_anFrN] = om;
@@ -914,6 +932,29 @@ public sealed partial class BlockLayoutEngine
                 }
             }
         }
+    }
+
+    // Where a fragment lies in a containing block that columns cut, the block's pieces put end to end.
+    private (double X, double Y) InStitchedBlock(int fragment, int cbBox)
+    {
+        int piece = fragment;
+        for (int n = 0; piece >= 0 && _out.BoxOf(piece) != cbBox && n < 4096; n++)
+        {
+            piece = _out.ParentOf(piece);
+        }
+
+        if (piece < 0 || _out.BoxOf(piece) != cbBox)
+        {
+            return (_ox[fragment], _oy[fragment]);
+        }
+
+        double before = 0;
+        for (int f = _out.FirstFragmentOfBox(cbBox), n = 0; f >= 0 && f != piece && n < 4096; f = _out.NextOfBoxOf(f), n++)
+        {
+            before += _out.BorderBoxOf(f).Height;
+        }
+
+        return (_ox[fragment] - _ox[piece], _oy[fragment] - _oy[piece] + before);
     }
 
     // The cut tree was measured after it was turned into the page's axes, while a box inside a vertical flow is resolved in the

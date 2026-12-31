@@ -9,6 +9,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An anchored box follows its default anchor per axis past a box that only clips the other axis.
 - A column spanner's containing block is the multi-column container, for anchors, offsets and `offsetLeft`; boxes offset past a spanner inside a positioned block continue after it.
 - An absolutely positioned replaced element in a `vertical-lr` containing block sits at its offsets instead of mirrored.
+- A box positioned in a block that outer columns cut measures an anchor in nested columns along that block.
 
 ### Fixed (timeline triggers and progress timelines)
 
