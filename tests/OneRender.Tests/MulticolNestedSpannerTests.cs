@@ -36,4 +36,13 @@ public class MulticolNestedSpannerTests
         Assert.Equal(0, a.Y, 2);
         Assert.Equal(100, a.Height, 2);
     }
+
+    [Fact]
+    public void WrappedRowsAroundASpannerContinueInTheNextOuterColumn()
+    {
+        // Multicol 2 section 4.4: the rows of a wrapping container are cut by the outer columns between rows, spanners among them.
+        InteractivePage p = Ix.Page(Head + "<div class=o><div class=i style='column-height:40px;column-wrap:wrap'><div style='height:60px'></div>"
+            + "<div class=s style='height:20px'></div><div id=a style='height:160px'></div></div></div>", 800, 600);
+        Assert.True(Box(p, "a").Right > 200);
+    }
 }

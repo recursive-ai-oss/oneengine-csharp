@@ -1360,10 +1360,19 @@ internal sealed partial class Fragmenter
             PlanRecord np = _plans[_nm[c] - 1];
             ref Walk nw = ref _walk[wi];
             int nlevel = Math.Max(AvoidLevel(in nw), AvoidInside(v.BreakInside) ? nw.AvoidUp ? 3 : 2 : 0);
+            Walk cut = nw;
+            if (v.BoxDecorationBreak == BoxDecorationBreakKind.Clone)
+            {
+                // Break 3 section 5.4: each fragment of the container has its own border and padding around its row.
+                Insets border = _t.BorderOf(c), pad = _t.PaddingOf(c);
+                cut.CloneTop += border.Top + pad.Top;
+                cut.CloneBottom += border.Bottom + pad.Bottom;
+            }
+
             for (int j = np.Lead > 0 ? 0 : 1; j < np.SubRows; j++)
             {
                 double y = cTop + np.ContentTop + np.Lead + NestedRowTop(in np, j);
-                Add(y, y, in nw, nlevel, false, false, BreakBits.None);
+                Add(y, y, in cut, nlevel, false, false, BreakBits.None);
             }
 
             return;
@@ -1500,7 +1509,7 @@ internal sealed partial class Fragmenter
                     AddPieceFiller(top, top + h, true, in w);
                 }
 
-                if (!np.SplitRows)
+                if (i >= np.SpanCount)
                 {
                     continue;
                 }

@@ -689,7 +689,7 @@ internal sealed partial class Fragmenter
         _inEnd = double.PositiveInfinity;
         plan.OutH = cursor;
         plan.Columns = colBase;
-        if (inp.Nested && spans > 0 && !wrap || inp.CutRows && wrap && spans == 0)
+        if (inp.Nested && spans > 0 && !wrap || inp.CutRows && wrap)
         {
             if (_nm.Length <= inp.Frag)
             {
