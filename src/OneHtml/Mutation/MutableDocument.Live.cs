@@ -487,7 +487,7 @@ public sealed partial class MutableDocument
     internal bool HasShadowRoots => _rootCount > 0;
 
     /// <summary>The options a query on the live tree runs with: the host-fed interaction state and the custom element probe.</summary>
-    internal SelectorMatchOptions LiveOptions(Node scope)
+    internal SelectorMatchOptions LiveOptions(Node scope, SelectorList selectors)
     {
         _liveState ??= new InteractionState();
         MutableNode focus = RecursiveAI.OneHtml.Events.Focus.FocusedElement(this);
@@ -517,8 +517,9 @@ public sealed partial class MutableDocument
             _liveState.SetCurrentIndices(null);
         }
 
+        // The overrides are rebuilt from every element that has state after any change of state, so they are only made for a selector that reads them.
         FormStateOverrides? form = null;
-        if (_formStates is { Count: > 0 })
+        if (_formStates is { Count: > 0 } && (selectors.Dependencies & ReadsFormState) != 0)
         {
             form = _formOverrides ??= BuildFormOverrides();
         }
@@ -529,6 +530,10 @@ public sealed partial class MutableDocument
         o.Custom = _probe ??= new DocumentProbe(this);
         return o;
     }
+
+    // :checked and the other form and element states, :dir() (an automatic direction reads typed values), and :hover, :active and :focus-within (which stop at the top layer).
+    private const SelectorDependencies ReadsFormState = SelectorDependencies.FormState | SelectorDependencies.ScriptFormState | SelectorDependencies.HostState
+        | SelectorDependencies.LangOrDir | SelectorDependencies.Hover | SelectorDependencies.Active | SelectorDependencies.FocusWithin;
 
     private Node LiveHandle(MutableNode n) => n.IsNull || !Alive(n.Key) ? default : new Node(_liveDoc!, n.Slot);
 
