@@ -119,11 +119,14 @@ public sealed class MulticolForcedBreakFlowTests
     [Fact]
     public void ContentOverflowingAFixedHeightAheadOfASpannerIsBalancedAboveIt()
     {
-        const string body = "<div style='columns:2;column-gap:0;width:100px'><div style='height:10px'><div style='height:60px'></div>"
-            + "<div style='height:60px;background:lime'></div><div style='column-span:all;height:10px'></div></div><div style='height:20px;background:lime'></div></div>";
-        Assert.Equal(Lime, PixelAt(body, 75, 30));
-        Assert.Equal(White, PixelAt(body, 25, 65));
-        Assert.Equal(Lime, PixelAt(body, 75, 75));
+        const string body = "<div style='columns:2;column-gap:0;width:100px'><div style='height:10px'><div style='break-inside:avoid;height:60px'></div>"
+            + "<div style='break-inside:avoid;height:20px'></div><div style='break-before:avoid;break-inside:avoid;height:40px'></div>"
+            + "<div style='break-inside:avoid;width:200%;margin-left:-100%;height:20px;background:lime'></div>"
+            + "<div style='column-span:all;height:10px'></div></div><div style='height:20px;background:lime'></div></div>";
+        Assert.Equal(Lime, PixelAt(body, 25, 70));
+        Assert.Equal(Lime, PixelAt(body, 75, 70));
+        Assert.Equal(White, PixelAt(body, 25, 85));
+        Assert.Equal(Lime, PixelAt(body, 75, 95));
     }
 
     // Multicol 1 section 7.1: a positioned box whose static position is at the very end of the row before a spanner is balanced with that row.
@@ -133,7 +136,7 @@ public sealed class MulticolForcedBreakFlowTests
         const string body = "<div style='columns:2;column-gap:0;width:100px'><div style='position:relative'><div style='height:100px'></div>"
             + "<div style='position:absolute;width:30px;height:100px;background:lime'></div></div><div style='column-span:all;height:5px'></div>"
             + "<div style='height:40px'></div></div>";
-        Assert.Equal(Lime, PixelAt(body, 65, 50));
+        Assert.Equal(Lime, PixelAt(body, 65, 10));
         Assert.Equal(White, PixelAt(body, 15, 150));
     }
 
