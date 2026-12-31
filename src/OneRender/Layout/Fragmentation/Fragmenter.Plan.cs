@@ -219,6 +219,8 @@ internal sealed partial class Fragmenter
                     NoteUnfoldHeight(inp.Box, unfoldedAt, _rows[rowMark].H, _rows[rowMark].FkCount > inp.Columns);
                 }
 
+                // The boundaries belong to this plan; a later pass over the strip, for another container or for pages, has its own.
+                _consumedAt.Clear();
                 return outH;
             }
 
