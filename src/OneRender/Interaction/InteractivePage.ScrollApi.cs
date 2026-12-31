@@ -290,6 +290,20 @@ public sealed partial class InteractivePage
     private ref readonly ComputedValues ScrollBoxValues(bool viewport, int fragment) =>
         ref viewport ? ref _page.Boxes.Root.Values : ref _page.Boxes.Make(_page.Fragments.Make(fragment).Box.Index).Values;
 
+    // The writing mode of a scrolling box and which of its axes run backwards. The viewport's are the principal ones, which the body
+    // gives the root (CSS Writing Modes 4 §8).
+    private bool ScrollFlow(bool viewport, int fragment, out bool backX, out bool backY)
+    {
+        ComputedValues v = ScrollBoxValues(viewport, fragment);
+        if (viewport && ViewportOverflow.Principal(_page.Boxes, out ComputedValues principal))
+        {
+            v = principal;
+        }
+
+        StickyPositioning.ReversedAxes(in v, out backX, out backY);
+        return v.WritingMode != WritingModeKind.HorizontalTb;
+    }
+
     // Moves one scrolling box to (x, y): clamp, snap, then jump or start a smooth scroll. destX and destY are where the box ends up.
     private bool ScrollBoxTo(bool viewport, int fragment, double x, double y, bool useX, bool useY, ScrollBehavior behavior, bool snap, out double destX, out double destY, bool directional = false)
     {
@@ -522,8 +536,7 @@ public sealed partial class InteractivePage
         var snapport = new Rect(port.X + pl, port.Y + pt, Math.Max(0, port.Width - pl - pr), Math.Max(0, port.Height - pt - pb));
         // CSSOM View, "scroll a target into view": block and inline follow the scrolling box's writing mode, so in a vertical one block is the x
         // axis; an axis that runs right to left or bottom to top has its start edge at that side.
-        bool vertical = v.WritingMode != WritingModeKind.HorizontalTb;
-        StickyPositioning.ReversedAxes(in v, out bool backX, out bool backY);
+        bool vertical = ScrollFlow(viewport, fragment, out bool backX, out bool backY);
         ScrollLogicalPosition alongX = vertical ? block : inline, alongY = vertical ? inline : block;
         alongX = backX ? Flip(alongX) : alongX;
         alongY = backY ? Flip(alongY) : alongY;
@@ -583,8 +596,7 @@ public sealed partial class InteractivePage
 
         // A container only establishes snap positions on the axes it scrolls (CSS Scroll Snap 1 §4.1).
         bool scrollsX = viewport || ScrollsOnAxis(in cv, true), scrollsY = viewport || ScrollsOnAxis(in cv, false);
-        bool vertical = cv.WritingMode != WritingModeKind.HorizontalTb;
-        StickyPositioning.ReversedAxes(in cv, out bool backX, out bool backY);
+        bool vertical = ScrollFlow(viewport, fragment, out bool backX, out bool backY);
         SnapAxesOf(type, vertical, out bool typeX, out bool typeY);
         bool snapX = scrollsX && useX && typeX;
         bool snapY = scrollsY && useY && typeY;

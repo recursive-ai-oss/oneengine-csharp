@@ -61,7 +61,7 @@ public sealed partial class InteractivePage
         areaY = areaY.IsNull ? OwnerOfPseudo(_alignedY) : areaY;
         areaX = areaX.IsNull ? AreaNode(CoveringArea(viewport, fragment, in range, x, y, horizontal: true)) : areaX;
         areaY = areaY.IsNull ? AreaNode(CoveringArea(viewport, fragment, in range, x, y, horizontal: false)) : areaY;
-        bool vertical = ScrollBoxValues(viewport, fragment).WritingMode != WritingModeKind.HorizontalTb;
+        bool vertical = ScrollFlow(viewport, fragment, out _, out _);
         block = vertical ? areaX : areaY;
         inline = vertical ? areaY : areaX;
     }
