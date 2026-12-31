@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (resolved calculations)
+
+- The resolved value of a calculation with a percentage adds its font- and viewport-relative lengths to its absolute ones: `calc(100% - 6px - 2em)` is `calc(100% - 38px)`.
+
 ### Fixed (root scrollbar gutters and view transitions)
 
 - What scrolls out into a gutter at the start of the viewport is clipped there, the pseudo-element tree of a view transition included.
