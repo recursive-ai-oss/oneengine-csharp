@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using OneRender.Tree;
 
@@ -35,6 +36,8 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     internal void ReleaseWorkers()
     {
         Array.Clear(_workers);
+        _passKept.Clear();
+        _passPool.Clear();
         Forget();
     }
 
@@ -55,6 +58,28 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     // keeps, and allocates, nothing for what changes. By box: the dirty stamp and the layout that first prepared it.
     private (int Stamp, int Serial)[] _seen = [];
     private int _firstSerial;
+
+    // Paragraphs measured in the layout running that are not worth keeping past it: the layout that follows the measure reads them. Their
+    // objects and arrays are used again by the next layout, so that a page that changes all the time allocates nothing for them.
+    private readonly Dictionary<int, InlineWorker.PreparedParagraph> _passKept = [];
+    private readonly List<InlineWorker.PreparedParagraph> _passPool = [];
+
+    internal InlineWorker.PreparedParagraph ForThisLayout(int box)
+    {
+        if (!_passKept.TryGetValue(box, out InlineWorker.PreparedParagraph? p))
+        {
+            if (_passKept.Count == _passPool.Count)
+            {
+                _passPool.Add(new InlineWorker.PreparedParagraph());
+            }
+
+            _passKept[box] = p = _passPool[_passKept.Count];
+        }
+
+        return p;
+    }
+
+    internal bool TryGetForThisLayout(int box, [NotNullWhen(true)] out InlineWorker.PreparedParagraph? p) => _passKept.TryGetValue(box, out p);
 
     internal bool WorthKeeping(BoxTree boxes, int box, int stamp)
     {
@@ -90,6 +115,7 @@ public sealed class InlineLayoutEngine : IInlineLayout, IAtomicInlineHostAware
     {
         _keepPrepared = ReusePreparedParagraphs;
         _serial++;
+        _passKept.Clear();
         int version = fonts?.Catalog.Version ?? 0;
         // A box in a vertical writing mode is laid out through a view of its style that only lasts for the layout.
         if (!_keepPrepared || fonts is null || !ReferenceEquals(_keptBoxes, boxes) || _keptEpoch != boxes.Epoch || !ReferenceEquals(_keptFonts, fonts) || _keptFontVersion != version

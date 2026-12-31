@@ -70,8 +70,9 @@ public sealed partial class FragmentTree
     /// </summary>
     /// <remarks>
     /// Layout appends a subtree's fragments one after the other, so a subtree is normally one run of the columns and is copied
-    /// column by column with the links moved by a constant. A subtree laid out in another order (an atomic inline moved into its
-    /// line, say) is copied fragment by fragment.
+    /// column by column with the links moved by a constant. Within the run the slots keep their order, which need not be tree order
+    /// (an atomic inline is laid out before the line it moves into): the copy then stands at the same indices as a fresh layout puts
+    /// the subtree at, which a patch of the painted list relies on. Only a subtree spread over other slots is copied fragment by fragment.
     /// </remarks>
     internal void CopyDescendants(FragmentTree source, int sourceParent, int parent)
     {
@@ -129,18 +130,21 @@ public sealed partial class FragmentTree
         _copyShifted = shifted;
     }
 
-    // The number of fragments below sourceParent when they are exactly the indices after it in tree order, otherwise -1.
+    // The number of fragments below sourceParent when they are exactly the indices after it, in any order, otherwise -1.
     private static int ContiguousSubtree(FragmentTree source, int sourceParent)
     {
         int n = 0;
+        int max = sourceParent;
         int cur = source._f[sourceParent].First;
         while (true)
         {
-            if (cur != sourceParent + 1 + n)
+            // That many different indices, all after the parent and none further than their number, are exactly the slots after it.
+            if (cur <= sourceParent)
             {
                 return -1;
             }
 
+            max = Math.Max(max, cur);
             n++;
             int child = source._f[cur].First;
             if (child >= 0)
@@ -162,7 +166,7 @@ public sealed partial class FragmentTree
                 c = source._f[c].Parent;
                 if (c == sourceParent)
                 {
-                    return n;
+                    return max == sourceParent + n ? n : -1;
                 }
 
                 if (c < 0)
@@ -241,12 +245,13 @@ public sealed partial class FragmentTree
         }
 
         // The top-level fragments hang off the new parent.
-        for (int c = d0; c >= 0; c = _f[c].Next)
+        int first = source._f[sourceParent].First + delta;
+        for (int c = first; c >= 0; c = _f[c].Next)
         {
             _f[c].Parent = parent;
         }
 
-        _f[parent].First = d0;
+        _f[parent].First = first;
         _f[parent].Last = source._f[sourceParent].Last + delta;
 
         if (source._tbCount > 0)
@@ -453,6 +458,89 @@ public sealed partial class FragmentTree
         }
     }
 
+    private int[] _copyOrder = [];
+    private int[] _copyMap = [];
+
+    // Where the subtree's slots are not in tree order, they are copied in the order of their slots, as a fresh layout would have appended them, and the
+    // links are set afterwards. False, having copied nothing, when the slots are in tree order.
+    private bool CopyInSlotOrder(FragmentTree source, int sourceParent, int parent)
+    {
+        int n = 0;
+        bool ordered = true;
+        for (int cur = source._f[sourceParent].First; cur >= 0;)
+        {
+            if (n == _copyOrder.Length)
+            {
+                Array.Resize(ref _copyOrder, Math.Max(64, n * 2));
+            }
+
+            ordered &= n == 0 || _copyOrder[n - 1] < cur;
+            _copyOrder[n++] = cur;
+            if (source._f[cur].First >= 0 && !IsLeftOut(source, cur))
+            {
+                cur = source._f[cur].First;
+                continue;
+            }
+
+            while (source._f[cur].Next < 0 && source._f[cur].Parent != sourceParent)
+            {
+                cur = source._f[cur].Parent;
+            }
+
+            cur = source._f[cur].Next;
+        }
+
+        if (ordered)
+        {
+            return false;
+        }
+
+        Array.Sort(_copyOrder, 0, n);
+        if (_copyMap.Length < source._count)
+        {
+            _copyMap = new int[Math.Max(source._count, _copyMap.Length * 2)];
+        }
+
+        int tail = _f[parent].Last;
+        for (int k = 0; k < n; k++)
+        {
+            int s = _copyOrder[k];
+            _copyMap[s] = IsLeftOut(source, s)
+                ? AddBox(new Fragment(this, parent), Boxes.Make(source._f[s].Box), default).Index
+                : CopyOne(source, s, parent);
+        }
+
+        int Copied(int s) => s >= 0 ? _copyMap[s] : -1;
+        for (int k = 0; k < n; k++)
+        {
+            int s = _copyOrder[k], d = _copyMap[s];
+            bool empty = IsLeftOut(source, s);
+            _f[d].Parent = source._f[s].Parent == sourceParent ? parent : _copyMap[source._f[s].Parent];
+            _f[d].First = empty ? -1 : Copied(source._f[s].First);
+            _f[d].Last = empty ? -1 : Copied(source._f[s].Last);
+            _f[d].Next = Copied(source._f[s].Next);
+            _f[d].Prev = Copied(source._f[s].Prev);
+        }
+
+        // The copies follow the children the new parent already had.
+        int first = _copyMap[source._f[sourceParent].First];
+        _f[first].Prev = tail;
+        if (tail >= 0)
+        {
+            _f[tail].Next = first;
+        }
+        else
+        {
+            _f[parent].First = first;
+        }
+
+        _f[parent].Last = _copyMap[source._f[sourceParent].Last];
+        return true;
+    }
+
+    private bool IsLeftOut(FragmentTree source, int s) =>
+        _leaveOut is { } marked && (FragmentKind)source._f[s].Kind == FragmentKind.Box && source._f[s].Box >= 0 && marked[source._f[s].Box] == _leaveOutStamp;
+
     private void CopyOneByOne(FragmentTree source, int sourceParent, int parent)
     {
         _runMapCall++;
@@ -463,7 +551,12 @@ public sealed partial class FragmentTree
             _runMapStamp = new int[size];
         }
 
-        // Pre-order, as layout appends: a box's fragments keep their order along the box chain.
+        if (CopyInSlotOrder(source, sourceParent, parent))
+        {
+            return;
+        }
+
+        // Pre-order, which here is the order of the slots: a box's fragments keep their order along the box chain.
         int depth = 0;
         _copyStackDst[0] = parent;
         int s = sourceParent;
@@ -472,7 +565,7 @@ public sealed partial class FragmentTree
         {
             if (cur >= 0)
             {
-                if (_leaveOut is { } marked && (FragmentKind)source._f[cur].Kind == FragmentKind.Box && source._f[cur].Box >= 0 && marked[source._f[cur].Box] == _leaveOutStamp)
+                if (IsLeftOut(source, cur))
                 {
                     AddBox(new Fragment(this, _copyStackDst[depth]), Boxes.Make(source._f[cur].Box), default);
                     cur = source._f[cur].Next;

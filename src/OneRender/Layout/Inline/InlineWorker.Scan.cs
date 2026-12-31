@@ -136,7 +136,7 @@ internal sealed partial class InlineWorker
     /// <param name="c0">The first cluster of that element (logical order).</param>
     /// <param name="avail">The width the line may fill, including the indent.</param>
     /// <param name="indent">The part of the width taken by <c>text-indent</c>.</param>
-    private void ScanLine(int e0, int c0, double avail, double indent)
+    private void ScanLineItems(int e0, int c0, double avail, double indent)
     {
         int e = e0;
         int c = c0;
@@ -241,6 +241,27 @@ internal sealed partial class InlineWorker
                     }
 
                     double aw = AtomicWidth(in el);
+                    if ((_boxes.Make(el.Box).Flags & BoxTraits.RubyColumn) != 0)
+                    {
+                        // A column's tab stops count from the block's edge, and one that breaks with the line starts where the last line cut it.
+                        int from = c;
+                        double part = from > 0 || RubyHasTabs(el.Box) ? RubyScanWidth(PlanOf(e), e, from, w - tabBase) : double.NaN;
+                        aw = double.IsNaN(part) ? aw : part;
+                        if (_measureWhich == 0 && _host is not null)
+                        {
+                            _rubyAt = e;
+                            _rubyFrom = from;
+                            _rubyBefore = w;
+                            _host.GetAtomicContribution(_boxes.Make(el.Box), out _, out double unwrapped);
+                            double whole = from > 0 ? aw : Math.Max(aw, unwrapped);
+                            if (w + whole > avail + Eps && TrySplitRuby(e, from, avail - w, w - tabBase, out int cut, out double width))
+                            {
+                                SetEnd(e, cut, false, false, w + width);
+                                return;
+                            }
+                        }
+                    }
+
                     if (_measureWhich == 2 && (_boxes.Make(el.Box).Flags & BoxTraits.OutOfFlow) != 0)
                     {
                         floats += aw;

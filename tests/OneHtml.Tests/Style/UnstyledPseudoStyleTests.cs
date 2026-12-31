@@ -38,4 +38,12 @@ public class UnstyledPseudoStyleTests
         ComputedStyle? read = styles.GetPseudoStyleToRead(doc.GetElementById("p"), PseudoElementKind.Before);
         Assert.Equal("rgb(255, 0, 0)", read?.GetComputedValue("color"));
     }
+
+    [Fact]
+    public void A_search_result_highlight_reads_the_rules_that_are_not_for_the_current_one()
+    {
+        Document doc = Document.Parse("<!doctype html><style>p::search-text{color:lime} p::search-text:current{color:red}</style><p id=p>x</p>");
+        ComputedStyle read = DocumentStyles.Create(doc).GetHighlightStyle(doc.GetElementById("p"), "::search-text")!;
+        Assert.Equal("rgb(0, 255, 0)", read.GetComputedValue("color"));
+    }
 }

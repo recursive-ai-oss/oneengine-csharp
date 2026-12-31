@@ -154,10 +154,10 @@ public sealed partial class FragmentTree
     /// </summary>
     internal void DiffAgainst(FragmentTree old, LayoutDelta delta)
     {
-        if (_count != old._count || _copyShifted || old.SlotsOutOfTreeOrder || !ReferenceEquals(Boxes, old.Boxes))
+        if (_count != old._count || old.SlotsOutOfTreeOrder || !ReferenceEquals(Boxes, old.Boxes))
         {
             delta.Reset(false);
-            delta.SetUnaligned(_count != old._count ? 1 : _copyShifted ? 2 : !ReferenceEquals(Boxes, old.Boxes) ? 3 : 7);
+            delta.SetUnaligned(_count != old._count ? 1 : !ReferenceEquals(Boxes, old.Boxes) ? 3 : 7);
             if (ReferenceEquals(Boxes, old.Boxes))
             {
                 // Fragments came and went or stand at other indices: say which is which where the two trees can be paired.
@@ -167,13 +167,16 @@ public sealed partial class FragmentTree
             return;
         }
 
+        // A copy that landed at another index says nothing about the fragment that stands there now: every fragment is then compared, and the trees
+        // align only when each index still has the same box with the same neighbours.
+        bool shifted = _copyShifted;
         delta.Reset(true);
         // Collapsed borders are resolved over a whole table, so those of a fragment that was taken over can be new too.
         bool borders = _tbCount != 0 || old._tbCount != 0;
         for (int i = 0; i < _count; i++)
         {
             bool bordersDiffer = borders && !SameTableBorders(old, i);
-            if (_src[i] >= 0)
+            if (!shifted && _src[i] >= 0)
             {
                 if (bordersDiffer)
                 {
@@ -183,9 +186,11 @@ public sealed partial class FragmentTree
                 continue;
             }
 
-            if (_f[i].Kind != old._f[i].Kind || _f[i].Parent != old._f[i].Parent)
+            if (_f[i].Kind != old._f[i].Kind || _f[i].Parent != old._f[i].Parent
+                || (shifted && (_f[i].First != old._f[i].First || _f[i].Next != old._f[i].Next || (_src[i] >= 0 && _f[i].Box != old._f[i].Box))))
             {
                 delta.SetUnaligned(5, i);
+                TryMapAgainst(old, delta);
                 return;
             }
 
