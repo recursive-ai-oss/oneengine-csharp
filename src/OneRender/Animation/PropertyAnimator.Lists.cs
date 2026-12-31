@@ -252,43 +252,10 @@ internal static partial class PropertyAnimator
     private static bool GridInterpolable(GridTrackList a, GridTrackList b) =>
         !a.IsSubgrid && !b.IsSubgrid && !a.IsEmpty && !b.IsEmpty && a.AutoFit == b.AutoFit && a.HasAutoRepeat == b.HasAutoRepeat
         && a.Head.Length == b.Head.Length && a.Auto.Length == b.Auto.Length && a.Tail.Length == b.Tail.Length
-        // A list written with repeat() is kept in that form, which one track changing on its own would break up.
-        && ((a.Written is null && b.Written is null) || AllTracksMatch(a, b));
+        // A list written with repeat() is kept in that form: both repeat alike, or no track changes on its own.
+        && (a.Written is null && b.Written is null || (a.Written is not null && b.Written is not null ? SameRepeats(a.Written, b.Written) : AllTracksMatch(a, b)));
 
     private static bool AllTracksMatch(GridTrackList a, GridTrackList b) => TracksMatch(a.Head, b.Head) && TracksMatch(a.Auto, b.Auto) && TracksMatch(a.Tail, b.Tail);
-
-    private static bool SameNames(string[]?[] a, string[]?[] b)
-    {
-        if (a.Length != b.Length)
-        {
-            return false;
-        }
-
-        for (int i = 0; i < a.Length; i++)
-        {
-            if (!(a[i] ?? []).AsSpan().SequenceEqual(b[i] ?? []))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// False for a pair of grid track lists where some track or line name differs in kind. Keyframes that add to or accumulate on the
-    /// underlying value change such a pair discretely as a whole.
-    /// </summary>
-    internal static bool GridTracksAllCombine(PropertyId id, in ComputedValues a, in ComputedValues b)
-    {
-        if (Kinds[(int)id] != Kind.Grid)
-        {
-            return true;
-        }
-
-        GridTrackList x = GridOf(in a, id), y = GridOf(in b, id);
-        return GridInterpolable(x, y) && AllTracksMatch(x, y) && SameNames(x.HeadNames, y.HeadNames) && SameNames(x.AutoNames, y.AutoNames) && SameNames(x.TailNames, y.TailNames);
-    }
 
     private static bool TracksMatch(GridTrackSize[] a, GridTrackSize[] b)
     {
@@ -346,6 +313,143 @@ internal static partial class PropertyAnimator
     private static GridTrackList LerpGrid(GridTrackList a, GridTrackList b, double t)
     {
         GridTrackList names = t < 0.5 ? a : b;
-        return new(false, LerpTracks(a.Head, b.Head, t), names.HeadNames, LerpTracks(a.Auto, b.Auto, t), names.AutoNames, a.AutoFit, LerpTracks(a.Tail, b.Tail, t), names.TailNames, a.HasAutoRepeat);
+        GridTrackSize[] head = LerpTracks(a.Head, b.Head, t);
+        return new(false, head, names.HeadNames, LerpTracks(a.Auto, b.Auto, t), names.AutoNames, a.AutoFit, LerpTracks(a.Tail, b.Tail, t), names.TailNames, a.HasAutoRepeat, Rewrite(names.Written, head));
+    }
+
+    // The repeat() form of a list with its tracks replaced by those of an interpolated or added list, which repeats alike; null when there is
+    // no such form or the tracks do not fill it.
+    private static string? Rewrite(string? written, GridTrackSize[] tracks)
+    {
+        if (written is null)
+        {
+            return null;
+        }
+
+        var text = new System.Text.StringBuilder();
+        int next = 0;
+        for (int i = 0; i < written.Length;)
+        {
+            int depth = 0, end = i;
+            while (end < written.Length && (depth > 0 || written[end] != ' '))
+            {
+                depth += written[end] is '(' or '[' ? 1 : written[end] is ')' or ']' ? -1 : 0;
+                end++;
+            }
+
+            if (written[i] == '[')
+            {
+                text.Append(written, i, end - i);
+            }
+            else if (written.AsSpan(i).StartsWith("repeat(", StringComparison.Ordinal))
+            {
+                int comma = written.IndexOf(',', i);
+                if (!int.TryParse(written.AsSpan(i + 7, comma - i - 7), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int count)
+                    || Rewrite(written[(comma + 2)..(end - 1)], tracks[next..]) is not { } inner)
+                {
+                    return null;
+                }
+
+                text.Append(written, i, comma + 2 - i).Append(inner).Append(')');
+                next += (int)Math.Min(tracks.Length, (long)count * TrackCount(written.AsSpan(comma + 2, end - comma - 3)));
+            }
+            else if (next < tracks.Length)
+            {
+                text.Append(tracks[next++].ToCss());
+            }
+            else
+            {
+                return null;
+            }
+
+            i = end + 1;
+            if (i < written.Length)
+            {
+                text.Append(' ');
+            }
+        }
+
+        return text.ToString();
+    }
+
+    // The number of track sizes in the space-separated inside of a repeat().
+    private static int TrackCount(ReadOnlySpan<char> list)
+    {
+        int count = 0, depth = 0;
+        for (int i = 0; i < list.Length; i++)
+        {
+            if (depth == 0 && (i == 0 || list[i - 1] == ' ') && list[i] != '[')
+            {
+                count++;
+            }
+
+            depth += list[i] is '(' or '[' ? 1 : list[i] is ')' or ']' ? -1 : 0;
+        }
+
+        return count;
+    }
+
+    // CSS Grid 2 section 7.2.5: track lists add track by track; a pair of sizes that does not combine takes the added one, as do line names.
+    private static GridTrackList AddGrid(GridTrackList a, GridTrackList b)
+    {
+        GridTrackSize[] head = AddTracks(a.Head, b.Head);
+        return new(false, head, b.HeadNames, AddTracks(a.Auto, b.Auto), b.AutoNames, b.AutoFit, AddTracks(a.Tail, b.Tail), b.TailNames, b.HasAutoRepeat, Rewrite(b.Written, head));
+    }
+
+    private static GridTrackSize[] AddTracks(GridTrackSize[] a, GridTrackSize[] b)
+    {
+        var r = new GridTrackSize[a.Length];
+        for (int i = 0; i < a.Length; i++)
+        {
+            r[i] = BreadthMatches(a[i].Min, b[i].Min) && BreadthMatches(a[i].Max, b[i].Max)
+                ? new GridTrackSize(AddBreadth(a[i].Min, b[i].Min), AddBreadth(a[i].Max, b[i].Max))
+                : b[i];
+        }
+
+        return r;
+    }
+
+    private static GridBreadth AddBreadth(GridBreadth a, GridBreadth b) => a.Kind switch
+    {
+        GridBreadthKind.Length => new GridBreadth(GridBreadthKind.Length, AddLengths(a.Length, b.Length, true), 0),
+        GridBreadthKind.FitContent => new GridBreadth(GridBreadthKind.FitContent, AddLengths(a.Length, b.Length, true), 0),
+        GridBreadthKind.Flex => new GridBreadth(GridBreadthKind.Flex, default, a.Flex + b.Flex),
+        _ => b,
+    };
+
+    // Lists written with integer repeat() combine only when they repeat alike: the same counts in the same order.
+    private static bool SameRepeats(string a, string b)
+    {
+        int i = 0, k = 0;
+        while (true)
+        {
+            i = a.IndexOf("repeat(", i, StringComparison.Ordinal);
+            k = b.IndexOf("repeat(", k, StringComparison.Ordinal);
+            if (i < 0 || k < 0)
+            {
+                return i < 0 && k < 0;
+            }
+
+            int endA = a.IndexOf(',', i), endB = b.IndexOf(',', k);
+            if (endA < 0 || endB < 0 || !a.AsSpan(i, endA - i).SequenceEqual(b.AsSpan(k, endB - k)) || TrackCountAt(a, endA) != TrackCountAt(b, endB))
+            {
+                return false;
+            }
+
+            i = endA;
+            k = endB;
+        }
+    }
+
+    private static int TrackCountAt(string written, int comma)
+    {
+        int depth = 0, end = comma;
+        while (end < written.Length && (depth >= 0))
+        {
+            depth += written[end] == '(' ? 1 : written[end] == ')' ? -1 : 0;
+            end++;
+        }
+
+        return TrackCount(written.AsSpan(comma + 2, end - comma - 3));
     }
 }

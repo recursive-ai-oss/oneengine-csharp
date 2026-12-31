@@ -17,16 +17,19 @@ namespace RecursiveAI.OneHtml.Css;
 /// </summary>
 public readonly struct ElementStateChange
 {
-    private const byte HoverPart = 1;
-    private const byte ActivePart = 2;
-    private const byte FocusPart = 4;
-    private const byte TargetPart = 8;
-    private const byte TargetCurrentPart = 16;
-    private const byte SetPart = 32;
-    private const byte AddPart = 64;
-    private const byte RemovePart = 128;
+    private const int HoverPart = 1;
+    private const int ActivePart = 2;
+    private const int FocusPart = 4;
+    private const int TargetPart = 8;
+    private const int TargetCurrentPart = 16;
+    private const int SetPart = 32;
+    private const int AddPart = 64;
+    private const int RemovePart = 128;
+    private const int OrderPart = 256;
 
-    private readonly byte _parts;
+    private readonly int _parts;
+    private readonly IReadOnlyCollection<Node>? _before;
+    private readonly IReadOnlyCollection<Node>? _after;
     private readonly Node _hover;
     private readonly Node _active;
     private readonly Node _focus;
@@ -37,8 +40,11 @@ public readonly struct ElementStateChange
     private readonly Node _remove;
     private readonly FocusSource _source;
 
-    private ElementStateChange(byte parts, Node hover, Node active, Node focus, FocusSource source, Node target, Node targetCurrent, IReadOnlyCollection<Node>? set, Node add, Node remove)
+    private ElementStateChange(int parts, Node hover, Node active, Node focus, FocusSource source, Node target, Node targetCurrent, IReadOnlyCollection<Node>? set, Node add, Node remove,
+        IReadOnlyCollection<Node>? before, IReadOnlyCollection<Node>? after)
     {
+        _before = before;
+        _after = after;
         _set = set;
         _add = add;
         _remove = remove;
@@ -107,20 +113,20 @@ public readonly struct ElementStateChange
 
     /// <summary>This change, also moving the hover.</summary>
     /// <param name="element">The hovered element, or the null node for none.</param>
-    public ElementStateChange WithHover(Node element) => new((byte)(_parts | HoverPart), element, _active, _focus, _source, _target, _targetCurrent, _set, _add, _remove);
+    public ElementStateChange WithHover(Node element) => new(_parts | HoverPart, element, _active, _focus, _source, _target, _targetCurrent, _set, _add, _remove, _before, _after);
 
     /// <summary>This change, also moving the activation.</summary>
     /// <param name="element">The active element, or the null node for none.</param>
-    public ElementStateChange WithActive(Node element) => new((byte)(_parts | ActivePart), _hover, element, _focus, _source, _target, _targetCurrent, _set, _add, _remove);
+    public ElementStateChange WithActive(Node element) => new(_parts | ActivePart, _hover, element, _focus, _source, _target, _targetCurrent, _set, _add, _remove, _before, _after);
 
     /// <summary>This change, also moving focus.</summary>
     /// <param name="element">The focused element, or the null node to clear focus.</param>
     /// <param name="source">How it got focus. Ignored when clearing.</param>
-    public ElementStateChange WithFocus(Node element, FocusSource source = FocusSource.Keyboard) => new((byte)(_parts | FocusPart), _hover, _active, element, source, _target, _targetCurrent, _set, _add, _remove);
+    public ElementStateChange WithFocus(Node element, FocusSource source = FocusSource.Keyboard) => new(_parts | FocusPart, _hover, _active, element, source, _target, _targetCurrent, _set, _add, _remove, _before, _after);
 
     /// <summary>This change, also moving <c>:target</c>.</summary>
     /// <param name="element">The target element, or the null node for none.</param>
-    public ElementStateChange WithTarget(Node element) => new((byte)(_parts | TargetPart), _hover, _active, _focus, _source, element, _targetCurrent, _set, _add, _remove);
+    public ElementStateChange WithTarget(Node element) => new(_parts | TargetPart, _hover, _active, _focus, _source, element, _targetCurrent, _set, _add, _remove, _before, _after);
 
     /// <summary>A change that moves <c>:target-current</c> to this element (CSS Overflow 5 section 3.3.1): the scroll target whose scroll marker is active.</summary>
     /// <param name="element">The current scroll target, or the null node for none.</param>
@@ -128,7 +134,7 @@ public readonly struct ElementStateChange
 
     /// <summary>This change, also moving <c>:target-current</c>.</summary>
     /// <param name="element">The current scroll target, or the null node for none.</param>
-    public ElementStateChange WithTargetCurrent(Node element) => new((byte)(_parts | TargetCurrentPart), _hover, _active, _focus, _source, _target, element, _set, _add, _remove);
+    public ElementStateChange WithTargetCurrent(Node element) => new(_parts | TargetCurrentPart, _hover, _active, _focus, _source, _target, element, _set, _add, _remove, _before, _after);
 
     /// <summary>
     /// A change that makes exactly these elements the current scroll targets, one per scroll marker group (<c>:target-current</c>; <see cref="StyleContext.TargetCurrentSet"/>).
@@ -145,17 +151,37 @@ public readonly struct ElementStateChange
     /// <param name="element">The element; one that is not in the set, or the null node, removes nothing.</param>
     public static ElementStateChange TargetCurrentRemove(Node element) => default(ElementStateChange).WithTargetCurrentRemove(element);
 
+    /// <summary>
+    /// A change that names the scroll targets before and after the current one of their group (<c>:target-before</c>, <c>:target-after</c>;
+    /// <see cref="StyleContext.TargetBeforeSet"/>). It replaces both sets.
+    /// </summary>
+    /// <param name="before">The targets before; null or empty for none.</param>
+    /// <param name="after">The targets after; null or empty for none.</param>
+    public static ElementStateChange TargetOrder(IReadOnlyCollection<Node>? before, IReadOnlyCollection<Node>? after) => default(ElementStateChange).WithTargetOrder(before, after);
+
+    /// <summary>This change, also replacing both sets (see <see cref="TargetOrder"/>).</summary>
+    /// <param name="before">The targets before the current one.</param>
+    /// <param name="after">The targets after it.</param>
+    public ElementStateChange WithTargetOrder(IReadOnlyCollection<Node>? before, IReadOnlyCollection<Node>? after) =>
+        new(_parts | OrderPart, _hover, _active, _focus, _source, _target, _targetCurrent, _set, _add, _remove, before ?? [], after ?? []);
+
+    internal bool SetsTargetOrder => (_parts & OrderPart) != 0;
+
+    internal IReadOnlyCollection<Node> TargetBeforeNodes => _before ?? [];
+
+    internal IReadOnlyCollection<Node> TargetAfterNodes => _after ?? [];
+
     /// <summary>This change, also replacing the set of current scroll targets (see <see cref="TargetCurrentSet(IReadOnlyCollection{Node})"/>).</summary>
     /// <param name="elements">The elements; null or empty clears the set.</param>
-    public ElementStateChange WithTargetCurrentSet(IReadOnlyCollection<Node>? elements) => new((byte)(_parts | SetPart), _hover, _active, _focus, _source, _target, _targetCurrent, elements ?? [], _add, _remove);
+    public ElementStateChange WithTargetCurrentSet(IReadOnlyCollection<Node>? elements) => new(_parts | SetPart, _hover, _active, _focus, _source, _target, _targetCurrent, elements ?? [], _add, _remove, _before, _after);
 
     /// <summary>This change, also adding one element to the current scroll targets. A change holds one added and one removed element; a later call replaces the earlier one.</summary>
     /// <param name="element">The element; the null node adds nothing.</param>
-    public ElementStateChange WithTargetCurrentAdd(Node element) => new((byte)(_parts | AddPart), _hover, _active, _focus, _source, _target, _targetCurrent, _set, element, _remove);
+    public ElementStateChange WithTargetCurrentAdd(Node element) => new(_parts | AddPart, _hover, _active, _focus, _source, _target, _targetCurrent, _set, element, _remove, _before, _after);
 
     /// <summary>This change, also removing one element from the current scroll targets.</summary>
     /// <param name="element">The element; one that is not in the set removes nothing.</param>
-    public ElementStateChange WithTargetCurrentRemove(Node element) => new((byte)(_parts | RemovePart), _hover, _active, _focus, _source, _target, _targetCurrent, _set, _add, element);
+    public ElementStateChange WithTargetCurrentRemove(Node element) => new(_parts | RemovePart, _hover, _active, _focus, _source, _target, _targetCurrent, _set, _add, element, _before, _after);
 }
 
 /// <summary>
@@ -316,6 +342,9 @@ public sealed class LiveDocumentStyles
     private Node _targetCurrent;
     private readonly HashSet<int> _currentSet = [];
     private readonly HashSet<int> _prevSet = [];
+    // InteractionState.TargetOrderKey of every element before or after the current one, now and before the running change.
+    private readonly HashSet<long> _order = [];
+    private readonly HashSet<long> _prevOrder = [];
     private FocusSource _focusSource;
 
     // A document with shadow roots: parents, children and reach follow the flat tree (CSS Scoping 1 §2.2).
@@ -372,6 +401,9 @@ public sealed class LiveDocumentStyles
         }
 
         _prevSet.UnionWith(_currentSet);
+        AddOrder(c.TargetBeforeSet, after: false);
+        AddOrder(c.TargetAfterSet, after: true);
+        _prevOrder.UnionWith(_order);
         _focusSource = c.Focus.IsNull ? FocusSource.Keyboard : c.FocusSource;
         _env = c.Environment;
         SetState(_state, _focus, _focusSource, _hover, _active, _target, _targetCurrent);
@@ -383,6 +415,8 @@ public sealed class LiveDocumentStyles
         _state.SetForm(_formCur);
         _state.SetCurrentIndices(_currentSet);
         _prevState.SetCurrentIndices(_prevSet);
+        _state.SetTargetOrder(_order);
+        _prevState.SetTargetOrder(_prevOrder);
         _prevState.SetForm(_formPrev);
         foreach ((Node button, PseudoElementKind buttonKind) in c.DisabledScrollButtons)
         {
@@ -623,6 +657,8 @@ public sealed class LiveDocumentStyles
             }
         }
 
+        List<Node> targetBefore = old.TargetBeforeSet.Select(Map).Where(n => !n.IsNull).ToList();
+        List<Node> targetAfter = old.TargetAfterSet.Select(Map).Where(n => !n.IsNull).ToList();
         InteractionContexts cleared = restyle.ClearedContexts;
         if (!old.Focus.IsNull && focus.IsNull)
         {
@@ -644,7 +680,8 @@ public sealed class LiveDocumentStyles
             cleared |= InteractionContexts.Target;
         }
 
-        if ((!old.TargetCurrent.IsNull && targetCurrent.IsNull) || currentSet.Count < old.TargetCurrentSet.Count)
+        if ((!old.TargetCurrent.IsNull && targetCurrent.IsNull) || currentSet.Count < old.TargetCurrentSet.Count
+            || targetBefore.Count < old.TargetBeforeSet.Count || targetAfter.Count < old.TargetAfterSet.Count)
         {
             cleared |= InteractionContexts.TargetCurrent;
         }
@@ -658,9 +695,9 @@ public sealed class LiveDocumentStyles
             form = DocumentStyles.EndStates(form, to.Document, ended);
         }
         DocumentStyles styles = restyle.Styles;
-        if (!have.Focus.Equals(focus) || !have.Hover.Equals(hover) || !have.Active.Equals(active) || !have.Target.Equals(target) || !have.TargetCurrent.Equals(targetCurrent) || !have.TargetCurrentSet.Equals(NodeSet.From(currentSet)) || !have.DisabledScrollButtons.Equals(buttons) || !have.ScrollPartStates.Equals(partStates) || have.FocusSource != old.FocusSource || !have.FormState.Equals(form) || !have.Environment.Equals(old.Environment))
+        if (!have.Focus.Equals(focus) || !have.Hover.Equals(hover) || !have.Active.Equals(active) || !have.Target.Equals(target) || !have.TargetCurrent.Equals(targetCurrent) || !have.TargetCurrentSet.Equals(NodeSet.From(currentSet)) || !have.TargetBeforeSet.Equals(NodeSet.From(targetBefore)) || !have.TargetAfterSet.Equals(NodeSet.From(targetAfter)) || !have.DisabledScrollButtons.Equals(buttons) || !have.ScrollPartStates.Equals(partStates) || have.FocusSource != old.FocusSource || !have.FormState.Equals(form) || !have.Environment.Equals(old.Environment))
         {
-            styles = styles.WithContext(have with { Environment = old.Environment, Focus = focus, FocusSource = focus.IsNull ? have.FocusSource : old.FocusSource, Hover = hover, Active = active, Target = target, TargetCurrent = targetCurrent, TargetCurrentSet = NodeSet.From(currentSet), DisabledScrollButtons = buttons, ScrollPartStates = partStates, FormState = form }, cancellationToken);
+            styles = styles.WithContext(have with { Environment = old.Environment, Focus = focus, FocusSource = focus.IsNull ? have.FocusSource : old.FocusSource, Hover = hover, Active = active, Target = target, TargetCurrent = targetCurrent, TargetCurrentSet = NodeSet.From(currentSet), TargetBeforeSet = NodeSet.From(targetBefore), TargetAfterSet = NodeSet.From(targetAfter), DisabledScrollButtons = buttons, ScrollPartStates = partStates, FormState = form }, cancellationToken);
         }
 
         var live = new LiveDocumentStyles(styles, previous);
@@ -803,6 +840,20 @@ public sealed class LiveDocumentStyles
             return NodeSet.From(nodes);
         }
     }
+
+    private void AddOrder(IReadOnlyCollection<Node> elements, bool after)
+    {
+        foreach (Node n in elements)
+        {
+            if (!n.IsNull)
+            {
+                _order.Add(InteractionState.TargetOrderKey(n.Index, after));
+            }
+        }
+    }
+
+    private NodeSet OrderSet(bool after) =>
+        NodeSet.From(_order.Where(k => (k & 1) == (after ? 1 : 0)).Select(k => new Node(_doc, (int)(k >> 1))));
 
     /// <summary>The scroll buttons the host has said are disabled (see <see cref="StyleContext.DisabledScrollButtons"/>), sorted by element index then kind. Builds a new collection.</summary>
     public IReadOnlyCollection<(Node Element, PseudoElementKind Kind)> DisabledScrollButtons
@@ -948,7 +999,7 @@ public sealed class LiveDocumentStyles
 
     /// <summary>The current context: the starting media features with the current interaction state. Builds a new object, so it is not for the per-change path.</summary>
     public StyleContext GetContext() =>
-        _snapshot.Context with { Environment = _env, Focus = _focus, FocusSource = _focusSource, Hover = _hover, Active = _active, Target = _target, TargetCurrent = _targetCurrent, TargetCurrentSet = TargetCurrentSet, DisabledScrollButtons = DisabledScrollButtons, ScrollPartStates = ScrollPartStates, FormState = _formSnapshot ??= _formCur.ToImmutable() };
+        _snapshot.Context with { Environment = _env, Focus = _focus, FocusSource = _focusSource, Hover = _hover, Active = _active, Target = _target, TargetCurrent = _targetCurrent, TargetCurrentSet = TargetCurrentSet, TargetBeforeSet = OrderSet(after: false), TargetAfterSet = OrderSet(after: true), DisabledScrollButtons = DisabledScrollButtons, ScrollPartStates = ScrollPartStates, FormState = _formSnapshot ??= _formCur.ToImmutable() };
 
     /// <summary>
     /// An immutable <see cref="DocumentStyles"/> equal to the current state, with the values <see cref="DocumentStyles.WithContext"/> gives
@@ -1149,6 +1200,10 @@ public sealed class LiveDocumentStyles
         ComputedStyle? parent = up >= 0 && _a.Kind[up] == (byte)NodeKind.Element ? _styles[up] : null;
         return _engine.ComputeStarting(element, null, parent, _cur);
     }
+
+    // The style of an element of a use element's instance, as DocumentStyles.GetInstanceStyle, under the current state.
+    internal ComputedStyle GetInstanceStyle(Node element, Node root, ComputedStyle parent, Node hover = default, Node active = default) =>
+        _engine.Compute(element, parent, _cur.ForInstance(root.Index, hover, active));
 
     // The style of an element without its author-origin declarations; made on each call.
     internal ComputedStyle GetRevertedStyle(Node element)
@@ -1525,6 +1580,8 @@ public sealed class LiveDocumentStyles
             // Between calls the previous set equals the current one, so a form-state change reads the same state on both sides.
             _prevSet.Clear();
             _prevSet.UnionWith(_currentSet);
+            _prevOrder.Clear();
+            _prevOrder.UnionWith(_order);
         }
     }
 
@@ -1554,6 +1611,13 @@ public sealed class LiveDocumentStyles
 
         Check(change.TargetCurrentAddNode);
         Check(change.TargetCurrentRemoveNode);
+        if (change.SetsTargetOrder)
+        {
+            foreach (Node n in change.TargetBeforeNodes.Concat(change.TargetAfterNodes))
+            {
+                Check(n);
+            }
+        }
 
         // The previous set is what the current one was when this call began, so the walk below sees only what this call moved.
         _prevSet.Clear();
@@ -1583,7 +1647,16 @@ public sealed class LiveDocumentStyles
             }
         }
 
-        bool setChanged = touchesSet && !_prevSet.SetEquals(_currentSet);
+        _prevOrder.Clear();
+        _prevOrder.UnionWith(_order);
+        if (change.SetsTargetOrder)
+        {
+            _order.Clear();
+            AddOrder(change.TargetBeforeNodes, after: false);
+            AddOrder(change.TargetAfterNodes, after: true);
+        }
+
+        bool setChanged = (touchesSet && !_prevSet.SetEquals(_currentSet)) || (change.SetsTargetOrder && !_prevOrder.SetEquals(_order));
         if (focus.IsNull)
         {
             source = FocusSource.Keyboard;
@@ -2028,6 +2101,22 @@ public sealed class LiveDocumentStyles
             if (!_currentSet.Contains(i))
             {
                 Root(new Node(_doc, i));
+            }
+        }
+
+        foreach (long key in _order)
+        {
+            if (!_prevOrder.Contains(key))
+            {
+                Root(new Node(_doc, (int)(key >> 1)));
+            }
+        }
+
+        foreach (long key in _prevOrder)
+        {
+            if (!_order.Contains(key))
+            {
+                Root(new Node(_doc, (int)(key >> 1)));
             }
         }
 
@@ -2777,6 +2866,22 @@ public sealed class LiveDocumentStyles
             if (!_currentSet.Contains(i))
             {
                 Flipped(new Node(_doc, i));
+            }
+        }
+
+        foreach (long key in _order)
+        {
+            if (!_prevOrder.Contains(key))
+            {
+                Flipped(new Node(_doc, (int)(key >> 1)));
+            }
+        }
+
+        foreach (long key in _prevOrder)
+        {
+            if (!_order.Contains(key))
+            {
+                Flipped(new Node(_doc, (int)(key >> 1)));
             }
         }
 

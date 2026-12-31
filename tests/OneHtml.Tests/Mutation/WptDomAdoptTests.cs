@@ -641,6 +641,19 @@ public class WptDomAdoptTests
 
     // ---- the template contents owner document ----
 
+    // DOM section 4.2.2: a shadow tree has its host's node document.
+    [Fact]
+    public void A_shadow_tree_in_template_content_has_the_inert_owner_document()
+    {
+        MutableDocument a = WptNodes.Html();
+        MutableNode tpl = a.CreateElement("template");
+        MutableNode host = tpl.TemplateContent.AppendChild(a.CreateElement("div"));
+        MutableNode root = host.AttachShadow(new ShadowRootInit(ShadowRootMode.Open));
+        MutableNode child = root.AppendChild(a.CreateElement("p"));
+        Assert.Same(a.TemplateContentsOwnerDocument, a.NodeDocumentOf(child));
+        Assert.Same(a.TemplateContentsOwnerDocument, a.NodeDocumentOf(root));
+    }
+
     [Fact]
     public void Template_contents_have_an_inert_owner_document()
     {

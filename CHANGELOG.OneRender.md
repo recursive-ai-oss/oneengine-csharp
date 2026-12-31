@@ -4,6 +4,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (visited links)
+
+- A class change that only a `:visited` rule sees repaints the link and what is inside it, as does an attribute change for a rule on the link itself.
+
+### Fixed (backgrounds)
+
+- A `background-attachment: local` layer covers content that overflows upwards, as in a `column-reverse` scroll container.
+- The background of a `body` with `display: inline` is propagated to the canvas.
+- A background image that does not repeat lands on the same pixels whatever the fractional edges of the box it is positioned in.
+### Added (pointer states and animations of use instances)
+
+- `:hover` and `:active` match in the instance under the pointer, not in the referenced element or other instances (SVG 2 section 5.6).
+
+### Fixed (animations in use instances)
+
+- An instance styled differently from its referenced element still shows the element's animations.
+
 ### Fixed (joins, carets and presses beside the content)
 
 - A span or font without style that is all of what a join moves is left behind, as in Chrome.
@@ -13,6 +30,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed (editing hosts in design mode)
 
 - A focused contenteditable element in a document with designMode on takes editing commands and keys.
+### Fixed (rules and inheritance in use instances)
+
+- What a `use` shows is styled as a tree of its own (SVG 2 section 5.6): rules written for the referenced element's place, its siblings or `:root` no longer reach the instance.
+
+### Added (scroll markers and scroll promises)
+
+- `InteractivePage.TrackScroll` reports when the smooth scrolls of a call have ended and whether one was interrupted.
+- `::scroll-marker:target-before` and `:target-after`, and the links of a `scroll-target-group`, are styled by where the current one is.
 
 ### Fixed (timeline triggers and progress timelines)
 

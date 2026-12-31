@@ -44,4 +44,12 @@ public sealed class AnyPointerTests
         Assert.True(Matches("(any-pointer: fine)", MediaFeatures.Default));
         Assert.True(Matches("(any-pointer: none)", MediaFeatures.Default with { AnyPointer = PointerCapability.None }));
     }
+
+    // CSSOM section 4.2: `all and` is written only in a negated query or one with `only`.
+    [Theory]
+    [InlineData("all and (min-width: 2px), (max-width: 1px)", "(min-width: 2px), (max-width: 1px)")]
+    [InlineData("not all and (min-width: 2px)", "not all and (min-width: 2px)")]
+    [InlineData("only all and (min-width: 2px)", "only all and (min-width: 2px)")]
+    [InlineData("all", "all")]
+    public void All_is_left_out_before_a_condition(string query, string written) => Assert.Equal(written, MediaQueryList.Parse(query).ToCss());
 }
