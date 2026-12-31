@@ -25,6 +25,8 @@ internal sealed class HardLineRec
     internal double[] OvT = new double[16];
     internal double[] OvR = new double[16];
     internal double[] OvB = new double[16];
+    internal double[] From = new double[16]; // where the lines' own content starts and ends, without what overflows it
+    internal double[] End = new double[16];
 
     internal void Ensure(int count)
     {
@@ -45,6 +47,8 @@ internal sealed class HardLineRec
         Array.Resize(ref OvT, size);
         Array.Resize(ref OvR, size);
         Array.Resize(ref OvB, size);
+        Array.Resize(ref From, size);
+        Array.Resize(ref End, size);
     }
 }
 
@@ -81,7 +85,7 @@ internal sealed partial class InlineWorker
     private int _recBase;
     private int _recCount;
     private int _hlLines;
-    private double _hlFirst, _hlLast, _hlOvL, _hlOvT, _hlOvR, _hlOvB;
+    private double _hlFirst, _hlLast, _hlOvL, _hlOvT, _hlOvR, _hlOvB, _hlFrom, _hlEnd;
     private bool _winOn;
     private double _winY;
     private bool _winFirst;
@@ -95,7 +99,8 @@ internal sealed partial class InlineWorker
         _hlLines = 0;
         _hlFirst = _hlLast = double.NaN;
         _hlOvL = _hlOvT = double.PositiveInfinity;
-        _hlOvR = _hlOvB = double.NegativeInfinity;
+        _hlOvR = _hlOvB = _hlEnd = double.NegativeInfinity;
+        _hlFrom = double.PositiveInfinity;
         _recOpen = true;
     }
 
@@ -131,6 +136,8 @@ internal sealed partial class InlineWorker
         r.OvT[i] = _hlOvT;
         r.OvR[i] = _hlOvR;
         r.OvB[i] = _hlOvB;
+        r.From[i] = _hlFrom;
+        r.End[i] = _hlEnd;
         r.Frag[_recCount] = _out.CountInternal - _recBase;
         r.Y[_recCount] = y;
         r.Ensure(_recCount + 1);
@@ -412,6 +419,8 @@ internal sealed partial class InlineWorker
         Array.Copy(cur.OvT, next.OvT, p);
         Array.Copy(cur.OvR, next.OvR, p);
         Array.Copy(cur.OvB, next.OvB, p);
+        Array.Copy(cur.From, next.From, p);
+        Array.Copy(cur.End, next.End, p);
         int at = p;
         int scan = wa;
         for (int i = 0; i < recCount; i++, at++)
@@ -437,6 +446,8 @@ internal sealed partial class InlineWorker
             next.OvT[at] = win.OvT[i];
             next.OvR[at] = win.OvR[i];
             next.OvB[at] = win.OvB[i];
+            next.From[at] = win.From[i];
+            next.End[at] = win.End[i];
         }
 
         consistent &= scan == q;
@@ -453,6 +464,8 @@ internal sealed partial class InlineWorker
             next.OvT[at] = cur.OvT[i] + dy;
             next.OvR[at] = cur.OvR[i];
             next.OvB[at] = cur.OvB[i] + dy;
+            next.From[at] = cur.From[i];
+            next.End[at] = cur.End[i];
         }
 
         next.Start[count] = n;
@@ -537,7 +550,7 @@ internal sealed partial class InlineWorker
     private InlineLayoutResult Summarize(HardLineRec r, in InlineLayoutRequest request)
     {
         int lines = 0;
-        double ovL = double.PositiveInfinity, ovT = double.PositiveInfinity, ovR = double.NegativeInfinity, ovB = double.NegativeInfinity;
+        double ovL = double.PositiveInfinity, ovT = double.PositiveInfinity, ovR = double.NegativeInfinity, ovB = double.NegativeInfinity, end = double.NegativeInfinity, from = double.PositiveInfinity;
         double first = double.NaN, last = double.NaN;
         for (int i = 0; i < r.Count; i++)
         {
@@ -546,6 +559,8 @@ internal sealed partial class InlineWorker
             ovT = Math.Min(ovT, r.OvT[i]);
             ovR = Math.Max(ovR, r.OvR[i]);
             ovB = Math.Max(ovB, r.OvB[i]);
+            from = Math.Min(from, r.From[i]);
+            end = Math.Max(end, r.End[i]);
             if (double.IsNaN(first) && !double.IsNaN(r.FirstBase[i]))
             {
                 first = r.FirstBase[i];
@@ -557,7 +572,7 @@ internal sealed partial class InlineWorker
             }
         }
 
-        return new InlineLayoutResult(r.Y[r.Count], lines, first, last, ovL, ovT, ovR, ovB, _host is not null);
+        return new InlineLayoutResult(r.Y[r.Count], lines, first, last, ovL, ovT, ovR, ovB, _host is not null) { InflowStartX = from, InflowEndX = end };
     }
 
     // The first layout of a paragraph, or one that cannot build on the last: laid out whole, remembering each hard line.
@@ -611,6 +626,8 @@ internal sealed partial class InlineWorker
             next.OvT[i] = win.OvT[i];
             next.OvR[i] = win.OvR[i];
             next.OvB[i] = win.OvB[i];
+            next.From[i] = win.From[i];
+            next.End[i] = win.End[i];
         }
 
         consistent &= scan == n;

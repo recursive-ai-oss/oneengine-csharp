@@ -48,7 +48,7 @@ internal sealed class FormState
     internal Dictionary<int, TextEditSession>? FieldsOnceScrolled => _scrolledFields ? _text : null;
 
     // Whether the field is painted scrolled: a script scrolled it and it is not being edited.
-    internal bool IsPaintedScrolled(TextEditSession field) => field.View.ScrollX > 0 && field.View != ActiveView;
+    internal bool IsPaintedScrolled(TextEditSession field) => field.View.ScrollX != 0 && field.View != ActiveView;
 
     internal bool HasScrolledFields
     {

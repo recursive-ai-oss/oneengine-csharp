@@ -152,7 +152,24 @@ public sealed partial class InteractivePage
         }
     }
 
+    // True while a style query is being answered.
+    private bool _answeringStyle;
+
     private DocumentStyles FlushStylesCore(CancellationToken cancellationToken)
+    {
+        bool outer = _answeringStyle;
+        _answeringStyle = true;
+        try
+        {
+            return AnswerStyles(cancellationToken);
+        }
+        finally
+        {
+            _answeringStyle = outer;
+        }
+    }
+
+    private DocumentStyles AnswerStyles(CancellationToken cancellationToken)
     {
         if (_mutable is null)
         {

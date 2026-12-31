@@ -184,7 +184,7 @@ internal sealed partial class StyleComputer
 
         if (fn.Kind == ComponentValueKind.Token)
         {
-            spec = new OffsetPathSpec(OffsetPathKind.Url, "url(\"" + fn.Token.Value + "\")" + boxText) { Box = box, Url = fn.Token.Value };
+            spec = new OffsetPathSpec(OffsetPathKind.Url, "url(" + RecursiveAI.OneHtml.Css.CssSerializer.SerializeString(fn.Token.Value) + ")" + boxText) { Box = box, Url = fn.Token.Value };
             return true;
         }
 
@@ -197,7 +197,7 @@ internal sealed partial class StyleComputer
                     if (!c.IsWhitespace && c.Kind == ComponentValueKind.Token && c.Token.Kind == CssTokenKind.QuotedString)
                     {
                         string target = ResolveUrl(c.Token.Value);
-                        spec = new OffsetPathSpec(OffsetPathKind.Url, "url(\"" + target + "\")" + boxText) { Box = box, Url = target };
+                        spec = new OffsetPathSpec(OffsetPathKind.Url, "url(" + RecursiveAI.OneHtml.Css.CssSerializer.SerializeString(target) + ")" + boxText) { Box = box, Url = target };
                         return true;
                     }
                 }

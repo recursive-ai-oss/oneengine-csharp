@@ -251,10 +251,10 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         // adds or removes bars on boxes whose content moved).
         ScrollbarsBegin(boxes, in input);
         _keepMeasures = false;
-        // Only the first layout of a box tree keeps paragraphs: a later one allocates nothing.
-        var paragraphs = ReferenceEquals(_laidOut, boxes) ? null : _inline as InlineLayoutEngine;
+        // A layout that keeps nothing for later ones prepares paragraphs once only the first time it sees a tree: a later one allocates nothing.
+        var paragraphs = !input.Reuse && ReferenceEquals(_laidOut, boxes) ? null : _inline as InlineLayoutEngine;
         _laidOut = boxes;
-        paragraphs?.BeginLayout();
+        paragraphs?.BeginLayout(boxes, input.Reuse ? input.Fonts : null);
         bool guessed = GuessViewportBar(boxes, in input), retried = false;
         try
         {
@@ -466,13 +466,6 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
 
         ResolveAbsolutes();
         ResolveForeignObjects();
-        if (boxes.ViewportGutterLeft > 0 && boxes.Root.Values.Position is PositionKind.Absolute or PositionKind.Fixed && _out.Count > 0)
-        {
-            // A positioned root sits in the viewport less its gutters, so the start gutter is free for it too (CSS Overflow 4 §3, CSS Position 3 §3.1).
-            Rect rb = _out.BorderBoxOf(0);
-            _out.SetBorderBox(new Fragment(_out, 0), new Rect(rb.X + boxes.ViewportGutterLeft, rb.Y, rb.Width, rb.Height));
-        }
-
         ApplyColumns();
         ApplyMovedOverflow();
         if (reuseRun)

@@ -357,7 +357,7 @@ public sealed class LocatorGenerator
         string name = _document.Names.NameOf(a.Name[x]);
         if (name.Length > MaxStepTagLength)
         {
-            return "*:nth-child(" + _document.Index.Siblings.Position[x].ToString(CultureInfo.InvariantCulture) + ")";
+            return "*:nth-child(" + PositionAmongSiblings(x).ToString(CultureInfo.InvariantCulture) + ")";
         }
 
         string tag = CssText.Ident(name);
@@ -366,12 +366,17 @@ public sealed class LocatorGenerator
         DocumentIndex.SiblingTable types = _document.Index.Types;
         if (plain)
         {
-            return types.Total[x] <= 1
-                ? tag
-                : tag + ":nth-of-type(" + types.Position[x].ToString(CultureInfo.InvariantCulture) + ")";
+            _document.Index.SiblingPosition(types, x, out int ofType, out int ofThatType);
+            return ofThatType <= 1 ? tag : tag + ":nth-of-type(" + ofType.ToString(CultureInfo.InvariantCulture) + ")";
         }
 
-        return tag + ":nth-child(" + _document.Index.Siblings.Position[x].ToString(CultureInfo.InvariantCulture) + ")";
+        return tag + ":nth-child(" + PositionAmongSiblings(x).ToString(CultureInfo.InvariantCulture) + ")";
+    }
+
+    private int PositionAmongSiblings(int element)
+    {
+        _document.Index.SiblingPosition(_document.Index.Siblings, element, out int position, out _);
+        return position;
     }
 
     private string? AnchorFor(Node el, Dictionary<string, int> counts)
@@ -635,7 +640,8 @@ public sealed class ElementFingerprint : IEquatable<ElementFingerprint>
         var parts = new List<string>();
         for (Node n = element; n.IsElement; n = n.Parent)
         {
-            int pos = Math.Max(1, element.Document!.Index.Siblings.Position[n.Index]);
+            element.Document!.Index.SiblingPosition(element.Document!.Index.Siblings, n.Index, out int place, out _);
+            int pos = Math.Max(1, place);
             parts.Add(n.LocalName + "[" + pos.ToString(CultureInfo.InvariantCulture) + "]");
         }
 

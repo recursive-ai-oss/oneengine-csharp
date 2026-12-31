@@ -376,8 +376,12 @@ public sealed partial class InteractivePage
             (double barWidth, double barHeight) = ScrollbarBits.ViewportSize(_page.Boxes);
             double portW = _options.ViewportWidth - ((vpBars & ScrollbarBits.Vertical) != 0 ? barWidth : 0);
             double portH = _options.ViewportHeight - ((vpBars & ScrollbarBits.Horizontal) != 0 ? barHeight : 0);
-            double dx = stuckX != 0 ? RevealDelta(target.X, target.Right, 0, portW) : NearestDelta(target.X, target.Right, 0, portW);
-            double dy = stuckY != 0 ? RevealDelta(target.Y, target.Bottom, 0, portH) : NearestDelta(target.Y, target.Bottom, 0, portH);
+            // The root's scroll-padding shrinks the viewport's optimal viewing region (CSS Scroll Snap 1 §3.2); a stuck box already is where it belongs.
+            ref readonly ComputedValues rv = ref ScrollBoxValues(viewport: true, 0);
+            double padLeft = stuckX != 0 ? 0 : PaddingOf(rv.ScrollPaddingLeft, portW), padRight = stuckX != 0 ? 0 : PaddingOf(rv.ScrollPaddingRight, portW);
+            double padTop = stuckY != 0 ? 0 : PaddingOf(rv.ScrollPaddingTop, portH), padBottom = stuckY != 0 ? 0 : PaddingOf(rv.ScrollPaddingBottom, portH);
+            double dx = stuckX != 0 ? RevealDelta(target.X, target.Right, 0, portW) : NearestDelta(target.X, target.Right, padLeft, portW - padRight);
+            double dy = stuckY != 0 ? RevealDelta(target.Y, target.Bottom, 0, portH) : NearestDelta(target.Y, target.Bottom, padTop, portH - padBottom);
             if ((dx != 0 || dy != 0) && ScrollViewportRaw(vx + dx, vy + dy))
             {
                 any = true;

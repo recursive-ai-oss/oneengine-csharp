@@ -20,10 +20,14 @@ public class CompatibilityMediaAndMixTests
     public void Webkit_transform_3d_is_a_boolean_feature_that_is_true(string query, bool matches) =>
         Assert.Equal(matches, MediaQueryList.Parse(query).Matches(StyleContext.Default.Media));
 
+    // CSS Color 5 section 3.3: weights that add up to zero leave nothing of either colour, and the mix is transparent.
     [Theory]
-    [InlineData("color-mix(in srgb, red 0%, blue)", true)]
-    [InlineData("color-mix(in srgb, red, blue 0%)", true)]
-    [InlineData("color-mix(in srgb, red 0%, blue 0%)", false)]
-    public void Color_mix_rejects_only_weights_that_add_up_to_zero(string color, bool parses) =>
-        Assert.Equal(parses, CssColor.TryParse(color, out _));
+    [InlineData("color-mix(in srgb, red 0%, blue)", 1)]
+    [InlineData("color-mix(in srgb, red, blue 0%)", 1)]
+    [InlineData("color-mix(in srgb, red 0%, blue 0%)", 0)]
+    public void Color_mix_weights_that_add_up_to_zero_give_transparent(string color, double alpha)
+    {
+        Assert.True(CssColor.TryParse(color, out CssColor mixed));
+        Assert.Equal(alpha, mixed.Alpha);
+    }
 }

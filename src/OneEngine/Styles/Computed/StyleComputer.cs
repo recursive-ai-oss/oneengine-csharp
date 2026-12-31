@@ -870,6 +870,12 @@ internal sealed partial class StyleComputer
             _r.Display = _r.Display.Blockified();
         }
 
+        if (!_webkitBox && _r.Ext.Continue == 3)
+        {
+            // CSS Overflow 4 §5.1.1: -webkit-legacy takes effect only on a -webkit-box. 4 computes to the same keyword and clamps nothing.
+            _r.Ext.Continue = 4;
+        }
+
         if (_webkitBox && !_r.Display.IsNone && !_r.Display.IsContents)
         {
             // Compatibility Standard §5.2: a -webkit-box that clamps its lines (an integer -webkit-line-clamp or a line-clamp over a vertical

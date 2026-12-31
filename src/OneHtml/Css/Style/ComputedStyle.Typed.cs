@@ -644,10 +644,15 @@ public sealed partial class ComputedStyle
             // CSS Values 4 section 10.9: a math function for an integer rounds to the nearest one, halves towards positive infinity.
             "z-index" or "order" or "column-count" or "orphans" or "widows" when text.Contains('.', StringComparison.Ordinal)
                 && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) => Math.Floor(n + 0.5).ToString("0", CultureInfo.InvariantCulture),
+            // The percentages of a palette-mix() may be calculations (CSS Values 4 section 10.9).
+            "font-palette" when text.IndexOf('(') != text.LastIndexOf('(') => SpecifiedValueText.PaletteMix(CssTree.ParseComponentValueList(text).Values, LengthContextFor(FontSizePx)) ?? "normal",
             _ when HoldsColors(pname) => GradientCentres(NormalizeColors(ChooseImageArms(pname, text))),
             _ => TextValue(pid, pname, text),
         };
-        return ComputedNumbers.Round(text);
+        text = ComputedNumbers.Round(text);
+        return text.Contains("infinity", StringComparison.Ordinal) || text.Contains("NaN", StringComparison.Ordinal)
+            ? ComputedNumbers.ClampConstants(pname, text)
+            : text;
     }
 
     private string ComputeValue(int id, bool concreteColors)
@@ -763,7 +768,7 @@ public sealed partial class ComputedStyle
             case "-webkit-border-horizontal-spacing" or "-webkit-border-vertical-spacing" when concreteColors:
                 return SpacingText(Get(id));
             case "font-stretch" or "font-width" when concreteColors:
-                return StretchText(Get(id).Text.Trim());
+                return FontWidthText(Get(id));
             case "column-width" or "column-height" when concreteColors:
                 // Multicol 1 section 3: neither may be negative, so a calc() below zero computes to zero.
                 return Get(id).Text.Trim() is { Length: > 0 } cw && !cw.Equals("auto", StringComparison.OrdinalIgnoreCase)
@@ -861,6 +866,9 @@ public sealed partial class ComputedStyle
 
         return CssQuantity.TryParse(v.Tokens, QuantityKinds.Length, out CssQuantity q) ? CssUnits.FormatNumber(q.Resolve(LengthContextFor(FontSizePx))) + "px" : null;
     }
+
+    // A size written as one font-relative, viewport or physical length, in px; null for anything else. For a reader that has no box to measure.
+    internal string? LoneSizeInPixels(string property) => PropertyIds.Get(property) is >= 0 and var id ? RelativeLengthText(Get(id), "<length>") : null;
 
     // A border or outline width: a keyword or length, in px, snapped down to a whole pixel and at least one for any visible width (CSS Backgrounds 3 section 4.2);
     // a border whose style is `none` or `hidden` has no width.

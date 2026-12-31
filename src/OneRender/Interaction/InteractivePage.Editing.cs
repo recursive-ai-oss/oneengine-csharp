@@ -314,21 +314,21 @@ public sealed partial class InteractivePage
         s.View.ScrollX = Math.Clamp(sx, 0, Math.Max(0, Math.Ceiling(total - w - 1)));
     }
 
-    // The scroll offset of a single-line field, for <c>scrollLeft</c>: of the one being edited, or one a script scrolled; negative for any other node.
-    internal double FieldScrollLeft(Node element)
+    // The scroll offset of a single-line field, for <c>scrollLeft</c>: of the one being edited, or one a script scrolled; null for any other node.
+    internal double? FieldScrollLeft(Node element)
     {
         if (Active() is { } active && _editElement.Equals(element))
         {
             if (active.Multiline)
             {
-                return -1;
+                return null;
             }
 
             SyncFieldScroll(active);
             return active.View.ScrollX;
         }
 
-        return !element.IsNull && _page.Form.TryGetText(element, out TextEditSession s) && !s.Multiline && s.View.ScrollX > 0 ? s.View.ScrollX : -1;
+        return !element.IsNull && _page.Form.TryGetText(element, out TextEditSession s) && !s.Multiline && s.View.ScrollX != 0 ? s.View.ScrollX : null;
     }
 
     // element.scrollLeft, scrollTo and scrollBy on a single-line text field move its text inside it (HTML §15.5.1).
@@ -347,8 +347,10 @@ public sealed partial class InteractivePage
 
         double zoom = control.Values.Zoom;
         double max = Math.Max(0, _queries.ScrollWidth(element) - _queries.ClientWidth(element));
-        double was = Math.Max(0, FieldScrollLeft(element)) / zoom;
-        double x = Math.Clamp(Finite(left) + (relative ? was : 0), 0, max);
+        double was = (FieldScrollLeft(element) ?? 0) / zoom;
+        // CSSOM View: in a right-to-left field the scroll origin is the right edge and the offsets run down from zero.
+        bool rtl = control.Values.Direction == DirectionKind.Rtl;
+        double x = Math.Clamp(Finite(left) + (relative ? was : 0), rtl ? -max : 0, rtl ? 0 : max);
         if (x == was)
         {
             return false;
@@ -814,9 +816,30 @@ public sealed partial class InteractivePage
         _lastTime = Math.Max(_lastTime, time);
         _editToken = ct;
         _editOutcome = InputOutcome.None;
+        int before = s.Editor.Revision;
         action(s);
         RevealCaret(s);
-        return _editOutcome | FlushStates(ct);
+        InputOutcome outcome = _editOutcome | FlushStates(ct);
+        return before == s.Editor.Revision ? outcome : outcome | RevealTypedCaret();
+    }
+
+    // For tests: typing with and without the reveal does the same layout work.
+    internal bool DisableTypedCaretReveal { get; set; }
+
+    internal int HitTesterFullWalks => _hits.FullWalks;
+
+    // Typing also brings the caret into view in the boxes around the field and in the viewport, each with its scroll-padding
+    // (CSS Scroll Snap 1 §3.2: the optimal viewing region is where scrolling brings content, whatever asked for the scroll).
+    private InputOutcome RevealTypedCaret()
+    {
+        // It reads the layout the keystroke left and forces none: what listeners have changed since waits for the host's next flush.
+        if (DisableTypedCaretReveal || Active() is null || _editElement.IsNull || !FocusRules.IsRendered(_editElement, _page.Styled)
+            || !TryEditRect(composition: false, out Rect caret))
+        {
+            return InputOutcome.None;
+        }
+
+        return ScrollIntoViewCore(_editElement, caret);
     }
 
     // A textarea scrolls to keep the caret in view (a single-line field does it while painting, see Painter.Editing).
@@ -978,6 +1001,7 @@ public sealed partial class InteractivePage
         _editToken = ct;
         _editOutcome = InputOutcome.None;
         ReadControlAttributes(_editElement, s);
+        int before = s.Editor.Revision;
         KeyInput turned = input with { Key = TurnArrow(input.Key ?? string.Empty, FrameOfElement(_editElement)) };
         bool handled = s.HandleKey(_editHost!, in turned);
         if (!handled && input.Key == "Enter" && !s.Multiline)
@@ -1004,6 +1028,11 @@ public sealed partial class InteractivePage
             if (s.UpdateBlink(input.Time))
             {
                 _editOutcome |= InputOutcome.EditChanged;
+            }
+
+            if (before != s.Editor.Revision)
+            {
+                _editOutcome |= RevealTypedCaret();
             }
         }
 

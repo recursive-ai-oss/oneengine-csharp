@@ -634,10 +634,97 @@ public sealed class RegisteredProperty
             case "custom-ident":
                 return r.Kind(i) == CssTokenKind.Ident && CssWideKeywords.FromName(r.Name(i, out _)) == CssWideKeyword.None && !r.IsIdent(i, "default") ? Raw(r, i) : null;
             case "transform-function":
-                return r.Kind(i) == CssTokenKind.Function && ValueGrammar.ValidateNamed("transform-function", r.Sub(i, r.Next(i))) ? Raw(r, i) : null;
+                return r.Kind(i) == CssTokenKind.Function && ValueGrammar.ValidateNamed("transform-function", r.Sub(i, r.Next(i))) ? TransformFunction(r, i, in ctx, independentOnly) : null;
             default:
                 return null;
         }
+    }
+
+    // The computed form of a transform function: its lengths absolute and its math functions worked out (Properties and Values API 1
+    // section 2.4). The text stays as written where neither applies.
+    private static string? TransformFunction(TokenRange r, int i, in LengthContext ctx, bool independentOnly)
+    {
+        TokenRange inner = r.Inner(i);
+        var sb = new StringBuilder();
+        bool changed = false;
+        for (int a = inner.SkipWs(inner.From); a < inner.To; a = inner.SkipWs(inner.Next(a)))
+        {
+            if (inner.Kind(a) == CssTokenKind.Comma)
+            {
+                sb.Append(", ");
+                continue;
+            }
+
+            string? computed = null;
+            if (inner.Kind(a) == CssTokenKind.Function)
+            {
+                computed = TransformMath(inner, a, in ctx, independentOnly);
+                if (computed is null)
+                {
+                    return null;
+                }
+            }
+            else if (inner.Kind(a) == CssTokenKind.Dimension && CssQuantity.TryParse(inner, a, QuantityKinds.Length, null, out CssQuantity q, out _))
+            {
+                if (independentOnly && !Independent(q))
+                {
+                    return null;
+                }
+
+                computed = Supported(q.Resolve(in ctx)) + "px";
+            }
+
+            if (sb.Length > 0 && sb[^1] != ' ')
+            {
+                sb.Append(' ');
+            }
+
+            string written = Raw(inner, a);
+            changed |= computed is not null && computed != written;
+            sb.Append(computed ?? written);
+        }
+
+        if (!changed)
+        {
+            return Raw(r, i);
+        }
+
+        string whole = Raw(r, i);
+        return whole[..(whole.IndexOf('(', StringComparison.Ordinal) + 1)] + sb + ")";
+    }
+
+    // A math function among a transform function's arguments, worked out.
+    private static string? TransformMath(TokenRange r, int i, in LengthContext ctx, bool independentOnly)
+    {
+        if (CssQuantity.TryParse(r, i, QuantityKinds.Number, null, out CssQuantity q, out _))
+        {
+            return Supported(q.Resolve(in ctx, 1));
+        }
+
+        if (CssQuantity.TryParse(r, i, QuantityKinds.Angle, null, out q, out _))
+        {
+            return Supported(q.Resolve(in ctx)) + "deg";
+        }
+
+        if (!CssQuantity.TryParse(r, i, QuantityKinds.LengthPercentage, null, out q, out _) || (independentOnly && !Independent(q)))
+        {
+            return null;
+        }
+
+        if (!q.IsPercentage)
+        {
+            return Supported(q.Resolve(in ctx)) + "px";
+        }
+
+        // A sum with a percentage stays a calculation, where an infinity is written as CSS writes it.
+        return q.Calc is null ? Supported(q.Value) + "%" : SpecifiedValueText.TryMath(r, i, out string? mixed, ctx) ? mixed : q.ToCss();
+    }
+
+    // CSS Values 4 section 10.9: a top-level calculation's NaN is zero, and a value beyond the supported range is clamped to it.
+    private static string Supported(double v)
+    {
+        const double Largest = 33554400;
+        return CssUnits.FormatNumber(double.IsNaN(v) ? 0 : Math.Clamp(v, -Largest, Largest));
     }
 
     // An <image> is not the keyword none; light-dark() of two images (or none) is an image too.

@@ -704,6 +704,11 @@ public sealed partial class Stylesheet
             {
                 throw Syntax("The at-rule is unknown or misses its block.");
             }
+
+            if (rule.AsLayer() is { IsValid: false })
+            {
+                throw Syntax("The @layer rule's names are invalid.");
+            }
         }
 
         if (nested && rule.AtRuleKind is AtRuleKind.Import or AtRuleKind.Namespace)

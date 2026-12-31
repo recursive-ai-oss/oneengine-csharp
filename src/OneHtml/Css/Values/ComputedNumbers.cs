@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 
@@ -231,4 +232,115 @@ internal static class ComputedNumbers
 
         return Math.Min(i, t.Length);
     }
+
+    /// <summary>
+    /// A computed value with each infinite or not-a-number constant written as the finite value a property can hold: CSS Values 4
+    /// section 10.9 clamps an infinity to the largest supported value and turns NaN into zero. The limits are those Chrome reports.
+    /// Text with a string in it is left alone. Outside <c>calc()</c> the words <c>infinity</c> and <c>NaN</c> are identifiers
+    /// (a font family, an animation or grid line name), so there they are rewritten only for the properties that take no identifier.
+    /// </summary>
+    public static string ClampConstants(string property, string text)
+    {
+        if (text.AsSpan().IndexOfAny('"', '\'') >= 0 || text.Contains("url(", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        StringBuilder? sb = null;
+        int copied = 0;
+        bool bare = NumericProperties.Contains(property);
+        for (int i = 0; i < text.Length; i++)
+        {
+            // A constant is a whole word: not part of a name.
+            if (i > 0 && IsNameChar(text[i - 1]))
+            {
+                continue;
+            }
+
+            ReadOnlySpan<char> rest = text.AsSpan(i);
+            bool wrapped = rest.StartsWith("calc(", StringComparison.Ordinal);
+            if (!wrapped && !bare)
+            {
+                continue;
+            }
+
+            int at = wrapped ? 5 : 0;
+            bool negative = rest[at..].StartsWith("-", StringComparison.Ordinal);
+            at += negative ? 1 : 0;
+            bool nan = rest[at..].StartsWith("NaN", StringComparison.Ordinal);
+            if (!nan && !rest[at..].StartsWith("infinity", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            at += nan ? 3 : 8;
+            if (wrapped && rest[at..].StartsWith(" * 1", StringComparison.Ordinal))
+            {
+                at += 4;
+            }
+
+            int unitStart = at;
+            while (at < rest.Length && (char.IsAsciiLetter(rest[at]) || rest[at] == '%'))
+            {
+                at++;
+            }
+
+            ReadOnlySpan<char> unit = rest[unitStart..at];
+            if (wrapped)
+            {
+                if (at >= rest.Length || rest[at] != ')')
+                {
+                    continue;
+                }
+
+                at++;
+            }
+            else if (at < rest.Length && IsNameChar(rest[at]))
+            {
+                continue;
+            }
+
+            (double limit, string suffix) = unit switch
+            {
+                "" when property is "z-index" => (negative ? 2147483648.0 : 2147483647.0, string.Empty),
+                "" => (double.MaxValue, string.Empty),
+                "s" or "ms" => (double.MaxValue, unit.ToString()),
+                "%" when property is "scale" => (double.MaxValue, string.Empty),
+                "%" when property is "translate" => (float.MaxValue, "%"),
+                "deg" or "grad" or "rad" or "turn" => (0, string.Empty),
+                _ => (33554400.0, "px"),
+            };
+            // An angle stays as written: it is reduced where it is used.
+            if (limit == 0)
+            {
+                i += at - 1;
+                continue;
+            }
+
+            double value = nan ? 0 : negative ? -limit : limit;
+            string number = property is "z-index" && !nan ? value.ToString("0", CultureInfo.InvariantCulture) : Format(value);
+            (sb ??= new StringBuilder()).Append(text, copied, i - copied).Append(number).Append(suffix);
+            copied = i + at;
+            i = copied - 1;
+        }
+
+        return sb?.Append(text, copied, text.Length - copied).ToString() ?? text;
+    }
+
+    private static bool IsNameChar(char c) => IsIdentChar(c) || char.IsAsciiDigit(c) || c == '-';
+
+    // Properties whose value holds numbers, lengths or times and no author-chosen identifier.
+    private static readonly FrozenSet<string> NumericProperties = new[]
+    {
+        "animation-delay", "animation-duration", "animation-iteration-count", "transition-delay", "transition-duration",
+        "width", "height", "min-width", "min-height", "max-width", "max-height", "block-size", "inline-size", "flex-basis",
+        "top", "right", "bottom", "left", "inset",
+        "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+        "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+        "border-width", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+        "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+        "outline-width", "outline-offset", "column-width", "column-height", "column-count", "column-gap", "row-gap", "gap",
+        "font-size", "line-height", "letter-spacing", "word-spacing", "text-indent", "vertical-align", "tab-size",
+        "flex-grow", "flex-shrink", "order", "z-index", "orphans", "widows", "opacity", "zoom", "scale", "translate",
+    }.ToFrozenSet(StringComparer.Ordinal);
 }

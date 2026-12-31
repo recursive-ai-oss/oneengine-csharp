@@ -295,12 +295,13 @@ public sealed partial class HtmlFrontEnd
             && !(_tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, default, out _, out _));
     }
 
-    // An img whose chosen source the host leaves empty shows no image yet, such as a lazy one it has not fetched (HTML §4.8.4.3). An image
+    // An img whose chosen source the host leaves empty, or whose file it says is pending, shows no image yet, such as a lazy one (HTML §4.8.4.3). An image
     // that did load and has no size of its own is another case: it takes the default size of replaced content.
     private bool IsImageNotFetched(LayoutNode element, StyleId style)
     {
         ref readonly ComputedValues v = ref _tree.Styles[style];
-        return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None && ShowsNothing(element);
+        return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None
+            && (ShowsNothing(element) || (element.LocalName.Equals("img", StringComparison.Ordinal) && _tree.Resolver?.IsImagePending(element) == true));
     }
 
     private bool ShowsNothing(LayoutNode element) =>
@@ -1241,8 +1242,10 @@ public sealed partial class HtmlFrontEnd
                 // The bar that scrolls the lines takes room along them, whenever it may show; the other one takes room across them only when it
                 // always shows (HTML section 15.5.17: cols and rows size the text, and scrollbars are outside it).
                 bool vertical = IsVertical(in v);
-                bool bar = (vertical ? v.OverflowX : v.OverflowY) is OverflowKind.Auto or OverflowKind.Scroll;
-                double across = (vertical ? v.OverflowY : v.OverflowX) == OverflowKind.Scroll ? FormMetrics.ScrollbarWidth : 0;
+                // CSS Scrollbars 1 §3: with scrollbar-width: none there is no bar to leave room for.
+                bool bars = v.ScrollbarWidth != ScrollbarWidthKind.None;
+                bool bar = bars && (vertical ? v.OverflowX : v.OverflowY) is OverflowKind.Auto or OverflowKind.Scroll;
+                double across = bars && (vertical ? v.OverflowY : v.OverflowX) == OverflowKind.Scroll ? FormMetrics.ScrollbarWidth : 0;
                 IosFieldPadding(element, ref v);
                 if (v.Ext.FieldSizingContent)
                 {

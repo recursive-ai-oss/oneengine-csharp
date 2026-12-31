@@ -584,13 +584,7 @@ public sealed partial class BoxTree
             int b = _created[i];
             if (_fresh[b] == 1 && _dirty[b] == 0)
             {
-                _dirty[b] = 1;
-                if (_dirtyCount == _dirtyList.Length)
-                {
-                    Array.Resize(ref _dirtyList, _dirtyList.Length * 2);
-                }
-
-                _dirtyList[_dirtyCount++] = b;
+                ListDirty(b);
                 MarkOwnOnly(b);
             }
         }

@@ -1470,9 +1470,11 @@ public sealed partial class BlockLayoutEngine
 
             if (v.MinWidth.Kind == LengthKind.CalcSize)
             {
-                // The automatic minimum is 0, or the min-content size of a box with a preferred ratio (CSS Sizing 4 §5.2).
+                // The automatic minimum is 0, or the min-content size of a box with a preferred ratio (CSS Sizing 4 §5.2); a content
+                // keyword as the basis stands for the content's own size.
                 double am = v.AspectRatio > 0 ? ia : 0;
-                CalcSizePair(v.MinWidth.CalcSize!, am, am, ph, borderBox, out double lo, out double hi);
+                bool automatic = CalcSizeBasisIsAuto(v.MinWidth);
+                CalcSizePair(v.MinWidth.CalcSize!, automatic ? am : ia, automatic ? am : ib, ph, borderBox, out double lo, out double hi);
                 a = Math.Max(a, lo);
                 b = Math.Max(b, hi);
             }

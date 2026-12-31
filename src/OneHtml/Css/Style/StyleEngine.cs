@@ -3340,6 +3340,11 @@ internal sealed partial class StyleEngine
             spacing |= slot == PropertyIds.BorderHorizontalSpacing || slot == PropertyIds.BorderVerticalSpacing;
             bool isInherited = PropertyIds.Inherited[slot];
             StyleValue? resolved = ResolveValue(slot, v, parent, custom, ref expansions);
+            if (resolved is not null && ReadsParentFont(slot, resolved))
+            {
+                resolved = ComputedStyle.OfParentFont(slot, resolved, parent, InitialFontLengths());
+            }
+
             usesContainerUnits |= resolved is not null && resolved.UsesContainerUnits;
             // resolved == null means "unset by default": inherit if the property inherits, else the initial value.
             if (resolved is null)
