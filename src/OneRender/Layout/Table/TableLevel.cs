@@ -163,6 +163,9 @@ internal sealed class TableLevel
     public TableEdge[] Horizontal = [];
     public TableEdge[] Vertical = [];
 
+    /// <summary>Scratch for collapsed borders: the fragment of the cell in each grid slot, or -1.</summary>
+    public int[] Slots = [];
+
     // The table's own border and padding as used (collapsing tables have half the outer collapsed borders and no padding).
     public double Bt, Br, Bb, Bl, Pt, Pr, Pb, Pl;
     public TableEdge Tt, Tr, Tb, Tl;

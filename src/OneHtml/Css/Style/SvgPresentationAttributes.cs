@@ -36,6 +36,9 @@ internal static class SvgPresentationAttributes
     // The same for properties whose value is a list of lengths.
     private static readonly FrozenSet<string> UnitlessLengthList = FrozenSet.ToFrozenSet(["stroke-dasharray", "transform-origin"], StringComparer.Ordinal);
 
+    /// <summary>Whether an attribute of this name in no namespace, on an element of this name, can add a declaration.</summary>
+    public static bool Maps(string tag, string name) => Plain.Contains(name) || Special(tag, name) is not null;
+
     /// <summary>Appends the declarations of an SVG element's presentation attributes to <paramref name="sb"/>.</summary>
     public static void Append(Node element, ref StringBuilder? sb)
     {
