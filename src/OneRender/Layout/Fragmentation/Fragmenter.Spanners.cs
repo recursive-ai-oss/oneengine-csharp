@@ -82,6 +82,7 @@ internal sealed partial class Fragmenter
                 {
                     // Nothing precedes the spanner in this block: the part before it would only make an empty column.
                     tree.UnlinkChild(root, prev, cur);
+                    tree.DropEmptyPiece(cur);
                 }
 
                 prev = spanner;
@@ -92,6 +93,7 @@ internal sealed partial class Fragmenter
             if (lifted && IsEmptyPiece(cur))
             {
                 tree.UnlinkChild(root, prev, cur);
+                tree.DropEmptyPiece(cur);
             }
             else
             {
