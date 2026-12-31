@@ -12,6 +12,8 @@ public class UnstyledPseudoStyleTests
     [InlineData(PseudoElementKind.After)]
     [InlineData(PseudoElementKind.Backdrop)]
     [InlineData(PseudoElementKind.Marker)]
+    [InlineData(PseudoElementKind.FirstLine)]
+    [InlineData(PseudoElementKind.FirstLetter)]
     public void It_inherits_from_the_element_and_stands_for_no_box(PseudoElementKind kind)
     {
         Document doc = Document.Parse("<!doctype html><p id=p style='color:red;width:9px'>x</p>");

@@ -826,7 +826,7 @@ public sealed partial class DocumentStyles
 
     /// <summary>
     /// What <c>getComputedStyle()</c> reads for a pseudo-element (CSSOM section 7.2): <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>'s style, and for
-    /// <c>::before</c>, <c>::after</c>, <c>::marker</c> and <c>::backdrop</c>, which every element answers for, the style the pseudo-element would have
+    /// <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::backdrop</c>, <c>::first-line</c> and <c>::first-letter</c>, which every element answers for, the style the pseudo-element would have
     /// when that gives none: initial and user agent values over what it inherits from the element. Such a style stands for no box.
     /// </summary>
     /// <param name="element">An element of <see cref="Document"/>.</param>
@@ -840,7 +840,8 @@ public sealed partial class DocumentStyles
             return styled;
         }
 
-        if (kind is not (PseudoElementKind.Before or PseudoElementKind.After or PseudoElementKind.Marker or PseudoElementKind.Backdrop))
+        if (kind is not (PseudoElementKind.Before or PseudoElementKind.After or PseudoElementKind.Marker or PseudoElementKind.Backdrop
+            or PseudoElementKind.FirstLine or PseudoElementKind.FirstLetter))
         {
             return null;
         }
