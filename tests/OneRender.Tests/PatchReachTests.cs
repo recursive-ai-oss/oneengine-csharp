@@ -14,7 +14,7 @@ public sealed class PatchReachTests
 {
     private const int W = 400, H = 300;
 
-    private sealed class View
+    internal sealed class View
     {
         private readonly PaintOptions _options;
 
@@ -145,13 +145,20 @@ public sealed class PatchReachTests
         view.Check(null, "hovered");
         Assert.True(view.List.Current.Count > items, "nothing was underlined");
     }
+}
+
+// Counted alone: nothing else may allocate or collect meanwhile.
+[Collection("AllocationCounts")]
+public sealed class PatchReachAllocationTests
+{
+    private const int W = 400, H = 300;
 
     // Hovering on a page with a missing image and a table with collapsed borders is patched, but for the paint that now and then clears out what
     // replaced ranges left behind; the patches allocate nothing once warm.
     [Fact]
     public void HoveringALinkInATableOfAPageWithAMissingImageAllocatesNothingOnceWarm()
     {
-        var view = new View("<style>body{margin:0;font-size:10px}table{border-collapse:collapse}td{border:1px solid black;width:100px}a{text-decoration:none}a:hover{text-decoration:underline}"
+        var view = new PatchReachTests.View("<style>body{margin:0;font-size:10px}table{border-collapse:collapse}td{border:1px solid black;width:100px}a{text-decoration:none}a:hover{text-decoration:underline}"
             + "#m{background:url(gone.png) #ccc;height:10px}</style><table><tr><td><a href=x>link</a></td><td>two</td></tr></table><div id=m></div>" + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
         var options = new PaintOptions(W, H) { Fonts = FontProviders.CreateDefault(), Scroll = view.Page.Page.Scroll };
         view.Page.Repaint(view.Painter, view.List, in options);
