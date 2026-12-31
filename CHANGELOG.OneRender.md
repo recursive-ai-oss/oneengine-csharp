@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `width: stretch` on a box in an opposed block flow leaves out the margins its parent lets through.
 - A vertical column flex container keeps its synthesized baseline group on the right side under `wrap-reverse` and right-to-left direction.
 - `flex-basis: min-content` and `max-content` of an item in the other writing direction size its turned content.
+### Added (events on scroll markers)
+
+- `TryGetEventPseudoElement` names `::scroll-marker` (`PseudoElementTarget.ScrollMarker`) for pointer, mouse, click and double-click events on an element's marker.
 
 ### Fixed (hover after a top layer change)
 

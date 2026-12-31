@@ -1,4 +1,6 @@
+using System.Linq;
 using OneRender.Image;
+using OneRender.Layout;
 using OneRender.Interaction;
 using OneRender.TestSupport;
 using RecursiveAI.OneHtml;
@@ -60,6 +62,34 @@ public class ScrollPartClickTests
         Assert.Equal((1, 0), (scroller, target));
         Click(p, 5, 5);
         Assert.Equal((2, 1), (scroller, target));
+    }
+
+    [Fact]
+    public void EventsOnAMarkerNameItAsThePseudoElement()
+    {
+        (MutableDocument md, InteractivePage p) = Open("<style>#s{width:200px;height:100px;overflow:scroll;scroll-marker-group:before}#s::scroll-marker-group{height:20px}"
+            + "li{height:100px}li::scroll-marker{content:'S';display:block;width:40px;height:20px}</style><ul id=s><li id=a>x</li></ul>");
+        MutableNode item = md.GetElementById("a");
+        var seen = new List<string>();
+        foreach (string type in new[] { "pointerdown", "mousedown", "mouseup", "click", "dblclick", "mouseover" })
+        {
+            item.AddEventListener(type, e => seen.Add(e.Type + " " + (p.TryGetEventPseudoElement(e, out PseudoElementTarget pseudo, out _) ? pseudo : PseudoElementTarget.None)));
+        }
+
+        bool own = false;
+        item.AddEventListener("pointerdown", e => own = e.HasOwnActivation);
+        Rect box = p.GetScrollControls(Ix.Id(p, "s")).Single(c => c.Kind == ScrollControlKind.Marker).Bounds;
+        double x = box.X + 5, y = box.Y + 5;
+        Click(p, x, y);
+        Click(p, x, y);
+
+        Assert.True(own);
+        Assert.Contains("click ScrollMarker", seen);
+        Assert.Contains("dblclick ScrollMarker", seen);
+        Assert.Contains("pointerdown ScrollMarker", seen);
+        Assert.Contains("mouseup ScrollMarker", seen);
+        Assert.Contains("mouseover None", seen);
+        Assert.DoesNotContain("mouseover ScrollMarker", seen);
     }
 
     [Fact]
