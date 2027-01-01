@@ -90,6 +90,16 @@ public class StaticPositionAndDefiniteSizeTests
         Assert.Equal((size, size), (Box(p, "a").Width, Box(p, "a").Height));
     }
 
+    // CSS Position 3 section 5.3: a box running the other way in a vertical container is not orthogonal to it, and one aligned away from
+    // `stretch` along its lines keeps the length of its content between the insets.
+    [Fact]
+    public void AnOpposedVerticalBoxAlignedToTheStartKeepsItsContentHeight()
+    {
+        InteractivePage p = Ix.Page("<div style='writing-mode:vertical-lr;position:relative;width:40px;height:40px'>"
+            + "<div id=a style='writing-mode:vertical-rl;position:absolute;inset:0;justify-self:start'><div style='width:20px;height:20px'></div></div></div>");
+        Assert.Equal(20, Box(p, "a").Height, 3);
+    }
+
     // CSS Position 3 section 3.2: a percentage height is definite for the content width also when the containing block's height comes from its content.
     [Fact]
     public void APercentageHeightAgainstAContentHeightReachesTheContentWidth()

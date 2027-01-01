@@ -965,7 +965,8 @@ public sealed partial class BlockLayoutEngine
                     replacedH = Math.Max(measuredH, cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv);
                 }
 
-                if (fillH && !fillW && v.Width.Kind == LengthKind.Auto && c.Context != FormattingContext.Table && !(v.AspectRatio > 0))
+                if (fillH && !fillW && v.Width.Kind == LengthKind.Auto && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb)
+                    && c.Context != FormattingContext.Table && !(v.AspectRatio > 0))
                 {
                     // The lines are as long as the insets leave, and what is sized from that length is measured with it (CSS Position 3 section 5.3).
                     sizeW = OrthogonalContentWidth(c, replacedH);
