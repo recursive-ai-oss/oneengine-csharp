@@ -46,6 +46,12 @@ internal static partial class SvgSerializer
                 goto advance;
             }
 
+            // A shadow's copy repeats what is painted, not the sheets inside it.
+            if (shadowColor is not null && n.Kind == NodeKind.Element && n.LocalName == "style")
+            {
+                goto advance;
+            }
+
             if (n.Kind == NodeKind.Element)
             {
                 StyledTree.SvgMotionState? moving = animated?.Invoke(n);
@@ -235,6 +241,12 @@ internal static partial class SvgSerializer
 
                 foreach (Attr a in n.Attributes)
                 {
+                    // The mark of the copies written here is never taken from the document.
+                    if (a.QualifiedName == HtmlFrontEnd.SvgCopyMarker)
+                    {
+                        continue;
+                    }
+
                     if (shadowColor is not null && a.QualifiedName == "id")
                     {
                         continue;
@@ -372,7 +384,7 @@ internal static partial class SvgSerializer
                     foreach ((string name, string value) in added)
                     {
                         if (n.HasAttribute(name) || (name == "href" && n.HasAttribute("xlink:href")) || (geometry is not null && IsOverridden(geometry, name))
-                            || !IsAttributeName(name) || (name == "transform" && (cssTransformDeclared || !SvgTransformSyntax.IsValid(value))))
+                            || !IsAttributeName(name) || name == HtmlFrontEnd.SvgCopyMarker || (name == "transform" && (cssTransformDeclared || !SvgTransformSyntax.IsValid(value))))
                         {
                             continue;
                         }

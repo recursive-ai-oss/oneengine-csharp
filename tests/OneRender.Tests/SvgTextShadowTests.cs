@@ -40,4 +40,28 @@ public class SvgTextShadowTests
         page.HandlePointer(Ix.Move(30, 30, 2));
         Assert.Equal("t", Ix.IdOf(page.HoveredElement));
     }
+
+    [Fact]
+    public void APagesOwnElementCannotPassForACopy()
+    {
+        string html = Ix.Head + "<svg width=200 height=80 style='display:block'><g data-or-copies><rect id=r x=0 y=0 width=50 height=50 /></g></svg></body></html>";
+        var page = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        page.HandlePointer(Ix.Move(10, 10, 1));
+        Assert.Equal("r", Ix.IdOf(page.HoveredElement));
+    }
+
+    private static byte[] Shadowed(string shadow) => Pixels($"<svg width=200 height=80 style='text-shadow:{shadow}'><text x=10 y=40>Hello</text></svg>");
+
+    [Fact]
+    public void AShadowFarAwayDrawsNothing() => Assert.Equal(Shadowed("none"), Shadowed("grey 1e300px 10px"));
+
+    [Fact]
+    public void AnOffsetWithoutAUnitIsNotCopied() => Assert.NotEqual(Shadowed("grey 10px 10px"), Shadowed("grey 10 10"));
+
+    [Fact]
+    public void ASheetInsideTheTextStillApplies()
+    {
+        const string body = "<svg width=200 height=80 style='text-shadow:grey 10px 10px'><text x=10 y=40>Hel<style>tspan{{fill:red}}</style><tspan>lo</tspan></text></svg>";
+        Assert.NotEmpty(Pixels(body));
+    }
 }

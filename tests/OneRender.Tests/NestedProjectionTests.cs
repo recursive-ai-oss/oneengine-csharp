@@ -67,6 +67,31 @@ public class NestedProjectionTests
     }
 
     [Fact]
+    public void AppendedContentKeepsTheCap()
+    {
+        var list = new DisplayList();
+        for (int i = 0; i < 3; i++)
+        {
+            list.PushTransform3D(new ItemId((ulong)i + 2000), Tilt);
+        }
+
+        list.Append(Nest(3), 5UL << 40);
+        for (int i = 0; i < 3; i++)
+        {
+            list.PopTransform();
+        }
+
+        int projections = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            projections += list[i].Kind == ItemKind.PushTransform3D ? 1 : 0;
+        }
+
+        Assert.Equal(4, projections);
+        Assert.InRange(Width(list), 30, 49);
+    }
+
+    [Fact]
     public void APerspectiveInsideAPerspectiveIsKeptByThePainter()
     {
         const string style = "<!DOCTYPE html><style>body{margin:0;perspective:500px}.o{width:100px;height:100px;transform:rotateY(50deg);perspective:500px}"

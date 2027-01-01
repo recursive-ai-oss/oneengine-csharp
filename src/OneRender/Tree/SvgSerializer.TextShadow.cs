@@ -14,6 +14,7 @@ namespace OneRender.Tree;
 internal static partial class SvgSerializer
 {
     private const int MaxTextShadows = 8;
+    private const double MaxOffset = 1e6;
 
     private static readonly int TextShadowId = PropertyIds.Get("text-shadow"), FillId = PropertyIds.Get("fill"), StrokeId = PropertyIds.Get("stroke"),
         FillOpacityId = PropertyIds.Get("fill-opacity"), StrokeOpacityId = PropertyIds.Get("stroke-opacity");
@@ -148,13 +149,21 @@ internal static partial class SvgSerializer
 
     private static bool TryPixels(string part, ComputedStyle style, SvgLengthEnv? lengths, out double px)
     {
-        string text = lengths?.Lower(part, style.FontSizePx) ?? part;
-        if (text.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+        // Backgrounds 3 section 7.2: an offset is a length, and only zero may leave out its unit.
+        if (double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out px))
         {
-            return double.TryParse(text.AsSpan(0, text.Length - 2), NumberStyles.Float, CultureInfo.InvariantCulture, out px) && double.IsFinite(px);
+            return px == 0;
         }
 
-        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out px) && double.IsFinite(px);
+        string text = lengths?.Lower(part, style.FontSizePx) ?? part;
+        ReadOnlySpan<char> number = text.EndsWith("px", StringComparison.OrdinalIgnoreCase) ? text.AsSpan(0, text.Length - 2) : text;
+        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out px) || !double.IsFinite(px))
+        {
+            return false;
+        }
+
+        px = Math.Clamp(px, -MaxOffset, MaxOffset);
+        return true;
     }
 
     private static List<string> SplitOutsideParentheses(string text, char separator)
