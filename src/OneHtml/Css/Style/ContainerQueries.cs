@@ -986,7 +986,8 @@ internal static class ContainerEvaluator
     /// <param name="env">Sizes and ancestor styles.</param>
     /// <param name="memo">Answers already found for this element.</param>
     /// <param name="meter">Counts the elements looked at, when the work is limited.</param>
-    public static bool Holds(ContainerCondition chain, int element, bool inclusive, ContainerEnv env, Dictionary<ContainerCondition, bool> memo, MatchMeter? meter = null)
+    /// <param name="beside">True for a box beside its originating element's: style and scroll-state queries still ask that element.</param>
+    public static bool Holds(ContainerCondition chain, int element, bool inclusive, ContainerEnv env, Dictionary<ContainerCondition, bool> memo, MatchMeter? meter = null, bool beside = false)
     {
         for (ContainerCondition? c = chain; c is not null; c = c.Outer)
         {
@@ -1001,7 +1002,7 @@ internal static class ContainerEvaluator
                 ContainerAnswers answers = env.Rent();
                 foreach (ContainerQuery q in c.Queries)
                 {
-                    Tri answer = Evaluate(q, element, inclusive, env, answers, out int looked);
+                    Tri answer = Evaluate(q, element, inclusive, beside, env, answers, out int looked);
                     if (meter is { UserAgentOnly: false })
                     {
                         meter.Steps += 16L * Math.Max(1, looked);
@@ -1028,7 +1029,7 @@ internal static class ContainerEvaluator
         return true;
     }
 
-    private static Tri Evaluate(ContainerQuery q, int element, bool inclusive, ContainerEnv env, ContainerAnswers answers, out int looked)
+    private static Tri Evaluate(ContainerQuery q, int element, bool inclusive, bool beside, ContainerEnv env, ContainerAnswers answers, out int looked)
     {
         // The elements the search looks at, those behind a kept answer included.
         looked = 0;
@@ -1039,7 +1040,7 @@ internal static class ContainerEvaluator
 
         // A name or a size axis only an element with a container-type or a container-name can give, so the search visits those alone.
         bool containersOnly = q.Name is not null || (q.Need & ~(ContainerNeed.Style | ContainerNeed.Function)) != 0;
-        int start = inclusive ? element : env.ParentElement(element);
+        int start = inclusive || beside && (q.Need & ~(ContainerNeed.Style | ContainerNeed.ScrollState)) == 0 ? element : env.ParentElement(element);
         if (start >= 0 && containersOnly)
         {
             start = answers.Nearest(start, env);
@@ -1544,7 +1545,8 @@ internal static class ContainerEvaluator
             SubstitutionResult sub = VarSubstitution.Substitute(list, subject.Custom, null, counting ?? (subject.Attribute is { } get ? new AttrScope(get) : null));
             if (!sub.IsValid)
             {
-                return Tri.Unknown;
+                // A failed var() leaves the guaranteed-invalid value, which matches a property that has no value.
+                return sub.Status != SubstitutionStatus.InvalidAtComputedValueTime ? Tri.Unknown : has ? Tri.False : Tri.True;
             }
 
             query = sub.Text;

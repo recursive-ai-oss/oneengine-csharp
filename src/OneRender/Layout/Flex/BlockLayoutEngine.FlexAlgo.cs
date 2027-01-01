@@ -474,9 +474,9 @@ public sealed partial class BlockLayoutEngine
             it.Flags |= last ? BaselineFlag | LastBaselineFlag : BaselineFlag;
             // Items whose baselines lie on the same side share one group (§9.3): an item's first baseline sits at its block-start side, its
             // last one at the other. An item with a synthesized baseline goes with the container.
-            // A vertical column's item with lines across the main axis has a synthesized baseline; its group starts where the writing mode
-            // does, which wrap-reverse puts at the line's end.
-            bool end = last ^ (!row && !alongMain && cv.WritingMode != WritingModeKind.HorizontalTb && cv.FlexWrap is FlexWrapKind.WrapReverse or FlexWrapKind.BalanceReverse);
+            // A vertical column's item with lines across the main axis has a synthesized baseline. Its group starts at the line's cross start
+            // as it is for left-to-right text, wrap-reverse or not, so right-to-left text finds it at the line's end (observed in Chrome).
+            bool end = last ^ (!row && !alongMain && cv.WritingMode != WritingModeKind.HorizontalTb && cv.Direction == DirectionKind.Rtl);
             if (alongMain)
             {
                 bool lowSide = StartIsLow(iv.OwnFrame, iv.Direction == DirectionKind.Rtl, crossVertical) != last;
@@ -621,6 +621,25 @@ public sealed partial class BlockLayoutEngine
                 // CSS Values 5 calc-size() on a column's flex-basis: the basis keyword is measured by the content-height trial, and the
                 // calculation runs on that size when the trial is back (see FlexResolve).
                 it.Flags |= BasisCalcFlag;
+            }
+            else if (fb.Kind is LengthKind.MinContent or LengthKind.MaxContent && IsOrthogonalFlowRoot(k))
+            {
+                // An orthogonal item's width is its content's block size and its height its lines' length (CSS Writing Modes 4 section 7.3),
+                // so each keyword names a size of the turned content (Flexbox 1 section 9.2 step 3).
+                if (row)
+                {
+                    // The stretched height of a single-line container's item is definite, and its content is measured at it (section 9.8).
+                    basis = it.Align == AlignKind.Stretch && (mask & 12) == 0 && !fx.Wrap && !double.IsNaN(fx.SpecH)
+                        ? OrthogonalContentWidth(k, Math.Max(0, fx.SpecH - it.CS - it.CE - it.PBCross))
+                        : OrthogonalContentWidth(k);
+                }
+                else
+                {
+                    GetOrthogonalInner(k, out double innerMin, out double innerMax);
+                    basis = fb.Kind == LengthKind.MinContent ? innerMin : innerMax;
+                }
+
+                basis = double.IsFinite(basis) ? Math.Max(0, basis) : double.NaN;
             }
             else if (row)
             {

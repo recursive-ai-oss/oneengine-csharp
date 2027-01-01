@@ -142,6 +142,13 @@ each line breaks on its own; a forced break before the first item of a later lin
 put it below the container's start (Chrome 156, from the reftests `css-break/flexbox/multi-line-column-flex-fragmentation-039` and
 `-040`).
 
+**Grids at a break.** The space between the items of a grid is tracks, gutters and the items' own margins, not margins between
+siblings (Grid 2 section 12). A break cuts off no more than a gutter, in grids of automatic height too; rows with nothing in them
+run to the end of the fragmentainer and are cut there, and a forced break before a row is taken after the empty rows above it. A
+subgrid of rows fragments with the rows of the grid that owns them: it does not end with its own last item before the break, and
+content a break moves inside it overflows it rather than growing the owner's rows. A subgrid with a gutter of its own loses only
+what the break cuts of that gutter (Chrome 156, from the reftests under `css-gaps/grid/`).
+
 **Floats at a forced page break.** A float whose margin box starts before a forced break and ends within that page stays on the page,
 also when its border box lies below the break (Break 3 section 4.1: parallel flows).
 

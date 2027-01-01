@@ -824,6 +824,21 @@ public sealed partial class DocumentStyles
         return (!contextual && PseudoNames.CarriesOver(kind) ? _pseudo : LocalPseudo()).GetOrAdd(key, built);
     }
 
+    // Whether the nearest scroll container above the element (the root when none is) asks for a marker group.
+    private bool HasMarkerGroup(Node element)
+    {
+        for (Node a = element.Parent; a.IsElement; a = a.Parent)
+        {
+            ComputedStyle style = GetStyle(a);
+            if (!a.Parent.IsElement || style.GetComputedValue("overflow-x") is not ("visible" or "clip"))
+            {
+                return style.GetComputedValue("scroll-marker-group") is not ("none" or "");
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// What <c>getComputedStyle()</c> reads for a pseudo-element (CSSOM section 7.2): <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>'s style, and for
     /// <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::backdrop</c>, <c>::first-line</c> and <c>::first-letter</c>, which every element answers for, the style the pseudo-element would have
@@ -835,6 +850,12 @@ public sealed partial class DocumentStyles
     /// <exception cref="ArgumentException">The node is not an element of this document.</exception>
     public ComputedStyle? GetPseudoStyleToRead(Node element, PseudoElementKind kind)
     {
+        // CSS Overflow 5 section 3.3: without a marker group to be in there is no ::scroll-marker to read (observed in Chrome).
+        if (kind == PseudoElementKind.ScrollMarker && !HasMarkerGroup(element))
+        {
+            return null;
+        }
+
         if (GetPseudoStyle(element, kind) is { } styled)
         {
             return styled;
@@ -1320,17 +1341,11 @@ public sealed partial class DocumentStyles
         }
 
         HashSet<int> affected = NodeSetPool.Rent();
-        bool matchAgain = !SameDeclarationsSurvive(_engine, engine, _doc);
-        if (matchAgain)
-        {
-            affected.UnionWith(every);
-        }
-
         // Container queries that read custom properties answer as before for an element whose ancestors hold what they held in the properties the
         // queries name. That does not help where one of the names is registered anew: its value may be compared otherwise, though written the same.
         string[]? queried = _engine.Db.HasContainerCustomReaders ? NamesQueried(_engine.Db) : null;
         bool reinherit = !_engine.Db.HasScopedKeyframes && (!_engine.Db.HasContainerCustomReaders || (queried is not null && !names.Overlaps(queried)));
-        ulong[]? customOnly = view.RunWorklist(affected, true, cancellationToken, replace: every, reinherit: reinherit, classify: true, visit: matchAgain ? null : every, queried: queried);
+        ulong[]? customOnly = view.RunWorklist(affected, true, cancellationToken, replace: every, reinherit: reinherit, classify: true, visit: every, queried: queried);
         var changed = new List<int>(view._overlay?.Keys ?? Enumerable.Empty<int>());
         changed.Sort();
         view.Flatten(changed);
@@ -2452,7 +2467,7 @@ public sealed partial class DocumentStyles
             }
 
             replace = registered ? every : null;
-            if (layersMoved || (registered && !SameDeclarationsSurvive(_engine, engine, newDocument)))
+            if (layersMoved)
             {
                 affected.UnionWith(every);
             }
@@ -2643,94 +2658,6 @@ public sealed partial class DocumentStyles
         return SameRegistrations(old, now)
             ? FullRecomputeReason.None
             : FullRecomputeReason.RegisteredPropertiesChanged;
-    }
-
-    // A declaration whose value does not match the registered syntax is dropped before the cascade ranks, so other registrations can make
-    // another declaration win without any rule having changed. Only declarations of the names whose syntax changed are parsed for this: a
-    // large sheet holds mostly rules that no element ever had parsed.
-    private static bool SameDeclarationsSurvive(StyleEngine was, StyleEngine now, Document doc)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        AddOtherSyntax(was.Registry, now.Registry);
-        AddOtherSyntax(now.Registry, was.Registry);
-        if (names.Count == 0)
-        {
-            return true;
-        }
-
-        foreach (StyleRule rule in now.Db.Rules)
-        {
-            foreach (CssNode d in rule.DeclNodes)
-            {
-                // Two hyphens, or an escape that may spell them.
-                ReadOnlySpan<char> raw = d.Raw;
-                if ((raw.StartsWith("--", StringComparison.Ordinal) || raw.Contains('\\')) && names.Contains(d.Name))
-                {
-                    if (!Alike(rule))
-                    {
-                        return false;
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        foreach (Node e in AllElements(doc))
-        {
-            if (e.FindAttr(N.Style) is int at && at >= 0 && MayDeclare(e.AttrValue(at)) && now.OwnRules(e).Style is { } inline && !Alike(inline))
-            {
-                return false;
-            }
-        }
-
-        return true;
-
-        // The registrations of a that drop values and are not in b with the same syntax.
-        void AddOtherSyntax(PropertyRegistry? a, PropertyRegistry? b)
-        {
-            foreach (RegisteredProperty p in a?.All ?? [])
-            {
-                if (!p.IsUniversal && (b is null || !b.TryGet(p.Name, out RegisteredProperty? q) || q!.Syntax != p.Syntax))
-                {
-                    names.Add(p.Name);
-                }
-            }
-        }
-
-        bool MayDeclare(ReadOnlySpan<char> style)
-        {
-            if (style.Contains('\\'))
-            {
-                return true;
-            }
-
-            foreach (string name in names)
-            {
-                if (style.Contains(name, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        bool Alike(StyleRule rule)
-        {
-            foreach (ParsedDeclaration d in rule.Parsed)
-            {
-                foreach (StyleValue v in d.Values)
-                {
-                    if (v.CustomName is { } name && names.Contains(name) && (was.Registry?.Survives(v, name) ?? true) != (now.Registry?.Survives(v, name) ?? true))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
     }
 
     private static bool SameRegistrations(RuleDatabase old, RuleDatabase now)

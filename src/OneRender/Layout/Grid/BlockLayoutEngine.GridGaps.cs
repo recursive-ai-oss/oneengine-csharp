@@ -95,6 +95,15 @@ public sealed partial class BlockLayoutEngine
             view.Collapsed[i] = own.Collapsed[off + i];
         }
 
+        // Grid 2 section 9: a gap of the subgrid's own is centred in the owner's gap, and the tracks beside it take up the difference.
+        double gap = axis == 0 ? cx.Gap0 : cx.Gap1;
+        for (int i = 0; i + 1 < count && !double.IsNaN(gap); i++)
+        {
+            double mid = (view.End[i] + view.Start[i + 1]) / 2;
+            view.End[i] = mid - (gap / 2);
+            view.Start[i + 1] = mid + (gap / 2);
+        }
+
         org = axis == 0 ? cx.Org0 : cx.Org1;
         return view;
     }

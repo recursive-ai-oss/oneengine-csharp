@@ -1284,6 +1284,25 @@ internal sealed partial class Fragmenter
             {
                 int before = _cn;
                 ClassA(wi, c, cTop, in v);
+                // The space between the items of a grid is tracks, gutters and the items' own margins, which lie inside their rows (CSS
+                // Grid 2 section 12): a break there cuts off no more than a gutter, and the rows with nothing in them can be cut anywhere.
+                double gutter = _walk[wi].Overlapping ? RowGutter(_walk[wi].Frag) : double.PositiveInfinity;
+                if (!double.IsPositiveInfinity(gutter) && _cn > before && !_c[_cn - 1].Forced)
+                {
+                    double next = cTop - Math.Max(0, BlockMargin(v.MarginTop, _t.BorderBoxOf(_walk[wi].Frag).Width));
+                    double track = next - _walk[wi].PrevBottom - gutter;
+                    if (next > _walk[wi].PrevBottom - Eps)
+                    {
+                        _c[_cn - 1].Ys = Math.Min(_c[_cn - 1].Ys, next);
+                    }
+
+                    if (track > Eps)
+                    {
+                        _c[_cn - 1].Ye = _walk[wi].PrevBottom + track;
+                        AddPieceFiller(_walk[wi].PrevBottom, _walk[wi].PrevBottom + track, false, in _walk[wi]);
+                    }
+                }
+
                 if (!double.IsNaN(gapTop) && _cn > before)
                 {
                     // The next fragmentainer starts with the room of the grid, which the break does not skip.
@@ -1341,10 +1360,19 @@ internal sealed partial class Fragmenter
             PlanRecord np = _plans[_nm[c] - 1];
             ref Walk nw = ref _walk[wi];
             int nlevel = Math.Max(AvoidLevel(in nw), AvoidInside(v.BreakInside) ? nw.AvoidUp ? 3 : 2 : 0);
+            Walk cut = nw;
+            if (v.BoxDecorationBreak == BoxDecorationBreakKind.Clone)
+            {
+                // Break 3 section 5.4: each fragment of the container has its own border and padding around its row.
+                Insets border = _t.BorderOf(c), pad = _t.PaddingOf(c);
+                cut.CloneTop += border.Top + pad.Top;
+                cut.CloneBottom += border.Bottom + pad.Bottom;
+            }
+
             for (int j = np.Lead > 0 ? 0 : 1; j < np.SubRows; j++)
             {
                 double y = cTop + np.ContentTop + np.Lead + NestedRowTop(in np, j);
-                Add(y, y, in nw, nlevel, false, false, BreakBits.None);
+                Add(y, y, in cut, nlevel, false, false, BreakBits.None);
             }
 
             return;
@@ -1458,14 +1486,14 @@ internal sealed partial class Fragmenter
         for (int i = 0; i < np.RowCount; i++)
         {
             RowRecord row = _rows[np.RowStart + i];
-            if (np.Wrap && np.PerRow > 0)
+            if (np.Wrap && np.PerRow > 0 && (!np.SplitRows || row.Uneven > 0))
             {
                 // Break 3 section 4: each wrapped row of columns is a block the outer columns cut; a break between two rows truncates the
                 // gap. A row stays whole: its column boxes are not cut again.
                 for (int r = 0; r * np.PerRow < row.FkCount && r < MaxFragmentainers; r++)
                 {
                     double top = baseY + row.OutY + WrapRowOffset(in row, r, np.RowGap);
-                    double h = r == 0 && row.FirstH > 0 ? row.FirstH : row.H;
+                    double h = row.Uneven > 0 ? _uneven[row.Uneven - 1 + r].Height : r == 0 && row.FirstH > 0 ? row.FirstH : row.H;
                     if (!(h > Eps) || h >= 1e29)
                     {
                         continue;
@@ -1481,10 +1509,12 @@ internal sealed partial class Fragmenter
                     AddPieceFiller(top, top + h, true, in w);
                 }
 
-                continue;
+                if (i >= np.SpanCount)
+                {
+                    continue;
+                }
             }
-
-            if (row.FkCount > 0 && row.H > Eps && row.H < 1e29)
+            else if (row.FkCount > 0 && row.H > Eps && row.H < 1e29)
             {
                 double top = baseY + row.OutY;
                 if (!first)
@@ -1510,11 +1540,38 @@ internal sealed partial class Fragmenter
 
                 carry = ChainBits(sp.Frag, false, out _);
                 first = false;
-                bool empty = _t.FirstChildOf(sp.Frag) < 0;
-                // An empty box can be cut anywhere, unless it asks not to be (Break 3 section 3.3).
-                AddPieceFiller(top, top + (sp.Bottom - sp.Top), !empty || AvoidInside(_boxes.Make(_t.BoxOf(sp.Frag)).Values.BreakInside), in w);
+                AddPieceFiller(top, top + (sp.Bottom - sp.Top), KeptWholeSpanner(sp.Frag), in w);
             }
         }
+    }
+
+    // A spanner with no text and nothing monolithic in it can be cut anywhere, unless it asks not to be (Break 3 section 3.3).
+    private bool KeptWholeSpanner(int spanner)
+    {
+        if (AvoidInside(_boxes.Make(_t.BoxOf(spanner)).Values.BreakInside))
+        {
+            return true;
+        }
+
+        int n = _t.FirstChildOf(spanner);
+        for (int steps = 0; n >= 0; steps++)
+        {
+            if (steps == 4096 || (FragmentKind)_t.KindOf(n) != FragmentKind.Box || _t.BoxOf(n) < 0 || Monolithic(_boxes.Make(_t.BoxOf(n))))
+            {
+                return true;
+            }
+
+            int next = _t.FirstChildOf(n);
+            while (next < 0 && n != spanner)
+            {
+                next = _t.NextSiblingOf(n);
+                n = next < 0 ? _t.ParentOf(n) : n;
+            }
+
+            n = next;
+        }
+
+        return false;
     }
 
     private void AddPieceBreak(double y, in Walk w, int level, BreakBits bits)

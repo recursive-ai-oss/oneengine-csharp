@@ -1,3 +1,4 @@
+using OneRender.Tree;
 using RecursiveAI.OneHtml;
 using H = RecursiveAI.OneHtml.Events;
 
@@ -19,7 +20,7 @@ public sealed partial class InteractivePage
     /// that element, gets false.
     /// </summary>
     /// <param name="e">The event a listener received.</param>
-    /// <param name="pseudoElement">Before, After, Marker or Backdrop; None when the method returns false.</param>
+    /// <param name="pseudoElement">Before, After, Marker, Backdrop or ScrollMarker; None when the method returns false.</param>
     /// <param name="owner">Before or After when <paramref name="pseudoElement"/> is the marker of that pseudo-element; None otherwise.</param>
     /// <returns>False for an event on no pseudo-element, an event a script or the keyboard made, a retargeted one and any event after its dispatch.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="e"/> is null.</exception>
@@ -37,13 +38,34 @@ public sealed partial class InteractivePage
     private EventPseudo NotePseudoElement(DomEvent e, Node target, in PointerInput p)
     {
         EventPseudo outer = _eventPseudo;
-        if (_inputOnPseudoElement && _hits.HitTest(p.X, p.Y, out HitResult hit) && hit.PseudoElement is var pseudo && pseudo != PseudoElementTarget.None
-            && Renode(hit.Node).Equals(Renode(target)))
+        // The press was on the marker, not on the element it is dispatched at: a host's Tab starting point is the page's to choose.
+        if (_inputOnPseudoElement && e.Type == "pointerdown" && ScrollPartAt(p.X, p.Y) is var marker and >= 0
+            && (StyledNodeKind)_page.Styled.KindOf(marker) == StyledNodeKind.ScrollMarker)
         {
-            _eventPseudo = new EventPseudo(e.Inner, _bridge.ToRef(TargetOf(target)), pseudo, hit.PseudoElementOwner);
+            e.Inner.HasOwnActivation = true;
+        }
+
+        if (_inputOnPseudoElement && _hits.HitTest(p.X, p.Y, out HitResult hit) && Renode(hit.Node).Equals(Renode(target)))
+        {
+            PseudoElementTarget pseudo = !IsBoundaryEvent(e.Type) && IsOnScrollMarker(target, in p) ? PseudoElementTarget.ScrollMarker : hit.PseudoElement;
+            if (pseudo != PseudoElementTarget.None)
+            {
+                _eventPseudo = new EventPseudo(e.Inner, _bridge.ToRef(TargetOf(target)), pseudo, hit.PseudoElementOwner);
+            }
         }
 
         return outer;
+    }
+
+    // Boundary events name no scroll marker (css/css-pseudo/events-on-pseudo-element.tentative).
+    private static bool IsBoundaryEvent(string type) => type is "pointerover" or "pointerout" or "pointerenter" or "pointerleave" or "mouseover" or "mouseout" or "mouseenter" or "mouseleave";
+
+    // Whether the point is on the scroll marker of the element itself (a column's marker is not named).
+    private bool IsOnScrollMarker(Node element, in PointerInput p)
+    {
+        StyledTree st = _page.Styled;
+        return ScrollPartAt(p.X, p.Y) is var part and >= 0 && (StyledNodeKind)st.KindOf(part) == StyledNodeKind.ScrollMarker
+            && st.ColumnIndexOf(part) < 0 && st.PartOwnerOf(part) == Renode(element).Index;
     }
 
     private bool DispatchOnPseudoElement(DomEvent e, Node target, in PointerInput p)

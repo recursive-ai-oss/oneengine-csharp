@@ -623,7 +623,7 @@ public sealed partial class BlockLayoutEngine
                     len = ax1.End[e1 - 1] - ax1.Start[it.O1];
                 }
             }
-            else if (FixedRowsOf(L, i, out double fixedLen))
+            else if (orthogonal && EstimatedRowsOf(L, i, out double fixedLen) || FixedRowsOf(L, i, out fixedLen))
             {
                 len = fixedLen;
             }
