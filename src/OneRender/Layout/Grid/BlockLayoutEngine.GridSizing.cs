@@ -152,6 +152,12 @@ public sealed partial class BlockLayoutEngine
 
         double min = cx.MinCH > 0 ? cx.MinCH : double.NaN;
         double max = double.IsPositiveInfinity(cx.MaxCH) ? double.NaN : cx.MaxCH;
+        if (max < min)
+        {
+            // CSS 2 §10.7: a minimum above the maximum wins, for the flexible rows as for the box.
+            max = min;
+        }
+
         double avail = cx.CH;
         bool hasPercent = false;
         GridTrackList list = LogicalAxis(in cx, 1) == 0 ? v.GridTemplateColumns : v.GridTemplateRows;
