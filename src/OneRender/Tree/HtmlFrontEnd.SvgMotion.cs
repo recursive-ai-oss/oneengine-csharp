@@ -19,6 +19,16 @@ public sealed partial class HtmlFrontEnd
     private Func<Node, ComputedStyle, int> SvgStyleOf(StyleId rootStyle) =>
         (_, cs) => Resolve(cs, rootStyle, !rootStyle.IsNone, false).Index;
 
+    // A drawing written again after a restyle. A method of its own, so that what the offsets capture costs other restyles nothing.
+    private string? RemadeSvgMarkup(StyledTree tree, int node, LayoutNode element, StyleSource styles, StyleId style)
+    {
+        // The shapes offset paths name may have changed with it, and its own elements may move along them.
+        SvgOffsetShapes.Refresh(element, tree.OffsetShapes, _svgText);
+        SvgSerializer.ReadSize(element, out double w, out double h, out _);
+        double vw = double.IsNaN(w) ? 300 : w, vh = double.IsNaN(h) ? 150 : h;
+        return SvgMarkup(tree, node, element, styles, style, (n, cs) => OffsetTransformOf(n, cs, style, vw, vh), sync: true);
+    }
+
     // Motion Path 1 §2.7 on an svg element: the offset transform about the element's transform origin, as an SVG matrix() in user units.
     // The containing block of an svg element is the svg viewport; a path() starts at the user-space origin (the element has no
     // CSS border box of its own). Only the offset is written; a CSS transform on the element is not combined with it.

@@ -735,6 +735,7 @@ internal sealed partial class AnimationController
         var values = new ComputedValues[count];
         var declared = new bool[count * pc];
         inst.ContextBound = false;
+        inst.FontSizeUsed = e.Base.FontSize;
         for (int b = 0; b < count; b++)
         {
             inst.ContextBound |= frames[b].ContextBound;
@@ -751,6 +752,7 @@ internal sealed partial class AnimationController
 
             source.Reset(frames[b].Declaration, fontSize, lineHeight);
             values[b] = table.ComputeDetached(source, parent, hasParent);
+            KeepOpacityUnclamped(frames[b].Declaration, ref values[b]);
             for (int i = 0; i < pc; i++)
             {
                 if (frames[b].Declaration.Get((PropertyId)i, out _) != ValueOrigin.Unset && PropertyAnimator.IsAnimatable((PropertyId)i))
@@ -797,6 +799,7 @@ internal sealed partial class AnimationController
         }
 
         BuildTracks(inst, plan);
+        NoteImportance(inst, plan, cascade);
         inst.Ranged = plan.Ranged ? plan : null;
         List<CustomFrame>? custom = null;
         for (int b = 0; b < count; b++)
