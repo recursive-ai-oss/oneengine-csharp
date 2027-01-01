@@ -18,6 +18,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A right-to-left box in a vertical writing mode draws its vertical scrollbar at the right, where its room is kept.
 - A right-to-left grid that scrolls reaches the padding at the far end of its tracks.
 - A replaced flex item whose basis is content, which a percentage of an indefinite height is, takes its main size from its definite cross size through its ratio.
+- The computed value of a subgrid track list keeps a fixed `repeat()` as written, and an empty line name list inside `repeat()` is written.
 
 ### Fixed (positioned boxes in grids)
 
