@@ -21,4 +21,11 @@ public class SvgTextShadowTests
         byte[] expected = Pixels($"<svg width=200 height=80><text x=20 y=50 {shadow}>Hello</text><text x=10 y=40 {text}>Hello</text></svg>");
         Assert.Equal(expected, actual);
     }
+
+    [Fact]
+    public void ATranslucentFillCastsATranslucentShadow()
+    {
+        const string head = "<svg width=200 height=80 style='text-shadow:grey 10px 10px'><text x=10 y=40 ";
+        Assert.Equal(Pixels(head + "fill=#ffff00 fill-opacity=0.5>Hello</text></svg>"), Pixels(head + "fill='rgba(255,255,0,0.5)'>Hello</text></svg>"));
+    }
 }

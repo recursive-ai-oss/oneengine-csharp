@@ -15,7 +15,8 @@ internal static partial class SvgSerializer
 {
     private const int MaxTextShadows = 8;
 
-    private static readonly int TextShadowId = PropertyIds.Get("text-shadow"), FillId = PropertyIds.Get("fill"), StrokeId = PropertyIds.Get("stroke");
+    private static readonly int TextShadowId = PropertyIds.Get("text-shadow"), FillId = PropertyIds.Get("fill"), StrokeId = PropertyIds.Get("stroke"),
+        FillOpacityId = PropertyIds.Get("fill-opacity"), StrokeOpacityId = PropertyIds.Get("stroke-opacity");
 
     // Declarations that apply to the element as one picture, shadow included; a copy of its own would apply them apart.
     private static readonly string[] WholeEffects = ["clip-path", "filter", "mask", "mix-blend-mode", "opacity", "transform", "translate", "rotate", "scale"];
@@ -27,7 +28,7 @@ internal static partial class SvgSerializer
     {
         if (text.LocalName != "text" || text.Parent.LocalName is "text" or "tspan" or "textPath"
             || style.GetValue(TextShadowId) is not { IsInitial: false } value || ParseCopies(value.Text, style, dark, lengths) is not { } shadows
-            || HasWholeEffect(text, style))
+            || HasWholeEffect(text, style) || !PaintsSolid(text, style, styles))
         {
             return null;
         }
@@ -51,7 +52,7 @@ internal static partial class SvgSerializer
                 }
 
                 ComputedStyle? own = styles.GetStyle(child);
-                if (own is null || own.IsDeclared(TextShadowId) || HasWholeEffect(child, own))
+                if (own is null || own.IsDeclared(TextShadowId) || HasWholeEffect(child, own) || !PaintsSolid(child, own, styles))
                 {
                     return null;
                 }
@@ -62,6 +63,18 @@ internal static partial class SvgSerializer
 
         return shadows;
     }
+
+    // A shadow has the alpha of what it is cast by, which a copy in one color only has when every paint is opaque or none.
+    private static bool PaintsSolid(Node element, ComputedStyle style, StyleSource styles) =>
+        IsSolid(PaintValue(element, styles, FillId, "fill"), style) && IsSolid(PaintValue(element, styles, StrokeId, "stroke"), style)
+        && IsOne(PaintValue(element, styles, FillOpacityId, "fill-opacity")) && IsOne(PaintValue(element, styles, StrokeOpacityId, "stroke-opacity"));
+
+    private static bool IsOne(string? opacity) =>
+        opacity is null || opacity == "100%" || (double.TryParse(opacity, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value >= 1);
+
+    private static bool IsSolid(string? paint, ComputedStyle style) =>
+        paint is null || paint.Equals("none", StringComparison.OrdinalIgnoreCase)
+        || (CssColor.TryParse(paint, out CssColor color) && (color.IsCurrentColor ? style.Color.Alpha : color.Alpha) >= 1);
 
     private static bool HasWholeEffect(Node element, ComputedStyle style)
     {
@@ -182,8 +195,11 @@ internal static partial class SvgSerializer
         + " !important;stroke:" + (PaintsNothing(element, styles, StrokeId, "stroke", initiallyNone: true) ? "none" : color)
         + " !important;color:" + color + " !important;pointer-events:none;text-shadow:none";
 
-    // fill and stroke inherit: the nearest element that declares one decides.
-    private static bool PaintsNothing(Node element, StyleSource styles, int id, string name, bool initiallyNone)
+    private static bool PaintsNothing(Node element, StyleSource styles, int id, string name, bool initiallyNone) =>
+        PaintValue(element, styles, id, name) is { } value ? value.Equals("none", StringComparison.OrdinalIgnoreCase) : initiallyNone;
+
+    // fill and stroke inherit: the nearest element that declares one decides. Null when none does.
+    private static string? PaintValue(Node element, StyleSource styles, int id, string name)
     {
         int steps = 0;
         for (Node e = element; !e.IsNull && e.Kind == NodeKind.Element && e.Namespace == ElementNamespace.Svg && steps++ < 256; e = e.Parent)
@@ -192,11 +208,11 @@ internal static partial class SvgSerializer
             string? value = style is not null && style.IsDeclared(id) && style.GetValue(id) is { IsInitial: false } v ? v.Text : e.GetAttribute(name);
             if (value is not null && !value.Trim().Equals("inherit", StringComparison.OrdinalIgnoreCase))
             {
-                return value.Trim().Equals("none", StringComparison.OrdinalIgnoreCase);
+                return value.Trim();
             }
         }
 
-        return initiallyNone;
+        return null;
     }
 
     // Writes the copies, the last shadow first, each moved by its offset.
