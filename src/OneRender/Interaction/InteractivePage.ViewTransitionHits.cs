@@ -9,7 +9,8 @@ namespace OneRender.Interaction;
 // to and a hit on one is a hit on that element, and what the pseudo-elements show in its place is not there to be hit.
 public sealed partial class InteractivePage
 {
-    private readonly HitResult[] _underTransition = new HitResult[64];
+    private HitResult[]? _underTransitionMade;
+    private HitResult[] _underTransition => _underTransitionMade ??= new HitResult[64];
 
     // The targets at a point, topmost first, while a transition is active.
     internal int CollectInTransition(HitTester tester, double x, double y, Span<HitResult> results)

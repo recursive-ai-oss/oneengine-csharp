@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`::slotted()::backdrop`)
+
+- `::backdrop` may follow `::slotted()`.
+
+### Performance (memory of documents with a shared user sheet)
+
+- A user sheet handed to many documents keeps the selectors parsed for the first, instead of each document holding its own copy.
+
 ### Fixed (highlights in shadow trees, `vertical-align` longhands)
 
 - Highlight pseudo-elements inherit along the flat tree: from a shadow host into its shadow tree, and through slots.

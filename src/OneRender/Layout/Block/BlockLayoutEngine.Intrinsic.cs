@@ -53,7 +53,7 @@ public sealed partial class BlockLayoutEngine
 
     double IColumnBaselines.ColumnLastBaseline(Fragment container)
     {
-        int plan = _frag.PlanOf(container.Index);
+        int plan = (_fragMade?.PlanOf(container.Index) ?? -1);
         if (plan < 0)
         {
             return double.NaN;

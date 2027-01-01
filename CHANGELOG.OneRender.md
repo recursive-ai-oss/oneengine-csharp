@@ -12,10 +12,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A balanced flex row with `flex-line-count` and a definite height measures the lines of its orthogonal items at one share of that height.
 - A percentage or inset-stretched height of an absolutely positioned box counts while its content width is measured, also where the containing block's height comes from its content; a box aligned away from `stretch` keeps an indefinite height.
 - A percentage width with a preferred aspect ratio and a definite height contributes the width the ratio gives to the box around it.
+### Fixed (positioned boxes in grids)
+
+- A grid line placement whose start and end lines are the same line spans one track for a positioned box too, as in Chrome, instead of reaching the padding edge.
+
+### Fixed (grid and flex containers cut by columns and pages)
+
+- Positioned boxes inside a filtered or `will-change: transform` box are cut by columns and pages with it.
+- An absolutely positioned box in a relatively positioned inline box is cut where the flow put it; the inline box's offset moves each piece afterwards.
+- A grid container's top border and padding are cut where the container starts when its first row does not fit there.
+- A row gutter that an item spans is kept at a break when another starts right after it, which then reaches up to the break.
+- Subgrids of empty boxes lose a cut gutter as empty items do.
+- A column rule that ends at an undecorated row gap which a break cuts runs to the break.
+- In a continued flex line, a gap before an item that ended in an earlier fragment is not decorated.
+
 ### Fixed (spanners in nested columns)
 
 - In a multi-column container inside another, the rows of columns around `column-span: all` boxes end where the outer columns do, and a spanner with no text in it is cut by them.
 - A nested container with `box-decoration-break: clone` or `column-wrap: wrap` rows around a spanner is cut between its rows, and a gap decoration in a continued piece starts below that piece's own padding.
+### Performance (memory of small documents)
+
+- The layout and hit-testing working arrays start small, and the column cutter is made by the first multi-column box: a blank frame holds some 100 KB less.
 
 ### Fixed (grids and subgrids across columns and pages)
 

@@ -1377,7 +1377,7 @@ internal static class SelectorParser
     /// <summary>The pseudo-elements that may follow ::slotted(): the tree-abiding ones (CSS Scoping 1 §3.3).</summary>
     private static readonly HashSet<string> s_afterSlotted = new(StringComparer.Ordinal)
     {
-        "before", "after", "marker", "placeholder", "file-selector-button", "details-content", "picker", "picker-icon", "checkmark",
+        "before", "after", "marker", "placeholder", "backdrop", "file-selector-button", "details-content", "picker", "picker-icon", "checkmark",
         "scroll-marker", "scroll-marker-group", "scroll-button",
     };
 

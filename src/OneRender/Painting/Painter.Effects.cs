@@ -38,6 +38,9 @@ public sealed partial class Painter
 
     // ------------------------------------------------------------------ transform
 
+    // Far outside any surface or page, and still a matrix that can be inverted.
+    private static readonly Matrix4x4 OutOfSight = Matrix4x4.CreateTranslation(-16_777_216f, -16_777_216f, 0f);
+
     // Pushes the box's transform (and the parent's perspective) and, first, its backdrop filter. Returns the Fx bit.
     private byte EnterTransform(int f, in ComputedValues v)
     {
@@ -67,10 +70,18 @@ public sealed partial class Painter
             if (has && ScopeRoom(1))
             {
                 ItemId tid = Id2(f, PartTransform, 0);
+                bool nothing = ShowsNothing(f, in v, participates);
+                // An animated box that shows nothing for now (a scale of zero, a turned back face) keeps its items and is drawn where no view reaches,
+                // so that the host patches it back into view by its matrix alone, with no scope to take out.
+                if (nothing && v.AnimatesTransform && m.M14 == 0f && m.M24 == 0f)
+                {
+                    m = OutOfSight;
+                    nothing = false;
+                }
+
                 _list.PushTransform3D(tid, m);
                 _scopes++;
                 fx |= FxTransform;
-                bool nothing = ShowsNothing(f, in v, participates);
                 if (v.AnimatesTransform)
                 {
                     // The host may patch this matrix in place while an animation runs (see PatchAnimated).

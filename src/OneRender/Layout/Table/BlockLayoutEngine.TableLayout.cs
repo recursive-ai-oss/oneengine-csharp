@@ -158,8 +158,8 @@ public sealed partial class BlockLayoutEngine
 
                 _out.Truncate(mark);
                 MemoTruncate(mark.Count);
-                _frag.DropPlansFrom(mark.Count);
-                _frag.DropPlansFrom(mark.Count);
+                _fragMade?.DropPlansFrom(mark.Count);
+                _fragMade?.DropPlansFrom(mark.Count);
                 _absCount = absMark;
             }
 
@@ -359,7 +359,7 @@ public sealed partial class BlockLayoutEngine
                 // The positioned boxes the discarded cells queued point at fragments that no longer exist; the redo queues them again.
                 _out.Truncate(rowsMark);
                 MemoTruncate(_out.Count);
-                _frag.DropPlansFrom(_out.Count);
+                _fragMade?.DropPlansFrom(_out.Count);
                 _absCount = Math.Min(_absCount, rowsAbs);
                 // The rows keep the heights the first pass gave them; the percentages fill them and are not shared out a second time.
                 for (int r = 0; r < R; r++)
@@ -817,7 +817,7 @@ public sealed partial class BlockLayoutEngine
         {
             _out.Truncate(collapsedMark);
             MemoTruncate(_out.Count);
-            _frag.DropPlansFrom(_out.Count);
+            _fragMade?.DropPlansFrom(_out.Count);
             ForgetRecord(cb.Index);
             _absCount = Math.Min(_absCount, savedAbs);
             cell.Frag = _out.AddBox(rowFrag, cb, new Rect(0, 0, 0, 0)).Index;
@@ -961,7 +961,7 @@ public sealed partial class BlockLayoutEngine
                 va = VerticalAlignKind.Top;
             }
         }
-        int columns = cv.IsMulticol ? _frag.PlanOf(cell.Frag) : -1;
+        int columns = cv.IsMulticol ? (_fragMade?.PlanOf(cell.Frag) ?? -1) : -1;
         if (orthAxis == 0 && columns >= 0 && va is VerticalAlignKind.Bottom or VerticalAlignKind.Middle)
         {
             // The children still lie in the strip the columns are cut from, so what the cell is filled with is the columns' height.

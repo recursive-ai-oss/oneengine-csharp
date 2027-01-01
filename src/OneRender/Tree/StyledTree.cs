@@ -870,7 +870,7 @@ public sealed partial class StyledTree : IStyleHolder
             }
         }
 
-        RemapSvgMotion();
+        RemapSvgMotion(oldToNew);
         if (_partOwner.Count > 0 || _partHosts.Count > 0 || _columnHosts.Count > 0)
         {
             RemapScrollPartSources(oldToNew);

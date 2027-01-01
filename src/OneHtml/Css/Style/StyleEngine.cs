@@ -3986,7 +3986,8 @@ internal sealed partial class StyleEngine
                 }
 
                 LengthContext lc = ctx ??= RegisteredContext(parent, ids, vals);
-                return registry.Compute(r, text, in lc);
+                string? computed = registry.Compute(r, text, in lc);
+                return computed is not null && r.MayHoldUrls && winners[name].Source?.SheetUrl is { } sheet ? RegisteredProperty.AbsoluteUrls(computed, sheet) : computed;
             }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null,
             // A registered property that is cyclic or invalid computes to what unset gives, and var() reads that (CSS Properties and Values
             // API 1 section 2.5). With the universal syntax the computed value is the one an unregistered property has, so it may be the

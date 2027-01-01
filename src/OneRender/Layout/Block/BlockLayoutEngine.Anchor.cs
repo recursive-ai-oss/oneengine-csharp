@@ -998,7 +998,7 @@ public sealed partial class BlockLayoutEngine
                 if (_anCbFrag != -2)
                 {
                     // CSS Anchor Positioning 1 section 2: the anchor is where it shows, so a relative offset counts.
-                    (double dx, double dy) = _frag.UnshiftedBy(_out, f, _anCbFrag);
+                    (double dx, double dy) = _fragMade?.UnshiftedBy(_out, f, _anCbFrag) ?? (0, 0);
                     x += dx;
                     y += dy;
                 }

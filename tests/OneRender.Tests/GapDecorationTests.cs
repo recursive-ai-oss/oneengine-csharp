@@ -229,4 +229,28 @@ public class GapDecorationTests
         Assert.Equal(Red, Px(img, 30, 10));
         Assert.Equal(White, Px(img, 30, 30));
     }
+
+    [Fact]
+    public void AColumnRuleThatEndsAtARowGapABreakCutsRunsToTheBreak()
+    {
+        // Gaps 1 section 3 with Break 3 section 5.1: the row gap from 220 to 240 has no decoration of its own and the second column
+        // ends inside it, so the rule beside the second row runs to the bottom of the column.
+        RgbaImage img = Render("<div style='width:660px;height:115px;columns:3;column-fill:auto;column-gap:0'>"
+            + "<div style='display:grid;grid-template:repeat(3,100px)/repeat(3,40px);gap:20px;column-rule:6px solid blue;rule-visibility-items:between'>"
+            + "<div></div><div></div><div></div><div></div><div></div></div></div>", 320);
+        Assert.Equal(Blue, Px(img, 270, 112));
+    }
+
+    [Fact]
+    public void AContinuedFlexLineDoesNotDecorateTheGapBeforeAnItemThatEnded()
+    {
+        // Only the second and fourth items reach the second column: the gap left of the second is the one decorated there, in its color.
+        RgbaImage img = Render("<div style='columns:2;column-gap:10px;column-fill:auto;height:50px;width:390px'>"
+            + "<div style='display:flex;flex-direction:row-reverse;width:190px;column-gap:10px;column-rule:10px solid;column-rule-color:red,blue,red'>"
+            + "<div style='width:40px;height:40px'></div><div style='width:40px;height:80px'></div>"
+            + "<div style='width:40px;height:40px'></div><div style='width:40px;height:80px'></div></div></div>", 400);
+        Assert.Equal(Blue, Px(img, 295, 10));
+        Assert.Equal(White, Px(img, 245, 10));
+        Assert.Equal(White, Px(img, 345, 10));
+    }
 }
