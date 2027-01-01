@@ -27,12 +27,44 @@ internal static class CornerContour
     // Segments per corner arc. A corner is a quarter turn, so 32 segments keep a 1000 px radius within a few thousandths of a pixel.
     private const int Segments = 32;
 
+    // The two-cubic approximation of the convex superellipse half corner: the parameter |K|, then the two control distances a and b.
+    // Chrome draws concave corners with it (measured from the cubics in its PDF output); between rows they are interpolated.
+    // Convex corners stay on the superellipse itself, which is what the WPT squircle references draw.
+    private static ReadOnlySpan<double> CubicFit =>
+    [
+        1, 0.157757, 0.458851,
+        1.25, 0.220841, 0.522342,
+        1.5, 0.293043, 0.580455,
+        1.75, 0.370146, 0.633095,
+        2, 0.440053, 0.680373,
+        2.25, 0.496199, 0.722534,
+        2.5, 0.55174, 0.759904,
+        2.75, 0.609464, 0.792854,
+        3, 0.665225, 0.821772,
+        3.25, 0.716525, 0.847046,
+        3.5, 0.762371, 0.869053,
+        3.75, 0.802506, 0.88815,
+        4, 0.837068, 0.90467,
+        4.5, 0.891066, 0.931176,
+        5, 0.928453, 0.950691,
+        5.5, 0.953575, 0.964921,
+        6, 0.970118, 0.975208,
+        6.5, 0.980867, 0.982584,
+        7, 0.987791, 0.987833,
+        8, 0.995058, 0.99415,
+        9, 0.998007, 0.997233,
+        10, 0.999197, 0.998691,
+    ];
+
+    // The largest |K| the fit covers; a sharper corner is sampled from the superellipse itself.
+    private const double LargestFit = 10;
+
     // Working lists, reused so drawing a contour allocates nothing once they have grown.
     private sealed class Scratch
     {
-        public readonly List<V> Corner = new(Segments + 8);
-        public readonly List<V> Figure = new(4 * (Segments + 8));
-        public readonly List<V> Loop = new(4 * (Segments + 8));
+        public readonly List<V> Corner = new((2 * Segments) + 8);
+        public readonly List<V> Figure = new(4 * ((2 * Segments) + 8));
+        public readonly List<V> Loop = new(4 * ((2 * Segments) + 8));
     }
 
     [ThreadStatic]
@@ -844,6 +876,10 @@ internal static class CornerContour
         {
             pts.Add(adjustedCenter);
         }
+        else if (k < -1 && k >= -LargestFit)
+        {
+            AppendCubicFit(pts, -k, adjustedOuter, adjustedEnd - adjustedOuter, adjustedStart - adjustedOuter);
+        }
         else if (k > 0 || k <= -1)
         {
             // The curve is the superellipse |x|^n + |y|^n = 1 with n = 2|K|, mapped onto the corner. It is sampled by angle so the points
@@ -876,6 +912,36 @@ internal static class CornerContour
 
         pts.Add(miterEnd);
         EmitClipped(ref sink, pts, in rect);
+    }
+
+    // §3.9.4.2 leaves the sampling of the superellipse "implementation-approximated": two cubics per corner, mirrored about the diagonal, from
+    // (0, 1) through the half corner (m, m) with a 45 degree tangent to (1, 0), in the space mapPointToCorner maps.
+    private static void AppendCubicFit(List<V> pts, double k, V center, V toEnd, V toStart)
+    {
+        ReadOnlySpan<double> fit = CubicFit;
+        int row = 3;
+        while (row < fit.Length - 3 && k > fit[row])
+        {
+            row += 3;
+        }
+
+        double f = (k - fit[row - 3]) / (fit[row] - fit[row - 3]);
+        double a = fit[row - 2] + ((fit[row + 1] - fit[row - 2]) * f);
+        double b = fit[row - 1] + ((fit[row + 2] - fit[row - 1]) * f);
+        double m = Math.Pow(0.5, 1 / Math.Pow(2, k));
+        V start = new(0, 1), c1 = new(a, 1), c2 = new(b, (2 * m) - b), half = new(m, m);
+        V c3 = new(c2.Y, c2.X), c4 = new(c1.Y, c1.X), end = new(1, 0);
+        for (int i = 0; i <= 2 * Segments; i++)
+        {
+            V p = i <= Segments ? Cubic(start, c1, c2, half, (double)i / Segments) : Cubic(half, c3, c4, end, (double)(i - Segments) / Segments);
+            pts.Add(center + (toEnd * p.X) + (toStart * p.Y));
+        }
+
+        static V Cubic(V p0, V p1, V p2, V p3, double t)
+        {
+            double u = 1 - t;
+            return (p0 * (u * u * u)) + (p1 * (3 * u * u * t)) + (p2 * (3 * u * t * t)) + (p3 * (t * t * t));
+        }
     }
 
     /// <summary>

@@ -423,6 +423,12 @@ internal sealed partial class Rasterizer
             markup = SvgResolvedImages.Embed(markup, handles, pictures);
         }
 
+        if (markup.Contains(SvgOutlines.Mark, StringComparison.Ordinal))
+        {
+            var geometry = new SvgElementGeometry(_options.SvgFontCatalog ?? _list.PageFonts, _options.SvgFontFiles);
+            markup = SvgOutlines.Expand(markup, geometry, dst.Width, dst.Height);
+        }
+
         float s = ScaleOf(_ctm);
         long pw = (long)Math.Ceiling(dst.Width * s), ph = (long)Math.Ceiling(dst.Height * s);
         if (pw < 1 || ph < 1 || pw > 8192 || ph > 8192 || pw * ph > (1L << 24))

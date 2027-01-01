@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
 - A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
 
+### Fixed (shaped edges and outlines in svg)
+
+- Elements inside an inline `<svg>` show their CSS outline, as a solid line around their box.
+- The two contours of a two-shape `border-shape` are filled along their curves instead of along a flattened copy.
+- Concave `corner-shape` corners sharper than a scoop are drawn with the two cubic curves Chrome uses.
 ### Fixed (visited links under animations, private-use characters, vector pictures)
 
 - An `!important` color in a `:visited` rule holds against an animation on a visited link.
