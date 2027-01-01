@@ -216,19 +216,20 @@ internal static partial class SvgSerializer
     }
 
     // Writes the copies, the last shadow first, each moved by its offset.
-    private static bool AppendShadowCopies(StringBuilder sb, Node text, CopiedShadow[] shadows, StyleSource styles, ColorValue rootColor, bool dark, SvgLengthEnv? lengths)
+    private static bool AppendShadowCopies(StringBuilder sb, Node text, CopiedShadow[] shadows, StyleSource styles, ColorValue rootColor, bool dark, SvgLengthEnv? lengths,
+        Func<Node, ComputedStyle>? cascade, Func<Node, StyledTree.SvgMotionState?>? animated, Func<Node, Animation.Smil.SmilOverride?>? smil)
     {
         var copy = new StringBuilder();
         for (int i = shadows.Length - 1; i >= 0; i--)
         {
             CopiedShadow shadow = shadows[i];
-            if (Serialize(text, copy, styles, rootColor, dark, lengths: lengths, referenced: true, shadowColor: shadow.Color) is not { } markup
+            if (Serialize(text, copy, styles, rootColor, dark, lengths: lengths, referenced: true, shadowColor: shadow.Color, cascade: cascade, animated: animated, smil: smil) is not { } markup
                 || sb.Length + markup.Length > MaxChars)
             {
                 return false;
             }
 
-            sb.Append(CultureInfo.InvariantCulture, $"<g transform=\"translate({shadow.X} {shadow.Y})\">").Append(markup).Append("</g>");
+            sb.Append(CultureInfo.InvariantCulture, $"<g {HtmlFrontEnd.SvgCopyMarker}=\"\" transform=\"translate({shadow.X} {shadow.Y})\">").Append(markup).Append("</g>");
         }
 
         return true;

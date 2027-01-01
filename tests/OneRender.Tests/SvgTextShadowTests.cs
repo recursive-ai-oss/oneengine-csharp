@@ -1,4 +1,5 @@
 using OneRender.Image;
+using OneRender.Interaction;
 using OneRender.Layout;
 using Xunit;
 
@@ -27,5 +28,16 @@ public class SvgTextShadowTests
     {
         const string head = "<svg width=200 height=80 style='text-shadow:grey 10px 10px'><text x=10 y=40 ";
         Assert.Equal(Pixels(head + "fill=#ffff00 fill-opacity=0.5>Hello</text></svg>"), Pixels(head + "fill='rgba(255,255,0,0.5)'>Hello</text></svg>"));
+    }
+
+    [Fact]
+    public void TheCopiesAreNotElementsToHitTesting()
+    {
+        string html = Ix.Head + "<svg width=200 height=80 style='display:block;text-shadow:grey 100px 0px;font:40px sans-serif'><text id=t x=10 y=40>Hello</text><rect id=r x=0 y=50 width=50 height=20 /></svg></body></html>";
+        var page = InteractivePage.Create(html, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        page.HandlePointer(Ix.Move(10, 60, 1));
+        Assert.Equal("r", Ix.IdOf(page.HoveredElement));
+        page.HandlePointer(Ix.Move(30, 30, 2));
+        Assert.Equal("t", Ix.IdOf(page.HoveredElement));
     }
 }

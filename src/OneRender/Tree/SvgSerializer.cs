@@ -123,7 +123,7 @@ internal static partial class SvgSerializer
                     && ShadowCopies(n, cascaded, styles, dark, lengths) is { } shadows)
                 {
                     int before = sb.Length;
-                    shadowsCopied = AppendShadowCopies(sb, n, shadows, styles, rootColor, dark, lengths);
+                    shadowsCopied = AppendShadowCopies(sb, n, shadows, styles, rootColor, dark, lengths, cascade, animated, smil);
                     if (!shadowsCopied)
                     {
                         sb.Length = before;
