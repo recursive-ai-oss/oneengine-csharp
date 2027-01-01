@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.TestSupport;
 using OneRender.Tests.Support;
 using Xunit;
 
@@ -132,5 +133,28 @@ public class MulticolBreakEdgeTests
         Assert.Equal(2, pieces.Length);
         Assert.Equal(100, pieces[0].X);
         Assert.Equal(150, pieces[1].X);
+    }
+
+    [Fact]
+    public void TheTopPaddingOfAGridContainerIsCutWhereItStarts()
+    {
+        // Break 3 section 4.4: 10px of the 20px padding stay in the first column, so the first row starts 10px down the second.
+        InteractivePage p = Ix.Page("<!DOCTYPE html><body style='margin:0'><div style='columns:3;column-fill:auto;column-gap:10px;width:320px;height:100px'><div style='height:90px'></div>"
+            + "<div style='display:grid;grid-template-rows:80px 80px;padding-top:20px'><div id=a></div><div></div></div></div>", 800, 600);
+        OneRender.Layout.Rect a = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(110, a.X, 2);
+        Assert.Equal(10, a.Y, 2);
+    }
+
+    [Fact]
+    public void WhatStartsAfterASpannedGutterAtABreakReachesUpToTheBreak()
+    {
+        // The first row gap is 100 to 110, where the column ends, and an item spans it: the item in the second row starts at the top
+        // of the second column and still ends where its row does.
+        InteractivePage p = Ix.Page("<!DOCTYPE html><body style='margin:0'><div style='columns:2;column-fill:auto;column-gap:10px;width:410px;height:100px'>"
+            + "<div style='display:grid;grid-template:100px 80px/1fr 1fr;row-gap:10px;height:190px'><div style='grid-row:1/3'></div><div></div><div id=a></div></div></div>", 800, 600);
+        OneRender.Layout.Rect a = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(0, a.Y, 2);
+        Assert.Equal(90, a.Height, 2);
     }
 }

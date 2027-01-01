@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (grid and flex containers cut by columns and pages)
+
+- A grid container's top border and padding are cut where the container starts when its first row does not fit there.
+- A row gutter that an item spans is kept at a break; what starts right after it reaches up to the break.
+- A column rule that ends at an undecorated row gap which a break cuts runs to the break.
+- In a continued flex line, a gap before an item that ended in an earlier fragment is not decorated.
+
 ### Fixed (spanners in nested columns)
 
 - In a multi-column container inside another, the rows of columns around `column-span: all` boxes end where the outer columns do, and a spanner with no text in it is cut by them.
