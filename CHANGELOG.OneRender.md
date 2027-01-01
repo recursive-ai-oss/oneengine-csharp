@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (keyboard access to scrollable boxes)
+
+- A box the user can scroll takes focus from Tab and from a script, even without a `tabindex`; Tab passes over one that has a tab stop inside it, and a press still does not focus it.
 ### Fixed (positioned boxes in grids)
 
 - A grid line placement whose start and end lines are the same line spans one track for a positioned box too, as in Chrome, instead of reaching the padding edge.
