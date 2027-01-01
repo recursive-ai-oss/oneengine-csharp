@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 
 namespace OneRender.Painting;
@@ -16,6 +15,11 @@ public sealed partial class DisplayList
         public bool KeepsEdges;
         public PushState Outside; // set for a filter scope only: the state around it
     }
+
+    [ThreadStatic] private static Shown[]? t_shownBefore, t_shownAfter;
+    [ThreadStatic] private static bool[]? t_seen;
+    [ThreadStatic] private static int[]? t_mark;
+    [ThreadStatic] private static PushState[]? t_states;
 
     // Set on a push whose state is not the recorded one.
     private const int Moved = 1 << 30;
@@ -39,85 +43,75 @@ public sealed partial class DisplayList
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(next);
         ArgumentNullException.ThrowIfNull(damage);
-        Shown[] before = ArrayPool<Shown>.Shared.Rent(previous._count);
-        Shown[] after = ArrayPool<Shown>.Shared.Rent(next._count);
-        bool[] seen = ArrayPool<bool>.Shared.Rent(previous._count);
-        int[] matched = ArrayPool<int>.Shared.Rent(next._count);
-        try
+        Shown[] before = Scratch(ref t_shownBefore, previous._count);
+        Shown[] after = Scratch(ref t_shownAfter, next._count);
+        bool[] seen = Scratch(ref t_seen, previous._count);
+        int[] matched = Scratch(ref t_matched, next._count);
+        previous.ShownWith(previousTransforms, before);
+        next.ShownWith(nextTransforms, after);
+        DamageRegion into = next._spreads ? SpreadScratch : damage;
+        Array.Clear(seen, 0, previous._count);
+        int maxOld = -1;
+        bool reordered = false;
+        for (int i = 0; i < next._count; i++)
         {
-            previous.ShownWith(previousTransforms, before);
-            next.ShownWith(nextTransforms, after);
-            DamageRegion into = next._spreads ? SpreadScratch : damage;
-            Array.Clear(seen, 0, previous._count);
-            int maxOld = -1;
-            bool reordered = false;
-            for (int i = 0; i < next._count; i++)
+            ref ItemRecord n = ref next._items[i];
+            matched[i] = -1;
+            if (n.Id == 0)
             {
-                ref ItemRecord n = ref next._items[i];
-                matched[i] = -1;
-                if (n.Id == 0)
-                {
-                    continue;
-                }
-
-                int j = previous.Find(n.Id);
-                if (j < 0)
-                {
-                    into.Add(after[i].Device);
-                    continue;
-                }
-
-                seen[j] = true;
-                matched[i] = j;
-                reordered |= j <= maxOld;
-                maxOld = Math.Max(maxOld, j);
-                if (previous._items[j].Kind != n.Kind || before[j].Content != after[i].Content || before[j].Ctx != after[i].Ctx || before[j].Device != after[i].Device)
-                {
-                    if (before[j].Ctx == after[i].Ctx && SameSolidFill(previous, j, next, i) && after[i].KeepsEdges)
-                    {
-                        AddMovedEdges(into, before[j].Device, after[i].Device);
-                    }
-                    else
-                    {
-                        into.Add(before[j].Device);
-                        into.Add(after[i].Device);
-                    }
-                }
+                continue;
             }
 
-            if (reordered)
+            int j = previous.Find(n.Id);
+            if (j < 0)
             {
-                KeepLongestInOrder(matched.AsSpan(0, next._count));
-                for (int i = 0; i < next._count; i++)
-                {
-                    if (matched[i] <= -2)
-                    {
-                        into.Add(before[-2 - matched[i]].Device);
-                        into.Add(after[i].Device);
-                    }
-                }
+                into.Add(after[i].Device);
+                continue;
             }
 
-            for (int j = 0; j < previous._count; j++)
+            seen[j] = true;
+            matched[i] = j;
+            reordered |= j <= maxOld;
+            maxOld = Math.Max(maxOld, j);
+            if (previous._items[j].Kind != n.Kind || before[j].Content != after[i].Content || before[j].Ctx != after[i].Ctx || before[j].Device != after[i].Device)
             {
-                if (!seen[j] && previous._items[j].Id != 0)
+                if (before[j].Ctx == after[i].Ctx && SameSolidFill(previous, j, next, i) && after[i].KeepsEdges)
+                {
+                    AddMovedEdges(into, before[j].Device, after[i].Device);
+                }
+                else
                 {
                     into.Add(before[j].Device);
+                    into.Add(after[i].Device);
                 }
             }
+        }
 
-            if (into != damage)
+        if (reordered)
+        {
+            KeepLongestInOrder(matched.AsSpan(0, next._count));
+            for (int i = 0; i < next._count; i++)
             {
-                next.SpreadDamage(into, after);
-                damage.Add(into);
+                if (matched[i] <= -2)
+                {
+                    into.Add(before[-2 - matched[i]].Device);
+                    into.Add(after[i].Device);
+                }
             }
         }
-        finally
+
+        for (int j = 0; j < previous._count; j++)
         {
-            ArrayPool<Shown>.Shared.Return(before);
-            ArrayPool<Shown>.Shared.Return(after);
-            ArrayPool<bool>.Shared.Return(seen);
-            ArrayPool<int>.Shared.Return(matched);
+            if (!seen[j] && previous._items[j].Id != 0)
+            {
+                into.Add(before[j].Device);
+            }
+        }
+
+        if (into != damage)
+        {
+            next.SpreadDamage(into, after);
+            damage.Add(into);
         }
     }
 
@@ -132,33 +126,26 @@ public sealed partial class DisplayList
     /// <exception cref="ArgumentException">An override names no closed transform item of the list, or its matrix is out of range.</exception>
     public int InvalidateImage(ImageHandle image, ReadOnlySpan<TransformOverride> transforms, DamageRegion? damage)
     {
-        Shown[] shown = ArrayPool<Shown>.Shared.Rent(_count);
-        try
+        Shown[] shown = Scratch(ref t_shownBefore, _count);
+        ShownWith(transforms, shown);
+        DamageRegion? into = damage is not null && _spreads ? SpreadScratch : damage;
+        int found = 0;
+        for (int i = 0; i < _count; i++)
         {
-            ShownWith(transforms, shown);
-            DamageRegion? into = damage is not null && _spreads ? SpreadScratch : damage;
-            int found = 0;
-            for (int i = 0; i < _count; i++)
+            if (Draws(i, image.Value))
             {
-                if (Draws(i, image.Value))
-                {
-                    into?.Add(shown[i].Device);
-                    found++;
-                }
+                into?.Add(shown[i].Device);
+                found++;
             }
-
-            if (damage is not null && into != damage)
-            {
-                SpreadDamage(into!, shown);
-                damage.Add(into!);
-            }
-
-            return found;
         }
-        finally
+
+        if (damage is not null && into != damage)
         {
-            ArrayPool<Shown>.Shared.Return(shown);
+            SpreadDamage(into!, shown);
+            damage.Add(into!);
         }
+
+        return found;
     }
 
     // Fills in what each item would hold had the transforms been patched: Rewalk, into a copy.
@@ -180,61 +167,53 @@ public sealed partial class DisplayList
             return;
         }
 
-        int[] mark = ArrayPool<int>.Shared.Rent(_count);
-        PushState[] states = ArrayPool<PushState>.Shared.Rent(_stateCount);
-        try
+        int[] mark = Scratch(ref t_mark, _count);
+        PushState[] states = Scratch(ref t_states, _stateCount);
+        Array.Clear(mark, 0, _count);
+        for (int k = 0; k < transforms.Length; k++)
         {
-            Array.Clear(mark, 0, _count);
-            for (int k = 0; k < transforms.Length; k++)
-            {
-                mark[FindOverride(in transforms[k])] = k + 1;
-            }
-
-            for (int i = 0; i < _count; i++)
-            {
-                ref ItemRecord rec = ref _items[i];
-                bool under = rec.Parent >= 0 && (mark[rec.Parent] & Moved) != 0;
-                int replaced = mark[i];
-                if (!under && replaced == 0)
-                {
-                    continue;
-                }
-
-                PushState parent = under ? states[_items[rec.Parent].State] : StateOf(rec.Parent);
-                shown[i].Ctx = parent.Ctx;
-                shown[i].KeepsEdges = KeepsEdges(parent);
-                if (replaced != 0)
-                {
-                    Matrix3x2 matrix = transforms[replaced - 1].Matrix;
-                    ulong content = TransformHash(matrix);
-                    PushState own = parent;
-                    own.Ctm = matrix * parent.Ctm;
-                    own.Ctx = Mix(parent.Ctx, content);
-                    states[rec.State] = own;
-                    shown[i].Content = content;
-                    mark[i] |= Moved;
-                }
-                else if (IsPush(rec.Kind))
-                {
-                    states[rec.State] = ComputePush(i, parent);
-                    mark[i] = Moved;
-                    if (rec.Kind == ItemKind.PushFilter)
-                    {
-                        shown[i].Outside = parent;
-                    }
-                }
-                else if (!IsPop(rec.Kind))
-                {
-                    ItemRecord copy = rec;
-                    SetBounds(ref copy, in parent);
-                    shown[i].Device = copy.Device;
-                }
-            }
+            mark[FindOverride(in transforms[k])] = k + 1;
         }
-        finally
+
+        for (int i = 0; i < _count; i++)
         {
-            ArrayPool<int>.Shared.Return(mark);
-            ArrayPool<PushState>.Shared.Return(states);
+            ref ItemRecord rec = ref _items[i];
+            bool under = rec.Parent >= 0 && (mark[rec.Parent] & Moved) != 0;
+            int replaced = mark[i];
+            if (!under && replaced == 0)
+            {
+                continue;
+            }
+
+            PushState parent = under ? states[_items[rec.Parent].State] : StateOf(rec.Parent);
+            shown[i].Ctx = parent.Ctx;
+            shown[i].KeepsEdges = KeepsEdges(parent);
+            if (replaced != 0)
+            {
+                Matrix3x2 matrix = transforms[replaced - 1].Matrix;
+                ulong content = TransformHash(matrix);
+                PushState own = parent;
+                own.Ctm = matrix * parent.Ctm;
+                own.Ctx = Mix(parent.Ctx, content);
+                states[rec.State] = own;
+                shown[i].Content = content;
+                mark[i] |= Moved;
+            }
+            else if (IsPush(rec.Kind))
+            {
+                states[rec.State] = ComputePush(i, parent);
+                mark[i] = Moved;
+                if (rec.Kind == ItemKind.PushFilter)
+                {
+                    shown[i].Outside = parent;
+                }
+            }
+            else if (!IsPop(rec.Kind))
+            {
+                ItemRecord copy = rec;
+                SetBounds(ref copy, in parent);
+                shown[i].Device = copy.Device;
+            }
         }
     }
 }
