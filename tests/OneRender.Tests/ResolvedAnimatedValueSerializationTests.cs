@@ -24,7 +24,7 @@ public class ResolvedAnimatedValueSerializationTests
     [InlineData("clip-path:inset(10px round 5px)", "inset(10px round 5px)")]
     [InlineData("clip-path:inset(10px round 5px 6px / 1px)", "inset(10px round 5px 6px / 1px)")]
     [InlineData("clip-path:circle(25%)", "circle(25%)")]
-    [InlineData("clip-path:circle(30px at 0 0)", "circle(30px at 0% 0%)")]
+    [InlineData("clip-path:circle(30px at 0 0)", "circle(30px at 0px 0px)")]
     public void BasicShapesSerializeInTheShortestForm(string declaration, string expected)
     {
         InteractivePage p = Page("#a{width:100px;height:40px;" + declaration + "}");
