@@ -157,4 +157,17 @@ public class MulticolBreakEdgeTests
         Assert.Equal(0, a.Y, 2);
         Assert.Equal(90, a.Height, 2);
     }
+
+    [Fact]
+    public void APositionedBoxInAnOffsetInlineBoxIsCutWhereTheFlowPutIt()
+    {
+        // Break 3 section 5.3: the inline box's offset moves each piece after the cut; it does not move where the cut falls.
+        InteractivePage p = Ix.Page("<!DOCTYPE html><body style='margin:0'><div style='column-count:2;column-fill:auto;column-gap:0;width:100px;height:100px'>"
+            + "<span style='position:relative;top:50px;left:50px'><div style='height:200px;width:50px'></div><div id=a style='position:absolute;top:0;width:50px;height:200px'></div></span></div>", 800, 600);
+        OneRender.Layout.Rect a = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(50, a.X, 2);
+        Assert.Equal(100, a.Width, 2);
+        Assert.Equal(50, a.Y, 2);
+        Assert.Equal(100, a.Height, 2);
+    }
 }
