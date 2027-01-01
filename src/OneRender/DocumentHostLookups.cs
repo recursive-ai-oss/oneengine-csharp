@@ -117,6 +117,12 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
         return resolver is not null && resolver.TryGetNaturalSize(kind, Resolve(source), out width, out height);
     }
 
+    public bool TryGetZeroNaturalDimensions(ReplacedKind kind, ReadOnlySpan<char> source, out bool width, out bool height)
+    {
+        width = height = false;
+        return resolver is not null && resolver.TryGetZeroNaturalDimensions(kind, Resolve(source), out width, out height);
+    }
+
     public bool TryGetNaturalRatio(ReplacedKind kind, ReadOnlySpan<char> source, out double ratio)
     {
         ratio = 0;

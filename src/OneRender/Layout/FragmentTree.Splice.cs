@@ -11,7 +11,7 @@ public sealed partial class FragmentTree
 
     private int _garbageGlyphs;
     private int _garbageRuns;
-    private int[] _spliceStack = new int[128];
+    private int[] _spliceStack = new int[8];
 
     // Fragments that hold records outside the columns (table borders, gap rules, grid tracks) are never overwritten in place. Only a caller that
     // asks for it writes over the track sizes of a grid (OverwriteGridTracks); each longer list leaves its old slots behind, so a tree that has

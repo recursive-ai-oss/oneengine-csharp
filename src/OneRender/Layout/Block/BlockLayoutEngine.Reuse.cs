@@ -135,7 +135,7 @@ public sealed partial class BlockLayoutEngine
     private const FrameFlags MemoFlagMask = ~(FrameFlags.TopPending | FrameFlags.Cleared | FrameFlags.ClearsFloats | FrameFlags.HasContent | FrameFlags.AnyChild);
 
     private MemoTable _m = MemoTable.Empty();
-    private int[] _log = new int[64];
+    private int[] _log = new int[8];
     private int _logCount;
     private int _gen;
     private int _base;
@@ -257,7 +257,7 @@ public sealed partial class BlockLayoutEngine
         _m.Release();
         _positionedRecords.Clear();
         _positionedRecords.TrimExcess();
-        _log = new int[64];
+        _log = new int[8];
         _logCount = 0;
         _scratch = null;
         _aside = null;
@@ -447,7 +447,7 @@ public sealed partial class BlockLayoutEngine
     private byte ReuseHazard(Box c) => (byte)((c.Values.Position is PositionKind.Absolute or PositionKind.Fixed ? _boxes.HazardBelow(c.Index) : _boxes.HazardOf(c.Index)) & ~(BoxTree.HazardTable | BoxTree.HazardFloatWithin));
 
     // A subtree copied with positioned boxes in it: their overflow was added after its root closed, and the root's record holds what it had then.
-    private (int Fragment, Rect Overflow)[] _copiedOverflow = new (int, Rect)[16];
+    private (int Fragment, Rect Overflow)[] _copiedOverflow = new (int, Rect)[8];
     private int _copiedOverflowCount;
 
     // Gives the copied roots the overflow they had, and marks them so that the boxes above take it as they do from the positioned boxes themselves.

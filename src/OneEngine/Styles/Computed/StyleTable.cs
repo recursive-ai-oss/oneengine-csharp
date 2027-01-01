@@ -89,20 +89,20 @@ public sealed class StyleTable
     // declaration per node it inserts must not keep every declaration it ever made alive. Declarations a host keeps and shares keep
     // their entries for as long as they live, so reusing them computes nothing.
     private readonly ConditionalWeakTable<object, SourceCache> _bySource = new();
-    private int[] _sameHash = new int[64];
+    private int[] _sameHash = new int[8];
     // A row is some 3 KB, so each is an object of its own: none of them large, a small page makes only the few it has, and a row
     // never moves when the table grows.
-    private Row[] _rows = new Row[64];
+    private Row[] _rows = new Row[8];
 
     // Row reclamation (see Reclaim). _gen counts how often a row was freed, so a weakly cached entry that names a freed row (or a freed
     // parent row) is recognised and ignored without scanning the weak table.
-    private int[] _gen = new int[64];
-    private int[] _hash = new int[64];
-    private bool[] _private = new bool[64];
-    private bool[] _mark = new bool[64];
-    private int[] _used = new int[64];
+    private int[] _gen = new int[8];
+    private int[] _hash = new int[8];
+    private bool[] _private = new bool[8];
+    private bool[] _mark = new bool[8];
+    private int[] _used = new int[8];
     private int _epoch = 1;
-    private int[] _free = new int[64];
+    private int[] _free = new int[8];
     private int _freeCount;
     private int _reclaimAt = MinReclaimGap;
     private int _reclaims;
@@ -123,7 +123,7 @@ public sealed class StyleTable
     // The rows themselves are never copied.
     internal StyleTable(int expectedRows)
     {
-        int n = Math.Clamp(expectedRows + (expectedRows / 8) + 8, 64, MaxStyles);
+        int n = Math.Clamp(expectedRows + (expectedRows / 8) + 8, 8, MaxStyles);
         if (n > _rows.Length)
         {
             Array.Resize(ref _rows, n);

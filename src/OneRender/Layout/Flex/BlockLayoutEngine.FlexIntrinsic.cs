@@ -291,10 +291,10 @@ public sealed partial class BlockLayoutEngine
         }
     }
 
-    private double[] _ibal = new double[16];
-    private bool[] _ibalBreak = new bool[16];
+    private double[] _ibal = new double[8];
+    private bool[] _ibalBreak = new bool[8];
     private int _ibalTop;
-    private int[] _ibalOrder = new int[16];
+    private int[] _ibalOrder = new int[8];
 
     // The outer main size (height) of a column item when its style gives one: a flex basis or height that is a length, plus the box
     // edges, held to a length min-height and max-height. NaN when it depends on the content.

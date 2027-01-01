@@ -429,12 +429,22 @@ public sealed partial class ImageStore
     {
         if (source.Vector is { } vector)
         {
-            double w = Math.Ceiling(vector.Width > 0 ? vector.Width : 300), h = Math.Ceiling(vector.Height > 0 ? vector.Height : 150);
-            return w * h <= 1L << 24 ? 4 * (long)w * (long)h : 0; // a larger one is not rendered
+            // One that is not rendered is held as a single pixel.
+            return VectorSize(vector.Width, vector.Height) is var (w, h) ? 4 * (long)Math.Ceiling(w) * (long)Math.Ceiling(h) : 4;
         }
 
         (int width, int height) = DecodedSize(source.Width, source.Height);
         return 4L * width * height;
+    }
+
+    // A vector image has pixels only for consumers that cannot draw vectors: its natural size, or 300 by 150 without one. A side
+    // under a pixel still takes one (a very long viewBox ratio). Null for one too large to render at that size, or to keep within
+    // <see cref="MaxDecodedBytes"/>: it still resolves, so that it is drawn from its vectors at the size it is shown at.
+    private (double Width, double Height)? VectorSize(double width, double height)
+    {
+        double w = width > 0 ? Math.Max(1, width) : 300, h = height > 0 ? Math.Max(1, height) : 150;
+        long most = Math.Min(1L << 24, Math.Max(1, _maxDecodedBytes / 6)); // as DecodedSize allows one image
+        return w > DisplayListRasterizer.MaxDimension || h > DisplayListRasterizer.MaxDimension || Math.Ceiling(w) * Math.Ceiling(h) > most ? null : (w, h);
     }
 
     // Drops the least recently used pixels until the rest fit, keeping the last <paramref name="keep"/> in any case.
@@ -519,8 +529,11 @@ public sealed partial class ImageStore
         cancellationToken.ThrowIfCancellationRequested();
         if (source.Vector is { } vector)
         {
-            // A vector image has pixels only for consumers that cannot draw vectors: its natural size, or 300 by 150 without one.
-            double w = vector.Width > 0 ? vector.Width : 300, h = vector.Height > 0 ? vector.Height : 150;
+            if (VectorSize(vector.Width, vector.Height) is not var (w, h))
+            {
+                return Made(new RgbaImage(1, 1, new byte[4]));
+            }
+
             // It is drawn at the size it came out at, as its source rectangles are counted.
             return Made(SvgRaster.Render(vector.Markup, (float)w, (float)h, PaintColor.Black, 1f, cancellationToken, this));
         }

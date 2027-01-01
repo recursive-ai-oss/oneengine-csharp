@@ -226,33 +226,33 @@ public sealed partial class HitTester
 
     private int _built = -1;
     private int _builtVersion = -1;
-    private ushort[] _flags = new ushort[64];
-    private int[] _owner = new int[64];
-    private int[] _context = new int[64];
-    private int[] _containing = new int[64];
-    private int[] _effectParent = new int[64];
-    private double[] _absX = new double[64];
-    private double[] _absY = new double[64];
+    private ushort[] _flags = new ushort[8];
+    private int[] _owner = new int[8];
+    private int[] _context = new int[8];
+    private int[] _containing = new int[8];
+    private int[] _effectParent = new int[8];
+    private double[] _absX = new double[8];
+    private double[] _absY = new double[8];
     // Each unit's paint lists, one per phase, as runs of one array: slot = SlotOf(unit, phase) covers _items[_slotStart[slot] .. _slotStart[slot + 1]).
     // Few fragments are units, so only units are numbered: number 0, whose lists stay empty, stands for every other fragment.
-    private int[] _unitAt = new int[64];
+    private int[] _unitAt = new int[8];
     private int _unitCount;
     private int[] _slotStart = new int[PhaseCount + 1];
     private int[] _slotTree = new int[PhaseCount];
-    private int[] _items = new int[64];
-    private int[] _pairSlot = new int[64];
-    private int[] _pairFrag = new int[64];
+    private int[] _items = new int[8];
+    private int[] _pairSlot = new int[8];
+    private int[] _pairFrag = new int[8];
     private int _pairCount;
-    private int[] _listOwner = new int[64];
-    private int[] _order = new int[64];
+    private int[] _listOwner = new int[8];
+    private int[] _order = new int[8];
     private int _orderCount;
 
     // Where each entry can be hit, in the layout space of the unit that lists it, or in its own when that differs (FlagForeign, see BoundOf);
     // empty for unbounded entries.
-    private float[] _bx0 = new float[64];
-    private float[] _by0 = new float[64];
-    private float[] _bx1 = new float[64];
-    private float[] _by1 = new float[64];
+    private float[] _bx0 = new float[8];
+    private float[] _by0 = new float[8];
+    private float[] _bx1 = new float[8];
+    private float[] _by1 = new float[8];
 
     // Bounding trees of the long lists: heap-ordered nodes of four doubles each, leaves holding LeafSize entries.
     private double[] _tb = Array.Empty<double>();
@@ -262,24 +262,24 @@ public sealed partial class HitTester
     private int[] _bigInfStart = new int[8];
     private int[] _bigInfCount = new int[8];
     private int _bigCount;
-    private int[] _infPos = new int[64];
+    private int[] _infPos = new int[8];
     private int _infUsed;
     private readonly Dictionary<int, ScrollRange> _range = []; // scroll containers only
-    private long[] _sortKeys = new long[64];
+    private long[] _sortKeys = new long[8];
     private readonly ClipEscapes _escapes = new();
     private readonly OutOfFlowOrder _outOfFlowOrder = new();
-    private int[] _sortFrags = new int[64];
+    private int[] _sortFrags = new int[8];
     private int _sortCount;
     private int _vpSource = -1;
     private ScrollRange _vpRange;
 
     // Traversal stack of units (stacking contexts and other atomic fragments).
-    private int[] _unit = new int[32];
-    private int[] _unitPhase = new int[32];
-    private int[] _unitCur = new int[32];
-    private double[] _unitQx = new double[32];
-    private double[] _unitQy = new double[32];
-    private bool[] _unitQv = new bool[32];
+    private int[] _unit = new int[8];
+    private int[] _unitPhase = new int[8];
+    private int[] _unitCur = new int[8];
+    private double[] _unitQx = new double[8];
+    private double[] _unitQy = new double[8];
+    private bool[] _unitQv = new bool[8];
 
     private int[] _chain = new int[8]; // these five are grown together by GrowChain
     private double[] _chainDx = new double[8];
@@ -422,7 +422,7 @@ public sealed partial class HitTester
         return range.Equals(_vpRange);
     }
 
-    private int[] _moved = new int[64];
+    private int[] _moved = new int[8];
     private int _movedCount;
 
     // The last layout gave a box another outer size: the siblings after it (with everything below them) moved along the block axis and the boxes above it
@@ -944,8 +944,8 @@ public sealed partial class HitTester
 
     // Since the last change nothing has asked about the whole page: a query then reads only its fragment and the ancestors, which is all that
     // its position, clips, scrolls and transforms follow from. _seen marks the fragments read for _lazyVersion of the tree.
-    private int[] _seen = new int[64];
-    private int[] _path = new int[64];
+    private int[] _seen = new int[8];
+    private int[] _path = new int[8];
     private int _generation, _lazyVersion = -1, _lazyCount;
     private bool _lazyVisit;
 
@@ -1150,15 +1150,15 @@ public sealed partial class HitTester
         _unitCount = 0;
         _range.Clear();
         _range.TrimExcess();
-        _sortKeys = new long[64];
-        _sortFrags = new int[64];
+        _sortKeys = new long[8];
+        _sortFrags = new int[8];
         _planeRoot = [];
         _planeDepth = [];
         _built = -1;
         _builtVersion = -1;
         _indexPending = false;
         _lazyVersion = -1;
-        _seen = new int[64];
+        _seen = new int[8];
         _mapStamp = [];
         _mapOk = [];
         _mapX = [];
@@ -1203,7 +1203,7 @@ public sealed partial class HitTester
     }
 
     // What the index takes from each box's style (see IndexedStyle), and whether styles were rewritten since without the tree changing.
-    private long[] _indexedStyle = new long[64];
+    private long[] _indexedStyle = new long[8];
     private bool _stylesMoved;
 
     /// <summary>

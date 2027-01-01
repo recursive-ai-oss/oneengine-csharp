@@ -7,6 +7,17 @@ namespace RecursiveAI.OneHtml.Tests.Css;
 /// <summary>A color read from a string is the color read from its parsed component values, whichever way the string is read.</summary>
 public class SimpleColorTests
 {
+    // CSS Color 4 section 13.2: a lightness of one is white whatever the chroma, and one short of it only by rounding looks the same.
+    [Theory]
+    [InlineData("oklch(1 0.2 45)")]
+    [InlineData("oklch(99.9999% 0.2 45)")]
+    public void AnOutOfGamutColorOfFullLightnessIsWhite(string text)
+    {
+        Assert.True(CssColor.TryParse(text, out CssColor color));
+        (double r, double g, double b, _) = color.ToSrgb();
+        Assert.Equal((1.0, 1.0, 1.0), (r, g, b));
+    }
+
     [Theory]
     [InlineData("#abc")]
     [InlineData("#ABCD")]

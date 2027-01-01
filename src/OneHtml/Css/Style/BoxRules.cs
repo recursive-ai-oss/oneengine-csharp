@@ -45,10 +45,10 @@ internal sealed partial class RuleIndex
     public RuleIndex Where(Func<StyleRule, bool> keep)
     {
         var made = new RuleIndex(_quirks, _base?.Where(keep));
-        CopyAll(_byId, made._byId);
-        CopyAll(_byClass, made._byClass);
-        CopyAll(_byTag, made._byTag);
-        CopyAll(_byAttribute, made._byAttribute);
+        CopyAll(_byId, ref made._byId);
+        CopyAll(_byClass, ref made._byClass);
+        CopyAll(_byTag, ref made._byTag);
+        CopyAll(_byAttribute, ref made._byAttribute);
         Copy(_generic, made._generic);
         Copy(_documentElement, made._documentElement);
         return made;
@@ -64,7 +64,7 @@ internal sealed partial class RuleIndex
             }
         }
 
-        void CopyAll(Dictionary<string, List<RuleSel>> from, Dictionary<string, List<RuleSel>> to)
+        void CopyAll(Dictionary<string, List<RuleSel>> from, ref Dictionary<string, List<RuleSel>> to)
         {
             var kept = new List<RuleSel>();
             foreach ((string name, List<RuleSel> bucket) in from)
@@ -72,6 +72,11 @@ internal sealed partial class RuleIndex
                 Copy(bucket, kept);
                 if (kept.Count > 0)
                 {
+                    if (ReferenceEquals(to, NoKeys))
+                    {
+                        to = new(StringComparer.Ordinal);
+                    }
+
                     to.Add(name, kept);
                     kept = [];
                 }

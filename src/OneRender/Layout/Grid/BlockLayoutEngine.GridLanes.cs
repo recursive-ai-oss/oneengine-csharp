@@ -11,12 +11,12 @@ public sealed partial class BlockLayoutEngine
     /// <summary>The most (item, start position) pairs the track sizing of one grid lanes container takes; the rest are ignored.</summary>
     private const int MaxLanesSizeEntries = 1 << 21;
 
-    private int[] _collapsedBefore = new int[16];
+    private int[] _collapsedBefore = new int[8];
     private bool _anyCollapsed;
-    private double[] _laneRun = new double[16];
-    private double[] _laneMp = new double[16];
-    private int[] _laneLeaf = new int[16];
-    private bool[] _laneUsed = new bool[16];
+    private double[] _laneRun = new double[8];
+    private double[] _laneMp = new double[8];
+    private int[] _laneLeaf = new int[8];
+    private bool[] _laneUsed = new bool[8];
 
     /// <summary>When not negative, the number of repetitions an auto repeat expands to, in place of counting what fits.</summary>
     private int _forcedReps = -1;

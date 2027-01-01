@@ -75,7 +75,8 @@ internal sealed partial class StyleComputer
     public const int MaxValueLength = 1 << 16;
 
     private const double MaxFontSize = 10_000;
-    private readonly ComponentValue[] _parts = new ComponentValue[MaxParts];
+    // Grows with the longest value split so far: most documents never see one of more than a few parts.
+    private ComponentValue[] _parts = new ComponentValue[16];
     private readonly double[] _rawBorderWidth = new double[4];
     private ComputedValues _r;
 

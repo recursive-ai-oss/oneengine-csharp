@@ -18,7 +18,7 @@ public sealed partial class InteractivePage
 
     private bool _hostStatesPending;
     private int _openApplied = -1;
-    private FormStateChange[] _hostChanges = new FormStateChange[16];
+    private FormStateChange[] _hostChanges = new FormStateChange[8];
 
     // A media element's state may have changed. Only the flags that style can see matter, so position updates cost one comparison.
     internal void MediaStateTouched(HtmlMediaElement m)

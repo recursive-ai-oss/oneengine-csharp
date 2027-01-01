@@ -97,6 +97,12 @@ internal static partial class CanonicalValueText
             {
                 word = r.IdentString(i).AsciiLower();
             }
+            else if (kind == CssTokenKind.Number && raw.AsSpan().ContainsAny('e', 'E'))
+            {
+                // CSSOM section 6.7.2: a number is written in decimal, however it was written.
+                raw = CssUnits.FormatNumber(r.Number(i));
+                changed = true;
+            }
             else if (kind == CssTokenKind.Function)
             {
                 word = r.IdentOfFunction(i);

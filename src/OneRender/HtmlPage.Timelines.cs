@@ -11,6 +11,12 @@ public sealed partial class HtmlPage : ITimelineGeometry
 {
     private Box TimelineBoxOf(int node) => node < 0 || node >= Styled.Count ? default : Boxes.PrincipalBox(Styled.Make(node));
 
+    // Where an element that an inline svg draws without a box of its own stands: the svg's fragment and the element's bounding box
+    // (SVG 2, getBBox) from that fragment's border box. Given by the page that has the geometry.
+    internal SvgSubjectLookup? SvgSubjects;
+
+    internal delegate bool SvgSubjectLookup(int element, out Fragment svg, out Rect within);
+
     private TimelineWalk Walk => Scroll.TimelineWalk ??= new TimelineWalk();
 
     void ITimelineGeometry.BeginPass() => Walk.Restart();
@@ -38,7 +44,61 @@ public sealed partial class HtmlPage : ITimelineGeometry
         return TimelineWalk.ScrollsItsContent(box, source) ? Painting.Painter.ScrollerKey(viewport: false, of, Styled.GenerationOf(of)) : null;
     }
 
-    int ITimelineGeometry.ScrollerOf(int node)
+    TimelineAxisKind ITimelineGeometry.PhysicalAxis(int node, TimelineAxisKind axis)
+    {
+        Box box = TimelineBoxOf(node);
+        Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
+        return PhysicalAxisIn(f.IsNull ? -1 : Walk.Of(f, Fragments).Scroller, axis);
+    }
+
+    private TimelineAxisKind PhysicalAxisIn(int scroller, TimelineAxisKind axis)
+    {
+        if (axis is TimelineAxisKind.X or TimelineAxisKind.Y)
+        {
+            return axis;
+        }
+
+        bool horizontalWriting = (scroller > 0 ? Fragments.Make(scroller).Box.Values.WritingMode : ViewportWritingMode()) == WritingModeKind.HorizontalTb;
+        return (axis == TimelineAxisKind.Inline) == horizontalWriting ? TimelineAxisKind.X : TimelineAxisKind.Y;
+    }
+
+    // The viewport takes the body's writing mode, unless containment keeps it to the body (CSS Writing Modes 4 §8, CSS Contain 2).
+    private WritingModeKind ViewportWritingMode()
+    {
+        ref readonly ComputedValues root = ref Boxes.Root.Values;
+        return ViewportOverflow.Principal(Boxes, out ComputedValues principal)
+            && ((root.Contain | principal.Contain) & ViewportOverflow.PropagationBlockers) == 0 ? principal.WritingMode : root.WritingMode;
+    }
+
+    // The fragment's place in the nearest scroll container that scrolls along the axis: one that clips it only holds its content still
+    // there, so the place within it adds to its own place further out.
+    private TimelineWalk.Step ScrollerStep(Fragment f, TimelineAxisKind axis, out TimelineAxisKind physical)
+    {
+        TimelineWalk walk = Walk;
+        TimelineWalk.Step step = walk.Of(f, Fragments);
+        physical = PhysicalAxisIn(step.Scroller, axis);
+        while (step.Scroller >= 0)
+        {
+            Fragment scroller = Fragments.Make(step.Scroller);
+            if (StickyPositioning.ScrollsAlong(in scroller.Box.Values, physical == TimelineAxisKind.Y))
+            {
+                break;
+            }
+
+            TimelineWalk.Step outer = walk.Of(scroller, Fragments);
+            int sticky = step.Sticky, insetsOf = step.InsetsOf;
+            if (sticky < 0)
+            {
+                (sticky, insetsOf) = (outer.Sticky, outer.InsetsOf);
+            }
+
+            step = new TimelineWalk.Step(outer.Scroller, step.X + outer.X, step.Y + outer.Y, sticky, insetsOf, step.Depth);
+        }
+
+        return step;
+    }
+
+    int ITimelineGeometry.ScrollerOf(int node, TimelineAxisKind axis)
     {
         Box box = TimelineBoxOf(node);
         Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
@@ -47,7 +107,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
             return -2;
         }
 
-        int scroller = Walk.Of(f, Fragments).Scroller;
+        int scroller = ScrollerStep(f, axis, out _).Scroller;
         return scroller < 0 ? -1 : NodeOfScroller(Fragments.Make(scroller));
     }
 
@@ -77,7 +137,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
         ScrollRange range;
         double x, y, width, height;
         ref readonly ComputedValues v = ref (scroller.IsNull ? ref Fragments.Make(0).Box.Values : ref scroller.Box.Values);
-        bool horizontalWriting = v.WritingMode == WritingModeKind.HorizontalTb;
+        bool horizontalWriting = (scroller.IsNull ? ViewportWritingMode() : v.WritingMode) == WritingModeKind.HorizontalTb;
         bool horizontal = axis == TimelineAxisKind.X || (axis == TimelineAxisKind.Inline && horizontalWriting) || (axis == TimelineAxisKind.Block && !horizontalWriting);
         if (scroller.IsNull)
         {
@@ -158,22 +218,31 @@ public sealed partial class HtmlPage : ITimelineGeometry
         measure = default;
         Box box = TimelineBoxOf(subject);
         Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
-        if (f.IsNull)
+        double subjectX = 0, subjectY = 0, width, height;
+        if (!f.IsNull)
+        {
+            (width, height) = (f.BorderBox.Width, f.BorderBox.Height);
+        }
+        else if (subject >= 0 && subject < Styled.Count && Styled.Make(subject).SourceIndex is >= 0 and var drawn && SvgSubjects is { } svg && svg(drawn, out f, out Rect within))
+        {
+            (subjectX, subjectY, width, height) = (within.X, within.Y, within.Width, within.Height);
+        }
+        else
         {
             return false;
         }
 
         TimelineWalk walk = Walk;
         int source = walk.ViewportSource(Fragments);
-        TimelineWalk.Step step = walk.Of(f, Fragments);
+        TimelineWalk.Step step = ScrollerStep(f, axis, out TimelineAxisKind physical);
         Fragment scroller = step.Scroller < 0 ? default : Fragments.Make(step.Scroller);
-        if (!TryReadScroll(scroller, axis, out ScrollAlong along) || along.Length <= 0)
+        if (!TryReadScroll(scroller, physical, out ScrollAlong along) || along.Length <= 0)
         {
             return false;
         }
 
         // The subject's place in the scroller's content, from the scrollport's corner before any scrolling.
-        double position = along.Horizontal ? step.X : step.Y;
+        double position = along.Horizontal ? step.X + subjectX : step.Y + subjectY;
 
         if (!scroller.IsNull)
         {
@@ -181,7 +250,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
             position -= along.Horizontal ? scroller.Border.Left + left : scroller.Border.Top;
         }
 
-        double size = along.Horizontal ? f.BorderBox.Width : f.BorderBox.Height;
+        double size = along.Horizontal ? width : height;
         if (along.Reversed)
         {
             position = along.Port - position - size;

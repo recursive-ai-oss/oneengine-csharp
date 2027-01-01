@@ -188,7 +188,7 @@ public sealed partial class BlockLayoutEngine
     private FlexItem[] _items = new FlexItem[4];
     private FlexItem[] _itemScratch = [];
     private int _itemTop;
-    private FlexLine[] _lines = new FlexLine[16];
+    private FlexLine[] _lines = new FlexLine[8];
     private int _lineTop;
     private int _trialNesting;
     // Set while opening a flex container measured for the last baseline it gives an item: it places its items although it is only
@@ -204,7 +204,7 @@ public sealed partial class BlockLayoutEngine
 
     private long _flexBudget;
     private bool _budgetReported;
-    private FlexMemo[] _memo = new FlexMemo[16];
+    private FlexMemo[] _memo = new FlexMemo[8];
     private int _memoGen;
     private int _memoBase;
     private int[] _memoKill = [];
@@ -222,7 +222,7 @@ public sealed partial class BlockLayoutEngine
     private bool[] _pctBlock = [];
     private int[] _pctOrder = [];
     private bool _pctReady;
-    private int[] _absBoxes = new int[16];
+    private int[] _absBoxes = new int[8];
     private int _absTop;
 
     private void PrepareFlex(int boxCount, bool again = false)

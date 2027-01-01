@@ -600,7 +600,8 @@ public sealed partial class HtmlFrontEnd
         }
 
         double ratio = resolver.TryGetNaturalRatio(ReplacedKind.Image, src, out double r) && r > 0 && double.IsFinite(r) ? r : 0;
-        if (broken || !_tree.NaturalWidthOf(idx).Equals(width) || !_tree.NaturalHeightOf(idx).Equals(height) || !_tree.NaturalRatioOf(idx).Equals(ratio))
+        if (broken || !_tree.NaturalWidthOf(idx).Equals(width) || !_tree.NaturalHeightOf(idx).Equals(height) || !_tree.NaturalRatioOf(idx).Equals(ratio)
+            || _tree.NaturalZeroOf(idx) != _tree.StatedZero(ReplacedKind.Image, src, width, height))
         {
             return true;
         }

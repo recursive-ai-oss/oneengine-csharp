@@ -21,10 +21,10 @@ public sealed partial class FragmentTree
     /// <summary>For paged output of a horizontal root: the block size of each page's area. A page's column is only as tall as its content, so the root's canvas background, which is cut over the pages end to end, needs the page areas' own heights. Null when the tree isn't paged.</summary>
     internal double[]? PageAreaHeights { get; set; }
 
-    private int[] _mapStack = new int[64];
-    private double[] _mapW = new double[64];
-    private double[] _mapH = new double[64];
-    private byte[] _mapFrame = new byte[64];
+    private int[] _mapStack = new int[8];
+    private double[] _mapW = new double[8];
+    private double[] _mapH = new double[8];
+    private byte[] _mapFrame = new byte[8];
 
     /// <summary>
     /// Turns the descendants of a flow root's fragment from its flow frame into physical coordinates, and the root's own edges and
@@ -38,13 +38,6 @@ public sealed partial class FragmentTree
         MapTableBorders(r, frame, rw, rh);
         MapGapRules(r, rw, rh, frame);
         int sp = 0;
-        double gutterRight = 0, gutterBottom = 0;
-        if (frame is FlowFrame.VerticalRl or FlowFrame.SidewaysLr && _f[r].Box >= 0 && ScrollbarBits.Applies(in Boxes.Make(_f[r].Box).Values))
-        {
-            ScrollbarBits.PhysicalGuttersOf(Boxes, _f[r].Box, in Boxes.Make(_f[r].Box).Values, out _, out double right, out double bottom);
-            (gutterRight, gutterBottom) = frame == FlowFrame.VerticalRl ? (right, 0d) : (0d, bottom);
-        }
-
         PushMap(ref sp, r, rw, rh, frame);
         while (sp > 0)
         {
@@ -54,6 +47,16 @@ public sealed partial class FragmentTree
             FlowFrame pf = (FlowFrame)_mapFrame[sp];
             // Lines of vertical-lr text run with the over side to the right: what a line holds is turned like vertical-rl.
             FlowFrame cf = frame == FlowFrame.VerticalLr && (FragmentKind)_f[p].Kind == FragmentKind.Line ? FlowFrame.VerticalRl : pf;
+            // Blocks of vertical-rl start at the right and lines of sideways-lr at the bottom, where the page's scrollbars stand: the content
+            // of every scroll container starts beside them.
+            double gutterRight = 0, gutterBottom = 0;
+            int pb = _f[p].Box;
+            if (frame is FlowFrame.VerticalRl or FlowFrame.SidewaysLr && (FragmentKind)_f[p].Kind == FragmentKind.Box && pb >= 0 && ScrollbarBits.Applies(in Boxes.Make(pb).Values))
+            {
+                ScrollbarBits.PhysicalGuttersOf(Boxes, pb, in Boxes.Make(pb).Values, out _, out double right, out double bottom);
+                (gutterRight, gutterBottom) = frame == FlowFrame.VerticalRl ? (right, 0d) : (0d, bottom);
+            }
+
             for (int c = _f[p].First; c >= 0; c = _f[c].Next)
             {
                 double cw = _f[c].W, ch = _f[c].H;
@@ -62,9 +65,7 @@ public sealed partial class FragmentTree
                     MapGapRules(c, cw, ch, cf);
                 }
 
-                // Blocks of vertical-rl start at the right and lines of sideways-lr at the bottom, where the page's scrollbars stand: the content
-                // starts beside them.
-                double along = p == r ? pw - gutterBottom : pw, across = p == r ? ph - gutterRight : ph;
+                double along = pw - gutterBottom, across = ph - gutterRight;
                 Rect m = MapRect(new Rect(_f[c].X, _f[c].Y, cw, ch), along, across, cf);
                 Insets mappedBorder = MapInsets(BorderOf(c), cf);
                 Insets mappedPadding = MapInsets(PaddingOf(c), cf);

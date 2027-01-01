@@ -7,7 +7,7 @@ public sealed partial class BlockLayoutEngine
 {
     private double[] _minContent = [];
     private double[] _maxContent = [];
-    private IntrinsicFrame[] _istack = new IntrinsicFrame[16];
+    private IntrinsicFrame[] _istack = new IntrinsicFrame[8];
     private int _isp;
 
     private struct IntrinsicFrame
@@ -1208,7 +1208,8 @@ public sealed partial class BlockLayoutEngine
         {
             basisH = _gridRowLength[b.Index];
         }
-        else if (!cb.IsNull && !cb.Values.HasSizeContainment && cb.Context != FormattingContext.TableCell && DefiniteContentHeight(cb, 0, out double dh))
+        // A table cell with a height in pixels is definite for its content like any other box (as in Chrome 156).
+        else if (!cb.IsNull && !cb.Values.HasSizeContainment && (cb.Context != FormattingContext.TableCell || cb.Values.Height.IsPx) && DefiniteContentHeight(cb, 0, out double dh))
         {
             basisH = dh;
         }

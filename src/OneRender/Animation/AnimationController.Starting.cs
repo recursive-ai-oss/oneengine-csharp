@@ -9,7 +9,8 @@ namespace OneRender.Animation;
 // @starting-style blocks.
 internal sealed partial class AnimationController
 {
-    private readonly OneHtmlSource _startingSource = new();
+    // Made for the first element that has a starting style.
+    private OneHtmlSource? _startingSource;
 
     // True while Recalc styles a tree that has no predecessor.
     private bool _firstStyle;
@@ -54,9 +55,10 @@ internal sealed partial class AnimationController
         }
 
         int parent = tree.ParentOf(i);
-        _startingSource.Reset(starting);
-        StyleId id = tree.Styles.Compute(starting, 0, _startingSource, parent >= 0 ? tree.StyleOf(parent) : default, parent >= 0, parent < 0, weak: true);
-        _startingSource.Reset(null);
+        OneHtmlSource declared = _startingSource ??= new OneHtmlSource();
+        declared.Reset(starting);
+        StyleId id = tree.Styles.Compute(starting, 0, declared, parent >= 0 ? tree.StyleOf(parent) : default, parent >= 0, parent < 0, weak: true);
+        declared.Reset(null);
         values = tree.Styles[id];
         return true;
     }

@@ -1488,12 +1488,12 @@ public sealed partial class BlockLayoutEngine
             || (v.BrokenImage == 4 && !(v.AspectRatio > 0 && (v.Width.Kind != LengthKind.Auto || v.Height.Kind != LengthKind.Auto)));
         // A document of 100% by 100% (an embedded SVG without a size) takes the available width and the default height.
         bool percentWidth = node.Replaced == ReplacedKind.Embedded && double.IsPositiveInfinity(nw) && double.IsPositiveInfinity(nh);
-        if (nw < 0 || (nw == 0 && !svgZero && !(inlineContained && !inlineIsHeight)) || double.IsInfinity(nw))
+        if (nw < 0 || (nw == 0 && !svgZero && !node.NaturalZeroWidth && !(inlineContained && !inlineIsHeight)) || double.IsInfinity(nw))
         {
             nw = double.NaN;
         }
 
-        if (nh < 0 || (nh == 0 && !svgZero && !(inlineContained && inlineIsHeight)) || double.IsInfinity(nh))
+        if (nh < 0 || (nh == 0 && !svgZero && !node.NaturalZeroHeight && !(inlineContained && inlineIsHeight)) || double.IsInfinity(nh))
         {
             nh = double.NaN;
         }

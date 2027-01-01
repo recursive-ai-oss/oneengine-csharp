@@ -157,6 +157,10 @@ public static class ComputedStyleSerializer
                     return layers.ToString();
                 }
 
+            // The engine expands these itself, so the computed style under it does not have their longhands.
+            case "scroll-timeline":
+            case "view-timeline":
+                return RecursiveAI.OneHtml.Css.Shorthands.SerializeGaps(property, longhand => Modeled(longhand, node) ?? string.Empty);
             case "font-variant":
                 {
                     var parts = new StringBuilder();

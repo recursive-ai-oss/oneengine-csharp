@@ -110,6 +110,11 @@ public sealed partial class BlockLayoutEngine
                 root.OvL = Math.Min(root.OvL, x0);
                 // The tracks' far edge is where the in-flow content ends for the end padding; an item overflowing past it keeps its own extent.
                 f.InflowEndX = Math.Max(f.InflowEndX, x0 + tw);
+                if (tracksRtl)
+                {
+                    // Right-to-left tracks end at the left, and the end padding follows them there.
+                    f.InflowStartX = Math.Min(f.InflowStartX, x0);
+                }
                 root.OvT = Math.Min(root.OvT, root.PadT);
                 root.OvR = Math.Max(root.OvR, x0 + tw);
                 root.OvB = Math.Max(root.OvB, root.PadT + th);
@@ -640,8 +645,8 @@ public sealed partial class BlockLayoutEngine
 
 
     // The place of each child box of a grid container among its siblings, for FollowsInTree. A stamp tells this call's entries from stale ones.
-    private int[] _childRank = new int[16];
-    private int[] _childRankStamp = new int[16];
+    private int[] _childRank = new int[8];
+    private int[] _childRankStamp = new int[8];
     private int _childRankCall;
 
     private void RankChildBoxes(int container)

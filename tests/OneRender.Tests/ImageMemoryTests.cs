@@ -90,6 +90,23 @@ public class ImageMemoryTests
     }
 
     [Fact]
+    public void AVectorPictureOverTheCapIsNotRendered()
+    {
+        byte[] svg = "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100'><rect width='200' height='100' fill='red'/></svg>"u8.ToArray();
+        var store = new ImageStore(_ => svg) { MaxDecodedBytes = 60_000 };
+        Assert.True(store.TryGetImage("a", out var info));
+        Assert.Equal((200, 100), ((int)info.Width, (int)info.Height));
+        RgbaImage pixels = store.Resolve(info.Handle)!;
+        Assert.Equal((1, 1), (pixels.Width, pixels.Height));
+        Assert.InRange(store.DecodedBytes, 0, 60_000);
+
+        // It is still drawn at its size, from its vectors.
+        RgbaImage drawn = HtmlRender.ToImage("<style>body{margin:0}img{display:block}</style><img src=a>",
+            new HtmlRenderOptions { Width = 200, Height = 100, Resources = _ => svg, MaxDecodedImageBytes = 60_000 }, TestContext.Current.CancellationToken);
+        Assert.Equal((255, 0, 0), At(drawn, 150, 50));
+    }
+
+    [Fact]
     public void APictureTooLargeToDecodeWholeIsLeftOutAndSaidSo()
     {
         // A GIF header alone states the size; nothing of the picture is ever allocated.

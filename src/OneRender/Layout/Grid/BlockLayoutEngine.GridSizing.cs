@@ -1599,8 +1599,11 @@ public sealed partial class BlockLayoutEngine
     private static double NaturalRatioOf(Box b, in ComputedValues v)
     {
         ReplacedContentSize(b, in v, double.NaN, double.NaN, 0, 0, double.NaN, out double w, out double h);
-        return h > 0 && double.IsFinite(w) && w > 0 && HasRatio(b, in v) ? w / h : 0;
+        return HasRatio(b, in v) && double.IsFinite(w) ? ProportionOf(b, w, h) : 0;
     }
+
+    // SVG 2 section 8.2: a size with a zero side gives no proportion, so the one from the viewBox stands, if there is one.
+    private static double ProportionOf(Box b, double w, double h) => w > 0 && h > 0 ? w / h : b.Node.NaturalZeroWidth || b.Node.NaturalZeroHeight ? b.Node.NaturalRatio : 0;
 
     // Grid 2 section 6.2 with Sizing 4 section 5.1: a box with a preferred aspect ratio that is stretched in the block axis to a definite grid
     // area takes its inline size from that height. The area is definite when its rows are fixed, or once they are sized (section 12.1 step 3).
@@ -1746,6 +1749,15 @@ public sealed partial class BlockLayoutEngine
         _ = basis;
         double ph = FixedPadding(b.Index, in v);
         double mnVal;
+        // Sizing 3 §5.2.2 and Grid 2 §6.6: a form control with a percentage maximum width and no width of the author's can be
+        // compressed away, so it asks for no automatic minimum (a progress bar keeps its size, as in Chrome 156).
+        if (v.MaxWidth.Kind == LengthKind.Percent && v.MinWidth.Kind == LengthKind.Auto && (v.Width.IsAuto || v.WidthIsIntrinsic)
+            && v.Control is not (Forms.ControlKind.None or Forms.ControlKind.Progress) && AutomaticMinimumApplies(ax, in v, 0, si.Start, si.End))
+        {
+            si.MinContribution = Math.Min(si.MinContent, edges + extra);
+            return;
+        }
+
         if (v.Width.Kind is LengthKind.Px or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContentPx)
         {
             // Grid 2 §6.6 and §11.5: a preferred size that is not auto and does not depend on the containing block makes the minimum
@@ -2110,11 +2122,11 @@ public sealed partial class BlockLayoutEngine
             double rowBasis = (v.Height.IsPercentage || v.MaxHeight.IsPercentage || v.MinHeight.IsPercentage) && b.Index < _gridRowLength.Length ? _gridRowLength[b.Index] : double.NaN;
             ReplacedContentSize(b, in v, areaW, rowBasis, ph, v.BorderTopWidth + v.BorderBottomWidth, availContent, out double rw, out double rh);
             // HTML 15.4: the 300 by 150 default of a replaced box with no size or ratio of its own is not an aspect ratio.
-            bool hasRatio = rh > 0 && double.IsFinite(rw) && HasRatio(b, in v);
-            it.NatRatio = hasRatio && v.Width.Kind == LengthKind.Auto && v.Height.Kind == LengthKind.Auto ? rw / rh : 0;
+            bool hasRatio = double.IsFinite(rw) && HasRatio(b, in v) && ProportionOf(b, rw, rh) > 0;
+            it.NatRatio = hasRatio && v.Width.Kind == LengthKind.Auto && v.Height.Kind == LengthKind.Auto ? ProportionOf(b, rw, rh) : 0;
             if (stretch && j == AlignKind.Stretch)
             {
-                double ratio = hasRatio ? rw / rh : 0;
+                double ratio = hasRatio ? ProportionOf(b, rw, rh) : 0;
                 rw = availContent;
                 rh = ratio > 0 ? rw / ratio : rh;
             }

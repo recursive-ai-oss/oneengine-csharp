@@ -9,7 +9,7 @@ namespace OneRender.Layout;
 // CSS Tables 3 leave the joint to the user agent; this is what browsers draw).
 public sealed partial class BlockLayoutEngine
 {
-    private TableBorderPiece[] _pieceScratch = new TableBorderPiece[32];
+    private TableBorderPiece[] _pieceScratch = new TableBorderPiece[8];
     private int _pieceScratchCount;
 
     private static void FillSlots(TableLevel L)

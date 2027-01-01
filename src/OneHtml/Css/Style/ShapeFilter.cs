@@ -53,7 +53,7 @@ internal sealed class ElementNames
         }
 
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> classes = _classes.GetAlternateLookup<ReadOnlySpan<char>>();
-        foreach (ReadOnlySpan<char> name in element.ClassList)
+        foreach (ReadOnlySpan<char> name in element.StyleClassList)
         {
             classes.Add(name);
         }
@@ -462,7 +462,7 @@ internal sealed class PivotNames
         if (_classes.Count > 0)
         {
             HashSet<string>.AlternateLookup<ReadOnlySpan<char>> classes = _classes.GetAlternateLookup<ReadOnlySpan<char>>();
-            foreach (ReadOnlySpan<char> name in element.ClassList)
+            foreach (ReadOnlySpan<char> name in element.StyleClassList)
             {
                 if (classes.Contains(name))
                 {

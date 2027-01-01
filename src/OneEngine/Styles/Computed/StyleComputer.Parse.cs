@@ -571,6 +571,11 @@ internal sealed partial class StyleComputer
                 return -1;
             }
 
+            if (n == _parts.Length)
+            {
+                Array.Resize(ref _parts, n * 2);
+            }
+
             _parts[n++] = cv;
         }
 
