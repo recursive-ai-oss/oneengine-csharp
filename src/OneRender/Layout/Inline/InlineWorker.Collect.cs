@@ -144,6 +144,7 @@ internal sealed partial class InlineWorker
     {
         ReturnBorrowed();
         _besideFloat = false;
+        _startRoom = 0;
         _fit = 1;
         _fitN = 0;
         _boxes = container.Tree!;
@@ -344,16 +345,17 @@ internal sealed partial class InlineWorker
     }
 
     /// <summary>
-    /// CSS Text 3 section 4.1.2: a collapsible space at the very end of the paragraph is removed before the text is shaped, so it cannot
-    /// kern against the letter before it and change that letter's advance (which the line's trailing-space removal would not undo).
-    /// Only a space that ends a text run with other characters in it is dropped, and only past nothing but inline box edges.
+    /// CSS Text 3 section 4.1.2: a collapsible space at the very end of the paragraph or before a forced break is removed before the text
+    /// is shaped, so it cannot kern against the letter before it and change that letter's advance (which the line's trailing-space removal
+    /// would not undo). Only a space that ends a text run with other characters in it is dropped, and only past nothing but inline box
+    /// edges and out-of-flow boxes; a run that is the space alone stays, and <see cref="ComputeTails"/> keeps it from kerning.
     /// </summary>
     private void DropFinalCollapsibleSpace()
     {
         for (int i = _rawN - 1; i >= 0; i--)
         {
             ref Elem e = ref _raw[i];
-            if (e.Kind == EK.Close)
+            if (e.Kind is EK.Open or EK.Close or EK.Float)
             {
                 continue;
             }
@@ -362,6 +364,10 @@ internal sealed partial class InlineWorker
             {
                 e.Len--;
                 _n--;
+                for (int k = i + 1; k < _rawN; k++)
+                {
+                    _raw[k].Start--;
+                }
             }
 
             return;
@@ -440,6 +446,7 @@ internal sealed partial class InlineWorker
                     break;
                 case BoxKind.LineBreak:
                 {
+                    DropFinalCollapsibleSpace();
                     int p = Put('\n', -1, 0);
                     AddRaw(EK.Newline, ch.Index, fb, p, 1).Flags = EF.Br;
                     _prevSpace = false;
@@ -717,6 +724,7 @@ internal sealed partial class InlineWorker
                 if (segmentBreak && keepBreaks)
                 {
                     FlushRun(tb, owner, ref runStart);
+                    DropFinalCollapsibleSpace();
                     int p = Put('\n', i, 0);
                     AddRaw(EK.Newline, tb.Index, owner, p, 1);
                     runStart = _n;

@@ -337,10 +337,25 @@ public class PaintAndBuilderEditTests
         double a = page.Fragments.FragmentOf(page.Boxes.PrincipalBox(plain)).BorderBox.Height;
         double b = page.Fragments.FragmentOf(page.Boxes.PrincipalBox(marked)).BorderBox.Height;
         Assert.Equal(20, a);
-        // Text Decoration 4 section 3.4: the effect of marks on the line height is that of ruby text (CSS Ruby 1 section 3.6). Chrome lets
-        // the annotation row of a first line overflow the start of a plain block instead of growing the line (measured with ruby, margin 0),
-        // so the marked first line is as tall as the plain one.
-        Assert.Equal(a, b);
+        // Text Decoration 4 section 3.4: the effect of marks on the line height is that of ruby text (CSS Ruby 1 section 3.6). There is no
+        // margin before the marked block and no leading in it, so its line grows by the part of the mark row above the ascent (29 px in Chrome 156).
+        Assert.Equal(29, b);
+    }
+
+    // The margin before a block takes the mark row of its first line in: the line grows only by what the margin does not cover.
+    [Theory]
+    [InlineData(0, 29)]
+    [InlineData(4, 25)]
+    [InlineData(30, 20)]
+    public void EmphasisMarksOfAFirstLineReachIntoTheMarginBeforeTheBlock(int margin, int height)
+    {
+        var tree = new StyledTree();
+        StyledNode root = tree.AddRoot("div", D("display:block;font:20px/1 Liberation Sans;"));
+        StyledNode marked = tree.AddElement(root, "p", D("display:block;margin:" + margin + "px 0 0;text-emphasis-style:open circle;"));
+        tree.AddText(marked, "x");
+        var page = new LivePage(tree, new LivePageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 200 });
+        page.Flush();
+        Assert.Equal(height, page.Fragments.FragmentOf(page.Boxes.PrincipalBox(marked)).BorderBox.Height);
     }
 
     [Fact]

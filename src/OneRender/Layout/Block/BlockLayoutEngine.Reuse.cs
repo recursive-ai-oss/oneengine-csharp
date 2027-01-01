@@ -34,7 +34,8 @@ public sealed partial class BlockLayoutEngine
         ushort Flags,
         int GridDepth,
         int TableDepth,
-        int Depth);
+        int Depth,
+        double StartRoom = 0);
 
     private struct MemoEntry
     {
@@ -530,7 +531,7 @@ public sealed partial class BlockLayoutEngine
     /// alone (nothing in the formatting context is beside it, and nothing inside it floats or is positioned out of flow), so they are
     /// copied from the earlier layout like a root's children. Returns true when they were.
     /// </summary>
-    private bool MemoLeafOpen(int ni, Box c)
+    private bool MemoLeafOpen(int ni, Box c, double startRoom)
     {
         ref Frame f = ref _frames[ni];
         if (!_recording || (f.Flags & FrameFlags.Bfc) != 0)
@@ -544,7 +545,7 @@ public sealed partial class BlockLayoutEngine
             return false;
         }
 
-        f.MemoKey = KeyOf(in f);
+        f.MemoKey = KeyOf(in f) with { StartRoom = startRoom };
         f.MemoFloats = floats;
         f.MemoRec = _trialNesting == 0 && !_asking;
         if (_prevTree is null || IsStale(c.Index))
@@ -645,6 +646,7 @@ public sealed partial class BlockLayoutEngine
     {
         Box tb = c.FirstChild;
         if (tb.Kind != BoxKind.Text || !tb.NextSibling.IsNull || tb.Values.WhiteSpaceCollapse == Style.WhiteSpaceCollapseKind.Collapse || tb.Text.Length < HardLineMemo.MinLines * 2
+            || tb.Values.Ext.EmphasisShape != 0 // emphasis marks make the first line's height depend on the margin before the block
             || tb.Text.Count('\n') < HardLineMemo.MinLines) // too few lines to keep a record of: the paragraph is prepared once
         {
             return null;
