@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (keyword cross sizes)
 
+- In a flex column of indefinite height, percentages inside an item resolve when its flex basis is definite (a length, or `auto` with a set height), and not when the basis is content or a percentage.
 - A list box that is block-level (`display: block`, `grid` or `flex`) keeps the width of its options instead of filling the line.
 - The content size of a replaced flex item is its natural one whatever width or height it states, and a border-box size transfers through a natural ratio by the content box.
 - A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
