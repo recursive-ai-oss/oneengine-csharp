@@ -1746,6 +1746,15 @@ public sealed partial class BlockLayoutEngine
         _ = basis;
         double ph = FixedPadding(b.Index, in v);
         double mnVal;
+        // Sizing 3 §5.2.2 and Grid 2 §6.6: a form control with a percentage maximum width and no width of the author's can be
+        // compressed away, so it asks for no automatic minimum (a progress bar keeps its size, as in Chrome 156).
+        if (v.MaxWidth.Kind == LengthKind.Percent && v.MinWidth.Kind == LengthKind.Auto && (v.Width.IsAuto || v.WidthIsIntrinsic)
+            && v.Control is not (Forms.ControlKind.None or Forms.ControlKind.Progress) && AutomaticMinimumApplies(ax, in v, 0, si.Start, si.End))
+        {
+            si.MinContribution = Math.Min(si.MinContent, edges + extra);
+            return;
+        }
+
         if (v.Width.Kind is LengthKind.Px or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContentPx)
         {
             // Grid 2 §6.6 and §11.5: a preferred size that is not auto and does not depend on the containing block makes the minimum
