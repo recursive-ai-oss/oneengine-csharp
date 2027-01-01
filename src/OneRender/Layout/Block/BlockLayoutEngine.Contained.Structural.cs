@@ -37,8 +37,8 @@ public sealed partial class BlockLayoutEngine
     private readonly int[] _stBox = new int[MaxStructAdded];
     private readonly int[] _stOrder = new int[MaxStructAdded];
     private int[] _stGoneFrag = new int[64];
-    private int[] _stRunFirst = new int[16];
-    private double[] _stRunDy = new double[16];
+    private int[] _stRunFirst = new int[8];
+    private double[] _stRunDy = new double[8];
 
     private bool StructRefuse(string why)
     {

@@ -17,9 +17,9 @@ public sealed partial class InteractivePage
     private Node _scrollStart;
     private int _focusToken;
 
-    private Node[] _order = new Node[64];
-    private int[] _orderOrdinal = new int[64];
-    private int[] _orderTab = new int[64];
+    private Node[] _order = new Node[8];
+    private int[] _orderOrdinal = new int[8];
+    private int[] _orderTab = new int[8];
     private readonly List<Node> _tabScratch = [];
     private Func<Node, bool>? _isFocusableFn;
     private int _orderCount;

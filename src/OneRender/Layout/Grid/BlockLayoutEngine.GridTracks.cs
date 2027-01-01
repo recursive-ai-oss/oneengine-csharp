@@ -6,7 +6,7 @@ public sealed partial class BlockLayoutEngine
 {
     // CSSOM §7.1: a grid container's resolved grid-template-columns and -rows are its used track sizes, so layout leaves them on the
     // container's fragment. A subgrid's axis is its parent's tracks and is not recorded.
-    private double[] _trackSizes = new double[16];
+    private double[] _trackSizes = new double[8];
 
     private void RecordGridTracks(GridLevel L)
     {

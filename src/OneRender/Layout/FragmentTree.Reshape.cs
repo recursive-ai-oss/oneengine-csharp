@@ -6,7 +6,7 @@ public sealed partial class FragmentTree
     // walk of the tree, and is handed to the next fragment a splice adds, so a field edited for hours does not grow the columns.
     internal const byte DeadKind = 255;
 
-    private int[] _free = new int[16];
+    private int[] _free = new int[8];
     private int _freeCount;
 
     /// <summary>The <see cref="Version"/> of the last splice that gave its box a different set of fragments; meaningful while it equals <see cref="Version"/>.</summary>

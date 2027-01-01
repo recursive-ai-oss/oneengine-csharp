@@ -2,7 +2,7 @@ namespace OneRender.Layout;
 
 public sealed partial class FragmentTree
 {
-    private int[] _copyStackDst = new int[64];
+    private int[] _copyStackDst = new int[8];
     private int[] _runMap = [];
     private int[] _runMapStamp = [];
     private int _runMapCall;
