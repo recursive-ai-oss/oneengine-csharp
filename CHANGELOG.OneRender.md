@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed (svg drawings)
+
+- A failed SVG decode is cached, so a drawing that cannot be decoded is not decoded again for every frame.
+- SVG documents that nest SVG pictures may instantiate 2,000 elements, not 20,000.
+
 ### Added (zoom and pan of svg documents)
 
 - `InteractivePage.SetSvgViewTransform`, `SvgCurrentScale`, `SvgCurrentTranslateX` and `SvgCurrentTranslateY`: SVG 2 `currentScale` and `currentTranslate` of a document whose root is `svg`.

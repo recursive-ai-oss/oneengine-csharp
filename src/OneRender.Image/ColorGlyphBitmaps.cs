@@ -185,7 +185,7 @@ public static class ColorGlyphBitmaps
             }
 
             byte[] glyph = Encoding.UTF8.GetBytes(doc);
-            OneImage.Image img = OneImage.Image.Load(glyph, Rasterizer.LoadOptionsFor(glyph));
+            OneImage.Image img = OneImage.Image.Load(glyph, Rasterizer.Bounded(Rasterizer.LoadOptionsFor(glyph), glyph));
             Rgba32[] px = img.ToArray<Rgba32>();
             byte[] bytes = new byte[px.Length * 4];
             for (int i = 0; i < px.Length; i++)
