@@ -27,6 +27,10 @@ public sealed class ViewTransitionStyleTests
     [InlineData(":root::view-transition-group(other)", false)]
     [InlineData(":root::view-transition-group(.other)", false)]
     [InlineData(":root::view-transition-group(box):only-child", false)]
+    [InlineData(":root::view-transition-group(box):not(:only-child)", true)]
+    [InlineData(":root::view-transition-group(box):not(:not(:only-child))", false)]
+    [InlineData(":root::view-transition-group(box):is(:only-child, :not(:only-child))", true)]
+    [InlineData(":root::view-transition-group(box):where(:only-child)", false)]
     [InlineData(":root::view-transition-old(box)", false)]
     [InlineData("p::view-transition-group(box)", false)]
     public void SelectorsNameThePseudoElement(string selector, bool matches) =>
@@ -66,6 +70,9 @@ public sealed class ViewTransitionStyleTests
     [InlineData("::view-transition-group(a .b)")]
     [InlineData("::view-transition(a)")]
     [InlineData("::view-transition-old(1)")]
+    [InlineData("::view-transition-old(a):not(:hover)")]
+    [InlineData("::view-transition-old(a):not(p)")]
+    [InlineData("::view-transition:not(:only-child)")]
     public void BadArgumentsDoNotParse(string selector) => Assert.False(SelectorList.TryParse(selector, out _));
 
     [Fact]

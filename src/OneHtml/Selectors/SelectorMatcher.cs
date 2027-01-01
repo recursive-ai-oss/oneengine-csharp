@@ -1572,11 +1572,13 @@ internal static class SelectorMatcher
         bool afterPart = false;
         bool afterButton = false;
         bool afterContent = false;
+        bool afterTransition = false;
         foreach (Simple s in k.Parts)
         {
             if (s.Kind == SimpleKind.PseudoElement)
             {
                 afterContent |= s.Name == "details-content";
+                afterTransition |= Css.PseudoNames.IsNamedViewTransition(s.Name);
                 afterButton |= s.Name is "scroll-button" or "scroll-marker" or "scroll-marker-group";
                 // ::-webkit-meter-*-value is the meter's fill in one region only, and the ::-webkit-meter-* names style only a meter.
                 if (s.Name.StartsWith("-webkit-meter-", StringComparison.Ordinal))
@@ -1614,6 +1616,13 @@ internal static class SelectorMatcher
             if (afterContent && s.Kind == SimpleKind.PseudoClass && s.Pseudo is PseudoKind.Hover or PseudoKind.Active && OnSummary(ref c, s.Pseudo, el))
             {
                 return false;
+            }
+
+            // What follows a view transition's pseudo-element is about its place in that tree, which the caller decides
+            // (ViewTransitionPseudoElement.Selects), not about the originating element.
+            if (afterTransition)
+            {
+                continue;
             }
 
             if (afterPart)
