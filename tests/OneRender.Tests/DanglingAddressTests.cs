@@ -94,6 +94,8 @@ public class DanglingAddressTests
     [InlineData("<style>rect{marker-start:url(/x.svg?\\9\\3c y#f)}</style>")]
     [InlineData("<style>rect{fill:url('/x.svg#f?\\9 <y')}</style>")]
     [InlineData("<style>div{width:5px;height:5px;clip-path:url('/x.svg#f?\\9 <y')}</style><div></div>")]
+    [InlineData("<svg width=10 height=10><rect width=5 height=5 fill='url(\"/x.svg?&Tab;&lt;y#f\")'/></svg>")]
+    [InlineData("<svg width=10 height=10><rect width=5 height=5 style='fill:url(\"/x.svg?&NewLine;&lt;y#f\")'/></svg>")]
     [InlineData("<link rel=stylesheet href=/s.css>")]
     public void ADrawingLoadsNoFileForAPaint(string style) => Assert.Empty(Asked(style + Drawing, new() { ["http://a.test/s.css"] = "rect{fill:url('/x.svg?\t<y#f')}" }));
 

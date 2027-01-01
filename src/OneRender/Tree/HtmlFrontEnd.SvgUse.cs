@@ -780,7 +780,7 @@ public sealed partial class HtmlFrontEnd
             }
 
             // The markup is XML around CSS: the address is what both spell, and dangling markup is judged on the whole of it.
-            string address = ComputedValueText.Unescaped(System.Net.WebUtility.HtmlDecode(inner.ToString()));
+            string address = ComputedValueText.Unescaped(ResourceAddress.DecodeMarkup(inner));
             int hash = address.IndexOf('#');
             if (hash <= 0 || hash == address.Length - 1)
             {
