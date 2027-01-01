@@ -25,7 +25,9 @@ public sealed class PatchCollapsedTableTests
 
     private const string Other = "<p id=other style='background:#eee'>other</p>";
 
-    private static void Run(string body, bool patched, params System.Action<MutableDocument>[] changes)
+    private static void Run(string body, bool patched, params System.Action<MutableDocument>[] changes) => Run(null, body, patched, changes);
+
+    private static void Run(System.Action<Layout.FragmentTree>? prepare, string body, bool patched, System.Action<MutableDocument>[] changes)
     {
         var fonts = FontProviders.CreateDefault();
         MutableDocument md = MutableDocument.Parse("<!DOCTYPE html>" + Style + body);
@@ -34,6 +36,7 @@ public sealed class PatchCollapsedTableTests
         var list = new RetainedDisplayList();
         var options = new PaintOptions(W, H) { Fonts = fonts, Scroll = page.Page.Scroll };
         page.Repaint(painter, list, in options);
+        prepare?.Invoke(page.Page.Fragments);
         for (int step = 0; step < changes.Length; step++)
         {
             int before = painter.PatchedPaints + painter.UnitRepaints;
@@ -80,6 +83,18 @@ public sealed class PatchCollapsedTableTests
     [Fact]
     public void ABorderThatAppearsInATableWithNoneIsPaintedInFull() => Run(Side + "<table><tr><td id=a style='border:0'>one</td></tr></table>" + Other, false,
         Set("#a", "border:3px solid red"));
+
+    // Layout of part of a tree leaves the border entries of the fragments it gave up: content added beside the table is patched all the same.
+    [Fact]
+    public void ABorderEntryOfAFragmentGivenUpDoesNotKeepAChangeFromBeingPatched() => Run(
+        tree =>
+        {
+            int bordered = Enumerable.Range(0, tree.Count).First(i => tree.TryGetTableBorders(i, out _));
+            Assert.True(tree.TryGetTableBorders(bordered, out Layout.TableBorderPaint paint));
+            // What a slot that was given up leaves.
+            tree.SetTableBorders(tree.Count, in paint);
+        },
+        Side + "<p style='background:#eee'>before</p>" + Table + Other, true, [md => Add(md, "body", "table", "width:50px;background:yellow")]);
 
     private static void Add(MutableDocument md, string parent, string? before, string style)
     {

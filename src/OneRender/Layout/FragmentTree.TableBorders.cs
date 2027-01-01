@@ -167,16 +167,25 @@ public sealed partial class FragmentTree
     }
 
     // Whether every collapsed border of either tree is the same border on the fragment it is paired with: a painted list can then be carried over.
+    // Fragment by fragment, as a tree laid out in part keeps the borders of the fragments it gave up.
     private bool SameMappedTableBorders(FragmentTree old, int[] map, int n)
     {
-        if (_tbCount != old._tbCount)
+        if (_tbCount == 0 && old._tbCount == 0)
         {
-            return false;
+            return true;
         }
 
-        for (int i = 0; _tbCount > 0 && i < n; i++)
+        for (int i = 0; i < n; i++)
         {
-            if (TryGetTableBorders(i, out _) && (map[i] < 0 || !SameTableBorders(old, map[i], i)))
+            if (map[i] >= 0 ? !SameTableBorders(old, map[i], i) : TryGetTableBorders(i, out _))
+            {
+                return false;
+            }
+        }
+
+        for (int o = 0; o < old._count; o++)
+        {
+            if (_pairSeen[o] != _pairSeenStamp && !old.IsDead(o) && old.TryGetTableBorders(o, out _))
             {
                 return false;
             }
