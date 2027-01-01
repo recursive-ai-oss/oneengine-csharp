@@ -245,6 +245,7 @@ internal sealed partial class InlineWorker
         m.Parent = -1;
         m.Aligned = -1;
         m.Texty = false;
+        m.EndsAtStart = false;
         m.Bare = _quirks && !isRoot && _boxes.Make(b).Kind == BoxKind.Inline && v.BorderLeftWidth == 0 && v.BorderRightWidth == 0 && v.PaddingLeft.Resolve(0) == 0 && v.PaddingRight.Resolve(0) == 0;
         if (_tn == _touched.Length)
         {
@@ -831,6 +832,15 @@ internal sealed partial class InlineWorker
             }
         }
 
+        // An inline box whose content ended with the forced break before this line has only its end tag here: it does not size the
+        // line, with or without a margin, border or padding at that end (as measured in Chrome 156).
+        for (int i = 0; i < _pn && _pc[i].Kind == PK.Close; i++)
+        {
+            int closed = _el[_pc[i].Elem].Box;
+            EnsureBox(closed);
+            _bm[closed].EndsAtStart = true;
+        }
+
         // CSS2 section 10.8.1: top and bottom align the aligned subtree, so its height takes in every descendant aligned to the box.
         for (int i = 0; i < _tn; i++)
         {
@@ -845,7 +855,7 @@ internal sealed partial class InlineWorker
         for (int i = 0; i < _tn; i++)
         {
             ref BM m = ref _bm[_touched[i]];
-            if (m.Aligned >= 0 && m.Mode == 0 && !(m.Bare && !m.Texty))
+            if (m.Aligned >= 0 && m.Mode == 0 && !(m.Bare && !m.Texty) && !m.EndsAtStart)
             {
                 GrowAligned(in m, m.Abs - (m.A + m.HL), m.Abs + m.D + m.HB);
             }
@@ -865,7 +875,7 @@ internal sealed partial class InlineWorker
         for (int i = 0; i < _tn; i++)
         {
             ref BM m = ref _bm[_touched[i]];
-            if ((noStrut && _touched[i] == root) || (m.Bare && !m.Texty))
+            if ((noStrut && _touched[i] == root) || (m.Bare && !m.Texty) || m.EndsAtStart)
             {
                 continue;
             }

@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (balanced text, line heights and controls in grids)
+
+- `text-wrap: balance` balances a paragraph whose `::first-line` changes word or letter spacing or the font, counting only the first line with those styles.
+- An inline box whose content ends with a forced break no longer makes the next line taller with only its end tag on it.
+- A form control with a percentage `max-width` and no width of its own no longer holds a grid column open with its default width.
+
 ### Fixed (keyboard access to scrollable boxes)
 
 - A box the user can scroll takes focus from Tab and from a script, even without a `tabindex`; Tab passes over one that has a tab stop inside it, and a press still does not focus it.

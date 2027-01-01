@@ -63,6 +63,7 @@ internal sealed partial class InlineWorker
         public int Parent;
         public bool Bare;      // quirks mode: an inline box with no left or right border or padding
         public bool Texty;     // quirks mode: it holds text of its own on this line
+        public bool EndsAtStart; // only its end tag is on this line
         public byte Mode;      // 0 aligned to the baseline chain, 1 top, 2 bottom
         public bool ExclHard;  // as Excl, but not for an outside marker
         public bool Excl;      // inside a top- or bottom-aligned subtree: does not stretch the line
@@ -427,6 +428,14 @@ internal sealed partial class InlineWorker
         bool first = startE == 0 && startC == 0;
         // CSS Text 4 section 5.2: the lines between two forced breaks are balanced on their own, so the group ends at the first forced one.
         _lastForced = !first;
+        // With ::first-line the first line is measured with its styles and the rest with the normal ones, as the lines are laid out.
+        // The switch renumbers the text it splits, so the count then runs to the forced break or the end that closes the group.
+        bool apart = _flOn && FirstLineMeasuresApart(), switched = false;
+        if (apart)
+        {
+            stopE = int.MaxValue;
+        }
+
         while (e < _elN && count < cap && (e < stopE || (e == stopE && c < stopC)))
         {
             _ct.ThrowIfCancellationRequested();
@@ -448,6 +457,18 @@ internal sealed partial class InlineWorker
             {
                 break;
             }
+
+            if (apart && !switched && count < cap && e < _elN)
+            {
+                SaveFirstLine();
+                EndFirstLine(ref e, ref c);
+                switched = true;
+            }
+        }
+
+        if (switched)
+        {
+            RestoreFirstLine();
         }
 
         _lastForced = savedForced;
@@ -586,7 +607,8 @@ internal sealed partial class InlineWorker
                 {
                     measureBalance = false;
                     int budget = request.BalanceLines > 0 ? request.BalanceLines : request.HasLineLimit ? request.LineLimit - lines : int.MaxValue;
-                    balanceInset = budget > 0 && !(_flOn && FirstLineMeasuresApart()) ? BalanceInset(in request, ex, top, strut, indentBase, in cv, _availW, budget, e, c) : 0;
+                    // Under a line clamp a first line that measures apart is not balanced: the clamp's limit counts its lines as measured.
+                    balanceInset = budget > 0 && !(budget <= MaxBalancedLines && _flOn && FirstLineMeasuresApart()) ? BalanceInset(in request, ex, top, strut, indentBase, in cv, _availW, budget, e, c) : 0;
                 }
 
                 // CSS Text 3 section 4.1.1: tab stops count from the block's starting content edge, not from where a float leaves the line to start.
