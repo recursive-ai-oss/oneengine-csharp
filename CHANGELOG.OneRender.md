@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (visited links under animations, private-use characters, vector pictures)
+
+- An `!important` color in a `:visited` rule holds against an animation on a visited link.
+- `.Image` draws the font's missing glyph symbol for a private-use character no named font has (CSS Fonts 4 section 5.4); other missing characters still draw nothing, and PDF output is unchanged.
+- A forgiven selector after a view transition pseudo-element no longer throws, a scroll or view timeline a script holds reads nothing once its element is gone, and vector pictures keep to `MaxDecodedBytes`.
+
 ### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
 
 - A block-level absolutely positioned box in inline content goes under its line only when something is drawn before it after bidi reordering, where the box is ordered as a neutral character would be.
