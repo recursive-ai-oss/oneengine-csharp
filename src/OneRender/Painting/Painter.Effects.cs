@@ -52,8 +52,8 @@ public sealed partial class Painter
         if (v.CreatesTransformContext || participates || (parent >= 0 && _boxes.Make(_tree.BoxOf(parent)).Values.Perspective > 0))
         {
             bool has = ComputeBoxMatrix(f, in v, out Matrix4x4 m);
-            // Inside another projection the list drops this matrix's perspective (see DisplayList.PushTransform3D), so it is planar there too.
-            bool planar = !(m.M14 != 0f || m.M24 != 0f) || _list.IsInsideProjection;
+            // Too deep inside projections the list drops this matrix's perspective (see DisplayList.PushTransform3D), so it is planar there too.
+            bool planar = !(m.M14 != 0f || m.M24 != 0f) || _list.DropsPerspective;
             if (has && (!MatrixFitsList(in m, planar) || (planar && !(m.M44 > 0f))))
             {
                 // Without perspective the plane maps with a constant w; a w at or below zero puts it behind the viewer, so nothing is drawn.

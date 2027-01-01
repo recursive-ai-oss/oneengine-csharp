@@ -161,7 +161,9 @@ internal sealed partial class Rasterizer
                 projectedEnd = Math.Max(projectedEnd, inner.MatchIndex);
             }
 
-            RectF b = InPlane(Moved(j, j < projectedEnd ? _list.DeviceBoundsOf(j) : inner.LayerBounds), newPlane, in toPlane);
+            // Inside a projected plane, what a further projection holds is mapped back into that plane.
+            RectF recorded = (_in3D || projection) && _list.RequiredMinor >= 11 ? _list.BoundsInPlane(j, index) : inner.LayerBounds;
+            RectF b = InPlane(Moved(j, j < projectedEnd ? _list.DeviceBoundsOf(j) : recorded), newPlane, in toPlane);
             if (b.IsEmpty)
             {
                 continue;
