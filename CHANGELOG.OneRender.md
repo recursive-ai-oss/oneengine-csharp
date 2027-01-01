@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (memory of a document)
+
+- The rules of the renderer's own default style sheets are gathered and indexed once and shared by every document, and empty rule maps are not made: a blank page keeps about 44 KB less.
+
 ### Fixed (opacity over positioned boxes under a clip)
 
 - An overflow clip between an opacity box and the containing block of its absolutely or fixed positioned descendants no longer clips them; they still fade with the box as one group.

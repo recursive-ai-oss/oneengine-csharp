@@ -166,13 +166,19 @@ internal sealed partial class RuleIndex
     {
         _quirks = quirks;
         _base = shared;
-        _byId = new(like?._byId.Count ?? 0, StringComparer.Ordinal);
-        _byClass = new(like?._byClass.Count ?? 0, StringComparer.Ordinal);
-        _byTag = new(like?._byTag.Count ?? 0, StringComparer.Ordinal);
-        _byAttribute = new(like?._byAttribute.Count ?? 0, StringComparer.Ordinal);
+        _byId = MapFor(like?._byId.Count ?? 0);
+        _byClass = MapFor(like?._byClass.Count ?? 0);
+        _byTag = MapFor(like?._byTag.Count ?? 0);
+        _byAttribute = MapFor(like?._byAttribute.Count ?? 0);
         _generic = [];
         _documentElement = [];
     }
+
+    // Most of a document's indexes, laid over the shared rules, file nothing of their own: they have this one map, which is
+    // never written, until something is filed.
+    private static readonly Dictionary<string, List<RuleSel>> NoKeys = new(StringComparer.Ordinal);
+
+    private static Dictionary<string, List<RuleSel>> MapFor(int keys) => keys == 0 ? NoKeys : new(keys, StringComparer.Ordinal);
 
     // An index derived from another shares its dictionaries, their buckets and its two lists, and copies each the first time it
     // changes: an edit of one rule must not cost what the page's thousands of rules do.
@@ -487,6 +493,12 @@ internal sealed partial class RuleIndex
 
     private List<RuleSel> Bucket(ref Dictionary<string, List<RuleSel>> d, string k)
     {
+        if (ReferenceEquals(d, NoKeys))
+        {
+            d = new Dictionary<string, List<RuleSel>>(StringComparer.Ordinal);
+            _edit?.CopiedMaps.Add(d);
+        }
+
         bool found = d.TryGetValue(k, out List<RuleSel>? l);
         if (_edit is { } edit)
         {
@@ -1812,8 +1824,22 @@ internal sealed partial class RuleGatherer
         _db.GatheredWith = new GatherOptions(_opts.DeclarationValidator, _opts.MaxRules, _opts.MaxSheets, _opts.MaxLayers, _opts.MaxImportDepth, _opts.IncludeUserAgentSheet, _opts.MaxNestedSelectorLength, _opts.MaxImportedLength);
         var frames = new Stack<Frame>();
 
-        if (_opts.IncludeUserAgentSheet)
+        // The renderer's own sheets, ahead of any of the host's, which are shared with the user-agent sheets.
+        int owned = 0;
+        while (_opts is { IncludeUserAgentSheet: true, UserSheets: { } leading } && owned < leading.Count && owned < SharedUserAgentRules.MaxEngineSheets && leading[owned].EngineOwned)
         {
+            owned++;
+        }
+
+        if (owned > 0 && SharedUserAgentRules.With(_db.Quirks, _doc.IsXmlContent, _ctx.Media, _opts.DeclarationValidator, _opts.UserSheets!, owned) is { } engine
+            && engine.Rules.Count <= _opts.MaxRules && engine.Sheets.Count <= _opts.MaxSheets && engine.KeyframeEntries.Count <= _opts.MaxRules)
+        {
+            UseShared(engine);
+            PrepareReuse();
+        }
+        else if (_opts.IncludeUserAgentSheet)
+        {
+            owned = 0;
             // The user-agent sheets have two media-dependent rules. The shared rules are kept for each answer to (scripting); they were
             // gathered without forced colors (which changes links), so a context with forced colors on gathers its own.
             if (!_ctx.Media.ForcedColors && SharedUserAgentRules.For(_db.Quirks, _ctx.Media.Scripting != "none", _doc.IsXmlContent) is { } shared && shared.Rules.Count <= _opts.MaxRules && shared.Sheets.Count <= _opts.MaxSheets && shared.KeyframeEntries.Count <= _opts.MaxRules)
@@ -1829,14 +1855,15 @@ internal sealed partial class RuleGatherer
         }
         else
         {
+            owned = 0;
             PrepareReuse();
         }
 
         if (_opts.UserSheets is { } user)
         {
-            foreach (Stylesheet s in user)
+            for (int i = owned; i < user.Count; i++)
             {
-                Run(frames, s, StyleOrigin.User, default, s.Location, null);
+                Run(frames, user[i], StyleOrigin.User, default, user[i].Location, null);
             }
         }
 
@@ -1913,14 +1940,27 @@ internal sealed partial class RuleGatherer
         _sheetCount = shared.Sheets.Count;
         _order = shared.OrderCount;
         _db.NextRuleId = shared.Rules.Count;
+        // A change of the media features that one of these answers differently takes other shared rules.
+        foreach ((MediaQueryList query, bool answer) in shared.MediaAnswers)
+        {
+            _db.MediaAnswers[query] = answer;
+        }
     }
 
-    /// <summary>Flattens and indexes just the user-agent sheets (see <see cref="SharedUserAgentRules"/>).</summary>
-    internal RuleDatabase BuildUserAgentOnly()
+    /// <summary>Flattens and indexes just the user-agent sheets, and a renderer's own after them (see <see cref="SharedUserAgentRules"/>).</summary>
+    internal RuleDatabase BuildUserAgentOnly(IReadOnlyList<Stylesheet>? engineSheets = null, int count = 0)
     {
         _userAgentOnly = true;
         _db.Quirks = _doc.Mode == QuirksMode.Quirks;
-        RunUserAgent(new Stack<Frame>());
+        _db.UserAgentMedia = (_ctx.Media.Scripting != "none", _ctx.Media.ForcedColors);
+        var frames = new Stack<Frame>();
+        RunUserAgent(frames);
+        for (int i = 0; i < count; i++)
+        {
+            Stylesheet s = engineSheets![i];
+            Run(frames, s, StyleOrigin.User, default, s.Location, null);
+        }
+
         _db.Layers.Rank();
         _db.BuildKeyframeWinners();
         _db.BuildFunctionWinners();
@@ -4987,16 +5027,21 @@ internal sealed partial class RuleGatherer
         if (_userAgentOnly)
         {
             NewIndexes(null);
-            var facts = new RuleFacts();
+            var agent = new RuleFacts();
+            var engine = new RuleFacts();
             foreach (StyleRule r in _db.Rules)
             {
-                IndexRule(r, ref facts);
+                IndexRule(r, ref r.Origin == StyleOrigin.UserAgent ? ref agent : ref engine);
             }
 
-            _db.StateNestedReach = facts.NestedReach;
-            _db.PseudoNestedReach = facts.PseudoNestedReach;
-            _db.PseudoElementDynamic = _db.PseudoAnyDynamic = facts.PseudoDynamic;
-            _db.HasSidewaysFocus = facts.Sideways;
+            _db.StateNestedReach = agent.NestedReach || engine.NestedReach;
+            _db.PseudoNestedReach = agent.PseudoNestedReach || engine.PseudoNestedReach;
+            // The only state a user-agent pseudo-element rule reads is whether a placeholder is shown (a value the host changes), which
+            // no consumer of HasInteractivePseudoElementRules (generated content in the accessibility tree) reads. A cached
+            // pseudo-element style still follows it (PseudoAnyDynamic).
+            _db.PseudoElementDynamic = engine.PseudoDynamic;
+            _db.PseudoAnyDynamic = agent.PseudoDynamic || engine.PseudoDynamic;
+            _db.HasSidewaysFocus = agent.Sideways || engine.Sideways;
         }
         else
         {
@@ -5380,11 +5425,65 @@ internal static class SharedUserAgentRules
     private static RuleDatabase Build(bool quirks, bool scripting, bool xml)
     {
         StyleContext context = scripting ? StyleContext.Default.WithMedia(MediaFeatures.Default with { Scripting = "enabled" }) : StyleContext.Default;
-        RuleDatabase db = new RuleGatherer(Document.Parse(quirks ? string.Empty : "<!doctype html>"), context, new StyleSourceOptions(), default) { XmlUserAgent = xml }.BuildUserAgentOnly();
+        return new RuleGatherer(Document.Parse(quirks ? string.Empty : "<!doctype html>"), context, new StyleSourceOptions(), default) { XmlUserAgent = xml }.BuildUserAgentOnly();
+    }
 
-        // The only state a user-agent pseudo-element rule reads is whether a placeholder is shown (a value the host changes), which no consumer of
-        // HasInteractivePseudoElementRules (generated content in the accessibility tree) reads. A cached pseudo-element style still follows it (PseudoAnyDynamic).
-        db.PseudoElementDynamic = false;
-        return db;
+    // A renderer has at most a default sheet, a form theme and a quirks sheet.
+    public const int MaxEngineSheets = 3;
+
+    // Bounds what a host that makes a validator for every document can fill.
+    private const int MaxEngineSets = 64;
+
+    private readonly record struct EngineKey(bool Quirks, bool Xml, DeclarationValidator? Validator, Stylesheet First, Stylesheet? Second, Stylesheet? Third);
+
+    // Under one key, one entry for each set of answers to the sheets' media conditions; replaced whole under the lock, read without it.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<EngineKey, RuleDatabase[]> EngineSets = new();
+    private static readonly Lock EngineLock = new();
+    private static int s_engineSets;
+
+    /// <summary>The user-agent rules with the first <paramref name="count"/> of <paramref name="sheets"/> after them, or null when no more are kept.</summary>
+    public static RuleDatabase? With(bool quirks, bool xml, MediaFeatures media, DeclarationValidator? validator, IReadOnlyList<Stylesheet> sheets, int count)
+    {
+        var key = new EngineKey(quirks, xml, validator, sheets[0], count > 1 ? sheets[1] : null, count > 2 ? sheets[2] : null);
+        if (Find(key, media) is { } kept)
+        {
+            return kept;
+        }
+
+        lock (EngineLock)
+        {
+            if (Find(key, media) is { } raced)
+            {
+                return raced;
+            }
+
+            if (s_engineSets >= MaxEngineSets)
+            {
+                return null;
+            }
+
+            var options = new StyleSourceOptions { DeclarationValidator = validator };
+            var gatherer = new RuleGatherer(Document.Parse(quirks ? string.Empty : "<!doctype html>"), StyleContext.Default.WithMedia(media), options, default) { XmlUserAgent = xml };
+            RuleDatabase built = gatherer.BuildUserAgentOnly(sheets, count);
+            EngineSets[key] = EngineSets.TryGetValue(key, out RuleDatabase[]? others) ? [.. others, built] : [built];
+            s_engineSets++;
+            return built;
+        }
+    }
+
+    private static RuleDatabase? Find(EngineKey key, MediaFeatures media)
+    {
+        if (EngineSets.TryGetValue(key, out RuleDatabase[]? sets))
+        {
+            foreach (RuleDatabase set in sets)
+            {
+                if (set.AnswersAlike(media))
+                {
+                    return set;
+                }
+            }
+        }
+
+        return null;
     }
 }
