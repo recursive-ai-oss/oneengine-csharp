@@ -550,6 +550,19 @@ public sealed partial class Painter
         _n = n;
         _lastTree = _tree;
 
+        // The boxes left out of the last paint are known by their numbers too. One that is gone had no items to take out.
+        int culled = 0;
+        for (int k = 0; k < _culledClipped.Count; k++)
+        {
+            int now = MapFragment(_culledClipped[k]);
+            if (now >= 0)
+            {
+                _culledClipped[culled++] = now;
+            }
+        }
+
+        _culledClipped.RemoveRange(culled, _culledClipped.Count - culled);
+
         // Slots that wait for reuse stand for no fragment: the records they were left with are not read.
         for (int k = 0; k < _tree.DeadCount; k++)
         {
@@ -775,7 +788,9 @@ public sealed partial class Painter
         for (int guard = 0; a >= 0 && guard < 4096; a = _tree.ParentOf(a), guard++)
         {
             byte j = _jflags[a];
-            if ((j & (JSpecial | JBelow | JDecoration | JOutline | JWhole)) != 0 || (a != 0 && (j & JUnpatchable) != 0) || _hid[a] != 0 || (_flags[a] & (FlagScroller | FlagSticky | FlagAnchor)) != 0)
+            // JBelow says nothing here: it is about what a change to this box does to content painted inside its clips, and a box that does change
+            // is painted again, which refuses it.
+            if ((j & (JSpecial | JDecoration | JOutline | JWhole)) != 0 || (a != 0 && (j & JUnpatchable) != 0) || _hid[a] != 0 || (_flags[a] & (FlagScroller | FlagSticky | FlagAnchor)) != 0)
             {
                 return false;
             }

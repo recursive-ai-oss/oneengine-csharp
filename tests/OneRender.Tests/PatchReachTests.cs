@@ -53,7 +53,7 @@ public sealed class PatchReachTests
             Assert.True(DisplayListRasterizer.Render(List.Current, W, H, new RasterOptions()).Pixels.AsSpan()
                 .SequenceEqual(DisplayListRasterizer.Render(full.Current, W, H, new RasterOptions()).Pixels), where + ": the pixels differ");
             Assert.Equal(fresh.Diagnostics.Items.Order(), Painter.Diagnostics.Items.Order());
-            Assert.True(patched is null || (Painter.PatchedPaints + Painter.UnitRepaints > before) == patched, $"{where}: patched is {!patched}, decline {Painter.LastPatchDecline}");
+            Assert.True(patched is null || (Painter.PatchedPaints + Painter.UnitRepaints > before) == patched, $"{where}: patched is {!patched}, decline {Painter.LastPatchDecline} at {Painter.LastReclassifyFragment} {(Painter.LastReclassifyFragment >= 0 ? Page.Page.Fragments.Boxes.Make(Page.Page.Fragments.BoxOf(Painter.LastReclassifyFragment)).Node.TagName : "")}");
         }
     }
 
@@ -155,8 +155,10 @@ public sealed class PatchReachTests
             + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
         int items = view.List.Current.Count;
         view.Hover(3, 5, 10);
-        view.Check(null, "hovered");
+        view.Check(true, "hovered");
         Assert.True(view.List.Current.Count > items, "nothing was underlined");
+        view.Hover(300, 200, 100);
+        view.Check(true, "left");
     }
 }
 
@@ -168,11 +170,13 @@ public sealed class PatchReachAllocationTests
 
     // Hovering on a page with a missing image and a table with collapsed borders is patched, but for the paint that now and then clears out what
     // replaced ranges left behind; the patches allocate nothing once warm.
-    [Fact]
-    public void HoveringALinkInATableOfAPageWithAMissingImageAllocatesNothingOnceWarm()
+    [Theory]
+    [InlineData("link")]
+    [InlineData("<div>a block in a link</div>")]
+    public void HoveringALinkInATableOfAPageWithAMissingImageAllocatesNothingOnceWarm(string content)
     {
         var view = new PatchReachTests.View("<style>body{margin:0;font-size:10px}table{border-collapse:collapse}td{border:1px solid black;width:100px}a{text-decoration:none}a:hover{text-decoration:underline}"
-            + "#m{background:url(gone.png) #ccc;height:10px}</style><table><tr><td><a href=x>link</a></td><td>two</td></tr></table><div id=m></div>" + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
+            + "#m{background:url(gone.png) #ccc;height:10px}</style><table><tr><td><a href=x>" + content + "</a></td><td>two</td></tr></table><div id=m></div>" + string.Concat(Enumerable.Repeat("<p>more</p>", 8)));
         var options = new PaintOptions(W, H) { Fonts = FontProviders.CreateDefault(), Scroll = view.Page.Page.Scroll };
         view.Page.Repaint(view.Painter, view.List, in options);
         long painted = 0;

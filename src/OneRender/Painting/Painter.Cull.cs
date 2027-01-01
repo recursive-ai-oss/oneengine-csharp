@@ -275,7 +275,8 @@ public sealed partial class Painter
 
     // Whether every box left out of the last whole paint is still out of sight in a tree as it is now. A patch repaints what changed and
     // moves what has items, so it cannot bring back a box that has none: one that moved, grew, lost its clip or gained a long shadow.
-    private bool CulledStayAway(FragmentTree fragments, LayoutDelta? delta, bool layoutRan)
+    // For two paired trees it runs once the records, the left-out boxes among them, stand at the new numbers.
+    private bool CulledStayAway(FragmentTree fragments, LayoutDelta? delta, bool layoutRan, bool paired = false)
     {
         if (_culledClipped.Count == 0)
         {
@@ -283,7 +284,7 @@ public sealed partial class Painter
         }
 
         // Only a layout that keeps the fragments' numbers leaves the culled boxes known by them.
-        if (!ReferenceEquals(_journalTree, fragments) || fragments.Count != _journalCount || (layoutRan && delta is not { Aligned: true }))
+        if (!paired && (!ReferenceEquals(_journalTree, fragments) || fragments.Count != _journalCount || (layoutRan && delta is not { Aligned: true })))
         {
             return false;
         }
