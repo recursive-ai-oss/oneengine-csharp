@@ -113,7 +113,6 @@ css/css-inline/parsing/vertical-align-valid.html	valid	vertical-align	last basel
 css/css-inline/parsing/vertical-align-valid.html	valid	vertical-align	super middle first	CSS Inline 3 vertical-align (first/last, alphabetic and other new keywords, two-value form) is not modelled
 css/css-inline/parsing/vertical-align-valid.html	valid	vertical-align	1em last	CSS Inline 3 vertical-align (first/last, alphabetic and other new keywords, two-value form) is not modelled
 css/css-inline/parsing/vertical-align-valid.html	valid	vertical-align	text-top first 10%	CSS Inline 3 vertical-align (first/last, alphabetic and other new keywords, two-value form) is not modelled
-css/css-sizing/aspect-ratio/parsing/aspect-ratio-computed.html	computed	aspect-ratio	0 / 0	aspect-ratio serialization is not normalized to the "w / h" form
 css/css-sizing/parsing/height-valid.html	valid	height	fit-content(calc(10% - 0.5em))	fit-content(<length-percentage>) argument is not stored; calc() with % inside it is rejected
 css/css-sizing/parsing/max-height-computed.html	computed	max-height	fit-content(calc(10% + 40px))	fit-content(<length-percentage>) argument is not stored; calc() with % inside it is rejected
 css/css-sizing/parsing/max-height-valid.html	valid	max-height	fit-content(calc(10% - 0.5em))	fit-content(<length-percentage>) argument is not stored; calc() with % inside it is rejected
@@ -139,5 +138,4 @@ css/css-display/parsing/tentative/display-computed.html	computed	display	grid-la
 css/css-display/parsing/tentative/display-computed.html	computed	display	inline grid-lanes	the computed display of this form is serialized by the style layer as a different grid-lanes spelling
 css/css-display/parsing/tentative/display-computed.html	computed	display	grid-lanes inline	the computed display of this form is serialized by the style layer as a different grid-lanes spelling
 css/css-fonts/parsing/font-family-computed.html	computed	font-family	"New Century Schoolbook", serif	Chrome 156 writes a family name with spaces as a string ("New Century Schoolbook"), which the kit measures; the test expects the identifier sequence of CSS Fonts 4 section 2.1.
-css/css-sizing/aspect-ratio/parsing/aspect-ratio-computed.html	computed	aspect-ratio	0 / 0	a degenerate ratio of 0 / 0 is stored as the initial value and serializes as auto
 css/css-text/parsing/letter-spacing-computed.html	computed	letter-spacing	calc(10px - (5% + 10%)	a calc of a length and percentages is not serialized percentage first
