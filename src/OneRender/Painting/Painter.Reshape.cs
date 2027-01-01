@@ -166,7 +166,7 @@ public sealed partial class Painter
         DamageRegion damage = retained.Damage;
         BoxTree boxes = _boxes;
         int rBox = _tree.BoxOf(r);
-        if (r == 0 || r == _skipBackground || rBox < 0 || (_phaseOf[r] >> 40) != 4 || (_jflags[r] & (JUnpatchable | JSpecial | JBelow | JDecoration)) != 0
+        if (r == 0 || r == _skipBackground || rBox < 0 || (_phaseOf[r] >> 40) != 4 || (_jflags[r] & (JUnpatchable | JSpecial | JBelow | JDecoration | JReported)) != 0
             || _hid[r] != 0 || (_flags[r] & (FlagScroller | FlagSticky | FlagAnchor)) != 0 || _contentLater[r] || _bordersLater[r]
             || _tree.HasGapRules || _tree.HasTableBorders || boxes.Styled.Styles.HasVertical || _edit is not null || options.Editing is not null || _journalEditView is not null
             || _scrolledFields.Count > 0 || options.Form?.HasScrolledFields == true)
@@ -352,7 +352,7 @@ public sealed partial class Painter
             _cullClippedOn = cullClipped;
         }
 
-        if (_noPatch || Diagnostics.Items.Count != 0 || Diagnostics.Dropped != 0)
+        if (_noPatch || Diagnostics.Items.Count != _patchSaid || Diagnostics.Dropped != 0)
         {
             return Decline(1350);
         }

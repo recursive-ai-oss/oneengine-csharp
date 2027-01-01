@@ -441,6 +441,15 @@ public sealed partial class InteractivePage : IDisposable
             _viewStale = false;
         }
 
+        // A change of the media features that no media condition of the sheets answers differently leaves the cascade in place, with the
+        // features it was made for. What is read or restyled from it next has to see the new ones: a media condition added later is asked of
+        // them. Done here, so that a resize that nothing follows costs nothing.
+        if (_hostMedia is { } media && !media.Equals(_view.Context.Media))
+        {
+            _view = _view.WithContext(_view.Context with { Media = media });
+            _live = null;
+        }
+
         return _view;
     }
 

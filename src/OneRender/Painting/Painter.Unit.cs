@@ -48,7 +48,7 @@ public sealed partial class Painter
         }
 
         // A repaint of one unit does not measure sticky boxes again.
-        if (_hasWhole || _hasSticky || (layoutRan && (_journalGaps || fragments.HasGapRules)) || (layoutRan && (delta is null || (!delta.Aligned && !reshaped))))
+        if (_hasWhole || _hasSticky || _journalBorders || fragments.HasTableBorders || (layoutRan && (_journalGaps || fragments.HasGapRules)) || (layoutRan && (delta is null || (!delta.Aligned && !reshaped))))
         {
             return false;
         }
@@ -66,9 +66,17 @@ public sealed partial class Painter
         _boxes = boxes;
         _list = list;
         _list.RemapClashes = true;
+        _patchSaid = Diagnostics.Items.Count;
+        int reporters = CountReporters();
         try
         {
-            bool ok = RepaintUnit(retained, in options, delta, layoutRan, reshaped) && list.Clashes == 0;
+            bool ok = RepaintUnit(retained, in options, delta, layoutRan, reshaped) && list.Clashes == 0
+                && Diagnostics.Items.Count == _patchSaid && CountReporters() == reporters;
+            if (!ok)
+            {
+                Diagnostics.Truncate(_patchSaid);
+            }
+
             _journalRecoverable = false;
             if (!ok)
             {
@@ -297,6 +305,12 @@ public sealed partial class Painter
         }
 
         // Whether the control can scroll now is part of how it is classified; nothing else about it may differ.
+        // A box that reported something might not say it again: the page is painted whole to hear.
+        if ((_jflags[b] & JReported) != 0)
+        {
+            return Decline(214);
+        }
+
         byte oldFlags = _flags[b];
         int oldOwner = _ownerFor[b], oldContext = _contextFor[b];
         long oldPhase = _phaseOf[b];
@@ -424,9 +438,9 @@ public sealed partial class Painter
 
         ref Frame fr = ref _stack[0];
         bool staged = _list.EndStage();
-        LastUnitDecline = 90000 + (staged ? 0 : 1) + (fr.Group ? 2 : 0) + (fr.Host ? 4 : 0) + (fr.ClipProp ? 8 : 0) + (fr.ClampClip ? 16 : 0) + (fr.Outer ? 32 : 0) + (fr.FxOuter != 0 ? 64 : 0) + (fr.FxInner != 0 ? 128 : 0) + (fr.PreClips != 0 ? 256 : 0) + (_noPatch ? 512 : 0) + (Diagnostics.Items.Count != 0 || Diagnostics.Dropped != 0 ? 1024 : 0) + (_list.TopIsTag ? 2048 : 0);
+        LastUnitDecline = 90000 + (staged ? 0 : 1) + (fr.Group ? 2 : 0) + (fr.Host ? 4 : 0) + (fr.ClipProp ? 8 : 0) + (fr.ClampClip ? 16 : 0) + (fr.Outer ? 32 : 0) + (fr.FxOuter != 0 ? 64 : 0) + (fr.FxInner != 0 ? 128 : 0) + (fr.PreClips != 0 ? 256 : 0) + (_noPatch ? 512 : 0) + (Diagnostics.Items.Count != _patchSaid || Diagnostics.Dropped != 0 ? 1024 : 0) + (_list.TopIsTag ? 2048 : 0);
         bool clean = staged && !(fr.Group || fr.Host || fr.ClipProp || fr.ClampClip || fr.Outer || fr.FxOuter != 0 || fr.FxInner != 0 || fr.PreClips != 0) && !_noPatch
-            && Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0 && !_list.TopIsTag;
+            && Diagnostics.Items.Count == _patchSaid && Diagnostics.Dropped == 0 && !_list.TopIsTag;
         if (clean)
         {
             int added = _patchCount - patchBefore;

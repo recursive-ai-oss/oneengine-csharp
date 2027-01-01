@@ -585,6 +585,8 @@ public sealed partial class Painter : IBoxMatrixSource
         _opaqueCanvas = options.OpaqueCanvas;
         _dpr = options.DevicePixelRatio > 0 && double.IsFinite(options.DevicePixelRatio) ? options.DevicePixelRatio : 1;
         Diagnostics.Clear();
+        _attributed = 0;
+        _canvasReported = false;
         _scopeLimitReported = false;
         _tileFills = 0;
         _vw = options.ViewportWidth;
@@ -624,7 +626,14 @@ public sealed partial class Painter : IBoxMatrixSource
         }
         else
         {
+            int said = Diagnostics.Items.Count;
             PaintCanvas(options);
+            int added = Diagnostics.Items.Count - said;
+            if (added == 1 && Diagnostics.Items[said].Kind == DiagnosticKind.MissingResource)
+            {
+                _canvasReported = true;
+                _attributed++;
+            }
         }
 
         _canvasCount = _list.Count - _canvasStart;
@@ -693,7 +702,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _vbCount = _list.Count - _vbStart;
         _vbEntries = _patchCount - _vbEntry;
 
-        _journalPending = !_noPatch && _list.Clashes == 0 && Diagnostics.Items.Count == 0 && Diagnostics.Dropped == 0;
+        _journalPending = !_noPatch && _list.Clashes == 0 && Diagnostics.Items.Count == _attributed && Diagnostics.Dropped == 0 && !MetPaintLimit();
     }
 
     private void EnsureCapacity(int n)
@@ -1865,8 +1874,13 @@ public sealed partial class Painter : IBoxMatrixSource
                     continue;
                 }
 
+                int said = Diagnostics.Items.Count;
                 Enter(top);
                 RecordEnter(top, enterStart, entries);
+                if (_fullPaint)
+                {
+                    NoteReported(_stack[top].Fragment, said);
+                }
                 _stack[top].Phase = 0;
                 _stack[top].Cursor = FirstEntry(_stack[top].Fragment, 0);
                 continue;
@@ -1920,7 +1934,14 @@ public sealed partial class Painter : IBoxMatrixSource
             }
             else if (entry >= 2 * _n)
             {
-                PaintDeferredContent(entry - (2 * _n));
+                int later = entry - (2 * _n), start = _list.Count;
+                PaintDeferredContent(later);
+                if (_fullPaint && _bordersLater[later])
+                {
+                    // Where the table's borders stand, so a change in the table can write them again in place.
+                    _olStart[later] = start;
+                    _olCount[later] = _list.Count - start;
+                }
             }
             else if ((_flags[entry] & FlagAnchor) != 0)
             {
@@ -1930,9 +1951,15 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 SyncTags(entry, true);
                 int start = _list.Count;
+                int said = Diagnostics.Items.Count;
                 if (!(_cullOn && !_elAny && TryCullText(entry, top)))
                 {
                     PaintText(entry);
+                }
+
+                if (_fullPaint)
+                {
+                    NoteReported(entry, said);
                 }
 
                 _spanStart[entry] = start;
@@ -1942,9 +1969,15 @@ public sealed partial class Painter : IBoxMatrixSource
             {
                 SyncTags(entry, false);
                 int start = _list.Count;
+                int said = Diagnostics.Items.Count;
                 if (!(_cullOn && !_elAny && TryCullBox(entry, top)))
                 {
                     PaintBoxDecoration(entry);
+                }
+
+                if (_fullPaint)
+                {
+                    NoteReported(entry, said);
                 }
 
                 _spanStart[entry] = start;
@@ -3097,11 +3130,19 @@ public sealed partial class Painter : IBoxMatrixSource
 
                 ComputeBoxMatrix(e.Fragment, in v, out Matrix4x4 m);
                 bool perspective = m.M14 != 0f || m.M24 != 0f;
-                if (perspective != (e.LastX != 0f) || (!perspective && !(m.M44 > 0f)) || !MatrixFitsList(in m, !perspective)
-                    || ShowsNothing(e.Fragment, in v, false) != (e.LastY != 0f))
+                bool nothing = ShowsNothing(e.Fragment, in v, false);
+                if (nothing && !perspective)
                 {
-                    // The item was written as the other kind of transform (planar or with perspective), or the box has become visible or
-                    // stopped being so (a scale of zero, a turned back face); it cannot be patched into that shape.
+                    // Written as the full paint writes it: see EnterTransform.
+                    m = OutOfSight;
+                    nothing = false;
+                }
+
+                if (perspective != (e.LastX != 0f) || (!perspective && !(m.M44 > 0f)) || !MatrixFitsList(in m, !perspective)
+                    || nothing != (e.LastY != 0f))
+                {
+                    // The item was written as the other kind of transform (planar or with perspective), or a box with perspective has become
+                    // visible or stopped being so (a turned back face); it cannot be patched into that shape.
                     needsRepaint = true;
                     continue;
                 }

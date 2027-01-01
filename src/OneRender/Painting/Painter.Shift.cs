@@ -40,7 +40,7 @@ public sealed partial class Painter
     /// </summary>
     private bool ShiftItems(LayoutDelta delta, DamageRegion damage)
     {
-        if (!ShiftPaintEnabled || _boxes.Styled.Styles.HasVertical || _tree.HasGapRules || _tree.HasTableBorders)
+        if (!ShiftPaintEnabled || _boxes.Styled.Styles.HasVertical || _tree.HasGapRules)
         {
             return false;
         }
@@ -135,7 +135,7 @@ public sealed partial class Painter
     {
         bool scroller = (_jflags[f] & JScroller) != 0;
         if ((_jflags[f] & (scroller ? JSpecial | JBelow | JDecoration | JOutline | JWhole : JUnpatchable | JSpecial | JBelow | JDecoration | JOutline | JWhole)) != 0
-            || (_flags[f] & ((scroller ? 0 : FlagScroller) | FlagSticky | FlagAnchor)) != 0 || _contentLater[f] || _bordersLater[f] || _hid[f] != 0)
+            || (_flags[f] & ((scroller ? 0 : FlagScroller) | FlagSticky | FlagAnchor)) != 0 || _contentLater[f] || (_bordersLater[f] && _olStart[f] < 0) || _hid[f] != 0)
         {
             LastMoveRefusal = $"fragment {f} jflags {_jflags[f]} flags {_flags[f]} later {_contentLater[f]}/{_bordersLater[f]} hid {_hid[f]}";
             return false;
@@ -159,6 +159,18 @@ public sealed partial class Painter
         {
             // A relatively positioned inline box stands on its own baseline.
             _baseY[f] = _absY[f] + _tree.BaselineOf(f);
+        }
+
+        // A collapsed table takes the stretch of its borders with it.
+        if (_bordersLater[f] && _olCount[f] > 0)
+        {
+            if (!_list.CanTranslate(_olStart[f], _olCount[f], false))
+            {
+                LastMoveRefusal = $"fragment {f} borders not movable";
+                return false;
+            }
+
+            _list.TranslateRange(_olStart[f], _olCount[f], 0f, fdy, damage, false);
         }
 
         int count = _spanCount[f];
