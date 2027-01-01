@@ -577,6 +577,14 @@ public sealed partial class HtmlPage
     /// </summary>
     internal static bool MediaOutcomesMayDiffer(DocumentStyles styles, MediaFeatures a, MediaFeatures b)
     {
+        // A registered property computes its viewport lengths to px in these styles (Properties and Values API 1 section 2.4), which no
+        // media condition shows, so another size reads them again.
+        bool resized = a.Width != b.Width || a.Height != b.Height;
+        if (resized && styles.Context.RegisteredProperties.Count > 0)
+        {
+            return true;
+        }
+
         var stack = new Stack<IEnumerator<CssNode>>();
         foreach (StyleSheetInfo info in styles.Sheets)
         {
@@ -592,7 +600,7 @@ public sealed partial class HtmlPage
             }
 
             string text = info.Sheet.Text;
-            if (text.Contains("@import", StringComparison.OrdinalIgnoreCase))
+            if (text.Contains("@import", StringComparison.OrdinalIgnoreCase) || (resized && text.Contains("@property", StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }
