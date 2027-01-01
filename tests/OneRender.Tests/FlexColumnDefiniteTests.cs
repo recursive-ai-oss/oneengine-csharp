@@ -19,3 +19,14 @@ public class FlexColumnDefiniteTests
         Assert.Equal(expected, p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Height);
     }
 }
+
+/// <summary>Flexbox section 9.8: a stretched cross size is definite while the flex base size is measured.</summary>
+public class FlexStretchBaseSizeTests
+{
+    [Fact]
+    public void AStretchHeightItemMeasuresItsContentAtTheLineHeight()
+    {
+        InteractivePage p = Ix.Page("<div style='display:flex;width:50px;height:50px'><div id=c style='height:stretch;min-width:0'><canvas width=5 height=5 style='display:block;height:100%'></canvas></div></div>", 600, 600);
+        Assert.Equal(50, p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Width);
+    }
+}
