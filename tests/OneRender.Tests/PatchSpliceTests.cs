@@ -100,6 +100,25 @@ public sealed class PatchSpliceTests
         TouchTheRest(view, "removed", 2);
     }
 
+    // A box inside a context is made again while the context itself changes what it opens: it goes in once.
+    [Fact]
+    public void AContextAddedInsideOnePaintedAgainIsPaintedOnce()
+    {
+        PatchReachTests.View view = Make();
+        MutableNode popup = Popup(view, "opacity:.5");
+        view.Check(true, "added");
+        MutableNode inner = view.Document.CreateElement("div");
+        inner.SetAttribute("style", "position:relative;z-index:2;filter:brightness(2)");
+        inner.AppendChild(view.Document.CreateTextNode("inner"));
+        popup.AppendChild(inner);
+        popup.SetAttribute("style", "opacity:1");
+        view.Check(null, "added inside");
+        inner.Remove();
+        popup.SetAttribute("style", "opacity:.5");
+        view.Check(null, "removed inside");
+        TouchTheRest(view, "after", 3);
+    }
+
     [Fact]
     public void OnePopupReplacedByAnotherIsPatched()
     {

@@ -278,6 +278,13 @@ public sealed partial class Painter
 
             int r = _units[next];
             _unitAdded[next] = false;
+
+            // One added inside a context painted again went in with it.
+            if (InsideAnotherUnit(r))
+            {
+                continue;
+            }
+
             if (!VisitUnit(r) || InsertPosition(r) is not (>= 0 and int at) || !SpliceUnit(r, at, at, damage))
             {
                 return Fail();
@@ -523,7 +530,7 @@ public sealed partial class Painter
 
                     _spanStart[f] = TreeOrdinal(f) > TreeOrdinal(r) ? start + built : start;
                 }
-                else if (j > start || j == start && insert && (_spanCount[f] > 0 || TreeOrdinal(f) > TreeOrdinal(r)))
+                else if (j > start || j == start && insert && (_spanCount[f] > 0 || _unitEnd[f] != start && TreeOrdinal(f) > TreeOrdinal(r)))
                 {
                     _spanStart[f] = j + d;
                 }

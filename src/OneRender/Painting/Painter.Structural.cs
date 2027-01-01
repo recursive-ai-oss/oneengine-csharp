@@ -82,6 +82,7 @@ public sealed partial class Painter
     private int[] _boxSeen = new int[64], _boxNew = new int[64];
     private int _boxSeenStamp;
     private bool[] _newSpan = new bool[64];
+    private readonly List<(int Unit, int End)> _unitHeld = [];
 
     /// <summary>The line of <c>Painter.Structural.cs</c> that last declined to follow an added or removed fragment (a diagnostic for tests).</summary>
     internal int LastMappedDecline { get; private set; }
@@ -1465,6 +1466,20 @@ public sealed partial class Painter
             }
         }
 
+        // A unit holds the items of what was added inside it, also when they went in at its very end.
+        for (int k = 0; k < _addCount; k++)
+        {
+            int f = _adds[k].Fragment;
+            int end = _spanStart[f] + _spanCount[f];
+            for (int a = _tree.ParentOf(f); a >= 0 && _spanCount[f] > 0; a = _tree.ParentOf(a))
+            {
+                if (_unitEnd[a] > 0 && !_newSpan[a] && MapItemEnd(_unitEnd[a]) < end && MapItemStart(_unitEnd[a]) >= end)
+                {
+                    _unitHeld.Add((a, end));
+                }
+            }
+        }
+
         // Empty spans that stand at the place of an insertion: before the new items when the fragment comes before the one they follow, after otherwise.
         for (int f = 0; f < n; f++)
         {
@@ -1516,6 +1531,12 @@ public sealed partial class Painter
             }
         }
 
+        foreach ((int a, int end) in _unitHeld)
+        {
+            _unitEnd[a] = Math.Max(_unitEnd[a], end);
+        }
+
+        _unitHeld.Clear();
         _canvasStart = MapItemStart(_canvasStart);
         _vbStart = _vbStart >= 0 ? MapItemStart(_vbStart) : -1;
         _journalItems = _list.Count;
