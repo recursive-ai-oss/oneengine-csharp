@@ -520,7 +520,14 @@ public sealed partial class ImageStore
         if (source.Vector is { } vector)
         {
             // A vector image has pixels only for consumers that cannot draw vectors: its natural size, or 300 by 150 without one.
-            double w = vector.Width > 0 ? vector.Width : 300, h = vector.Height > 0 ? vector.Height : 150;
+            // A side under a pixel still takes one (a very long viewBox ratio), and a picture too large to render at its natural size
+            // still resolves, so that it is drawn from its vectors at the size it is shown at.
+            double w = vector.Width > 0 ? Math.Max(1, vector.Width) : 300, h = vector.Height > 0 ? Math.Max(1, vector.Height) : 150;
+            if (w > DisplayListRasterizer.MaxDimension || h > DisplayListRasterizer.MaxDimension || w * h > 1L << 24)
+            {
+                return Made(new RgbaImage(1, 1, new byte[4]));
+            }
+
             // It is drawn at the size it came out at, as its source rectangles are counted.
             return Made(SvgRaster.Render(vector.Markup, (float)w, (float)h, PaintColor.Black, 1f, cancellationToken, this));
         }
