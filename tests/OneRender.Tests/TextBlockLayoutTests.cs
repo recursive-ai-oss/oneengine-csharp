@@ -47,6 +47,24 @@ public class TextBlockLayoutTests
         Assert.Equal(120, m["0/1/2"].Y, 6);
     }
 
+    // CSS Text 3 section 4.1.2: a collapsible space removed at the end of a block or before a forced break takes no part in shaping, so
+    // the letter before it keeps its own advance wherever the space sits among the inline boxes.
+    [Theory]
+    [InlineData("<span><span>YY</span> </span> ", "normal")]
+    [InlineData("<span>YY</span> <span></span>", "normal")]
+    [InlineData("<span>YY</span> <br>", "normal")]
+    [InlineData("<span>YY </span><br>", "normal")]
+    [InlineData("YY <span></span><br>", "normal")]
+    [InlineData("YY <span><br></span>", "normal")]
+    [InlineData("YY \nY", "pre-line")]
+    [InlineData("<span>YY</span> \nY", "pre-line")]
+    public void ARemovedSpaceDoesNotKernTheLetterBeforeIt(string content, string collapse)
+    {
+        string css = "body{margin:0}div{display:inline-block;font:100px 'Liberation Serif';white-space:" + collapse + "}";
+        double plain = Lay("<div>YY</div>", css)["0/1/0"].Width;
+        Assert.Equal(plain, Lay("<div>" + content + "</div>", css)["0/1/0"].Width, 3);
+    }
+
     // HTML §15.3.2 (The page): the body's margins default to 8px.
     [Fact]
     public void BodyHasAnEightPixelMargin()

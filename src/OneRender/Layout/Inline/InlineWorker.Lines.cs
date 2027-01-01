@@ -159,6 +159,7 @@ internal sealed partial class InlineWorker
     internal InlineLayoutResult Layout(in InlineLayoutRequest request, FragmentTree output, Fragment parent, IAtomicInlineHost? host, CancellationToken ct)
     {
         ResetState(request.Container, request.Fonts, host, true, ct);
+        _startRoom = request.StartRoom;
         _req = request;
         _out = output;
         _parent = parent;
@@ -174,6 +175,7 @@ internal sealed partial class InlineWorker
             {
                 // The window path collected part of the text before it gave up: start again from the whole.
                 ResetState(request.Container, request.Fonts, host, true, ct);
+                _startRoom = request.StartRoom;
             }
         }
 
@@ -1282,6 +1284,7 @@ internal sealed partial class InlineWorker
     // True while the pieces of the last line of the block are built.
     private bool _lineLast;
     private bool _besideFloat; // floats narrow the line being built
+    private double _startRoom; // the margins just before the container's first line
     private bool _lastBeforeClamp;
 
     // CSS Inline 3 section 7.3: the initial letter is aligned to the first line as it really is. Ruby annotations over the first line hang

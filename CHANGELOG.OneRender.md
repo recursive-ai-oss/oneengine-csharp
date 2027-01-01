@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (kerning against removed spaces, first lines with emphasis marks)
+
+- A collapsible space removed at the end of a block or before a forced break no longer kerns against the letter before it when the two are in different inline boxes, or when the space ends a text run before a line break (CSS Text 3 section 4.1.2).
+- Emphasis marks and ruby annotations on the first line of a block grow the line by what the margin before the block does not cover, instead of overflowing the top of the block.
+
 ### Fixed (visited links under animations, private-use characters, vector pictures)
 
 - An `!important` color in a `:visited` rule holds against an animation on a visited link.

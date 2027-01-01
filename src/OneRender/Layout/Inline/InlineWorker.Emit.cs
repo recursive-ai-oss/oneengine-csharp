@@ -9,14 +9,15 @@ internal sealed partial class InlineWorker
 {
     // ------------------------------------------------------------------ font metrics and line-height
 
-    // The room a first line leaves above it for ruby annotation rows and emphasis marks: unlimited in a plain block, whose first line lets
-    // them overflow its start (measured in Chrome with margins of 0 and 30 px alike). None when the block has a top border, forms its own
-    // formatting context (inline-block, table cell, flex item, float, ...) or has a float beside the line, where the line grows by the rows.
+    // The room a first line leaves above it for ruby annotation rows and emphasis marks: in a plain block the margins just before it, which
+    // they may reach over before the line grows (CSS Ruby 1 section 3.6; measured in Chrome 156 with margins of 0 to 100 px). None when the
+    // block has a top border, forms its own formatting context (inline-block, table cell, flex item, float, ...) or has a float beside the
+    // line, where the line grows by the rows.
     private double FirstLineRoom()
     {
         ref readonly ComputedValues cv = ref _container.Values;
         bool own = _container.Context != FormattingContext.Block || cv.Floating != FloatKind.None || cv.Position is PositionKind.Absolute or PositionKind.Fixed || cv.IsScrollContainer;
-        return own || _besideFloat || cv.BorderTopWidth > 0 ? 0 : double.PositiveInfinity;
+        return own || _besideFloat || cv.BorderTopWidth > 0 ? 0 : _startRoom;
     }
 
     private static bool HoldsNothing(Fragment row)
