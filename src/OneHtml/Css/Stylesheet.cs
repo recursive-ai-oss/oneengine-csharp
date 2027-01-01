@@ -90,6 +90,10 @@ public sealed partial class Stylesheet
         Location = location;
     }
 
+    // A renderer's own default sheet: the same for every document and never changed, so its rules are gathered and indexed once,
+    // with the user-agent sheet's, and shared (SharedUserAgentRules).
+    internal bool EngineOwned { get; set; }
+
     private System.Collections.Concurrent.ConcurrentDictionary<CssNode, Selectors.SelectorList>? _keptSelectors;
 
     // The parsed selectors of the sheet's rules, kept by a cascade that takes the sheet as a user sheet.

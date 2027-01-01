@@ -4,6 +4,29 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (balanced text, line heights and controls in grids)
+
+- `text-wrap: balance` balances a paragraph whose `::first-line` changes word or letter spacing or the font, counting only the first line with those styles.
+- An inline box whose content ends with a forced break no longer makes the next line taller with only its end tag on it.
+- A form control with a percentage `max-width` and no width of its own no longer holds a grid column open with its default width.
+- A replaced element with a percentage height in a table cell of a definite height sizes its column through its aspect ratio.
+- A box laid out without `contain-intrinsic-size: auto` forgets its last remembered size before the next frame.
+### Fixed (memory of a document)
+
+- The rules of the renderer's own default style sheets are gathered and indexed once and shared by every document, and empty rule maps are not made: a blank page keeps about 44 KB less.
+
+### Fixed (opacity over positioned boxes under a clip)
+
+- An overflow clip between an opacity box and the containing block of its absolutely or fixed positioned descendants no longer clips them; they still fade with the box as one group.
+
+### Fixed (element-scoped view transitions)
+
+- `:active-view-transition` and `:active-view-transition-type()` match the scope element of an element-scoped view transition while it runs.
+
+### Fixed (SMIL animation of class)
+
+- An SVG animation of `class` restyles the document as a change of the class would, and leaves the attribute as it is.
+
 ### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
 
 - A block-level absolutely positioned box in inline content goes under its line only when something is drawn before it after bidi reordering, where the box is ordered as a neutral character would be.

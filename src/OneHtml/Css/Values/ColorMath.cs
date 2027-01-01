@@ -469,7 +469,9 @@ internal static class ColorMath
         double[] xyz = ToXyz65(c);
         double[] oklch = Polar(Xyz65ToOklab(xyz[0], xyz[1], xyz[2]));
         double l = oklch[0];
-        if (l >= 1)
+        // A lightness short of 1 by less than anything visible is white too, as one of exactly 1 is (WPT oklch-l-almost-1): the search
+        // below would stop at a tinted color within its tolerance, and rounding in the conversion to XYZ and back reaches this far.
+        if (l >= 1 - 1e-5)
         {
             return (1, 1, 1);
         }

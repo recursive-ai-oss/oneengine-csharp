@@ -232,6 +232,8 @@ public sealed partial class InteractivePage
             KeepNumberForUnseen(motion, level, before);
         }
 
+        outcome |= ShowSvgClasses(cancellationToken);
+
         _carryOutcome = InputOutcome.None;
         DispatchMotionEvents(motion);
         DispatchViewTransitionMotionEvents();

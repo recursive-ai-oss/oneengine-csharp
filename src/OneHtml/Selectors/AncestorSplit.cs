@@ -256,12 +256,11 @@ internal sealed class AncestorSplit
                 }
             }
 
-            if (_byClass.Count == 0 || node.FindAttr(N.Class) is not (int at and >= 0))
+            if (_byClass.Count == 0 || !node.TryGetStyleClass(out ReadOnlySpan<char> value))
             {
                 continue;
             }
 
-            ReadOnlySpan<char> value = node.AttrValue(at);
             if ((read -= value.Length) < 0)
             {
                 return null;

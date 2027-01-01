@@ -589,6 +589,7 @@ public sealed partial class InteractivePage
         MotionLevel level = motion.Tick(_motionNow, false);
         InputOutcome outcome = ApplyMotionLevel(motion, level, default);
         motion.ClearChanges();
+        outcome |= ShowSvgClasses(default);
         if (outcome != InputOutcome.None)
         {
             _carryOutcome |= outcome;

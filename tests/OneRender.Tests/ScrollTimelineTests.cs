@@ -4,7 +4,9 @@ using OneRender.Interaction;
 using OneRender.Painting;
 using RecursiveAI.OneEngine.Layout;
 using OneRender.Style;
+using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Tests;
 
@@ -17,7 +19,7 @@ public class ScrollTimelineTests
     private static InteractivePage Page(string css, string body)
     {
         var page = InteractivePage.Create("<!DOCTYPE html>" + Head + css + "</style>" + body,
-            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0, SvgGeometry = new SvgElementGeometry() });
         page.Advance(16);
         return page;
     }
@@ -48,6 +50,124 @@ public class ScrollTimelineTests
         Assert.Equal("200px", Width(page));
         Scroll(page, 0);
         Assert.Equal("100px", Width(page));
+    }
+
+    // CSS Overflow 3: a box that clips one axis and scrolls the other is a scroll container for the second only.
+    [Theory]
+    [InlineData("scroll(nearest block)")]
+    [InlineData("scroll(nearest x)")]
+    public void TheNearestScrollerOfAnAxisPassesOverSingleAxisOnesThatClipIt(string timeline)
+    {
+        using var page = Page(
+            ".i{overflow-block:clip;overflow-inline:scroll;height:100px}#o{width:100px}#i{writing-mode:vertical-rl;width:300px}" +
+            $"#t{{writing-mode:horizontal-tb;animation:grow linear;animation-timeline:{timeline}}}",
+            "<div class=i id=o><div class=i id=i><div id=t></div></div></div>");
+        page.ScrollElementTo(page.Page.Document.GetElementById("o"), 100, 0);
+        page.Advance(32);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Fact]
+    public void AViewTimelinePassesOverSingleAxisScrollersThatClipItsAxis()
+    {
+        using var page = Page(
+            "#c{overflow-x:clip;overflow-y:scroll;height:400px}#t{height:100px;animation:grow linear both;animation-timeline:view(x)}" +
+            "#o{overflow-x:scroll;overflow-y:clip;width:100px;height:100px}",
+            "<div id=o><div style='width:500px'><div id=c style='margin-left:200px;width:100px'><div id=t></div></div></div></div>");
+        page.ScrollElementTo(page.Page.Document.GetElementById("o"), 200, 0);
+        page.Advance(32);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Fact]
+    public void AnAxisNothingScrollsLeavesTheTimelineInactive()
+    {
+        using var page = Page("#s{overflow-x:clip;overflow-y:scroll}#t{animation:grow linear;animation-timeline:scroll(nearest inline)}",
+            "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        Scroll(page, 50);
+        Assert.Equal("50px", Width(page));
+    }
+
+    // The viewport's axes are those of the writing mode it takes from the body.
+    [Fact]
+    public void TheViewportsBlockAxisFollowsTheBodysWritingMode()
+    {
+        using var page = Page("html{overflow-x:clip;overflow-y:scroll}body{writing-mode:vertical-rl}" +
+            "#t{animation:grow linear;animation-timeline:scroll(nearest block)}",
+            "<div id=t></div><div style='width:10px;height:2000px'></div>");
+        Assert.Equal("50px", Width(page));
+    }
+
+    // CSSOM 6.7.2: a shorthand reads as the shortest text its longhands make.
+    [Theory]
+    [InlineData("scroll-timeline:--a inline,--b block", "scroll-timeline", "--a inline, --b")]
+    [InlineData("view-timeline:--a x 1px 2px,--b", "view-timeline", "--a x 1px 2px, --b")]
+    [InlineData("", "scroll-timeline", "none")]
+    public void ATimelineShorthandIsReadFromItsLonghands(string css, string property, string expected)
+    {
+        using var page = Page($"#t{{{css}}}", "<div id=t></div>");
+        Assert.Equal(expected, Css(page, property));
+    }
+
+    // Scroll-driven Animations 1 section 3: an element an svg draws is a subject by its bounding box.
+    [Theory]
+    [InlineData("<path id=t d='M 50 0 V 100'></path>")]
+    [InlineData("<svg y='0'><rect id=t style='width:10px;height:100px'/></svg>")]
+    public void AnElementAnSvgDrawsIsTheSubjectOfAViewTimeline(string content)
+    {
+        using var page = Page("@keyframes w{from{stroke-width:1px}to{stroke-width:3px}}#t{animation:w linear both;animation-timeline:view()}svg{display:block}",
+            $"<div id=s><div style='height:200px'></div><svg width=100 height=100 stroke=red>{content}</svg><div style='height:400px'></div></div>");
+        Scroll(page, 200);
+        StyledTree styled = page.Page.Styled;
+        int node = styled.SvgMotionNodeOf(page.Page.Document.GetElementById("t").Index);
+        Assert.Equal("2", styled.SvgStateOf(node)?.Animated?["stroke-width"]);
+    }
+
+    // A script keeps the timeline of an animation while it edits the document.
+    [Fact]
+    public void AHeldTimelineGoesOnAfterTheDocumentChanged()
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "#t{animation:grow linear;animation-timeline:scroll()}</style><div id=s><div id=t></div><div style='height:190px'></div></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        PageTimeline held = page.GetAnimations()[0].Timeline!;
+        MutableNode style = document.DocumentElement.FirstChild;
+        MutableNode body = style.NextSibling;
+        body.InsertBefore(document.CreateElement("div"), body.FirstChild);
+        page.Advance(24);
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 50);
+        page.Advance(32);
+        Assert.Equal(50, held.CurrentTime);
+        Assert.Same(held, page.GetAnimations()[0].Timeline);
+    }
+
+    // The index of a removed element comes to name whatever takes its place.
+    [Fact]
+    public void AHeldTimelineOfARemovedElementReadsNothing()
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "#t{animation:grow linear;animation-timeline:scroll()}.s{height:100px;overflow:auto}</style><div id=s class=s><div id=t></div><div style='height:190px'></div></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        PageTimeline held = page.GetAnimations()[0].Timeline!;
+        MutableNode body = document.DocumentElement.FirstChild.NextSibling;
+        body.RemoveChild(body.FirstChild);
+        MutableNode other = document.CreateElement("div");
+        other.SetAttribute("class", "s");
+        other.SetAttribute("id", "o");
+        MutableNode first = document.CreateElement("div");
+        MutableNode tall = document.CreateElement("div");
+        tall.SetAttribute("style", "height:190px");
+        other.AppendChild(first);
+        other.AppendChild(tall);
+        body.AppendChild(other);
+        page.Advance(24);
+        page.ScrollElementTo(page.Page.Document.GetElementById("o"), 0, 50);
+        page.Advance(32);
+        Assert.Equal(double.NaN, held.CurrentTime);
     }
 
     [Fact]

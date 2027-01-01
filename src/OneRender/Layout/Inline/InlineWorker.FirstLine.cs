@@ -57,8 +57,39 @@ internal sealed partial class InlineWorker
         _flOn = true;
     }
 
-    // Whether the first line's text is measured differently from the rest. Balancing counts and narrows lines with the styles in place, so it
-    // would count every line with the first line's widths and could add a line, which CSS Text 4 section 5.2 does not allow.
+    private Elem[] _flElems = [];
+    private ShapedText?[] _flShaped = [];
+    private float[] _flSpace = [];
+
+    // Keeps the first-line state while balancing counts the later lines with the normal styles.
+    private void SaveFirstLine()
+    {
+        if (_flElems.Length < _elN)
+        {
+            _flElems = new Elem[_el.Length];
+            _flShaped = new ShapedText?[_el.Length];
+        }
+
+        if (_flSpace.Length < _asp.Length)
+        {
+            _flSpace = new float[_asp.Length];
+        }
+
+        _el.AsSpan(0, _elN).CopyTo(_flElems);
+        _shaped.AsSpan(0, _elN).CopyTo(_flShaped);
+        _asp.AsSpan().CopyTo(_flSpace);
+    }
+
+    private void RestoreFirstLine()
+    {
+        _flElems.AsSpan(0, _elN).CopyTo(_el);
+        _flShaped.AsSpan(0, _elN).CopyTo(_shaped);
+        _flSpace.AsSpan(0, _asp.Length).CopyTo(_asp);
+        Array.Clear(_flShaped, 0, _elN);
+        _flOn = true;
+    }
+
+    // Whether the first line's text is measured differently from the rest.
     private bool FirstLineMeasuresApart()
     {
         ref readonly ComputedValues normal = ref _container.Values;
