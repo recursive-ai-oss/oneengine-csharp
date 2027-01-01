@@ -6,6 +6,7 @@ using RecursiveAI.OneEngine.Layout;
 using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
+using RecursiveAI.OneHtml.Mutation;
 
 namespace OneRender.Tests;
 
@@ -120,6 +121,26 @@ public class ScrollTimelineTests
         StyledTree styled = page.Page.Styled;
         int node = styled.SvgMotionNodeOf(page.Page.Document.GetElementById("t").Index);
         Assert.Equal("2", styled.SvgStateOf(node)?.Animated?["stroke-width"]);
+    }
+
+    // A script keeps the timeline of an animation while it edits the document.
+    [Fact]
+    public void AHeldTimelineGoesOnAfterTheDocumentChanged()
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "#t{animation:grow linear;animation-timeline:scroll()}</style><div id=s><div id=t></div><div style='height:190px'></div></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        PageTimeline held = page.GetAnimations()[0].Timeline!;
+        MutableNode style = document.DocumentElement.FirstChild;
+        MutableNode body = style.NextSibling;
+        body.InsertBefore(document.CreateElement("div"), body.FirstChild);
+        page.Advance(24);
+        page.ScrollElementTo(page.Page.Document.GetElementById("s"), 0, 50);
+        page.Advance(32);
+        Assert.Equal(50, held.CurrentTime);
+        Assert.Same(held, page.GetAnimations()[0].Timeline);
     }
 
     [Fact]

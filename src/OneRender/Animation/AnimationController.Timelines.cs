@@ -356,9 +356,29 @@ internal sealed partial class AnimationController
         }
     }
 
-    private void ForgetTimelines()
+    // A timeline scripts may hold follows its element to its new index, as the effects do; those of elements that are gone are dropped.
+    private void RemapTimelines(ReadOnlySpan<int> oldToNew)
     {
+        var kept = new List<KeyValuePair<(ProgressTimelineKind Kind, int Key, TimelineAxisKind Axis, TimelineAxisKind? Physical, Length Start, Length End), ProgressTimeline>>(_timelines.Count);
+        foreach (var kv in _timelines)
+        {
+            int key = kv.Key.Item2;
+            int n = key == ProgressTimeline.ViewportKey || key == ProgressTimeline.NoKey ? key : AnimationKeys.Remap(key, oldToNew);
+            if (n == -1 && key != -1)
+            {
+                continue;
+            }
+
+            kv.Value.Key = n;
+            kept.Add(new((kv.Key.Item1, n, kv.Key.Item3, kv.Key.Item4, kv.Key.Item5, kv.Key.Item6), kv.Value));
+        }
+
         _timelines.Clear();
+        foreach (var kv in kept)
+        {
+            _timelines[kv.Key] = kv.Value;
+        }
+
         _lookups.Clear();
         _declarers.Clear();
         _triggers.Clear();
