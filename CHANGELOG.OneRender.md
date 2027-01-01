@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (opacity over positioned boxes under a clip)
+
+- An overflow clip between an opacity box and the containing block of its absolutely or fixed positioned descendants no longer clips them; they still fade with the box as one group.
+
 ### Fixed (element-scoped view transitions)
 
 - `:active-view-transition` and `:active-view-transition-type()` match the scope element of an element-scoped view transition while it runs.
