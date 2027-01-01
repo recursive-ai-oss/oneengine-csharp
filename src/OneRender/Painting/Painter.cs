@@ -2101,7 +2101,8 @@ public sealed partial class Painter : IBoxMatrixSource
             if (!v.BackdropFilter.IsNone && _scopes < MaxScopes - 1 && _tree.ParentOf(f) >= 0)
             {
                 // Filter Effects 2 §2: the element's group, filter and mask apply to the filtered backdrop, which lies below them.
-                int through = (_stack[top].Group ? 1 : 0) + ((inner & FxMask) != 0 ? 1 : 0) + ((inner & FxClipMask) != 0 ? 1 : 0) + ((inner & FxFilter) != 0 ? 1 : 0);
+                int through = (_stack[top].Group ? 1 : 0) + ((inner & FxMask) != 0 ? 1 : 0) + ((inner & FxClipMask) != 0 ? 1 : 0) + ((inner & FxClipGroup) != 0 ? 1 : 0)
+                    + ((inner & FxFilter) != 0 ? 1 : 0);
                 for (int k = top - 1; k >= 0 && through < 8; k--)
                 {
                     // Ancestors whose group exists only to isolate blending (isolation, a blending descendant) are not backdrop roots: look through.

@@ -17,6 +17,7 @@ public sealed partial class Painter
     private const byte FxClip = 4;
     private const byte FxFilter = 8;
     private const byte FxHidden = 16;
+    private const byte FxClipGroup = 64;
 
     private const int PartTransform = 20;
     private const int PartMask = 21;
@@ -253,6 +254,16 @@ public sealed partial class Painter
             if (PushClipPathScope(f, in v, in g))
             {
                 fx |= _clipViaMask ? FxClipMask : FxClip;
+
+                // Masking 1 §5.1: the clip applies to what the element renders as a whole. Clipping each drawing on its own lets what lies
+                // underneath another (a border under the content) show through the antialiased edge, so the drawings are grouped first.
+                // A filter already makes a layer, and a rectangle's edges are the same for every drawing.
+                if (!_clipViaMask && v.Filter.IsNone && _list[_list.Count - 1].Kind != ItemKind.PushClipRect && DrawsMoreThanBackground(f, in v) && ScopeRoom(1))
+                {
+                    _list.PushGroup(Id2(f, PartClipPath, 1), 1f);
+                    _scopes++;
+                    fx |= FxClipGroup;
+                }
             }
         }
 
@@ -270,11 +281,29 @@ public sealed partial class Painter
         return fx;
     }
 
+    // Whether the element draws things over one another: descendants or a border over its background.
+    private bool DrawsMoreThanBackground(int f, in ComputedValues v)
+    {
+        if (_tree.FirstChildOf(f) >= 0)
+        {
+            return true;
+        }
+
+        BoxGeometry g = GeometryOf(f, in v);
+        return g.Border != g.Padding;
+    }
+
     private void ExitFx(byte fx)
     {
         if ((fx & FxFilter) != 0)
         {
             _list.PopFilter();
+            _scopes--;
+        }
+
+        if ((fx & FxClipGroup) != 0)
+        {
+            _list.PopGroup();
             _scopes--;
         }
 
