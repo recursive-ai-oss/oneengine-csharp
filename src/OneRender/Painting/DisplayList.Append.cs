@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace OneRender.Painting;
 
 public sealed partial class DisplayList
@@ -46,6 +48,15 @@ public sealed partial class DisplayList
             if (IsPush(from.Kind) && _depth >= DisplayListLimits.MaxNestingDepth)
             {
                 throw new DisplayListLimitException("Clips, transforms, groups and tags nest at most " + DisplayListLimits.MaxNestingDepth + " deep.");
+            }
+
+            // The cap on projections inside one another holds for appended content too.
+            if (from.Kind == ItemKind.PushTransform3D && DropsPerspective)
+            {
+                Matrix4x4 m = new DisplayItem(source, i).Matrix4;
+                float w = m.M44 > 0 ? 1 / m.M44 : 0;
+                PushTransform(new ItemId(id), new Matrix3x2(m.M11 * w, m.M12 * w, m.M21 * w, m.M22 * w, m.M41 * w, m.M42 * w));
+                continue;
             }
 
             AppendRecord(source, from, id, images);

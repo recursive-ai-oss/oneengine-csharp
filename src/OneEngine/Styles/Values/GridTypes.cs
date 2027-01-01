@@ -248,15 +248,16 @@ public sealed class GridTrackList : IEquatable<GridTrackList>
         if (IsSubgrid)
         {
             sb.Append("subgrid");
-            Names(sb, HeadNames, 0, HeadNames.Length);
+            // Each name list of a subgrid is a line, so an empty one is written too (CSS Grid 2 section 9).
+            Names(sb, HeadNames, 0, HeadNames.Length, keepEmpty: true);
             if (HasAutoRepeat)
             {
                 sb.Append(" repeat(auto-fill,");
-                Names(sb, AutoNames, 0, AutoNames.Length);
+                Names(sb, AutoNames, 0, AutoNames.Length, keepEmpty: true);
                 sb.Append(')');
             }
 
-            Names(sb, TailNames, 0, TailNames.Length);
+            Names(sb, TailNames, 0, TailNames.Length, keepEmpty: true);
             return sb.ToString();
         }
 
@@ -382,14 +383,14 @@ public sealed class GridTrackList : IEquatable<GridTrackList>
         return sb.ToString();
     }
 
-    private static void Names(System.Text.StringBuilder sb, string[]?[] names, int from, int to)
+    private static void Names(System.Text.StringBuilder sb, string[]?[] names, int from, int to, bool keepEmpty = false)
     {
         for (int i = from; i < to && i < names.Length; i++)
         {
             string[]? n = names[i];
             if (n is null || n.Length == 0)
             {
-                if (to - from > 1 || sb.Length > 0 && sb[^1] == 'd')
+                if (keepEmpty || to - from > 1)
                 {
                     sb.Append(" []");
                 }

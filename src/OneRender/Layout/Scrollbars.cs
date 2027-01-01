@@ -99,6 +99,9 @@ internal static class ScrollbarBits
         return bits;
     }
 
+    /// <summary>Whether a box's vertical scrollbar stands at its left edge: only right-to-left horizontal text puts it there, as in Chrome.</summary>
+    public static bool AtLeft(in ComputedValues v) => v.Direction == DirectionKind.Rtl && v.WritingMode == WritingModeKind.HorizontalTb;
+
     /// <summary>
     /// The gutters of a box in px. A vertical scrollbar sits at the end edge (the right edge, or the left one for <c>direction: rtl</c>);
     /// <c>scrollbar-gutter: stable</c> keeps that gutter without a bar and <c>both-edges</c> mirrors it at the start edge (CSS Overflow 4 §3).

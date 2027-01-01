@@ -108,18 +108,25 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         flowsUp = vertical && (rtl != (v.WritingMode == WritingModeKind.SidewaysLr));
         if (flexContainer)
         {
-            // The main axis is the inline axis of a row, the block axis of a column; wrap-reverse turns the cross axis around.
-            bool row = v.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
-            bool mainReversed = v.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
-            bool crossReversed = v.FlexWrap == FlexWrapKind.WrapReverse;
-            bool xIsMain = row != vertical;
-            flowsLeft ^= xIsMain ? mainReversed : crossReversed;
-            flowsUp ^= xIsMain ? crossReversed : mainReversed;
+            TurnForFlex(in v, vertical, ref flowsLeft, ref flowsUp);
         }
     }
 
+    // The main axis is the inline axis of a row, the block axis of a column; wrap-reverse turns the cross axis around. With the axes
+    // swapped, x is the block axis.
+    private static void TurnForFlex(in ComputedValues v, bool swapped, ref bool flowsLeft, ref bool flowsUp)
+    {
+        bool row = v.FlexDirection is FlexDirectionKind.Row or FlexDirectionKind.RowReverse;
+        bool mainReversed = v.FlexDirection is FlexDirectionKind.RowReverse or FlexDirectionKind.ColumnReverse;
+        bool crossReversed = v.FlexWrap == FlexWrapKind.WrapReverse;
+        bool xIsMain = row != swapped;
+        flowsLeft ^= xIsMain ? mainReversed : crossReversed;
+        flowsUp ^= xIsMain ? crossReversed : mainReversed;
+    }
+
     /// <summary>
-    /// <see cref="Origin"/> for the scrollbar decisions of layout, which take the direction alone in vertical writing modes.
+    /// <see cref="Origin"/> for the scrollbar decisions of layout, in the axes of the layout frame: a vertical box is laid out as a
+    /// horizontal one and turned afterwards, so there x is the inline axis and a flex container's reversals apply as in horizontal-tb.
     /// </summary>
     internal static void HorizontalOrigin(in ComputedValues v, bool flexContainer, out bool flowsLeft, out bool flowsUp)
     {
@@ -127,6 +134,11 @@ public readonly struct ScrollRange : IEquatable<ScrollRange>
         {
             flowsLeft = RightToLeftOrigin(in v);
             flowsUp = false;
+            if (flexContainer)
+            {
+                TurnForFlex(in v, swapped: false, ref flowsLeft, ref flowsUp);
+            }
+
             return;
         }
 

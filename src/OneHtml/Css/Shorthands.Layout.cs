@@ -155,6 +155,17 @@ public static partial class Shorthands
             lastWrap = i;
         }
 
+        // A longhand the value leaves out is set to its initial value.
+        if (directions == 0)
+        {
+            slots["flex-direction"] = new Slot { Text = "row" };
+        }
+
+        if (lastWrap < 0)
+        {
+            slots["flex-wrap"] = new Slot { Text = "nowrap" };
+        }
+
         return directions <= 1 && wraps <= 1 && balances <= 1 && nowraps <= 1 && (nowraps == 0 || wraps + balances == 0);
     }
 

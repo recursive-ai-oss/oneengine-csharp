@@ -600,7 +600,8 @@ public sealed partial class HtmlFrontEnd
         }
 
         double ratio = resolver.TryGetNaturalRatio(ReplacedKind.Image, src, out double r) && r > 0 && double.IsFinite(r) ? r : 0;
-        if (broken || !_tree.NaturalWidthOf(idx).Equals(width) || !_tree.NaturalHeightOf(idx).Equals(height) || !_tree.NaturalRatioOf(idx).Equals(ratio))
+        if (broken || !_tree.NaturalWidthOf(idx).Equals(width) || !_tree.NaturalHeightOf(idx).Equals(height) || !_tree.NaturalRatioOf(idx).Equals(ratio)
+            || _tree.NaturalZeroOf(idx) != _tree.StatedZero(ReplacedKind.Image, src, width, height))
         {
             return true;
         }
@@ -730,12 +731,30 @@ public sealed partial class HtmlFrontEnd
         }
     }
 
+    // SVG 2 section 5.15: currentScale and currentTranslate transform the outermost svg of an svg document from outside, about the
+    // origin, without changing its layout. A root with a CSS transform of its own keeps that one alone.
+    private bool ApplySvgView(int idx, ref ComputedValues v)
+    {
+        (float scale, float x, float y) = _tree.SvgView;
+        if (scale == 0 || _tree.ParentOf(idx) >= 0 || v.HasTransform)
+        {
+            return false;
+        }
+
+        var matrix = new System.Numerics.Matrix4x4(scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1, 0, x, y, 0, 1);
+        var function = new TransformFunction { Kind = TransformKind.Matrix, M = matrix };
+        v.Transform = new TransformSpec([function], string.Create(System.Globalization.CultureInfo.InvariantCulture, $"matrix({scale:R}, 0, 0, {scale:R}, {x:R}, {y:R})"));
+        v.TransformOrigin = PositionSpec.Origin;
+        v.TransformOriginZ = 0;
+        return true;
+    }
+
     // SVG 2 §8.2: the width and height attributes of the outermost svg are presentational hints, so they set the CSS size wherever the
     // author declares none, also when the other side is styled (the box then does not follow the viewBox's ratio from that side).
     private void ApplySvgSizeHints(LayoutNode element, int idx)
     {
         ComputedValues v = _tree.Styles[_tree.StyleOf(idx)];
-        bool changed = false;
+        bool changed = ApplySvgView(idx, ref v);
         foreach (Attr a in element.Attributes)
         {
             bool isW = a.LocalName.Equals("width", StringComparison.Ordinal);

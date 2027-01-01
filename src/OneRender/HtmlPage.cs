@@ -290,9 +290,13 @@ public sealed class HtmlPageOptions
         KeyframeBlockLimit = KeyframeBlockLimit,
     };
 
+    // The user's zoom and pan of a document whose root is svg (SVG 2 currentScale and currentTranslate); a scale of 0 means none.
+    internal (float Scale, float X, float Y) SvgView { get; set; }
+
     // The same options with other env() values.
     internal HtmlPageOptions WithEnvironmentValues(EnvironmentValues environment, bool? hostRunsScripts = null) => new(Fonts)
     {
+        SvgView = SvgView,
         ViewportWidth = ViewportWidth,
         ViewportHeight = ViewportHeight,
         BaseUrl = BaseUrl,
@@ -331,6 +335,7 @@ public sealed class HtmlPageOptions
     // With `replaceEnvironment`, `media` and `colors` (either may be null) replace the host's environment.
     internal HtmlPageOptions WithViewport(double width, double height, double devicePixelRatio, MediaFeatures? media = null, SystemColorPalette? colors = null, bool replaceEnvironment = false, (string? Width, string? Height)? margins = null, ScrollbarMode? scrollbars = null) => new(Fonts)
     {
+        SvgView = SvgView,
         ViewportWidth = width,
         ViewportHeight = height,
         BaseUrl = BaseUrl,
@@ -852,7 +857,7 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
         table.ForcedColors = options.ForcedColors;
         table.DevicePixelRatio = options.DevicePixelRatio;
         table.Fonts = options.Fonts;
-        var styled = new StyledTree(table) { Resolver = options.Replaced, DocumentBaseUrl = DocumentBase(document, options.BaseUrl), DocumentAddress = options.BaseUrl, HostRunsFrames = options.HostRunsFrames, PositionTryRules = PositionTryRules.Scan(styles, styles.Context.Media, cancellationToken) };
+        var styled = new StyledTree(table) { Resolver = options.Replaced, DocumentBaseUrl = DocumentBase(document, options.BaseUrl), DocumentAddress = options.BaseUrl, HostRunsFrames = options.HostRunsFrames, SvgView = options.SvgView, PositionTryRules = PositionTryRules.Scan(styles, styles.Context.Media, cancellationToken) };
         var front = new HtmlFrontEnd(styled) { Relevance = scroll?.Remembered, Columns = scroll?.Columns, ScriptingEnabled = options.ScriptingEnabled, HostRunsScripts = options.HostRunsScripts, Images = options.Images, References = references, Form = form ??= new Forms.FormState(), TextOverrides = textOverrides, ContentOverrides = contentOverrides, VisitedLinks = styles.Context.VisitedLinks, FormTheme = options.FormTheme, ContainerMarginWidth = options.ContainerMarginWidth, ContainerMarginHeight = options.ContainerMarginHeight };
         front.Smil = motion?.Smil;
         front.BuildFor(styles, document, cancellationToken);

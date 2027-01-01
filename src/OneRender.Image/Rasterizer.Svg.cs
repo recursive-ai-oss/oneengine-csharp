@@ -18,12 +18,22 @@ internal sealed partial class Rasterizer
 {
     internal static SvgLimits SvgBoundsLimits => SvgBounds;
 
-    private static readonly SvgLimits SvgBounds = new()
+    internal static SvgLimits SvgNestingLimits => SvgNestingBounds;
+
+    private static readonly SvgLimits SvgBounds = Bounds(instances: 20_000);
+
+    // A document that nests SVG pictures builds each of them under one shared instance budget, which is smaller for it.
+    private static readonly SvgLimits SvgNestingBounds = Bounds(instances: 2_000);
+
+    // The options for documents that nest SVG pictures, beside the ones they go with.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OneImage.LoadOptions, OneImage.LoadOptions> s_nesting = [];
+
+    private static SvgLimits Bounds(int instances) => new()
     {
         MaxDocumentBytes = 2 * 1024 * 1024,
         MaxElements = 20_000,
         MaxDepth = 64,
-        MaxInstances = 20_000,
+        MaxInstances = instances,
         MaxReferenceDepth = 8,
         MaxLayerDepth = 8,
         MaxPatternTilePixels = 4 * 1024 * 1024,
@@ -45,11 +55,7 @@ internal sealed partial class Rasterizer
     private static OneImage.LoadOptions? s_svgLoad;
     private static int s_svgLoadVersion = -1;
 
-    private static readonly OneImage.LoadOptions s_svgTextless = new()
-    {
-        Configuration = new OneImage.ImageConfiguration().Add(new SvgFormat(SvgBounds, null, new SvgFontOptions { UseSystemFonts = false })),
-        Limits = new OneImage.ImageLimits { MaxPixelsPerFrame = 1L << 24, MaxDimension = DisplayListRasterizer.MaxDimension },
-    };
+    private static readonly OneImage.LoadOptions s_svgTextless = TextLoadOptions(new SvgFontOptions { UseSystemFonts = false });
 
     // Handing the fonts to the SVG engine reads and parses every packaged file (tens of megabytes with the opt-in packages), and most
     // documents, icons above all, have no text: only one that may have text gets them.
@@ -61,21 +67,31 @@ internal sealed partial class Rasterizer
         SvgSystemFonts.Face[] faces = SvgSystemFonts.Find(systemFonts, markup);
         if (SvgDocumentFonts.Read(markup) is { Count: > 0 } own)
         {
-            return TextLoadOptions(BuildSvgTextFormat(null, null, null, faces, faces.Length > 0, own));
+            return TextLoadOptions(BuildSvgTextFonts(null, null, null, faces, faces.Length > 0, own));
         }
 
         return faces.Length == 0 ? LoadOptionsFor(document) : SvgSystemFonts.Options(false, faces, static f =>
         {
-            SvgFontOptions fonts = MakeSvgFonts(f);
-            return TextLoadOptions(new SvgFormat(SvgBounds, null, fonts));
+            return TextLoadOptions(MakeSvgFonts(f));
         });
     }
 
-    private static OneImage.LoadOptions TextLoadOptions(SvgFormat format) => new()
+    private static OneImage.LoadOptions TextLoadOptions(SvgFontOptions fonts)
     {
-        Configuration = new OneImage.ImageConfiguration().Add(format),
+        OneImage.LoadOptions options = Options(SvgBounds, fonts);
+        s_nesting.Add(options, Options(SvgNestingBounds, fonts));
+        return options;
+    }
+
+    private static OneImage.LoadOptions Options(SvgLimits bounds, SvgFontOptions fonts) => new()
+    {
+        Configuration = new OneImage.ImageConfiguration().Add(new SvgFormat(bounds, null, fonts)),
         Limits = new OneImage.ImageLimits { MaxPixelsPerFrame = 1L << 24, MaxDimension = DisplayListRasterizer.MaxDimension },
     };
+
+    // The options to load a document with: those given, with the smaller instance budget where it may nest SVG pictures.
+    internal static OneImage.LoadOptions Bounded(OneImage.LoadOptions options, ReadOnlySpan<byte> document) =>
+        SvgNesting.MayNest(document) && s_nesting.TryGetValue(options, out OneImage.LoadOptions? nesting) ? nesting : options;
 
     // XML element names are written out, so a text element shows as "<text" or "<prefix:text". A compressed or UTF-16 document, or one
     // that declares entities, can hide it and is taken to have text.
@@ -97,7 +113,7 @@ internal sealed partial class Rasterizer
                 int version = OneRender.Fonts.OptionalFonts.Version;
                 if (s_svgLoad is null || s_svgLoadVersion != version)
                 {
-                    s_svgLoad = TextLoadOptions(new SvgFormat(SvgBounds, null, MakeSvgFonts([])));
+                    s_svgLoad = TextLoadOptions(MakeSvgFonts([]));
                     s_svgLoadVersion = version;
                 }
 
@@ -291,9 +307,12 @@ internal sealed partial class Rasterizer
     }
 
     private static OneImage.LoadOptions BuildSvgTextOptions(IReadOnlyList<ReadOnlyMemory<byte>>? extra, FontCatalog? catalog, string? markup, SvgSystemFonts.Face[] system, bool further) =>
-        TextLoadOptions(BuildSvgTextFormat(extra, catalog, markup, system, further));
+        TextLoadOptions(BuildSvgTextFonts(extra, catalog, markup, system, further));
 
-    internal static SvgFormat BuildSvgTextFormat(IReadOnlyList<ReadOnlyMemory<byte>>? extra, FontCatalog? catalog, string? markup, SvgSystemFonts.Face[]? system = null, bool further = false, List<SvgDocumentFonts.Face>? own = null)
+    internal static SvgFormat BuildSvgTextFormat(IReadOnlyList<ReadOnlyMemory<byte>>? extra, FontCatalog? catalog, string? markup, bool nesting = false) =>
+        new(nesting ? SvgNestingBounds : SvgBounds, null, BuildSvgTextFonts(extra, catalog, markup, null, false));
+
+    private static SvgFontOptions BuildSvgTextFonts(IReadOnlyList<ReadOnlyMemory<byte>>? extra, FontCatalog? catalog, string? markup, SvgSystemFonts.Face[]? system = null, bool further = false, List<SvgDocumentFonts.Face>? own = null)
     {
         var fonts = new SvgFontOptions { UseSystemFonts = false };
         var families = new List<string>();
@@ -375,7 +394,7 @@ internal sealed partial class Rasterizer
             }
         }
 
-        return new SvgFormat(SvgBounds, null, fonts);
+        return fonts;
     }
 
     // The part of a rectangle, in local coordinates, that can reach the surface; null when the transform cannot be undone.
@@ -423,6 +442,12 @@ internal sealed partial class Rasterizer
             markup = SvgResolvedImages.Embed(markup, handles, pictures);
         }
 
+        if (markup.Contains(SvgOutlines.Mark, StringComparison.Ordinal))
+        {
+            var geometry = new SvgElementGeometry(_options.SvgFontCatalog ?? _list.PageFonts, _options.SvgFontFiles);
+            markup = SvgOutlines.Expand(markup, geometry, dst.Width, dst.Height);
+        }
+
         float s = ScaleOf(_ctm);
         long pw = (long)Math.Ceiling(dst.Width * s), ph = (long)Math.Ceiling(dst.Height * s);
         if (pw < 1 || ph < 1 || pw > 8192 || ph > 8192 || pw * ph > (1L << 24))
@@ -437,12 +462,15 @@ internal sealed partial class Rasterizer
             return;
         }
 
+        SvgFailures.Key failure = default;
         try
         {
             if (_svgWork.Fit(markup, dst.Width, dst.Height, _diagnostics) is not { } fitted)
             {
                 return;
             }
+
+            failure = new SvgFailures.Key(dst.Width, dst.Height, (int)pw, (int)ph, it.SvgColor, fitted.Length);
 
             // An icon is drawn again for every strip of a scroll and every repaint: its pixels are kept. They follow from the markup, the size
             // and the colour alone, except for text (the fonts are the call's) and for what was cut down to fit the work allowed.
@@ -451,8 +479,15 @@ internal sealed partial class Rasterizer
             if (!keep || !SvgTiles.TryGet(markup, key, out RgbaImage? img))
             {
                 string sized = SvgNonScalingStroke.Rewrite(SvgMarkup.WithSize(fitted, dst.Width, dst.Height, it.SvgColor));
+                if (SvgFailures.Contains(markup, failure, out bool overLimit))
+                {
+                    ReportSvgFailure(overLimit);
+                    return;
+                }
+
                 byte[] bytes = Encoding.UTF8.GetBytes(sized);
-                OneImage.Image image = OneImage.Image.Load(bytes, SvgOptionsFor(markup, bytes), _ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
+                SvgFailures.Decodes++;
+                OneImage.Image image = OneImage.Image.Load(bytes, Bounded(SvgOptionsFor(markup, bytes), bytes), _ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
                 // Pixels that are not kept are drawn below and then done with, so the next drawing of that size takes the same array: an
                 // animated chart is drawn again for every frame.
                 int length = checked((int)(pw * ph) * 4);
@@ -477,11 +512,25 @@ internal sealed partial class Rasterizer
         }
         catch (OneImage.ImageLimitException)
         {
-            _diagnostics?.Add(DiagnosticKind.LimitExceeded, "inline svg: drawing it takes more than a limit of the SVG renderer allows, so it is not drawn");
+            SvgFailures.Add(markup, failure, true);
+            ReportSvgFailure(true);
         }
         catch (Exception ex) when (ex is OneImage.ImageException or ArgumentException or InvalidOperationException or FormatException)
         {
-            _diagnostics?.Add(DiagnosticKind.InvalidValue, "inline svg: the document could not be rendered (" + ex.GetType().Name + ")");
+            SvgFailures.Add(markup, failure, false);
+            ReportSvgFailure(false);
+        }
+    }
+
+    private void ReportSvgFailure(bool overLimit)
+    {
+        if (overLimit)
+        {
+            _diagnostics?.Add(DiagnosticKind.LimitExceeded, "inline svg: drawing it takes more than a limit of the SVG renderer allows, so it is not drawn");
+        }
+        else
+        {
+            _diagnostics?.Add(DiagnosticKind.InvalidValue, "inline svg: the document could not be rendered");
         }
     }
 }
@@ -571,6 +620,12 @@ internal static class SvgRaster
             return null;
         }
 
+        var failure = new SvgFailures.Key(width, height, (int)pw, (int)ph, color, fitted.Length, window);
+        if (SvgFailures.Contains(markup, failure, out _))
+        {
+            return null;
+        }
+
         try
         {
             string sized = SvgNonScalingStroke.Rewrite(window is { } w
@@ -582,7 +637,8 @@ internal static class SvgRaster
             }
 
             byte[] bytes = Encoding.UTF8.GetBytes(sized);
-            OneImage.Image image = OneImage.Image.Load(bytes, Rasterizer.LoadOptionsFor(bytes, markup, systemFonts ?? store?.SystemFonts), ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
+            SvgFailures.Decodes++;
+            OneImage.Image image = OneImage.Image.Load(bytes, Rasterizer.Bounded(Rasterizer.LoadOptionsFor(bytes, markup, systemFonts ?? store?.SystemFonts), bytes), ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
             int count = (int)(pw * ph);
             byte[] raw = store?.Rent(count * 4) ?? new byte[count * 4];
             image.CopyPixelsTo(raw, new OneImage.ImageRect(0, 0, (int)pw, (int)ph), 0, ct);
@@ -612,6 +668,7 @@ internal static class SvgRaster
         }
         catch (Exception ex) when (ex is OneImage.ImageException or ArgumentException or InvalidOperationException or FormatException)
         {
+            SvgFailures.Add(markup, failure, ex is OneImage.ImageLimitException);
             return null;
         }
     }
@@ -833,41 +890,11 @@ internal static class SvgMarkup
     {
         width = height = 0;
         ratioOnly = false;
-        int open = SvgTag(markup);
-        if (open < 0)
+        if (RootTag(markup) is not { } tag)
         {
             return false;
         }
 
-        int end = -1;
-        char quote = '\0';
-        for (int i = open + 4; i < markup.Length && i < open + 65536; i++)
-        {
-            char c = markup[i];
-            if (quote != '\0')
-            {
-                if (c == quote)
-                {
-                    quote = '\0';
-                }
-            }
-            else if (c is '"' or '\'')
-            {
-                quote = c;
-            }
-            else if (c == '>')
-            {
-                end = i;
-                break;
-            }
-        }
-
-        if (end < 0)
-        {
-            return false;
-        }
-
-        string tag = markup.Substring(open + 4, end - open - 4);
         string? w = Attribute(tag, "width"), h = Attribute(tag, "height"), vb = Attribute(tag, "viewBox");
         bool hasW = TryNumber(w, out double iw) && iw > 0 && !(w!.Contains('%')), hasH = TryNumber(h, out double ih) && ih > 0 && !(h!.Contains('%'));
 
@@ -932,6 +959,57 @@ internal static class SvgMarkup
         }
 
         return true;
+    }
+
+    // Whether the root states a width or a height of zero (not both: that image is not loaded at all).
+    public static (bool Width, bool Height) StatedZero(string markup)
+    {
+        if (RootTag(markup) is not { } tag)
+        {
+            return default;
+        }
+
+        return (TryNumber(Attribute(tag, "width"), out double w) && w == 0, TryNumber(Attribute(tag, "height"), out double h) && h == 0);
+    }
+
+    // The attributes of the root svg start tag (the text after "<svg"), or null when there is none.
+    private static string? RootTag(string markup)
+    {
+        int open = SvgTag(markup);
+        if (open < 0)
+        {
+            return null;
+        }
+
+        int end = -1;
+        char quote = '\0';
+        for (int i = open + 4; i < markup.Length && i < open + 65536; i++)
+        {
+            char c = markup[i];
+            if (quote != '\0')
+            {
+                if (c == quote)
+                {
+                    quote = '\0';
+                }
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c == '>')
+            {
+                end = i;
+                break;
+            }
+        }
+
+        if (end < 0)
+        {
+            return null;
+        }
+
+        return markup.Substring(open + 4, end - open - 4);
     }
 
     private static readonly char[] ViewBoxSeparators = [' ', ',', '\t', '\r', '\n'];

@@ -13,6 +13,7 @@ internal sealed class GridNameIndex
     public void Clear()
     {
         _suffixed.Clear();
+        _areas.Clear();
         _ids.Clear();
         for (int i = 0; i < _used; i++)
         {
@@ -68,6 +69,17 @@ internal sealed class GridNameIndex
     /// <summary>Copies the names of lines <paramref name="lo"/>..<paramref name="hi"/> (inclusive) to <paramref name="dst"/>, renumbered to start at 0.</summary>
     public void CopyRange(GridNameIndex dst, int lo, int hi, bool reverse = false)
     {
+        // Grid 2 §9: an area only partly inside the subgrid still names the subgrid's edge: its -start/-end lines are clamped to
+        // the lines the subgrid covers.
+        foreach ((string area, int start, int end) in _areas)
+        {
+            if (start < hi && end > lo)
+            {
+                int s = Math.Max(start, lo), e = Math.Min(end, hi);
+                dst.AddArea(area, reverse ? hi - s : s - lo, reverse ? hi - e : e - lo);
+            }
+        }
+
         foreach (KeyValuePair<string, int> kv in _ids)
         {
             List<int> l = _lists[kv.Value];
@@ -116,9 +128,11 @@ internal sealed class GridNameIndex
     }
 
     private readonly Dictionary<(string, string), int> _suffixed = new();
+    private readonly List<(string Area, int Start, int End)> _areas = new();
 
     public void AddArea(string area, int startLine, int endLine)
     {
+        _areas.Add((area, startLine, endLine));
         Add(area + "-start", startLine);
         Add(area + "-end", endLine);
     }

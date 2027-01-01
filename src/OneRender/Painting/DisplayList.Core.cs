@@ -250,7 +250,16 @@ public sealed partial class DisplayList
                     int n = rec.Num;
                     var m = new Matrix4x4(_num[n], _num[n + 1], _num[n + 2], _num[n + 3], _num[n + 4], _num[n + 5], _num[n + 6], _num[n + 7], _num[n + 8], _num[n + 9], _num[n + 10], _num[n + 11], _num[n + 12], _num[n + 13], _num[n + 14], _num[n + 15]);
                     var c = new Matrix4x4(parent.Ctm.M11, parent.Ctm.M12, 0, 0, parent.Ctm.M21, parent.Ctm.M22, 0, 0, 0, 0, 1, 0, parent.Ctm.M31, parent.Ctm.M32, 0, 1);
-                    s.Outer = m * c * parent.Outer;
+                    if (parent.Has3D)
+                    {
+                        // The content is flattened into the outer plane before that plane is projected (CSS Transforms 2 section 4.1).
+                        m.M13 = m.M23 = m.M33 = m.M43 = 0;
+                        _requiredMinor = Math.Max(_requiredMinor, 11);
+                    }
+
+                    s.Up = m * c;
+                    s.Outer = s.Up * parent.Outer;
+                    s.Projections = parent.Projections + 1;
                     s.Has3D = true;
                     s.Ctm = Matrix3x2.Identity;
                     s.Ctx = Mix(parent.Ctx, rec.ContentHash);

@@ -14,6 +14,7 @@ namespace OneRender.Image;
 public sealed class SvgElementGeometry : ISvgGeometry
 {
     private static readonly Lazy<SvgFormat> s_plain = new(() => new SvgFormat(Rasterizer.SvgBoundsLimits, null, new SvgFontOptions { UseSystemFonts = false }), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<SvgFormat> s_nesting = new(() => new SvgFormat(Rasterizer.SvgNestingLimits, null, new SvgFontOptions { UseSystemFonts = false }), LazyThreadSafetyMode.ExecutionAndPublication);
     private static Lazy<SvgFormat> s_text = NewText();
 
     private static Lazy<SvgFormat> NewText() => new(() => Rasterizer.BuildSvgTextFormat(null, null, null), LazyThreadSafetyMode.ExecutionAndPublication);
@@ -46,7 +47,7 @@ public sealed class SvgElementGeometry : ISvgGeometry
 
     private Measured? _last;
 
-    private SvgElementBounds Load(string markup, double width, double height)
+    internal SvgElementBounds Load(string markup, double width, double height)
     {
         int webFonts = _catalog?.GetLoadedWebFonts().Count ?? 0;
         if (Volatile.Read(ref _last) is { } last && last.Width == width && last.Height == height && last.WebFonts == webFonts && string.Equals(last.Markup, markup, StringComparison.Ordinal))
@@ -55,10 +56,12 @@ public sealed class SvgElementGeometry : ISvgGeometry
         }
 
         string sized = SvgMarkup.WithSize(markup, (float)width, (float)height, default);
-        SvgFormat format = !markup.Contains("<text", StringComparison.Ordinal) ? s_plain.Value
-            : _files is null && webFonts == 0 ? Volatile.Read(ref s_text).Value
-            : Rasterizer.BuildSvgTextFormat(_files, _catalog, markup);
-        SvgElementBounds bounds = SvgElementBounds.Load(Encoding.UTF8.GetBytes(sized), format);
+        byte[] bytes = Encoding.UTF8.GetBytes(sized);
+        bool nesting = SvgNesting.MayNest(bytes);
+        SvgFormat format = !markup.Contains("<text", StringComparison.Ordinal) ? (nesting ? s_nesting : s_plain).Value
+            : _files is null && webFonts == 0 && !nesting ? Volatile.Read(ref s_text).Value
+            : Rasterizer.BuildSvgTextFormat(_files, _catalog, markup, nesting);
+        SvgElementBounds bounds = SvgElementBounds.Load(bytes, format);
         Volatile.Write(ref _last, new Measured(markup, width, height, webFonts, bounds));
         return bounds;
     }

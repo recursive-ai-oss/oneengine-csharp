@@ -504,5 +504,17 @@ public class FlexLayoutTests
         Assert.Equal(height, l["i"].Height, 6);
         Assert.Equal(height, l["c"].Height, 6);
     }
-}
 
+    // Flexbox 1 section 9.2 step 3: a percentage basis of an indefinite height is content, so a ratio and a definite width give the size.
+    [Theory]
+    [InlineData("0%")]
+    [InlineData("content")]
+    public void AnImageWithAContentBasisTakesItsHeightFromItsWidth(string basis)
+    {
+        HtmlPage page = HtmlPage.Create(
+            $"<!DOCTYPE html><div style='display:flex;flex-direction:column;align-items:flex-start;float:left'><canvas id=c width=20 height=50 style='flex:0 0 {basis};height:500px;width:40px;min-height:0'></canvas></div>",
+            new HtmlPageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 300 });
+        Assert.True(page.Fragments.TryGetBorderBox(page.Document.GetElementById("c"), out Layout.Rect r));
+        Assert.Equal((40, 100), (r.Width, r.Height));
+    }
+}
