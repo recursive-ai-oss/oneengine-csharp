@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (`font-size-adjust` with a metric and a calculation)
+
+- The computed value of a negative calculation after a metric keyword (`cap-height calc(-0.5)`) is clamped to 0.
+
+### Added
+
+- `EventHostHooks.TrustedDispatchStarting`: the document's hooks are told of a trusted event before its listeners run, also when its path ends inside a shadow tree.
+
 ### Fixed (`::slotted()::backdrop`)
 
 - `::backdrop` may follow `::slotted()`.

@@ -256,6 +256,10 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         var paragraphs = !input.Reuse && ReferenceEquals(_laidOut, boxes) ? null : _inline as InlineLayoutEngine;
         _laidOut = boxes;
         paragraphs?.BeginLayout(boxes, input.Reuse ? input.Fonts : null);
+        // A layout run again writes over the pass before it. The published tree, which is what was painted, is set aside then, so that
+        // the last pass can be compared with it.
+        bool publishable = input.Reuse && output.Count > 0 && ReferenceEquals(output.Boxes, boxes), setAside = false;
+        byte viewportBars = boxes.ViewportBars;
         bool guessed = GuessViewportBar(boxes, in input), retried = false;
         try
         {
@@ -288,6 +292,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
                 ScrollbarsBeginPass(boxes, pass);
                 LayoutInput run = pass == 0 ? input : new LayoutInput(input.AvailableWidth, input.AvailableHeight, input.Fonts) { Reuse = input.Reuse, Scrollbars = input.Scrollbars, LockedIcb = input.LockedIcb };
                 LayoutPass(boxes, in run, output, cancellationToken);
+                bool first = pass == 0 && !retried;
                 if (guessed)
                 {
                     guessed = false;
@@ -297,6 +302,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
                         pass = -1;
                         retried = true;
                         _memoValid = false;
+                        setAside = first && publishable && SetPublishedAside(boxes);
                         continue;
                     }
                 }
@@ -304,13 +310,18 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
                 if (!ScrollbarsEndPass(boxes, in input, output) || pass + 1 >= MaxScrollbarPasses)
                 {
                     // A later pass wrote over an earlier pass of this same layout, so what it says it changed is not the change since the
-                    // layout before: nothing may be patched from it.
+                    // layout before: it is found again against the tree set aside, or nothing may be patched from it.
                     if (pass > 0 || retried)
                     {
-                        Delta.Reset(false);
+                        DiffRetried(boxes, output, setAside, viewportBars);
                     }
 
                     break;
+                }
+
+                if (first && publishable)
+                {
+                    setAside = SetPublishedAside(boxes);
                 }
             }
         }
