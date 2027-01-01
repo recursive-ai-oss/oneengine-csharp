@@ -16,6 +16,8 @@ public class DanglingAddressTests
     // \9 and \a are a tab and a line feed inside a CSS string.
     private const string Box = "<div id=t style='width:10px;height:10px'>x</div>";
 
+    private const string Drawing = "<svg width=20 height=20><rect width=10 height=10 /></svg>";
+
     private static List<string> Asked(string html, Dictionary<string, string>? sheets = null, string? baseUrl = "http://a.test/page")
     {
         var asked = new List<string>();
@@ -81,6 +83,32 @@ public class DanglingAddressTests
         page.Flush();
         page.Page.Paint(new Painting.DisplayList());
         Assert.DoesNotContain(asked, u => !u.StartsWith("data:", System.StringComparison.Ordinal));
+    }
+
+    // A paint, effect or marker in another file, as inline svg names it. The drawing is written out as markup, where "<" is a reference
+    // and the escapes of the style sheet may still stand.
+    [Theory]
+    [InlineData("<style>rect{fill:url('/x.svg?\\9 <y#f')}</style>")]
+    [InlineData("<style>rect{stroke:url('/x.svg?\t<y#f')}</style>")]
+    [InlineData("<style>rect{filter:url('/x.svg?\\a \\3c y#f')}</style>")]
+    [InlineData("<style>rect{marker-start:url(/x.svg?\\9\\3c y#f)}</style>")]
+    [InlineData("<style>rect{fill:url('/x.svg#f?\\9 <y')}</style>")]
+    [InlineData("<style>div{width:5px;height:5px;clip-path:url('/x.svg#f?\\9 <y')}</style><div></div>")]
+    [InlineData("<link rel=stylesheet href=/s.css>")]
+    public void ADrawingLoadsNoFileForAPaint(string style) => Assert.Empty(Asked(style + Drawing, new() { ["http://a.test/s.css"] = "rect{fill:url('/x.svg?\t<y#f')}" }));
+
+    [Theory]
+    [InlineData("fill")]
+    [InlineData("mask")]
+    [InlineData("clip-path")]
+    public void ADrawingLoadsNoFileForAnAttribute(string name) =>
+        Assert.Empty(Asked("<svg width=10 height=10><rect width=5 height=5 " + name + "='url(\"/x.svg?&#9;&lt;y#f\")'/></svg>"));
+
+    [Fact]
+    public void ADrawingStillLoadsTheFileOfAPaintWithoutTheMarkup()
+    {
+        Assert.Contains("http://a.test/x.svg?a<b", Asked("<style>rect{fill:url('/x.svg?a<b#f')}</style>" + Drawing).Select(System.Uri.UnescapeDataString));
+        Assert.Contains("http://a.test/x.svg", Asked("<style>rect{fill:url('/x.svg#f')}</style>" + Drawing));
     }
 
     [Theory]

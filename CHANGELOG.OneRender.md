@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (dangling markup in paint and effect references)
+
+- A `url()` to another SVG file with a line break or tab and a "<" in it is not asked of the host from a paint, effect or marker of an inline `<svg>`, nor from an HTML element's clip path or filter when the markup stands after the `#`. Characters written as CSS escapes or XML references in such an address are now read as the characters they stand for.
+
 ### Fixed (keyboard access to scrollable boxes)
 
 - A box the user can scroll takes focus from Tab and from a script, even without a `tabindex`; Tab passes over one that has a tab stop inside it, and a press still does not focus it.
