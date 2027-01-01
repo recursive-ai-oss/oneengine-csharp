@@ -615,8 +615,10 @@ internal sealed partial class Fragmenter
                 return 0;
             }
 
-            outcome = column ? UnfoldColumn(tree, fFrag, n2, wrap, fs, in fr, in fbd, in fpd, fv.Height.Kind == LengthKind.Auto, out grow)
-                : UnfoldRow(tree, fFrag, n2, wrap, fs, fv.Height.Kind == LengthKind.Auto, out grow);
+            // The rows of a subgrid belong to the grid that owns them, so what a break moves inside it overflows it: it does not grow.
+            bool sized = fv.Height.Kind == LengthKind.Auto && !(grid && fv.GridTemplateRows.IsSubgrid);
+            outcome = column ? UnfoldColumn(tree, fFrag, n2, wrap, fs, in fr, in fbd, in fpd, sized, out grow)
+                : UnfoldRow(tree, fFrag, n2, wrap, fs, sized, out grow);
         }
         finally
         {
@@ -1198,6 +1200,14 @@ internal sealed partial class Fragmenter
             double lyS = fs + ly + s;
             if (lineNo > 0)
             {
+                // Grid 2 section 12: rows with nothing in them lie before this one, so the line before it ends one gutter above it.
+                double empty = grid ? ly - RowGutter(fFrag) - prevLb : 0;
+                if (empty > Eps)
+                {
+                    prevEnd += empty;
+                    prevLb += empty;
+                }
+
                 double bd = NextBoundary(prevEnd);
                 bool forced = false;
                 for (int k = prevLo; k < prevHi && !forced; k++)
@@ -1312,6 +1322,11 @@ internal sealed partial class Fragmenter
                 {
                     // A stretched item is taller than its content; only content that now reaches past it makes it taller.
                     hn = _ui[k].ContentEnd > 0 ? Math.Max(hn, _ui[k].ContentEnd + cs) : hn + cs;
+                }
+                else if (cs < -Eps && grid && _boxes.Make(_t.BoxOf(_ui[k].Frag)).Values.GridTemplateRows.IsSubgrid)
+                {
+                    // A gutter of the subgrid's own that the break cuts goes from the subgrid too.
+                    hn = Math.Max(0, hn + cs);
                 }
 
                 _ui[k].Bottom = _ui[k].Top + hn;
@@ -1726,6 +1741,29 @@ internal sealed partial class Fragmenter
         }
 
         return cs;
+    }
+
+    // The row gap of a grid container, which a subgrid of rows takes from the grid that owns them (Grid 2 section 9); infinite for
+    // any other box, whose empty space between children is margins and may all be cut off.
+    private double RowGutter(int frag)
+    {
+        for (int n = 0; n < MaxConsumedDepth && frag >= 0 && (FragmentKind)_t.KindOf(frag) == FragmentKind.Box; n++)
+        {
+            Box box = _boxes.Make(_t.BoxOf(frag));
+            if (box.Context != FormattingContext.Grid || box.Values.IsGridLanes)
+            {
+                break;
+            }
+
+            if (!box.Values.GridTemplateRows.IsSubgrid || box.Values.RowGap.Kind is LengthKind.Px or LengthKind.Percent or LengthKind.Calc)
+            {
+                return box.Values.RowGap.Kind == LengthKind.Px ? box.Values.RowGap.Value : box.Values.RowGap.Resolve(_t.BorderBoxOf(frag).Height);
+            }
+
+            frag = _t.ParentOf(frag);
+        }
+
+        return double.PositiveInfinity;
     }
 
     private struct GapFrame

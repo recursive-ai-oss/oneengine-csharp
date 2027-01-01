@@ -2508,16 +2508,11 @@ internal sealed partial class StyleEngine
         return box.HasWidth || box.HasHeight ? box : null;
     }
 
-    private void Offer(CascadeScratch s, in Cand c)
+    private static void Offer(CascadeScratch s, in Cand c)
     {
         StyleValue v = c.V!;
         if (v.CustomName is { } name)
         {
-            if (Registry is not null && !Registry.Survives(v, name))
-            {
-                return;
-            }
-
             if (!s.Custom.TryGetValue(name, out Cand cur) || Cand.Compare(c, cur) > 0)
             {
                 s.Custom[name] = c;
@@ -2828,11 +2823,6 @@ internal sealed partial class StyleEngine
                         Cand c = MakeCand(s, rule, spec, d, v);
                         if (v.CustomName is { } name)
                         {
-                            if (Registry is not null && !Registry.Survives(v, name))
-                            {
-                                continue;
-                            }
-
                             if (!s.CustomBuckets.TryGetValue(name, out List<Cand>? cl))
                             {
                                 s.CustomBuckets[name] = cl = s.TakeList();
@@ -3975,7 +3965,7 @@ internal sealed partial class StyleEngine
             foreach (string name in cyclic)
             {
                 resolvable.Remove(name);
-                if (!registry.TryGet(name, out _))
+                if (!registry.TryGet(name, out RegisteredProperty? r) || r!.IsUniversal)
                 {
                     Set(name, null);
                 }
@@ -3999,8 +3989,9 @@ internal sealed partial class StyleEngine
                 return registry.Compute(r, text, in lc);
             }, needsAttrs ? AttrScopes(winners, registry) : null, tainted, needsAttrs ? CallKeywords(winners, inherited) : null,
             // A registered property that is cyclic or invalid computes to what unset gives, and var() reads that (CSS Properties and Values
-            // API 1 section 2.5).
-            name => registry.TryGet(name, out _));
+            // API 1 section 2.5). With the universal syntax the computed value is the one an unregistered property has, so it may be the
+            // guaranteed-invalid value (section 2.4).
+            name => registry.TryGet(name, out RegisteredProperty? r) && !r!.IsUniversal);
             usedContext = ctx;
             foreach (string name in winners.Keys)
             {
@@ -4008,7 +3999,7 @@ internal sealed partial class StyleEngine
                 {
                     Set(name, typed);
                 }
-                else if (!registry.TryGet(name, out _))
+                else if (!registry.TryGet(name, out RegisteredProperty? r) || r!.IsUniversal)
                 {
                     Set(name, null);
                 }

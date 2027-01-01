@@ -211,15 +211,25 @@ public sealed class SupportsCondition
                 return new MqNode { Kind = MqKind.Feature, Text = raw, Leaf = () => ok };
             }
 
+            // CSS Conditional 5: a feature no property or selector shows. The one known: anchored boxes follow their anchor's transforms.
+            case "named-feature":
+            {
+                bool ok = OneIdentIn(inner, NamedFeatures);
+                return new MqNode { Kind = MqKind.Feature, Text = raw, Leaf = () => ok };
+            }
+
             default:
                 return null;
         }
     }
 
+    private static readonly FrozenSet<string> NamedFeatures = ValueKinds.Set("anchor-position-follows-transforms");
+
     // The font formats and technologies this library reports as supported: those a user agent that renders web fonts handles.
     private static readonly FrozenSet<string> FontFormats = ValueKinds.Set("collection", "opentype", "truetype", "woff", "woff2");
     private static readonly FrozenSet<string> FontTechs = ValueKinds.Set("features-opentype", "features-aat", "features-graphite", "variations", "palettes", "incremental-patch", "incremental-range", "incremental", "color-colrv0", "color-colrv1", "color-svg", "color-sbix", "color-cbdt");
-    private static readonly FrozenSet<string> AtRules = ValueKinds.Set("media", "supports", "import", "namespace", "layer", "font-face", "keyframes", "page", "property", "container", "counter-style", "scope", "starting-style", "font-feature-values", "font-palette-values", "charset");
+    private static readonly FrozenSet<string> AtRules = ValueKinds.Set("media", "supports", "import", "namespace", "layer", "font-face", "keyframes", "page", "property", "container", "counter-style", "scope", "starting-style", "font-feature-values", "font-palette-values",
+        "annotation", "character-variant", "ornaments", "styleset", "stylistic", "swash");
 
     private static bool OneIdentIn(TokenRange inner, FrozenSet<string> set)
     {

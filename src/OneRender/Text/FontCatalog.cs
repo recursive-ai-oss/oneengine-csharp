@@ -1086,7 +1086,7 @@ public sealed partial class FontCatalog
                 : src.Value;
             byte[]? file = address.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
                 ? OneRender.ResourceAddress.DecodeData(address, Limits.MaxInputBytes)
-                : Resolver?.LoadFont(address, rule.BaseUrl);
+                : Resolver?.LoadFont(address, rule.BaseUrl, entry.Display);
             if (file is null && !address.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && Resolver?.IsPending(address, rule.BaseUrl) == true)
             {
                 // The sources are tried in order, so the ones after this one wait with it.
