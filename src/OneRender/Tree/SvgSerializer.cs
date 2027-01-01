@@ -388,6 +388,11 @@ internal static class SvgSerializer
                     sb.Append('"');
                 }
 
+                if (cascaded is not null && n.Index != rootIndex)
+                {
+                    AppendOutline(sb, cascaded, dark, lengths);
+                }
+
                 if (marker is not null)
                 {
                     sb.Append(' ').Append(Interaction.SvgHitScene.TransformMarker[0]).Append("=\"");
@@ -1214,6 +1219,9 @@ internal static class SvgSerializer
         TransformId = PropertyIds.Get("transform"), TransformBoxId = PropertyIds.Get("transform-box"),
         TransformOriginId = PropertyIds.Get("transform-origin"), TranslateId = PropertyIds.Get("translate");
 
+    private static readonly int OutlineColorId = PropertyIds.Get("outline-color"), OutlineOffsetId = PropertyIds.Get("outline-offset"),
+        OutlineStyleId = PropertyIds.Get("outline-style"), OutlineWidthId = PropertyIds.Get("outline-width");
+
     private static byte[] IndexCascaded()
     {
         var index = new byte[PropertyIds.Count];
@@ -1436,6 +1444,50 @@ internal static class SvgSerializer
 
         sb.Append('"');
         return true;
+    }
+
+    // The outline of an element that declares one, for the rasterizer to draw around its box (CSS UI 4 section 3): how far the middle of the
+    // line lies outside the box, its width and its colour. Every style but none and hidden is drawn solid.
+    private static void AppendOutline(StringBuilder sb, ComputedStyle style, bool dark, SvgLengthEnv? lengths)
+    {
+        if (!style.IsDeclared(OutlineStyleId) || style.GetValue(OutlineStyleId) is not { IsInitial: false } kind
+            || kind.Text.Trim() is "none" or "hidden" or "initial" or "unset" or "revert")
+        {
+            return;
+        }
+
+        double width = Px(OutlineWidthId, 3), offset = Px(OutlineOffsetId, 0);
+        if (!(width > 0))
+        {
+            return;
+        }
+
+        CssColor own = style.Color;
+        ColorValue color = ToColorValue(in own, dark);
+        if (style.IsDeclared(OutlineColorId) && style.GetValue(OutlineColorId) is { IsInitial: false } paint
+            && CssColor.TryParse(paint.Tokens, out CssColor parsed, dark ? DarkOptions : ColorParseOptions.Default) && !parsed.IsCurrentColor)
+        {
+            color = ToColorValue(parsed.DependsOnCurrentColor ? parsed.Resolve(style.Color) : parsed, dark);
+        }
+
+        sb.Append(" data-onerender-outline=\"").Append(CultureInfo.InvariantCulture, $"{offset + (width / 2)} {width} {Rgb(color)}").Append('"');
+
+        double Px(int id, double initial)
+        {
+            if (!style.IsDeclared(id) || style.GetValue(id) is not { IsInitial: false } v)
+            {
+                return initial;
+            }
+
+            string text = v.Text.Trim();
+            return text switch
+            {
+                "thin" => 1,
+                "medium" => 3,
+                "thick" => 5,
+                _ => TryPx(lengths?.Lower(text, style.FontSizePx) ?? text, out double px) && double.IsFinite(px) ? px : initial,
+            };
+        }
     }
 
     // Selectors 4 §8.3 and CSS Color 4: a :visited rule may change a paint only from one color to another, and the alpha stays the unvisited one so

@@ -46,7 +46,7 @@ public sealed class SvgElementGeometry : ISvgGeometry
 
     private Measured? _last;
 
-    private SvgElementBounds Load(string markup, double width, double height)
+    internal SvgElementBounds Load(string markup, double width, double height)
     {
         int webFonts = _catalog?.GetLoadedWebFonts().Count ?? 0;
         if (Volatile.Read(ref _last) is { } last && last.Width == width && last.Height == height && last.WebFonts == webFonts && string.Equals(last.Markup, markup, StringComparison.Ordinal))

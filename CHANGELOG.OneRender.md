@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (shaped edges and outlines in svg)
+
+- Elements inside an inline `<svg>` show their CSS outline, as a solid line around their box.
+- The two contours of a two-shape `border-shape` are filled along their curves instead of along a flattened copy.
+- Concave `corner-shape` corners sharper than a scoop are drawn with the two cubic curves Chrome uses.
+
 ### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
 
 - A block-level absolutely positioned box in inline content goes under its line only when something is drawn before it after bidi reordering, where the box is ordered as a neutral character would be.
