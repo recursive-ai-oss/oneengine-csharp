@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `IResourceResolver.TryGetZeroNaturalDimensions`: a host says that a natural width or height of zero is stated by the content, such as `width="0"` on an SVG image. The default answers false, and a zero then means no natural size as before. `ImageStore` implements it.
+
+### Fixed (zero-size images, subgrid areas, slotted anchors)
+
+- An SVG image with a width or a height of zero keeps that zero instead of taking a default width or the size its `viewBox` would give; when stretched, the `viewBox` still gives the ratio.
+- A named grid area that a subgrid covers only in part names the subgrid's first or last line.
+- `position-anchor` from a `::slotted()` rule finds the anchor name declared in the same shadow tree when several hosts share the style sheet.
+
 ### Fixed (positioned boxes in grids)
 
 - A grid line placement whose start and end lines are the same line spans one track for a positioned box too, as in Chrome, instead of reaching the padding edge.

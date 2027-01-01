@@ -1,4 +1,5 @@
 using OneRender.Interaction;
+using OneRender.Layout;
 using OneRender.TestSupport;
 using Xunit;
 
@@ -23,5 +24,17 @@ public class SubgridResolvedNamesTests
     {
         InteractivePage p = Ix.Page("<div style='display:grid;grid-template-columns:repeat(4,10px)'><div id=t style='display:grid;writing-mode:vertical-lr;grid-column:span 4;grid-template-rows:subgrid [a]'></div></div>", 600, 600);
         Assert.Equal("subgrid [a] [] [] [] []", p.GetResolvedValue(Ix.Id(p, "t"), "grid-template-rows"));
+    }
+
+    // Grid 2 section 9: an area of the parent that the subgrid covers only in part names the subgrid's own edge.
+    [Theory]
+    [InlineData("ltr")]
+    [InlineData("rtl")]
+    public void AParentAreaCutByTheSubgridStillNamesItsEdge(string direction)
+    {
+        InteractivePage p = Ix.Page($"<div style='display:grid;width:100px;grid-template-areas:\"a a a a a a a a a a\"'>" +
+            $"<div style='display:grid;direction:{direction};grid-template-columns:subgrid;grid-column:6 / span 5'><div id=t style='grid-column:a;height:10px'></div></div></div>", 600, 600);
+        Rect r = p.Layout.GetBoundingClientRect(Ix.Id(p, "t"));
+        Assert.Equal((50, 50), (r.X, r.Width));
     }
 }

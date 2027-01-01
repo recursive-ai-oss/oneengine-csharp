@@ -40,6 +40,7 @@ public sealed partial class StyledTree : IStyleHolder
     private double[] _naturalH;
     private double[] _naturalRatio;
     private bool[] _naturalDefault;
+    private byte[] _naturalZero;
     private int[] _span;
     private string?[] _src;
     private char[] _text;
@@ -89,6 +90,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalH = new double[64];
         _naturalRatio = new double[64];
         _naturalDefault = new bool[64];
+        _naturalZero = new byte[64];
         _span = new int[64];
         _src = new string?[64];
         _text = new char[256];
@@ -313,6 +315,7 @@ public sealed partial class StyledTree : IStyleHolder
         double w = width < 0 ? double.NaN : width, h = height < 0 ? double.NaN : height;
         if (!_naturalW[node.Index].Equals(w) || !_naturalH[node.Index].Equals(h))
         {
+            _naturalZero[node.Index] = 0;
             _naturalW[node.Index] = w;
             _naturalH[node.Index] = h;
             NoteReplaced(node.Index);
@@ -640,6 +643,14 @@ public sealed partial class StyledTree : IStyleHolder
 
     // True when the natural size is the 300 by 150 of HTML Standard section 15.4 rather than the resource's own.
     internal bool NaturalIsDefaultOf(int i) => _naturalDefault[i];
+
+    internal byte NaturalZeroOf(int i) => _naturalZero[i];
+
+    // Bit 0: the width is a zero the content states; bit 1: the height.
+    internal byte StatedZero(ReplacedKind kind, ReadOnlySpan<char> source, double width, double height) =>
+        (width == 0 || height == 0) && Resolver is not null && Resolver.TryGetZeroNaturalDimensions(kind, source, out bool zw, out bool zh)
+            ? (byte)((zw && width == 0 ? 1 : 0) | (zh && height == 0 ? 2 : 0))
+            : (byte)0;
 
     internal void SetNaturalRatio(int idx, double ratio) => _naturalRatio[idx] = ratio > 0 && double.IsFinite(ratio) ? ratio : 0;
 
@@ -1037,6 +1048,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalH[i] = double.NaN;
         _naturalRatio[i] = 0;
         _naturalDefault[i] = false;
+        _naturalZero[i] = 0;
         _span[i] = DefaultSpan;
         _src[i] = null;
         _decl[i] = null;
@@ -1390,6 +1402,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalW[idx] = w;
         _naturalH[idx] = h;
         _naturalDefault[idx] = true;
+        _naturalZero[idx] = 0;
     }
 
     // The largest natural side a density can make: 2^25 px, where Chrome's sizes also stop.
@@ -1416,6 +1429,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalW[idx] = w;
         _naturalH[idx] = h;
         _naturalDefault[idx] = false;
+        _naturalZero[idx] = 0;
     }
 
     /// <summary>Gives replaced content its natural size: the host's answer, else the HTML defaults.</summary>
@@ -1439,6 +1453,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalW[idx] = w;
         _naturalH[idx] = h;
         _naturalDefault[idx] = !known && kind is ReplacedKind.Embedded or ReplacedKind.Video;
+        _naturalZero[idx] = known ? StatedZero(kind, source, w, h) : (byte)0;
         _naturalRatio[idx] = known && Resolver is not null && Resolver.TryGetNaturalRatio(kind, source, out double rr) && rr > 0 && double.IsFinite(rr) ? rr : 0;
         return known;
     }
@@ -1522,6 +1537,7 @@ public sealed partial class StyledTree : IStyleHolder
         Array.Resize(ref _naturalH, n);
         Array.Resize(ref _naturalRatio, n);
         Array.Resize(ref _naturalDefault, n);
+        Array.Resize(ref _naturalZero, n);
         Array.Resize(ref _src, n);
         Array.Resize(ref _decl, n);
         Array.Resize(ref _states, n);

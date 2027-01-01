@@ -349,6 +349,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
 
         width = info.Width;
         height = info.Height;
+        if (kind == ReplacedKind.Image && GetSvg(info.Handle) is { } stated)
+        {
+            // A width or height of zero the file states stays zero; the size derived from the viewBox only serves as the ratio.
+            width = stated.ZeroWidth ? 0 : width;
+            height = stated.ZeroHeight ? 0 : height;
+        }
+
         if (kind == ReplacedKind.Embedded && (!(width > 0) && !(height > 0) || GetSvg(info.Handle) is { RatioOnly: true }))
         {
             // An SVG document with no size of its own is 100% by 100% (SVG 2 §8.2): infinity tells layout to use the available width.
@@ -364,10 +371,24 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     }
 
     /// <inheritdoc/>
+    public bool TryGetZeroNaturalDimensions(ReplacedKind kind, ReadOnlySpan<char> source, out bool width, out bool height)
+    {
+        width = height = false;
+        if (kind != ReplacedKind.Image || source.IsEmpty || !TryGetImage(source, out ImageInfo info) || GetSvg(info.Handle) is not { } svg)
+        {
+            return false;
+        }
+
+        (width, height) = (svg.ZeroWidth, svg.ZeroHeight);
+        return width || height;
+    }
+
+    /// <inheritdoc/>
     public bool TryGetNaturalRatio(ReplacedKind kind, ReadOnlySpan<char> source, out double ratio)
     {
         ratio = 0;
-        if ((kind != ReplacedKind.Embedded && kind != ReplacedKind.Image) || source.IsEmpty || !TryGetImage(source, out ImageInfo info) || GetSvg(info.Handle) is not { RatioOnly: true, Height: > 0 } svg)
+        if ((kind != ReplacedKind.Embedded && kind != ReplacedKind.Image) || source.IsEmpty || !TryGetImage(source, out ImageInfo info) || GetSvg(info.Handle) is not { Height: > 0, Width: > 0 } svg
+            || !(svg.RatioOnly || (kind == ReplacedKind.Image && (svg.ZeroWidth || svg.ZeroHeight))))
         {
             return false;
         }
@@ -812,6 +833,12 @@ internal sealed record SvgImage(string Document, double Width, double Height)
     /// <summary>True when the size is only a stand-in for the ratio of a <c>viewBox</c> (the document has no <c>width</c> or <c>height</c>).</summary>
     public bool RatioOnly { get; init; }
 
+    /// <summary>True when the document states a width of zero; <see cref="Width"/> may then be the size its viewBox gives.</summary>
+    public bool ZeroWidth { get; init; }
+
+    /// <summary>As <see cref="ZeroWidth"/>, for the height.</summary>
+    public bool ZeroHeight { get; init; }
+
     /// <summary>The fragment that changes what the document shows, or null.</summary>
     public string? Fragment { get; init; }
 
@@ -825,8 +852,18 @@ internal sealed record SvgImage(string Document, double Width, double Height)
     public static SvgImage? Of(string document, string? fragment = null)
     {
         string shown = fragment is null ? document : SvgFragment.Apply(document, fragment);
-        return SvgMarkup.Intrinsic(shown, out double width, out double height, out bool ratioOnly)
-            ? new SvgImage(document, ratioOnly ? width : OnGrid(width), ratioOnly ? height : OnGrid(height)) { RatioOnly = ratioOnly, Fragment = ReferenceEquals(shown, document) ? null : fragment }
-            : null;
+        if (!SvgMarkup.Intrinsic(shown, out double width, out double height, out bool ratioOnly))
+        {
+            return null;
+        }
+
+        (bool zeroWidth, bool zeroHeight) = SvgMarkup.StatedZero(shown);
+        return new SvgImage(document, ratioOnly ? width : OnGrid(width), ratioOnly ? height : OnGrid(height))
+        {
+            RatioOnly = ratioOnly,
+            ZeroWidth = zeroWidth,
+            ZeroHeight = zeroHeight,
+            Fragment = ReferenceEquals(shown, document) ? null : fragment,
+        };
     }
 }
