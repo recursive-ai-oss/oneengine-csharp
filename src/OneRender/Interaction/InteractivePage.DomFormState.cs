@@ -14,7 +14,7 @@ namespace OneRender.Interaction;
 public sealed partial class InteractivePage
 {
     private readonly List<FormStateChange> _domForm = [];
-    private FormStateChange[] _domFormApply = new FormStateChange[16];
+    private FormStateChange[] _domFormApply = new FormStateChange[8];
 
     // The elements in the top layer, the first one added first (HTML §6.12.1: a modal dialog or a showing popover is appended to its document's
     // top layer and removed from it when it closes). Held as mutable nodes, which survive the renumbering of a commit.

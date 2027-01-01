@@ -8,7 +8,10 @@ namespace OneRender;
 // The host's lookups seen from a document with an address of its own (a base element, or a nested document): relative addresses are made
 // absolute against it before the host sees them, which would otherwise resolve them against the page address. Every member of both
 // interfaces is passed on, so none falls back to its default and changes what the document shows.
-internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images, IResourceResolver? resolver, bool nested) : IImageSource, IResourceResolver, Painting.IImageDensity
+//
+// Also the one way the tree and the painter reach the host: with no base address to resolve against, it only keeps back the addresses that
+// dangling markup ran into (ResourceAddress.IsDangling), judged by the scheme of `documentBase`.
+internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images, IResourceResolver? resolver, bool nested, string? documentBase = null) : IImageSource, IResourceResolver, Painting.IImageDensity
 {
     // Addresses the host chose for img elements. They are the host's own names, not references written in the document, so they go back as
     // they are.
@@ -24,7 +27,7 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
             key = resolver.AddressWithModifiers(asked, modifiers);
         }
 
-        (_chosen ??= new HashSet<string>(StringComparer.Ordinal)).Add(key);
+        Keep(key);
         return key;
     }
 
@@ -55,7 +58,13 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
             return false;
         }
 
-        (_chosen ??= new HashSet<string>(StringComparer.Ordinal)).Add(address);
+        // A host takes an element's source from its attributes: what it chose is judged like any other.
+        if (ResourceAddress.IsDangling(address, baseUrl ?? documentBase))
+        {
+            address = "data:,";
+        }
+
+        Keep(address);
         return true;
     }
 
@@ -139,9 +148,20 @@ internal sealed class DocumentHostLookups(string? baseUrl, IImageSource? images,
         return resolver is not null && resolver.TryGetDocument(Resolve(address), out html);
     }
 
-    private string Resolve(string address) => _chosen?.Contains(address) == true ? address : ResourceAddress.Resolve(baseUrl, address);
+    // Only an address that is resolved here has to be told from one the host chose.
+    private void Keep(string address)
+    {
+        if (baseUrl is not null)
+        {
+            (_chosen ??= new HashSet<string>(StringComparer.Ordinal)).Add(address);
+        }
+    }
+
+    // A dangling address is asked of the host as one that names nothing.
+    private string Resolve(string address) => ResourceAddress.IsDangling(address, baseUrl ?? documentBase) ? "data:,"
+        : baseUrl is null || _chosen?.Contains(address) == true ? address : ResourceAddress.Resolve(baseUrl, address);
 
     // A data: address is its own absolute form: it goes to the host as it came, without a copy of the whole picture.
     private ReadOnlySpan<char> Resolve(ReadOnlySpan<char> address) =>
-        address.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? address : Resolve(address.ToString());
+        address.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || (baseUrl is null && !address.Contains('<')) ? address : Resolve(address.ToString());
 }

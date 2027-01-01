@@ -18,8 +18,8 @@ internal sealed partial class LayoutDelta
     /// <summary>The fragment stands where one did before but belongs to another box (the node was replaced).</summary>
     internal const byte BoxChanged = 8;
 
-    private int[] _index = new int[64];
-    private byte[] _flags = new byte[64];
+    private int[] _index = new int[8];
+    private byte[] _flags = new byte[8];
 
     /// <summary>True when the fragments of both layouts correspond one to one (same count, same kind, box and parent at every written index).</summary>
     internal bool Aligned { get; private set; }
@@ -31,8 +31,12 @@ internal sealed partial class LayoutDelta
 
     internal byte FlagsAt(int i) => _flags[i];
 
+    /// <summary>True when the layout ran more than once and this compares its last pass with the tree published before it, whose version is then more than one behind.</summary>
+    internal bool SpansPasses { get; set; }
+
     internal void Reset(bool aligned)
     {
+        SpansPasses = false;
         Aligned = aligned;
         Count = 0;
         ReshapeRoot = -1;
@@ -99,8 +103,8 @@ internal sealed partial class LayoutDelta
 
     // ---- a splice that gave its subtree other fragments than it had ----
 
-    private int[] _added = new int[16];
-    private int[] _removed = new int[16];
+    private int[] _added = new int[8];
+    private int[] _removed = new int[8];
 
     /// <summary>The fragment whose subtree the last layout replaced with another set of fragments, or -1 when it did not.</summary>
     internal int ReshapeRoot { get; private set; } = -1;
@@ -147,6 +151,13 @@ public sealed partial class FragmentTree
 {
     // Where a fragment was copied from in the tree layout reused, or -1 when layout wrote it.
     private bool _copyShifted;
+
+    // The fragments were copied from a tree other than the one this one is about to be compared with: each counts as written.
+    internal void ForgetCopies()
+    {
+        Array.Fill(_src, -1, 0, _count);
+        _copyShifted = true;
+    }
 
     /// <summary>
     /// Compares this tree (just laid out, not yet published) with <paramref name="old"/> (the published one) and fills

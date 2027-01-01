@@ -62,30 +62,30 @@ public sealed partial class StyledTree
     /// <summary>The most distinct nodes one change set holds before it gives up and asks for a full rebuild. Default 4,096.</summary>
     public const int MaxPendingChanges = 4096;
 
-    private StyleDeclaration?[] _decl = new StyleDeclaration?[64];
+    private StyleDeclaration?[] _decl = new StyleDeclaration?[8];
     private StyleDeclaration?[]? _focusDecl;
     private StyleDeclaration?[]? _hoverDecl;
     private StyleDeclaration?[]? _activeDecl;
-    private byte[] _states = new byte[64];
-    private int[] _textCap = new int[64];
-    private int[] _oldStyle = new int[64];
+    private byte[] _states = new byte[8];
+    private int[] _textCap = new int[8];
+    private int[] _oldStyle = new int[8];
 
     // The computed custom properties of each element as the cascade last gave them (the cascade's own table, shared, never copied), and as they
     // were before the node's first change in the current change set. Motion reads them to start transitions of custom properties.
-    private ComputedStyle?[] _custom = new ComputedStyle?[64];
-    private ComputedStyle?[] _oldCustom = new ComputedStyle?[64];
+    private ComputedStyle?[] _custom = new ComputedStyle?[8];
+    private ComputedStyle?[] _oldCustom = new ComputedStyle?[8];
     private bool _customDirty;
 
     // The cascaded style a node had before the latest restyle of it, kept for the values only the cascade holds.
-    private ComputedStyle?[] _oldCascade = new ComputedStyle?[64];
+    private ComputedStyle?[] _oldCascade = new ComputedStyle?[8];
     private ComputedStyle? _priorCascade;
     private int _priorNode = -1;
 
     /// <summary>The motion controller whose running transitions and animations of custom properties override the cascaded values; null when the page has none.</summary>
     internal Animation.AnimationController? CustomMotion { get; set; }
     private ComputedStyle? _customPrevious;
-    private byte[] _chg = new byte[64];
-    private int[] _chgList = new int[64];
+    private byte[] _chg = new byte[8];
+    private int[] _chgList = new int[8];
     private int _chgLimit = MaxPendingChanges;
     private int _chgCount;
     private bool _chgOverflow;
@@ -93,7 +93,7 @@ public sealed partial class StyledTree
     private bool _fontsMoved;
     private bool _tracking;
     private bool _forceRestyle;
-    private int[] _work = new int[64];
+    private int[] _work = new int[8];
     private char[] _textSpare = [];
     private int _structureEpoch;
     private int _timelineEpoch;

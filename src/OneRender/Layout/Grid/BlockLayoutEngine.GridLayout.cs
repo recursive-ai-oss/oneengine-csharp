@@ -645,8 +645,8 @@ public sealed partial class BlockLayoutEngine
 
 
     // The place of each child box of a grid container among its siblings, for FollowsInTree. A stamp tells this call's entries from stale ones.
-    private int[] _childRank = new int[16];
-    private int[] _childRankStamp = new int[16];
+    private int[] _childRank = new int[8];
+    private int[] _childRankStamp = new int[8];
     private int _childRankCall;
 
     private void RankChildBoxes(int container)

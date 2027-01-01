@@ -292,7 +292,7 @@ public sealed partial class HtmlFrontEnd
         ref readonly ComputedValues v = ref _tree.Styles[style];
         return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None && AttributeSpan(element, "alt").IsEmpty
             && !NamesAnImage(element)
-            && !(_tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, default, out _, out _));
+            && !(_tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, default, out _, out _));
     }
 
     // An img whose chosen source the host leaves empty, or whose file it says is pending, shows no image yet, such as a lazy one (HTML §4.8.4.3). An image
@@ -301,7 +301,7 @@ public sealed partial class HtmlFrontEnd
     {
         ref readonly ComputedValues v = ref _tree.Styles[style];
         return !v.Display.IsNone && v.ContentImage.Kind == ImageSourceKind.None
-            && (ShowsNothing(element) || (element.LocalName.Equals("img", StringComparison.Ordinal) && _tree.Resolver?.IsImagePending(element) == true));
+            && (ShowsNothing(element) || (element.LocalName.Equals("img", StringComparison.Ordinal) && _tree.Lookups?.IsImagePending(element) == true));
     }
 
     private bool ShowsNothing(LayoutNode element) =>
@@ -325,7 +325,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         ReadOnlySpan<char> src = ImageSourceOf(element, ReplacedKind.Image);
-        if (_tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _))
+        if (_tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _))
         {
             return false;
         }
@@ -857,7 +857,7 @@ public sealed partial class HtmlFrontEnd
 
         ReadOnlySpan<char> src = AttributeSpan(element, "src");
         bool shows = v.ContentImage.Kind != ImageSourceKind.None
-            || (!src.IsEmpty && _tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _));
+            || (!src.IsEmpty && _tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, src, out _, out _));
         if (!shows && !v.Display.IsNone)
         {
             if (ImageButtonLabel(element).IsEmpty)

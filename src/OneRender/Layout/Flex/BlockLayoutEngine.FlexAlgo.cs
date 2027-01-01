@@ -659,6 +659,12 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
+        // The same for a balanced row of orthogonal items in a container of definite height: the share is the length their lines are measured
+        // at, whatever the alignment.
+        double shareLine = row && fx.Wrap && fx.Balance && fx.MinLines > 1 && !double.IsNaN(fx.SpecH) && IsOrthogonalFlowRoot(k)
+            ? Math.Max(0, ((fx.SpecH - ((fx.MinLines - 1) * fx.CrossGap)) / fx.MinLines) - it.CS - it.CE - it.PBCross)
+            : double.NaN;
+
         double ratio = iv.AspectRatio;
         if (replaced && !(ratio > 0))
         {
@@ -745,6 +751,10 @@ public sealed partial class BlockLayoutEngine
             double mainBox = row ? crossBox * ratio : crossBox / ratio;
             baseSize = Math.Max(0, ratioBorderBox ? mainBox - it.PBMain : mainBox);
         }
+        else if (!double.IsNaN(shareLine))
+        {
+            baseSize = OrthogonalContentWidth(k, shareLine);
+        }
         else if (row && IsOrthogonalFlowRoot(k) && it.Align == AlignKind.Stretch && (mask & 12) == 0 && !fx.Wrap && !double.IsNaN(fx.SpecH))
         {
             // Flexbox §9.8: the stretched cross size of an orthogonal item is definite, so its content is measured at that line length.
@@ -792,7 +802,7 @@ public sealed partial class BlockLayoutEngine
                 {
                     // Flexbox 1 section 4.5: the content size suggestion is the content-based size; the root's width is its block size, which
                     // the specified size suggestion already covers.
-                    imin = OrthogonalContentWidth(k);
+                    imin = double.IsNaN(shareLine) ? OrthogonalContentWidth(k) : OrthogonalContentWidth(k, shareLine);
                 }
                 else if (!double.IsNaN(ratioMain))
                 {

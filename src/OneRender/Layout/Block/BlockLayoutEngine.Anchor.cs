@@ -25,13 +25,13 @@ public sealed partial class BlockLayoutEngine
     internal ScrollState? AnchorScrollState { get; set; }
 
     // Boxes that declare anchor names, in tree order; rebuilt once per layout pass, on first use.
-    private int[] _anNamed = new int[16];
+    private int[] _anNamed = new int[8];
     private int _anNamedCount;
     private bool _anIndexBuilt;
 
     // Per box: the pass in which its absolutely positioned box was resolved (an anchor that is itself positioned counts only once placed).
-    private int[] _anDone = new int[64];
-    private int[] _anCbBox = new int[64]; // for a box placed in this pass: the box generating its containing block, -1 for the initial one
+    private int[] _anDone = new int[8];
+    private int[] _anCbBox = new int[8]; // for a box placed in this pass: the box generating its containing block, -1 for the initial one
     private int _anGen = 1;
 
     // The box being resolved and what its anchor expressions are measured against.
@@ -785,15 +785,15 @@ public sealed partial class BlockLayoutEngine
     // rectangle of the anchor's box fragments, while a box inside it sees the anchor unfragmented. The columns are only cut once the whole
     // layout is done, so the first pass lists the anchors that outside boxes refer to, and a second pass measures them in the cut tree.
     private int[] _anWant = new int[8];
-    private int[] _anFrWant = new int[32];
-    private int[] _anFrFrag = new int[32];
-    private double[] _anFrR = new double[128];
+    private int[] _anFrWant = new int[8];
+    private int[] _anFrFrag = new int[8];
+    private double[] _anFrR = new double[32]; // four to a fragment
     private int _anFrN;
     private int _anChainBox = -1;
     private Matrix4x4 _anChainM;
     private bool _anChainHas;
-    private Matrix4x4[] _anFrM = new Matrix4x4[32];
-    private bool[] _anFrHas = new bool[32];
+    private Matrix4x4[] _anFrM = new Matrix4x4[8];
+    private bool[] _anFrHas = new bool[8];
     private int _anWantN;
     private bool _anFinalPass;
     private Rect[] _anWantColumns = new Rect[8]; // per wanted anchor: its multi-column container in the measured, physical tree

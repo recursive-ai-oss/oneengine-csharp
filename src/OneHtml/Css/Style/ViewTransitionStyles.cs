@@ -59,13 +59,43 @@ public sealed record ViewTransitionPseudoElement(ViewTransitionPart Part, string
                     return false;
                 }
             }
-            else if (past && s.Pseudo == PseudoKind.OnlyChild && !OnlyChild)
+            else if (past && !Holds(s))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    // :only-child after the pseudo-element, and :is(), :where() and :not() over it. The parser admits nothing else there and
+    // bounds how deep they nest.
+    private bool Holds(Simple s)
+    {
+        if (s.Kind != SimpleKind.Logical)
+        {
+            return OnlyChild;
+        }
+
+        bool any = false;
+        foreach (ComplexSelector item in s.Sub?.Items ?? [])
+        {
+            // Selectors 4 §3.8: a forgiven item is kept for serialization only. It has no compounds and matches nothing.
+            if (item.Invalid)
+            {
+                continue;
+            }
+
+            bool all = true;
+            foreach (Simple part in item.Compounds[^1].Parts)
+            {
+                all &= Holds(part);
+            }
+
+            any |= all;
+        }
+
+        return s.Logical == LogicalKind.Not ? !any : any;
     }
 
     private bool Named(string[] wanted)

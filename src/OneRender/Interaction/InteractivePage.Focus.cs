@@ -17,9 +17,9 @@ public sealed partial class InteractivePage
     private Node _scrollStart;
     private int _focusToken;
 
-    private Node[] _order = new Node[64];
-    private int[] _orderOrdinal = new int[64];
-    private int[] _orderTab = new int[64];
+    private Node[] _order = new Node[8];
+    private int[] _orderOrdinal = new int[8];
+    private int[] _orderTab = new int[8];
     private readonly List<Node> _tabScratch = [];
     private Func<Node, bool>? _isFocusableFn;
     private int _orderCount;
@@ -337,7 +337,82 @@ public sealed partial class InteractivePage
         return _order.AsSpan(0, _orderCount).ToArray();
     }
 
-    private bool IsFocusableNode(Node n) => FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden);
+    private bool IsFocusableNode(Node n) => FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden, _userScrolls ??= UserScrolls);
+
+    // A press does not focus a box for being scrollable.
+    private bool IsClickFocusableNode(Node n) => FocusRules.IsFocusable(n, _page.Styled, _fallbackHidden ??= FallbackHidden);
+
+    private Func<Node, bool>? _userScrolls;
+    private Func<Node, bool>? _isClickFocusableFn;
+    private Predicate<Node>? _isNoDialogStop;
+    private HashSet<int>? _stopAncestors;
+
+    // Whether the user can scroll the element's box: an overflow of auto or scroll on an axis whose content reaches past it. The viewport is
+    // the document's, not the root element's.
+    private bool UserScrolls(Node n)
+    {
+        if (n.Equals(_page.Document.DocumentElement))
+        {
+            return false;
+        }
+
+        int f = FragmentIndexOf(n);
+        if (f < 0 || !_hits.IsScrollContainer(f))
+        {
+            return false;
+        }
+
+        ref readonly ComputedValues v = ref _page.Boxes.Make(_page.Fragments.Make(f).Box.Index).Values;
+        ScrollRange r = _hits.RangeOf(f);
+        return (v.OverflowX is OverflowKind.Auto or OverflowKind.Scroll && r.MaxX > r.MinX)
+            || (v.OverflowY is OverflowKind.Auto or OverflowKind.Scroll && r.MaxY > r.MinY);
+    }
+
+    // A box that is a tab stop only for scrolling is passed over when something inside it is one: the keyboard reaches it from there.
+    private int DropScrollersWithStops(int count)
+    {
+        bool any = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (UserScrolls(_order[i]))
+            {
+                any = true;
+                break;
+            }
+        }
+
+        if (!any)
+        {
+            return count;
+        }
+
+        HashSet<int> above = _stopAncestors ??= [];
+        above.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            // Each ancestor is visited once: a walk ends where an earlier one has been.
+            for (Node a = _order[i].FlatParent; !a.IsNull && above.Add(a.Index); a = a.FlatParent)
+            {
+            }
+        }
+
+        int w = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Node n = _order[i];
+            if (above.Contains(n.Index) && !FocusRules.TryGetTabIndex(n, out _) && !IsClickFocusableNode(n))
+            {
+                continue;
+            }
+
+            _order[w] = n;
+            _orderOrdinal[w] = _orderOrdinal[i];
+            _orderTab[w] = _orderTab[i];
+            w++;
+        }
+
+        return w;
+    }
 
     private Func<Node, bool, bool>? _fallbackHidden;
 
@@ -362,11 +437,14 @@ public sealed partial class InteractivePage
                 return _focused;
             }
 
-            Node d = H.ShadowDom.FocusDelegate(DocumentSnapshots.Current(n), trigger, _isFocusableFn ??= IsFocusableNode);
+            Func<Node, bool> focusable = trigger == H.FocusTrigger.Click
+                ? _isClickFocusableFn ??= IsClickFocusableNode
+                : _isFocusableFn ??= IsFocusableNode;
+            Node d = H.ShadowDom.FocusDelegate(DocumentSnapshots.Current(n), trigger, focusable);
             return DocumentSnapshots.Original(d, _page.Document);
         }
 
-        return IsFocusableNode(n) ? n : default;
+        return (trigger == H.FocusTrigger.Click ? IsClickFocusableNode(n) : IsFocusableNode(n)) ? n : default;
     }
 
     private static bool IsShadowIncludingAncestor(Node ancestor, Node node)
@@ -569,7 +647,9 @@ public sealed partial class InteractivePage
         // (An edited parsed page keeps its edits in a second snapshot with the same node numbering; the order reads that one.)
         H.ShadowDom.SequentialFocusOrder(Snapshot.Root, _tabScratch, _isFocusableFn ??= IsFocusableNode);
         ApplyReadingFlow(_tabScratch);
-        _tabScratch.RemoveAll(static n => FocusRules.IsHtml(n, "dialog") && !FocusRules.TryGetTabIndex(n, out _) && !FocusRules.IsEditingHost(n));
+        // An open dialog is no tab stop of itself, unless it is a box the keyboard can scroll.
+        _tabScratch.RemoveAll(_isNoDialogStop ??= n => FocusRules.IsHtml(n, "dialog") && !FocusRules.TryGetTabIndex(n, out _)
+            && !FocusRules.IsEditingHost(n) && !UserScrolls(DocumentSnapshots.Original(n, _page.Document)));
         int count = _tabScratch.Count;
         if (_order.Length < count)
         {
@@ -590,6 +670,7 @@ public sealed partial class InteractivePage
         _tabScratch.Clear();
         count = CollapseRadioGroups(count, startPoint);
         count = CollapseListBoxes(count, startPoint);
+        count = DropScrollersWithStops(count);
         _orderCount = count;
         int positive = 0;
         while (positive < count && _orderTab[positive] > 0)

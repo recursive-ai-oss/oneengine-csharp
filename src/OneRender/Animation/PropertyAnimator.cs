@@ -127,7 +127,7 @@ internal static partial class PropertyAnimator
             PropertyId.TextDecorationThickness, PropertyId.TextUnderlineOffset, PropertyId.OffsetDistance, PropertyId.TabSize);
         Set(Kind.Offset, PropertyId.OffsetPath, PropertyId.OffsetPosition, PropertyId.OffsetAnchor, PropertyId.OffsetRotate);
         Set(Kind.Px, PropertyId.FontSize, PropertyId.BorderTopWidth, PropertyId.BorderRightWidth, PropertyId.BorderBottomWidth, PropertyId.BorderLeftWidth,
-            PropertyId.OutlineWidth, PropertyId.OutlineOffset, PropertyId.OverflowClipMargin, PropertyId.Perspective);
+            PropertyId.OutlineWidth, PropertyId.OutlineOffset, PropertyId.Perspective);
         Set(Kind.Color, PropertyId.Color, PropertyId.BackgroundColor, PropertyId.BorderTopColor, PropertyId.BorderRightColor, PropertyId.BorderBottomColor,
             PropertyId.BorderLeftColor, PropertyId.OutlineColor, PropertyId.TextDecorationColor, PropertyId.CaretColor, PropertyId.AccentColor,
             PropertyId.TextEmphasisColor, PropertyId.TextFillColor, PropertyId.TextStrokeColor);
@@ -265,7 +265,6 @@ internal static partial class PropertyAnimator
         PropertyId.BorderLeftWidth => v.BorderLeftWidth,
         PropertyId.OutlineWidth => v.OutlineWidth,
         PropertyId.OutlineOffset => v.OutlineOffset,
-        PropertyId.OverflowClipMargin => v.OverflowClipMarginPx,
         PropertyId.Perspective => v.Perspective,
         _ => 0,
     };
@@ -281,7 +280,6 @@ internal static partial class PropertyAnimator
             case PropertyId.BorderLeftWidth: v.BorderLeftWidth = value; break;
             case PropertyId.OutlineWidth: v.OutlineWidth = value; break;
             case PropertyId.OutlineOffset: v.OutlineOffset = value; v.OutlineOffsetInset = false; break;
-            case PropertyId.OverflowClipMargin: v.OverflowClipMarginPx = value; break;
             // none is 0, so a perspective interpolated down to 0px is kept as the smallest number above it (it draws as 1px).
             case PropertyId.Perspective: v.Perspective = Math.Max(double.Epsilon, value); break;
         }
@@ -308,7 +306,7 @@ internal static partial class PropertyAnimator
     {
         switch (id)
         {
-            case PropertyId.Opacity: v.Opacity = Math.Clamp(value, 0, 1); break;
+            case PropertyId.Opacity: v.Opacity = value; break; // clamped once all effects are composited
             case PropertyId.FlexGrow: v.FlexGrow = Math.Max(0, value); break;
             case PropertyId.FlexShrink: v.FlexShrink = Math.Max(0, value); break;
             case PropertyId.FontWeight: v.FontWeight = Math.Clamp(value, 1, 1000); break;

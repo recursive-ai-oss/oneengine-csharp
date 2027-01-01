@@ -38,7 +38,18 @@ public sealed partial class HtmlFrontEnd
     internal string? ContainerMarginHeight { get; set; }
 
     /// <summary>The host's images, to tell a marker image that loads (drawn as an image) from one that does not (the list style type shows instead).</summary>
-    internal Painting.IImageSource? Images { get; set; }
+    // Every lookup goes through DocumentHostLookups, which keeps dangling addresses from the host.
+    internal Painting.IImageSource? Images
+    {
+        get => _images;
+        set
+        {
+            _hostImages = value;
+            _images = value is null ? null : new DocumentHostLookups(null, value, null, nested: false, _tree.DocumentBaseUrl);
+        }
+    }
+
+    private Painting.IImageSource? _images, _hostImages;
 
     /// <summary>Whether generated content of the last build read page numbers (<c>counter(page)</c>, <c>target-counter(..., page)</c>).</summary>
     internal bool UsedPageReferences => _gc?.UsesPageReferences ?? false;
@@ -1820,7 +1831,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         // A url the host cannot size is a missing image: it generates nothing (CSS Generated Content 3 section 2, CSS Images 3 section 4).
-        if (image.Kind == ImageSourceKind.Url && _tree.Resolver is not null && !_tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, image.Url.AsSpan(), out _, out _))
+        if (image.Kind == ImageSourceKind.Url && _tree.Lookups is not null && !_tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, image.Url.AsSpan(), out _, out _))
         {
             return;
         }
@@ -1903,14 +1914,16 @@ public sealed partial class HtmlFrontEnd
     private bool IsRefused(LayoutNode element, string tag)
     {
         IResourceResolver? resolver = _tree.Resolver;
-        if ((Images is null && resolver is null) || element.Namespace != ElementNamespace.Html
+        if ((_hostImages is null && resolver is null) || element.Namespace != ElementNamespace.Html
             || element.GetAttribute(tag.Equals("object", StringComparison.Ordinal) ? "data" : "src") is not { Length: > 0 } address)
         {
             return false;
         }
 
-        return (Images is not null && !Images.AllowsEmbeddedResource(element, address))
-            || (resolver is not null && !ReferenceEquals(resolver, Images) && !resolver.AllowsEmbeddedResource(element, address));
+        // A dangling address is refused without asking.
+        return ResourceAddress.IsDangling(address, _tree.DocumentBaseUrl)
+            || (_hostImages is not null && !_hostImages.AllowsEmbeddedResource(element, address))
+            || (resolver is not null && !ReferenceEquals(resolver, _hostImages) && !resolver.AllowsEmbeddedResource(element, address));
     }
 
     private static ReadOnlySpan<char> SourceAttribute(LayoutNode element, ReplacedKind kind)

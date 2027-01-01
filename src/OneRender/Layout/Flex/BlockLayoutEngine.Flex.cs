@@ -188,7 +188,7 @@ public sealed partial class BlockLayoutEngine
     private FlexItem[] _items = new FlexItem[4];
     private FlexItem[] _itemScratch = [];
     private int _itemTop;
-    private FlexLine[] _lines = new FlexLine[16];
+    private FlexLine[] _lines = new FlexLine[8];
     private int _lineTop;
     private int _trialNesting;
     // Set while opening a flex container measured for the last baseline it gives an item: it places its items although it is only
@@ -204,7 +204,7 @@ public sealed partial class BlockLayoutEngine
 
     private long _flexBudget;
     private bool _budgetReported;
-    private FlexMemo[] _memo = new FlexMemo[16];
+    private FlexMemo[] _memo = new FlexMemo[8];
     private int _memoGen;
     private int _memoBase;
     private int[] _memoKill = [];
@@ -222,7 +222,7 @@ public sealed partial class BlockLayoutEngine
     private bool[] _pctBlock = [];
     private int[] _pctOrder = [];
     private bool _pctReady;
-    private int[] _absBoxes = new int[16];
+    private int[] _absBoxes = new int[8];
     private int _absTop;
 
     private void PrepareFlex(int boxCount, bool again = false)
@@ -426,6 +426,21 @@ public sealed partial class BlockLayoutEngine
         }
 
         return true;
+    }
+
+    // Flexbox 2 section 6.1: the lines of an orthogonal item in a balanced row with flex-line-count N, in a container of definite height,
+    // are as long as one of N equal shares of that height less the N - 1 gaps. NaN for any other parent.
+    private double BalancedLineShare(int pi)
+    {
+        if (_frames[pi].FlexIndex < 0)
+        {
+            return double.NaN;
+        }
+
+        ref readonly FlexFrame fx = ref _fx[_frames[pi].FlexIndex];
+        return fx.Row && fx.Wrap && fx.Balance && fx.MinLines > 1 && !double.IsNaN(fx.SpecH)
+            ? Math.Max(0, (fx.SpecH - ((fx.MinLines - 1) * fx.CrossGap)) / fx.MinLines)
+            : double.NaN;
     }
 
     private bool FlexLayoutItem(int top, int fi, int idx, bool trial, double forceW, double forceH)

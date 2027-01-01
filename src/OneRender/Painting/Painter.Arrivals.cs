@@ -27,6 +27,12 @@ public sealed partial class Painter
 
     private void NoteAsked(string address, bool stored, in ImageInfo answer, bool ownPicture)
     {
+        // What is noted here is asked of the host again as it stands.
+        if (ResourceAddress.IsDangling(address, null))
+        {
+            return;
+        }
+
         if (_asked.Count < MaxAsked || _asked.ContainsKey((address, stored)))
         {
             _asked[(address, stored)] = answer;

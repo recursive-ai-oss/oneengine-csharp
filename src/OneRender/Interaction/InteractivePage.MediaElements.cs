@@ -301,7 +301,9 @@ public sealed partial class InteractivePage
     // A host that throws while opening a resource counts as declining it; the exception does not reach the page's caller.
     internal static bool MediaHostFault() => true;
 
-    internal string MediaResolve(string src) => ResourceAddress.Resolve(_page.Styled.DocumentBaseUrl, src.Trim());
+    // A dangling address names no source.
+    internal string MediaResolve(string src) =>
+        ResourceAddress.IsDangling(src, _page.Styled.DocumentBaseUrl) ? string.Empty : ResourceAddress.Resolve(_page.Styled.DocumentBaseUrl, src.Trim());
 
     internal bool MediaQueryMatches(string media)
     {

@@ -121,12 +121,12 @@ public sealed partial class InteractivePage
         private readonly List<int> _order = [];
         private PagedArray<Entry, Blocks256> _entries = new(0);
         private int _used;
-        private Below[] _below = new Below[64];
+        private Below[] _below = new Below[8];
         // Where each fragment stands in the document, and for each text box what its fragments add up to.
-        private double[] _x = new double[64];
-        private double[] _y = new double[64];
-        private Text[] _text = new Text[64];
-        private int[] _held = new int[64];
+        private double[] _x = new double[8];
+        private double[] _y = new double[8];
+        private Text[] _text = new Text[8];
+        private int[] _held = new int[8];
         private int _pass;
         private long _seen;
         private int _flushes;

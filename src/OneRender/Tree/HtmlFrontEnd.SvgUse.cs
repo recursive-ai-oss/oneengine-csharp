@@ -546,7 +546,7 @@ public sealed partial class HtmlFrontEnd
     // document's origin is asked for, and only the host supplies it.
     private string CopySpriteFileTargets(LayoutNode svg, int idx, string markup, bool dark, StringBuilder copies)
     {
-        if (_tree.Resolver is not { } resolver)
+        if (_tree.Lookups is not { } resolver)
         {
             return markup;
         }
@@ -597,6 +597,11 @@ public sealed partial class HtmlFrontEnd
     // copied elements make to further files are relative to the file they stand in.
     private string? CopyFileTarget(IResourceResolver resolver, int idx, string? from, string href, bool dark, StringBuilder copies, ref int files, int depth)
     {
+        if (ResourceAddress.IsDangling(href, from ?? _tree.DocumentBaseUrl))
+        {
+            return null;
+        }
+
         int hash = href.IndexOf('#', StringComparison.Ordinal);
         string reference = (hash < 0 ? href : href[..hash]).Trim();
         if (from is not null)
@@ -648,7 +653,7 @@ public sealed partial class HtmlFrontEnd
 
             if (n.LocalName == "image")
             {
-                copy = WithReference(copy, inner, ResourceAddress.Resolve(address, inner));
+                copy = WithReference(copy, inner, ResourceAddress.IsDangling(inner, address) ? "data:," : ResourceAddress.Resolve(address, inner));
             }
             else if (files < MaxSvgCopies && IsFileReference(inner) && CopyFileTarget(resolver, idx, address, inner, dark, copies, ref files, depth + 1) is { } further)
             {
@@ -774,8 +779,10 @@ public sealed partial class HtmlFrontEnd
                 }
             }
 
-            int hash = inner.IndexOf('#');
-            if (hash <= 0 || hash == inner.Length - 1)
+            // The markup is XML around CSS: the address is what both spell, and dangling markup is judged on the whole of it.
+            string address = ComputedValueText.Unescaped(ResourceAddress.DecodeMarkup(inner));
+            int hash = address.IndexOf('#');
+            if (hash <= 0 || hash == address.Length - 1)
             {
                 continue;
             }
@@ -787,13 +794,13 @@ public sealed partial class HtmlFrontEnd
             }
 
             done[written] = null;
-            if (SpriteAddress(inner[..hash].ToString().Replace("&amp;", "&", StringComparison.Ordinal)) is not { } address
-                || SpriteFile(resolver, address, idx) is not { } file)
+            if (ResourceAddress.IsDangling(address, _tree.DocumentBaseUrl) || SpriteAddress(address[..hash]) is not { } fileAddress
+                || SpriteFile(resolver, fileAddress, idx) is not { } file)
             {
                 continue;
             }
 
-            LayoutNode target = file.GetElementById(Uri.UnescapeDataString(inner[(hash + 1)..].ToString()));
+            LayoutNode target = file.GetElementById(Uri.UnescapeDataString(address[(hash + 1)..]));
             if (target.IsNull || target.Namespace != ElementNamespace.Svg
                 || target.LocalName is not ("linearGradient" or "radialGradient" or "pattern" or "marker" or "filter" or "clipPath" or "mask"))
             {
@@ -829,6 +836,11 @@ public sealed partial class HtmlFrontEnd
     private string? SpriteAddress(string reference)
     {
         if (reference.Length == 0 || reference.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (ResourceAddress.IsDangling(reference, _tree.DocumentBaseUrl))
         {
             return null;
         }

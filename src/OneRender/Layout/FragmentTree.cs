@@ -49,18 +49,18 @@ public sealed partial class FragmentTree
         public byte AnchorAxes; // bit 0: the horizontal axis compensates, bit 1: the vertical one
     }
 
-    private Slot[] _f = new Slot[64];
+    private Slot[] _f = new Slot[8];
     // Which fragment of the same box follows, and where layout copied a fragment from: true of this tree only, so not among a fragment's values.
-    private int[] _nextOfBox = new int[64];
-    private int[] _src = new int[64]; // the fragment of the tree layout reused, or -1
+    private int[] _nextOfBox = new int[8];
+    private int[] _src = new int[8]; // the fragment of the tree layout reused, or -1
     private int[] _boxFirst = [];
     private int[] _boxLast = [];
-    private GlyphRun[] _runs = new GlyphRun[16];
+    private GlyphRun[] _runs = new GlyphRun[8];
     private int _runCount;
-    private int[] _glyphId = new int[256];
-    private double[] _glyphX = new double[256];
-    private double[] _glyphY = new double[256];
-    private int[] _glyphCluster = new int[256];
+    private int[] _glyphId = new int[8];
+    private double[] _glyphX = new double[8];
+    private double[] _glyphY = new double[8];
+    private int[] _glyphCluster = new int[8];
     private int _glyphCount;
     private int _count;
 

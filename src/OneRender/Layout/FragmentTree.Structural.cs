@@ -8,9 +8,9 @@ public sealed partial class FragmentTree
     // ---------------------------------------------------------------------------------------------------------------------
 
     private LayoutDelta? _structScratch;
-    private int[] _structAddedList = new int[64];
+    private int[] _structAddedList = new int[8];
     private int _structAddedTotal;
-    private int[] _structRemovedList = new int[64];
+    private int[] _structRemovedList = new int[8];
     private int _structRemovedTotal;
     private int _structOldCount;
 

@@ -25,7 +25,7 @@ public sealed partial class HtmlFrontEnd
         }
 
         int hash = url.IndexOf('#', StringComparison.Ordinal);
-        if (hash <= 0 || _tree.Resolver is not { } resolver || SpriteAddress(url[..hash]) is not { } address
+        if (hash <= 0 || ResourceAddress.IsDangling(url, _tree.DocumentBaseUrl) || _tree.Lookups is not { } resolver || SpriteAddress(url[..hash]) is not { } address
             || SpriteFile(resolver, address, ReferenceWaiter) is not { } file)
         {
             return null;

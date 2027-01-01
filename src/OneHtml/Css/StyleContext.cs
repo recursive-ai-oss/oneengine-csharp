@@ -329,6 +329,9 @@ public sealed record StyleContext
     /// </summary>
     public IReadOnlyCollection<string>? ActiveViewTransitionTypes { get; init; }
 
+    // The same for element-scoped transitions (CSS View Transitions 2), by the node index of each scope element: null when there are none.
+    internal IReadOnlyDictionary<int, IReadOnlyCollection<string>>? ScopedViewTransitionTypes { get; init; }
+
     /// <summary>The same context with exactly these elements as current scroll targets (<see cref="TargetCurrentSet"/>).</summary>
     /// <param name="elements">The elements; null or empty clears the set.</param>
     public StyleContext WithTargetCurrentSet(IEnumerable<Node>? elements) => this with { TargetCurrentSet = NodeSet.From(elements) };
@@ -423,7 +426,7 @@ public sealed record StyleContext
     public bool HasFormState => !_formState.IsEmpty;
 
     /// <summary>True when any of focus, hover, active, target or target-current is set.</summary>
-    public bool HasInteractionState => !Focus.IsNull || !Hover.IsNull || !Active.IsNull || !Target.IsNull || !TargetCurrent.IsNull || _targetCurrentSet.Count > 0 || _targetBeforeSet.Count > 0 || _targetAfterSet.Count > 0 || ActiveViewTransitionTypes is not null;
+    public bool HasInteractionState => !Focus.IsNull || !Hover.IsNull || !Active.IsNull || !Target.IsNull || !TargetCurrent.IsNull || _targetCurrentSet.Count > 0 || _targetBeforeSet.Count > 0 || _targetAfterSet.Count > 0 || ActiveViewTransitionTypes is not null || ScopedViewTransitionTypes is not null;
 
     /// <summary>A length context for the viewport of <see cref="Media"/> with the usual 16px initial font size.</summary>
     public LengthContext CreateLengthContext() => LengthContext.Default with { ViewportWidth = Media.Width, ViewportHeight = Media.Height };
@@ -471,6 +474,7 @@ public sealed record StyleContext
             Target = Target,
             TargetCurrent = TargetCurrent,
             ActiveViewTransitionTypes = ActiveViewTransitionTypes,
+            ScopedViewTransitionTypes = ScopedViewTransitionTypes,
             TargetCurrentNodes = _targetCurrentSet.Count > 0 ? _targetCurrentSet : null,
             TargetBeforeNodes = _targetBeforeSet.Count > 0 ? _targetBeforeSet : null,
             TargetAfterNodes = _targetAfterSet.Count > 0 ? _targetAfterSet : null,

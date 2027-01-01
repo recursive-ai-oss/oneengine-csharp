@@ -184,7 +184,7 @@ public sealed partial class InteractivePage
             return null;
         }
 
-        int key = p.Kind == ProgressTimelineKind.View ? motion.ScrollerKeyOfElement(p.Key) : p.Key;
+        int key = p.Kind == ProgressTimelineKind.View ? motion.ScrollerKeyOfElement(p.Key, p.Axis) : p.Key;
         if (key == ProgressTimeline.ViewportKey)
         {
             return 0;
@@ -203,7 +203,7 @@ public sealed partial class InteractivePage
         PrepareAnimationOperation();
         RefreshTimelineKeys();
 
-        int key = p.Kind == ProgressTimelineKind.View ? _page.Motion?.ScrollerKeyOfElement(p.Key) ?? ProgressTimeline.NoKey : p.Key;
+        int key = p.Kind == ProgressTimelineKind.View ? _page.Motion?.ScrollerKeyOfElement(p.Key, p.Axis) ?? ProgressTimeline.NoKey : p.Key;
         return key == ProgressTimeline.ViewportKey ? _page.Document.DocumentElement : NodeOfElementKey(key);
     }
 

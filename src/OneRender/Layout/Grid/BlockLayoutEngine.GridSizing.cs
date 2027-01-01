@@ -1662,6 +1662,15 @@ public sealed partial class BlockLayoutEngine
         return true;
     }
 
+    /// <summary>
+    /// An item whose lines run across the box that holds it and across the grid being sized. The two differ inside a subgrid in the other
+    /// writing mode: an item turned back against that subgrid runs parallel to the grid, and gives its tracks the size it has there
+    /// (CSS Grid 2 section 9.1).
+    /// </summary>
+    private bool TurnedInGrid(GridLevel L, in ComputedValues v) =>
+        (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb)
+        && (_boxes.Make(L.Ctx[0].Box).Values.OwnFrame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb);
+
     private void ColumnContribution(GridLevel L, int ii, ref SizeItem si, GridAxis ax)
     {
         ref GItem it = ref L.Item[ii];
@@ -1681,7 +1690,7 @@ public sealed partial class BlockLayoutEngine
             imin = imax = L.Ctx[it.Child].OwnExtent0;
             minC = maxC = imax + FixedPadding(b.Index, in v) + v.MarginLeft.Resolve(0) + v.MarginRight.Resolve(0);
         }
-        else if (v.IsFlowRoot && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && OrthogonalLineOf(L, ii, out double lineLength))
+        else if (v.IsFlowRoot && TurnedInGrid(L, in v) && OrthogonalLineOf(L, ii, out double lineLength))
         {
             // An orthogonal item's width is its content's block size, which depends on the line length it gets: the rows it spans
             // when those are fixed (CSS Writing Modes 4 §7.3.1; Grid 2 §6.2).
@@ -1841,7 +1850,7 @@ public sealed partial class BlockLayoutEngine
         double outerMin = outer, outerMax = outer;
         // A percentage height here is its inline size and cyclic while the rows are sized, so it behaves as auto (Sizing 3 §5.2.1).
         if (v.IsFlowRoot && (v.Height.Kind == LengthKind.Auto || (v.Height.IsPercentage && (v.AspectRatio <= 0 || v.Width.Kind == LengthKind.Auto) && SpansIntrinsicRow(L, it.Ctx, in it)))
-            && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && it.Child < 0 && !it.Replaced)
+            && TurnedInGrid(L, in v) && it.Child < 0 && !it.Replaced)
         {
             // An orthogonal box is as tall as its lines are long: its min-content contribution is the longest unbreakable piece, not the
             // length of the unbroken line it was measured at (CSS Writing Modes 4 §7.3.1; Grid 2 §6.2).
@@ -2176,7 +2185,7 @@ public sealed partial class BlockLayoutEngine
                 }
             }
 
-            if (double.IsNaN(cwv) && (cx.LaneAxis == 1 && !_lanesMeasure || cx.LaneAxis < 0 && !stretch) && v.IsFlowRoot && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb) && (cx.LaneAxis < 0 ? AreaRowsOf(L, ii, out double lineLength) : FixedRowsOf(L, ii, out lineLength)))
+            if (double.IsNaN(cwv) && (cx.LaneAxis == 1 && !_lanesMeasure || cx.LaneAxis < 0 && !stretch) && v.IsFlowRoot && TurnedInGrid(L, in v) && (cx.LaneAxis < 0 ? AreaRowsOf(L, ii, out double lineLength) : FixedRowsOf(L, ii, out lineLength)))
             {
                 // An orthogonal item in row lanes, or in rows of a known height, is as wide as its content is tall, which depends on the length its area gives its lines
                 // (CSS Writing Modes 4 section 7.3.1).
@@ -2194,6 +2203,11 @@ public sealed partial class BlockLayoutEngine
                 if (stretch)
                 {
                     cwv = availContent;
+                }
+                else if (it.Child >= 0 && L.Ctx[it.Child].HasOwnExtent0)
+                {
+                    // A subgrid in the other writing mode is as wide as the tracks it keeps of its own, as it contributed to them.
+                    cwv = L.Ctx[it.Child].OwnExtent0;
                 }
                 else
                 {

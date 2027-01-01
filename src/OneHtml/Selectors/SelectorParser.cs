@@ -38,6 +38,9 @@ internal static class SelectorParser
         /// <summary>After ::part(): items are single compounds of the pseudo-classes allowed there (CSS Shadow Parts 1 §4).</summary>
         AfterPart,
 
+        /// <summary>After a named view transition pseudo-element: :only-child and :is(), :where() and :not() over it.</summary>
+        AfterViewTransition,
+
         /// <summary>After ::slotted(): no pseudo-class may follow, so no item is valid (CSS Scoping 1 §3.3).</summary>
         AfterSlotted,
 
@@ -579,6 +582,11 @@ internal static class SelectorParser
         }
 
         if (st.Restrict == Restriction.AfterScrollbar && (relative || !IsAllowedAfterScrollbar(compounds)))
+        {
+            return null;
+        }
+
+        if (st.Restrict == Restriction.AfterViewTransition && (relative || !IsAllowedAfterViewTransition(compounds)))
         {
             return null;
         }
@@ -1405,6 +1413,10 @@ internal static class SelectorParser
         return true;
     }
 
+    private static bool IsAllowedAfterViewTransition(Compound[] compounds) => compounds.Length == 1 && !compounds[0].HasPseudoElement
+        && Array.TrueForAll(compounds[0].Parts, p => (p.Kind == SimpleKind.PseudoClass && p.Pseudo == PseudoKind.OnlyChild)
+            || (p.Kind == SimpleKind.Logical && p.Logical != LogicalKind.Has));
+
     /// <summary>True for one compound of scrollbar pseudo-classes and of :is(), :where() and :not() over such.</summary>
     private static bool IsAllowedAfterScrollbar(Compound[] compounds) => compounds.Length == 1 && !compounds[0].HasPseudoElement
         && Array.TrueForAll(compounds[0].Parts, p => (p.Kind == SimpleKind.PseudoClass && p.Pseudo is PseudoKind.ScrollbarState or PseudoKind.ScrollbarEnabled)
@@ -1503,7 +1515,7 @@ internal static class SelectorParser
                 // pseudo-elements of a transition take no other pseudo-class.
                 if (lastPe == "view-transition" || Css.PseudoNames.IsNamedViewTransition(lastPe))
                 {
-                    ok = lower == "only-child" && lastPe != "view-transition";
+                    ok = lower is "only-child" or "is" or "where" or "not" && lastPe != "view-transition";
                 }
 
                 // Chrome takes no :target after the parts of a form control.
@@ -1527,6 +1539,10 @@ internal static class SelectorParser
             else if (lastPe == "slotted")
             {
                 st.Restrict = Restriction.AfterSlotted;
+            }
+            else if (lastPe is not null && Css.PseudoNames.IsNamedViewTransition(lastPe) && lower is "is" or "where" or "not")
+            {
+                st.Restrict = Restriction.AfterViewTransition;
             }
 
             bool logical = st.LogicalArgument;

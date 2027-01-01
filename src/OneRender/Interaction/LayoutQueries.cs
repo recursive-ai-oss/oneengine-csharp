@@ -54,6 +54,7 @@ public sealed partial class LayoutQueries
         _fragments = page.Fragments;
         _scroll = page.Scroll;
         _hits = hits;
+        page.SvgSubjects = TrySvgSubject;
     }
 
     /// <summary>Creates the queries for a page built from a styled-node tree; every query first flushes the page's pending edits.</summary>
@@ -353,6 +354,20 @@ public sealed partial class LayoutQueries
         StyledNode s = StyledOf(element);
         Fragment f = s.IsNull ? default : FirstFragment(s);
         return f.IsNull ? default : _hits.ToViewport(f, _hits.AbsoluteBox(f.Index), ownTransform: false, transforms: false);
+    }
+
+    // For a view timeline: the svg that draws an element, and the element's bounding box from that svg's border box.
+    private bool TrySvgSubject(int element, out Fragment svg, out Rect within)
+    {
+        within = default;
+        if (!TrySvgScene(_html!.Document.GetNode(element), out _, out svg, out SvgHitScene? scene, out double ox, out double oy)
+            || !scene.TryBounds(_html!.Document.GetNode(element), out double x, out double y, out double w, out double h) || w < 0)
+        {
+            return false;
+        }
+
+        within = new Rect(ox + x, oy + y, w, h);
+        return true;
     }
 
     // An element inside an inline svg has no box of its own: its rectangle is the bounding box of its shapes (SVG 2 §8.9, getBBox) carried

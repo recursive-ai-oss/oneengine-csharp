@@ -325,7 +325,8 @@ public sealed partial class InteractivePage : IDisposable
 
             page = child;
             frames = child.NestedFrames;
-            if (!tester.HitTest(cx, cy, out cur))
+            double zoom = NestedFrames.ZoomOf(el);
+            if (!tester.HitTest(cx / zoom, cy / zoom, out cur))
             {
                 element = child.Document.DocumentElement;
                 break;
@@ -422,9 +423,9 @@ public sealed partial class InteractivePage : IDisposable
     private bool FocusRingVisible => _focusVisible && _focusPartKey < 0;
     private bool _statesDirty;
 
-    private ElementStateChange[] _changes = new ElementStateChange[16];
+    private ElementStateChange[] _changes = new ElementStateChange[8];
     private int _changeCount;
-    private int[] _mark = new int[64];
+    private int[] _mark = new int[8];
     private int _markStamp;
 
     private void MarkDirty() => _statesDirty = true;

@@ -96,6 +96,7 @@ internal sealed class NestedFrames
         public bool Dark;
         public double Width;
         public double Height;
+        public double Zoom;
         public HtmlPage? Page;
         public Interaction.HitTester? Hits;
 
@@ -117,7 +118,7 @@ internal sealed class NestedFrames
             return false;
         }
 
-        height = Math.Ceiling(Math.Max(0, page.Fragments.OverflowOf(0).Bottom));
+        height = Math.Ceiling(Math.Max(0, page.Fragments.OverflowOf(0).Bottom)) * ZoomOf(node);
         return true;
     }
 
@@ -329,6 +330,15 @@ internal sealed class NestedFrames
     internal bool TryGet(StyledNode node, double width, double height, out HtmlPage? page, out Interaction.InteractivePage? live) =>
         Resolve(node, width, height, true, out page, out live, out _);
 
+    // CSS Viewport 1 section 5 (zoom): the document in a zoomed frame element has a viewport of the content box without the zoom, more device
+    // pixels to its CSS px, and is drawn scaled by it. Every size asked of this class is the content box as laid out, zoom included.
+    internal static double ZoomOf(StyledNode node)
+    {
+        StyledTree tree = node.Tree!;
+        double zoom = tree.Styles[tree.StyleOf(node.Index)].Zoom;
+        return zoom > 0 && double.IsFinite(zoom) ? zoom : 1;
+    }
+
     // The host's page for the element when it has one, else the engine's own document: "live" when input reaches it, "entry" for the engine's own.
     private bool Resolve(StyledNode node, double width, double height, bool askHost, out HtmlPage? page, out Interaction.InteractivePage? live, out Entry? entry)
     {
@@ -340,8 +350,9 @@ internal sealed class NestedFrames
             return false;
         }
 
-        width = Math.Min(width, MaxViewport);
-        height = Math.Min(height, MaxViewport);
+        double zoom = ZoomOf(node);
+        width = Math.Min(width / zoom, MaxViewport);
+        height = Math.Min(height / zoom, MaxViewport);
         string? src = node.ReplacedSource;
         string? srcDoc = null;
         bool noScroll = false;
@@ -400,7 +411,7 @@ internal sealed class NestedFrames
             return false;
         }
 
-        if (_entries.TryGetValue(key, out Entry? e) && e.Generation == generation && e.Width == width && e.Height == height
+        if (_entries.TryGetValue(key, out Entry? e) && e.Generation == generation && e.Width == width && e.Height == height && e.Zoom == zoom
             && e.NoScroll == noScroll && e.Dark == dark && string.Equals(e.MarginWidth, marginWidth, StringComparison.Ordinal) && string.Equals(e.MarginHeight, marginHeight, StringComparison.Ordinal) && string.Equals(e.Src, src, StringComparison.Ordinal) && string.Equals(e.SrcDoc, srcDoc, StringComparison.Ordinal))
         {
             live = e.Live;
@@ -429,8 +440,9 @@ internal sealed class NestedFrames
         e.Dark = dark;
         e.Width = width;
         e.Height = height;
+        e.Zoom = zoom;
         e.Live?.Dispose(); // the document shown before is over
-        e.Page = Make(src, srcDoc, noScroll, dark, width, height, marginWidth, marginHeight, out e.Live);
+        e.Page = Make(src, srcDoc, noScroll, dark, width, height, zoom, marginWidth, marginHeight, out e.Live);
         e.Hits = null;
         live = e.Live;
         entry = e;
@@ -490,7 +502,7 @@ internal sealed class NestedFrames
         }
 
         // An interactive frame keeps its own hit tester, which follows its restyles.
-        hits = live is not null ? live.Hits : e!.Hits ??= new Interaction.HitTester(page.Fragments, page.Scroll, Math.Min(width, MaxViewport), Math.Min(height, MaxViewport));
+        hits = live is not null ? live.Hits : e!.Hits ??= new Interaction.HitTester(page.Fragments, page.Scroll, Math.Min(width / e.Zoom, MaxViewport), Math.Min(height / e.Zoom, MaxViewport));
         return true;
     }
 
@@ -621,7 +633,7 @@ internal sealed class NestedFrames
         return outcome;
     }
 
-    private HtmlPage? Make(string? src, string? srcDoc, bool noScroll, bool dark, double width, double height, string? marginWidth, string? marginHeight, out Interaction.InteractivePage? live)
+    private HtmlPage? Make(string? src, string? srcDoc, bool noScroll, bool dark, double width, double height, double zoom, string? marginWidth, string? marginHeight, out Interaction.InteractivePage? live)
     {
         live = null;
         HtmlPageOptions parent = _options();
@@ -665,7 +677,7 @@ internal sealed class NestedFrames
             else
             {
                 string absolute = ResourceAddress.Resolve(parent.BaseUrl, address);
-                if (parent.Replaced is { } resolver && resolver.TryGetDocument(absolute, out string? text) && text is not null)
+                if (!ResourceAddress.IsDangling(src!, parent.BaseUrl) && parent.Replaced is { } resolver && resolver.TryGetDocument(absolute, out string? text) && text is not null)
                 {
                     html = text;
                     baseUrl = absolute;
@@ -690,7 +702,7 @@ internal sealed class NestedFrames
             StylesheetEncodingLabel = parent.StylesheetEncodingLabel,
             Replaced = parent.Replaced is null ? null : resources,
             Images = parent.Images is null ? null : resources,
-            DevicePixelRatio = parent.DevicePixelRatio,
+            DevicePixelRatio = Math.Min(parent.DevicePixelRatio * zoom, Interaction.InteractivePage.MaxDevicePixelRatio),
             Scrollbars = noScroll ? ScrollbarMode.Hidden : parent.Scrollbars,
             UserAgentStyles = parent.UserAgentStyles,
             PrintMedia = parent.PrintMedia,

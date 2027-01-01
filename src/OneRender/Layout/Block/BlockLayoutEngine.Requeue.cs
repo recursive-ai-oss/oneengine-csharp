@@ -18,7 +18,7 @@ public sealed partial class BlockLayoutEngine
     private readonly Dictionary<int, AbsEntry> _positionedRecords = [];
     private int[] _queueAgain = [];
     private int _queueAgainStamp;
-    private int[] _queueWalk = new int[32];
+    private int[] _queueWalk = new int[8];
 
     // Whether the subtree copied last holds positioned boxes whose containing block is inside it, beside the ones queued again.
     private bool _queueHeld;

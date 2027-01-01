@@ -132,7 +132,7 @@ public sealed partial class BlockLayoutEngine
         return ref _askedRecs[_askedAt[box] - 1];
     }
 
-    private AskRec[] _asks = new AskRec[16];
+    private AskRec[] _asks = new AskRec[8];
     private int _askTop;
     private long _askId;
     private int _askStamp = 1;
@@ -611,7 +611,7 @@ public sealed partial class BlockLayoutEngine
         _askedAt = [];
         _askedRecs = new AskedRec[8];
         _askedCount = 0;
-        _asks = new AskRec[16];
+        _asks = new AskRec[8];
         _asksSpare = null;
         _askTop = 0;
         _askLive = 0;
@@ -620,7 +620,7 @@ public sealed partial class BlockLayoutEngine
         _askUndoCount = 0;
         _memoUndo = new (int, MemoEntry)[8];
         _memoUndoCount = 0;
-        _keptSizes = new KeptSizes[32];
+        _keptSizes = new KeptSizes[8];
         _keptSizesCount = 0;
         _clearedAt = [];
     }
@@ -952,7 +952,7 @@ public sealed partial class BlockLayoutEngine
         public ItemSizes Alt;
     }
 
-    private KeptSizes[] _keptSizes = new KeptSizes[32];
+    private KeptSizes[] _keptSizes = new KeptSizes[8];
     private int _keptSizesCount;
 
     private void KeepSizes(int box)
@@ -1509,7 +1509,7 @@ public sealed partial class BlockLayoutEngine
     }
 
     // Where the fragment's border box starts in the page, summed from the root down as FillOrigins does.
-    private int[] _chain = new int[64];
+    private int[] _chain = new int[8];
 
     private void Origin(FragmentTree t, int f, out double x, out double y)
     {
@@ -1630,8 +1630,8 @@ public sealed partial class BlockLayoutEngine
 
     // ---- positioned boxes in the box laid out alone ----
 
-    private int[] _outerAbs = new int[16];
-    private int[] _outerAbsCb = new int[16];
+    private int[] _outerAbs = new int[8];
+    private int[] _outerAbsCb = new int[8];
     private int _outerCompared;
 
     /// <summary>
@@ -2076,7 +2076,7 @@ public sealed partial class BlockLayoutEngine
 
     // ---- overflow, carried up ----
 
-    private (int Frag, Rect Ov)[] _carried = new (int, Rect)[32];
+    private (int Frag, Rect Ov)[] _carried = new (int, Rect)[8];
     private int _carriedCount;
 
     private Rect OverflowNow(FragmentTree t, int f)
@@ -2482,7 +2482,7 @@ public sealed partial class BlockLayoutEngine
 
     // ---- baseline, carried up ----
 
-    private (int Frag, double Baseline)[] _carriedBase = new (int, double)[32];
+    private (int Frag, double Baseline)[] _carriedBase = new (int, double)[8];
     private int _carriedBaseCount;
 
     // Whether anything places a box by the first baseline of this one: a line it stands on, or a flex or grid container that aligns baselines, here or

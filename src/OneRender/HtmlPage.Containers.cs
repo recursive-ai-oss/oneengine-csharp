@@ -65,10 +65,14 @@ public sealed partial class HtmlPage
         return pass < MaxContainerPasses || (pass < MaxNestedContainerPasses && depth > before);
     }
 
+    // The document the cascade is given container sizes in. A page made from a string keeps the tree it parsed while an edit moves the
+    // cascade on to a new snapshot, whose nodes stand at the same indices.
+    private Document? ContainerDocument => Styled.SourceDocument is { } parsed ? DocumentSnapshots.Of(parsed) : null;
+
     // The element depth of the outermost container whose size the cascade does not have as measured, or has although it is no longer measured.
     private int ShallowestUnsettled(ContainerSizes given)
     {
-        Document? doc = Styled.SourceDocument;
+        Document? doc = ContainerDocument;
         int least = int.MaxValue;
         var measured = new HashSet<int>(_cqCount);
         for (int k = 0; doc is not null && k < _cqCount; k++)
@@ -201,7 +205,7 @@ public sealed partial class HtmlPage
                 {
                     scroll = fresh.GetValueOrDefault(source);
                 }
-                else if (given is not null && st.SourceDocument is { } document && given.TryGetSize(document.GetNode(source), out ContainerSize had))
+                else if (given is not null && ContainerDocument is { } document && given.TryGetSize(document.GetNode(source), out ContainerSize had))
                 {
                     scroll = had.Scroll;
                 }
@@ -243,7 +247,7 @@ public sealed partial class HtmlPage
             return false;
         }
 
-        Document? doc = Styled.SourceDocument;
+        Document? doc = ContainerDocument;
         for (int k = 0; doc is not null && k < _cqCount; k++)
         {
             if (!HasSize(sizes, doc, k))
@@ -262,7 +266,7 @@ public sealed partial class HtmlPage
     /// </summary>
     internal void AddUnmatchedContainers(ContainerSizes sizes)
     {
-        Document? doc = Styled.SourceDocument;
+        Document? doc = ContainerDocument;
         if (doc is null)
         {
             return;
@@ -295,7 +299,7 @@ public sealed partial class HtmlPage
     /// <summary>The remembered container sizes as the table the cascade takes.</summary>
     internal ContainerSizes RememberedContainerSizes()
     {
-        Document? doc = Styled.SourceDocument;
+        Document? doc = ContainerDocument;
         if (doc is null || _cqCount == 0)
         {
             return ContainerSizes.Empty;

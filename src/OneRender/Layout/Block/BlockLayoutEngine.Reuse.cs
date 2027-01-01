@@ -135,7 +135,7 @@ public sealed partial class BlockLayoutEngine
     private const FrameFlags MemoFlagMask = ~(FrameFlags.TopPending | FrameFlags.Cleared | FrameFlags.ClearsFloats | FrameFlags.HasContent | FrameFlags.AnyChild);
 
     private MemoTable _m = MemoTable.Empty();
-    private int[] _log = new int[64];
+    private int[] _log = new int[8];
     private int _logCount;
     private int _gen;
     private int _base;
@@ -257,9 +257,10 @@ public sealed partial class BlockLayoutEngine
         _m.Release();
         _positionedRecords.Clear();
         _positionedRecords.TrimExcess();
-        _log = new int[64];
+        _log = new int[8];
         _logCount = 0;
         _scratch = null;
+        _aside = null;
         ReleaseRelayoutState();
         _prevTree = null;
         _memoValid = false;
@@ -270,6 +271,43 @@ public sealed partial class BlockLayoutEngine
         (_inline as InlineLayoutEngine)?.ReleaseWorkers();
         _fragMade?.ReleaseTree();
         _lastFragment = default;
+    }
+
+    // The tree set aside while a layout is run again, and the spare it becomes afterwards. Only pages whose layouts are run again keep it.
+    private FragmentTree? _aside;
+
+    // After the first pass the scratch tree holds what was published before it.
+    private bool SetPublishedAside(BoxTree boxes)
+    {
+        FragmentTree published = _scratch!;
+        _scratch = _aside is not null && ReferenceEquals(_aside.Boxes, boxes) ? _aside : new FragmentTree(boxes);
+        _aside = published;
+        return true;
+    }
+
+    // What the last pass changed of what was published before the first one. A scroll bar that came or went since is painted from
+    // the box tree, which no fragment shows, so the layout then says nothing.
+    private void DiffRetried(BoxTree boxes, FragmentTree output, bool setAside, byte viewportBars)
+    {
+        if (!setAside)
+        {
+            Delta.Reset(false);
+            return;
+        }
+
+        if (boxes.ViewportBars == viewportBars && BoxBarsAsBefore(boxes, _aside!))
+        {
+            output.ForgetCopies();
+            output.DiffAgainst(_aside!, Delta);
+            Delta.SpansPasses = true;
+        }
+        else
+        {
+            Delta.Reset(false);
+        }
+
+        // The replaced tree is the one that was published, as after a layout that ran once.
+        (_scratch, _aside) = (_aside, _scratch);
     }
 
     private void EndReuse(BoxTree boxes, in LayoutInput input, FragmentTree output)
@@ -409,7 +447,7 @@ public sealed partial class BlockLayoutEngine
     private byte ReuseHazard(Box c) => (byte)((c.Values.Position is PositionKind.Absolute or PositionKind.Fixed ? _boxes.HazardBelow(c.Index) : _boxes.HazardOf(c.Index)) & ~(BoxTree.HazardTable | BoxTree.HazardFloatWithin));
 
     // A subtree copied with positioned boxes in it: their overflow was added after its root closed, and the root's record holds what it had then.
-    private (int Fragment, Rect Overflow)[] _copiedOverflow = new (int, Rect)[16];
+    private (int Fragment, Rect Overflow)[] _copiedOverflow = new (int, Rect)[8];
     private int _copiedOverflowCount;
 
     // Gives the copied roots the overflow they had, and marks them so that the boxes above take it as they do from the positioned boxes themselves.

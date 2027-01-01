@@ -46,9 +46,9 @@ public sealed partial class StyledTree : IStyleHolder
     private char[] _text;
     private int[] _sourceToNode = [];
     private int[] _gen;
-    private int[] _free = new int[64];
+    private int[] _free = new int[8];
     private int _freeCount;
-    private int[] _dead = new int[16];
+    private int[] _dead = new int[8];
     private int _deadCount;
     private int _count;
     private int _textCount;
@@ -69,31 +69,31 @@ public sealed partial class StyledTree : IStyleHolder
         Styles = styles ?? new StyleTable();
         Styles.AddHolder(this);
         Limits = limits ?? TreeLimits.Default;
-        _kind = new byte[64];
-        _gen = new int[64];
-        _parent = new int[64];
-        _first = new int[64];
-        _last = new int[64];
-        _next = new int[64];
-        _depth = new int[64];
-        _style = new int[64];
-        _source = new int[64];
-        _computed = new RecursiveAI.OneHtml.Css.ComputedStyle?[64];
-        _tsrc = new int[64];
-        _pseudo = new byte[64];
-        _tag = new int[64];
-        _textStart = new int[64];
-        _textLength = new int[64];
-        _generatedLength = new int[64];
-        _replaced = new byte[64];
-        _naturalW = new double[64];
-        _naturalH = new double[64];
-        _naturalRatio = new double[64];
-        _naturalDefault = new bool[64];
-        _naturalZero = new byte[64];
-        _span = new int[64];
-        _src = new string?[64];
-        _text = new char[256];
+        _kind = new byte[8];
+        _gen = new int[8];
+        _parent = new int[8];
+        _first = new int[8];
+        _last = new int[8];
+        _next = new int[8];
+        _depth = new int[8];
+        _style = new int[8];
+        _source = new int[8];
+        _computed = new RecursiveAI.OneHtml.Css.ComputedStyle?[8];
+        _tsrc = new int[8];
+        _pseudo = new byte[8];
+        _tag = new int[8];
+        _textStart = new int[8];
+        _textLength = new int[8];
+        _generatedLength = new int[8];
+        _replaced = new byte[8];
+        _naturalW = new double[8];
+        _naturalH = new double[8];
+        _naturalRatio = new double[8];
+        _naturalDefault = new bool[8];
+        _naturalZero = new byte[8];
+        _span = new int[8];
+        _src = new string?[8];
+        _text = new char[8];
         _tagIds[""] = 0;
     }
 
@@ -127,6 +127,23 @@ public sealed partial class StyledTree : IStyleHolder
 
     /// <summary>The host's resource resolver, used for the natural size of replaced content. Null means no sizes are known.</summary>
     public IResourceResolver? Resolver { get; set; }
+
+    // Resolver as the engine asks it: a dangling address does not reach it.
+    internal IResourceResolver? Lookups
+    {
+        get
+        {
+            if (!ReferenceEquals(_lookupsFor, Resolver))
+            {
+                _lookupsFor = Resolver;
+                _lookups = Resolver is null ? null : new DocumentHostLookups(null, null, Resolver, nested: false, DocumentBaseUrl);
+            }
+
+            return _lookups;
+        }
+    }
+
+    private IResourceResolver? _lookups, _lookupsFor;
 
     /// <summary>The address of the document itself, which is its origin; a <c>base</c> element does not change it.</summary>
     internal string? DocumentAddress { get; set; }
@@ -648,7 +665,7 @@ public sealed partial class StyledTree : IStyleHolder
 
     // Bit 0: the width is a zero the content states; bit 1: the height.
     internal byte StatedZero(ReplacedKind kind, ReadOnlySpan<char> source, double width, double height) =>
-        (width == 0 || height == 0) && Resolver is not null && Resolver.TryGetZeroNaturalDimensions(kind, source, out bool zw, out bool zh)
+        (width == 0 || height == 0) && Resolver is not null && Lookups!.TryGetZeroNaturalDimensions(kind, source, out bool zw, out bool zh)
             ? (byte)((zw && width == 0 ? 1 : 0) | (zh && height == 0 ? 2 : 0))
             : (byte)0;
 
@@ -1437,7 +1454,7 @@ public sealed partial class StyledTree : IStyleHolder
     {
         double w = double.NaN, h = double.NaN;
         bool known = false;
-        if (askHost && Resolver is not null && Resolver.TryGetNaturalSize(kind, source, out double rw, out double rh) && rw >= 0 && rh >= 0)
+        if (askHost && Resolver is not null && Lookups!.TryGetNaturalSize(kind, source, out double rw, out double rh) && rw >= 0 && rh >= 0)
         {
             w = rw;
             h = rh;
@@ -1454,7 +1471,7 @@ public sealed partial class StyledTree : IStyleHolder
         _naturalH[idx] = h;
         _naturalDefault[idx] = !known && kind is ReplacedKind.Embedded or ReplacedKind.Video;
         _naturalZero[idx] = known ? StatedZero(kind, source, w, h) : (byte)0;
-        _naturalRatio[idx] = known && Resolver is not null && Resolver.TryGetNaturalRatio(kind, source, out double rr) && rr > 0 && double.IsFinite(rr) ? rr : 0;
+        _naturalRatio[idx] = known && Resolver is not null && Lookups!.TryGetNaturalRatio(kind, source, out double rr) && rr > 0 && double.IsFinite(rr) ? rr : 0;
         return known;
     }
 

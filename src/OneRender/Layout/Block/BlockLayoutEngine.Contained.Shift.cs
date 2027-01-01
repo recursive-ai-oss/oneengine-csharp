@@ -43,7 +43,7 @@ public sealed partial class BlockLayoutEngine
         public double NewBase;
     }
 
-    private ShiftLevel[] _levels = new ShiftLevel[16];
+    private ShiftLevel[] _levels = new ShiftLevel[8];
 
     private bool ShiftRefuse(string why)
     {
@@ -315,7 +315,7 @@ public sealed partial class BlockLayoutEngine
 
     // Every in-flow block-level box below this one that is not a formatting context root has no vertical margin (so none collapses through the box).
     // Where BlockMarginsZero goes on after each block it has stepped into.
-    private int[] _marginWalk = new int[16];
+    private int[] _marginWalk = new int[8];
 
     private bool BlockMarginsZero(BoxTree boxes, int box, ref int budget)
     {

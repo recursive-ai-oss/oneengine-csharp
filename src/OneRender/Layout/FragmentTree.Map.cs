@@ -5,10 +5,10 @@ namespace OneRender.Layout;
 // a tree and a copy map (`_srcOf`) gets it. A consumer that holds per-fragment records for the old tree can move them to the new indices with it.
 internal sealed partial class LayoutDelta
 {
-    private int[] _newToOld = new int[64];
-    private int[] _mapAdded = new int[16];
-    private int[] _mapRemoved = new int[16];
-    private int[] _mapStamp = new int[64];
+    private int[] _newToOld = new int[8];
+    private int[] _mapAdded = new int[8];
+    private int[] _mapRemoved = new int[8];
+    private int[] _mapStamp = new int[8];
     private int _stamp;
 
     /// <summary>True when <see cref="OldIndexOf"/>, the added and removed lists, the changed list and the shift runs describe the change by pairing the two trees; <see cref="Aligned"/> is then false.</summary>
@@ -100,8 +100,8 @@ public sealed partial class FragmentTree
     /// <summary>Whether layouts that cannot align with the one before them pair the two trees (costs a pass over both); a consumer of the pairing turns it on.</summary>
     internal static bool MapEnabled = true;
 
-    private int[] _pairStack = new int[64];
-    private int[] _pairSeen = new int[64];
+    private int[] _pairStack = new int[8];
+    private int[] _pairSeen = new int[8];
     private int _pairSeenStamp;
 
     /// <summary>
@@ -331,7 +331,7 @@ public sealed partial class FragmentTree
         return true;
     }
 
-    private int FragmentsOfBox(int box)
+    internal int FragmentsOfBox(int box)
     {
         int count = 0;
         for (int f = box < _boxFirst.Length ? _boxFirst[box] : -1; f >= 0; f = _nextOfBox[f])

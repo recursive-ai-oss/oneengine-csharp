@@ -247,6 +247,11 @@ public sealed partial class BlockLayoutEngine
             if (island)
             {
                 double rootBasisH = !c.Parent.IsNull && c.Parent.Context == FormattingContext.Grid && v.Height.Kind == LengthKind.Auto ? GridAreaBasis(c) : f.Box >= 0 && SizeContainedAuto(f.Box) ? double.NaN : PercentBasisFor(in f, in v);
+                if (parentIsFlex && v.Height.Kind == LengthKind.Auto && BalancedLineShare(pi) is double share && !double.IsNaN(share))
+                {
+                    rootBasisH = share;
+                }
+
                 double stretchH = double.NaN;
                 if ((v.Height.Kind == LengthKind.Stretch || v.MinHeight.Kind == LengthKind.Stretch || v.MaxHeight.Kind == LengthKind.Stretch) && !double.IsNaN(rootBasisH) && !forced && !isFloat && !parentIsFlex)
                 {
