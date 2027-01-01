@@ -819,8 +819,15 @@ public sealed partial class BlockLayoutEngine
                     imin = double.IsNaN(crossS) && ratio > 0 && it.MinC > 0 ? (ratioBorderBox ? ((it.MinC + it.PBCross) * ratio) - it.PBMain : it.MinC * ratio) : rw;
                     if (!double.IsNaN(mainS) && double.IsNaN(crossForRatio) && HasNaturalSize(k))
                     {
-                        // The content size of an image is its own, whatever width it states (Flexbox section 4.5).
+                        // The content size of an image is its own, whatever width it states, held by the minimum and maximum cross sizes
+                        // through the ratio (Flexbox section 4.5, CSS Sizing 4 section 5.1).
                         imin = k.Node.ScaledNaturalWidth;
+                        if (ratio > 0)
+                        {
+                            double least = ratioBorderBox ? ((it.MinC + it.PBCross) * ratio) - it.PBMain : it.MinC * ratio;
+                            double most = ratioBorderBox ? ((it.MaxC + it.PBCross) * ratio) - it.PBMain : it.MaxC * ratio;
+                            imin = Math.Max(it.MinC > 0 ? least : 0, Math.Min(most, imin));
+                        }
                     }
 
                     if (ratio > 0 && !double.IsNaN(crossForRatio) && !(double.IsNaN(crossS) && it.MinC > 0))

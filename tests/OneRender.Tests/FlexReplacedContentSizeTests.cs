@@ -20,3 +20,14 @@ public class FlexReplacedContentSizeTests
         Assert.Equal(110, p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Width);
     }
 }
+
+/// <summary>Flexbox section 4.5: the transferred limits of the cross axis hold the content size too.</summary>
+public class FlexReplacedTransferredLimitTests
+{
+    [Fact]
+    public void AMinimumHeightRaisesTheContentSizeOfAWidthStatingItem()
+    {
+        InteractivePage p = Ix.Page("<div style='display:flex;width:0'><canvas id=c width=10 height=10 style='width:100px;min-height:30px'></canvas></div>", 600, 600);
+        Assert.Equal(30, p.Layout.GetBoundingClientRect(Ix.Id(p, "c")).Width);
+    }
+}
