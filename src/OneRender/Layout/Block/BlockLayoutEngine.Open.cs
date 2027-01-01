@@ -667,6 +667,9 @@ public sealed partial class BlockLayoutEngine
         if (gutB > 0 && !replaced)
         {
             // The horizontal scrollbar takes its height from the content box too, so a specified height is the border box's all the same.
+            // A content box held shorter than the bar gives it what it has: the bar never makes the box taller (CSS Overflow 3 §3.2).
+            double room = Math.Max(minH, Math.Min(maxH, double.IsNaN(specH) ? double.PositiveInfinity : specH));
+            double bar = Math.Min(gutB, room);
             if (!double.IsNaN(specH))
             {
                 specH = Math.Max(0, specH - gutB);
@@ -682,6 +685,8 @@ public sealed partial class BlockLayoutEngine
             {
                 ratioH = Math.Max(0, ratioH - gutB);
             }
+
+            gutB = bar;
         }
 
         // CSS Sizing 4 §5: a textarea with an intrinsic keyword height is as tall as its text, and a horizontal bar lies inside that
@@ -1673,7 +1678,7 @@ public sealed partial class BlockLayoutEngine
         double h = f.IsNull ? 0 : _out.BorderBoxOf(f.Index).Height;
         _out.Truncate(mark);
         MemoTruncate(mark.Count);
-        _frag.DropPlansFrom(mark.Count);
+        _fragMade?.DropPlansFrom(mark.Count);
         _absCount = savedAbs;
         _absW = savedAbsW;
         _absH = savedAbsH;

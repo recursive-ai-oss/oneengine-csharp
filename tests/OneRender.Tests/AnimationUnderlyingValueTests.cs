@@ -30,6 +30,19 @@ public class AnimationUnderlyingValueTests
     }
 
     [Fact]
+    public void RemStaysOnTheAnimatedRootFontSizeWhenADescendantIsRestyled()
+    {
+        var md = RecursiveAI.OneHtml.Mutation.MutableDocument.Parse("<!DOCTYPE html><style>@keyframes a { from { font-size: 10px } to { font-size: 20px } } :root { font-size: 1px; animation: a steps(2, end) 1000s -500s } #t { width: 1rem }</style><div id=t></div>");
+        var p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        p.Flush();
+        var t = md.GetElementById("t");
+        Assert.Equal("15px", p.GetResolvedValue(t, "width"));
+        t.SetAttribute("style", "height: 2rem");
+        Assert.Equal("15px", p.GetResolvedValue(t, "width"));
+        Assert.Equal("30px", p.GetResolvedValue(t, "height"));
+    }
+
+    [Fact]
     public void NeutralKeyframeIsWhatTheEffectsBelowLeft()
     {
         InteractivePage p = Page("<div id=t></div>");

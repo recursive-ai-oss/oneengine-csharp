@@ -103,7 +103,7 @@ public sealed partial class BlockLayoutEngine
         _absForce = false;
         _absPre = -1;
         _trialNesting++;
-        int plansBefore = _frag.PlanCount;
+        int plansBefore = (_fragMade?.PlanCount ?? 0);
         int fit = -1;
         int keep = -1;
         int resKeep = 0;
@@ -128,7 +128,7 @@ public sealed partial class BlockLayoutEngine
                 // The columns are cut after the whole layout; cut them here so the ones that stay can be counted.
                 if (!r.IsNull)
                 {
-                    for (int i = plansBefore; i < _frag.PlanCount; i++)
+                    for (int i = plansBefore; i < (_fragMade?.PlanCount ?? 0); i++)
                     {
                         _frag.Apply(_out, i, _token);
                     }
@@ -157,7 +157,7 @@ public sealed partial class BlockLayoutEngine
                 resKeep = keep;
                 _out.Truncate(mark);
                 MemoTruncate(mark.Count);
-                _frag.DropPlansFrom(mark.Count);
+                _fragMade?.DropPlansFrom(mark.Count);
                 _absCount = absBefore;
             }
             else if (f >= 0 && (fit < 0 || f < fit))
@@ -171,7 +171,7 @@ public sealed partial class BlockLayoutEngine
         _trialNesting--;
         _out.Truncate(mark);
         MemoTruncate(mark.Count);
-        _frag.DropPlansFrom(mark.Count);
+        _fragMade?.DropPlansFrom(mark.Count);
         _absCount = absBefore;
         _rootParent = savedParent;
         _lastFragment = savedLast;

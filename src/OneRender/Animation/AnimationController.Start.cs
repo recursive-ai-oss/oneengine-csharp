@@ -93,7 +93,7 @@ internal sealed partial class AnimationController
                 inst.Home = e;
                 e.Animations.Add(inst);
             }
-            else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH)
+            else if (((inst.CountsTree && Recount(tree, node, inst)) || keyframesMayDiffer || inst.ContextBound || inst.ContainerW != after.ContainerW || inst.ContainerH != after.ContainerH || ImportanceChanged(tree, node, inst))
                 && !inst.KeyframesOverridden && CascadeStyleOf(tree, node) is { } current
                 && KeyframesOf(current) is { } again && i < again.Count && again[i] is { } substituted)
             {
@@ -244,6 +244,12 @@ internal sealed partial class AnimationController
         if (PseudoCascade is not null)
         {
             return PseudoCascade.CascadeOf(node);
+        }
+
+        // An element of a use instance has a cascade of its own (SVG 2 section 5.6).
+        if (tree.HasSvgMotion && tree.SvgStateOf(node)?.Cascade is { } instance)
+        {
+            return instance;
         }
 
         if (_styles.IsNull || tree.SourceDocument is null)
@@ -415,6 +421,7 @@ internal sealed partial class AnimationController
 
             source.Reset(decl, fontSize, lineHeight);
             values[b] = table.ComputeDetached(source, parent, hasParent);
+            KeepOpacityUnclamped(decl, ref values[b]);
             easings[b] = frame.TimingFunction.Equals(resolved.TimingFunction, StringComparison.Ordinal) ? null : StyleComputer.ParseEasing(frame.TimingFunction);
             for (int i = 0; i < Properties.Count; i++)
             {
@@ -469,6 +476,7 @@ internal sealed partial class AnimationController
         }
 
         BuildTracks(inst, plan);
+        NoteImportance(inst, plan, cascade);
         inst.Ranged = plan.Ranged ? plan : null;
         inst.Compositor = inst.Level == MotionLevel.Compositor;
     }
@@ -480,6 +488,60 @@ internal sealed partial class AnimationController
     // not drive a property whose winning declaration is !important.
     private static bool IsImportantWinner(ComputedStyle cascade, PropertyId id) =>
         cascade.GetSource(Properties.NameOf(id)) is { IsImportant: true };
+
+    // Which of the properties the keyframes declare are important now. A declaration that becomes or stops being important need not change
+    // any computed value (opacity: 1 !important over the initial 1), so it is looked for when the element is looked at again.
+    private static void NoteImportance(AnimationInstance inst, KeyframePlan plan, ComputedStyle? cascade)
+    {
+        List<PropertyId>? declared = null;
+        int count = plan.Offsets.Length;
+        for (int p = 0; p < Properties.Count; p++)
+        {
+            for (int b = 0; b < count; b++)
+            {
+                if (plan.Declared[(b * Properties.Count) + p])
+                {
+                    (declared ??= []).Add((PropertyId)p);
+                    break;
+                }
+            }
+        }
+
+        inst.Declared = declared is null ? [] : [.. declared];
+        inst.ImportantDeclared = cascade is null ? 0 : ImportantAmong(inst.Declared, cascade);
+    }
+
+    private static ulong ImportantAmong(PropertyId[] declared, ComputedStyle cascade)
+    {
+        ulong hash = 0;
+        for (int i = 0; i < declared.Length; i++)
+        {
+            if (IsImportantWinner(cascade, declared[i]))
+            {
+                hash = (hash ^ (ulong)(i + 1)) * 1099511628211UL;
+            }
+        }
+
+        return hash;
+    }
+
+    private bool ImportanceChanged(StyledTree tree, int node, AnimationInstance inst) =>
+        inst.Declared.Length > 0 && CascadeStyleOf(tree, node) is { } cascade && ImportantAmong(inst.Declared, cascade) != inst.ImportantDeclared;
+
+    // Web Animations 1 section 5.3: a keyframe's value is interpolated as written, and opacity is clamped only where it is used
+    // (CSS Color 4 section 16), so half way from -0.5 to 2 is 0.75.
+    private static void KeepOpacityUnclamped(StyleDeclaration? declaration, ref ComputedValues values)
+    {
+        if (declaration is not null && declaration.Get(PropertyId.Opacity, out ComponentValueList written) == ValueOrigin.Specified
+            && CssQuantity.TryParse(written, QuantityKinds.Number | QuantityKinds.Percentage, out CssQuantity q) && q.Calc is null)
+        {
+            double opacity = q.Unit == CssUnit.Percent ? q.Value / 100 : q.Value;
+            if (double.IsFinite(opacity))
+            {
+                values.Opacity = opacity;
+            }
+        }
+    }
 
     /// <summary>Declarations of one keyframe as the computer's input; font-size is the element's, so <c>em</c> in a keyframe means the element's em.</summary>
     private sealed class KeyframeSource : OneRender.Style.DeclarationSource
@@ -647,7 +709,9 @@ internal sealed partial class AnimationController
 
             int ti = entryOf[p];
             bool allowDiscrete = Pick(after.TransitionBehavior, ti);
-            if (!PropertyAnimator.IsAnimatable(id) || (!PropertyAnimator.IsInterpolable(id) && !allowDiscrete))
+            // A running transition is looked at even when transition-behavior no longer lets one start: a new value cancels it (CSS
+            // Transitions 1 section 3).
+            if (!PropertyAnimator.IsAnimatable(id) || (!PropertyAnimator.IsInterpolable(id) && !allowDiscrete && !IsTransitioning(e, id)))
             {
                 continue;
             }

@@ -343,7 +343,8 @@ internal static class SvgSerializer
                     string? lowered = lengths is not null && cascaded is not null && IsLengthAttribute(a.QualifiedName, n.Index == rootIndex)
                         ? lengths.Lower(shown, a.QualifiedName == "font-size" ? cascaded.Parent?.FontSizePx ?? lengths.FontSize : cascaded.FontSizePx)
                         : null;
-                    Escape(sb, lowered ?? shown, true);
+                    shown = lowered ?? shown;
+                    Escape(sb, a.QualifiedName is "fill-opacity" or "stroke-opacity" ? InAlphaSteps(shown) : shown, true);
                     sb.Append('"');
                 }
 
@@ -1368,6 +1369,11 @@ internal static class SvgSerializer
                 continue;
             }
 
+            if (name is "fill-opacity" or "stroke-opacity")
+            {
+                text = InAlphaSteps(text);
+            }
+
             sb.Append(open ? ";" : " style=\"").Append(name).Append(':');
             open = true;
             Escape(sb, text, true);
@@ -1511,6 +1517,23 @@ internal static class SvgSerializer
     }
 
     // rgb()/rgba() with the alpha kept to three places: the plainest syntax the renderer reads. Out-of-gamut channels clamp (CSS Color 4 §13.2).
+    // The renderer holds a colour's alpha in 8 bits and multiplies it by fill-opacity or stroke-opacity (SVG 2 section 13.2). The
+    // opacity goes out in the same steps, so that half-transparent paint draws the same pixels however it was spelled.
+    private static string InAlphaSteps(string opacity)
+    {
+        ReadOnlySpan<char> number = opacity.AsSpan().Trim();
+        double whole = 1;
+        if (number.EndsWith("%"))
+        {
+            number = number[..^1];
+            whole = 100;
+        }
+
+        return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value / whole is > 0 and < 1
+            ? (Math.Round(value / whole * 255, MidpointRounding.AwayFromZero) / 255).ToString("R", CultureInfo.InvariantCulture)
+            : opacity;
+    }
+
     internal static string Rgb(ColorValue c)
     {
         static int Ch(float v) => (int)Math.Round(Math.Clamp(v, 0f, 1f) * 255, MidpointRounding.AwayFromZero);

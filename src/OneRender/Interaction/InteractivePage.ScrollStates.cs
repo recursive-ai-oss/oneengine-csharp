@@ -194,7 +194,7 @@ public sealed partial class InteractivePage
         else
         {
             BoxScrollState(viewport, s, out double x, out double y, out _);
-            SnapTargetsAt(viewport, s, scroller, x, y, out block, out inline);
+            SnapTargetsAt(viewport, s, scroller, x, y, out block, out inline, out _);
         }
 
         MutableNode self = _snap!.ToMutable(node);

@@ -82,4 +82,13 @@ public class ScrollSnapEventTests
         page.Flush();
         Assert.Equal(["scrollsnapchanging:a,-", "scrollsnapchange:a,-"], log);
     }
+
+    [Fact]
+    public void SnappingFromOnePseudoElementToAnotherNamesTheirElementAgain()
+    {
+        var (page, doc, log) = Open("<style>#s::before,#s::after{content:'';display:block;height:50px;scroll-snap-align:start}#s::after{margin-top:100px}</style>"
+            + "<div id=s style='height:100px;width:100px;overflow:auto;scroll-snap-type:y mandatory'><div style='height:0'></div></div>");
+        page.ScrollTo(Find(doc.Root, "s"), new ScrollToOptions { Top = 130 });
+        Assert.Equal(["scroll", "scrollsnapchanging:s,-", "scrollsnapchange:s,-", "scrollend"], log);
+    }
 }

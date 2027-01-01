@@ -295,7 +295,7 @@ public sealed partial class HtmlFrontEnd
 
     // A use of an element of its own svg is drawn from that element where it stands, styled for that place. Where its instance is styled
     // otherwise, the use is pointed at a copy styled as the instance.
-    private string CopyLocalInstances(LayoutNode svg, string markup, StyleSource styles, bool dark, StringBuilder copies)
+    private string CopyLocalInstances(LayoutNode svg, int idx, string markup, StyleSource styles, bool dark, StringBuilder copies)
     {
         if (styles.IsNull)
         {
@@ -307,9 +307,10 @@ public sealed partial class HtmlFrontEnd
         // What the targets are written as is bounded together: a page chooses how many there are and how large.
         int guard = 0, made = 0, examined = 0;
         (Node litUse, bool hover, bool active) = LitUse(styles);
+        List<int>? moving = _tree.SvgMovingUses(idx);
         for (LayoutNode n = svg; !n.IsNull && examined <= MaxSvgCopyChars && guard++ < SvgSerializer.MaxNodes; n = NextWithin(n, svg))
         {
-            if (n.Kind != NodeKind.Element || n.LocalName != "use" || (!litUse.IsNull && n.Index == litUse.Index) || (n.GetAttribute("href") ?? XLinkHref(n)) is not { Length: > 1 } href
+            if (n.Kind != NodeKind.Element || n.LocalName != "use" || (!litUse.IsNull && n.Index == litUse.Index) || moving?.Contains(n.Index) == true || (n.GetAttribute("href") ?? XLinkHref(n)) is not { Length: > 1 } href
                 || href[0] != '#' || !(done ??= new(StringComparer.Ordinal)).Add(href) || done.Count > MaxSvgCopies)
             {
                 continue;
@@ -335,8 +336,13 @@ public sealed partial class HtmlFrontEnd
             markup = UsesPointedAt(markup, href, name);
         }
 
+        if (moving is not null)
+        {
+            markup = CopyMovingInstances(svg, moving, markup, styles, dark, copies);
+        }
+
         // The use under the pointer has a copy of its own, which the serializer has already pointed it at.
-        if (!litUse.IsNull && Contains(svg, litUse) && LocalTarget(svg, litUse) is { IsNull: false } pointed
+        if (!litUse.IsNull && moving?.Contains(litUse.Index) != true && Contains(svg, litUse) && LocalTarget(svg, litUse) is { IsNull: false } pointed
             && (InstanceCopy(pointed, styles, dark, hover, active) is not { } litCopy
                 || (!_tree.HasSvgMotion && string.Equals(litCopy, SvgSerializer.Serialize(pointed, _svgText, styles, dark: dark, referenced: true, styleOf: SvgStyleOf(default), smil: SvgTimed), StringComparison.Ordinal))
                 || !AppendNamed(copies, litCopy, pointed.GetAttribute("id")!, LitCopy)))
@@ -430,7 +436,7 @@ public sealed partial class HtmlFrontEnd
 
         var copies = new StringBuilder();
         markup = CopySpriteFileTargets(svg, idx, markup, dark, copies);
-        markup = CopyLocalInstances(svg, markup, styles, dark, copies);
+        markup = CopyLocalInstances(svg, idx, markup, styles, dark, copies);
         close = markup.LastIndexOf("</svg>", StringComparison.Ordinal);
 
         var ids = new List<string>();

@@ -3468,7 +3468,7 @@ internal sealed partial class RuleGatherer
         {
             if (PreludesOfPredecessor() is not { } preludes || !preludes.TryGet(f.Sheet.Sheet, f.ParentText, n, out parsed))
             {
-                parsed = ParsePrelude(f, n);
+                parsed = KeptPrelude(f, n);
                 _db.RulesParsed++;
             }
         }
@@ -3557,6 +3557,31 @@ internal sealed partial class RuleGatherer
         }
 
         return false;
+    }
+
+    // A user sheet is handed, as one object, to every document of its host (a renderer's own defaults for one), and each flattens it
+    // anew. The selectors of its rules say the same in all of them (a nested rule's parent and the namespaces are in the same sheet)
+    // and never change, so the sheet keeps them for the next document. Not those that were refused.
+    private static ParsedPrelude KeptPrelude(Frame f, CssNode n)
+    {
+        if (f.Sheet.Origin != StyleOrigin.User || f.Sheet.Parent is not null)
+        {
+            return ParsePrelude(f, n);
+        }
+
+        System.Collections.Concurrent.ConcurrentDictionary<CssNode, SelectorList> kept = f.Sheet.Sheet.KeptSelectors;
+        if (kept.TryGetValue(n, out SelectorList? list))
+        {
+            return new ParsedPrelude(list, null);
+        }
+
+        ParsedPrelude parsed = ParsePrelude(f, n);
+        if (parsed is { List: { } made, Error: null })
+        {
+            kept[n] = made;
+        }
+
+        return parsed;
     }
 
     private static ParsedPrelude ParsePrelude(Frame f, CssNode n)

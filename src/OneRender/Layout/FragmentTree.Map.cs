@@ -147,13 +147,26 @@ public sealed partial class FragmentTree
                 int mo = map[c];
                 if (mo >= 0)
                 {
-                    // Copied from the earlier tree whole: its place there is where it was copied from.
-                    if (old._f[mo].Parent != o || old._f[mo].Kind != _f[c].Kind)
+                    // Copied from the earlier tree: its place there is where it was copied from.
+                    if (old._f[mo].Kind != _f[c].Kind || (old._f[mo].Parent != o && !ContentFlows(p)))
                     {
                         return delta.MapFail();
                     }
 
+                    if (old._f[mo].Parent != o)
+                    {
+                        // Gone from where it was and new here.
+                        Unpair(c, map);
+                        continue;
+                    }
+
                     oc = old._f[mo].Next;
+                    // Not all below a copy need be one: what is positioned against a box in it is laid out again.
+                    if (_f[c].First >= 0)
+                    {
+                        PushMap(ref sp, c);
+                    }
+
                     continue;
                 }
 
@@ -171,7 +184,13 @@ public sealed partial class FragmentTree
                         bool single = old._nextOfBox[cand] < 0 && _nextOfBox[c] < 0;
                         if (single ? old._f[cand].Parent != o || old._f[cand].Kind != _f[c].Kind : FragmentsOfBox(box) != old.FragmentsOfBox(box))
                         {
-                            return delta.MapFail();
+                            if (!ContentFlows(p))
+                            {
+                                return delta.MapFail();
+                            }
+
+                            Unpair(c, map);
+                            continue;
                         }
 
                         int hops = 0;
@@ -183,7 +202,13 @@ public sealed partial class FragmentTree
 
                         if (q < 0 || (single ? q != cand : old._f[q].Box != box || old._f[q].Kind != _f[c].Kind))
                         {
-                            return delta.MapFail();
+                            if (!ContentFlows(p))
+                            {
+                                return delta.MapFail();
+                            }
+
+                            Unpair(c, map);
+                            continue;
                         }
 
                         ob = q;
@@ -195,13 +220,14 @@ public sealed partial class FragmentTree
                         ob = oc;
                     }
                 }
-                else if (oc >= 0 && old._f[oc].Kind == _f[c].Kind && kind is FragmentKind.Line or FragmentKind.Text && map[c] < 0 && old._f[oc].Box == box)
+                else if (oc >= 0 && old._f[oc].Kind == _f[c].Kind && kind is FragmentKind.Line or FragmentKind.Text or FragmentKind.Column && map[c] < 0 && old._f[oc].Box == box)
                 {
                     ob = oc;
                 }
 
                 if (ob < 0)
                 {
+                    Unpair(c, map);
                     continue;
                 }
 
@@ -309,6 +335,31 @@ public sealed partial class FragmentTree
         }
 
         return count;
+    }
+
+    // Content goes from one line or column to the next as what is before it changes; a box that moves so is gone from one and new in the other.
+    private bool ContentFlows(int parent) => (FragmentKind)_f[parent].Kind is FragmentKind.Line or FragmentKind.Column;
+
+    // A new fragment has nothing but new ones under it: what was copied into it counts as new, and the old as gone.
+    private void Unpair(int top, int[] map)
+    {
+        map[top] = -1;
+        for (int f = _f[top].First; f >= 0;)
+        {
+            map[f] = -1;
+            if (_f[f].First >= 0)
+            {
+                f = _f[f].First;
+                continue;
+            }
+
+            while (f != top && _f[f].Next < 0)
+            {
+                f = _f[f].Parent;
+            }
+
+            f = f == top ? -1 : _f[f].Next;
+        }
     }
 
     private void PushMap(ref int sp, int v)

@@ -141,7 +141,7 @@ public sealed partial class BlockLayoutEngine
             _shrinkNext = false;
             Rect b2 = r2.IsNull ? default : r2.BorderBox;
             _out.Truncate(m2);
-            _frag.DropPlansFrom(m2.Count);
+            _fragMade?.DropPlansFrom(m2.Count);
             width = Math.Max(0, double.IsNaN(forcedWidth) ? b2.Width - ph : forcedWidth);
             // A stretched block size is the parent's to give: it drops the margins the parent lets through (CSS Sizing 4 section 4.2).
             height = v.Height.Kind == LengthKind.Stretch && !double.IsNaN(stretchH) ? stretchH : Math.Max(0, b2.Height - pv);
@@ -197,7 +197,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         _out.Truncate(mark);
-        _frag.DropPlansFrom(mark.Count);
+        _fragMade?.DropPlansFrom(mark.Count);
         width = ClampTo(double.IsNaN(sw) ? Math.Max(0, blockExtent - ph) : sw, minW, maxW);
         if (c.Context == FormattingContext.Table)
         {
@@ -297,7 +297,7 @@ public sealed partial class BlockLayoutEngine
     {
         bool swap = (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb);
         int absBefore = _absCount;
-        int plansBefore = _frag.PlanCount, fragsBefore = _out.Count;
+        int plansBefore = (_fragMade?.PlanCount ?? 0), fragsBefore = _out.Count;
         Fragment r = RunFlowRoot(c, parent, swap ? borderH : borderW, swap ? contentW : contentH, containing, double.NaN, true, c.Context == FormattingContext.Table);
         if (r.IsNull)
         {
@@ -310,16 +310,16 @@ public sealed partial class BlockLayoutEngine
             _out.SetBaseline(r, _out.BorderBoxOf(r.Index).Height - _out.BaselineOf(r.Index));
         }
 
-        if (_frag.PlanCount > plansBefore)
+        if ((_fragMade?.PlanCount ?? 0) > plansBefore)
         {
             // Columns inside a flow root are cut in the root's own frame, before it is turned into the page's axes: they run along its
             // inline axis, which is the page's vertical one in a vertical mode (Multicol 1 §3, Writing Modes 4 §7).
-            for (int i = plansBefore; i < _frag.PlanCount; i++)
+            for (int i = plansBefore; i < (_fragMade?.PlanCount ?? 0); i++)
             {
                 _frag.Apply(_out, i, _token);
             }
 
-            _frag.DropPlansFrom(fragsBefore);
+            _fragMade?.DropPlansFrom(fragsBefore);
         }
 
         for (int e = absBefore; v.OwnFrame != FlowFrame.HorizontalTb && e < _absCount; e++)
