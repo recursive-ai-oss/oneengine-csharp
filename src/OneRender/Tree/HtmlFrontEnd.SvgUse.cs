@@ -779,8 +779,10 @@ public sealed partial class HtmlFrontEnd
                 }
             }
 
-            int hash = inner.IndexOf('#');
-            if (hash <= 0 || hash == inner.Length - 1)
+            // The markup is XML around CSS: the address is what both spell, and dangling markup is judged on the whole of it.
+            string address = ComputedValueText.Unescaped(ResourceAddress.DecodeMarkup(inner));
+            int hash = address.IndexOf('#');
+            if (hash <= 0 || hash == address.Length - 1)
             {
                 continue;
             }
@@ -792,13 +794,13 @@ public sealed partial class HtmlFrontEnd
             }
 
             done[written] = null;
-            if (SpriteAddress(inner[..hash].ToString().Replace("&amp;", "&", StringComparison.Ordinal)) is not { } address
-                || SpriteFile(resolver, address, idx) is not { } file)
+            if (ResourceAddress.IsDangling(address, _tree.DocumentBaseUrl) || SpriteAddress(address[..hash]) is not { } fileAddress
+                || SpriteFile(resolver, fileAddress, idx) is not { } file)
             {
                 continue;
             }
 
-            LayoutNode target = file.GetElementById(Uri.UnescapeDataString(inner[(hash + 1)..].ToString()));
+            LayoutNode target = file.GetElementById(Uri.UnescapeDataString(address[(hash + 1)..]));
             if (target.IsNull || target.Namespace != ElementNamespace.Svg
                 || target.LocalName is not ("linearGradient" or "radialGradient" or "pattern" or "marker" or "filter" or "clipPath" or "mask"))
             {

@@ -690,7 +690,12 @@ public sealed partial class HtmlPage : Animation.IReferenceBoxes
     private static readonly Lazy<Stylesheet> s_hiddenElements = OwnSheet(HiddenElementsSheet);
     private static readonly Lazy<Stylesheet> s_quirks = OwnSheet(QuirksSupplement);
 
-    private static Lazy<Stylesheet> OwnSheet(string css) => new(() => Stylesheet.Parse(css), LazyThreadSafetyMode.PublicationOnly);
+    private static Lazy<Stylesheet> OwnSheet(string css) => new(() =>
+    {
+        Stylesheet sheet = Stylesheet.Parse(css);
+        sheet.EngineOwned = true;
+        return sheet;
+    }, LazyThreadSafetyMode.PublicationOnly);
 
     // Builds the trees of a cascaded document; the references carry targets between the passes of a paged document.
     internal static HtmlPage BuildFromStyles(Document document, DocumentStyles styles, HtmlPageOptions options, ReferenceTable? references, CancellationToken cancellationToken, bool incremental = false, bool animate = false, double startTime = 0)

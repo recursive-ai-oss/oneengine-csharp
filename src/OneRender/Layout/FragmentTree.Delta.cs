@@ -18,8 +18,8 @@ internal sealed partial class LayoutDelta
     /// <summary>The fragment stands where one did before but belongs to another box (the node was replaced).</summary>
     internal const byte BoxChanged = 8;
 
-    private int[] _index = new int[64];
-    private byte[] _flags = new byte[64];
+    private int[] _index = new int[8];
+    private byte[] _flags = new byte[8];
 
     /// <summary>True when the fragments of both layouts correspond one to one (same count, same kind, box and parent at every written index).</summary>
     internal bool Aligned { get; private set; }
@@ -103,8 +103,8 @@ internal sealed partial class LayoutDelta
 
     // ---- a splice that gave its subtree other fragments than it had ----
 
-    private int[] _added = new int[16];
-    private int[] _removed = new int[16];
+    private int[] _added = new int[8];
+    private int[] _removed = new int[8];
 
     /// <summary>The fragment whose subtree the last layout replaced with another set of fragments, or -1 when it did not.</summary>
     internal int ReshapeRoot { get; private set; } = -1;

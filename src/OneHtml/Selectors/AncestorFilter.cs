@@ -299,13 +299,11 @@ internal sealed class AncestorFilter
             into.Add(Hash(node.AttrValue(at), IdSalt));
         }
 
-        at = node.FindAttr(N.Class);
-        if (at < 0)
+        if (!node.TryGetStyleClass(out ReadOnlySpan<char> value))
         {
             return;
         }
 
-        ReadOnlySpan<char> value = node.AttrValue(at);
         int i = 0;
         while (i < value.Length)
         {

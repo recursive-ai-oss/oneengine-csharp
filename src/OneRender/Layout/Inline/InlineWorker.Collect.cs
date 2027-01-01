@@ -78,6 +78,8 @@ internal sealed partial class InlineWorker
         public double Over;  // Atomic: how much of the box above its base row is annotation, which the line's height ignores (ruby, CSS Ruby 1 section 3.6)
         public double RubyUnder; // after the move: how far the column's under annotation reaches below the base content area plus its half-leading
         public double RubyTop; // after the move: the column's top to its base row's top
+        public double RubyL; // Atomic ruby column: how far it overhangs what comes before it
+        public double RubyR; // the same for what comes after it
         public bool RubyMoved; // the column's annotation rows were already moved against the base content area
         public bool NoLine;  // Atomic ruby column whose base row holds no line: it sits on the strut of the box around it
         public double Under; // Atomic: the same below the base row
@@ -119,6 +121,8 @@ internal sealed partial class InlineWorker
     private int _cTo = -1;
     private int _segPos = -1; // index of the space a collapsed segment break put in the text, while it is the last character
     private int _paraLevel;
+    private readonly byte[] _embeds = new byte[126]; // the levels of the embeddings around _embedAt (UAX #9 rule X1 allows 125)
+    private int _embedAt, _embedDepth;
     private readonly Dictionary<int, int> _shyBox = []; // character before a soft hyphen -> the text box the soft hyphen is in
     private readonly Dictionary<int, int> _shySrc = []; // character before a soft hyphen -> the soft hyphen's offset in its own text box
     private bool[] _paraRtl = new bool[16]; // per character: whether its paragraph resolved right-to-left (unicode-bidi: plaintext)

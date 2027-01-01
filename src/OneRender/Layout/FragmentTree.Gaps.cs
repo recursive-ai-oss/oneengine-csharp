@@ -39,7 +39,7 @@ public sealed partial class FragmentTree
 
     private int[] _grFirst = [];
     private int[] _grCount = [];
-    private GapRuleRecord[] _gr = new GapRuleRecord[16];
+    private GapRuleRecord[] _gr = new GapRuleRecord[8];
     private int _grTotal;
     private int _grOpen = -1;
 

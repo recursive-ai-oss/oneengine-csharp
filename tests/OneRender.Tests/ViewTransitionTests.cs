@@ -207,6 +207,27 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void TheScopeElementMatchesActiveViewTransitionWhileItsTransitionRuns()
+    {
+        var page = new Page("#box:active-view-transition{color:rgb(0,128,0)} #box:active-view-transition-type(baz){z-index:7}"
+            + " body:active-view-transition{color:red} html:active-view-transition{color:red}" + Paused);
+        string? Of(MutableNode node, string property) => page.Live.GetResolvedValue(page.Live.NodeOf(node), property);
+        string? before = Of(page.Box, "color");
+
+        ViewTransition transition = page.Live.StartViewTransition(page.Box, ["baz"]);
+        Assert.Equal("rgb(0, 128, 0)", Of(page.Box, "color"));
+        Assert.Equal("7", Of(page.Box, "z-index"));
+        Assert.Equal(before, Of(page.Box.Parent, "color"));
+
+        page.Box.SetAttribute("title", "edited");
+        page.Frame(0);
+        Assert.Equal("7", Of(page.Box, "z-index"));
+
+        transition.Skip();
+        Assert.Equal(before, Of(page.Box, "color"));
+    }
+
+    [Fact]
     public void AScopedTransitionMovesOnlyWhatIsInItsElementAndShowsOverIt()
     {
         // The scope lies 20px down and clips; its box is captured and moves 100px in the update.

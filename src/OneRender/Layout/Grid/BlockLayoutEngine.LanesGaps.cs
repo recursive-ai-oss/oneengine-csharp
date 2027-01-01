@@ -4,17 +4,17 @@ namespace OneRender.Layout;
 
 public sealed partial class BlockLayoutEngine
 {
-    private double[] _lnLo = new double[16];
-    private double[] _lnHi = new double[16];
-    private byte[] _lnKind = new byte[16];
-    private int[] _lnOrder = new int[16];
-    private int[] _lnLast = new int[16];
-    private int[] _lnTrackStart = new int[16];
+    private double[] _lnLo = new double[8];
+    private double[] _lnHi = new double[8];
+    private byte[] _lnKind = new byte[8];
+    private int[] _lnOrder = new int[8];
+    private int[] _lnLast = new int[8];
+    private int[] _lnTrackStart = new int[9]; // one more than the tracks
     private int[] _lnTrackItems = new int[16];
-    private double[] _lnGLo = new double[16];
-    private double[] _lnGHi = new double[16];
-    private int[] _lnGTrack = new int[16];
-    private double[] _lnPts = new double[16];
+    private double[] _lnGLo = new double[8];
+    private double[] _lnGHi = new double[8];
+    private int[] _lnGTrack = new int[8];
+    private double[] _lnPts = new double[8];
     private double _lnRangeLo;
     private double _lnShift;
     private bool _lnReverse;

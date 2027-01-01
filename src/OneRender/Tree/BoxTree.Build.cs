@@ -12,7 +12,7 @@ public sealed partial class BoxTree
     /// </summary>
     public const int MaxSplitDepth = 64;
 
-    private BFrame[] _frames = new BFrame[64];
+    private BFrame[] _frames = new BFrame[8];
     private int _top;
 
     /// <summary>

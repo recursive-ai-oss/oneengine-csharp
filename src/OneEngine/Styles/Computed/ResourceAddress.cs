@@ -61,9 +61,11 @@ public static class ResourceAddress
     }
 
     // The same for an attribute value as it stands in markup, where the characters that matter may be references.
-    internal static bool IsDanglingInMarkup(ReadOnlySpan<char> value, string? baseAddress) =>
-        IsDangling(System.Net.WebUtility.HtmlDecode(value.ToString()
-            .Replace("&Tab;", "\t", StringComparison.Ordinal).Replace("&NewLine;", "\n", StringComparison.Ordinal)), baseAddress);
+    internal static bool IsDanglingInMarkup(ReadOnlySpan<char> value, string? baseAddress) => IsDangling(DecodeMarkup(value), baseAddress);
+
+    // The references of markup read as the characters they stand for, with the two names WebUtility does not know.
+    internal static string DecodeMarkup(ReadOnlySpan<char> value) => System.Net.WebUtility.HtmlDecode(value.ToString()
+        .Replace("&Tab;", "\t", StringComparison.Ordinal).Replace("&NewLine;", "\n", StringComparison.Ordinal));
 
     // The scheme a URL parser would read, which drops tabs and line breaks anywhere and controls and spaces in front; null for a relative address.
     private static string? SchemeOf(string address)

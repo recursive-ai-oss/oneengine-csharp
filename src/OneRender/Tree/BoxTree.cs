@@ -29,16 +29,16 @@ public sealed partial class BoxTree : IStyleHolder
     private int[] _nextPiece;
     private int[] _nodeBox = [];
     // Which scrollbars layout gave each scroll container (see Layout/Scrollbars.cs); written by layout, read by paint, hit testing and scroll ranges.
-    private byte[] _bars = new byte[64];
+    private byte[] _bars = new byte[8];
 
     /// <summary>
     /// Set while container queries have not settled after several layouts: an automatic scrollbar that was shown stays. A query that hides what
     /// made a bar appear, so that the bar leaves and the query answers back, has no other consistent result (CSS Containment 3, size containment).
     /// </summary>
     internal bool HoldScrollbars { get; set; }
-    private int[] _oldStamp = new int[64];
-    private byte[] _fresh = new byte[64];
-    private int[] _freeBox = new int[64];
+    private int[] _oldStamp = new int[8];
+    private byte[] _fresh = new byte[8];
+    private int[] _freeBox = new int[8];
     private int _freeBoxCount;
     // True while boxes are being generated for an edit: new boxes then reuse freed slots and are recorded in _created.
     private bool _structMode;
@@ -53,19 +53,19 @@ public sealed partial class BoxTree : IStyleHolder
         ArgumentNullException.ThrowIfNull(styled);
         Styled = styled;
         styled.Styles.AddHolder(this);
-        _kind = new byte[64];
-        _level = new byte[64];
-        _ctx = new byte[64];
-        _childLayout = new byte[64];
-        _flags = new ushort[64];
-        _style = new int[64];
-        _node = new int[64];
-        _parent = new int[64];
-        _first = new int[64];
-        _last = new int[64];
-        _next = new int[64];
-        _prev = new int[64];
-        _nextPiece = new int[64];
+        _kind = new byte[8];
+        _level = new byte[8];
+        _ctx = new byte[8];
+        _childLayout = new byte[8];
+        _flags = new ushort[8];
+        _style = new int[8];
+        _node = new int[8];
+        _parent = new int[8];
+        _first = new int[8];
+        _last = new int[8];
+        _next = new int[8];
+        _prev = new int[8];
+        _nextPiece = new int[8];
     }
 
     /// <summary>Marks the rows of every box, anonymous boxes included, for <see cref="StyleTable.Reclaim"/>.</summary>

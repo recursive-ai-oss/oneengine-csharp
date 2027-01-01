@@ -318,20 +318,34 @@ internal sealed partial class Fragmenter
         for (int guard = 0; !a.IsNull && guard < 256; guard++, a = a.Parent)
         {
             ref readonly ComputedValues av = ref a.Values;
-            if (filtered >= 0 && a.Index == _boxes.ParentOf(filtered))
-            {
-                return columns ? _boxes.Make(filtered) : default;
-            }
-
             if (av.CreatesTransformContext || av.CreatesFilterContainingBlock || (!fixedBox && av.Position != PositionKind.Static))
             {
                 return columns ? a : default;
             }
 
             columns |= av.IsMulticol;
+            // The blocks that split the inline stand beside its pieces, not under them: the split's origin names it.
+            if (filtered >= 0 && SplitFrom(a.Index, filtered))
+            {
+                return columns ? _boxes.Make(filtered) : default;
+            }
         }
 
         return default;
+    }
+
+    // Whether the block is one that splits the inline box, directly or through the inline boxes inside that one.
+    private bool SplitFrom(int block, int inline)
+    {
+        for (int io = _boxes.SplitOriginOf(block), up = 0; io >= 0 && up < 64 && _boxes.Make(io).Kind == BoxKind.Inline; io = _boxes.ParentOf(io), up++)
+        {
+            if (io == inline)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Moves every piece of every relatively positioned box in the strips that were fragmented by the offset it was given.</summary>
@@ -450,6 +464,7 @@ internal sealed partial class Fragmenter
     {
         double dx = 0, dy = 0;
         Box a = box.Parent;
+        int filtered = BlockLayoutEngine.SplitFilterInline(_boxes, box);
         for (int guard = 0; !a.IsNull && guard < 256; guard++, a = a.Parent)
         {
             ref readonly ComputedValues av = ref a.Values;
@@ -458,10 +473,28 @@ internal sealed partial class Fragmenter
                 break;
             }
 
-            if (av.Position == PositionKind.Relative && tree.FragmentOf(a) is { IsNull: false } f && f.Index < _relAt.Length && _relAt[f.Index] > 0)
+            bool splits = filtered >= 0 && SplitFrom(a.Index, filtered);
+            if ((av.Position == PositionKind.Relative || splits) && tree.FragmentOf(a) is { IsNull: false } f && f.Index < _relAt.Length && _relAt[f.Index] > 0)
             {
                 dx += _rel[_relAt[f.Index] - 1].Dx;
                 dy += _rel[_relAt[f.Index] - 1].Dy;
+                if (splits)
+                {
+                    // The filtered inline box is the containing block: its own offsets, which its blocks carry, move that.
+                    double width = tree.ParentOf(f.Index) is int parent and >= 0 ? tree.BorderBoxOf(parent).Width : 0;
+                    for (int io = filtered, up = 0; io >= 0 && up < 256 && _boxes.Make(io).Kind == BoxKind.Inline; io = _boxes.ParentOf(io), up++)
+                    {
+                        ref readonly ComputedValues iv = ref _boxes.Make(io).Values;
+                        BlockLayoutEngine.RelativeOffset(in iv, width, double.NaN, iv.Direction == DirectionKind.Rtl, out double idx, out double idy);
+                        dx -= idx;
+                        dy -= idy;
+                    }
+                }
+            }
+
+            if (splits)
+            {
+                break;
             }
         }
 

@@ -332,6 +332,9 @@ public sealed partial class Painter : IBoxMatrixSource
         public int Phase;
         public int Cursor;
         public int PreClips;
+        // A clip from outside the unit that is applied inside it instead, as the fragment it belongs to plus one; see HeldClipOf.
+        public int HeldClip;
+        public bool HeldScroll;
         public bool Group;
         public bool Clip;
         public bool Outer;
@@ -1899,6 +1902,12 @@ public sealed partial class Painter : IBoxMatrixSource
             if (entry < 0)
             {
                 int phase = ++_stack[top].Phase;
+                // What follows is out of flow and clear of the held clip.
+                if (phase == PhaseZero && _stack[top].HeldClip != 0)
+                {
+                    PopHeldClip(_stack[top].HeldScroll);
+                }
+
                 if (phase < PhaseCount)
                 {
                     _stack[top].Cursor = FirstEntry(_stack[top].Fragment, phase);
@@ -1927,8 +1936,10 @@ public sealed partial class Painter : IBoxMatrixSource
                 bool deferred = phaseNow is PhaseNegative or PhaseZero or PhasePositive && !IsTopLayer(entry);
                 // Before the clips: they belong to the fixed box around the entry, which stays put too.
                 bool undone = deferred && MovedIntoFixed(entry) && PushFixedTransform(Id2(entry, PartMovedFixed, 0));
-                int clips = deferred ? PushDeferredClips(entry, _stack[top].Fragment, out mask) : 0;
+                int held = deferred ? HeldClipOf(entry, _stack[top].Fragment) : -1;
+                int clips = deferred ? PushDeferredClips(entry, _stack[top].Fragment, out mask, held) : 0;
                 PushFrame(ref sp, entry, clips);
+                _stack[sp - 1].HeldClip = held + 1;
                 _stack[sp - 1].PreUndo = undone;
                 _stack[sp - 1].PreMask = mask;
             }
@@ -2132,6 +2143,12 @@ public sealed partial class Painter : IBoxMatrixSource
             PaintCanvas(_journalOptions);
         }
 
+        if (_stack[top].HeldClip != 0)
+        {
+            _stack[top].HeldScroll = PushHeldClip(f, _stack[top].HeldClip - 1);
+            _noPatch = true;
+        }
+
         // The root's background went to the canvas (Backgrounds 3 §2.11.2); its border is its own.
         PaintBoxDecoration(f);
 
@@ -2182,7 +2199,14 @@ public sealed partial class Painter : IBoxMatrixSource
     private void Exit(int top)
     {
         int frag = _stack[top].Fragment;
+        int heldClip = _stack[top].HeldClip - 1;
+        bool heldScroll = heldClip >= 0 && PushHeldClip(frag, heldClip);
         PaintOutlines(frag, false);
+        if (heldClip >= 0)
+        {
+            PopHeldClip(heldScroll);
+        }
+
         if (_stack[top].Scroll)
         {
             _list.PopTransform();
@@ -3175,7 +3199,7 @@ public sealed partial class Painter : IBoxMatrixSource
 
     // The containing-block chain of a positioned (or opacity) fragment up to its stacking context: every ancestor on it that clips
     // its overflow clips this fragment too (CSS Overflow 3 §3; CSS2 §11.1.1).
-    private int PushDeferredClips(int entry, int context, out ulong mask)
+    private int PushDeferredClips(int entry, int context, out ulong mask, int held = -1)
     {
         mask = 0;
         int count = 0;
@@ -3188,7 +3212,7 @@ public sealed partial class Painter : IBoxMatrixSource
                 break;
             }
 
-            if ((_flags[cb] & FlagClips) != 0)
+            if ((_flags[cb] & FlagClips) != 0 && cb != held)
             {
                 _clipChain[count++] = cb;
             }
@@ -3254,6 +3278,88 @@ public sealed partial class Painter : IBoxMatrixSource
         }
 
         return pushed;
+    }
+
+    // CSS2 §11.1.1 and CSS Color 4 §3.3: an overflow clip between an opacity box and the containing block of its positioned descendants
+    // clips the box's own content and not those descendants, while all of them fade as one group. The clip then goes inside the group,
+    // around what is in flow. Returns the clipping fragment, or -1 where the clip stays around the whole unit: this covers a box that does
+    // not clip or scroll itself, whose positioned descendants all escape that clip.
+    private int HeldClipOf(int entry, int context)
+    {
+        if ((FragmentKind)_tree.KindOf(entry) != FragmentKind.Box || (_flags[entry] & FlagStackingContext) == 0
+            || (_flags[entry] & (FlagClips | FlagScrollable)) != 0 || _scopes >= MaxScopes - 8 || FirstEntry(entry, PhaseNegative) >= 0
+            || (FirstEntry(entry, PhaseZero) < 0 && FirstEntry(entry, PhasePositive) < 0))
+        {
+            return -1;
+        }
+
+        ref readonly ComputedValues v = ref _boxes.Make(_tree.BoxOf(entry)).Values;
+        if (v.Opacity >= 1.0 && !v.AnimatesOpacity)
+        {
+            return -1;
+        }
+
+        int clip = ContainingBlockOf(entry);
+        for (int steps = 0; clip >= 0 && clip != context && (_flags[clip] & FlagClips) == 0 && steps < MaxClipSteps; steps++)
+        {
+            clip = ContainingBlockOf(clip);
+        }
+
+        if (clip < 0 || clip == context || (_flags[clip] & FlagClips) == 0)
+        {
+            return -1;
+        }
+
+        for (int phase = PhaseZero; phase <= PhasePositive; phase++)
+        {
+            for (int e = FirstEntry(entry, phase); e >= 0; e = _nextEntry[e])
+            {
+                if (e >= _n || (_flags[e] & FlagAtomic) == 0 || (FragmentKind)_tree.KindOf(e) != FragmentKind.Box)
+                {
+                    return -1;
+                }
+
+                int cb = ContainingBlockOf(e);
+                for (int steps = 0; cb >= 0 && steps < MaxClipSteps; cb = ContainingBlockOf(cb), steps++)
+                {
+                    if (cb == clip || cb == entry)
+                    {
+                        return -1;
+                    }
+                }
+            }
+        }
+
+        return clip;
+    }
+
+    // The clip, and the scroll offset of its box where it is a scroll container; true when there is the second to pop.
+    private bool PushHeldClip(int entry, int clip)
+    {
+        const int Slot = (MaxDeferredClips - 1) << 4;
+        ref readonly ComputedValues v = ref _boxes.Make(_tree.BoxOf(clip)).Values;
+        uint box = (uint)(_tree.BoxOf(entry) + 1);
+        PushOverflowClip(clip, in v, ItemId.Of(box, 3 | Slot, (ushort)_ordinal[entry]), excludeGutters: true);
+        _scopes++;
+        if ((_flags[clip] & FlagScrollable) == 0)
+        {
+            return false;
+        }
+
+        PushScrollTransform(clip, Free(ItemId.Of(box, 9 | Slot, (ushort)_ordinal[entry])), in v);
+        return true;
+    }
+
+    private void PopHeldClip(bool scroll)
+    {
+        if (scroll)
+        {
+            _list.PopTransform();
+            _scopes--;
+        }
+
+        _list.PopClip();
+        _scopes--;
     }
 
     private void PushDeferredClipProperty(int entry, int a, int k)

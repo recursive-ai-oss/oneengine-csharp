@@ -84,10 +84,10 @@ internal sealed class AnchorSet
             Take(named, level);
         }
 
-        if (_byClass.Count > 0 && element.FindAttr(N.Class) is int at and >= 0)
+        if (_byClass.Count > 0 && element.TryGetStyleClass(out ReadOnlySpan<char> value))
         {
             Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> classes = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
-            foreach (ReadOnlySpan<char> token in new ClassList(element.AttrValue(at)))
+            foreach (ReadOnlySpan<char> token in new ClassList(value))
             {
                 if (classes.TryGetValue(token, out int head))
                 {

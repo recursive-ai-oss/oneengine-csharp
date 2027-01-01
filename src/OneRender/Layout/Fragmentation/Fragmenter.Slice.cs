@@ -690,7 +690,7 @@ internal sealed partial class Fragmenter
             {
                 double s0 = _balIv[i].Start + (_balIv[i].Start >= rowEnd - Eps ? shift : 0);
                 double e0 = _balIv[i].End + (_balIv[i].Start >= rowEnd - Eps ? shift : 0);
-                if (e0 - _balRowStart > (columns * h) + Eps)
+                if (e0 - _balRowStart > (columns * h) + Eps || (_balIv[i].Least && e0 - s0 > h + Eps))
                 {
                     return false;
                 }

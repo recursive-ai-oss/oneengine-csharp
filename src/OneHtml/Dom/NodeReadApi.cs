@@ -616,6 +616,27 @@ public readonly partial struct Node
     // ---- helpers ----
 
     /// <summary>Index of the first attribute (no namespace) with this name id, or -1.</summary>
+    // The class value selector matching reads: the attribute, or what an animation shows in its place.
+    internal bool TryGetStyleClass(out ReadOnlySpan<char> value)
+    {
+        if (Document!.StyleClasses is { } shown && shown.TryGetValue(Index, out string? animated))
+        {
+            value = animated;
+            return true;
+        }
+
+        if (IsElement && FindAttr(N.Class) is int at and >= 0)
+        {
+            value = AttrValue(at);
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    internal ClassList StyleClassList => TryGetStyleClass(out ReadOnlySpan<char> value) ? new ClassList(value) : default;
+
     internal int FindAttr(int nameId)
     {
         Arena a = Ar;

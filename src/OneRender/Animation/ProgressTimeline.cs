@@ -5,8 +5,17 @@ namespace OneRender.Animation;
 /// <summary>Where the boxes and scroll offsets that drive progress timelines are read (the last layout of the page).</summary>
 internal interface ITimelineGeometry
 {
-    /// <summary>The scroll container that holds the node's box: a node, -1 for the viewport, or -2 when the node has no box.</summary>
-    int ScrollerOf(int node);
+    /// <summary>
+    /// The physical axis, <see cref="TimelineAxisKind.X"/> or <see cref="TimelineAxisKind.Y"/>, that a timeline found from the node's box
+    /// measures: a logical one is taken in the writing mode of the nearest scroll container around the box.
+    /// </summary>
+    TimelineAxisKind PhysicalAxis(int node, TimelineAxisKind axis);
+
+    /// <summary>
+    /// The nearest scroll container around the node's box that scrolls along the axis: a node, -1 for the viewport, or -2 when the node has no
+    /// box. A box that clips the axis and scrolls the other one is passed over (CSS Overflow 3, single-axis scroll containers).
+    /// </summary>
+    int ScrollerOf(int node, TimelineAxisKind axis);
 
     /// <summary>Starts a frame's reading: what was remembered of the boxes is read again.</summary>
     void BeginPass();
@@ -53,6 +62,9 @@ internal sealed class ProgressTimeline
     public int Key = NoKey;
 
     public TimelineAxisKind Axis;
+
+    /// <summary>The axis measured where an anonymous lookup fixed it; null to take <see cref="Axis"/> in the source's own writing mode.</summary>
+    public TimelineAxisKind? Physical;
     public Length InsetStart = Length.Auto;
     public Length InsetEnd = Length.Auto;
 
@@ -82,6 +94,15 @@ internal sealed class ProgressTimeline
 
     public double Time => Active ? Current : double.NaN;
 
+    /// <summary>Leaves a timeline that will not be measured again, but that scripts may still hold, inactive for good.</summary>
+    public void Detach()
+    {
+        Key = NoKey; // an edit would not move its index, which would come to name another element
+        Active = false;
+        Current = StartOffset = EndOffset = double.NaN;
+        AtScrollLimit = false;
+    }
+
     public void Measure(ITimelineGeometry geometry, int node, bool hasNode)
     {
         bool active = false;
@@ -92,7 +113,7 @@ internal sealed class ProgressTimeline
         {
             if (Kind == ProgressTimelineKind.Scroll)
             {
-                if (geometry.TryMeasureScroll(node, Axis, out double distance, out double length) && length > 0)
+                if (geometry.TryMeasureScroll(node, Physical ?? Axis, out double distance, out double length) && length > 0)
                 {
                     active = true;
                     current = Percent(distance, length);

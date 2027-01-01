@@ -178,14 +178,23 @@ public sealed partial class NodeStore : IStyleHolder
         Written = new byte[Tracked<int>.Blocks(capacity)];
         Wrap();
         WrapRows();
-        Styles.AddHolder(this);
     }
 
     /// <summary>The atoms names, ids and classes are interned in.</summary>
     public AtomTable Atoms { get; }
 
     /// <summary>The computed styles <see cref="Style"/> refers to.</summary>
-    public StyleTable Styles { get; } = new();
+    public StyleTable Styles => _styles ?? MakeStyles();
+
+    // Made on first use: a document that no style engine is attached to holds no table.
+    private StyleTable? _styles;
+
+    private StyleTable MakeStyles()
+    {
+        var styles = new StyleTable();
+        styles.AddHolder(this);
+        return _styles = styles;
+    }
 
     /// <summary>The change record.</summary>
     public ChangeRecord Changes { get; } = new();

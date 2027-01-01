@@ -4,7 +4,7 @@ namespace OneRender.Layout;
 
 public sealed partial class BlockLayoutEngine
 {
-    private double[] _flexJ = new double[32];
+    private double[] _flexJ = new double[8];
 
     /// <summary>
     /// CSS Gaps 1 §3.1 for a flex container: each gap between two items of a flex line is a gap of its own, as tall as the line; each gap

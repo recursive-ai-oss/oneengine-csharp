@@ -37,6 +37,7 @@ internal sealed partial class InlineWorker
         public double LsTrim;  // text: the text-autospace space taken off W because the line ends after its last character
         public double X;
         public double Shift;   // atomic: baseline shift relative to its owner's baseline
+        public double Lead;    // atomic: room put before it because it cannot overhang all it would
         public double Base;    // atomic: its baseline y in line coordinates, set once the line height is known
         public bool InkBefore; // abs: something that draws comes before it in logical order on the line
         public int HangFrom1;  // text: separators from this logical cluster on (plus one; 0 for none) hang and take no justification
@@ -1481,6 +1482,58 @@ internal sealed partial class InlineWorker
         return w;
     }
 
+    // The spaces and preserved tabs around a ruby column, which its annotation may overhang (CSS Ruby 1 section 4.4).
+    private struct RubyRun
+    {
+        public int Column;    // the piece of the column they follow, or -1
+        public int Text;      // the piece of the text before them, which may end in more spaces, or -1
+        public double Tail;   // what the column overhangs them by
+        public double Width;  // what they take on the line
+        public double Short;  // how much less than their nominal width the tabs among them are
+
+        public void Tab(double nominal, double advance)
+        {
+            Width += advance;
+            Short += Math.Max(0, nominal - advance);
+        }
+
+        // The room to put after a column that would overhang more than what follows it takes.
+        public readonly double Excess(double more) => Short > 0 ? Math.Min(Short, Math.Max(0, Tail - Width - more)) : 0;
+    }
+
+    private double EndRun(ref RubyRun run, double spaces)
+    {
+        if (run.Column < 0)
+        {
+            return 0;
+        }
+
+        double extra = run.Excess(spaces);
+        _pc[run.Column].W += extra;
+        run.Column = -1;
+        run.Tail = 0;
+        return extra;
+    }
+
+    // The width of the spaces (and bidi controls, which have none) at one end of a run of clusters, and whether it is nothing else.
+    private double SpaceRun(int e, int ca, int cb, bool fromEnd, out bool all)
+    {
+        int n = 0;
+        while (n < cb - ca)
+        {
+            char c = ClusterChar(e, fromEnd ? cb - 1 - n : ca + n);
+            if (!IsBidiControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.SpaceSeparator)
+            {
+                break;
+            }
+
+            n++;
+        }
+
+        all = n == cb - ca;
+        return n == 0 ? 0 : TextWidth(e, fromEnd ? cb - n : ca, fromEnd ? cb : ca + n, out _);
+    }
+
     private bool OnlyBidiControls(int e, int a, int b)
     {
         ref Elem el = ref _el[e];
@@ -1559,6 +1612,7 @@ internal sealed partial class InlineWorker
         double x = indent;
         double tabBase = -_tabOrigin;
         int tabBox = -1;
+        var run = new RubyRun { Column = -1, Text = -1 };
         for (int e = e0; e < _elN && (e < e1 || (e == e1 && c1 > 0)); e++)
         {
             ref Elem el = ref _el[e];
@@ -1590,6 +1644,28 @@ internal sealed partial class InlineWorker
                     }
 
                     AddPiece(PK.Atomic, e, 0, 0, el.W, el.Owner, el.Level);
+                    x += EndRun(ref run, 0);
+                    if ((_boxes.Make(el.Box).Flags & BoxTraits.RubyColumn) != 0)
+                    {
+                        // CSS Ruby 1 section 4.4: the column was given the nominal width of the tabs before it to overhang, and may only
+                        // cover what the spaces and tabs there take on this line.
+                        double lead = 0;
+                        if (run.Short > 0)
+                        {
+                            double spaces = run.Text < 0 ? 0 : SpaceRun(_pc[run.Text].Elem, _pc[run.Text].Ca, _pc[run.Text].Cb, fromEnd: true, out _);
+                            lead = Math.Min(run.Short, Math.Max(0, el.RubyL - run.Width - spaces));
+                        }
+
+                        _pc[_pn - 1].Lead = lead;
+                        _pc[_pn - 1].W += lead;
+                        x += lead;
+                        run = new RubyRun { Column = _pn - 1, Tail = el.RubyR, Text = -1 };
+                    }
+                    else
+                    {
+                        run = new RubyRun { Column = -1, Text = -1 };
+                    }
+
                     _pc[_pn - 1].Seps = V(el.Box).TextJustify == TextJustifyKind.InterCharacter && MayJustify() ? 1 : 0;
                     x += el.W;
                     ink = true;
@@ -1597,15 +1673,16 @@ internal sealed partial class InlineWorker
                 case EK.Float:
                     if ((el.Flags & EF.Abs) != 0)
                     {
-                        // With nothing before it on the line it is at the paragraph's start, whatever the direction of the text after it.
-                        AddPiece(PK.Abs, e, 0, 0, 0, el.Owner, ink ? el.Level : (byte)_paraLevel);
+                        AddPiece(PK.Abs, e, 0, 0, 0, el.Owner, el.Level);
                         _pc[_pn - 1].InkBefore = ink;
                     }
 
                     break;
                 case EK.Tab:
                 {
-                    double tw = TabAdvance(in el, x - tabBase);
+                    // Tab stops take no notice of the overhang of a ruby column the tab follows.
+                    double tw = TabAdvance(in el, x - tabBase + run.Tail);
+                    run.Tab(el.W, tw);
                     AddPiece(PK.Tab, e, 0, 0, tw, el.Owner, el.Level);
                     x += tw;
                     ink = true;
@@ -1646,6 +1723,23 @@ internal sealed partial class InlineWorker
                     double tw = TextWidth(e, cs, ce, out int seps);
                     AddPiece(PK.Text, e, cs, ce, tw, el.Owner, el.Level);
                     _pc[_pn - 1].Seps = seps;
+                    double spaceLead = 0;
+                    bool allSpaces = false;
+                    if (run.Column >= 0 || run.Short > 0)
+                    {
+                        spaceLead = SpaceRun(e, cs, ce, fromEnd: false, out allSpaces);
+                    }
+
+                    if (allSpaces)
+                    {
+                        run.Width += tw;
+                    }
+                    else
+                    {
+                        x += EndRun(ref run, spaceLead);
+                        run = new RubyRun { Column = -1, Text = _pn - 1 };
+                    }
+
                     // The isolate and embedding controls an element brings into the paragraph (a ruby, unicode-bidi: isolate) are no
                     // content: a line holding only them is as empty as one holding an empty inline box.
                     ink |= !OnlyBidiControls(e, cs, ce);
@@ -1655,6 +1749,7 @@ internal sealed partial class InlineWorker
             }
         }
 
+        x += EndRun(ref run, 0);
         if (hyphen)
         {
             for (int j = _pn - 1; j >= 0; j--)

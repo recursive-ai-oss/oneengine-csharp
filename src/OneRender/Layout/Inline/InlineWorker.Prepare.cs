@@ -853,6 +853,41 @@ internal sealed partial class InlineWorker
 
     private byte LevelAt(int p) => p >= 0 && p < _n ? _lv[p] : (byte)_paraLevel;
 
+    // CSS Position 3 section 4.1 places a static position as the line is read, and an out-of-flow box is read where a neutral character
+    // would be (UAX #9 rules N1 and N2): with the lower of the levels on its two sides, never below that of the embedding it is in.
+    // Positions must be asked for in rising order, so the embeddings are walked once.
+    private byte NeutralLevelAt(int p)
+    {
+        for (; _embedAt < p && _embedAt < _n; _embedAt++)
+        {
+            char c = _t[_embedAt];
+            if (c is '\n' or '\u2029')
+            {
+                _embedDepth = 0;
+            }
+            else if (c is '\u202C' or '\u2069')
+            {
+                _embedDepth = Math.Max(0, _embedDepth - 1);
+            }
+            else if (IsBidiControl(c))
+            {
+                if (_embedDepth < _embeds.Length)
+                {
+                    int outer = _embedDepth == 0 ? _paraLevel : _embeds[_embedDepth - 1];
+                    bool rtl = c is '\u202B' or '\u202E' or '\u2067' || (c == '\u2068' && (LevelAt(_embedAt + 1) & 1) != 0);
+                    _embeds[_embedDepth] = (byte)Math.Min(126, rtl ? (outer + 1) | 1 : (outer + 2) & ~1);
+                }
+
+                _embedDepth++;
+            }
+        }
+
+        int embed = _embedDepth == 0 ? _paraLevel : _embeds[Math.Min(_embedDepth, _embeds.Length) - 1];
+        int before = p <= 0 || p > _n || _t[p - 1] == '\n' || (IsBidiControl(_t[p - 1]) && _t[p - 1] is not ('\u202C' or '\u2069')) ? embed : LevelAt(p - 1);
+        int after = p >= _n || _t[p] is '\n' or '\u202C' or '\u2069' ? embed : LevelAt(p);
+        return (byte)Math.Max(embed, Math.Min(before, after));
+    }
+
     private void AddElem(in Elem e, ShapedText? shaped)
     {
         if (_elN == _el.Length)
@@ -870,6 +905,8 @@ internal sealed partial class InlineWorker
     private void BuildElements()
     {
         PlaceAutospaceInBidi();
+        _embedAt = 0;
+        _embedDepth = 0;
         for (int r = 0; r < _rawN; r++)
         {
             if ((r & 255) == 0)
@@ -908,7 +945,7 @@ internal sealed partial class InlineWorker
                     AddElem(in e, null);
                     break;
                 case EK.Float:
-                    e.Level = LevelAt(e.Start);
+                    e.Level = (e.Flags & EF.Abs) != 0 ? NeutralLevelAt(e.Start) : LevelAt(e.Start);
                     AddElem(in e, null);
                     break;
                 case EK.Tab:
@@ -1618,11 +1655,14 @@ internal sealed partial class InlineWorker
             _host.GetAtomicContribution(mb, out double min, out double max);
             e.W = min;
             e.W2 = max;
+            e.RubyL = e.RubyR = 0;
             if ((mb.Flags & BoxTraits.RubyColumn) != 0)
             {
                 RubyOverhang(in e, mb, max, out double ohl, out double ohr);
                 e.W -= ohl + ohr;
                 e.W2 -= ohl + ohr;
+                e.RubyL = ohl;
+                e.RubyR = ohr;
             }
 
             return;
@@ -1670,6 +1710,7 @@ internal sealed partial class InlineWorker
         e.Over = e.Under = 0;
         e.NoLine = false;
         e.RubyMoved = false;
+        e.RubyL = e.RubyR = 0;
         e.RubyTop = 0;
         e.RubyUnder = 0;
         if ((b.Flags & BoxTraits.RubyColumn) != 0 && (bv.Frame == FlowFrame.HorizontalTb || !bv.IsFlowRoot) && RubyBaseRow(f, out double rowTop, out double rowHeight, out double rowBase))
@@ -1833,6 +1874,8 @@ internal sealed partial class InlineWorker
         right = _rubyCutRight ? 0 : right;
         e.Ml -= left;
         e.W -= left + right;
+        e.RubyL = left;
+        e.RubyR = right;
     }
 
     // CSS Ruby 1 section 4.4 (ruby-overhang): where an annotation reaches past its base, the ruby may overlap the text next to it. The

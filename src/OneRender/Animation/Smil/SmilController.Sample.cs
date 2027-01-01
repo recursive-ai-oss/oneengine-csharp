@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using OneRender.Painting;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
@@ -126,6 +127,7 @@ internal sealed partial class SmilController
 
         _overrides = _next;
         _styles = default;
+        TakeClasses();
 
         SmilOverride Entry(int target)
         {
@@ -135,6 +137,24 @@ internal sealed partial class SmilController
             }
 
             return o;
+        }
+    }
+
+    private void TakeClasses()
+    {
+        Dictionary<int, string>? classes = null;
+        foreach (KeyValuePair<int, SmilOverride> pair in _overrides)
+        {
+            if (pair.Value.Attributes?.GetValueOrDefault("class") is { } value)
+            {
+                (classes ??= [])[pair.Key] = value;
+            }
+        }
+
+        if (classes is null || Classes is not { } old || old.Count != classes.Count
+            || !classes.All(c => old.TryGetValue(c.Key, out string? same) && same == c.Value))
+        {
+            Classes = classes;
         }
     }
 

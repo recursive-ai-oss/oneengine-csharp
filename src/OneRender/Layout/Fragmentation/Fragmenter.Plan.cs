@@ -468,7 +468,7 @@ internal sealed partial class Fragmenter
                         {
                             LoadHints(inp.Box);
                         }
-                        else if (spans > 0 && !inp.Nested)
+                        else if (spans > 0)
                         {
                             // Multicol 1 section 7.1: a positioned box in a row of a container with spanners makes that row's columns tall
                             // enough for it, no taller than what the container's height leaves.
