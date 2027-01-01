@@ -151,7 +151,8 @@ internal static class DashedFunction
             }
             else if (k != CssTokenKind.Whitespace)
             {
-                if (block)
+                // A named argument needs a value after its colon (CSS Mixins 1, calling a custom function).
+                if (block || (!other && k == CssTokenKind.Ident && IsNameWithoutValue(args, i)))
                 {
                     return false;
                 }
@@ -161,6 +162,19 @@ internal static class DashedFunction
         }
 
         return block || other;
+    }
+
+    // "--name:" with nothing before the next argument.
+    private static bool IsNameWithoutValue(TokenRange args, int name)
+    {
+        int colon = args.SkipWs(name + 1);
+        if (colon >= args.To || args.Kind(colon) != CssTokenKind.Colon || !args.IdentString(name).StartsWith("--", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        int value = args.SkipWs(colon + 1);
+        return value >= args.To || args.Kind(value) == CssTokenKind.Comma;
     }
 
     private static bool IsForbidden(TokenRange r, int i) =>

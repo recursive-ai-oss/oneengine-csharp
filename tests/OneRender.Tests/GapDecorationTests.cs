@@ -25,6 +25,16 @@ public class GapDecorationTests
     private const string Rules = "column-rule:4px solid red;row-rule:4px solid blue;";
 
     [Fact]
+    public void AColumnRuleInAContinuedPieceWithItsOwnPaddingStartsBelowThePadding()
+    {
+        // Break 3 section 5.4 with Gaps 1 section 3: the inner container's second piece repeats its 10px padding, above its columns and rule.
+        RgbaImage img = Render("<div style='width:210px;height:100px;columns:2;column-fill:auto;column-gap:10px'>"
+            + "<div style='columns:2;column-gap:10px;padding:10px;box-decoration-break:clone;column-rule:2px solid blue'><div style='height:250px'></div></div></div>", 256);
+        Assert.Equal(White, Px(img, 159, 4));
+        Assert.Equal(Blue, Px(img, 159, 20));
+    }
+
+    [Fact]
     public void SubgridRowRulesFollowItsRowsAcrossAColumnBreak()
     {
         // The break cuts the gap after the first row, so the rows below move up and their rules with them: in the second column the

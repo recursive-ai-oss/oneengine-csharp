@@ -578,7 +578,9 @@ internal static class CalcMath
                     return double.IsNegative(a) == double.IsNegative(b) ? a : double.NaN;
                 }
 
-                return a - (b * Math.Floor(a / b));
+                // A zero result has the sign of B (CSS Values 4 section 10.4.3).
+                double mod = a - (b * Math.Floor(a / b));
+                return mod == 0 ? Math.CopySign(0, b) : mod;
             case CalcOp.Rem:
                 if (b == 0 || double.IsInfinity(a) || double.IsNaN(a) || double.IsNaN(b))
                 {
@@ -650,9 +652,15 @@ internal static class CalcMath
     // Values 4 §10.4.2 round(): the step B rounds A to a multiple.
     private static double Round(byte strategy, double a, double b)
     {
-        if (double.IsNaN(a) || double.IsNaN(b) || b == 0 || double.IsInfinity(a))
+        if (double.IsNaN(a) || double.IsNaN(b) || b == 0 || (double.IsInfinity(a) && double.IsInfinity(b)))
         {
             return double.NaN;
+        }
+
+        // An infinite A rounded by a finite step is the same infinity.
+        if (double.IsInfinity(a))
+        {
+            return a;
         }
 
         if (double.IsInfinity(b))
@@ -676,6 +684,7 @@ internal static class CalcMath
             3 => Math.Truncate(q),
             _ => Math.Floor(q + 0.5), // ties go toward +infinity
         };
-        return r * b;
+        // A zero result has the sign of A (section 10.4.1).
+        return r == 0 ? Math.CopySign(0, a) : r * b;
     }
 }

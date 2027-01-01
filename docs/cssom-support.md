@@ -178,12 +178,10 @@ CSS Properties and Values API 1, sections 2 to 5.
   style); one that does inherit starts from the initial value at the root. `initial` gives the initial value, `inherit` on a non-inheriting property
   takes the parent's value. The initial value of a registered property is present on every element, so `getComputedStyle` reads it without a declaration.
 - **Invalid at computed-value time.** A value that does not match the syntax once `var()` is substituted, or a `var()` that cannot be substituted, makes
-  the property behave as `unset`: the inherited value for an inheriting property, the initial value otherwise.
-- **Parse-time drop.** A declaration of a registered property (not `*`) with no `var()` and no CSS-wide keyword whose value does not match the syntax is
-  dropped before the cascade (Properties and Values API 1 section 2.2, as Chrome does), so an earlier declaration of the property stands. A declaration
-  with `var()` takes part in the cascade and is invalid at computed-value time. The match is by the same typing the computed value uses, against the
-  registrations in force for the style computation (the context's and the sheets' `@property` rules), so the same sheet drops different declarations
-  under different registrations.
+  the property behave as `unset`: the inherited value for an inheriting property, the initial value otherwise. With the universal syntax the
+  computed value is an unregistered property's, so a failed `var()` or a cycle gives the guaranteed-invalid value.
+- **No parse-time check.** Registering does not affect the cascade (Properties and Values API 1 section 2.2; Chrome 156 does the same): every
+  declaration of a registered property takes part as any custom property's does, and the winner is checked against the syntax at computed-value time.
 - **`var()` reads computed values.** `var(--a)` where `--a` is registered substitutes `--a`'s computed value, not its specified text: with `font-size: 10px`,
   `--a: 2em` (`<length>`) and `--b: var(--a)` give `--b` as `20px`. A registered property whose substituted value does not match is invalid at
   computed-value time, so a `var()` naming it without a fallback is invalid too, and one with a fallback uses the fallback.

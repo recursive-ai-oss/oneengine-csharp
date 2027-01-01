@@ -334,6 +334,10 @@ internal sealed partial class Fragmenter
             DefiniteH = definite,
         };
         double stripPos = 0, cursor = 0, stripReach = 0;
+        // A nested container with spanners: its rows of columns end where the outer columns do (Multicol 1 section 8). The phase is how
+        // far down an outer column the next row or spanner starts.
+        bool nestSpans = inp.Nested && spans > 0 && !wrap && !inp.NestOof && inp.Columns > 0 && inp.NestH >= 1;
+        double phase = nestSpans ? OuterPhase(inp.NestH - inp.NestFirstH, inp.NestH) : 0;
         bool prevSpanner = false;
         int colBase = 0;
         for (int r = 0; r <= spans; r++)
@@ -542,6 +546,15 @@ internal sealed partial class Fragmenter
                     plan.Wrap = true;
                 }
 
+                if (nestSpans && h > inp.NestH - phase + Eps && ce - cs > Eps)
+                {
+                    double left = double.IsNaN(inp.NestSpecH) ? double.NaN : inp.NestSpecH - cursor;
+                    wrapped = SliceNestedRows(ref row, in inp, c0, c1, rs, ce, inp.NestH - phase, left, balance);
+                    count = _fkN;
+                    plan.Wrap = true;
+                    plan.SplitRows = true;
+                }
+
                 for (int i = 0; i < _fkN; i++)
                 {
                     if (_pN == _pYs.Length)
@@ -586,6 +599,7 @@ internal sealed partial class Fragmenter
                 else
                 {
                     cursor += double.IsNaN(wrapped) ? h : wrapped;
+                    phase = nestSpans ? OuterPhase(phase + (double.IsNaN(wrapped) ? h : wrapped), inp.NestH) : 0;
                     stripPos = balancedLast ? inp.StripH : ce;
                     stripReach = Math.Max(stripReach, ce);
                     prevSpanner = false;
@@ -646,6 +660,13 @@ internal sealed partial class Fragmenter
                     cursor += prevSpanner ? sp.Top - stripPos : Math.Max(Math.Max(pull, -cursor), sp.Top - stripPos);
                     sp.OutY = cursor;
                     cursor += sp.Bottom - sp.Top;
+                    if (nestSpans)
+                    {
+                        // A spanner kept whole that does not fit what is left of the outer column starts the next one.
+                        double tall = sp.Bottom - sp.Top;
+                        phase = phase + tall > inp.NestH + Eps && tall <= inp.NestH + Eps && KeptWholeSpanner(sp.Frag) ? tall : phase + tall;
+                        phase = OuterPhase(phase, inp.NestH);
+                    }
                 }
 
                 stripPos = sp.Bottom;
@@ -668,7 +689,7 @@ internal sealed partial class Fragmenter
         _inEnd = double.PositiveInfinity;
         plan.OutH = cursor;
         plan.Columns = colBase;
-        if (inp.Nested && spans > 0 && !wrap || inp.CutRows && wrap && spans == 0)
+        if (inp.Nested && spans > 0 && !wrap || inp.CutRows && wrap)
         {
             if (_nm.Length <= inp.Frag)
             {
@@ -816,6 +837,93 @@ internal sealed partial class Fragmenter
 
         _nestMode = false;
         return tail;
+    }
+
+    // Where in an outer column of the given height a position falls; the very end of one is the start of the next.
+    private static double OuterPhase(double y, double height)
+    {
+        double phase = Math.Max(0, y - (Math.Floor((Math.Max(0, y) + Eps) / height) * height));
+        return phase < Eps ? 0 : phase;
+    }
+
+    // A row of a nested container with spanners that does not fit the room left in the outer column: its columns are that tall, and
+    // further rows of columns, as tall as the outer columns, follow in the next ones; the row where the content ends is balanced
+    // (Multicol 1 section 7). Returns the height of the rows, which are recorded as the row's uneven sub-rows.
+    private double SliceNestedRows(ref RowRecord row, in PlanInput inp, int c0, int c1, double rs, double ce, double room, double specLeft, bool balance)
+    {
+        int cols = Math.Min(Math.Max(1, inp.Columns), 4096);
+        double rest = Math.Max(1, inp.NestH);
+        bool definite = specLeft > Eps;
+        room = Math.Max(1, definite ? Math.Min(room, specLeft) : room);
+        int rows = definite ? Math.Min(NestedRows(room, rest, specLeft), 4096 / cols) : 1;
+        int n = definite ? Math.Max(1, rows) * cols : cols + 1;
+        if (_nestSizes.Length < n)
+        {
+            _nestSizes = new double[n];
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            _nestSizes[i] = definite ? NestedRowSize(i / cols, room, rest, specLeft) : i < cols ? room : rest;
+        }
+
+        ClearRecord();
+        _emptyOk = true;
+        _nestMode = true;
+        _monoH = rest;
+        Slice(c0, c1, rs, ce, new ReadOnlySpan<double>(_nestSizes, 0, n), int.MaxValue, true);
+        _emptyOk = false;
+        double lastHeight = double.NaN;
+        if (_fkN > 0)
+        {
+            int lastRow = (_fkN - 1) / cols;
+            int first = lastRow * cols;
+            double ys = first == 0 ? rs : _fkYs[first];
+            double cap = definite ? NestedRowSize(lastRow, room, rest, specLeft) : lastRow == 0 ? room : rest;
+            if (balance)
+            {
+                double hb = Math.Min(Balance(c0, c1, ys, ce, cols, cap), cap);
+                _fkN = first;
+                _skipStartForced = first > 0;
+                Slice(c0, c1, ys, ce, hb, int.MaxValue, true);
+                _skipStartForced = false;
+                lastHeight = hb;
+            }
+            else if (!definite)
+            {
+                double tallest = 0;
+                for (int k = first; k < _fkN; k++)
+                {
+                    tallest = Math.Max(tallest, _fkYe[k] - _fkYs[k] + _fkT[k] + _fkB[k]);
+                }
+
+                lastHeight = Math.Min(cap, tallest);
+            }
+        }
+
+        _monoH = 0;
+        _nestMode = false;
+        row.Uneven = _unevenN + 1;
+        double top = 0;
+        int count = Math.Max(1, (_fkN + cols - 1) / cols);
+        for (int s = 0; s < count; s++)
+        {
+            double height = definite ? NestedRowSize(s, room, rest, specLeft) : s == 0 ? room : rest;
+            if (s == count - 1 && !double.IsNaN(lastHeight))
+            {
+                height = lastHeight;
+            }
+
+            if (_unevenN == _uneven.Length)
+            {
+                Array.Resize(ref _uneven, Math.Max(8, _unevenN * 2));
+            }
+
+            _uneven[_unevenN++] = (top, height);
+            top += height;
+        }
+
+        return top;
     }
 
     private bool FirstRowEmpty(int cols)
