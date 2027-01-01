@@ -23,6 +23,20 @@ public class StaticPositionAndDefiniteSizeTests
         Assert.Equal(top, Box(p, "a").Y, 3);
     }
 
+    // CSS Position 3 section 4.1 with UAX #9 rule N1: a box is read where a neutral character would be, here at the end of a left-to-right
+    // run, and in an isolate at that isolate's level.
+    [Theory]
+    [InlineData("rtl", "", "text<i></i><br>more", 25)]
+    [InlineData("ltr", "", "&#x5D0;&#x5D1;<i></i><br>more", 25)]
+    [InlineData("ltr", "direction:rtl;unicode-bidi:isolate", "text<i></i><br>more", 0)]
+    [InlineData("ltr", "direction:rtl;unicode-bidi:isolate", "<i></i>text<br>more", 25)]
+    public void ABlockLevelAbsoluteBoxIsOrderedAsANeutral(string direction, string span, string content, double top)
+    {
+        string box = content.Replace("<i></i>", "<div id=a style='position:absolute;width:5px;height:5px'></div>", System.StringComparison.Ordinal);
+        InteractivePage p = Ix.Page($"<div style='position:relative;direction:{direction};font:10px/25px monospace'><span style='{span}'>{box}</span></div>");
+        Assert.Equal(top, Box(p, "a").Y - p.Layout.GetBoundingClientRect(p.Page.Document.Root.QuerySelector("div")!).Y, 3);
+    }
+
     // CSS Grid 2 section 9.1: the items of a vertical subgrid that are turned back run parallel to the grid, and give the subgrid's own rows their widths.
     [Fact]
     public void AnOrthogonalSubgridIsAsWideAsItsOwnRows()
@@ -40,6 +54,19 @@ public class StaticPositionAndDefiniteSizeTests
         InteractivePage p = Ix.Page("<div id=d style='font:20px/2 monospace;white-space:pre;width:max-content;tab-size:20px'>a\t<ruby style='ruby-overhang:spaces;ruby-align:center'>a<rt>aaaaaa</ruby>\t<span id=e>a</span></div>");
         Assert.InRange(Box(p, "e").X, 47.8, 48.2);
         Assert.InRange(Box(p, "d").Width, 59.8, 60.2);
+    }
+
+    // CSS Ruby 1 section 4.4: a column overhangs spaces and tabs together, so a short tab beside enough of them takes nothing from it.
+    [Theory]
+    [InlineData("a\t\t\t\t", "\t\t\t\ta")]
+    [InlineData("a&#x3000;\t&#x3000;&#x3000;", "&#x3000;\t&#x3000;&#x3000;a")]
+    [InlineData("a&#x3000;&#x3000;\t&#x3000;", "&#x3000;&#x3000;\t&#x3000;a")]
+    public void ARubyColumnOverhangsTabsAndSpacesTogether(string before, string after)
+    {
+        const string Style = "font:20px/2 monospace;white-space:pre;width:max-content;tab-size:20px";
+        InteractivePage p = Ix.Page($"<div id=d style='{Style}'>{before}<ruby style='ruby-overhang:spaces;ruby-align:center'>&#x3000;<rt>&#x3000;&#x3000;&#x3000;&#x3000;&#x3000;&#x3000;&#x3000;&#x3000;&#x3000;&#x3000;</ruby>{after}</div>"
+            + $"<div id=m style='{Style}'>{before}&#x3000;{after}</div>");
+        Assert.Equal(Box(p, "m").Width, Box(p, "d").Width, 3);
     }
 
     // CSS Flexbox 2: with flex-line-count the lines of orthogonal items are measured at one share of a definite height.

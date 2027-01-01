@@ -121,6 +121,8 @@ internal sealed partial class InlineWorker
     private int _cTo = -1;
     private int _segPos = -1; // index of the space a collapsed segment break put in the text, while it is the last character
     private int _paraLevel;
+    private readonly byte[] _embeds = new byte[126]; // the levels of the embeddings around _embedAt (UAX #9 rule X1 allows 125)
+    private int _embedAt, _embedDepth;
     private readonly Dictionary<int, int> _shyBox = []; // character before a soft hyphen -> the text box the soft hyphen is in
     private readonly Dictionary<int, int> _shySrc = []; // character before a soft hyphen -> the soft hyphen's offset in its own text box
     private bool[] _paraRtl = new bool[16]; // per character: whether its paragraph resolved right-to-left (unicode-bidi: plaintext)
