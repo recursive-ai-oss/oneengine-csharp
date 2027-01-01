@@ -30,6 +30,7 @@ public sealed partial class InteractivePage
         motion.SampleSmil(startMs);
         _page.RemakeSvgs(noteChange: false);
         ListenForSvgAnimations(motion);
+        ShowSvgClasses(default);
     }
 
     // Begin and end lists that name events hear them wherever they are dispatched in the page.
@@ -100,7 +101,38 @@ public sealed partial class InteractivePage
             {
                 ShowSvgAnimations();
             }
+            else
+            {
+                _carryOutcome |= ShowSvgClasses(default);
+            }
         }
+    }
+
+    // The class values the styles of the page were last read with.
+    private IReadOnlyDictionary<int, string>? _svgClasses;
+
+    // An animation of `class` changes what selectors read and no attribute, so the document is styled again when what it shows
+    // changes, and for each new version of the document while it shows something.
+    private InputOutcome ShowSvgClasses(CancellationToken ct)
+    {
+        Document document = _page.Document;
+        if (_page.Motion is not { } motion || motion.Smil.IsStale(document))
+        {
+            return InputOutcome.None;
+        }
+
+        IReadOnlyDictionary<int, string>? shown = motion.Smil.Classes;
+        if (ReferenceEquals(shown, _svgClasses) && ReferenceEquals(shown, document.StyleClasses))
+        {
+            return InputOutcome.None;
+        }
+
+        _svgClasses = shown;
+        document.StyleClasses = shown;
+        DocumentStyles view = CurrentView().Reread(ct);
+        _view = view;
+        _live = null;
+        return ShowStyles(view, true, false, -1, null, ct);
     }
 
     // Sends the begin, end and repeat events of the last advance. A listener may call back in, so they are taken first.

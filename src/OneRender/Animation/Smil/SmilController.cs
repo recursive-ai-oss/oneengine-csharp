@@ -58,6 +58,12 @@ internal sealed partial class SmilController
     /// <summary>The host time of the last sample, in seconds.</summary>
     public double Host { get; private set; }
 
+    /// <summary>
+    /// What animations of <c>class</c> show at the last sample, by node index; null when there are none. The same instance for as long
+    /// as the values are the same.
+    /// </summary>
+    public IReadOnlyDictionary<int, string>? Classes { get; private set; }
+
     public bool HasAnimations => _elements.Count > 0;
 
     public bool HasTimelines => _timelines.Count > 0;
@@ -70,6 +76,7 @@ internal sealed partial class SmilController
         _timelines.Clear();
         _timelineOf.Clear();
         _overrides.Clear();
+        Classes = null;
     }
 
     public void Restart(double host)
@@ -158,6 +165,7 @@ internal sealed partial class SmilController
         _keyOf = keyOf ?? (static n => (ulong)n.Index);
         _document = document;
         _overrides.Clear(); // by node index, which another document numbers anew
+        Classes = null;
 
         // With nothing known from before and no animation element anywhere, there is nothing to take in: seen without a walk.
         if (_timelines.Count == 0 && _elements.Count == 0 && !HoldsAnimationElement(document))

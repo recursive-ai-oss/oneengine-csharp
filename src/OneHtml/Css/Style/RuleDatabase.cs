@@ -638,9 +638,8 @@ internal sealed partial class RuleIndex
             into.Take(l);
         }
 
-        if (_byClass.Count > 0 && element.FindAttr(N.Class) is int classAt && classAt >= 0)
+        if (_byClass.Count > 0 && element.TryGetStyleClass(out ReadOnlySpan<char> cls))
         {
-            ReadOnlySpan<char> cls = element.AttrValue(classAt);
             // A class written twice must not offer its rules twice: each time costs as much as the first. A short value is
             // looked back through, a long one remembers the buckets it has given.
             HashSet<List<RuleSel>>? given = cls.Length > MaxClassLookBack ? [] : null;

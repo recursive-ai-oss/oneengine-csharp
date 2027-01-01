@@ -224,6 +224,20 @@ public sealed partial class Document
     }
 #endif
 
+    // Class values that selectors read in place of the attribute, by node index: what a SMIL animation of `class` shows (SVG Animations 2
+    // changes no attribute). The page that styles this version sets it and styles the document again.
+    internal IReadOnlyDictionary<int, string>? StyleClasses
+    {
+        get => _styleClasses;
+        set
+        {
+            _styleClasses = value;
+            _index = null; // it caches the names on each element, classes among them
+        }
+    }
+
+    private IReadOnlyDictionary<int, string>? _styleClasses;
+
     // A page's own version, whose arrays are written again once the page has given it up.
     internal bool Recycled { get; init; }
 

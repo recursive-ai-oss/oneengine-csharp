@@ -1804,13 +1804,7 @@ internal static class SelectorMatcher
                 }
 
                 var n = new Node(c.Doc, el);
-                int at = n.FindAttr(N.Class);
-                if (at < 0)
-                {
-                    return false;
-                }
-
-                return new ClassList(n.AttrValue(at)).Contains(s.Name, c.Quirks);
+                return n.TryGetStyleClass(out ReadOnlySpan<char> value) && new ClassList(value).Contains(s.Name, c.Quirks);
             }
 
             case SimpleKind.Attribute:

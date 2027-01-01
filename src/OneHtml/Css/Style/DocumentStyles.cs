@@ -1172,6 +1172,10 @@ public sealed partial class DocumentStyles
         return context.Equals(_context) ? this : Create(_doc, context, _options, cancellationToken);
     }
 
+    // The same context over the document read again, for what changes without the document or the context changing
+    // (Document.StyleClasses).
+    internal DocumentStyles Reread(CancellationToken cancellationToken) => Create(_doc, _context, _options, cancellationToken);
+
     private DocumentStyles WithContextFrom(StyleContext context, CancellationToken cancellationToken)
     {
         // A host asks again with the same container sizes at every layout: the view of the last call answers.

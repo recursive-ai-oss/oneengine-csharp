@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (SMIL animation of class)
+
+- An SVG animation of `class` restyles the document as a change of the class would, and leaves the attribute as it is.
+
 ### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
 
 - A block-level absolutely positioned box in inline content goes under its line only when something is drawn before it after bidi reordering, where the box is ordered as a neutral character would be.

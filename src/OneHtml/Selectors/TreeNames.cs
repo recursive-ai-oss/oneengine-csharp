@@ -51,9 +51,9 @@ internal sealed class TreeNames
                 Add(ids, n.AttrValue(id), x);
             }
 
-            if (n.FindAttr(N.Class) is int at && at >= 0)
+            if (n.TryGetStyleClass(out ReadOnlySpan<char> value))
             {
-                foreach (ReadOnlySpan<char> name in new ClassList(n.AttrValue(at)))
+                foreach (ReadOnlySpan<char> name in new ClassList(value))
                 {
                     Add(classes, name, x);
                 }
