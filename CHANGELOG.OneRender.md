@@ -9,6 +9,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An `!important` color in a `:visited` rule holds against an animation on a visited link.
 - `.Image` draws the font's missing glyph symbol for a private-use character no named font has (CSS Fonts 4 section 5.4); other missing characters still draw nothing, and PDF output is unchanged.
 - A forgiven selector after a view transition pseudo-element no longer throws, a scroll or view timeline a script holds reads nothing once its element is gone, and vector pictures keep to `MaxDecodedBytes`.
+### Fixed (balanced text, line heights and controls in grids)
+
+- `text-wrap: balance` balances a paragraph whose `::first-line` changes word or letter spacing or the font, counting only the first line with those styles.
+- An inline box whose content ends with a forced break no longer makes the next line taller with only its end tag on it.
+- A form control with a percentage `max-width` and no width of its own no longer holds a grid column open with its default width.
+- A replaced element with a percentage height in a table cell of a definite height sizes its column through its aspect ratio.
+- A box laid out without `contain-intrinsic-size: auto` forgets its last remembered size before the next frame.
 ### Fixed (memory of a document)
 
 - The rules of the renderer's own default style sheets are gathered and indexed once and shared by every document, and empty rule maps are not made: a blank page keeps about 44 KB less.
