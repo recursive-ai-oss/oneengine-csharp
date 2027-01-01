@@ -331,7 +331,7 @@ public sealed partial class FragmentTree
         return true;
     }
 
-    private int FragmentsOfBox(int box)
+    internal int FragmentsOfBox(int box)
     {
         int count = 0;
         for (int f = box < _boxFirst.Length ? _boxFirst[box] : -1; f >= 0; f = _nextOfBox[f])

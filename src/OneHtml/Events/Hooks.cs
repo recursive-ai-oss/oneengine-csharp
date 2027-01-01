@@ -21,6 +21,19 @@ public class EventHostHooks
     {
     }
 
+    /// <summary>
+    /// A trusted event (<see cref="DomEvent.IsTrusted"/>) is about to be dispatched at a node of the document, before any listener
+    /// runs. It is called wherever the event's path ends, also when the path does not reach the window (an event that is not composed,
+    /// or one whose related target retargets to its target inside a shadow tree, DOM 2.9), so a host that measures input sees every
+    /// such dispatch. Only the hooks set as <see cref="MutableDocument.EventHooks"/> are asked, not hooks passed to a dispatch. The
+    /// default does nothing. Do not throw from here.
+    /// </summary>
+    /// <param name="target">The target the event is dispatched at.</param>
+    /// <param name="e">The event.</param>
+    public virtual void TrustedDispatchStarting(EventTargetRef target, DomEvent e)
+    {
+    }
+
     /// <summary>The activation behaviour of an <c>a</c> or <c>area</c> element that has an <c>href</c> (HTML 4.6.x "follow the hyperlink"): the host navigates.</summary>
     /// <param name="element">The element.</param>
     /// <param name="e">The click event.</param>
