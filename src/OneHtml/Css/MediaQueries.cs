@@ -524,7 +524,7 @@ internal static class MediaQueryParser
                     f.Pos = Math.Min(close + 1, r.To);
                     TokenRange inner = r.Sub(i + 1, close);
                     int first = inner.SkipWs(inner.From);
-                    if (first < inner.To && (inner.Kind(first) is CssTokenKind.LeftParen or CssTokenKind.Function || inner.IsIdent(first, "not")))
+                    if (first < inner.To && (inner.Kind(first) == CssTokenKind.LeftParen || (inner.Kind(first) == CssTokenKind.Function && !Compares(inner, first)) || inner.IsIdent(first, "not")))
                     {
                         stack.Push(new Frame { R = inner, Pos = inner.From, Nested = true, Open = i, Close = f.Pos });
                         continue;
@@ -564,6 +564,21 @@ internal static class MediaQueryParser
         }
 
         return last;
+    }
+
+    // A range feature may begin with a math function, as in "calc(1em) < width": it is a comparison, not a nested condition. Only the top
+    // level is read, so nested parentheses are not scanned again.
+    private static bool Compares(TokenRange r, int from)
+    {
+        for (int i = from; i < r.To; i = r.Next(i))
+        {
+            if (r.IsDelim(i, '<') || r.IsDelim(i, '>') || r.IsDelim(i, '='))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static MqNode? Finish(Frame f)

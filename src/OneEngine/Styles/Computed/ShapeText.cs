@@ -46,7 +46,7 @@ internal static class ShapeText
         return sb.Append(')').ToString();
     }
 
-    /// <summary>The computed text of a position: an offset from the far edge is a subtraction from 100%, and a zero length is 0%.</summary>
+    /// <summary>The computed text of a position: an offset from the far edge is a subtraction from 100%; a zero length stays a length.</summary>
     public static string Position(PositionSpec p) => Axis(p.X) + " " + Axis(p.Y);
 
     private static string Axis(PositionAxis a)

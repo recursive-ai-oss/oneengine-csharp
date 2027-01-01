@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 namespace RecursiveAI.OneHtml.Css;
 
@@ -65,41 +64,6 @@ internal sealed class PropertyRegistry
 
         return computed;
     }
-
-    // Whether each declared value matched its syntax, weak in the value so that those of a changing style attribute go with it.
-    private readonly ConditionalWeakTable<StyleValue, object> _accepted = [];
-    private static readonly object Accepted = new();
-    private static readonly object Rejected = new();
-
-    /// <summary>
-    /// Whether a custom property declaration survives parse time (CSS Properties and Values API 1 section 2.2: a declaration of a registered property
-    /// whose value does not match the syntax is dropped when it is parsed, so an earlier valid one stands). Values with <c>var()</c> or <c>attr()</c>, CSS-wide keywords
-    /// and properties that are not registered or have the universal syntax always survive; the first two are checked at computed-value time.
-    /// </summary>
-    public bool Survives(StyleValue v, string name)
-    {
-        if (v.Keyword != CssWideKeyword.None || !_byName.TryGetValue(name, out RegisteredProperty? rp) || rp.IsUniversal)
-        {
-            return true;
-        }
-
-        // The answer is kept for every question about the value: looking for var() already reads all of it, and each element asks.
-        if (!_accepted.TryGetValue(v, out object? answer))
-        {
-            answer = Accepted;
-            if (!VarSubstitution.ContainsSubstitution(v.Tokens))
-            {
-                SubstitutionResult text = VarSubstitution.Substitute(v.Tokens, EmptyLookup);
-                answer = text.IsValid && rp.Compute(text.Text, LengthContext.Default) is not null ? Accepted : Rejected;
-            }
-
-            _accepted.AddOrUpdate(v, answer);
-        }
-
-        return answer == Accepted;
-    }
-
-    private static readonly Dictionary<string, string> EmptyLookup = new(StringComparer.Ordinal);
 
     public bool TryGet(string name, out RegisteredProperty? property) => _byName.TryGetValue(name, out property);
 
