@@ -718,6 +718,11 @@ public sealed partial class BlockLayoutEngine
             {
                 basis = _icbH;
             }
+            else if (v.Position == PositionKind.Absolute && b.Index < _gridRowLength.Length && double.IsFinite(_gridRowLength[b.Index]))
+            {
+                // The containing block has been sized and its height given to the box being placed.
+                basis = _gridRowLength[b.Index];
+            }
             else if (v.Position == PositionKind.Absolute)
             {
                 Box anc = b.Parent;
@@ -922,6 +927,8 @@ public sealed partial class BlockLayoutEngine
     /// <summary>An absolutely positioned box with an auto height and both vertical insets given (CSS2 §10.6.4).</summary>
     private static bool StretchedByInsets(in ComputedValues v) =>
         v.Height.Kind == LengthKind.Auto && v.Position is PositionKind.Absolute or PositionKind.Fixed
+        // A self-alignment other than normal or stretch in that axis keeps the box at its content height.
+        && !AlignsAwayFromStretch(v.AlignSelf)
         && v.Top.Kind is LengthKind.Px or LengthKind.Percent && v.Bottom.Kind is LengthKind.Px or LengthKind.Percent
         && v.MarginTop.Kind is LengthKind.Px or LengthKind.Auto && v.MarginBottom.Kind is LengthKind.Px or LengthKind.Auto;
 
@@ -1416,9 +1423,11 @@ public sealed partial class BlockLayoutEngine
                 break;
         }
 
-        if (w.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent)
+        // CSS Sizing 3 section 5.2.1: a percentage width is cyclic in a contribution and counts as auto, so a preferred aspect ratio carries
+        // a definite height into it.
+        if (w.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent || w.IsPercentage)
         {
-            RatioContribution(c, in v, ph, w.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent, ref a, ref b);
+            RatioContribution(c, in v, ph, w.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent || w.IsPercentage, ref a, ref b);
         }
 
         if (v.MaxWidth.IsPx)
