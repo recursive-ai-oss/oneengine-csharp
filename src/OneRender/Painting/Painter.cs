@@ -772,6 +772,7 @@ public sealed partial class Painter : IBoxMatrixSource
         _barStart = new int[size];
         _barCount = new int[size];
         _unitEnd = new int[size];
+        _preClipped = new byte[size];
         _jflags = new byte[size];
         _phaseOf = new long[size];
         _deferOrder = new int[size];
@@ -980,6 +981,7 @@ public sealed partial class Painter : IBoxMatrixSource
             _jflags[i] = 0;
             _spanStart[i] = -1;
             _spanCount[i] = 0;
+            _preClipped[i] = 0;
             _olStart[i] = -1;
             _olCount[i] = 0;
             _barStart[i] = -1;

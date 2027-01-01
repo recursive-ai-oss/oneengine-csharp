@@ -1,0 +1,162 @@
+using System.Globalization;
+using System.Linq;
+using RecursiveAI.OneHtml.Mutation;
+using Xunit;
+
+namespace OneRender.Tests;
+
+// Stacking contexts that come, go and change what scopes they open, as a popup that fades in over a link does. Every step holds the list and
+// pixels against a full paint.
+public sealed class PatchSpliceTests
+{
+    private const string Style = "<style>body{margin:8px;font-size:10px}p{margin:2px 0}"
+        + ".pop{position:absolute;z-index:5;left:40px;top:30px;width:150px;background:#fed;border:1px solid #333}"
+        + ".pop div{overflow:hidden;height:14px}.pop b{position:relative;z-index:1}.tip{position:absolute;left:200px;top:10px;width:60px;background:#def}</style>";
+
+    private static readonly string Filler = string.Concat(Enumerable.Range(0, 8).Select(i => "<p id=p" + i + ">more " + i + "</p>"));
+
+    private static PatchReachTests.View Make(string before = "", string after = "") =>
+        new(Style + "<p id=head style='background:#eee'>head</p>" + before + Filler + after);
+
+    private static MutableNode Popup(PatchReachTests.View view, string style, string? parent = null)
+    {
+        MutableNode popup = view.Document.CreateElement("div");
+        popup.SetAttribute("class", "pop");
+        popup.SetAttribute("style", style);
+        MutableNode picture = view.Document.CreateElement("div"), lifted = view.Document.CreateElement("b"), extract = view.Document.CreateElement("span"), faded = view.Document.CreateElement("p");
+        picture.AppendChild(view.Document.CreateTextNode("a picture "));
+        lifted.AppendChild(view.Document.CreateTextNode("lifted"));
+        picture.AppendChild(lifted);
+        extract.SetAttribute("style", "outline:1px solid red");
+        extract.AppendChild(view.Document.CreateTextNode("an extract of the article"));
+        faded.SetAttribute("style", "opacity:.5");
+        faded.AppendChild(view.Document.CreateTextNode("faded"));
+        popup.AppendChild(picture);
+        popup.AppendChild(extract);
+        popup.AppendChild(faded);
+        (parent is null ? view.Document.Root.QuerySelector("body") : view.Element(parent)).AppendChild(popup);
+        return popup;
+    }
+
+    // Whatever follows a spliced stretch is still patched where it now stands.
+    private static void TouchTheRest(PatchReachTests.View view, string where, int step)
+    {
+        view.Element("#p5").SetAttribute("style", "color:#" + (step % 10).ToString(CultureInfo.InvariantCulture) + "00;background:#ffc");
+        view.Check(true, where + ", a later box");
+        view.Element("#head").SetAttribute("style", "background:#ee" + (step % 10).ToString(CultureInfo.InvariantCulture));
+        view.Check(true, where + ", an earlier box");
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("<div class=tip>tip</div>", "")]
+    [InlineData("", "<div class=tip>tip</div>")]
+    [InlineData("<div class=tip style='z-index:9'>tip</div>", "<div class=tip style='z-index:2'>tip</div>")]
+    public void APopupThatFadesInAndOutIsPatched(string before, string after)
+    {
+        PatchReachTests.View view = Make(before, after);
+        for (int round = 0; round < 2; round++)
+        {
+            MutableNode popup = Popup(view, "opacity:0");
+            int units = view.Painter.SplicedUnits;
+            view.Check(true, "added");
+            Assert.True(view.Painter.SplicedUnits > units, "the popup was not painted as a whole");
+            TouchTheRest(view, "added", round);
+            foreach (string opacity in new[] { "0.3", "0.7", "1", "0.4", "0" })
+            {
+                popup.SetAttribute("style", "opacity:" + opacity);
+                view.Check(true, "opacity " + opacity);
+            }
+
+            TouchTheRest(view, "faded", round + 3);
+            popup.QuerySelector("span").SetAttribute("style", "color:#080");
+            view.Check(true, "inside");
+            popup.Remove();
+            view.Check(true, "removed");
+            TouchTheRest(view, "removed", round + 5);
+        }
+    }
+
+    [Fact]
+    public void OnePopupReplacedByAnotherIsPatched()
+    {
+        PatchReachTests.View view = Make(after: "<div class=tip style='z-index:7'>tip</div>");
+        MutableNode first = Popup(view, "opacity:.2");
+        view.Check(true, "first");
+        first.Remove();
+        MutableNode second = Popup(view, "opacity:0;left:60px");
+        view.Check(true, "replaced");
+        Popup(view, "z-index:1;top:70px");
+        Popup(view, "z-index:8;top:90px");
+        second.SetAttribute("style", "opacity:1;left:60px");
+        view.Check(true, "two more");
+        TouchTheRest(view, "two more", 1);
+    }
+
+    // What a patch may not paint alone still ends as a full paint does.
+    [Theory]
+    [InlineData("<div id=into style='overflow:hidden;height:60px'></div>", "")]
+    [InlineData("<div id=into style='position:relative;z-index:1;opacity:.5'></div>", "")]
+    [InlineData("<div id=into></div>", "z-index:-1")]
+    [InlineData("<div id=into></div>", "mix-blend-mode:multiply")]
+    [InlineData("<div id=into></div>", "position:fixed")]
+    [InlineData("<div id=into style='position:sticky;top:0'></div>", "")]
+    [InlineData("<div id=into style='display:flex'></div>", "")]
+    [InlineData("<div id=into style='transform:translate(3px)'></div>", "backdrop-filter:blur(2px)")]
+    public void APopupUnderWhatReachesIntoItShowsAsAFullPaintDoes(string into, string style)
+    {
+        PatchReachTests.View view = Make(into);
+        MutableNode popup = Popup(view, style + ";opacity:.5", "#into");
+        view.Check(null, "added");
+        popup.SetAttribute("style", style);
+        view.Check(null, "opaque");
+        popup.Remove();
+        view.Check(null, "removed");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void RandomEditsOfStackingContextsShowAsAFullPaintDoes(int seed)
+    {
+        var random = new Random(seed);
+        PatchReachTests.View view = Make("<div class=tip>tip</div><div id=holder></div>", "<div class=tip style='z-index:3;top:120px'>low</div>");
+        var popups = new List<MutableNode>();
+        string[] opacities = ["0", "0.25", "0.75", "1"];
+        for (int step = 0; step < 120; step++)
+        {
+            switch (random.Next(popups.Count == 0 ? 2 : 6))
+            {
+                case 0 or 1 when popups.Count < 5:
+                    popups.Add(Popup(view, Random(random, opacities), random.Next(3) == 0 ? "#holder" : null));
+                    break;
+                case 2:
+                    int gone = random.Next(popups.Count);
+                    popups[gone].Remove();
+                    popups.RemoveAt(gone);
+                    break;
+                case 3:
+                    popups[random.Next(popups.Count)].SetAttribute("style", Random(random, opacities));
+                    break;
+                case 4:
+                    popups[random.Next(popups.Count)].QuerySelector("span").SetAttribute("style", "color:#" + random.Next(1000).ToString("D3", CultureInfo.InvariantCulture));
+                    break;
+                default:
+                    view.Element("#p" + random.Next(8)).SetAttribute("style", "background:#" + random.Next(1000).ToString("D3", CultureInfo.InvariantCulture));
+                    break;
+            }
+
+            view.Check(null, "seed " + seed + " step " + step);
+        }
+
+        Assert.True(view.Painter.SplicedUnits > 10, "only " + view.Painter.SplicedUnits + " were painted as a whole");
+    }
+
+    private static string Random(Random random, string[] opacities) =>
+        "opacity:" + opacities[random.Next(opacities.Length)] + ";z-index:" + random.Next(0, 10).ToString(CultureInfo.InvariantCulture)
+        + ";top:" + random.Next(0, 150).ToString(CultureInfo.InvariantCulture) + "px" + (random.Next(4) == 0 ? ";transform:scale(0.9)" : "");
+}

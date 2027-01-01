@@ -53,7 +53,7 @@ public sealed class PatchReachTests
             Assert.True(DisplayListRasterizer.Render(List.Current, W, H, new RasterOptions()).Pixels.AsSpan()
                 .SequenceEqual(DisplayListRasterizer.Render(full.Current, W, H, new RasterOptions()).Pixels), where + ": the pixels differ");
             Assert.Equal(fresh.Diagnostics.Items.Order(), Painter.Diagnostics.Items.Order());
-            Assert.True(patched is null || (Painter.PatchedPaints + Painter.UnitRepaints > before) == patched, $"{where}: patched is {!patched}, decline {Painter.LastPatchDecline} at {Painter.LastReclassifyFragment} {(Painter.LastReclassifyFragment >= 0 ? Page.Page.Fragments.Boxes.Make(Page.Page.Fragments.BoxOf(Painter.LastReclassifyFragment)).Node.TagName : "")}");
+            Assert.True(patched is null || (Painter.PatchedPaints + Painter.UnitRepaints > before) == patched, $"{where}: patched is {!patched}, decline {Painter.LastPatchDecline} at {Painter.LastReclassifyFragment}");
         }
     }
 

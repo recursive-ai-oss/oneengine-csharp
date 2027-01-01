@@ -218,6 +218,7 @@ public sealed partial class Painter
 
         if (fr.PreClips > 0)
         {
+            _preClipped[f] = 1;
             for (int a = _tree.ParentOf(f); a >= 0 && (_jflags[a] & JBelow) == 0; a = _tree.ParentOf(a))
             {
                 _jflags[a] |= JBelow;
@@ -552,6 +553,7 @@ public sealed partial class Painter
         }
 
         _ordBoxCount = 0;
+        BeginUnits();
         _patchSaid = Diagnostics.Items.Count;
         int reporters = mapped ? CountReporters() : 0;
         if (mapped && !MapFragments(delta!, in options))
@@ -632,6 +634,11 @@ public sealed partial class Painter
             {
                 int i = delta.IndexAt(k);
                 byte dflags = delta.FlagsAt(k);
+                if (InUnit(i))
+                {
+                    continue;
+                }
+
                 if (i == 0 && !_canvasRect.Equals(CanvasRect(_vw, _vh)))
                 {
                     // The canvas background spans the root's border box and overflow and is painted outside any fragment's span.
@@ -653,7 +660,12 @@ public sealed partial class Painter
                 if ((dflags & LayoutDelta.BoxChanged) != 0 && ((_flags[i] & (FlagScroller | FlagSticky | FlagAnchor)) != 0 || ((_flags[i] & FlagAtomic) != 0 && !IsUnscopedLeaf(i)) || (_jflags[i] & (JUnpatchable | JSpecial | JBelow | JDecoration | JOutline)) != 0))
                 {
                     // What the last paint recorded about the box (scroll entries, effects) belongs to the box that was replaced.
-                    return Fail();
+                    if (!RepaintContextOf(i))
+                    {
+                        return Fail();
+                    }
+
+                    continue;
                 }
 
                 if (dflags == LayoutDelta.OverflowOnly)
@@ -795,11 +807,23 @@ public sealed partial class Painter
             {
                 int x = _chain[--sp];
                 _rDone[x] = _rStamp;
+                if (InUnit(x))
+                {
+                    continue;
+                }
+
                 int said = Diagnostics.Items.Count;
+                byte flags = _flags[x];
+                long phase = _phaseOf[x];
                 if (!Reclassify(x) || Diagnostics.Items.Count != said)
                 {
-                    LastReclassifyFragment = x;
-                    return Fail();
+                    _flags[x] = flags;
+                    _phaseOf[x] = phase;
+                    if (Diagnostics.Items.Count != said || !RepaintContextOf(x))
+                    {
+                        LastReclassifyFragment = x;
+                        return Fail();
+                    }
                 }
             }
         }
@@ -811,10 +835,15 @@ public sealed partial class Painter
 
         // Paint them again over their old slots.
         DamageRegion damage = retained.Damage;
-        SnapshotRows(retained);
+        _snapActive = false;
+        if (_unitCount == 0)
+        {
+            SnapshotRows(retained);
+        }
+
         for (int k = 0; k < _rCount; k++)
         {
-            if (!Rewrite(_rList[k], damage))
+            if (!InUnit(_rList[k]) && !Rewrite(_rList[k], damage) && !RepaintContextOf(_rList[k]))
             {
                 LastReclassifyFragment = _rList[k];
                 _snapActive = false;
@@ -828,7 +857,16 @@ public sealed partial class Painter
             return Fail();
         }
 
-        DetectRowMove(retained);
+        if (_unitCount == 0)
+        {
+            DetectRowMove(retained);
+        }
+        else if (!PaintUnits(damage))
+        {
+            // Stretches may have moved under the records.
+            _shiftBroken = true;
+            return false;
+        }
 
         bool stickies = layoutRan && _hasSticky;
         if (stickies && !RemeasureStickies())
@@ -1058,6 +1096,12 @@ public sealed partial class Painter
 
     private bool OutsideWholes(int f)
     {
+        // A context painted as a whole takes what it holds with it.
+        if (InUnit(f))
+        {
+            return true;
+        }
+
         // A stamp is left on the way up only when the whole walk ends well: the first walk that does not ends the patch.
         for (int a = f; a >= 0 && _wholeSeen[a] != _rStamp; a = _tree.ParentOf(a))
         {
