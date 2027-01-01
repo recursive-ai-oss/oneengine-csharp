@@ -221,6 +221,8 @@ internal sealed partial class AnimationController
             level = custom;
         }
 
+        // Keyframes keep opacities outside 0 to 1 so that what is between them is right; the value shown is clamped.
+        row.Opacity = Math.Clamp(row.Opacity, 0, 1);
         table.ResolveAnimatedWidths(ref row);
         _structureStale |= !_preserveRows && row.Display != shown;
         PropagateToFollowers(_tree!, table, e);
@@ -354,7 +356,14 @@ internal sealed partial class AnimationController
         RecursiveAI.OneHtml.Node node = sourceIndex < 0 || _styles.IsNull ? default : _styles.Document.GetNode(sourceIndex);
         if (!node.IsNull && node.IsElement)
         {
+            // rem below a root with a running font size is that size, as it is at a tick (CSS Values 4 section 6.1.2).
+            bool isRoot = e.FontApplied > 0 && tree.ParentOf(e.NodeIndex) < 0;
+            ComputeEnvironment rootWas = isRoot ? tree.Styles.SwapRootFont(in tree.Styles[tree.StyleOf(e.NodeIndex)]) : default;
             ApplyCustomFollowers(tree.Styles, e, CustomOverridesOf(e, node), true);
+            if (isRoot)
+            {
+                tree.Styles.RestoreRootFont(in rootWas);
+            }
         }
     }
 
