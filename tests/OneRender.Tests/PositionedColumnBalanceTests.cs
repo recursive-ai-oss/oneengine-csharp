@@ -44,4 +44,13 @@ public class PositionedColumnBalanceTests
             "#m{columns:2;width:200px}");
         Assert.Equal(200, p.Layout.GetBoundingClientRect(Ix.Id(p, "m")).Height);
     }
+
+    [Fact]
+    public void ARowBeforeASpannerInANestedContainerIsAsTallAsItsPositionedContentAsks()
+    {
+        InteractivePage p = Ix.Page("<div style='columns:2;column-fill:auto;column-gap:0;width:200px;height:100px'>"
+            + "<div style='columns:2;column-fill:auto;column-gap:0;height:60px'><div style='position:relative;height:20px'>"
+            + "<div style='position:absolute;top:0;width:50px;height:40px'></div></div><div id=s style='column-span:all;height:40px'></div></div></div>", 800, 600, "");
+        Assert.Equal(20, p.Layout.GetBoundingClientRect(Ix.Id(p, "s")).Y);
+    }
 }
