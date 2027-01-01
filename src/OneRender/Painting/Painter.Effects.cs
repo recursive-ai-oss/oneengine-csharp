@@ -1001,6 +1001,9 @@ public sealed partial class Painter
 
     // ------------------------------------------------------------------ mask
 
+    // The positioning area of the mask layer being painted, when it is not one of the element's own boxes.
+    private RectF? _layerOrigin;
+
     private bool PaintMask(int f, in ComputedValues v, in BoxGeometry g)
     {
         MaskSpec mask = v.Mask;
@@ -1051,7 +1054,14 @@ public sealed partial class Painter
 
             _list.PushMaskLayer(Id2(f, PartMaskLayer, i), mode == MaskModeKind.Luminance ? MaskLayerMode.Luminance : MaskLayerMode.Alpha, (MaskCompositeOp)(int)comp);
             _scopes++;
+            // SVG 2 §13.5: a foreignObject's view-box is its svg's viewport, not its own box.
+            if ((mask.ViewBoxOrigins & (1u << (i % mask.Origins.Length))) != 0 && _boxes.TryForeignFrame(_tree.BoxOf(f), out _))
+            {
+                _layerOrigin = ReferenceBox(GeometryBox.ViewBox, f, in v, in g, out _);
+            }
+
             PaintLayer(f, i, in layerValues, in g, image, cur, false, default);
+            _layerOrigin = null;
             _list.PopMaskLayer();
             _scopes--;
         }
