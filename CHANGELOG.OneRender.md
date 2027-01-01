@@ -10,6 +10,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A fixed box at its static position under a filtered, relatively positioned inline box moves by the inline box's offset once.
 - Balanced columns are as tall as the content with `break-inside: avoid` inside a positioned box.
 - In a nested multi-column container, a row of columns before a spanner is as tall as its positioned content asks.
+### Fixed (positioned boxes in grids)
+
+- A grid line placement whose start and end lines are the same line spans one track for a positioned box too, as in Chrome, instead of reaching the padding edge.
 
 ### Fixed (grid and flex containers cut by columns and pages)
 

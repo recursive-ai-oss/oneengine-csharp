@@ -61,4 +61,25 @@ public class LayoutPairingTests
             BlockLayoutEngine.ContainedLayoutEnabled = wasContained;
         }
     }
+
+    // A layout of part of a tree keeps the borders of the fragments it gave up: they are no difference to the next layout.
+    [Fact]
+    public void BordersOfAFragmentGivenUpDoNotKeepTwoTreesApart()
+    {
+        var fonts = FontProviders.CreateDefault();
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><style>body{margin:0;font:14px/20px sans-serif}table{border-collapse:collapse}td{border:1px solid}</style>"
+            + "<body><table><tr><td>a<td>b</table><div id=at></div><div>tail</div>");
+        using InteractivePage page = InteractivePage.Create(document, new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H }, null);
+        FragmentTree tree = page.Page.Fragments;
+        int bordered = Enumerable.Range(0, tree.Count).First(i => tree.TryGetTableBorders(i, out _));
+        Assert.True(tree.TryGetTableBorders(bordered, out TableBorderPaint paint));
+        // What a slot that was given up leaves.
+        tree.SetTableBorders(tree.Count, in paint);
+
+        document.GetElementById("at").SetInnerHtml("<b style='display:block'>new</b>");
+        page.Flush();
+
+        LayoutDelta delta = page.Page.Updater!.LayoutDelta;
+        Assert.True(delta.Mapped, $"why {delta.Why} map {delta.MapWhy}");
+    }
 }

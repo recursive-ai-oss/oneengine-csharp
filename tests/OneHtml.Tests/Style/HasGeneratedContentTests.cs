@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using RecursiveAI.OneHtml.Css;
+using RecursiveAI.OneHtml.Selectors;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -79,6 +80,18 @@ public class HasGeneratedContentTests
         DocumentStyles styles = DocumentStyles.Create(doc);
         Assert.All(Elements(doc), e => Assert.All(Kinds, k => Assert.Equal(Box(DocumentStyles.Create(doc).GetPseudoStyle(e, k)), styles.HasGeneratedContent(e, k))));
         Assert.Equal(3, Elements(doc).Sum(e => Kinds.Count(k => styles.HasGeneratedContent(e, k))));
+    }
+
+    // CSS Scoping 1 section 3.3: ::backdrop is tree-abiding, so it may follow ::slotted().
+    [Fact]
+    public void A_slotted_backdrop_rule_styles_the_backdrop()
+    {
+        Document doc = Document.Parse("<!DOCTYPE html><div><template shadowrootmode=open><style>::slotted(dialog)::backdrop{background-color:green}</style>"
+            + "<slot></slot></template><dialog></dialog></div>");
+        Node dialog = doc.Root.QuerySelector("dialog");
+        DocumentStyles styles = DocumentStyles.Create(doc, new StyleContext { FormState = FormStateOverrides.Empty.WithModal(dialog, true) });
+        ComputedStyle? backdrop = styles.GetPseudoStyle(dialog, PseudoElementKind.Backdrop);
+        Assert.Equal("rgb(0, 128, 0)", backdrop!.GetComputedValue("background-color"));
     }
 
     [Theory]
