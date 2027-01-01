@@ -12,6 +12,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The content size of a replaced flex item is its natural one whatever width or height it states, and a border-box size transfers through a natural ratio by the content box.
 - A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
 - A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
+### Fixed (kerning against removed spaces, first lines with emphasis marks)
+
+- A collapsible space removed at the end of a block or before a forced break no longer kerns against the letter before it when the two are in different inline boxes, or when the space ends a text run before a line break (CSS Text 3 section 4.1.2).
+- Emphasis marks and ruby annotations on the first line of a block grow the line by what the margin before the block does not cover, instead of overflowing the top of the block.
+
 ### Changed (svg drawings)
 
 - A failed SVG decode is cached, so a drawing that cannot be decoded is not decoded again for every frame.

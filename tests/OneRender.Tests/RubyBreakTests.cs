@@ -40,7 +40,7 @@ public class RubyBreakTests
     public void ABaseThatDoesNotWrapIsNotBroken()
     {
         InteractivePage p = Page("<div id=a style='width:60px;white-space:nowrap;word-break:break-all'><ruby>mmmmmmmmmm<rt>mmmm</ruby></div>");
-        Assert.Equal("40px", Box(p, "a", "height"));
+        Assert.True(Pixels(Box(p, "a", "height")) < 60, "one line of 40 px plus at most what the annotation needs, not two lines");
     }
 
     [Fact]

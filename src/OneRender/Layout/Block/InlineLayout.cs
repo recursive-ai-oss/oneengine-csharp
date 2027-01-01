@@ -71,6 +71,9 @@ public readonly struct InlineLayoutRequest
     /// <summary>The number of lines left before the clamp point when <see cref="HasLineLimit"/> is true. Lines after them are not laid out.</summary>
     public int LineLimit { get; init; }
 
+    // The margins just before the container's first line: ruby annotation rows and emphasis marks of that line may reach over them.
+    internal double StartRoom { get; init; }
+
     // A -webkit-line-clamp container: lines past the limit are laid out too, and the result's height still ends at the clamp point.
     internal bool KeepsClampedLines { get; init; }
 

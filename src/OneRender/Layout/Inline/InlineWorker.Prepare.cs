@@ -1120,6 +1120,31 @@ internal sealed partial class InlineWorker
         return sum;
     }
 
+    // Whether text element i is nothing but a collapsible space that the end of the paragraph or a forced break removes (CSS Text 3
+    // section 4.1.2): it takes no part in shaping the text before it. Collapsing leaves at most one such space between two pieces of
+    // content, so the walk over what follows is not repeated.
+    private bool IsRemovedSpace(int i)
+    {
+        ref readonly Elem e = ref _el[i];
+        for (int c = e.Start; c < e.Start + e.Len; c++)
+        {
+            if (_t[c] != ' ' || (_cf[c] & CfCollapsible) == 0)
+            {
+                return false;
+            }
+        }
+
+        for (int k = i + 1; k < _elN; k++)
+        {
+            if (_el[k].Kind is not (EK.Open or EK.Close or EK.Float))
+            {
+                return _el[k].Kind == EK.Newline;
+            }
+        }
+
+        return true;
+    }
+
     // CSS Text 3 section 4.4 / CSS Fonts 4 section 6.4: text in adjacent inline boxes that use the same font XX
     private void ComputeTails(int from)
     {
@@ -1157,7 +1182,7 @@ internal sealed partial class InlineWorker
                         between = FacingEdges(prev, i);
                     }
 
-                    if (between == 0 && p.Start + p.Len == e.Start && (_opp[e.Start] == OppNone || _t[e.Start - 1] == ' ' || (_cf[e.Start - 1] & CfShy) != 0) && e.Box != p.Box && ((p.Flags ^ e.Flags) & EF.Rtl) == 0)
+                    if (between == 0 && !IsRemovedSpace(i) && p.Start + p.Len == e.Start && (_opp[e.Start] == OppNone || _t[e.Start - 1] == ' ' || (_cf[e.Start - 1] & CfShy) != 0) && e.Box != p.Box && ((p.Flags ^ e.Flags) & EF.Rtl) == 0)
                     {
                         ref readonly ComputedValues pv = ref V(p.Box);
                         ref readonly ComputedValues ev = ref V(e.Box);
