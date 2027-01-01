@@ -65,7 +65,7 @@ public class PointerGestureTests
         Touch(page, PointerAction.Move, 80, 50);
         Touch(page, PointerAction.Move, 100, 50);
         Touch(page, PointerAction.Up, 100, 50);
-        Assert.Equal(["pointerdown@t", "pointercancel@t", "touchmove@t", "touchend@t"], log);
+        Assert.Equal(["pointerdown@t", "touchmove@t", "pointercancel@t", "touchmove@t", "touchend@t"], log);
     }
 
     [Theory]

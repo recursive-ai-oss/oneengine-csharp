@@ -291,15 +291,26 @@ public sealed partial class InteractivePage
 
                 if (touch)
                 {
-                    if (slot is not null && TryStartTouchPan(slot, target, in input, ref outcome))
-                    {
-                        break;
-                    }
-
                     FirePointerOnly("pointermove", true, true, target, in input, default);
-                    if (!FireTouch("touchmove", slot, in input) && slot is not null)
+                    // As Chrome: the touchmove that leaves the slop is heard before the browser takes the contact to scroll, and one
+                    // that is canceled keeps only its own movement from scrolling.
+                    bool canceled = HearsTouchMove(slot) && !FireTouch("touchmove", slot, in input);
+                    if (slot is not null)
                     {
-                        slot.PanBlocked = true;
+                        slot.MoveCanceled = canceled;
+                        if (canceled)
+                        {
+                            slot.PanFromX = input.X;
+                            slot.PanFromY = input.Y;
+                        }
+                        else
+                        {
+                            FlushPending();
+                            if (TryStartTouchPan(slot, Renode(target), in input, ref outcome))
+                            {
+                                break;
+                            }
+                        }
                     }
                 }
                 else
@@ -329,9 +340,10 @@ public sealed partial class InteractivePage
                         _touchMouse = false;
                     }
 
-                    slot.DownX = slot.LastX = input.X;
-                    slot.DownY = slot.LastY = input.Y;
+                    slot.DownX = slot.LastX = slot.PanFromX = input.X;
+                    slot.DownY = slot.LastY = slot.PanFromY = input.Y;
                     slot.Panning = false;
+                    slot.MoveCanceled = false;
                 }
 
                 if (input.Button == 0 && (outcome & InputOutcome.DefaultPrevented) == 0 && hitFragment >= 0)
@@ -423,6 +435,9 @@ public sealed partial class InteractivePage
             or InnerDisplay.TableColumn or InnerDisplay.TableColumnGroup);
     }
 
+    // Within the touch slop a movement is not yet a gesture: Chrome sends no touchmove for it unless the touchstart was canceled.
+    private static bool HearsTouchMove(PointerSlot? slot) => slot is null || !slot.Active || slot.Moved || slot.TouchCanceled;
+
     // A contact that has moved past the touch slop in a direction its touch-action allows is taken over by the browser, whether or not
     // anything can scroll that way (Chrome): the page gets a pointercancel and the content scrolls with the finger from then on. A gesture of
     // two or more contacts is taken only where touch-action allows pinch-zoom, and then all of them are.
@@ -473,7 +488,7 @@ public sealed partial class InteractivePage
         // The content moves against the finger.
         bool wasDeferred = DeferScrollEvents;
         DeferScrollEvents = true;
-        bool moved = DragScroll(down.Fragment.Index, horizontal ? -dx : 0, vertical ? -dy : 0);
+        bool moved = DragScroll(down.Fragment.Index, horizontal ? slot.PanFromX - input.X : 0, vertical ? slot.PanFromY - input.Y : 0);
         DeferScrollEvents = wasDeferred;
         // In a frame, a page around this one may have something to scroll where this one has nothing.
         if (!moved && _framed)
@@ -572,7 +587,11 @@ public sealed partial class InteractivePage
         {
             case PointerAction.Move:
                 FirePointerOnly("pointermove", true, true, target, in input, default);
-                FireTouch("touchmove", slot, in input);
+                if (HearsTouchMove(slot))
+                {
+                    FireTouch("touchmove", slot, in input);
+                }
+
                 break;
             case PointerAction.Down:
                 if (slot is not null && IsTouch(in input))

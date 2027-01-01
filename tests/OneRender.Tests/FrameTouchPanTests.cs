@@ -42,4 +42,29 @@ public class FrameTouchPanTests
         Assert.Equal(innerScrolls, inner.Scroll.ViewportY > 0);
         Assert.Equal(outerScrolls || innerScrolls, log.Count > 0);
     }
+
+    // A touchmove the frame's page cancels keeps that movement from the page around it too, and no more than that.
+    [Fact]
+    public void ACanceledTouchMoveInAFrameKeepsOnlyItsOwnMovementFromThePageAroundIt()
+    {
+        InteractivePage inner = InteractivePage.Create("<!DOCTYPE html><body style=margin:0><div style='height:20px'>x</div>", new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 100 });
+        int moves = 0;
+        inner.Events.AddEventListener(EventTarget.Window, "touchmove", e =>
+        {
+            if (++moves == 1)
+            {
+                e.PreventDefault();
+            }
+        }, new EventListenerOptions { NonPassive = true });
+        InteractivePage outer = InteractivePage.Create("<!DOCTYPE html><body style=margin:0><iframe style='display:block;border:0;width:200px;height:100px'></iframe><div style='height:2000px'></div>",
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 300, ViewportHeight = 200, FrameHost = new Host(inner) });
+        void Finger(PointerAction action, double y) =>
+            outer.HandlePointer(new PointerInput { Action = action, X = 50, Y = y, Button = 0, Buttons = action == PointerAction.Up ? MouseButtons.None : MouseButtons.Primary, PointerId = 1, PointerType = "touch" });
+
+        Finger(PointerAction.Down, 90);
+        Finger(PointerAction.Move, 60);
+        Assert.Equal(0, outer.Scroll.ViewportY);
+        Finger(PointerAction.Move, 40);
+        Assert.Equal(20, outer.Scroll.ViewportY);
+    }
 }
