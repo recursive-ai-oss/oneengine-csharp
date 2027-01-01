@@ -720,9 +720,10 @@ public sealed partial class BlockLayoutEngine
         {
             baseSize = basis;
         }
-        else if (replaced && double.IsNaN(crossS) && ratio > 0 && !double.IsNaN(crossForRatio))
+        else if (replaced && (double.IsNaN(crossS) || contentBasis || iv.FlexBasis.Kind is not (LengthKind.Auto or LengthKind.CalcSize)) && ratio > 0 && !double.IsNaN(crossForRatio))
         {
-            // Flexbox §9.8: a stretched item's cross size is definite, so the natural ratio carries it to the main size.
+            // Flexbox §9.8: a definite cross size (the style's, or a stretched item's) reaches the main size through the natural ratio. Where the
+            // basis is content, which a percentage of an indefinite height is too (§9.2 step 3), the specified height has no part in it.
             baseSize = Math.Max(0, row ? crossForRatio * ratio : crossForRatio / ratio);
         }
         else if (replaced)

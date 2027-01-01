@@ -13,6 +13,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An SVG image with a width or a height of zero keeps that zero instead of taking a default width or the size its `viewBox` would give; when stretched, the `viewBox` still gives the ratio.
 - A named grid area that a subgrid covers only in part names the subgrid's first or last line.
 - `position-anchor` from a `::slotted()` rule finds the anchor name declared in the same shadow tree when several hosts share the style sheet.
+- A scroll container nested in a vertical-rl or sideways-lr box starts its content beside the scrollbar, as a flow root does.
+- A vertical flex container with a reversed main axis gets the scrollbar for what overflows past its start.
+- A replaced flex item whose basis is content, which a percentage of an indefinite height is, takes its main size from its definite cross size through its ratio.
 
 ### Fixed (positioned boxes in grids)
 
