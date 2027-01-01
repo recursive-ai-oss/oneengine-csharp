@@ -12,6 +12,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The content size of a replaced flex item is its natural one whatever width or height it states, and a border-box size transfers through a natural ratio by the content box.
 - A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
 - A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
+### Fixed (pages of one point)
+
+- Print pages may be 1 pt on a side. Under 3 pt, the PDF keeps a 3 pt media box and shows the page size through the crop box.
+
 ### Fixed (touch panning)
 
 - As in Chrome: no touchmove inside the touch slop unless touchstart was canceled; the touchmove that leaves it is heard before the page scrolls; canceling a touchmove keeps that movement alone from scrolling, not the rest of the contact.

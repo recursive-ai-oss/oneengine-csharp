@@ -7,6 +7,15 @@ namespace OneRender.Pdf.Tests;
 /// <summary>Hostile or oversized input fails cleanly with a typed exception, or is bounded, and never hangs.</summary>
 public class LimitTests
 {
+    // Chrome prints a page of 1 pt by 1 pt (WebDriver's smallest); 96 CSS px are 72 pt.
+    [Fact]
+    public void APageOfOnePointIsWritten()
+    {
+        byte[] pdf = HtmlPdf.ToPdf("<!DOCTYPE html>", new HtmlPdfOptions { Page = new PdfPageSetup(4.0 / 3, 4.0 / 3) });
+        using OnePdf.PdfDocument doc = OnePdf.PdfDocument.Open(pdf);
+        Assert.Equal((1, 1), (doc.Pages[0].CropBox.Width, doc.Pages[0].CropBox.Height));
+    }
+
     [Theory]
     [InlineData(0, 100)]
     [InlineData(100, -5)]
