@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (grid and flex containers cut by columns and pages)
 
+- Positioned boxes inside a filtered or `will-change: transform` box are cut by columns and pages with it.
 - An absolutely positioned box in a relatively positioned inline box is cut where the flow put it; the inline box's offset moves each piece afterwards.
 - A grid container's top border and padding are cut where the container starts when its first row does not fit there.
 - A row gutter that an item spans is kept at a break; what starts right after it reaches up to the break.

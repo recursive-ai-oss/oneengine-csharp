@@ -170,4 +170,17 @@ public class MulticolBreakEdgeTests
         Assert.Equal(50, a.Y, 2);
         Assert.Equal(100, a.Height, 2);
     }
+
+    [Theory]
+    [InlineData("fixed")]
+    [InlineData("absolute")]
+    public void APositionedBoxHeldByAWillChangeTransformIsCutByTheColumns(string position)
+    {
+        // CSS Will Change 1 section 2: the property makes the box a containing block, so what it holds is fragmented with it.
+        var img = OneRender.Image.HtmlRender.ToImage("<!DOCTYPE html><body style='margin:0'><div style='columns:3;width:100px;gap:20px;column-fill:auto;height:100px'>"
+            + $"<div style='will-change:transform;height:300px'><div style='position:{position};width:100%;height:300px;background:blue'></div></div></div>",
+            new OneRender.Image.HtmlRenderOptions { Width = 100, Height = 100 });
+        Assert.Equal(255, img.Pixels[(((50 * img.Width) + 90) * 4) + 2]);
+        Assert.Equal(0, img.Pixels[((50 * img.Width) + 90) * 4]);
+    }
 }
