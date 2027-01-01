@@ -10,7 +10,7 @@ namespace OneRender.Painting;
 // from that fragment, so what stands in the list afterwards is what a full paint writes there.
 //
 // A stacking context is left to a full paint when anything of it is painted outside that stretch, or anything around it reaches in: a clip, scroll,
-// sticky or anchored box above or a scrolling, sticky, anchored or fixed one inside, blending or a backdrop filter, a 3D context, the top layer,
+// sticky or anchored box above or a sticky, anchored or fixed one inside, collapsed table borders inside, blending or a backdrop filter, a 3D context, the top layer,
 // editing, or a box above that paints from what is below it.
 public sealed partial class Painter
 {
@@ -125,7 +125,7 @@ public sealed partial class Painter
             Visit(f);
         }
 
-        if (_tree.HasTableBorders || Diagnostics.Items.Count != said || _has3D || _scrollingPerspective || _escapes.Count != 0
+        if (Diagnostics.Items.Count != said || _has3D || _scrollingPerspective || _escapes.Count != 0
             || (_flags[r] & FlagStackingContext) == 0 || (FragmentKind)_tree.KindOf(r) != FragmentKind.Box || _hid[r] != 0 || IsTopLayer(r))
         {
             return false;
@@ -139,7 +139,7 @@ public sealed partial class Painter
 
         for (int f = r; f >= 0; f = NextInside(f, r))
         {
-            if ((_flags[f] & (FlagScrollable | FlagSticky | FlagAnchor)) != 0)
+            if ((_flags[f] & (FlagSticky | FlagAnchor)) != 0)
             {
                 return false;
             }
@@ -152,7 +152,8 @@ public sealed partial class Painter
 
             Box b = _boxes.Make(box);
             if (b.Values.Position == PositionKind.Fixed || !b.Values.BackdropFilter.IsNone || b.Values.MixBlendMode != BlendMode.Normal && f == r
-                || IsTopLayer(f) || b.Kind == BoxKind.Replaced && !b.IsAnonymous && b.Node.Replaced == ReplacedKind.Embedded)
+                || IsTopLayer(f)
+                || b.Context == FormattingContext.Table && b.Values.BorderCollapse == BorderCollapseKind.Collapse || b.Kind == BoxKind.Replaced && !b.IsAnonymous && b.Node.Replaced == ReplacedKind.Embedded)
             {
                 return false;
             }
@@ -224,7 +225,7 @@ public sealed partial class Painter
 
         for (int f = r; f >= 0; f = NextInside(f, r))
         {
-            if ((_jflags[f] & JReported) != 0 || (_flags[f] & (FlagScrollable | FlagSticky | FlagAnchor)) != 0)
+            if ((_jflags[f] & JReported) != 0 || (_flags[f] & (FlagSticky | FlagAnchor)) != 0)
             {
                 return false;
             }
@@ -376,7 +377,10 @@ public sealed partial class Painter
         return at;
     }
 
-    // Forgets the records for scrolling and animation whose items lie in a stretch that goes away. Only those of animations can be: false otherwise.
+    // The records a context painted alone can make and give up: those of its scroll containers and its animations.
+    private static bool MadeByAContext(byte kind) => kind is PatchScrollKind or PatchThumbKind or PatchAnimTransformKind or PatchAnimOpacityKind or PatchAnimSvgKind;
+
+    // Forgets the records for scrolling and animation whose items lie in a stretch that goes away; false when one of another kind does.
     private bool DropEntries(int start, int end)
     {
         for (int k = _patchCount - 1; k >= 0; k--)
@@ -392,7 +396,7 @@ public sealed partial class Painter
                 continue;
             }
 
-            if (_patch[k].Kind is not (PatchAnimTransformKind or PatchAnimOpacityKind or PatchAnimSvgKind))
+            if (!MadeByAContext(_patch[k].Kind))
             {
                 return false;
             }
@@ -447,7 +451,7 @@ public sealed partial class Painter
         bool sound = _list.EndStage() && !_noPatch && Diagnostics.Items.Count == said && Diagnostics.Dropped == 0;
         for (int k = entries; k < _patchCount && sound; k++)
         {
-            sound = _patch[k].Kind is PatchAnimTransformKind or PatchAnimOpacityKind or PatchAnimSvgKind;
+            sound = MadeByAContext(_patch[k].Kind);
         }
 
         if (!sound)

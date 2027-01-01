@@ -11,12 +11,15 @@ public sealed class PatchSpliceTests
 {
     private const string Style = "<style>body{margin:8px;font-size:10px}p{margin:2px 0}"
         + ".pop{position:absolute;z-index:5;left:40px;top:30px;width:150px;background:#fed;border:1px solid #333}"
-        + ".pop div{overflow:hidden;height:14px}.pop b{position:relative;z-index:1}.tip{position:absolute;left:200px;top:10px;width:60px;background:#def}</style>";
+        + ".pop div{overflow:hidden;height:14px}.pop b{position:relative;z-index:1}.pop .long{overflow:hidden;height:12px}.tip{position:absolute;left:200px;top:10px;width:60px;background:#def}</style>";
 
     private static readonly string Filler = string.Concat(Enumerable.Range(0, 8).Select(i => "<p id=p" + i + ">more " + i + "</p>"));
 
+    // Text enough that painting a popup many times over stays far from the payload a list is rebuilt at.
+    private static readonly string Article = "<p style='font-size:4px'>" + string.Concat(Enumerable.Repeat("words of the article under the pointer ", 60)) + "</p>";
+
     private static PatchReachTests.View Make(string before = "", string after = "") =>
-        new(Style + "<p id=head style='background:#eee'>head</p>" + before + Filler + after);
+        new(Style + "<p id=head style='background:#eee'>head</p>" + before + Filler + Article + after);
 
     private static MutableNode Popup(PatchReachTests.View view, string style, string? parent = null)
     {
@@ -34,6 +37,10 @@ public sealed class PatchSpliceTests
         popup.AppendChild(picture);
         popup.AppendChild(extract);
         popup.AppendChild(faded);
+        MutableNode scroller = view.Document.CreateElement("p");
+        scroller.SetAttribute("class", "long");
+        scroller.AppendChild(view.Document.CreateTextNode("an extract that is longer than the two lines its box has room for, so there is something to scroll"));
+        popup.AppendChild(scroller);
         (parent is null ? view.Document.Root.QuerySelector("body") : view.Element(parent)).AppendChild(popup);
         return popup;
     }
@@ -75,6 +82,22 @@ public sealed class PatchSpliceTests
             view.Check(true, "removed");
             TouchTheRest(view, "removed", round + 5);
         }
+    }
+
+    // Wikipedia's tables: borders collapsed elsewhere on the page do not keep a popup from being painted alone.
+    [Fact]
+    public void APopupOnAPageWithCollapsedTablesIsPatched()
+    {
+        PatchReachTests.View view = Make(after: "<table style='border-collapse:collapse'><tr><td style='border:1px solid red'>cell</td></tr></table>");
+        MutableNode popup = Popup(view, "opacity:.5");
+        int units = view.Painter.SplicedUnits;
+        view.Check(true, "added");
+        popup.SetAttribute("style", "opacity:1");
+        view.Check(true, "opaque");
+        popup.Remove();
+        view.Check(true, "removed");
+        Assert.True(view.Painter.SplicedUnits > units, "the popup was not painted as a whole");
+        TouchTheRest(view, "removed", 2);
     }
 
     [Fact]
