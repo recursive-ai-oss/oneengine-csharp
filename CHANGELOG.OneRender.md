@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in grids)
+
+- A grid line placement whose start and end lines are the same line spans one track for a positioned box too, as in Chrome, instead of reaching the padding edge.
+
 ### Fixed (grid and flex containers cut by columns and pages)
 
 - Positioned boxes inside a filtered or `will-change: transform` box are cut by columns and pages with it.
