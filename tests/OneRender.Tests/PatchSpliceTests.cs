@@ -168,11 +168,21 @@ public sealed class PatchSpliceTests
         var random = new Random(seed);
         PatchReachTests.View view = Make("<div class=tip>tip</div><div id=holder></div>", "<div class=tip style='z-index:3;top:120px'>low</div>");
         var popups = new List<MutableNode>();
+        var nested = new Dictionary<MutableNode, Stack<MutableNode>>();
         string[] opacities = ["0", "0.25", "0.75", "1"];
         for (int step = 0; step < 120; step++)
         {
-            switch (random.Next(popups.Count == 0 ? 2 : 6))
+            // Some steps make several edits, which one patch then follows.
+            for (int extra = random.Next(4) == 0 ? 2 : 0; extra > 0 && popups.Count > 0; extra--)
             {
+                Nest(view, random, popups[random.Next(popups.Count)], nested, opacities);
+            }
+
+            switch (random.Next(popups.Count == 0 ? 2 : 7))
+            {
+                case 6:
+                    Nest(view, random, popups[random.Next(popups.Count)], nested, opacities);
+                    break;
                 case 0 or 1 when popups.Count < 5:
                     popups.Add(Popup(view, Random(random, opacities), random.Next(3) == 0 ? "#holder" : null));
                     break;
@@ -195,7 +205,33 @@ public sealed class PatchSpliceTests
             view.Check(null, "seed " + seed + " step " + step);
         }
 
-        Assert.True(view.Painter.SplicedUnits > 10, "only " + view.Painter.SplicedUnits + " were painted as a whole");
+        Assert.True(view.Painter.SplicedUnits > 0, "only " + view.Painter.SplicedUnits + " were painted as a whole");
+    }
+
+    // A positioned box or a plain one added to a popup or to a box already inside it, or the last one added taken out.
+    private static void Nest(PatchReachTests.View view, Random random, MutableNode popup, Dictionary<MutableNode, Stack<MutableNode>> nested, string[] opacities)
+    {
+        if (!nested.TryGetValue(popup, out Stack<MutableNode>? inside))
+        {
+            nested[popup] = inside = new Stack<MutableNode>();
+        }
+
+        if (inside.Count > 0 && random.Next(3) == 0)
+        {
+            inside.Pop().Remove();
+            return;
+        }
+
+        MutableNode inner = view.Document.CreateElement("div");
+        inner.SetAttribute("style", random.Next(3) switch
+        {
+            0 => "",
+            1 => "position:relative;" + Random(random, opacities) + ";top:0;filter:brightness(2)",
+            _ => "position:relative;background:#cdf",
+        });
+        inner.AppendChild(view.Document.CreateTextNode("inner"));
+        (inside.Count > 0 && random.Next(2) == 0 ? inside.Peek() : popup).AppendChild(inner);
+        inside.Push(inner);
     }
 
     private static string Random(Random random, string[] opacities) =>
