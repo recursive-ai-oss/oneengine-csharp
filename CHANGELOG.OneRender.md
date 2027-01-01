@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (scroll size across columns)
+
+- `scrollWidth` and `scrollHeight` of a box split over columns measure its content with the columns laid end to end.
+
 ### Fixed (keyword cross sizes)
 
 - A row flex item with `height: stretch` is measured at the line height it fills, so percentages inside it count in its width.
