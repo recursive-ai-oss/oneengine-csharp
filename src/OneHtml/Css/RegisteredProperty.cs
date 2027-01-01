@@ -791,7 +791,8 @@ public sealed class RegisteredProperty
 
             string url = r.StringValue(at);
             if (url.Length == 0 || url[0] == '#' || Uri.TryCreate(url, UriKind.Absolute, out Uri? already) && !already.IsFile
-                || !Uri.TryCreate(sheet, url, out Uri? full))
+                || !Uri.TryCreate(sheet, url, out Uri? full)
+                || OneRender.ResourceAddress.IsDangling(url, sheetUrl))
             {
                 continue;
             }

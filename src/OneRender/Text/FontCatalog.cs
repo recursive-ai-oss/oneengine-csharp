@@ -1081,6 +1081,12 @@ public sealed partial class FontCatalog
                 continue;
             }
 
+            if (ResourceAddress.IsDangling(src.Value, rule.BaseUrl))
+            {
+                Diagnostics.Report(new TextDiagnostic(TextDiagnosticKind.SourceSkipped, Subject: src.Value, Detail: "The address has a line break or tab and a \"<\", and is not loaded."));
+                continue;
+            }
+
             string address = src.Modifiers is { } m && (_keys ?? Resolver) is { } host && !src.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
                 ? host.AddressWithModifiers(rule.BaseUrl is null ? src.Value : ResourceAddress.Resolve(rule.BaseUrl, src.Value), m)
                 : src.Value;

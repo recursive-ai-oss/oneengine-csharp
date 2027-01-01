@@ -14,6 +14,7 @@ public sealed partial class InteractivePage
     // The frame the pointer is in (or that holds a pressed pointer), where its content box starts, and the frame that has keyboard focus.
     private InteractivePage? _pointerFrame;
     private double _frameOriginX;
+    private double _frameZoom = 1;
     private double _frameOriginY;
     private InteractivePage? _focusFrame;
 
@@ -356,10 +357,11 @@ public sealed partial class InteractivePage
     }
 
     // The frame under a viewport point: its page, the point in the frame's viewport, and the element of this page that holds it.
-    private bool TryFrameAt(double x, double y, out InteractivePage? frame, out double originX, out double originY, out Node holder, out int fragment)
+    private bool TryFrameAt(double x, double y, out InteractivePage? frame, out double originX, out double originY, out double zoom, out Node holder, out int fragment)
     {
         frame = null;
         originX = originY = 0;
+        zoom = 1;
         holder = default;
         fragment = -1;
         // A frame inserted since the page was built has nothing that shows it yet: a paint would, and input does not wait for one.
@@ -390,6 +392,7 @@ public sealed partial class InteractivePage
         // The origin is where the frame's viewport starts in this page's viewport.
         originX = x - cx;
         originY = y - cy;
+        zoom = NestedFrames.ZoomOf(el);
         holder = hit.Node;
         fragment = f.Index;
         return true;
@@ -420,14 +423,14 @@ public sealed partial class InteractivePage
         }
 
         InteractivePage? frame = null;
-        double ox = 0, oy = 0;
+        double ox = 0, oy = 0, zoom = 1;
         Node holder = default;
         if (_pointerFrame is not null && !StillShows(_pointerFrame, _pointerHolder))
         {
             _pointerFrame = null;
         }
 
-        bool inside = input.Action != PointerAction.Leave && !HeldByThisDocument(in input) && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out holder, out _);
+        bool inside = input.Action != PointerAction.Leave && !HeldByThisDocument(in input) && TryFrameAt(input.X, input.Y, out frame, out ox, out oy, out zoom, out holder, out _);
         // The release has no button down any more, and is the frame's all the same.
         if (!inside && _pointerFrame is not null && (input.Action is PointerAction.Up or PointerAction.Cancel && _pressInFrame
             || input.Buttons != MouseButtons.None && input.Action is PointerAction.Move or PointerAction.Up or PointerAction.Cancel))
@@ -436,6 +439,7 @@ public sealed partial class InteractivePage
             frame = _pointerFrame;
             ox = _frameOriginX;
             oy = _frameOriginY;
+            zoom = _frameZoom;
             inside = true;
         }
 
@@ -464,6 +468,7 @@ public sealed partial class InteractivePage
 
         _frameOriginX = ox;
         _frameOriginY = oy;
+        _frameZoom = zoom;
         frame!._shownBy = (this, holder.IsNull ? _pointerHolder : holder);
         _lastX = input.X;
         _lastY = input.Y;
@@ -478,7 +483,7 @@ public sealed partial class InteractivePage
             outcome |= SetHovered(holder, in input);
         }
 
-        PointerInput inner = input with { X = input.X - ox, Y = input.Y - oy };
+        PointerInput inner = input with { X = (input.X - ox) / zoom, Y = (input.Y - oy) / zoom };
         if (input.Action == PointerAction.Down && IsTouch(in input) && !input.NotPrimary)
         {
             _framePan = new FramePan { Id = EffectivePointerId(in input), DownX = input.X, DownY = input.Y };
@@ -603,12 +608,12 @@ public sealed partial class InteractivePage
     private bool TryRouteWheelToFrame(in WheelInput input, CancellationToken ct, out InputOutcome outcome)
     {
         outcome = InputOutcome.None;
-        if (!TryFrameAt(input.X, input.Y, out InteractivePage? frame, out double ox, out double oy, out _, out int fragment))
+        if (!TryFrameAt(input.X, input.Y, out InteractivePage? frame, out double ox, out double oy, out double zoom, out _, out int fragment))
         {
             return false;
         }
 
-        WheelInput inner = input with { X = input.X - ox, Y = input.Y - oy };
+        WheelInput inner = input with { X = (input.X - ox) / zoom, Y = (input.Y - oy) / zoom };
         InputOutcome o = frame!.HandleWheel(in inner, ct);
         outcome = FromFrame(o);
         if ((o & (InputOutcome.Scrolled | InputOutcome.DefaultPrevented)) != 0 || input.HostConsumed)

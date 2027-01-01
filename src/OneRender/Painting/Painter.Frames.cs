@@ -394,10 +394,12 @@ public sealed partial class Painter
             _scopes++;
         }
 
-        _list.PushTransform(Id2(f, PartFrameOrigin, 0), Matrix3x2.CreateTranslation(cr.X, cr.Y));
+        // A zoomed frame's document is laid out without the zoom (NestedFrames.ZoomOf) and drawn scaled by it.
+        float zoom = (float)NestedFrames.ZoomOf(box.Node);
+        _list.PushTransform(Id2(f, PartFrameOrigin, 0), Matrix3x2.CreateScale(zoom) * Matrix3x2.CreateTranslation(cr.X, cr.Y));
         _scopes += 2;
 
-        var options = new PaintOptions(cr.Width, cr.Height)
+        var options = new PaintOptions(cr.Width / zoom, cr.Height / zoom)
         {
             Form = child.Form,
             Editing = child.Form.ActiveView,
@@ -406,7 +408,7 @@ public sealed partial class Painter
             Scroll = child.Scroll,
             Images = child.Options.Images,
             Fonts = child.Options.Fonts,
-            DevicePixelRatio = _dpr,
+            DevicePixelRatio = _dpr * zoom,
             Tags = _tags,
             BaseUrl = child.Options.BaseUrl,
             Frames = child.NestedFrames,

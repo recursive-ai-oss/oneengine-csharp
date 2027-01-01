@@ -210,7 +210,7 @@ internal static class ScriptEffects
         a.IterationStart = Math.Min(timing.IterationStart, EffectTiming.MaxIterations);
         a.Iterations = double.IsPositiveInfinity(timing.Iterations) ? timing.Iterations : Math.Min(timing.Iterations, EffectTiming.MaxIterations);
         a.DurationAuto = double.IsNaN(timing.Duration);
-        a.Duration = a.DurationAuto ? 0 : EffectTiming.ClampTime(timing.Duration);
+        a.Duration = a.DurationAuto ? 0 : double.IsPositiveInfinity(timing.Duration) ? timing.Duration : EffectTiming.ClampTime(timing.Duration);
         a.FillAuto = timing.Fill == AnimationFill.Auto;
         a.Fill = timing.Fill switch
         {

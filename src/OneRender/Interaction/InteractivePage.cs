@@ -325,7 +325,8 @@ public sealed partial class InteractivePage : IDisposable
 
             page = child;
             frames = child.NestedFrames;
-            if (!tester.HitTest(cx, cy, out cur))
+            double zoom = NestedFrames.ZoomOf(el);
+            if (!tester.HitTest(cx / zoom, cy / zoom, out cur))
             {
                 element = child.Document.DocumentElement;
                 break;

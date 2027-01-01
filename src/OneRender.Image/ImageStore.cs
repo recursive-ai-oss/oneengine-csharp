@@ -57,8 +57,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
     /// <exception cref="ArgumentNullException"><paramref name="resources"/> is null.</exception>
     public ImageStore(Func<string, byte[]?> resources, string? baseUrl = null)
     {
+        // Every file is asked for through here, the address resolved or as written; one with dangling markup is never asked for.
         ArgumentNullException.ThrowIfNull(resources);
-        _resources = resources;
+        _resources = address => OneRender.ResourceAddress.IsDangling(address, baseUrl) ? null : resources(address);
         _baseUrl = baseUrl;
     }
 
@@ -512,7 +513,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
         SvgFile? file = null;
         string? fileAddress = null;
         byte[]? bytes = null;
-        if (SvgFragment.TrySplit(address, out string bare, out string fragment))
+        // Asked of the whole address as written: the "<" may be in the fragment, which is split off below.
+        string source = OneRender.ResourceAddress.IsDangling(address, _baseUrl) ? "data:," : address;
+        if (SvgFragment.TrySplit(source, out string bare, out string fragment))
         {
             fileAddress = ResourceAddress.Resolve(_baseUrl, bare);
             lock (_gate)
@@ -523,13 +526,13 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             if (file is null)
             {
                 // A data: address has no entry of its own with the fragment on: a host that decodes it would take the fragment for content.
-                bytes = (bare.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : _resources(ResourceAddress.Resolve(_baseUrl, address)))
+                bytes = (bare.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : _resources(ResourceAddress.Resolve(_baseUrl, source)))
                     ?? _resources(fileAddress) ?? ResourceAddress.DecodeDataUrl(bare);
             }
         }
         else
         {
-            bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? ResourceAddress.DecodeDataUrl(address);
+            bytes = _resources(ResourceAddress.Resolve(_baseUrl, source)) ?? ResourceAddress.DecodeDataUrl(source);
         }
 
         if (bytes is null && file is null && storedOrientation && _byAddress.TryGetValue(address, out int upright))
