@@ -57,6 +57,30 @@ public class ScrollbarRetryPatchTests
         }
     }
 
+    // A box that is new to the page and needs a bar runs the layout again, and nothing painted before has that bar.
+    [Theory]
+    [InlineData("visibility:hidden")]
+    [InlineData("background:#eee")]
+    public void ABarOfANewBoxIsNoChangeToWhatWasPainted(string style)
+    {
+        var fonts = FontProviders.CreateDefault();
+        MutableDocument document = MutableDocument.Parse("<!DOCTYPE html><body style='margin:0;font:14px/20px sans-serif'><div>head</div><div id=at></div><div>tail</div>");
+        using InteractivePage page = InteractivePage.Create(document, new HtmlPageOptions(fonts) { ViewportWidth = W, ViewportHeight = H, Scrollbars = ScrollbarMode.Classic }, null);
+        var painter = new Painter();
+        var list = new RetainedDisplayList();
+        var options = new PaintOptions(W, H) { Fonts = fonts, Scroll = page.Page.Scroll };
+        byte[] Pixels() => DisplayListRasterizer.Render(list.Current, W, H, new RasterOptions()).Pixels;
+        page.Repaint(painter, list, in options);
+        document.GetElementById("at").SetInnerHtml("<div style='overflow:auto;width:200px;height:40px;" + style + "'>a<br>b<br>c<br>d<br>e</div>");
+        page.Flush();
+        LayoutDelta delta = page.Page.Updater!.LayoutDelta;
+        Assert.True(delta.SpansPasses && (delta.Mapped || delta.Aligned), $"spans {delta.SpansPasses}, why {delta.Why} map {delta.MapWhy}");
+        page.Repaint(painter, list, in options);
+        byte[] shown = Pixels();
+        painter.Paint(page.Page.Fragments, list, in options);
+        Assert.True(shown.AsSpan().SequenceEqual(Pixels()), "a patched list differs from a painted one");
+    }
+
     // A bar that came is painted from the boxes, which no fragment shows: nothing is patched from such a layout.
     [Fact]
     public void ALayoutThatChangedTheBarsSaysNothing()

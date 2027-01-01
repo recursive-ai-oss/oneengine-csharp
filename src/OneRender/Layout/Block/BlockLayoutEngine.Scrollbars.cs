@@ -316,8 +316,9 @@ public sealed partial class BlockLayoutEngine
         return changed || kept > 0;
     }
 
-    // Whether every box has the bars it had when this layout began.
-    private bool BoxBarsAsBefore(BoxTree boxes)
+    // Whether every box of the published tree has the bars it had when this layout began. The bars of a box that tree did not hold are
+    // painted with the box, as new.
+    private bool BoxBarsAsBefore(BoxTree boxes, FragmentTree published)
     {
         for (int i = 0; i < _sbChanges.Count; i++)
         {
@@ -328,7 +329,7 @@ public sealed partial class BlockLayoutEngine
                 first++;
             }
 
-            if (first == i && boxes.BarsOf(box) != had)
+            if (first == i && boxes.BarsOf(box) != had && published.FragmentsOfBox(box) != 0)
             {
                 return false;
             }

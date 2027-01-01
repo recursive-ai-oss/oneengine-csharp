@@ -295,7 +295,7 @@ public sealed partial class BlockLayoutEngine
             return;
         }
 
-        if (boxes.ViewportBars == viewportBars && BoxBarsAsBefore(boxes))
+        if (boxes.ViewportBars == viewportBars && BoxBarsAsBefore(boxes, _aside!))
         {
             output.ForgetCopies();
             output.DiffAgainst(_aside!, Delta);
