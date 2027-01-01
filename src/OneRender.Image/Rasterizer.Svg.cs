@@ -18,22 +18,12 @@ internal sealed partial class Rasterizer
 {
     internal static SvgLimits SvgBoundsLimits => SvgBounds;
 
-    private static readonly SvgLimits SvgBounds = Bounds(imageDepth: 3, instances: 20_000);
-
-    // For a picture that the usual bounds refuse and that holds further SVG pictures: one level deeper, with few elements. Drawing
-    // pictures repeated by use multiplies at every level, so depth is only given to documents too small to multiply far.
-    private static readonly OneImage.LoadOptions s_svgDeep = new()
-    {
-        Configuration = new OneImage.ImageConfiguration().Add(new SvgFormat(Bounds(imageDepth: 4, instances: 600), null, new SvgFontOptions { UseSystemFonts = false })),
-        Limits = new OneImage.ImageLimits { MaxPixelsPerFrame = 1L << 24, MaxDimension = DisplayListRasterizer.MaxDimension },
-    };
-
-    private static SvgLimits Bounds(int imageDepth, int instances) => new()
+    private static readonly SvgLimits SvgBounds = new()
     {
         MaxDocumentBytes = 2 * 1024 * 1024,
         MaxElements = 20_000,
         MaxDepth = 64,
-        MaxInstances = instances,
+        MaxInstances = 20_000,
         MaxReferenceDepth = 8,
         MaxLayerDepth = 8,
         MaxPatternTilePixels = 4 * 1024 * 1024,
@@ -42,7 +32,7 @@ internal sealed partial class Rasterizer
         MaxCssRules = 2_000,
         MaxCssMatchSteps = 2_000_000,
         // Pictures within pictures: the bytes of all of them are bounded below.
-        MaxImageDepth = imageDepth,
+        MaxImageDepth = 3,
         MaxImageBytes = 4 * 1024 * 1024,
         MaxTotalImageBytes = 8 * 1024 * 1024,
         MaxFilterPixels = 4 * 1024 * 1024,
@@ -50,11 +40,6 @@ internal sealed partial class Rasterizer
         MaxFilterDepth = 2,
         MaxTextCharacters = 20_000,
     };
-
-    internal static OneImage.LoadOptions DeepSvgLoadOptions => s_svgDeep;
-
-    // Text would need the fonts, which the deeper bounds are not given.
-    internal static bool MayNestDeeper(ReadOnlySpan<byte> document) => document.IndexOf("data:image/svg"u8) >= 0 && !MayHaveText(document);
 
     private static readonly Lock s_svgLock = new();
     private static OneImage.LoadOptions? s_svgLoad;
@@ -603,16 +588,11 @@ internal static class SvgRaster
             }
 
             byte[] bytes = Encoding.UTF8.GetBytes(sized);
+            OneImage.Image image = OneImage.Image.Load(bytes, Rasterizer.LoadOptionsFor(bytes, markup, systemFonts ?? store?.SystemFonts), ct).Resize((int)pw, (int)ph, OneImage.Fit.Stretch);
             int count = (int)(pw * ph);
             byte[] raw = store?.Rent(count * 4) ?? new byte[count * 4];
-            try
-            {
-                Draw(bytes, Rasterizer.LoadOptionsFor(bytes, markup, systemFonts ?? store?.SystemFonts), raw, (int)pw, (int)ph, ct);
-            }
-            catch (OneImage.ImageLimitException) when (Rasterizer.MayNestDeeper(bytes))
-            {
-                Draw(bytes, Rasterizer.DeepSvgLoadOptions, raw, (int)pw, (int)ph, ct);
-            }
+            image.CopyPixelsTo(raw, new OneImage.ImageRect(0, 0, (int)pw, (int)ph), 0, ct);
+            image.ReleaseDecodedPixels();
 
             if (SvgMarkup.RootBackground(markup, out float br, out float bg, out float bb, out float ba))
             {
@@ -640,13 +620,6 @@ internal static class SvgRaster
         {
             return null;
         }
-    }
-
-    private static void Draw(byte[] bytes, OneImage.LoadOptions options, byte[] raw, int width, int height, CancellationToken ct)
-    {
-        OneImage.Image image = OneImage.Image.Load(bytes, options, ct).Resize(width, height, OneImage.Fit.Stretch);
-        image.CopyPixelsTo(raw, new OneImage.ImageRect(0, 0, width, height), 0, ct);
-        image.ReleaseDecodedPixels();
     }
 }
 
