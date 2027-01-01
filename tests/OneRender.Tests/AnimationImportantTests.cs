@@ -1,5 +1,6 @@
 using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Painting;
 using RecursiveAI.OneHtml.Mutation;
 using Xunit;
 
@@ -63,5 +64,25 @@ public class AnimationImportantTests
         page.Flush();
         page.Advance(32);
         Assert.Equal("1", page.GetResolvedValue(t, "opacity"));
+    }
+
+    // A visited link paints its :visited colors, and an important one there holds against the animation (Selectors 4 section 8.3).
+    [Theory]
+    [InlineData("!important", 255)]
+    [InlineData("", 100)]
+    public void AnImportantVisitedColorBeatsTheAnimation(string importance, int red)
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>body{margin:0}@keyframes a { from, to { color: rgb(100, 0, 0) } }"
+            + " a { animation: a 1000s linear; font-size: 60px; display: block; width: 100px; height: 100px } a:visited { color: rgb(255, 255, 0) " + importance + " }"
+            + " a span { display: block; width: 100px; height: 100px; background: currentColor }</style><a href=/seen><span></span></a>");
+        var page = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 100, ViewportHeight = 100 });
+        page.SetVisitedLinks(_ => true);
+        page.Flush();
+        page.Advance(0);
+        page.Advance(16);
+        var list = new RetainedDisplayList();
+        page.Repaint(new Painter(), list, new PaintOptions(100, 100) { Fonts = page.Page.Options.Fonts });
+        RgbaImage image = DisplayListRasterizer.Render(list.Current, 100, 100, new RasterOptions());
+        Assert.Equal(red, image.Pixels[(50 * 100 + 50) * 4]);
     }
 }

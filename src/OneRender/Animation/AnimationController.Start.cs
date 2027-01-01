@@ -81,7 +81,7 @@ internal sealed partial class AnimationController
                     Recount(tree, node, inst);
                 }
 
-                ResolveKeyframes(tree, e, node, inst, resolved, cascade!, RevertedFor(tree, node, resolved), in after, Cancellation);
+                ResolveKeyframes(tree, e, node, inst, resolved, cascade!, VisitedCascadeOf(tree, node), RevertedFor(tree, node, resolved), in after, Cancellation);
                 ResolveCustomKeyframes(tree, node, inst, resolved);
                 ResolveSvgKeyframes(tree, e, inst, resolved);
                 if (inst.Tracks.Length == 0 && !HasTimingEffect(inst))
@@ -103,7 +103,7 @@ internal sealed partial class AnimationController
                 _keyframeBlocks += changed;
                 inst.KeyframeBlocks += changed;
                 inst.CssKeyframes = substituted;
-                ResolveKeyframes(tree, e, node, inst, substituted, current, RevertedFor(tree, node, substituted), in after, Cancellation);
+                ResolveKeyframes(tree, e, node, inst, substituted, current, VisitedCascadeOf(tree, node), RevertedFor(tree, node, substituted), in after, Cancellation);
                 ResolveCustomKeyframes(tree, node, inst, substituted);
                 ResolveSvgKeyframes(tree, e, inst, substituted);
             }
@@ -321,7 +321,7 @@ internal sealed partial class AnimationController
 
     private static bool IsKeyword(string value, string keyword) => value.AsSpan().Trim().Equals(keyword, StringComparison.OrdinalIgnoreCase);
 
-    private static void ResolveKeyframes(StyledTree tree, ElementEffects e, int node, AnimationInstance inst, ResolvedKeyframes resolved, ComputedStyle cascade, ComputedStyle? reverted, in ComputedValues after, CancellationToken cancellationToken)
+    private static void ResolveKeyframes(StyledTree tree, ElementEffects e, int node, AnimationInstance inst, ResolvedKeyframes resolved, ComputedStyle cascade, ComputedStyle? visited, ComputedStyle? reverted, in ComputedValues after, CancellationToken cancellationToken)
     {
         StyleTable table = tree.Styles;
         inst.ContainerW = after.ContainerW;
@@ -467,7 +467,7 @@ internal sealed partial class AnimationController
         for (int p = 0; p < Properties.Count; p++)
         {
             var id = (PropertyId)p;
-            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, id);
+            plan.Skip[p] = !PropertyAnimator.IsAnimatable(id) || IsImportantWinner(cascade, visited, id);
         }
 
         if (plan.Ranged)
@@ -476,7 +476,7 @@ internal sealed partial class AnimationController
         }
 
         BuildTracks(inst, plan);
-        NoteImportance(inst, plan, cascade);
+        NoteImportance(inst, plan, cascade, visited);
         inst.Ranged = plan.Ranged ? plan : null;
         inst.Compositor = inst.Level == MotionLevel.Compositor;
     }
@@ -486,12 +486,33 @@ internal sealed partial class AnimationController
 
     // CSS Cascade 4 §6.4.1: important declarations of the author, user and user-agent origins beat animations, so an animation does
     // not drive a property whose winning declaration is !important.
-    private static bool IsImportantWinner(ComputedStyle cascade, PropertyId id) =>
-        cascade.GetSource(Properties.NameOf(id)) is { IsImportant: true };
+    // A visited link also paints the colors of its :visited rules (Selectors 4 §8.3), so an important one there holds the color too.
+    private static bool IsImportantWinner(ComputedStyle cascade, ComputedStyle? visited, PropertyId id) =>
+        cascade.GetSource(Properties.NameOf(id)) is { IsImportant: true }
+        || (visited is not null && PaintsFromVisited(id) && visited.GetSource(Properties.NameOf(id)) is { IsImportant: true });
+
+    // The properties a :visited rule may paint (HtmlFrontEnd.LinkStyle).
+    private static bool PaintsFromVisited(PropertyId id) => id is PropertyId.Color or PropertyId.BackgroundColor
+        or PropertyId.BorderTopColor or PropertyId.BorderRightColor or PropertyId.BorderBottomColor or PropertyId.BorderLeftColor
+        or PropertyId.OutlineColor or PropertyId.ColumnRuleColor or PropertyId.RowRuleColor or PropertyId.TextDecorationColor
+        or PropertyId.CaretColor or PropertyId.TextEmphasisColor;
+
+    // The :visited cascade of an element in a visited link, or null.
+    private ComputedStyle? VisitedCascadeOf(StyledTree tree, int node)
+    {
+        if (_styles.IsNull || !tree.TryGetUnvisitedStyle(node, out _))
+        {
+            return null;
+        }
+
+        int source = tree.SourceIndexOf(node);
+        RecursiveAI.OneHtml.Node n = source < 0 ? default : _styles.Document.GetNode(source);
+        return n.IsNull ? null : _styles.GetVisitedStyle(n);
+    }
 
     // Which of the properties the keyframes declare are important now. A declaration that becomes or stops being important need not change
     // any computed value (opacity: 1 !important over the initial 1), so it is looked for when the element is looked at again.
-    private static void NoteImportance(AnimationInstance inst, KeyframePlan plan, ComputedStyle? cascade)
+    private static void NoteImportance(AnimationInstance inst, KeyframePlan plan, ComputedStyle? cascade, ComputedStyle? visited)
     {
         List<PropertyId>? declared = null;
         int count = plan.Offsets.Length;
@@ -508,15 +529,15 @@ internal sealed partial class AnimationController
         }
 
         inst.Declared = declared is null ? [] : [.. declared];
-        inst.ImportantDeclared = cascade is null ? 0 : ImportantAmong(inst.Declared, cascade);
+        inst.ImportantDeclared = cascade is null ? 0 : ImportantAmong(inst.Declared, cascade, visited);
     }
 
-    private static ulong ImportantAmong(PropertyId[] declared, ComputedStyle cascade)
+    private static ulong ImportantAmong(PropertyId[] declared, ComputedStyle cascade, ComputedStyle? visited)
     {
         ulong hash = 0;
         for (int i = 0; i < declared.Length; i++)
         {
-            if (IsImportantWinner(cascade, declared[i]))
+            if (IsImportantWinner(cascade, visited, declared[i]))
             {
                 hash = (hash ^ (ulong)(i + 1)) * 1099511628211UL;
             }
@@ -526,7 +547,7 @@ internal sealed partial class AnimationController
     }
 
     private bool ImportanceChanged(StyledTree tree, int node, AnimationInstance inst) =>
-        inst.Declared.Length > 0 && CascadeStyleOf(tree, node) is { } cascade && ImportantAmong(inst.Declared, cascade) != inst.ImportantDeclared;
+        inst.Declared.Length > 0 && CascadeStyleOf(tree, node) is { } cascade && ImportantAmong(inst.Declared, cascade, VisitedCascadeOf(tree, node)) != inst.ImportantDeclared;
 
     // Web Animations 1 section 5.3: a keyframe's value is interpolated as written, and opacity is clamped only where it is used
     // (CSS Color 4 section 16), so half way from -0.5 to 2 is 0.75.
