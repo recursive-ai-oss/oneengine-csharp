@@ -27,6 +27,9 @@ internal sealed partial class Fragmenter
         public double Start;
         public double End;
         public bool Mono;
+
+        // The content of a positioned box that cannot break: a balanced column is at least this tall, and the interval places nothing.
+        public bool Least;
     }
 
     private const int MaxIntervals = 256;
@@ -216,7 +219,7 @@ internal sealed partial class Fragmenter
         {
             ref Interval a = ref _ivSeen[i];
             ref Interval b = ref _ivUse[i];
-            changed = a.Box != b.Box || a.Start != b.Start || a.End != b.End || a.Mono != b.Mono;
+            changed = a.Box != b.Box || a.Start != b.Start || a.End != b.End || a.Mono != b.Mono || a.Least != b.Least;
         }
 
         if (_ivUse.Length < _ivSeenN)
@@ -356,7 +359,7 @@ internal sealed partial class Fragmenter
         int node = _t.FirstChildOf(root);
         double top = rootTop;
         bool cb = _kind == FragmentationKind.Page, clip = false;
-        int steps = 0;
+        int steps = 0, absDepth = int.MaxValue;
         while (true)
         {
             if (node < 0)
@@ -394,6 +397,16 @@ internal sealed partial class Fragmenter
                 Box b = _boxes.Make(_t.BoxOf(node));
                 ref readonly ComputedValues v = ref b.Values;
                 bool abs = IsAbsolute(b);
+                if (sp <= absDepth)
+                {
+                    absDepth = abs ? sp : int.MaxValue;
+                }
+                else if (_kind == FragmentationKind.Column && !clip && r.Height > Eps && _ivCurN < MaxIntervals && AvoidInside(v.BreakInside))
+                {
+                    // Multicol 1 section 7.1: balancing makes room for content that cannot break, inside positioned boxes too.
+                    Put(ref _ivCur, _ivCurN++, new Interval { Start = nodeTop, End = nodeTop + r.Height, Least = true });
+                }
+
                 bool viewportFixed = v.Position == PositionKind.Fixed && !(_kind == FragmentationKind.Column && abs && HeldByAncestor(sp, b));
                 if (!clip && v.Position != PositionKind.Relative && v.Position != PositionKind.Sticky && ((!abs && b.Level == BoxLevel.Block && (_kind == FragmentationKind.Page || (_heightDefinite && OverflowsParent(node, top, nodeTop + r.Height) && !IsMono(node, b)))) || (abs && (cb || InPositionedInline(b) || InFilteredSplitInline(b)) && !viewportFixed && (!IsMono(node, b) || (_kind == FragmentationKind.Page && v.Position == PositionKind.Absolute && v.Contain != 0 && v.OverflowY is OverflowKind.Visible or OverflowKind.Clip)) && !ParentUnfolded(node))))
                 {

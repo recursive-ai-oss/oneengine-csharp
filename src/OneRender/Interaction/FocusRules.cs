@@ -392,7 +392,9 @@ internal static class FocusRules
     }
 
     /// <summary>The element can be focused by a script or a click: HTML §6.6.3's focusable areas that are rendered and not inert.</summary>
-    public static bool IsFocusable(Node n, StyledTree styled, Func<Node, bool, bool>? fallbackHidden = null)
+    // userScrolls says whether the element's box can be scrolled by the user, which takes layout. Such a box is a focusable area (HTML §6.6.2,
+    // "scrollable regions") for the keyboard and for scripts; a caller deciding what a press focuses leaves it out.
+    public static bool IsFocusable(Node n, StyledTree styled, Func<Node, bool, bool>? fallbackHidden = null, Func<Node, bool>? userScrolls = null)
     {
         if (IsHtml(n, "area") && (HasAttribute(n, "href") || TryGetTabIndex(n, out _)))
         {
@@ -468,8 +470,12 @@ internal static class FocusRules
             return true;
         }
 
-        return IsDefaultFocusable(n);
+        return IsDefaultFocusable(n) || (userScrolls is not null && !IsDisabledAsScroller(n) && userScrolls(n));
     }
+
+    // A form control that is no focusable area (a disabled one) does not become one by having content to scroll.
+    private static bool IsDisabledAsScroller(Node n) =>
+        IsHtml(n, "input") || IsHtml(n, "button") || IsHtml(n, "select") || IsHtml(n, "textarea") || (IsHtml(n, "fieldset") && IsDisabled(n));
 
     // By what the element says of its resource: a data address that is not an image's.
     private static bool ShowsDocument(Node n)

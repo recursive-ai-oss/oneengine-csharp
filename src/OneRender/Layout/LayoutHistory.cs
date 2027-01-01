@@ -44,7 +44,7 @@ internal sealed class LayoutHistory
             return;
         }
 
-        if (before != _to || after != before + 1)
+        if (before != _to || (after != before + 1 && !delta.SpansPasses))
         {
             Broken();
             return;

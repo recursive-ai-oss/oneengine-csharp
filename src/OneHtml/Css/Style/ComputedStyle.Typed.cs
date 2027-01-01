@@ -933,6 +933,11 @@ public sealed partial class ComputedStyle
 
         // Relative lengths are made absolute before a function is simplified, so terms that share a unit do not fold in it.
         LengthContext context = LengthContextFor(FontSizePx);
+        if (property == "font-size-adjust" && MetricAdjust(r, context) is { } adjust)
+        {
+            return adjust;
+        }
+
         if (r.Kind(r.From) != CssTokenKind.Function || r.Next(r.From) != r.To || !CalcParser.IsMathFunctionName(r.Name(r.From, out _))
             || r.Close(r.From) >= r.To || !CalcParser.TryParse(r, r.From, null, out CalcParser.Result res, context))
         {
@@ -964,6 +969,20 @@ public sealed partial class ComputedStyle
         }
 
         return SpecifiedValueText.TryMath(r, r.From, out string? text, context) ? text! : v.Text;
+    }
+
+    // CSS Fonts 5 section 2.5: `font-size-adjust: <metric> <number [0,∞]>`, where the number is calculated: clamped like one that stands alone.
+    private static string? MetricAdjust(TokenRange r, LengthContext context)
+    {
+        int number = r.SkipWs(r.Next(r.From));
+        if (r.Kind(r.From) != CssTokenKind.Ident || number >= r.To || r.Kind(number) != CssTokenKind.Function || r.Next(number) != r.To
+            || !CalcParser.TryParse(r, number, null, out CalcParser.Result result, context))
+        {
+            return null;
+        }
+
+        double value = result.IsConstant ? result.Value : result.Expression is { ContainsPercentage: false } e ? e.Resolve(context) : double.NaN;
+        return double.IsFinite(value) ? r.Name(r.From, out _).ToString().ToLowerInvariant() + " " + CssUnits.FormatNumber(Math.Max(0, value)) : null;
     }
 
     // CSS Values 4 section 10.12: the computed value of a calculation that is out of the range its property allows is the nearest value in range.

@@ -112,6 +112,11 @@ public static class EventDispatcher
         st.BeginDispatch();
         try
         {
+            if (e.IsTrusted)
+            {
+                st.Hooks?.TrustedDispatchStarting(target, e);
+            }
+
             return DispatchCore(target, e, hooks, st, targetOverride);
         }
         finally
