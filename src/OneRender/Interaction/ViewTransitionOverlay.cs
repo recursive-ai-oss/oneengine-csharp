@@ -255,7 +255,10 @@ internal sealed class ViewTransitionOverlay : IPseudoCascade
             }
         }
 
+        // A keyframe may take a var() from what the pseudo-element inherits, which this cascade may have changed.
+        _motion.KeyframesMayHaveChanged = true;
         _motion.Recalc(_tree, null, now);
+        _motion.KeyframesMayHaveChanged = false;
     }
 
     public bool Tick(double now)

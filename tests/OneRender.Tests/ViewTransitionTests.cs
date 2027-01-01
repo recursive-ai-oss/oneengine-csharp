@@ -151,6 +151,25 @@ public class ViewTransitionTests
     }
 
     [Fact]
+    public void AKeyframesVarFollowsWhatThePseudoElementInherits()
+    {
+        var page = new Page("#box{--x:40px}::view-transition-group(root){animation:none}::view-transition-old(*){animation:none;opacity:0}"
+            + "::view-transition-new(*){animation:none}html{--x:40px}.far{--x:120px}@keyframes at{from,to{transform:translateX(var(--x))}}"
+            + "::view-transition-group(box){animation:at 10s paused}");
+        page.Live.StartViewTransition();
+        page.Frame(0);
+        page.Live.ActiveViewTransition!.UpdateCallbackSettled(true);
+        page.Frame(16);
+        Assert.Equal(Red, page.Pixel(60, 20));
+
+        page.Box.Parent.Parent.SetAttribute("class", "far");
+        page.Frame(32);
+
+        Assert.Equal(White, page.Pixel(60, 20));
+        Assert.Equal(Red, page.Pixel(140, 20));
+    }
+
+    [Fact]
     public void ScriptMayAskForAnimationsAfterTheScopeWasRemoved()
     {
         var page = new Page(Paused);
