@@ -36,6 +36,8 @@ public sealed partial class BlockLayoutEngine
     private const int MinKeywordFlag = 65536;
     private const int BaselineEndFlag = 131072;     // the item's baseline-sharing group sits at the end of its line, not the start
     private const int CrossStretchFlag = 524288;      // a stretch cross size, resolved against the line
+    private const int LineStretchLimitFlag = 1048576; // a stretch min or max cross size, resolved against the line
+    private const int ContentLimitFlag = 2097152;     // a replaced row item with a keyword min or max height
     private const int MeasureBaselineFlag = 262144; // a column item whose own lines give its baseline in the cross axis
 
     private const int MaxResolveRounds = 256;

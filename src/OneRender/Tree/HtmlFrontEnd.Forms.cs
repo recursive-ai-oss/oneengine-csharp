@@ -1335,6 +1335,9 @@ public sealed partial class HtmlFrontEnd
                 {
                     double height = rows * (row + (!HasRenderedOption(element) || v.HasSizeContainment ? 0 : 1));
                     SetContentHeight(ref v, ContainedControlSize(in v, height, v.ContainIntrinsicHeight, 0), borderBox, stretchable: true);
+                    // A list box is a widget like the other controls: in block layout an automatic width is its options', not the line's
+                    // (HTML rendering section 15.5; Chrome 156).
+                    FitContentWhenBlock(ref v, in table[parentStyle]);
                 }
 
                 if (IsVertical(in v))

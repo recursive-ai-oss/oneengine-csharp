@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (keyword cross sizes)
+
+- A row flex item with `height: stretch` is measured at the line height it fills, so percentages inside it count in its width.
+- In a flex column of indefinite height, percentages inside an item resolve when its flex basis is definite (a length, or `auto` with a set height), and not when the basis is content or a percentage.
+- A list box that is block-level (`display: block`, `grid` or `flex`) keeps the width of its options instead of filling the line.
+- The content size of a replaced flex item is its natural one whatever width or height it states, and a border-box size transfers through a natural ratio by the content box.
+- A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
+- A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
 ### Fixed (kerning against removed spaces, first lines with emphasis marks)
 
 - A collapsible space removed at the end of a block or before a forced break no longer kerns against the letter before it when the two are in different inline boxes, or when the space ends a text run before a line break (CSS Text 3 section 4.1.2).

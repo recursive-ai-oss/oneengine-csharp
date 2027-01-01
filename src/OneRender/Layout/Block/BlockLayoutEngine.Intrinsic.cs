@@ -817,7 +817,7 @@ public sealed partial class BlockLayoutEngine
             content = Math.Max(0, ratioBox ? (cw + phr) / v.AspectRatio - pvr : cw / v.AspectRatio);
             return true;
         }
-        else if (size.Kind == LengthKind.Auto && StretchedFlexItemHeight(b, depth, in v, padT + padB, out content))
+        else if (size.Kind is LengthKind.Auto or LengthKind.Stretch && StretchedFlexItemHeight(b, depth, in v, padT + padB, out content))
         {
             return true;
         }

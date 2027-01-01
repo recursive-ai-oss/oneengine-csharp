@@ -563,7 +563,18 @@ public sealed partial class BlockLayoutEngine
             // automatic minimum, which Flexbox §4.5 clamps).
             it.Flags |= MinKeywordFlag;
         }
-        it.Flags &= ~CrossStretchFlag;
+        it.Flags &= ~(CrossStretchFlag | LineStretchLimitFlag | ContentLimitFlag);
+        if (row && (iv.MinHeight.Kind == LengthKind.Stretch || iv.MaxHeight.Kind == LengthKind.Stretch) && (fx.Wrap || double.IsNaN(fx.PctH)))
+        {
+            // CSS Sizing 4 §4.2 with Flexbox §9.4: once the line has its size, that is what a stretch minimum or maximum fills.
+            it.Flags |= LineStretchLimitFlag;
+        }
+
+        if (row && replaced && iv.Frame == FlowFrame.HorizontalTb && (IsContentKeyword(iv.MinHeight) || IsContentKeyword(iv.MaxHeight)))
+        {
+            it.Flags |= ContentLimitFlag;
+        }
+
         if ((row ? iv.Height : iv.Width).Kind == LengthKind.Stretch && (it.AutoMask & 12) == 0 && (fx.Wrap || double.IsNaN(crossS)))
         {
             // CSS Sizing 4 §4.2: a stretch cross size fills the item's flex line, as align-self: stretch does with an auto one (observed in
@@ -673,7 +684,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         // CSS Sizing 4 §5.1: `aspect-ratio: auto <ratio>` sizes the content box whatever box-sizing says.
-        bool ratioBorderBox = borderBox && !iv.AspectRatioAuto;
+        bool ratioBorderBox = borderBox && !iv.AspectRatioAuto && iv.AspectRatio > 0;
         double crossForRatio = crossS;
         if (ratio > 0 && !replaced)
         {
@@ -709,6 +720,24 @@ public sealed partial class BlockLayoutEngine
             double cb = ratioBorderBox ? crossForRatio + it.PBCross : crossForRatio;
             double mb2 = row ? cb * ratio : cb / ratio;
             ratioMain = Math.Max(0, ratioBorderBox ? mb2 - it.PBMain : mb2);
+        }
+
+        if (!row && replaced && iv.Frame == FlowFrame.HorizontalTb && (IsContentKeyword(iv.MinHeight) || IsContentKeyword(iv.MaxHeight)))
+        {
+            // CSS Sizing 3 §5.1: on replaced content a keyword height is the height its width gives, whatever height it states.
+            double usedWidth = double.IsNaN(crossForRatio) ? Clamp(rw, it.MinC, it.MaxC) : crossForRatio;
+            double content = ratio > 0 ? TransferredBlock(usedWidth, ratio, ratioBorderBox, it.PBCross, it.PBMain) : rh;
+            if (IsContentKeyword(iv.MinHeight))
+            {
+                minMain = content;
+                minAuto = false;
+            }
+
+            if (IsContentKeyword(iv.MaxHeight))
+            {
+                maxMain = content;
+                it.MaxM = content;
+            }
         }
 
         it.RatioMain = ratioMain;
@@ -788,6 +817,19 @@ public sealed partial class BlockLayoutEngine
                     // A replaced item whose width is auto and whose minimum height gives it a width through its ratio has that width as its
                     // content size suggestion (Flexbox section 4.5, CSS Sizing 4 section 5.1).
                     imin = double.IsNaN(crossS) && ratio > 0 && it.MinC > 0 ? (ratioBorderBox ? ((it.MinC + it.PBCross) * ratio) - it.PBMain : it.MinC * ratio) : rw;
+                    if (!double.IsNaN(mainS) && double.IsNaN(crossForRatio) && HasNaturalSize(k))
+                    {
+                        // The content size of an image is its own, whatever width it states, held by the minimum and maximum cross sizes
+                        // through the ratio (Flexbox section 4.5, CSS Sizing 4 section 5.1).
+                        imin = k.Node.ScaledNaturalWidth;
+                        if (ratio > 0)
+                        {
+                            double least = ratioBorderBox ? ((it.MinC + it.PBCross) * ratio) - it.PBMain : it.MinC * ratio;
+                            double most = ratioBorderBox ? ((it.MaxC + it.PBCross) * ratio) - it.PBMain : it.MaxC * ratio;
+                            imin = Math.Max(it.MinC > 0 ? least : 0, Math.Min(most, imin));
+                        }
+                    }
+
                     if (ratio > 0 && !double.IsNaN(crossForRatio) && !(double.IsNaN(crossS) && it.MinC > 0))
                     {
                         // Flexbox §4.5 and §9.8: a definite cross size (the style's, or a stretched item's) held by the minimum and maximum
@@ -1155,7 +1197,12 @@ public sealed partial class BlockLayoutEngine
             {
                 it.Flags |= NeedCrossTrial;
             }
-            else if (!crossAuto)
+            if ((it.Flags & ContentLimitFlag) != 0)
+            {
+                LimitToContentHeight(ref it);
+            }
+
+            if (!baseline && !crossAuto)
             {
                 it.HypoCross = Clamp(it.CrossStyle, it.MinC, it.MaxC) + it.PBCross;
             }
@@ -1484,4 +1531,33 @@ public sealed partial class BlockLayoutEngine
 
         return mainSize - used;
     }
+
+    private static double TransferredBlock(double width, double ratio, bool borderBox, double pbInline, double pbBlock) =>
+        Math.Max(0, borderBox ? ((width + pbInline) / ratio) - pbBlock : width / ratio);
+
+    // The keyword min and max heights of a replaced row item, from the width it was flexed to (CSS Sizing 3 §5.1).
+    private void LimitToContentHeight(ref FlexItem it)
+    {
+        Box k = _boxes.Make(it.Box);
+        ref readonly ComputedValues iv = ref k.Values;
+        double natural = NaturalRatioOf(k);
+        bool styled = iv.AspectRatio > 0 && (!iv.AspectRatioAuto || natural <= 0);
+        double ratio = styled ? iv.AspectRatio : natural;
+        double content = ratio > 0
+            ? TransferredBlock(it.Target, ratio, styled && !iv.AspectRatioAuto && iv.BoxSizing == BoxSizingKind.BorderBox, it.PBMain, it.PBCross)
+            : k.Node.ScaledNaturalHeight;
+        if (IsContentKeyword(iv.MinHeight))
+        {
+            it.MinC = content;
+        }
+
+        if (IsContentKeyword(iv.MaxHeight))
+        {
+            it.MaxC = content;
+        }
+    }
+
+    private static bool HasNaturalSize(Box k) =>
+        k.Values.Frame == FlowFrame.HorizontalTb && !k.Values.HasSizeContainment && !k.Node.NaturalIsDefault && k.Node.ScaledNaturalWidth > 0
+        && k.Node.ScaledNaturalHeight > 0;
 }
