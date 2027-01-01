@@ -25,7 +25,8 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
     private const int MaxReentrancy = 32;
 
     private readonly IInlineLayout _inline;
-    private Frame[] _frames = new Frame[64];
+    // A layout engine is made for every document, and most are shallow (a frame of a page): the stacks start small and grow.
+    private Frame[] _frames = new Frame[4];
     private int _sp;
     private double _pos;
     private double _neg;
@@ -329,7 +330,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
         try
         {
             _anWantN = 0;
-            _frag.ResetHints();
+            _fragMade?.ResetHints();
             LayoutPassCore(boxes, in input, output, cancellationToken);
             // What only the cut columns tell is learned from a finished pass, and everything is laid out again with it: the bounds of
             // anchors inside columns that boxes outside them refer to, and where positioned content ends in a balanced container.
@@ -337,7 +338,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
             bool measured = false;
             for (int again = 0; again < 3; again++)
             {
-                bool hints = _frag.AdvanceHints();
+                bool hints = _fragMade?.AdvanceHints() == true;
                 bool anchors = _anWantN > 0 && (!measured || hints);
                 if (!hints && !anchors)
                 {
@@ -416,7 +417,7 @@ public sealed partial class BlockLayoutEngine : ILayoutEngine, IExclusionSpace, 
 
         _out.Clear();
         _out.Reserve(boxes.Count);
-        _frag.ClearPlans();
+        _fragMade?.ClearPlans();
         if (boxes.Root.IsNull)
         {
             return;

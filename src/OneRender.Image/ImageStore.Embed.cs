@@ -87,6 +87,12 @@ public sealed partial class ImageStore
             return true;
         }
 
+        if (OneRender.ResourceAddress.IsDanglingInMarkup(value, _baseUrl))
+        {
+            complete = false;
+            return true;
+        }
+
         int hash = value.IndexOf('#');
         string address = (hash < 0 ? value : value[..hash]).ToString().Replace("&amp;", "&", StringComparison.Ordinal);
         byte[]? bytes = _resources(ResourceAddress.Resolve(_baseUrl, address)) ?? _resources(address);

@@ -925,10 +925,11 @@ public sealed partial class BlockLayoutEngine
         int e = eLine ? GridPlacer.LineIndex(end, nameAx.Explicit, nameAx.Names, true) : 0;
         if (sLine && eLine)
         {
-            // Grid 2 §8.3: lines that are the same line drop the end line (it is then `auto`); a start line after the end line swaps them.
+            // Grid 2 §8.3: lines that are the same line drop the end line, which leaves a span of one track (as for an in-flow item, and as
+            // Chrome does for a positioned box: not the padding edge of an `auto` line); a start line after the end line swaps them.
             if (s == e)
             {
-                eLine = false;
+                e = s + 1;
             }
             else if (s > e)
             {

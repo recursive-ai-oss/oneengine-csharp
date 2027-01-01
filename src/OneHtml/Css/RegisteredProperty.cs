@@ -755,4 +755,56 @@ public sealed class RegisteredProperty
     private static bool IsImageOrNone(TokenRange r, int i) => r.IsIdent(i, "none") || IsImage(r, i);
 
     private static string Raw(TokenRange r, int i) => r.Sub(i, r.Next(i)).RawText();
+
+    // Whether a computed value of this syntax can be an address.
+    internal bool MayHoldUrls => !IsUniversal && (Syntax.Contains("<url>", StringComparison.Ordinal) || Syntax.Contains("<image>", StringComparison.Ordinal));
+
+    // The computed value with its relative url()s made absolute against the sheet that declared it (Properties and Values API 1,
+    // "URL resolution"), so that it means the same wherever var() takes it. A same-document #fragment, and an address that has a scheme
+    // or does not resolve, stay as written.
+    internal static string AbsoluteUrls(string computed, string sheetUrl)
+    {
+        if (!Uri.TryCreate(sheetUrl, UriKind.Absolute, out Uri? sheet))
+        {
+            return computed;
+        }
+
+        TokenRange r = TokenRange.Parse(computed);
+        StringBuilder? sb = null;
+        int copied = 0;
+        for (int i = r.From; i < r.To; i++)
+        {
+            // url(a) is one token; url("a") is a function whose first argument is the string.
+            int at = i;
+            if (r.IsFunction(i, "url"))
+            {
+                at = r.SkipWs(i + 1);
+                if (at >= r.To || r.Kind(at) != CssTokenKind.QuotedString)
+                {
+                    continue;
+                }
+            }
+            else if (r.Kind(i) != CssTokenKind.Url)
+            {
+                continue;
+            }
+
+            string url = r.StringValue(at);
+            if (url.Length == 0 || url[0] == '#' || Uri.TryCreate(url, UriKind.Absolute, out Uri? already) && !already.IsFile
+                || !Uri.TryCreate(sheet, url, out Uri? full)
+                || OneRender.ResourceAddress.IsDangling(url, sheetUrl))
+            {
+                continue;
+            }
+
+            string quoted = CssSerializer.SerializeString(full.AbsoluteUri);
+            ReadOnlySpan<char> written = r.Text(at);
+            int start = r.Tree.Tokens[at].Start;
+            sb ??= new StringBuilder();
+            sb.Append(computed, copied, start - copied).Append(r.Kind(at) == CssTokenKind.Url ? "url(" + quoted + ")" : quoted);
+            copied = start + written.Length;
+        }
+
+        return sb is null ? computed : sb.Append(computed, copied, computed.Length - copied).ToString();
+    }
 }

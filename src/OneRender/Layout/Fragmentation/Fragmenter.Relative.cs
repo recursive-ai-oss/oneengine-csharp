@@ -132,18 +132,7 @@ internal sealed partial class Fragmenter
 
                     if (dx != 0 || dy != 0)
                     {
-                        if (_relN == _rel.Length)
-                        {
-                            Array.Resize(ref _rel, _relN * 2);
-                        }
-
-                        if (_relAt.Length <= node)
-                        {
-                            Array.Resize(ref _relAt, Math.Max(node + 1, Math.Max(64, _relAt.Length * 2)));
-                        }
-
-                        _rel[_relN++] = new RelRecord { Frag = node, Dx = dx, Dy = dy };
-                        _relAt[node] = _relN;
+                        NoteRelative(node, dx, dy);
                         tree.SetBorderBox(new Fragment(tree, node), new Rect(r.X - dx, r.Y - dy, r.Width, r.Height));
                     }
                 }
@@ -184,6 +173,85 @@ internal sealed partial class Fragmenter
         {
             MovePositioned(tree, 1);
         }
+
+        // As for the strip (see UnshiftRelative), vertical writing modes keep the baked offsets.
+        if (_planN > 0 && tree.BoxOf(0) >= 0 && _boxes.Make(tree.BoxOf(0)).Values.WritingMode == WritingModeKind.HorizontalTb)
+        {
+            UnshiftInInlines(tree);
+        }
+    }
+
+    // An absolutely positioned box in a relatively positioned inline box was laid out where the inline box is painted, offsets
+    // included, while the blocks around it are cut where the flow put them: it is cut there too (CSS Break 3 section 5.3).
+    private void UnshiftInInlines(FragmentTree tree)
+    {
+        int node = 0;
+        for (int steps = 0; node >= 0 && steps < 4_000_000; steps++)
+        {
+            if ((FragmentKind)tree.KindOf(node) == FragmentKind.Box && (node >= _relAt.Length || _relAt[node] == 0) && _relN < MaxRelative)
+            {
+                Box b = _boxes.Make(tree.BoxOf(node));
+                if (!b.IsNull && IsAbsolute(b) && b.Values.Position == PositionKind.Absolute)
+                {
+                    UnshiftInInline(tree, node, in b);
+                }
+            }
+
+            int child = tree.FirstChildOf(node);
+            if (child >= 0)
+            {
+                node = child;
+                continue;
+            }
+
+            while (node > 0 && tree.NextSiblingOf(node) < 0)
+            {
+                node = tree.ParentOf(node);
+            }
+
+            node = node > 0 ? tree.NextSiblingOf(node) : -1;
+        }
+    }
+
+    private void UnshiftInInline(FragmentTree tree, int node, in Box box)
+    {
+        double width = tree.ParentOf(node) is int parent and >= 0 ? tree.BorderBoxOf(parent).Width : 0;
+        int io = _boxes.SplitOriginOf(box.Index);
+        io = io >= 0 ? io : _boxes.ParentOf(box.Index);
+        double dx = 0, dy = 0;
+        for (int up = 0; io >= 0 && up < 256 && _boxes.Make(io).Kind == BoxKind.Inline; io = _boxes.ParentOf(io), up++)
+        {
+            Box a = _boxes.Make(io);
+            if (a.Values.Position == PositionKind.Relative)
+            {
+                BlockLayoutEngine.RelativeOffset(in a.Values, width, double.NaN, a.Values.Direction == DirectionKind.Rtl, out double idx, out double idy);
+                dx += idx;
+                dy += idy;
+            }
+        }
+
+        if (dx != 0 || dy != 0)
+        {
+            Rect r = tree.BorderBoxOf(node);
+            NoteRelative(node, dx, dy);
+            tree.SetBorderBox(new Fragment(tree, node), new Rect(r.X - dx, r.Y - dy, r.Width, r.Height));
+        }
+    }
+
+    private void NoteRelative(int node, double dx, double dy)
+    {
+        if (_relN == _rel.Length)
+        {
+            Array.Resize(ref _rel, _relN * 2);
+        }
+
+        if (_relAt.Length <= node)
+        {
+            Array.Resize(ref _relAt, Math.Max(node + 1, Math.Max(64, _relAt.Length * 2)));
+        }
+
+        _rel[_relN++] = new RelRecord { Frag = node, Dx = dx, Dy = dy };
+        _relAt[node] = _relN;
     }
 
     // A box with insets in both axes is placed by its containing block alone. Where that lies outside a multi-column container the box

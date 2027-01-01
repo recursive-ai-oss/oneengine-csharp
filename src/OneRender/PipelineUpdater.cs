@@ -226,7 +226,7 @@ internal sealed class PipelineUpdater
         }
         else
         {
-            History.Add(before, Fragments.Version, _engine.Delta);
+            History.Add(before, Fragments.Version, _engine.Delta, Fragments);
         }
 
         _fontChange = null;

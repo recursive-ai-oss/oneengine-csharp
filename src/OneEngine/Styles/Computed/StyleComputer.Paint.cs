@@ -466,7 +466,18 @@ internal sealed partial class StyleComputer
     /// </summary>
     private string ResolveUrl(string url)
     {
-        if (!_resolveUrls || url.Length == 0 || url[0] == '#' || HasScheme(url) || _source.SheetUrl(_applying) is not { } sheet)
+        if (!_resolveUrls || url.Length == 0)
+        {
+            return url;
+        }
+
+        // Markup that ran into the address: nothing is named to the host, in whatever layer or list the url() stands.
+        if (url.Contains('<', StringComparison.Ordinal) && ResourceAddress.IsDangling(url, _source.SheetUrl(_applying)))
+        {
+            return "data:,";
+        }
+
+        if (url[0] == '#' || HasScheme(url) || _source.SheetUrl(_applying) is not { } sheet)
         {
             return url;
         }

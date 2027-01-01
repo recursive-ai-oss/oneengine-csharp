@@ -291,8 +291,7 @@ public sealed partial class InteractivePage
         ref readonly ComputedValues cv = ref ScrollBoxValues(viewport, fragment);
         ScrollSnapAxis type = cv.ScrollSnapType;
         ref readonly ComputedValues av = ref _page.Boxes.Make(_page.Fragments.BoxOf(area)).Values;
-        bool vertical = cv.WritingMode != WritingModeKind.HorizontalTb;
-        StickyPositioning.ReversedAxes(in cv, out bool backX, out bool backY);
+        bool vertical = ScrollFlow(viewport, fragment, out bool backX, out bool backY);
         SnapAxesOf(type, vertical, out ax, out ay);
         ScrollSnapAlignKind lx = LogicalAlign(in av, vertical, true), ly = LogicalAlign(in av, vertical, false);
         ax = ax && lx != ScrollSnapAlignKind.None;
@@ -326,8 +325,8 @@ public sealed partial class InteractivePage
 
         double pl = PaddingOf(cv.ScrollPaddingLeft, portW), pr = PaddingOf(cv.ScrollPaddingRight, portW);
         double pt = PaddingOf(cv.ScrollPaddingTop, portH), pb = PaddingOf(cv.ScrollPaddingBottom, portH);
-        cx = range.ClampX(SnapPosition(a.X - av.ScrollMarginLeft, a.Right + av.ScrollMarginRight, portX, portW, pl, pr, PhysicalAlign(lx, backX)));
-        cy = range.ClampY(SnapPosition(a.Y - av.ScrollMarginTop, a.Bottom + av.ScrollMarginBottom, portY, portH, pt, pb, PhysicalAlign(ly, backY)));
+        cx = range.ClampX(SnapScroll(SnapPosition(a.X - av.ScrollMarginLeft, a.Right + av.ScrollMarginRight, portX, portW, pl, pr, PhysicalAlign(lx, backX))));
+        cy = range.ClampY(SnapScroll(SnapPosition(a.Y - av.ScrollMarginTop, a.Bottom + av.ScrollMarginBottom, portY, portH, pt, pb, PhysicalAlign(ly, backY))));
     }
 
     private void RecordAnchor(int scrollerFragment, bool viewport, BlockAxis axis, double origin, double ox, double oy, Rect port, StyledNode scrollerNode = default)
@@ -1015,7 +1014,7 @@ public sealed partial class InteractivePage
             // with neither, the one snapped on the block axis.
             bool keepX = IsFocusedArea(ax) != IsFocusedArea(ay) ? IsFocusedArea(ax)
                 : IsTargetArea(ax) != IsTargetArea(ay) ? IsTargetArea(ax)
-                : ScrollBoxValues(r.Viewport, fragment).WritingMode != WritingModeKind.HorizontalTb;
+                : ScrollFlow(r.Viewport, fragment, out _, out _);
             AreaPositions(r.Viewport, fragment, in range, keepX ? ax : ay, out double px, out double py, out bool pinsX, out bool pinsY);
             if (keepX)
             {

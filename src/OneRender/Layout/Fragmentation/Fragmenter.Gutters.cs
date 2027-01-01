@@ -58,8 +58,10 @@ internal sealed partial class Fragmenter
                 seen++; // bounds the passes over the items as well as the cuts kept
                 double cut = end - Math.Max(start, boundary);
                 // With an item to break before after the gutter and none across it, the plain cut already starts the next column there.
-                // A grid of automatic height keeps a gutter that an item spans: cutting it would shorten the grid beside that item.
-                if (autoHeight && Spanned(fFrag, y, y + gap))
+                // A gutter that an item spans stays when another starts right after it (cutting it would shorten the spanning item's
+                // rows): what starts there loses the part past the break and reaches up to it. A grid of automatic height keeps any
+                // spanned gutter, or it would end short of that item.
+                if (RaiseAfterSpannedGutter(tree, fFrag, y, y + gap, cut) || (autoHeight && Spanned(fFrag, y, y + gap)))
                 {
                 }
                 else if (PlainCutSkips(fFrag, y, y + gap))
@@ -103,6 +105,59 @@ internal sealed partial class Fragmenter
 
                 _ufB[_ufBN++] = b;
                 bCount++;
+            }
+        }
+
+        return true;
+    }
+
+    // Where an item spans the gutter and others start right after it, moves those up. Items of subgrids, which share the grid's
+    // rows (Grid 2 section 9), count as its own. False, with nothing moved, when either is missing.
+    private bool RaiseAfterSpannedGutter(FragmentTree tree, int grid, double gutterStart, double gutterEnd, double cut)
+    {
+        bool spanned = false, follows = false;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            double top = 0; // of the container being walked, from the grid's top
+            int c = _t.FirstChildOf(grid);
+            while (c >= 0)
+            {
+                if ((FragmentKind)_t.KindOf(c) == FragmentKind.Box && InFlowBox(c))
+                {
+                    Rect r = _t.BorderBoxOf(c);
+                    Box child = _boxes.Make(_t.BoxOf(c));
+                    if (child.Context == FormattingContext.Grid && child.Values.GridTemplateRows.IsSubgrid)
+                    {
+                        if (_t.FirstChildOf(c) >= 0)
+                        {
+                            top += r.Y;
+                            c = _t.FirstChildOf(c);
+                            continue;
+                        }
+                    }
+                    else if (pass == 0)
+                    {
+                        spanned |= top + r.Y < gutterStart + Eps && top + r.Bottom > gutterEnd - Eps;
+                        follows |= Math.Abs(top + r.Y - gutterEnd) < 0.01;
+                    }
+                    else if (Math.Abs(top + r.Y - gutterEnd) < 0.01)
+                    {
+                        tree.SetBorderBox(new Fragment(tree, c), new Rect(r.X, r.Y - cut, r.Width, r.Height + cut));
+                    }
+                }
+
+                while (_t.NextSiblingOf(c) < 0 && _t.ParentOf(c) != grid)
+                {
+                    c = _t.ParentOf(c);
+                    top -= _t.BorderBoxOf(c).Y;
+                }
+
+                c = _t.NextSiblingOf(c);
+            }
+
+            if (!spanned || !follows)
+            {
+                return false;
             }
         }
 

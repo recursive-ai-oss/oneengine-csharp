@@ -8,7 +8,9 @@ public sealed partial class BlockLayoutEngine
     /// <summary>The most columns a multi-column container uses in one row (Multicol 1 §3.4 lets a user agent cap the count).</summary>
     internal const int MaxColumns = 10_000;
 
-    private readonly Fragmenter _frag = new();
+    // Made by the first multi-column box: its working arrays are some 30 KB, which a document without one does not need.
+    private Fragmenter? _fragMade;
+    private Fragmenter _frag => _fragMade ??= new();
 
     // Multicol 1 section 2: the column properties apply to block containers, table cells and captions among them; a table box
     // and the other layout modes' containers are not block containers.
@@ -223,7 +225,7 @@ public sealed partial class BlockLayoutEngine
         input.WrapForced = v.ColumnWrap == ColumnWrapKind.Wrap && double.IsNaN(colHeight) && !input.Nested;
 
         double outH = _frag.Plan(_out, in input, _token);
-        PlanRecord plan = _frag.PlanAt(_frag.PlanCount - 1);
+        PlanRecord plan = _frag.PlanAt((_fragMade?.PlanCount ?? 0) - 1);
         // Multicol 1 with Box Alignment 3 section 9.1: the container's baseline comes from the columns, not from the strip they are cut from.
         double columnBaseline = _frag.FirstBaseline(_out, in plan);
         if (!double.IsNaN(columnBaseline))
@@ -633,8 +635,13 @@ public sealed partial class BlockLayoutEngine
 
     private void ApplyColumns()
     {
+        if (_fragMade is null)
+        {
+            return; // nothing was cut into columns
+        }
+
         _frag.ShiftStaticPositioned(_out);
-        int end = _frag.PlanCount;
+        int end = (_fragMade?.PlanCount ?? 0);
         for (int b = _oofPlans.Count - 1; b >= 0; b--)
         {
             for (int i = _oofPlans[b]; i < end; i++)

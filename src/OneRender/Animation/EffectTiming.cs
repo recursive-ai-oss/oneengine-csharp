@@ -53,7 +53,8 @@ internal readonly struct EffectSample
 
 /// <summary>
 /// The timing model of Web Animations 1 §4 as CSS Animations 1 §3 and CSS Transitions 1 §3 use it. Times are in milliseconds.
-/// Inputs are bounded (<see cref="MaxTime"/>, <see cref="MaxIterations"/>) so no arithmetic overflows to a non-finite number.
+/// Inputs are bounded (<see cref="MaxTime"/>, <see cref="MaxIterations"/>) so no arithmetic overflows to a non-finite number; the one
+/// infinity a duration may be is the one script asked for, which makes the active duration and the end infinite.
 /// </summary>
 internal static class EffectTiming
 {

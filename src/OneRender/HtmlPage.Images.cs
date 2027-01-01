@@ -18,7 +18,7 @@ public sealed partial class HtmlPage
     internal bool ImageChoicesMoved()
     {
         StyledTree st = Styled;
-        if (_front?.Images is null || Document is null || st.Resolver is not { } resolver)
+        if (_front?.Images is null || Document is null || st.Lookups is not { } resolver)
         {
             return false;
         }
@@ -54,7 +54,7 @@ public sealed partial class HtmlPage
     {
         relaid = true;
         StyledTree st = Styled;
-        if (_updater is null || _front is null || Document is null || st.Resolver is not { } resolver || _front.StyleImagesMoved(resolver))
+        if (_updater is null || _front is null || Document is null || st.Lookups is not { } resolver || _front.StyleImagesMoved(resolver))
         {
             return false;
         }
@@ -276,7 +276,7 @@ public sealed partial class HtmlPage
     // has to be made again, as for a missing image, whose box another rule of the style sheet shapes (HTML section 15.4.2).
     private bool TrySwapPicture(StyledTree st, Node element, int node)
     {
-        if (st.ReplacedOf(node) != ReplacedKind.Image || st.Resolver is not { } resolver || Motion?.MovesUnder(st, node) == true)
+        if (st.ReplacedOf(node) != ReplacedKind.Image || st.Lookups is not { } resolver || Motion?.MovesUnder(st, node) == true)
         {
             return false;
         }

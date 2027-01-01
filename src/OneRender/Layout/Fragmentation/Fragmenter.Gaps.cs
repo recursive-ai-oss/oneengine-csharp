@@ -387,6 +387,13 @@ internal sealed partial class Fragmenter
         bool flex = gv.Display.Inside == InnerDisplay.Flex && !gv.Height.IsAuto;
         bool column = gv.FlexDirection is FlexDirectionKind.Column or FlexDirectionKind.ColumnReverse;
         double used = 0;
+        bool rowFlex = gv.Display.Inside == InnerDisplay.Flex && !column && gv.WritingMode == WritingModeKind.HorizontalTb;
+        int itemWork = MaxGapItemWork;
+        if (gv.Display.Inside == InnerDisplay.Grid)
+        {
+            NoteGridRowGaps(c, in gv);
+        }
+
         NoteGapReach(firstChild, pbase, count, kS, cTop, in p);
         double drawn = 0; // how far the earlier pieces' rules already run beside content that overflowed them
         for (int j = 0; j < count; j++)
@@ -456,6 +463,22 @@ internal sealed partial class Fragmenter
                 }
             }
 
+            for (int i = 0; !last && i < _gridGapN && lost < MaxLostGaps; i++)
+            {
+                double g0 = _gridGaps[i], g1 = g0 + _gridGap;
+                if (g0 < hi - 1e-3 && g1 > hi + 1e-3 && !LostAt(lost, g0))
+                {
+                    if (lost + 2 > _gapLost.Length)
+                    {
+                        Array.Resize(ref _gapLost, _gapLost.Length * 2);
+                    }
+
+                    _gapLostRule[lost / 2] = -1; // no decoration of its own
+                    _gapLost[lost++] = g0;
+                    _gapLost[lost++] = g1;
+                }
+            }
+
             _t.BeginGapRules(piece);
             for (int i = 0; i < n; i++)
             {
@@ -463,6 +486,12 @@ internal sealed partial class Fragmenter
                 bool alongY = r.Axis == 0 != r.Turned;
                 if (alongY)
                 {
+                    // A line goes on in a later piece with only the items that reach into it.
+                    if (j > 0 && rowFlex && r.Axis == 0 && !GapBeforeItem(firstChild, in r, lo, gv.Direction == DirectionKind.Rtl, ref itemWork))
+                    {
+                        continue;
+                    }
+
                     // Only a segment that runs to the end of the content (a rule between the lines of a column flex container) follows the consumed sizes.
                     bool full = flex && column && r.End >= fullEnd - 1e-3;
                     double loA = full ? loF : lo, hiA = full ? hiF : reach;
@@ -472,14 +501,17 @@ internal sealed partial class Fragmenter
                     for (int q = 0; q < lost; q += 2)
                     {
                         double lostSize = _gapLost[q + 1] - _gapLost[q], lostRule = _gapLostRule[q / 2];
-                        if (Math.Abs(sE + JunctionInset(jins.JunctionEnd, lostSize, lostRule) - _gapLost[q]) < 1e-3)
+                        // A gap with no decoration of its own makes no junction: a segment ends at its edge.
+                        double atEnd = lostRule < 0 ? 0 : JunctionInset(jins.JunctionEnd, lostSize, lostRule);
+                        if (Math.Abs(sE + atEnd - _gapLost[q]) < 1e-3)
                         {
                             // A gap at this piece's start was taken by the break before it: what ended there belongs to the earlier piece.
                             sE = j > 0 && _gapLost[q] < lo + 1e-3 ? loA : Math.Min(_gapLost[q + 1], hiA);
                             metE = true;
                         }
 
-                        if (Math.Abs(sS - JunctionInset(jins.JunctionStart, lostSize, lostRule) - _gapLost[q + 1]) < 1e-3)
+                        // What starts after a gap that reaches the next piece is not in this one.
+                        if ((last || _gapLost[q + 1] < hi - 1e-3) && Math.Abs(sS - (lostRule < 0 ? 0 : JunctionInset(jins.JunctionStart, lostSize, lostRule)) - _gapLost[q + 1]) < 1e-3)
                         {
                             sS = Math.Max(_gapLost[q], loA);
                             metS = true;
@@ -520,5 +552,82 @@ internal sealed partial class Fragmenter
             _t.EndGapRules();
             drawn = Math.Max(drawn, reach > hi ? reach : 0);
         }
+    }
+
+    private const int MaxGapItemWork = 1 << 20;
+
+    // Whether the item just past the gap of a row flex line, toward the inline end, reaches the piece that starts at lo: the gap
+    // before an item that ended earlier is not decorated there. Past the work bound every gap is kept.
+    private bool GapBeforeItem(int firstChild, in GapRuleRecord r, double lo, bool rtl, ref int work)
+    {
+        double gapEnd = rtl ? r.Cross - (r.Size / 2) : r.Cross + (r.Size / 2);
+        double near = double.PositiveInfinity;
+        bool here = false;
+        for (int ch = firstChild; ch >= 0 && work > 0; ch = _t.NextSiblingOf(ch), work--)
+        {
+            if (!InFlowBox(ch))
+            {
+                continue;
+            }
+
+            Rect b = _t.BorderBoxOf(ch);
+            if (b.Y >= r.End - 1e-3 || b.Bottom <= r.Start + 1e-3)
+            {
+                continue;
+            }
+
+            double past = rtl ? gapEnd - b.Right : b.X - gapEnd;
+            if (past < -0.01 || past > near + 0.01)
+            {
+                continue;
+            }
+
+            // A rule through several lines goes on while any of them does.
+            here = (past >= near - 0.01 && here) || b.Bottom > lo + 1e-3;
+            near = Math.Min(near, past);
+        }
+
+        return work <= 0 || here || near == double.PositiveInfinity;
+    }
+
+    private double[] _gridGaps = new double[16];
+    private int _gridGapN;
+    private double _gridGap;
+
+    // Where the row gaps of a grid lie, decorated or not: a segment that ends at one a break cuts runs on to the break.
+    private void NoteGridRowGaps(int c, in ComputedValues v)
+    {
+        _gridGapN = 0;
+        _gridGap = v.RowGap.Kind == LengthKind.Px ? v.RowGap.Value : 0;
+        if (_gridGap <= 0 || v.ColumnRules.NeverPaints || !_t.TryGridTracks(c, 1, out ReadOnlySpan<double> rows, out _, out _))
+        {
+            return;
+        }
+
+        double y = _t.BorderOf(c).Top + _t.PaddingOf(c).Top;
+        for (int i = 0; i + 1 < rows.Length; i++)
+        {
+            y += rows[i];
+            if (_gridGapN == _gridGaps.Length)
+            {
+                Array.Resize(ref _gridGaps, _gridGapN * 2);
+            }
+
+            _gridGaps[_gridGapN++] = y;
+            y += _gridGap;
+        }
+    }
+
+    private bool LostAt(int lost, double g0)
+    {
+        for (int q = 0; q < lost; q += 2)
+        {
+            if (Math.Abs(_gapLost[q] - g0) < 1e-3)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

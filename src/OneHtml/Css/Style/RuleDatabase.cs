@@ -2009,6 +2009,10 @@ internal sealed partial class RuleGatherer
         }
     }
 
+    // The address of a sheet to ask the host for; null also for one with dangling markup, which is asked of it as written.
+    private static string? ResolveSheetUrl(string? baseUrl, string href) =>
+        OneRender.ResourceAddress.IsDangling(href, baseUrl) ? null : ResolveUrl(baseUrl, href);
+
     private static string? ResolveUrl(string? baseUrl, string href)
     {
         href = href.Trim();
@@ -2678,7 +2682,7 @@ internal sealed partial class RuleGatherer
                 continue;
             }
 
-            string? url = PseudoAttributes.Get(data, "href") is { } href ? ResolveUrl(_baseUrl, href) : null;
+            string? url = PseudoAttributes.Get(data, "href") is { } href ? ResolveSheetUrl(_baseUrl, href) : null;
             try
             {
                 Source(frames, ParseResource(resource, url, PseudoAttributes.Get(data, "charset")), n, url);
@@ -2827,7 +2831,7 @@ internal sealed partial class RuleGatherer
         {
             // The host has the sheet for this link (it arrived, or was set through CSSOM): no resolver call, and a URL that cannot be
             // resolved only means relative references inside it have no base.
-            string? ownUrl = ResolveUrl(_baseUrl, href);
+            string? ownUrl = ResolveSheetUrl(_baseUrl, href);
             try
             {
                 Source(frames, ParseResource(arrived, ownUrl, e.GetAttribute("charset")), e, ownUrl);
@@ -2840,7 +2844,7 @@ internal sealed partial class RuleGatherer
             return;
         }
 
-        string? url = ResolveUrl(_baseUrl, href);
+        string? url = ResolveSheetUrl(_baseUrl, href);
         if (url is null)
         {
             Report(StyleDiagnosticKind.MissingStylesheet, "The href \"" + href + "\" cannot be resolved to an absolute URL.");
@@ -3468,7 +3472,7 @@ internal sealed partial class RuleGatherer
         {
             if (PreludesOfPredecessor() is not { } preludes || !preludes.TryGet(f.Sheet.Sheet, f.ParentText, n, out parsed))
             {
-                parsed = ParsePrelude(f, n);
+                parsed = KeptPrelude(f, n);
                 _db.RulesParsed++;
             }
         }
@@ -3557,6 +3561,31 @@ internal sealed partial class RuleGatherer
         }
 
         return false;
+    }
+
+    // A user sheet is handed, as one object, to every document of its host (a renderer's own defaults for one), and each flattens it
+    // anew. The selectors of its rules say the same in all of them (a nested rule's parent and the namespaces are in the same sheet)
+    // and never change, so the sheet keeps them for the next document. Not those that were refused.
+    private static ParsedPrelude KeptPrelude(Frame f, CssNode n)
+    {
+        if (f.Sheet.Origin != StyleOrigin.User || f.Sheet.Parent is not null)
+        {
+            return ParsePrelude(f, n);
+        }
+
+        System.Collections.Concurrent.ConcurrentDictionary<CssNode, SelectorList> kept = f.Sheet.Sheet.KeptSelectors;
+        if (kept.TryGetValue(n, out SelectorList? list))
+        {
+            return new ParsedPrelude(list, null);
+        }
+
+        ParsedPrelude parsed = ParsePrelude(f, n);
+        if (parsed is { List: { } made, Error: null })
+        {
+            kept[n] = made;
+        }
+
+        return parsed;
     }
 
     private static ParsedPrelude ParsePrelude(Frame f, CssNode n)
@@ -4210,7 +4239,7 @@ internal sealed partial class RuleGatherer
         }
 
         string? baseUrl = f.Sheet.Url ?? _baseUrl;
-        string? url = ResolveUrl(baseUrl, ir.Url);
+        string? url = ResolveSheetUrl(baseUrl, ir.Url);
         if (url is null)
         {
             Report(StyleDiagnosticKind.MissingStylesheet, "The @import URL \"" + Truncate(ir.Url) + "\" cannot be resolved to an absolute URL.");

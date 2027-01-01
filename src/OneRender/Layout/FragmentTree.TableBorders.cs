@@ -132,10 +132,12 @@ public sealed partial class FragmentTree
         _tb[slot] = paint;
     }
 
-    private bool SameTableBorders(FragmentTree other, int fragment)
+    private bool SameTableBorders(FragmentTree other, int fragment) => SameTableBorders(other, fragment, fragment);
+
+    private bool SameTableBorders(FragmentTree other, int theirs, int fragment)
     {
         bool has = TryGetTableBorders(fragment, out TableBorderPaint a);
-        if (has != other.TryGetTableBorders(fragment, out TableBorderPaint b))
+        if (has != other.TryGetTableBorders(theirs, out TableBorderPaint b))
         {
             return false;
         }
@@ -162,6 +164,34 @@ public sealed partial class FragmentTree
             && a.ColorTop.Equals(b.ColorTop) && a.ColorRight.Equals(b.ColorRight) && a.ColorBottom.Equals(b.ColorBottom) && a.ColorLeft.Equals(b.ColorLeft)
             && a.Segmented == b.Segmented && a.OuterTop == b.OuterTop && a.OuterRight == b.OuterRight && a.OuterBottom == b.OuterBottom && a.OuterLeft == b.OuterLeft
             && a.PiecesWidth == b.PiecesWidth && a.PiecesHeight == b.PiecesHeight);
+    }
+
+    // Whether every collapsed border of either tree is the same border on the fragment it is paired with: a painted list can then be carried over.
+    // Fragment by fragment, as a tree laid out in part keeps the borders of the fragments it gave up.
+    private bool SameMappedTableBorders(FragmentTree old, int[] map, int n)
+    {
+        if (_tbCount == 0 && old._tbCount == 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            if (map[i] >= 0 ? !SameTableBorders(old, map[i], i) : TryGetTableBorders(i, out _))
+            {
+                return false;
+            }
+        }
+
+        for (int o = 0; o < old._count; o++)
+        {
+            if (_pairSeen[o] != _pairSeenStamp && !old.IsDead(o) && old.TryGetTableBorders(o, out _))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal bool TryGetTableBorders(int fragment, out TableBorderPaint paint)
