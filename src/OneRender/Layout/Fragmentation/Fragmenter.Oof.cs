@@ -335,7 +335,7 @@ internal sealed partial class Fragmenter
         int depth = 0;
         for (Box p = b.Parent; !p.IsNull; p = p.Parent)
         {
-            if (p.Values.Position != PositionKind.Static || p.Values.WillChangePosition || p.Values.CreatesTransformContext || ++depth > 512)
+            if (p.Values.Position != PositionKind.Static || p.Values.WillChangePosition || p.Values.CreatesTransformContext || p.Values.CreatesFilterContainingBlock || ++depth > 512)
             {
                 return false;
             }
@@ -448,7 +448,7 @@ internal sealed partial class Fragmenter
                     childClip = true;
                 }
 
-                if (v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext)
+                if (v.Position != PositionKind.Static || v.WillChangePosition || v.CreatesTransformContext || v.CreatesFilterContainingBlock)
                 {
                     childCb = true;
                 }

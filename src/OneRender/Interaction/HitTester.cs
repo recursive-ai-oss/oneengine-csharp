@@ -1723,7 +1723,8 @@ public sealed partial class HitTester
 
     // A page with a foreignObject or a 3D rendering context may need results below the topmost one to order them (see OrderForeignHits
     // and OrderPlaneHits), so a short buffer is widened.
-    private readonly HitResult[] _wide = new HitResult[64];
+    private const int WideHits = 64;
+    private HitResult[]? _wide;
 
     // The page whose view transitions decide what can be hit; null for a tester of its own.
     internal InteractivePage? Transitions { get; set; }
@@ -1739,21 +1740,22 @@ public sealed partial class HitTester
             EnsureBuilt();
         }
 
-        if (results.Length >= _wide.Length || results.IsEmpty || (!_boxes.Styled.HasForeign && !_has3D))
+        if (results.Length >= WideHits || results.IsEmpty || (!_boxes.Styled.HasForeign && !_has3D))
         {
             return CollectCore(x, y, results);
         }
 
-        int n = CollectCore(x, y, _wide);
+        HitResult[] wide = _wide ??= new HitResult[WideHits];
+        int n = CollectCore(x, y, wide);
         int kept = Math.Min(n, results.Length);
-        _wide.AsSpan(0, kept).CopyTo(results);
-        _wide.AsSpan(0, n).Clear();
+        wide.AsSpan(0, kept).CopyTo(results);
+        wide.AsSpan(0, n).Clear();
         return kept;
     }
 
     // Tests set this to check every query against the walk that tries each listed entry; a difference throws.
     internal static bool CrossCheck;
-    private HitResult[] _reference = new HitResult[64];
+    private HitResult[] _reference = [];
 
     private int CollectCore(double x, double y, Span<HitResult> results)
     {

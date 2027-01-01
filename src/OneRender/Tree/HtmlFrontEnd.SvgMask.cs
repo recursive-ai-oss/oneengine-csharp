@@ -135,7 +135,7 @@ public sealed partial class HtmlFrontEnd
 
         NoteStyleImage(url);
         return (Images is not null && Images.TryGetImage(url, out _))
-            || (_tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, url, out _, out _));
+            || (_tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, url, out _, out _));
     }
 
     private static void AppendMask(StringBuilder defs, string id, string region, string type, string content) =>
@@ -196,7 +196,7 @@ public sealed partial class HtmlFrontEnd
             {
                 (naturalWidth, naturalHeight) = (info.Width, info.Height);
             }
-            else if (_tree.Resolver is not null && _tree.Resolver.TryGetNaturalSize(ReplacedKind.Image, url, out double width, out double height))
+            else if (_tree.Lookups is not null && _tree.Lookups.TryGetNaturalSize(ReplacedKind.Image, url, out double width, out double height))
             {
                 (naturalWidth, naturalHeight) = (width, height);
             }

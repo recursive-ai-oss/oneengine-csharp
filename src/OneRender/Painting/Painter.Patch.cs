@@ -47,6 +47,9 @@ public sealed partial class Painter
     // Set with JUnpatchable on a scroll container whose only scopes are its clip, its scroll transform and its bars: its items can be moved with the box.
     private const byte JScroller = 32;
 
+    // Painting the box reported that the host did not supply one image. A patch that paints it again must hear the same, once.
+    private const byte JReported = 128;
+
     // Something in this fragment's subtree is painted from other fragments of it (the ellipsis of a line, column and gap rules, collapsed borders and
     // backgrounds under table cells, a select or a range from their parts): a change anywhere inside paints the page again, as does moving such
     // a box; one outside does not.
@@ -81,6 +84,24 @@ public sealed partial class Painter
     private bool _journalPending;
     private bool _journalValid;
     private bool _journalRecoverable;
+
+    // How many of the diagnostics of the last full paint are tied to the boxes or the canvas that raised them, and whether the canvas raised one. A list
+    // whose diagnostics are not all tied, or that met a limit, is not patched: a patch could not tell which of them still hold.
+    private int _attributed;
+    private bool _canvasReported;
+
+    // Whether the tree of the record had collapsed table borders, each table's painted as one stretch whose place is kept where an outline's would be.
+    private bool _journalBorders;
+
+    // The tables whose borders the patch under way paints again.
+    private int[] _borderTables = new int[4];
+    private int _borderTableCount;
+
+    // Where the stretch being replaced ended, while the records are moved for a splice of a table's borders; -1 otherwise.
+    private int _splicedStretchEnd = -1;
+
+    // How many diagnostics there were when the patch or repaint under way began.
+    private int _patchSaid;
     private FragmentTree? _journalTree;
     private RetainedDisplayList? _journalRetained;
     private int _journalVersion;
@@ -134,8 +155,9 @@ public sealed partial class Painter
             }
         }
 
-        // A table whose rows paint only themselves (no column, no row group with a background laid under its cells) is patched like any block.
-        bool tableWhole = b.Context == FormattingContext.Table && (v.BorderCollapse == BorderCollapseKind.Collapse || !TablePaintsRowsAlone(b));
+        // A table whose rows paint only themselves (no column, no row group with a background laid under its cells) is patched like any block. Its collapsed
+        // borders are painted together after its blocks, and are painted again with whatever changes in it; an outline on such a table is painted with the page.
+        bool tableWhole = b.Context == FormattingContext.Table && (!TablePaintsRowsAlone(b) || (v.BorderCollapse == BorderCollapseKind.Collapse && v.HasOutline));
         if (v.IsMulticol || tableWhole || v.Position == PositionKind.Sticky || (!ownScopes && v.CreatesEffectContext))
         {
             f |= JSpecial;
@@ -143,8 +165,9 @@ public sealed partial class Painter
 
         _hasSticky |= v.Position == PositionKind.Sticky;
 
-        // text-overflow is decided per line while painting.
-        if (v.IsMulticol || tableWhole || (v.TextOverflow != TextOverflowKind.Clip && v.OverflowX != OverflowKind.Visible))
+        // text-overflow is decided per line while painting. It cuts no line of a flex or grid container, whose text stands in items of their own.
+        bool cutsLines = v.TextOverflow != TextOverflowKind.Clip && v.OverflowX != OverflowKind.Visible && b.Context is not (FormattingContext.Flex or FormattingContext.Grid);
+        if (v.IsMulticol || tableWhole || cutsLines)
         {
             _hasWhole = true;
             f |= JWhole;
@@ -154,7 +177,7 @@ public sealed partial class Painter
     }
 
     // CSS2 §17.5.1: the background of a column, column group or row group shows under their cells, so it is painted from the cells and a row added or dropped
-    // changes it; a row's is painted from its own cells and goes with the row. Separate borders only (collapsed ones are declined before this).
+    // changes it; a row's is painted from its own cells and goes with the row.
     private static bool TablePaintsRowsAlone(Box table)
     {
         for (Box c = table.FirstChild; !c.IsNull; c = c.NextSibling)
@@ -230,6 +253,7 @@ public sealed partial class Painter
         _journalCount = fragments.Count;
         _journalItems = retained.Current.Count;
         _journalGaps = fragments.HasGapRules;
+        _journalBorders = fragments.HasTableBorders;
         // Only a full paint sets this: patches that replace a range leave the old payload behind, and the limit on it is what ends that.
         _journalPayload = retained.Current.PayloadSize;
         _journalOptions = options;
@@ -327,7 +351,7 @@ public sealed partial class Painter
         if (_scrollingPerspective)
         {
             // A scroll moves matrices under such a scroller, which no option or layout shows.
-            return false;
+            return Fail();
         }
 
         if (_has3D)
@@ -351,19 +375,19 @@ public sealed partial class Painter
 
         if (!CulledStayAway(fragments, delta, layoutRan))
         {
-            return false;
+            return Fail();
         }
 
         BoxTree boxes = fragments.Boxes;
         DisplayList list = retained.Current;
         if (boxes.TouchedExotic)
         {
-            return false;
+            return Fail();
         }
 
         if ((boxes.TouchedOverflow && !boxes.TouchedOverflowOnlyByRegeneration) || list.Count != _journalItems || list.PayloadSize > (2 * _journalPayload) + 4096 || list.Rewriting)
         {
-            return false;
+            return Fail();
         }
 
         _shiftBroken = false;
@@ -374,7 +398,16 @@ public sealed partial class Painter
         _list.RemapClashes = true;
         try
         {
-            bool ok = Patch(retained, delta, layoutRan, in options, mapped) && list.Clashes == 0 && !_has3D;
+            bool ok = Patch(retained, delta, layoutRan, in options, mapped);
+            if (ok && (list.Clashes != 0 || _has3D))
+            {
+                ok = Fail();
+            }
+            else if (!ok && LastPatchDecline == 0)
+            {
+                Fail();
+            }
+
             if (!ok)
             {
                 // Items were rewritten in their own slots, so the list is as sound as before; only the record of what each fragment painted can no longer be
@@ -425,12 +458,12 @@ public sealed partial class Painter
             }
 
             PatchedPaints++;
-            if (Diagnostics.Items.Count > 0 || Diagnostics.Dropped > 0)
+            if (Diagnostics.Dropped > 0)
             {
                 _journalValid = false;
             }
 
-            return RepaintFrames(fragments, retained);
+            return RepaintFrames(fragments, retained) || Fail();
         }
         finally
         {
@@ -445,6 +478,9 @@ public sealed partial class Painter
 
     /// <summary>The fragment the last patch could not classify again (a diagnostic for tests).</summary>
     internal int LastReclassifyFragment { get; private set; } = -1;
+
+    // For <see cref="LastPatchDecline"/>: the patch stood, but the animated items over it could not be written. Always false.
+    internal bool DeclineAnimated() => Fail();
 
     private bool Fail([System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
@@ -507,7 +543,15 @@ public sealed partial class Painter
             return Fail();
         }
 
+        // Borders where there were none have no stretch in the list to be written over.
+        if (layoutRan && !_journalBorders && _tree.HasTableBorders)
+        {
+            return Fail();
+        }
+
         _ordBoxCount = 0;
+        _patchSaid = Diagnostics.Items.Count;
+        int reporters = mapped ? CountReporters() : 0;
         if (mapped && !MapFragments(delta!, in options))
         {
             // The records may be partly at their new places: nothing else may build on them.
@@ -587,7 +631,13 @@ public sealed partial class Painter
                     canvasMoved = true;
                 }
 
-                if (delta.ShiftCount > 0 && (i == 0 || i == _skipBackground) && PaintsNothingOfItsOwn(i) && (dflags & LayoutDelta.Moved) == 0)
+                if (i == 0 && !_canvasInRoot && _canvasCount > 0)
+                {
+                    // An image on the canvas is placed by the root's box, which can change while the canvas keeps its size.
+                    canvasMoved = true;
+                }
+
+                if ((i == 0 || i == _skipBackground) && PaintsNothingOfItsOwn(i) && (dflags & LayoutDelta.Moved) == 0 && (delta.ShiftCount > 0 || (dflags & LayoutDelta.BoxChanged) == 0))
                 {
                     // The root and the body whose background went to the canvas paint nothing of their own; the canvas follows the root's size above.
                     continue;
@@ -647,15 +697,11 @@ public sealed partial class Painter
             }
             else
             {
-                // A plain colored canvas is one item: it is painted again over its slot with the new extent.
-                if (_canvasCount != 1)
-                {
-                    return Fail();
-                }
-
-                _list.BeginRewrite(_canvasStart, 1, retained.Damage);
+                // The canvas is painted again over its slots with the new extent: the same items, and no scroll or effect records of its own.
+                _list.BeginRewrite(_canvasStart, _canvasCount, retained.Damage);
+                int said = Diagnostics.Items.Count, entries = _patchCount;
                 PaintCanvas(_journalOptions);
-                if (!_list.EndRewrite())
+                if (!_list.EndRewrite() || !CanvasSaidTheSame(said) || _patchCount != entries)
                 {
                     return Fail();
                 }
@@ -742,7 +788,8 @@ public sealed partial class Painter
             {
                 int x = _chain[--sp];
                 _rDone[x] = _rStamp;
-                if (!Reclassify(x))
+                int said = Diagnostics.Items.Count;
+                if (!Reclassify(x) || Diagnostics.Items.Count != said)
                 {
                     LastReclassifyFragment = x;
                     return Fail();
@@ -768,6 +815,12 @@ public sealed partial class Painter
             }
         }
 
+        if (!RewriteTableBorders(layoutRan ? delta : null, damage))
+        {
+            _snapActive = false;
+            return Fail();
+        }
+
         DetectRowMove(retained);
 
         bool stickies = layoutRan && _hasSticky;
@@ -789,6 +842,12 @@ public sealed partial class Painter
             {
                 _list.ImagesRewritten = true;
             }
+        }
+
+        // A box that reported something and is gone, or was made again, leaves a report a full paint would not make.
+        if (mapped && CountReporters() != reporters)
+        {
+            return Fail();
         }
 
         SnapshotHostEditing();
@@ -1007,7 +1066,7 @@ public sealed partial class Painter
 
     private bool Reclassify(int x)
     {
-        if ((x == 0 && !_rootPaintsBackground) || x == _skipBackground)
+        if (((x == 0 && !_rootPaintsBackground) || x == _skipBackground) && WasTouched(_tree.BoxOf(x)))
         {
             // The canvas background belongs to the root and body boxes and is painted outside any fragment's span.
             return Fail();
@@ -1030,6 +1089,12 @@ public sealed partial class Painter
         if ((FragmentKind)_tree.KindOf(x) == FragmentKind.Box)
         {
             Box b = _boxes.Make(_tree.BoxOf(x));
+            // A table that takes up or gives up the collapsing model moves its borders between its own stretch and its boxes'.
+            if (bordersLater != (_journalBorders && b.Context == FormattingContext.Table && b.Values.BorderCollapse == BorderCollapseKind.Collapse))
+            {
+                return Fail();
+            }
+
             // A box painted as a unit writes its own scopes with its items, so having them is no reason to refuse it (RewriteScoped checks that they stand).
             bool scoped = (flags & FlagAtomic) != 0;
             byte now = JournalFlagsOf(b, in b.Values, scoped);
@@ -1048,17 +1113,282 @@ public sealed partial class Painter
                 was &= ~JSpecial;
             }
 
-            if (((was | now) & (JUnpatchable | JDecoration | JSpecial | JBelow | JWhole)) != 0 || ((was | now) & JOutline) != 0 && _olStart[x] < 0
+            if (((was | now) & (JUnpatchable | JSpecial | JBelow | JWhole)) != 0 || ((was | now) & JOutline) != 0 && _olStart[x] < 0
                 || (_tree.HasGapRules && _tree.GapRulesOf(x, out _) > 0))
             {
                 return Fail();
+            }
+
+            // A decoration is drawn with the text of the box's descendants, which is painted again with it.
+            if (((was | now) & JDecoration) != 0)
+            {
+                if (!MarkDecoratedText(x, b))
+                {
+                    return Fail();
+                }
+
+                _jflags[x] = (byte)((_jflags[x] & ~JDecoration) | (now & JDecoration));
             }
         }
 
         return true;
     }
 
-    private bool Rewrite(int x, DamageRegion damage) => RewriteItems(x, damage) && RewriteOutline(x, damage);
+    // A collapsed table's borders are drawn from the boxes in it, over its blocks: any box painted again in a table has them drawn again.
+    private bool RewriteTableBorders(LayoutDelta? delta, DamageRegion damage)
+    {
+        if (!_journalBorders)
+        {
+            return true;
+        }
+
+        _borderTableCount = 0;
+        for (int k = 0; k < _rCount; k++)
+        {
+            if ((FragmentKind)_tree.KindOf(_rList[k]) == FragmentKind.Box)
+            {
+                NoteBorderTables(_rList[k]);
+            }
+        }
+
+        // Boxes that only moved inside a table are not marked, and its borders follow its rows and cells.
+        for (int r = 0; delta is not null && r < delta.ShiftCount; r++)
+        {
+            NoteBorderTables(_tree.ParentOf(delta.ShiftFirstAt(r)));
+        }
+
+        for (int k = 0; k < _borderTableCount; k++)
+        {
+            int table = _borderTables[k];
+            if (_olStart[table] < 0)
+            {
+                return false;
+            }
+
+            if (_olCount[table] == 0)
+            {
+                // A table with no borders to draw: it must still have none.
+                int tail = _list.Count;
+                PaintCollapsedBorders(table);
+                bool none = _list.Count == tail;
+                _list.TruncateTo(tail);
+                if (!none)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            // Borders that now meet in another way can come out in another number of items, which the stretch is replaced with.
+            int start = _olStart[table], built = _list.Count, entries = _patchCount;
+            _list.BeginRewrite(start, _olCount[table], damage, true);
+            PaintCollapsedBorders(table);
+            if (_patchCount != entries || !_list.EndRewriteSplicing(built, damage, out bool spliced, out int newCount))
+            {
+                _list.TruncateTo(built);
+                return false;
+            }
+
+            if (spliced)
+            {
+                // The stretch is no fragment's span: the table's own stands before it and stays.
+                int own = _spanStart[table], ownCount = _spanCount[table];
+                _splicedStretchEnd = start + _olCount[table];
+                AfterSplice(table, start, newCount);
+                _splicedStretchEnd = -1;
+                _spanStart[table] = own;
+                _spanCount[table] = ownCount;
+                _olStart[table] = start;
+                _olCount[table] = newCount;
+            }
+        }
+
+        return true;
+    }
+
+    private void NoteBorderTables(int f)
+    {
+        for (int a = f; a >= 0; a = _tree.ParentOf(a))
+        {
+            if (!_bordersLater[a] || _borderTables.AsSpan(0, _borderTableCount).Contains(a))
+            {
+                continue;
+            }
+
+            if (_borderTableCount == _borderTables.Length)
+            {
+                Array.Resize(ref _borderTables, _borderTableCount * 2);
+            }
+
+            _borderTables[_borderTableCount++] = a;
+        }
+    }
+
+    private bool WasTouched(int box)
+    {
+        for (int t = 0; t < _boxes.TouchedCount; t++)
+        {
+            if (_boxes.TouchedAt(t) == box)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Marks the text under a box whose decoration may have changed. False when some of that text is painted in a way a patch does not follow.
+    private bool MarkDecoratedText(int x, Box box)
+    {
+        // Text Decoration 3 section 2: a block inside an inline box splits it, and the block's text, though decorated, is not below the inline's fragments.
+        if (box.Kind == BoxKind.Inline && !HoldsOnlyInlines(box.Node))
+        {
+            return false;
+        }
+
+        for (int f = _tree.FirstChildOf(x); f >= 0;)
+        {
+            if ((_jflags[f] & (JSpecial | JWhole)) != 0)
+            {
+                return false;
+            }
+
+            if ((FragmentKind)_tree.KindOf(f) == FragmentKind.Text)
+            {
+                Mark(f);
+            }
+
+            int next = _tree.FirstChildOf(f);
+            while (next < 0 && f != x)
+            {
+                next = _tree.NextSiblingOf(f);
+                f = _tree.ParentOf(f);
+            }
+
+            f = next;
+        }
+
+        return true;
+    }
+
+    // Whether every element in this one is inline level or out of flow, looking at no more than a few hundred nodes.
+    private bool HoldsOnlyInlines(StyledNode element)
+    {
+        if (element.IsNull)
+        {
+            return false;
+        }
+
+        int left = 256;
+        for (StyledNode n = element.FirstChild; !n.IsNull;)
+        {
+            if (--left < 0)
+            {
+                return false;
+            }
+
+            Box b = _boxes.PrincipalBox(n);
+            if (!b.IsNull && b.Kind is not (BoxKind.Inline or BoxKind.Text) && !b.IsAtomicInline && b.Values.Floating == FloatKind.None
+                && b.Values.Position is not (PositionKind.Absolute or PositionKind.Fixed))
+            {
+                return false;
+            }
+
+            StyledNode next = b.IsNull || !b.IsAtomicInline ? n.FirstChild : default;
+            while (next.IsNull && !n.IsNull && n.Index != element.Index)
+            {
+                next = n.NextSibling;
+                n = n.Parent;
+            }
+
+            n = next;
+        }
+
+        return true;
+    }
+
+    // Painting a box again must report what painting it reported before, and no more: the diagnostics then stand as a full paint leaves them.
+    private bool Rewrite(int x, DamageRegion damage)
+    {
+        int said = Diagnostics.Items.Count;
+        bool ok = RewriteBoth(x, damage);
+        int added = Diagnostics.Items.Count - said;
+        bool reported = (_jflags[x] & JReported) != 0;
+        if (ok && !reported && added == 0 && Diagnostics.Dropped == 0)
+        {
+            return true;
+        }
+
+        // A box painted as a unit paints what it holds too, whose reports are not its own.
+        ok = ok && added == 1 && (_flags[x] & FlagAtomic) == 0 && Diagnostics.Dropped == 0 && Diagnostics.Items[said].Kind == DiagnosticKind.MissingResource;
+        if (ok && !reported)
+        {
+            _jflags[x] |= JReported;
+        }
+        else
+        {
+            Diagnostics.Truncate(said);
+        }
+
+        return ok || Fail();
+    }
+
+    // A limit on work counts over the whole paint, so painting a part again would not stop where the full paint stops.
+    private bool MetPaintLimit()
+    {
+        for (int k = 0; k < Diagnostics.Items.Count; k++)
+        {
+            if (Diagnostics.Items[k].Kind == DiagnosticKind.LimitExceeded)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private int CountReporters()
+    {
+        int n = 0;
+        if (Diagnostics.Items.Count != 0)
+        {
+            for (int i = 0; i < _n; i++)
+            {
+                n += (_jflags[i] & JReported) != 0 ? 1 : 0;
+            }
+        }
+
+        return n;
+    }
+
+    private bool CanvasSaidTheSame(int said)
+    {
+        int added = Diagnostics.Items.Count - said;
+        bool same = added == (_canvasReported ? 1 : 0) && Diagnostics.Dropped == 0 && (added == 0 || Diagnostics.Items[said].Kind == DiagnosticKind.MissingResource);
+        Diagnostics.Truncate(said);
+        return same;
+    }
+
+    // Ties what a full paint has just reported to the box it was painting.
+    private void NoteReported(int f, int said)
+    {
+        int added = Diagnostics.Items.Count - said;
+        if (added <= 0)
+        {
+            return;
+        }
+
+        _attributed += added;
+        _jflags[f] |= JReported;
+        if (added > 1 || Diagnostics.Items[said].Kind != DiagnosticKind.MissingResource)
+        {
+            // More than a patch can compare: the box paints with the page.
+            _jflags[f] |= JSpecial;
+        }
+    }
+
+    private bool RewriteBoth(int x, DamageRegion damage) => RewriteItems(x, damage) && RewriteOutline(x, damage);
 
     // The outline follows the box: its items are painted again over the ones the last paint wrote.
     private bool RewriteOutline(int x, DamageRegion damage)
@@ -1365,7 +1695,12 @@ public sealed partial class Painter
             {
                 if (insertion)
                 {
-                    if (sameListOrdered && _phaseOf[f] == phase)
+                    if (_splicedStretchEnd >= 0)
+                    {
+                        // What stands where the stretch ended comes after the table; what stands where it began is in the table.
+                        _spanStart[f] = j >= _splicedStretchEnd ? j + d : j;
+                    }
+                    else if (sameListOrdered && _phaseOf[f] == phase)
                     {
                         // Fragments keep their slots when others come and go, so only the tree tells which comes first.
                         _spanStart[f] = PrecedesInTree(f, x) ? j : j + d;

@@ -12,7 +12,21 @@ public sealed partial class Painter
     private const int MaxTiles = 4096;
     private const int MaxEdgeTiles = 512;
 
-    private IImageSource? _images;
+    // The host's images as the painter asks for them: a dangling address does not reach the host (DocumentHostLookups).
+    private IImageSource? _images
+    {
+        get => _gatedImages;
+        set
+        {
+            if (!ReferenceEquals(_gatedFor, value))
+            {
+                _gatedFor = value;
+                _gatedImages = value is null ? null : new DocumentHostLookups(null, value, null, nested: false);
+            }
+        }
+    }
+
+    private IImageSource? _gatedImages, _gatedFor;
     private IFontProvider? _fonts;
     private double _dpr = 1;
     private GradientStop[] _stopBuf = new GradientStop[32];

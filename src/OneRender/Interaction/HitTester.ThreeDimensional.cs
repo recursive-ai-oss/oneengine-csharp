@@ -190,7 +190,7 @@ public sealed partial class HitTester : IBoxMatrixSource
     {
         if (_hitPlane.Length < found)
         {
-            _hitPlane = new int[Math.Max(found, _wide.Length)];
+            _hitPlane = new int[Math.Max(found, WideHits)];
             _hitDepth = new double[_hitPlane.Length];
         }
 

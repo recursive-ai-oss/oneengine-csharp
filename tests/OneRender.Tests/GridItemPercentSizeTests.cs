@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using OneRender.Image;
 using Xunit;
 
@@ -66,5 +67,24 @@ public class GridItemPercentSizeTests
         var m = Lay("<div style='display:grid;position:relative;width:400px;height:50px'><div style='position:absolute;width:100%;height:100%;grid-column:-3/span 6;grid-row:1/2'></div>"
             + "<div style='grid-column:-5/span 8'></div></div>");
         Assert.Equal(300, m["0/1/0/0"].Width, 6);
+    }
+}
+
+/// <summary>Grid lines of a positioned box's containing block.</summary>
+public class GridAbsoluteEqualLinesTests
+{
+    // Grid 2 §8.3: a start line equal to the end line drops the end line, leaving one track; the padding percentages of a positioned box
+    // are then of that track, whether the grid's child or deeper.
+    [Theory]
+    [InlineData("", "", "0/1/0/0")]
+    [InlineData("<div style='grid-area:2/2'>", "</div>", "0/1/0/0/0")]
+    public void EqualStartAndEndLinesSpanOneTrack(string open, string close, string path)
+    {
+        string html = "<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body>"
+            + "<div style='display:inline-grid;position:relative;grid-template:50px 20px / 50px 20px'>" + open
+            + "<div style='position:absolute;top:0;left:0;grid-area:1/1/1/1;padding:100%'></div>" + close + "</div></body></html>";
+        ElementBox box = GeometryProbe.LayOut(html, null, null, 800, 600, FontProviders.ForCurrentThread()).Single(b => b.Path == path);
+        Assert.Equal(100, box.Width, 6);
+        Assert.Equal(100, box.Height, 6);
     }
 }

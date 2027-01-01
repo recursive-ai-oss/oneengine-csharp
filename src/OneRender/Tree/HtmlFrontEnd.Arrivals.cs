@@ -30,7 +30,7 @@ public sealed partial class HtmlFrontEnd
 
     private void NoteStyleImage(string address)
     {
-        StyleImageAnswer answer = AskStyleImage(address, _tree.Resolver);
+        StyleImageAnswer answer = AskStyleImage(address, _tree.Lookups);
         _styleImages ??= new Dictionary<string, StyleImageAnswer>(StringComparer.Ordinal);
         if (!_styleImages.TryAdd(address, answer) && !_styleImages[address].Equals(answer))
         {

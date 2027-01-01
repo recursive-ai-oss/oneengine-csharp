@@ -173,7 +173,7 @@ public sealed partial class BlockLayoutEngine
         double cw = f.Bw - f.BorderLeft - f.BorderRight - f.PadLeft - f.PadRight, ch = f.Bh - f.BorderTop - f.BorderBottom - f.PadTop - f.PadBottom;
         if (image.Kind == ImageSourceKind.Url && image.Url is { Length: > 0 } url)
         {
-            IResourceResolver? resolver = _boxes.Styled.Resolver;
+            IResourceResolver? resolver = _boxes.Styled.Lookups;
             if (resolver is null || !resolver.TryGetImageAlpha(url, out int aw, out int ah, out ReadOnlyMemory<byte> alpha))
             {
                 return false;
