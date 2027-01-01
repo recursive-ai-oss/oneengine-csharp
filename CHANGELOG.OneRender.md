@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (pictures nested in svg pictures)
+
+- An SVG used as an image draws a small document with pictures nested four deep inside it, up from three; a deeper one still fails as a whole.
+
 ### Fixed (shaped edges and outlines in svg)
 
 - Elements inside an inline `<svg>` show their CSS outline, as a solid line around their box.
