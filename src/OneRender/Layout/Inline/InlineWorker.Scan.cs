@@ -145,6 +145,7 @@ internal sealed partial class InlineWorker
         bool ink = false;
         int placed = 0;
         double tabBase = -_tabOrigin;
+        var run = new RubyRun { Column = -1, Text = -1 }; // as when the line is laid out; Text is an element here
         int tabBox = -1;
         int candE = -1, candC = 0, candPos = -1;
         int boxE = -1;
@@ -276,6 +277,18 @@ internal sealed partial class InlineWorker
                         return;
                     }
 
+                    w += run.Column >= 0 ? run.Excess(0) : 0;
+                    if ((_boxes.Make(el.Box).Flags & BoxTraits.RubyColumn) != 0)
+                    {
+                        double spaces = run.Short > 0 && run.Text >= 0 ? SpaceRun(run.Text, 0, _shaped[run.Text]!.Clusters.Length, fromEnd: true, out _) : 0;
+                        aw += run.Short > 0 ? Math.Min(run.Short, Math.Max(0, el.RubyL - run.Width - spaces)) : 0;
+                        run = new RubyRun { Column = 0, Tail = el.RubyR, Text = -1 };
+                    }
+                    else
+                    {
+                        run = new RubyRun { Column = -1, Text = -1 };
+                    }
+
                     w += aw;
                     wTrim = w;
                     condTail = 0;
@@ -296,7 +309,8 @@ internal sealed partial class InlineWorker
                     break;
                 case EK.Tab:
                 {
-                    double tabW = TabAdvance(in el, w - tabBase);
+                    double tabW = TabAdvance(in el, w - tabBase + run.Tail);
+                    run.Tab(el.W, tabW);
                     ref readonly ComputedValues tv = ref V(el.Box);
                     bool tabWraps = tv.TextWrapMode == TextWrapModeKind.Wrap;
                     if (tabWraps && placed > 0 && _opp[el.Start] != OppNone && el.Start != candPos)
@@ -349,6 +363,24 @@ internal sealed partial class InlineWorker
                     ShapedText st = _shaped[e]!;
                     ReadOnlySpan<GlyphCluster> cls = st.Clusters;
                     int k = cls.Length;
+                    if (run.Column >= 0 || run.Short > 0)
+                    {
+                        double spaceLead = SpaceRun(e, c, k, fromEnd: false, out bool allSpaces);
+                        if (allSpaces)
+                        {
+                            run.Width += spaceLead;
+                        }
+                        else
+                        {
+                            w += run.Column >= 0 ? run.Excess(spaceLead) : 0;
+                            run = new RubyRun { Column = -1, Text = e };
+                        }
+                    }
+                    else
+                    {
+                        run.Text = e;
+                    }
+
                     bool rtl = (el.Flags & EF.Rtl) != 0;
                     bool wrap = (el.Flags & EF.Wrap) != 0;
                     // A list marker's spaces are part of it when its width is measured (CSS Lists 3 section 3.1, white-space: pre), so an item with

@@ -32,7 +32,7 @@ internal static partial class ComputedValueText
     [ThreadStatic]
     internal static RecursiveAI.OneHtml.Css.ComputedStyle? CurrentSource;
 
-    internal static string AbsoluteUrl(string url) => UrlBase is null || url.Length == 0 || url[0] == '#' ? url : ResourceAddress.Resolve(UrlBase, url);
+    internal static string AbsoluteUrl(string url) => UrlBase is null || url.Length == 0 || url[0] == '#' || ResourceAddress.IsDangling(url, UrlBase) ? url : ResourceAddress.Resolve(UrlBase, url);
 
     // Rewrites every url(...) in a serialized value to a quoted absolute address.
     internal static string AbsoluteUrls(string text)
@@ -100,7 +100,7 @@ internal static partial class ComputedValueText
     }
 
     // A quoted string's value: its escapes undone (CSS Syntax 3 section 4.3.7).
-    private static string Unescaped(ReadOnlySpan<char> text)
+    internal static string Unescaped(ReadOnlySpan<char> text)
     {
         if (!text.Contains('\\'))
         {

@@ -31,8 +31,12 @@ internal sealed partial class LayoutDelta
 
     internal byte FlagsAt(int i) => _flags[i];
 
+    /// <summary>True when the layout ran more than once and this compares its last pass with the tree published before it, whose version is then more than one behind.</summary>
+    internal bool SpansPasses { get; set; }
+
     internal void Reset(bool aligned)
     {
+        SpansPasses = false;
         Aligned = aligned;
         Count = 0;
         ReshapeRoot = -1;
@@ -147,6 +151,13 @@ public sealed partial class FragmentTree
 {
     // Where a fragment was copied from in the tree layout reused, or -1 when layout wrote it.
     private bool _copyShifted;
+
+    // The fragments were copied from a tree other than the one this one is about to be compared with: each counts as written.
+    internal void ForgetCopies()
+    {
+        Array.Fill(_src, -1, 0, _count);
+        _copyShifted = true;
+    }
 
     /// <summary>
     /// Compares this tree (just laid out, not yet published) with <paramref name="old"/> (the published one) and fills

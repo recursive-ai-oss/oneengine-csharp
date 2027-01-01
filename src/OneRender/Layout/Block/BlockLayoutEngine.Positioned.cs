@@ -965,6 +965,13 @@ public sealed partial class BlockLayoutEngine
                     replacedH = Math.Max(measuredH, cbh - top - bottom - (double.IsNaN(mtv) ? 0 : mtv) - (double.IsNaN(mbv) ? 0 : mbv) - pv);
                 }
 
+                if (fillH && !fillW && v.Width.Kind == LengthKind.Auto && (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb)
+                    && c.Context != FormattingContext.Table && !(v.AspectRatio > 0))
+                {
+                    // The lines are as long as the insets leave, and what is sized from that length is measured with it (CSS Position 3 section 5.3).
+                    sizeW = OrthogonalContentWidth(c, replacedH);
+                }
+
                 if (v.AspectRatio > 0 && v.Width.Kind is LengthKind.Auto or LengthKind.Px && v.Height.Kind is LengthKind.Auto or LengthKind.Px)
                 {
                     // CSS Sizing 4 §5.1 and CSS Position 3 §5.3: of an orthogonal root's two axes, the one the insets or the style left
@@ -994,6 +1001,17 @@ public sealed partial class BlockLayoutEngine
             // CSS Position 3 §5.3: a form control is semi-replaced; with both insets given an automatic size fills the space (the
             // widget width only stands in for auto).
             // CSS Position 3 §5.3 and Sizing 4 §4.2: a stretch size, minimum or maximum is the room the given insets and margins leave.
+            // CSS Position 3 section 3.2: the containing block is sized by now, so a percentage or inset-stretched height of the box is definite
+            // while its content width is measured, also where the containing block's own height came from its content.
+            if (v.Position == PositionKind.Absolute && c.Index < _gridRowLength.Length)
+            {
+                double known = v.Width.Kind is LengthKind.Auto or LengthKind.MinContent or LengthKind.MaxContent or LengthKind.FitContent && (v.Height.Kind == LengthKind.Percent || StretchedByInsets(in v)) ? cbh : double.NaN;
+                if (!_gridRowLength[c.Index].Equals(known))
+                {
+                    ChangeRowLength(c, known);
+                }
+            }
+
             double stretchW = double.NaN;
             if (v.Width.Kind == LengthKind.Stretch || v.MinWidth.Kind == LengthKind.Stretch || v.MaxWidth.Kind == LengthKind.Stretch
                 || (v.WidthIsIntrinsic && !double.IsNaN(left) && !double.IsNaN(right)))

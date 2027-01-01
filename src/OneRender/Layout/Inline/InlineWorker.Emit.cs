@@ -1239,6 +1239,7 @@ internal sealed partial class InlineWorker
         int cur = -1;
         Fragment curFrag = hold;
         double ox = _holdX, oy = _holdY;
+        int startInk = -2; // where in visual order the content nearest the line's start is, once asked
         for (int k = 0; k < _pn; k++)
         {
             ref Piece p = ref _pc[_order[k]];
@@ -1298,8 +1299,8 @@ internal sealed partial class InlineWorker
                         _out.Reparent(af, curFrag);
                         // CSS2 §9.4.3: an inline-block or replaced box that is relatively positioned is drawn shifted; the line keeps its place.
                         BlockLayoutEngine.RelativeOffset(in _boxes.Make(el.Box).Values, _availW, ContainerDefiniteHeight(), _container.Values.Direction == DirectionKind.Rtl, out double adx, out double ady);
-                        _out.SetBorderBox(af, new Rect(p.X + el.Dx + el.Ml - ox + adx, p.Base - el.Base + el.Mt - oy + ady, bb.Width, bb.Height));
-                        double ax = p.X + el.Dx + el.Ml + adx, ay = p.Base - el.Base + el.Mt + ady;
+                        _out.SetBorderBox(af, new Rect(p.X + p.Lead + el.Dx + el.Ml - ox + adx, p.Base - el.Base + el.Mt - oy + ady, bb.Width, bb.Height));
+                        double ax = p.X + p.Lead + el.Dx + el.Ml + adx, ay = p.Base - el.Base + el.Mt + ady;
                         // CSS Transforms 1 §3 with CSS Overflow 3 §2.2: a transformed box counts where it is drawn.
                         double al = 0, at = 0, ar = bb.Width, ab = bb.Height;
                         BlockLayoutEngine.TransformOverflow(in _boxes.Make(el.Box).Values, bb.Width, bb.Height, ref al, ref at, ref ar, ref ab);
@@ -1347,7 +1348,20 @@ internal sealed partial class InlineWorker
                     }
 
                     // A static position on a line of vertical-lr is turned with the line, over side to the right, so its block shift is mirrored first.
-                    QueueAbs(in request, p.Elem, _lineX + p.X, _lineY, cbf, p.InkBefore, (p.Level & 1) == 0, sdx, _container.Values.OwnFrame == FlowFrame.VerticalLr ? -sdy : sdy, lineW);
+                    // A box that was block-level goes under the line only when something is drawn before it, as the line is read after reordering
+                    // (CSS Position 3 §4.1, as browsers place it): content that bidi moves to its other side does not push it down.
+                    bool inkBefore = p.InkBefore;
+                    if (!V(_el[p.Elem].Box).DisplayWasInlineLevel)
+                    {
+                        if (startInk == -2)
+                        {
+                            startInk = StartmostInk();
+                        }
+
+                        inkBefore = startInk >= 0 && (_container.Values.Direction == DirectionKind.Rtl ? startInk > k : startInk < k);
+                    }
+
+                    QueueAbs(in request, p.Elem, _lineX + p.X, _lineY, cbf, inkBefore, (p.Level & 1) == 0, sdx, _container.Values.OwnFrame == FlowFrame.VerticalLr ? -sdy : sdy, lineW);
                     break;
                 }
 
@@ -1370,6 +1384,23 @@ internal sealed partial class InlineWorker
 
         baseline = rb;
         return lineH;
+    }
+
+    /// <summary>The visual index of the content nearest the line's start edge, or -1 when the line draws nothing.</summary>
+    private int StartmostInk()
+    {
+        bool rtl = _container.Values.Direction == DirectionKind.Rtl;
+        for (int i = 0; i < _pn; i++)
+        {
+            int k = rtl ? _pn - 1 - i : i;
+            ref readonly Piece p = ref _pc[_order[k]];
+            if (p.Kind is PK.Atomic or PK.Tab or PK.Leader or PK.Hyphen || (p.Kind == PK.Text && !OnlyBidiControls(p.Elem, p.Ca, p.Cb)))
+            {
+                return k;
+            }
+        }
+
+        return -1;
     }
 
     private void ResolveLeaders(double room)

@@ -31,6 +31,22 @@ public class AnimationImportantTests
         Assert.StartsWith(animated[..3], page.GetResolvedValue(t, property));
     }
 
+    // CSS Animations 1 section 3: !important declarations in a keyframe are ignored.
+    [Fact]
+    public void AnImportantDeclarationInAKeyframeIsIgnored()
+    {
+        var md = MutableDocument.Parse("<!DOCTYPE html><style>@keyframes a { from, to { opacity: 0 !important; width: 150px; height: 9px !important } }"
+            + " #t { width: 100px; height: 100px; animation: a 2000s linear }</style><div id=t></div>");
+        var page = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 400, ViewportHeight = 300 });
+        page.Flush();
+        page.Advance(0);
+        page.Advance(16);
+        MutableNode t = md.GetElementById("t");
+        Assert.Equal("1", page.GetResolvedValue(t, "opacity"));
+        Assert.Equal("150px", page.GetResolvedValue(t, "width"));
+        Assert.Equal("100px", page.GetResolvedValue(t, "height"));
+    }
+
     [Fact]
     public void AnImportantDeclarationAlsoBeatsAScriptAnimation()
     {

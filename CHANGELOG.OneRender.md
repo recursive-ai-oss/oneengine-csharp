@@ -4,6 +4,31 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
+
+- A block-level absolutely positioned box in inline content goes under its line only when something is drawn before it after bidi reordering, where the box is ordered as a neutral character would be.
+- An orthogonal subgrid is as wide as the rows it keeps of its own, and items in it that are turned back against it contribute their widths.
+- A ruby column overhangs preserved tabs, and the spaces beside them, by no more than they take on the line, and tab stops after the column take no notice of its overhang.
+- A balanced flex row with `flex-line-count` and a definite height measures the lines of its orthogonal items at one share of that height.
+- A percentage or inset-stretched height of an absolutely positioned box counts while its content width is measured, also where the containing block's height comes from its content; a box aligned away from `stretch` keeps an indefinite height.
+- A percentage width with a preferred aspect ratio and a definite height contributes the width the ratio gives to the box around it.
+### Fixed (editing a page with query containers)
+
+- Changing an attribute or class of a page made from an HTML string that has a size container no longer throws.
+
+### Fixed (dangling markup in paint and effect references)
+
+- A `url()` to another SVG file with a line break or tab and a "<" in it is not asked of the host from a paint, effect or marker of an inline `<svg>`, nor from an HTML element's clip path or filter when the markup stands after the `#`. Characters written as CSS escapes or XML references in such an address are now read as the characters they stand for.
+
+### Fixed (keyboard access to scrollable boxes)
+
+- A box the user can scroll takes focus from Tab and from a script, even without a `tabindex`; Tab passes over one that has a tab stop inside it, and a press still does not focus it.
+### Fixed (positioned boxes in columns)
+
+- A fixed box inside a nested multi-column container whose containing block is a filtered inline box split by blocks is placed in that containing block.
+- A fixed box at its static position under a filtered, relatively positioned inline box moves by the inline box's offset once.
+- Balanced columns are as tall as the content with `break-inside: avoid` inside a positioned box.
+- In a nested multi-column container, a row of columns before a spanner is as tall as its positioned content asks.
 ### Fixed (positioned boxes in grids)
 
 - A grid line placement whose start and end lines are the same line spans one track for a positioned box too, as in Chrome, instead of reaching the padding edge.
