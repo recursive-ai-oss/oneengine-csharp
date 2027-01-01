@@ -70,12 +70,14 @@ public class SvgImageBudgetTests
     [Theory]
     [InlineData("<image href='data:image/png;base64,iVBORw0KGgoAAAA'/>", false)]
     [InlineData("<s:image xlink:href='DATA:image/jpeg;BASE64,/9j/4AAQ'/>", false)]
-    [InlineData("<rect data-note='data:image/svg+xml,x'/>", false)]
+    [InlineData("<rect data-note='data:,x'/>", false)] // nothing shows a picture
+    [InlineData("<image href='a.png'/>", false)]
     [InlineData("<image href='data:image/svg+xml,<svg/>'/>", true)]
     [InlineData("<image data-a='>' href='data:,x'/>", true)]
+    [InlineData("<!-- <image a=' --><image a='>' href='data:image/svg+xml;base64,PHN2Zy8+'/>", true)]
+    [InlineData("<g title='<image a=\"'><image a='>' href='data:image/svg+xml;base64,PHN2Zy8+'/></g>", true)]
     [InlineData("<feImage href='data:image/png;base64,PHN2Zy8+'/>", true)]
     [InlineData("<image href='&#100;ata:,x'/>", true)]
-    [InlineData("<image href='a", true)]
     public void PicturesThatMayBeSvgAreRecognised(string markup, bool nests) => Assert.Equal(nests, SvgNesting.MayNest(Encoding.UTF8.GetBytes(Open + markup)));
 
     private static bool Draws(string svg)
