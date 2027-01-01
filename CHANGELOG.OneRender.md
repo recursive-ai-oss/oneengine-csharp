@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (keyword cross sizes)
 
+- A list box that is block-level (`display: block`, `grid` or `flex`) keeps the width of its options instead of filling the line.
 - The content size of a replaced flex item is its natural one whatever width or height it states, and a border-box size transfers through a natural ratio by the content box.
 - A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
 - A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
