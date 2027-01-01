@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (keyboard access to scrollable boxes)
+
+- A box the user can scroll takes focus from Tab and from a script, even without a `tabindex`; Tab passes over one that has a tab stop inside it, and a press still does not focus it.
+
 ### Fixed (spanners in nested columns)
 
 - In a multi-column container inside another, the rows of columns around `column-span: all` boxes end where the outer columns do, and a spanner with no text in it is cut by them.
