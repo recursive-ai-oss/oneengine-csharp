@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OneRender.Style;
 using OneRender.Tree;
 
@@ -30,6 +31,9 @@ public sealed partial class BlockLayoutEngine
     private int _sbTouchedCount;
     private byte _sbViewportAtStart;
 
+    // Each change of a box's bars in this layout, with the bars it had.
+    private readonly List<(int Box, byte Had)> _sbChanges = [];
+
     // Per box and layout: the size its scrollport had when it was laid out without automatic bars, and the bars that were found missing since then.
     private int[] _sbClimbRun = [];
     private (double W, double H)[] _sbClimbPort = [];
@@ -45,6 +49,7 @@ public sealed partial class BlockLayoutEngine
 
     private void ScrollbarsBegin(BoxTree boxes, in LayoutInput input)
     {
+        _sbChanges.Clear();
         _sbOn = input.Scrollbars == ScrollbarMode.Classic && !boxes.Root.IsNull;
         if (!_sbOn)
         {
@@ -302,12 +307,34 @@ public sealed partial class BlockLayoutEngine
             if (next != had)
             {
                 boxes.SetBars(b, next);
+                _sbChanges.Add((b, had));
                 _sbTouched[kept++] = b;
             }
         }
 
         _sbTouchedCount = kept;
         return changed || kept > 0;
+    }
+
+    // Whether every box has the bars it had when this layout began.
+    private bool BoxBarsAsBefore(BoxTree boxes)
+    {
+        for (int i = 0; i < _sbChanges.Count; i++)
+        {
+            (int box, byte had) = _sbChanges[i];
+            int first = 0;
+            while (_sbChanges[first].Box != box)
+            {
+                first++;
+            }
+
+            if (first == i && boxes.BarsOf(box) != had)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The initial containing block without the viewport's scrollbars.

@@ -260,6 +260,7 @@ public sealed partial class BlockLayoutEngine
         _log = new int[64];
         _logCount = 0;
         _scratch = null;
+        _aside = null;
         ReleaseRelayoutState();
         _prevTree = null;
         _memoValid = false;
@@ -270,6 +271,43 @@ public sealed partial class BlockLayoutEngine
         (_inline as InlineLayoutEngine)?.ReleaseWorkers();
         _fragMade?.ReleaseTree();
         _lastFragment = default;
+    }
+
+    // The tree set aside while a layout is run again, and the spare it becomes afterwards. Only pages whose layouts are run again keep it.
+    private FragmentTree? _aside;
+
+    // After the first pass the scratch tree holds what was published before it.
+    private bool SetPublishedAside(BoxTree boxes)
+    {
+        FragmentTree published = _scratch!;
+        _scratch = _aside is not null && ReferenceEquals(_aside.Boxes, boxes) ? _aside : new FragmentTree(boxes);
+        _aside = published;
+        return true;
+    }
+
+    // What the last pass changed of what was published before the first one. A scroll bar that came or went since is painted from
+    // the box tree, which no fragment shows, so the layout then says nothing.
+    private void DiffRetried(BoxTree boxes, FragmentTree output, bool setAside, byte viewportBars)
+    {
+        if (!setAside)
+        {
+            Delta.Reset(false);
+            return;
+        }
+
+        if (boxes.ViewportBars == viewportBars && BoxBarsAsBefore(boxes))
+        {
+            output.ForgetCopies();
+            output.DiffAgainst(_aside!, Delta);
+            Delta.SpansPasses = true;
+        }
+        else
+        {
+            Delta.Reset(false);
+        }
+
+        // The replaced tree is the one that was published, as after a layout that ran once.
+        (_scratch, _aside) = (_aside, _scratch);
     }
 
     private void EndReuse(BoxTree boxes, in LayoutInput input, FragmentTree output)
