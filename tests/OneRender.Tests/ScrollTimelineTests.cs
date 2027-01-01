@@ -143,6 +143,33 @@ public class ScrollTimelineTests
         Assert.Same(held, page.GetAnimations()[0].Timeline);
     }
 
+    // The index of a removed element comes to name whatever takes its place.
+    [Fact]
+    public void AHeldTimelineOfARemovedElementReadsNothing()
+    {
+        MutableDocument document = MutableDocument.Parse(Head +
+            "#t{animation:grow linear;animation-timeline:scroll()}.s{height:100px;overflow:auto}</style><div id=s class=s><div id=t></div><div style='height:190px'></div></div>");
+        using var page = InteractivePage.Create(document,
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+        page.Advance(16);
+        PageTimeline held = page.GetAnimations()[0].Timeline!;
+        MutableNode body = document.DocumentElement.FirstChild.NextSibling;
+        body.RemoveChild(body.FirstChild);
+        MutableNode other = document.CreateElement("div");
+        other.SetAttribute("class", "s");
+        other.SetAttribute("id", "o");
+        MutableNode first = document.CreateElement("div");
+        MutableNode tall = document.CreateElement("div");
+        tall.SetAttribute("style", "height:190px");
+        other.AppendChild(first);
+        other.AppendChild(tall);
+        body.AppendChild(other);
+        page.Advance(24);
+        page.ScrollElementTo(page.Page.Document.GetElementById("o"), 0, 50);
+        page.Advance(32);
+        Assert.Equal(double.NaN, held.CurrentTime);
+    }
+
     [Fact]
     public void ScrollIsSampledOncePerFrame()
     {

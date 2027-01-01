@@ -94,6 +94,15 @@ internal sealed class ProgressTimeline
 
     public double Time => Active ? Current : double.NaN;
 
+    /// <summary>Leaves a timeline that will not be measured again, but that scripts may still hold, inactive for good.</summary>
+    public void Detach()
+    {
+        Key = NoKey; // an edit would not move its index, which would come to name another element
+        Active = false;
+        Current = StartOffset = EndOffset = double.NaN;
+        AtScrollLimit = false;
+    }
+
     public void Measure(ITimelineGeometry geometry, int node, bool hasNode)
     {
         bool active = false;

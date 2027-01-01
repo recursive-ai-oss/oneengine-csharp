@@ -346,6 +346,7 @@ internal sealed partial class AnimationController
         {
             if (kv.Value.Seen < _updatePass)
             {
+                kv.Value.Detach();
                 removed |= _timelines.Remove(kv.Key);
             }
         }
@@ -366,6 +367,7 @@ internal sealed partial class AnimationController
             int n = key == ProgressTimeline.ViewportKey || key == ProgressTimeline.NoKey ? key : AnimationKeys.Remap(key, oldToNew);
             if (n == -1 && key != -1)
             {
+                kv.Value.Detach();
                 continue;
             }
 

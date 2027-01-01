@@ -80,7 +80,13 @@ public sealed record ViewTransitionPseudoElement(ViewTransitionPart Part, string
         bool any = false;
         foreach (ComplexSelector item in s.Sub?.Items ?? [])
         {
-            bool all = !item.Invalid;
+            // Selectors 4 §3.8: a forgiven item is kept for serialization only. It has no compounds and matches nothing.
+            if (item.Invalid)
+            {
+                continue;
+            }
+
+            bool all = true;
             foreach (Simple part in item.Compounds[^1].Parts)
             {
                 all &= Holds(part);

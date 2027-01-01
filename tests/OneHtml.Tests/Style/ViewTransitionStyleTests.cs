@@ -31,6 +31,10 @@ public sealed class ViewTransitionStyleTests
     [InlineData(":root::view-transition-group(box):not(:not(:only-child))", false)]
     [InlineData(":root::view-transition-group(box):is(:only-child, :not(:only-child))", true)]
     [InlineData(":root::view-transition-group(box):where(:only-child)", false)]
+    [InlineData(":root::view-transition-group(box):is(:only-child,)", false)]
+    [InlineData(":root::view-transition-group(box):is(:only-child,:bogus(1))", false)]
+    [InlineData(":root::view-transition-group(box):is(:bogus)", false)]
+    [InlineData(":root::view-transition-group(box):not(:is(:bogus, :only-child))", true)]
     [InlineData(":root::view-transition-old(box)", false)]
     [InlineData("p::view-transition-group(box)", false)]
     public void SelectorsNameThePseudoElement(string selector, bool matches) =>
