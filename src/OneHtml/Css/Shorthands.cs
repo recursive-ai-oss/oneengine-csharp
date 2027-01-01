@@ -1258,8 +1258,14 @@ public static partial class Shorthands
                 // oblique may take an angle
                 int end = next;
                 int j = r.SkipWs(next);
-                if (r.IsIdent(i, "oblique") && j < r.To && CssQuantity.TryParse(r, j, QuantityKinds.Angle, null, out _, out int after))
+                if (r.IsIdent(i, "oblique") && j < r.To && CssQuantity.TryParse(r, j, QuantityKinds.Angle, null, out CssQuantity angle, out int after))
                 {
+                    // CSS Fonts 4 section 2.4: a written angle stays within a right angle; a math function is clamped later.
+                    if (!angle.FromMath && Math.Abs(angle.Resolve(LengthContext.Default)) > 90)
+                    {
+                        return false;
+                    }
+
                     end = after;
                     next = after;
                 }

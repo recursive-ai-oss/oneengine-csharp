@@ -46,6 +46,9 @@ public enum PseudoElementTarget : byte
     /// hit testing does not name it and <c>LayoutQueries.TryGetPseudoElementRect</c> does not answer for it.
     /// </summary>
     FirstLetter,
+
+    /// <summary><c>::scroll-marker</c> (CSS Overflow 5), as what <see cref="InteractivePage.TryGetEventPseudoElement"/> names a pointer or click event on; no other method takes it.</summary>
+    ScrollMarker,
 }
 
 /// <summary>The viewport a page is laid out in: what <c>innerWidth</c>, <c>innerHeight</c> and <c>devicePixelRatio</c> report.</summary>

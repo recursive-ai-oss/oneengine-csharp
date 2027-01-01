@@ -689,6 +689,11 @@ internal static partial class PropertyAnimator
 
             case Kind.Number:
                 SetNumber(ref result, id, Lerp(GetNumber(in from, id), GetNumber(in to, id), progress));
+                if (id == PropertyId.FontSizeAdjust)
+                {
+                    result.Ext.FontSizeAdjustMetric = from.Ext.FontSizeAdjustMetric; // the ends share it, or they would not interpolate
+                }
+
                 return true;
             case Kind.Integer:
                 SetNumber(ref result, id, Lerp(GetNumber(in from, id), GetNumber(in to, id), progress));
@@ -1058,7 +1063,8 @@ internal static partial class PropertyAnimator
         {
             tags[i] = a.TagAt(i);
             double value = (a.ValueAt(i) * weightA) + (AxisValue(b, tags[i])!.Value * weightB);
-            values[i] = (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
+            // Three decimals, so that the error of the progress and of the single precision values does not show: 45, not 44.9999.
+            values[i] = (float)Math.Clamp(Math.Round(value, 3), -float.MaxValue, float.MaxValue);
         }
 
         return new FontVariationSettings(tags, values);

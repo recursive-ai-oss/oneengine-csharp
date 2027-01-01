@@ -824,6 +824,21 @@ public sealed partial class DocumentStyles
         return (!contextual && PseudoNames.CarriesOver(kind) ? _pseudo : LocalPseudo()).GetOrAdd(key, built);
     }
 
+    // Whether the nearest scroll container above the element (the root when none is) asks for a marker group.
+    private bool HasMarkerGroup(Node element)
+    {
+        for (Node a = element.Parent; a.IsElement; a = a.Parent)
+        {
+            ComputedStyle style = GetStyle(a);
+            if (!a.Parent.IsElement || style.GetComputedValue("overflow-x") is not ("visible" or "clip"))
+            {
+                return style.GetComputedValue("scroll-marker-group") is not ("none" or "");
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// What <c>getComputedStyle()</c> reads for a pseudo-element (CSSOM section 7.2): <see cref="GetPseudoStyle(Node, PseudoElementKind)"/>'s style, and for
     /// <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::backdrop</c>, <c>::first-line</c> and <c>::first-letter</c>, which every element answers for, the style the pseudo-element would have
@@ -835,6 +850,12 @@ public sealed partial class DocumentStyles
     /// <exception cref="ArgumentException">The node is not an element of this document.</exception>
     public ComputedStyle? GetPseudoStyleToRead(Node element, PseudoElementKind kind)
     {
+        // CSS Overflow 5 section 3.3: without a marker group to be in there is no ::scroll-marker to read (observed in Chrome).
+        if (kind == PseudoElementKind.ScrollMarker && !HasMarkerGroup(element))
+        {
+            return null;
+        }
+
         if (GetPseudoStyle(element, kind) is { } styled)
         {
             return styled;

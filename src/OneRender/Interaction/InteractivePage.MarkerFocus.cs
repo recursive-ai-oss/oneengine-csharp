@@ -1,3 +1,4 @@
+using OneRender.Layout;
 using OneRender.Style;
 using OneRender.Tree;
 using RecursiveAI.OneHtml;
@@ -70,6 +71,163 @@ public sealed partial class InteractivePage
         {
             _navigationStart = _scrollStart = Renode(owner);
         }
+    }
+
+    // The navigation start is a marker's, which Tab can stop at.
+    private bool _includeNavigationStart;
+    private int _navigationColumn;
+
+    private static Node Before(Node node)
+    {
+        Node previous = node.PreviousSibling;
+        if (previous.IsNull)
+        {
+            return node.Parent;
+        }
+
+        while (!previous.LastChild.IsNull)
+        {
+            previous = previous.LastChild;
+        }
+
+        return previous;
+    }
+
+    // The first element of a multicol container, in tree order, whose box starts in the column; else the first that starts in a later one.
+    private Node FirstElementInColumn(Node multicol, int column)
+    {
+        List<Fragment> columns = _page.ColumnFragmentsOf(multicol.Index);
+        StyledNode sn = _page.Styled.FindBySource(multicol.Index);
+        if (column >= columns.Count || sn.IsNull)
+        {
+            return multicol;
+        }
+
+        ComputedValues v = sn.Values;
+        bool vertical = v.WritingMode != WritingModeKind.HorizontalTb, rtl = v.Direction == DirectionKind.Rtl;
+        var ports = new Rect[columns.Count];
+        for (int i = 0; i < ports.Length; i++)
+        {
+            ports[i] = _hits.ToViewport(columns[i], _hits.AbsoluteBox(columns[i].Index));
+        }
+
+        Span<Rect> first = stackalloc Rect[1];
+        Node later = default;
+        for (Node n = After(multicol, multicol); !n.IsNull; n = After(n, multicol))
+        {
+            if (!n.IsElement || _queries.GetClientRects(n, first) == 0)
+            {
+                continue;
+            }
+
+            // Just inside the corner the box starts at.
+            double x = rtl && !vertical ? first[0].Right - 0.5 : first[0].X + 0.5;
+            double y = rtl && vertical ? first[0].Bottom - 0.5 : first[0].Y + 0.5;
+            int at = Array.FindIndex(ports, p => x >= p.X && x < p.Right && y >= p.Y && y < p.Bottom);
+            if (at == column)
+            {
+                return n;
+            }
+
+            if (later.IsNull && at > column)
+            {
+                later = n;
+            }
+        }
+
+        return later.IsNull ? multicol : later;
+    }
+
+    private static Node After(Node node, Node root)
+    {
+        if (!node.FirstChild.IsNull)
+        {
+            return node.FirstChild;
+        }
+
+        for (; !node.IsNull && !node.Equals(root); node = node.Parent)
+        {
+            if (!node.NextSibling.IsNull)
+            {
+                return node.NextSibling;
+            }
+        }
+
+        return default;
+    }
+
+    // The marker of each group last brought into the group's view, by the group's key.
+    private Dictionary<long, long>? _shownMarkers;
+
+    // CSS Overflow 5 section 3.1.8: a marker group that scrolls is scrolled to show its current marker when another becomes current, aligned
+    // as the marker's scroll-snap-align says, else by the least distance.
+    private bool ShowCurrentMarkers()
+    {
+        if (_appliedCurrent.Length == 0 && _page.Scroll.Columns.Current.Count == 0)
+        {
+            return false;
+        }
+
+        bool moved = false;
+        StyledTree st = _page.Styled;
+        foreach ((int part, int _) in st.ScrollParts)
+        {
+            if (part >= st.Count || st.IsFreeSlot(part) || (StyledNodeKind)st.KindOf(part) != StyledNodeKind.ScrollMarkerGroup)
+            {
+                continue;
+            }
+
+            if (TabStopMarker(part) is not (var marker and >= 0))
+            {
+                continue;
+            }
+
+            long group = PartKey(part), key = PartKey(marker);
+            _shownMarkers ??= [];
+            if (_shownMarkers.TryGetValue(group, out long shown) && shown == key)
+            {
+                continue;
+            }
+
+            Fragment frame = _page.Fragments.FragmentOf(_page.Boxes.PrincipalBox(st.Make(part)));
+            Fragment item = _page.Fragments.FragmentOf(_page.Boxes.PrincipalBox(st.Make(marker)));
+            if (frame.IsNull || item.IsNull)
+            {
+                continue;
+            }
+
+            _shownMarkers[group] = key;
+            moved |= _hits.IsScrollContainer(frame.Index) && ShowMarker(frame.Index, item, st.Make(marker).Values, _page.Document.GetNode(st.PartOwnerOf(part)));
+        }
+
+        return moved;
+    }
+
+    private bool ShowMarker(int frame, Fragment item, in ComputedValues marker, Node owner)
+    {
+        Rect to = _hits.ToViewport(item, _hits.AbsoluteBox(item.Index));
+        Rect port = _queries.ScrollportOf(frame);
+        BoxScrollState(false, frame, out double x, out double y, out _);
+        ScrollLogicalPosition alongX = ScrollLogicalPosition.Nearest, alongY = ScrollLogicalPosition.Nearest;
+        bool vertical = marker.WritingMode != WritingModeKind.HorizontalTb;
+        alongX = FromAlign(vertical ? marker.ScrollSnapAlignBlock : marker.ScrollSnapAlignInline, alongX);
+        alongY = FromAlign(vertical ? marker.ScrollSnapAlignInline : marker.ScrollSnapAlignBlock, alongY);
+        double left = x + AlignDelta(to.X, to.Right, port.X, port.Right, alongX), top = y + AlignDelta(to.Y, to.Bottom, port.Y, port.Bottom, alongY);
+        ScrollBoxTo(false, frame, left, top, true, true, ScrollBehavior.Instant, snap: true, out _, out _);
+        BoxScrollState(false, frame, out double nowX, out double nowY, out _);
+        if (nowX == x && nowY == y)
+        {
+            return false;
+        }
+
+        // The group's scroll events are its element's, and come a rendering update after those of the scroll that made the marker current.
+        if (DeferScrollEvents && !owner.IsNull && _pendingScroll.Count <= MaxPendingScrollEvents - 2)
+        {
+            _pendingScroll.Add(new PendingScrollEvent(owner, ScrollEventKind.Scroll, _scrollBatch + 1));
+            _pendingScroll.Add(new PendingScrollEvent(owner, ScrollEventKind.ScrollEnd, _scrollBatch + 1));
+        }
+
+        return true;
     }
 
     // The marker of a group that Tab stops at in tabs mode: the current one, else the first.

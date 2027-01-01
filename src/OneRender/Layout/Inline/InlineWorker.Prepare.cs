@@ -1706,10 +1706,10 @@ internal sealed partial class InlineWorker
         if (bv.Frame != FlowFrame.HorizontalTb && b.Kind == BoxKind.Container && b.Context == FormattingContext.Table && !bv.IsScrollContainer
             && CentralBaseline(in _container.Values))
         {
-            // An inline-table among central-baseline text sits on the middle of its first row (CSS Tables 3 §2.5, CSS Inline 3 §3.2): the table's
-            // baseline is its first row's, which in vertical text is the central one. A table of another block direction was turned into the
+            // An inline-table among central-baseline text sits on the baseline of its first row, or of its last under baseline-source: last
+            // (CSS Tables 3 §2.5, CSS Inline 3 §3.2 and §5), which in vertical text is the central one. A table of another block direction was turned into the
             // page's axes, so its first row is measured from the right edge.
-            double centre = FirstRowCentre(f, bv.IsFlowRoot);
+            double centre = RowCentre(f, bv.Ext.BaselineSource == 2, bv.IsFlowRoot);
             if (!double.IsNaN(centre))
             {
                 e.Base = m.Top + (bv.IsFlowRoot ? bb.Height - centre : centre);
@@ -2335,36 +2335,81 @@ internal sealed partial class InlineWorker
     }
 
     // The middle of the first table row inside a table fragment, measured on the block axis from the table's border edge; NaN when it has none.
-    private static double FirstRowCentre(Fragment table, bool pageTerms)
+    // The central baseline of the first or last row of a table fragment, from the table's border-box top, or its left edge in page terms; NaN
+    // without a row. A row with a baseline-aligned cell has that cell's first baseline (CSS 2 section 17.5.3), any other its own middle.
+    private double RowCentre(Fragment table, bool last, bool pageTerms)
     {
-        double off = 0;
+        double found = double.NaN, off = 0;
         Fragment cur = table.FirstChild;
-        for (int guard = 0; !cur.IsNull && guard < 64; guard++)
+        int guard = 0;
+        while (!cur.IsNull)
         {
-            Rect r = cur.BorderBox;
-            if (cur.Kind != FragmentKind.Box)
+            if ((++guard & 1023) == 0)
             {
-                cur = cur.NextSibling;
-                continue;
+                _ct.ThrowIfCancellationRequested();
             }
 
-            FormattingContext c = cur.Box.Context;
+            Rect r = cur.BorderBox;
+            FormattingContext c = cur.Kind == FragmentKind.Box ? cur.Box.Context : FormattingContext.None;
             if (c == FormattingContext.TableRow)
             {
-                return pageTerms ? off + r.X + (r.Width / 2) : off + r.Y + (r.Height / 2);
+                found = off + (pageTerms ? r.X : r.Y) + BaselineCellCentre(cur, pageTerms, (pageTerms ? r.Width : r.Height) / 2);
+                if (!last)
+                {
+                    return found;
+                }
             }
-
-            if (c is FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup)
+            else if (c is FormattingContext.TableRowGroup or FormattingContext.TableHeaderGroup or FormattingContext.TableFooterGroup && !cur.FirstChild.IsNull)
             {
                 off += pageTerms ? r.X : r.Y;
                 cur = cur.FirstChild;
                 continue;
             }
 
+            while (cur.NextSibling.IsNull)
+            {
+                cur = cur.Parent;
+                if (cur.IsNull || cur == table)
+                {
+                    return found;
+                }
+
+                off -= pageTerms ? cur.BorderBox.X : cur.BorderBox.Y;
+            }
+
             cur = cur.NextSibling;
         }
 
-        return double.NaN;
+        return found;
+    }
+
+    private double BaselineCellCentre(Fragment row, bool pageTerms, double middle)
+    {
+        for (Fragment cell = row.FirstChild; !cell.IsNull; cell = cell.NextSibling)
+        {
+            if (cell.Kind != FragmentKind.Box || cell.Box.Values.VerticalAlign != VerticalAlignKind.Baseline)
+            {
+                continue;
+            }
+
+            double at = double.NaN;
+            if (pageTerms)
+            {
+                LastLineCentre(cell, true, out at, out _);
+                at += cell.BorderBox.X;
+            }
+            else
+            {
+                at = LastLineBaseline(cell, true) + cell.BorderBox.Y;
+            }
+
+            if (!double.IsNaN(at))
+            {
+                return at;
+            }
+        }
+
+        return middle;
     }
 
     /// <summary>The y of the baseline of the last in-flow line box inside a fragment, from its border-box top; NaN when there is none.</summary>
@@ -2389,6 +2434,20 @@ internal sealed partial class InlineWorker
                 if (first)
                 {
                     return best;
+                }
+            }
+            else if (cur.Kind == FragmentKind.Box && cur.Box.Context == FormattingContext.Table && cur.Box.Level == BoxLevel.Block
+                && !cur.Box.Values.IsOutOfFlow && cur.Box.Values.Frame != FlowFrame.HorizontalTb && CentralBaseline(in _container.Values))
+            {
+                // In vertical text a table's baselines are those of its rows, never of its captions (CSS Tables 3 section 2.5).
+                double row = RowCentre(cur, !first, false);
+                if (!double.IsNaN(row))
+                {
+                    best = off + cur.BorderBox.Y + row;
+                    if (first)
+                    {
+                        return best;
+                    }
                 }
             }
             else if (cur.Kind == FragmentKind.Box)
@@ -2511,10 +2570,29 @@ internal sealed partial class InlineWorker
                     return centreX;
                 }
             }
+            else if (cur.Kind == FragmentKind.Column)
+            {
+                descend = true;
+            }
             else if (cur.Kind == FragmentKind.Box)
             {
                 ref readonly ComputedValues v = ref cur.Box.Values;
-                descend = !v.IsOutOfFlow && cur.Box.Kind == BoxKind.Container && cur.Box.Level == BoxLevel.Block;
+                // A rendered legend is not part of its fieldset's content, and gives it no baseline (HTML section 15.3.13).
+                descend = !v.IsOutOfFlow && v.Control != OneRender.Forms.ControlKind.Legend && cur.Box.Kind == BoxKind.Container && cur.Box.Level == BoxLevel.Block;
+                if (descend && cur.Box.Context == FormattingContext.Table)
+                {
+                    // A table's baselines are those of its rows, never of its captions (CSS Tables 3 section 2.5).
+                    double row = RowCentre(cur, !first, true);
+                    descend = false;
+                    if (!double.IsNaN(row))
+                    {
+                        centreX = baselineX = offX + r.X + row;
+                        if (first)
+                        {
+                            return centreX;
+                        }
+                    }
+                }
             }
 
             if (descend && !cur.FirstChild.IsNull)

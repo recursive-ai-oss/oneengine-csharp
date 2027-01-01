@@ -686,6 +686,11 @@ public sealed partial class HtmlPage
         }
     }
 
+    // InteractivePage.FontTooLate.
+    internal Func<string, FontDisplay, bool>? FontTooLate;
+
+    private bool TooLate(string address, FontDisplay display) => FontTooLate?.Invoke(address, display) == true;
+
     // Reads the rules again, keeping the faces of those that did not change, and returns the families whose faces did.
     private HashSet<string> ReplaceFontFaces(DocumentStyles after, CancellationToken cancellationToken)
     {
@@ -693,7 +698,7 @@ public sealed partial class HtmlPage
         IFontResourceResolver? saved = catalog.Resolver;
         if (Options.StylesheetBytes is { } bytes)
         {
-            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking, Options.Replaced));
+            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking, Options.Replaced, TooLate));
         }
 
         try
@@ -714,7 +719,7 @@ public sealed partial class HtmlPage
         catalog.ClearFontFaces();
         if (bytes is not null)
         {
-            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking, Options.Replaced));
+            catalog.ScopeResolver(new PageFontResolver(bytes, Options.BaseUrl, Options.FontPending, Options.FontBlocking, Options.Replaced, TooLate));
         }
 
         try

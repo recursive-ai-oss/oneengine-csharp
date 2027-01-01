@@ -1594,7 +1594,7 @@ public sealed partial class BlockLayoutEngine
 
             Box b = boxes.Make(bi);
             ref readonly ComputedValues v = ref b.Values;
-            if (v.IsMulticol || v.IsScrollContainer || v.Control != OneRender.Forms.ControlKind.None || b.Context >= FormattingContext.Table || v.OwnFrame != FlowFrame.HorizontalTb || v.Frame != FlowFrame.HorizontalTb)
+            if (v.IsMulticol || v.Control != OneRender.Forms.ControlKind.None || b.Context >= FormattingContext.Table || v.OwnFrame != FlowFrame.HorizontalTb || v.Frame != FlowFrame.HorizontalTb)
             {
                 return false;
             }
@@ -1606,11 +1606,17 @@ public sealed partial class BlockLayoutEngine
 
             if (b.Context is FormattingContext.Flex or FormattingContext.Grid)
             {
-                if (!v.IsScrollContainer && !double.IsNaN(t.BaselineOf(c)))
+                if (!double.IsNaN(t.BaselineOf(c)))
                 {
-                    y = off + r.Y + t.BaselineOf(c);
+                    y = off + r.Y + (v.IsScrollContainer ? Math.Clamp(t.BaselineOf(c), 0, Math.Max(0, r.Height)) : t.BaselineOf(c));
                     continue;
                 }
+            }
+            else if (v.IsScrollContainer && b.Context is FormattingContext.Block or FormattingContext.FlowRoot)
+            {
+                // A block that is a scroll container gives its block-end margin edge, whatever lines it holds.
+                y = off + r.Y + r.Height + (v.MarginBottom.IsAuto ? 0 : v.MarginBottom.Resolve(r.Width));
+                continue;
             }
 
             if (v.OverflowX == OverflowKind.Visible && v.OverflowY == OverflowKind.Visible && !boxes.IsFlowRootBox(bi) && !LastLine(boxes, t, c, off + r.Y, depth + 1, earlier, ref y))

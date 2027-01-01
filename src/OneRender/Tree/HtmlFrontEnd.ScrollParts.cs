@@ -72,9 +72,10 @@ public sealed partial class HtmlFrontEnd
         bool author = AppearanceDisabling.IsDeclaredByAuthor(cs);
         v.Control = ControlKind.Button;
         v.AppearanceDisabled = author;
-        v.NativeFrame = v.Appearance != AppearanceKind.None && !author;
         AlignAsButton(ref v, cs);
         v.ControlState = styles.IsScrollButtonDisabled(owner, kind) ? ControlStates.Disabled : ControlStates.None;
+        // A disabled button element is painted from its computed colors, and a disabled scroll button looks the same to the pixel.
+        v.NativeFrame = v.Appearance != AppearanceKind.None && !author && v.ControlState != ControlStates.Disabled;
         if (_tree.FocusedPartKey == ((long)owner.Index * 64) + (int)kind && !v.OutlineAuto && !(v.OutlineWidth > 0 && v.OutlineStyle != BorderStyleKind.None))
         {
             // :focus-visible on a focused button: the user agent's auto ring, as on a form button (Chrome: auto, 1px, #101010, no offset),

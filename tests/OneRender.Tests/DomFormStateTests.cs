@@ -80,6 +80,25 @@ public class DomFormStateTests
         Assert.False(p.IsChecked(p.NodeOf(Find(md, "r1"))));
     }
 
+    // A popover a script shows under a still pointer is what the pointer is over from the next frame on.
+    [Fact]
+    public void APopoverShownUnderAStillPointerIsHovered()
+    {
+        MutableDocument md = MutableDocument.Parse("<!DOCTYPE html><div id=po popover style='margin:auto;padding:0;border:0;inset:0;width:200px;height:100px'><div id=inner style='height:100px'></div></div>");
+        InteractivePage p = InteractivePage.Create(md, Options());
+        p.HandlePointer(new PointerInput { Action = PointerAction.Move, X = 200, Y = 150, Time = 1 });
+        p.Advance(16);
+        var entered = new List<string>();
+        p.Events.AddEventListener(EventTarget.Window, "pointermove", _ => entered.Add("move"));
+
+        md.SetFormState(Find(md, "po"), RecursiveAI.OneHtml.Selectors.FormStateKind.PopoverOpen, true);
+        Assert.True(p.OffsetHeight(Find(md, "inner")) > 0);
+        p.Advance(32);
+
+        Assert.Equal("inner", p.HoveredElement.GetAttribute("id"));
+        Assert.Empty(entered);
+    }
+
     [Fact]
     public void ModalAndPopoverStateAreFedByTheHost()
     {
