@@ -1,4 +1,7 @@
+using OneRender.Image;
 using OneRender.Interaction;
+using OneRender.Layout;
+using OneRender.Tests.Support;
 using Xunit;
 
 namespace OneRender.Tests;
