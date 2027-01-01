@@ -83,7 +83,7 @@ internal static class ViewportOverflow
     }
 
     // The style the viewport takes its writing mode and direction from: the body's under an html root that has one.
-    private static bool Principal(BoxTree boxes, out ComputedValues v)
+    internal static bool Principal(BoxTree boxes, out ComputedValues v)
     {
         Box root = boxes.Root;
         if (root.IsNull)

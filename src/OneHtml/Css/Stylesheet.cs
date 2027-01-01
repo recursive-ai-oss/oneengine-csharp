@@ -90,6 +90,12 @@ public sealed partial class Stylesheet
         Location = location;
     }
 
+    private System.Collections.Concurrent.ConcurrentDictionary<CssNode, Selectors.SelectorList>? _keptSelectors;
+
+    // The parsed selectors of the sheet's rules, kept by a cascade that takes the sheet as a user sheet.
+    internal System.Collections.Concurrent.ConcurrentDictionary<CssNode, Selectors.SelectorList> KeptSelectors =>
+        _keptSelectors ?? System.Threading.Interlocked.CompareExchange(ref _keptSelectors, new(), null) ?? _keptSelectors!;
+
     private string? _namespaceKey;
 
     private int _implicitScope;

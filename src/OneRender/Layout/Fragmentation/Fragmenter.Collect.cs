@@ -689,15 +689,16 @@ internal sealed partial class Fragmenter
 
         if (!isRoot && box.Context is FormattingContext.Flex or FormattingContext.Grid && !v.IsGridLanes)
         {
-            StartGap(in w, firstChild);
+            StartGap(in w, firstChild, box.Context == FormattingContext.Grid && v.BoxDecorationBreak != BoxDecorationBreakKind.Clone);
         }
 
         _walk[_wsp++] = w;
     }
 
     // Break 3 section 4.1 class C: alignment can leave room between the content edge of a flex or grid container and its first items,
-    // which holds nothing and so can be cut anywhere.
-    private void StartGap(in Walk w, int firstChild)
+    // which holds nothing and so can be cut anywhere. A grid container's own border and padding before its first row can be cut too
+    // (as browsers do), so they stay where the container starts when the row does not fit there.
+    private void StartGap(in Walk w, int firstChild, bool cutEdge)
     {
         if (w.AvoidUp || w.KeptWhole)
         {
@@ -714,7 +715,8 @@ internal sealed partial class Fragmenter
         }
 
         double edge = _t.BorderOf(w.Frag).Top + _t.PaddingOf(w.Frag).Top;
-        if (double.IsPositiveInfinity(first) || first - edge <= Eps)
+        double from = cutEdge ? 0 : edge;
+        if (double.IsPositiveInfinity(first) || first - from <= Eps)
         {
             return;
         }
@@ -724,7 +726,7 @@ internal sealed partial class Fragmenter
             Array.Resize(ref _fillers, _fillers.Length * 2);
         }
 
-        _fillers[_fn++] = new Filler { Top = w.Top + edge, Bottom = w.Top + first, CloneTop = w.CloneTop, CloneBottom = w.CloneBottom };
+        _fillers[_fn++] = new Filler { Top = w.Top + from, Bottom = w.Top + first, CloneTop = w.CloneTop, CloneBottom = w.CloneBottom };
         Add(w.Top + first, w.Top + first, in w, AvoidLevel(in w), false, false, BreakBits.None);
     }
 

@@ -17,6 +17,33 @@ internal static class SvgOffsetShapes
     private const int MaxNodes = SvgSerializer.MaxNodes;
     private const int MaxPathChars = 1 << 16;
 
+    /// <summary>Takes up the shapes under <paramref name="root"/> as they are now, in place of what their ids named before.</summary>
+    public static void Refresh(Node root, Dictionary<string, string> defs, StringBuilder sb)
+    {
+        int nodes = 0;
+        for (Node n = root; defs.Count > 0 && !n.IsNull && ++nodes <= MaxNodes; n = Following(n, root))
+        {
+            if (n.Kind == NodeKind.Element && Attribute(n, "id") is { Length: > 0 } id)
+            {
+                defs.Remove(id);
+            }
+        }
+
+        Collect(root, defs, sb);
+    }
+
+    private static Node Following(Node n, Node root)
+    {
+        Node next = n.FirstChild;
+        while (next.IsNull && !n.IsNull && n.Index != root.Index)
+        {
+            next = n.NextSibling;
+            n = n.Parent;
+        }
+
+        return next;
+    }
+
     /// <summary>Adds every shape with an <c>id</c> under <paramref name="root"/> to <paramref name="defs"/>; the first definition of an id wins.</summary>
     public static void Collect(Node root, Dictionary<string, string> defs, StringBuilder sb)
     {

@@ -106,7 +106,7 @@ internal sealed partial class AnimationController
                 case PropertyId.Opacity when inner:
                     (values ??= new Dictionary<string, string>(StringComparer.Ordinal))["opacity"] = row.Opacity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture);
                     break;
-                case PropertyId.Visibility or PropertyId.Color when inner:
+                case PropertyId.Visibility or PropertyId.Color or PropertyId.FontSize when inner:
                     if (ComputedValueText.Get(id, in row) is { } text)
                     {
                         (values ??= new Dictionary<string, string>(StringComparer.Ordinal))[Properties.NameOf(id)] = text;

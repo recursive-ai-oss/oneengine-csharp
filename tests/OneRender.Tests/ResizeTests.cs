@@ -57,6 +57,26 @@ public class ResizeTests
     }
 
     [Fact]
+    public void ADragThatCannotChangeTheSizeWritesNothing()
+    {
+        InteractivePage p = Ix.Page("<div id=d style='resize:both;overflow:hidden;width:15px;height:10%'></div>", 400, 300);
+        Layout.Rect r = p.Layout.GetBoundingClientRect(Ix.Id(p, "d"));
+        Drag(p, r.X + r.Width - 2, r.Y + r.Height - 2, r.X, r.Y + r.Height - 2);
+        Assert.Equal("resize:both;overflow:hidden;width:15px;height:10%", Ix.Id(p, "d").GetAttribute("style"));
+    }
+
+    [Fact]
+    public void ATurnedBoxIsResizedAlongItsOwnAxes()
+    {
+        // Turned a quarter turn about its top left corner, the box's handle is at the bottom left and its width runs down the page.
+        InteractivePage p = Ix.Page("<div id=d style='position:absolute;left:200px;top:50px;resize:both;overflow:hidden;width:100px;height:100px;transform-origin:0 0;transform:rotate(90deg)'></div>", 400, 300);
+        Layout.Rect r = p.Layout.GetBoundingClientRect(Ix.Id(p, "d"));
+        Drag(p, r.X + 2, r.Y + r.Height - 2, r.X + 2, r.Y + r.Height + 48);
+        Layout.Rect after = p.Layout.GetBoundingClientRect(Ix.Id(p, "d"));
+        Assert.Equal((100d, 150d), (Math.Round(after.Width), Math.Round(after.Height)));
+    }
+
+    [Fact]
     public void ATextareaResizesAndKeepsItsOtherInlineStyle()
     {
         InteractivePage p = Ix.Page("<textarea id=t style='color:red' rows=3 cols=20></textarea>", 400, 300);

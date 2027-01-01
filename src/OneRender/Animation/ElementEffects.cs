@@ -194,6 +194,14 @@ internal sealed class AnimationInstance : TimedAnimation
     /// </summary>
     public bool ContextBound;
 
+    /// <summary>The properties the keyframes declare, and which of them were important when the tracks were built.</summary>
+    public PropertyId[] Declared = [];
+
+    public ulong ImportantDeclared;
+
+    /// <summary>The element's font size script keyframes were last resolved against; a moved element can have another without a restyle to compare.</summary>
+    public double FontSizeUsed;
+
     /// <summary>What this animation counts towards <see cref="AnimationController.MaxKeyframeBlocksHeld"/>.</summary>
     public int KeyframeBlocks;
 

@@ -185,7 +185,7 @@ public sealed partial class BlockLayoutEngine
 
     private FlexFrame[] _fx = new FlexFrame[8];
     private int _fxCount;
-    private FlexItem[] _items = new FlexItem[64];
+    private FlexItem[] _items = new FlexItem[4];
     private FlexItem[] _itemScratch = [];
     private int _itemTop;
     private FlexLine[] _lines = new FlexLine[16];
@@ -549,7 +549,7 @@ public sealed partial class BlockLayoutEngine
             }
             _out.Truncate(fx.Mark);
             MemoTruncate(fx.Mark.Count);
-            _frag.DropPlansFrom(fx.Mark.Count);
+            _fragMade?.DropPlansFrom(fx.Mark.Count);
             _absCount = fx.AbsMark;
             _trialNesting--;
         }
@@ -638,7 +638,7 @@ public sealed partial class BlockLayoutEngine
 
     private double LastBaselineFromFragment(Fragment frag, double height, bool ownFrame, bool opposite = false, int depth = 0)
     {
-        int plan = _frag.PlanOf(frag.Index);
+        int plan = (_fragMade?.PlanOf(frag.Index) ?? -1);
         if (plan >= 0)
         {
             // Multicol 1 with Box Alignment 3 section 9.1: a multi-column container is still one tall strip here; its last baseline is the
