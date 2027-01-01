@@ -9,7 +9,7 @@ public sealed partial class BlockLayoutEngine
     private byte[] _lnKind = new byte[8];
     private int[] _lnOrder = new int[8];
     private int[] _lnLast = new int[8];
-    private int[] _lnTrackStart = new int[8];
+    private int[] _lnTrackStart = new int[9]; // one more than the tracks
     private int[] _lnTrackItems = new int[16];
     private double[] _lnGLo = new double[8];
     private double[] _lnGHi = new double[8];

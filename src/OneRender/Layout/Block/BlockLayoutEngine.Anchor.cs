@@ -776,7 +776,7 @@ public sealed partial class BlockLayoutEngine
     private int[] _anWant = new int[8];
     private int[] _anFrWant = new int[8];
     private int[] _anFrFrag = new int[8];
-    private double[] _anFrR = new double[8];
+    private double[] _anFrR = new double[32]; // four to a fragment
     private int _anFrN;
     private int _anChainBox = -1;
     private Matrix4x4 _anChainM;
