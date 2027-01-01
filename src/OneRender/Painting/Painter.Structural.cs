@@ -911,7 +911,7 @@ public sealed partial class Painter
                 return true;
             }
 
-            if (context >= 0 && context != f && _spanStart[context] >= _goneStart[k] && _unitEnd[context] <= _goneEnd[k] && _unitEnd[context] > _spanStart[context])
+            if ((start < 0 || _spanCount[f] == 0) && context >= 0 && context != f && _spanStart[context] >= _goneStart[k] && _unitEnd[context] <= _goneEnd[k] && _unitEnd[context] > _spanStart[context])
             {
                 return true;
             }

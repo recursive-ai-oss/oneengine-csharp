@@ -332,27 +332,30 @@ public sealed partial class Painter
                 continue;
             }
 
+            // Among those on one side of it the items say which paints last or first: a flex or grid container can order its own otherwise than the tree.
             if (PaintsBefore(f, r))
             {
-                if (before < 0 || PaintsBefore(before, f))
+                if (_unitEnd[f] < _spanStart[f] + _spanCount[f])
                 {
-                    before = f;
+                    return -1;
                 }
+
+                before = Math.Max(before, _unitEnd[f]);
             }
-            else if (after < 0 || PaintsBefore(f, after))
+            else
             {
-                after = f;
+                if (_preClipped[f] != 0)
+                {
+                    return -1;
+                }
+
+                after = after < 0 ? _spanStart[f] : Math.Min(after, _spanStart[f]);
             }
         }
 
-        if (before >= 0)
+        if (before >= 0 || after >= 0)
         {
-            return _unitEnd[before] >= _spanStart[before] + _spanCount[before] ? _unitEnd[before] : -1;
-        }
-
-        if (after >= 0)
-        {
-            return _preClipped[after] == 0 ? _spanStart[after] : -1;
+            return before >= 0 ? before : after;
         }
 
         // No positioned box beside it: it goes after everything else in the context.
