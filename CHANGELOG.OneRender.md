@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (subgrids across a column or page break)
+
+- A subgrid that lies across a row gutter cut by a break holds the gutter for the grid around it: later rows of that grid stay where they were, and the subgrid's own rows lose the cut part (CSS Grid 2 section 9, CSS Fragmentation 3 section 5.1).
+
 ### Fixed (keyword cross sizes)
 
 - A row flex item with `height: stretch` is measured at the line height it fills, so percentages inside it count in its width.
