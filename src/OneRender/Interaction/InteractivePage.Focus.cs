@@ -199,6 +199,13 @@ public sealed partial class InteractivePage
     {
         Node from = !exited.IsNull ? exited : _focused.IsNull ? _navigationStart : _focused;
         bool wasBlurred = _pageBlurred && _focused.IsNull;
+        // Forwards from a marker's start, that node itself is the first candidate: look from the one before it.
+        if (_includeNavigationStart && forward && exited.IsNull && _focused.IsNull && !from.IsNull)
+        {
+            from = Before(_navigationColumn >= 0 ? FirstElementInColumn(from, _navigationColumn) : from);
+        }
+
+        _includeNavigationStart = false;
         Node next = NextTabStop(from, forward);
         InputOutcome o;
         if (next.IsNull && _inFrameTab)
@@ -441,6 +448,7 @@ public sealed partial class InteractivePage
 
         int token = ++_focusToken;
         _focusPart = -1;
+        _includeNavigationStart = false;
         if (!old.IsNull)
         {
             EndEditing(old, _lastTime);

@@ -22,7 +22,18 @@ public interface IFontResourceResolver
     byte[]? LoadFont(string url, string? baseUrl);
 
     /// <summary>
-    /// Asked when <see cref="LoadFont"/> returned null: true when the file is not there yet. The face then stays loading until
+    /// What the engine calls: <see cref="LoadFont(string, string?)"/> for the face of a rule with this <c>font-display</c>. Rules that name
+    /// one file may differ in it, so a host that keeps time returns null here for a face whose failure period ended before the file came
+    /// (CSS Fonts 4 section 4.9), and the file for the others. The default takes no account of the display.
+    /// </summary>
+    /// <param name="url">The URL as written in the <c>src</c> descriptor.</param>
+    /// <param name="baseUrl">The location of the stylesheet that holds the rule, or null.</param>
+    /// <param name="display">The <c>font-display</c> of the rule.</param>
+    /// <returns>The file contents, or null when this face is not to use the file.</returns>
+    byte[]? LoadFont(string url, string? baseUrl, FontDisplay display) => LoadFont(url, baseUrl);
+
+    /// <summary>
+    /// Asked when <see cref="LoadFont(string, string?, FontDisplay)"/> returned null: true when the file is not there yet. The face then stays loading until
     /// <see cref="Interaction.InteractivePage.FontArrived"/>. The default is false: the file has failed.
     /// </summary>
     /// <param name="url">The URL as written in the <c>src</c> descriptor.</param>

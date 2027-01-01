@@ -143,7 +143,8 @@ public sealed partial class BlockLayoutEngine
             _out.Truncate(m2);
             _frag.DropPlansFrom(m2.Count);
             width = Math.Max(0, double.IsNaN(forcedWidth) ? b2.Width - ph : forcedWidth);
-            height = Math.Max(0, b2.Height - pv);
+            // A stretched block size is the parent's to give: it drops the margins the parent lets through (CSS Sizing 4 section 4.2).
+            height = v.Height.Kind == LengthKind.Stretch && !double.IsNaN(stretchH) ? stretchH : Math.Max(0, b2.Height - pv);
             return;
         }
 
@@ -297,7 +298,7 @@ public sealed partial class BlockLayoutEngine
         bool swap = (v.Frame == FlowFrame.HorizontalTb) != (v.OwnFrame == FlowFrame.HorizontalTb);
         int absBefore = _absCount;
         int plansBefore = _frag.PlanCount, fragsBefore = _out.Count;
-        Fragment r = RunFlowRoot(c, parent, swap ? borderH : borderW, swap ? contentW : contentH, containing, double.NaN, true, c.Context == FormattingContext.Table && swap);
+        Fragment r = RunFlowRoot(c, parent, swap ? borderH : borderW, swap ? contentW : contentH, containing, double.NaN, true, c.Context == FormattingContext.Table);
         if (r.IsNull)
         {
             return _out.AddBox(parent, c, default);
