@@ -221,6 +221,7 @@ internal static partial class ValueGrammar
         ["box-shadow"] = "none | [ <color>? && [ <length>{2} [ <length [0,\u221E]> <length>? ]? ] && inset? ]#",
         ["text-shadow"] = "none | [ <color>? && <length>{2} <length [0,\u221E]>? ]#",
         ["orphans"] = "<integer [1,\u221E]>",
+        ["flex-line-count"] = "<integer [1,\u221E]>",
         ["widows"] = "<integer [1,\u221E]>",
         ["color-scheme"] = "normal | [ light | dark | <ident-not:normal,only> ]+ && only?",
         ["content"] = "<content-value>",
@@ -516,14 +517,28 @@ internal static partial class ValueGrammar
                 // CSS Fonts 4 section 6.10 (font-language-override): one to four printable ASCII characters.
                 return r.Kind(i) == CssTokenKind.QuotedString && StringBody(r, i, out ReadOnlySpan<char> lang) && lang.Length is >= 1 and <= 4 && IsPrintableAscii(lang);
             case "area-string":
-                // CSS Grid 2 section 7.3: a string that holds at least one cell name or null cell token.
-                return r.Kind(i) == CssTokenKind.QuotedString && StringBody(r, i, out ReadOnlySpan<char> area) && !area.Trim().IsEmpty;
+                // CSS Grid 2 section 7.3: a string that holds at least one cell name or null cell token, and no trash token.
+                return r.Kind(i) == CssTokenKind.QuotedString && StringBody(r, i, out ReadOnlySpan<char> area) && !area.Trim().IsEmpty && !HasTrashToken(area);
             case "svg-path":
                 return r.Kind(i) == CssTokenKind.QuotedString && StringBody(r, i, out ReadOnlySpan<char> path) && SvgPathIsValid(path);
             default:
                 handled = false;
                 return false;
         }
+    }
+
+    // CSS Grid 2 section 7.3: anything that is not white space, a full stop or an ident code point.
+    private static bool HasTrashToken(ReadOnlySpan<char> area)
+    {
+        foreach (char c in area)
+        {
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ' ' or '\t' or '\n' or '\r' or '\f' || c >= 0x80))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool StringBody(TokenRange r, int i, out ReadOnlySpan<char> body)

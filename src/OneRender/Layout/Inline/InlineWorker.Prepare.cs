@@ -1820,8 +1820,8 @@ internal sealed partial class InlineWorker
             // Flexbox §8.5 and Grid §11.6: an inline flex or grid container sits on the first baseline set it computed, whatever its
             // overflow. Reading it from the container keeps it right when the container was only measured, with no line boxes of its
             // items to look at (evidence: docs/layout-conventions.md, inline flex baseline).
-            // A scroll container asked for its first baseline has it from its content, held to its border box (CSS Align 3 §9.1).
-            e.Base = m.Top + (source == 1 && bv.OverflowY is not (OverflowKind.Visible or OverflowKind.Clip) ? Math.Clamp(f.Baseline, 0, bb.Height) : f.Baseline);
+            // A scroll container has its baseline from its content too, held to its border box (CSS Box Alignment 3 section 9.1).
+            e.Base = m.Top + (bv.IsScrollContainer ? Math.Clamp(f.Baseline, 0, bb.Height) : f.Baseline);
         }
         else if (b.Kind == BoxKind.Container && (b.Values.OverflowY is OverflowKind.Visible or OverflowKind.Clip || source != 0 || bv.Control == OneRender.Forms.ControlKind.Button) && (!bv.HidesBaseline || bv.Control is not (OneRender.Forms.ControlKind.None or OneRender.Forms.ControlKind.TextField or OneRender.Forms.ControlKind.Password or OneRender.Forms.ControlKind.Fieldset)))
         {

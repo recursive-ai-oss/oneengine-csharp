@@ -317,7 +317,9 @@ internal static class ComputedNumbers
                 continue;
             }
 
+            // A value that leaves calc() is clamped to the property's range (CSS Values 4 section 10.9).
             double value = nan ? 0 : negative ? -limit : limit;
+            value = property is "flex-line-count" ? Math.Max(value, 1) : value;
             string number = property is "z-index" && !nan ? value.ToString("0", CultureInfo.InvariantCulture) : Format(value);
             (sb ??= new StringBuilder()).Append(text, copied, i - copied).Append(number).Append(suffix);
             copied = i + at;
@@ -341,6 +343,6 @@ internal static class ComputedNumbers
         "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
         "outline-width", "outline-offset", "column-width", "column-height", "column-count", "column-gap", "row-gap", "gap",
         "font-size", "line-height", "letter-spacing", "word-spacing", "text-indent", "vertical-align", "tab-size",
-        "flex-grow", "flex-shrink", "order", "z-index", "orphans", "widows", "opacity", "zoom", "scale", "translate",
+        "flex-grow", "flex-shrink", "flex-line-count", "order", "z-index", "orphans", "widows", "opacity", "zoom", "scale", "translate",
     }.ToFrozenSet(StringComparer.Ordinal);
 }

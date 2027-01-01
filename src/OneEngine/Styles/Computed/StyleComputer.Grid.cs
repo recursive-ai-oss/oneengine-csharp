@@ -441,6 +441,7 @@ internal sealed partial class StyleComputer
                     }
 
                     cur.N.Add(names);
+                    writtenParts.Add(NameListText(names));
                 }
                 else
                 {
@@ -468,10 +469,13 @@ internal sealed partial class StyleComputer
                     if (subgrid)
                     {
                         tail.N.Clear();
+                        writtenParts.Add("repeat(auto-fill, " + NameListsText(inner.N) + ")");
                     }
                 }
                 else if (subgrid)
                 {
+                    fixedRepeat = true;
+                    writtenParts.Add("repeat(" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", " + NameListsText(inner.N) + ")");
                     for (int k = 0; k < count && budget > 0; k++)
                     {
                         foreach (string[]? n in inner.N)
@@ -513,7 +517,8 @@ internal sealed partial class StyleComputer
                 tail.N.Clear();
             }
 
-            list = new GridTrackList(true, [], head.N.ToArray(), [], auto.N.ToArray(), false, [], tail.N.ToArray(), haveAuto);
+            list = new GridTrackList(true, [], head.N.ToArray(), [], auto.N.ToArray(), false, [], tail.N.ToArray(), haveAuto,
+                fixedRepeat ? "subgrid " + string.Join(' ', writtenParts) : null);
             return true;
         }
 
@@ -543,6 +548,20 @@ internal sealed partial class StyleComputer
 
         list = new GridTrackList(false, head.S.ToArray(), head.N.ToArray(), auto.S.ToArray(), auto.N.ToArray(), autoFit, tail.S.ToArray(), tail.N.ToArray(), haveAuto, fixedRepeat && !haveAuto ? string.Join(' ', writtenParts) : null);
         return true;
+    }
+
+    private static string NameListText(string[] names) => "[" + string.Join(' ', names) + "]";
+
+    // The name lists a subgrid repeat() repeats, each written out, the empty ones too.
+    private static string NameListsText(List<string[]?> lists)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (string[]? names in lists)
+        {
+            sb.Append(sb.Length > 0 ? " " : string.Empty).Append(NameListText(names ?? []));
+        }
+
+        return sb.ToString();
     }
 
     // The track list a fixed repeat() repeats, as written text (Grid 2 §7.2.3.2: a repeat() stays a repeat() in the computed value).

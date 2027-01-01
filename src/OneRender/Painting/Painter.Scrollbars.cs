@@ -89,7 +89,7 @@ public sealed partial class Painter
         double w = Math.Max(0, bb.Width - border.Horizontal), h = Math.Max(0, bb.Height - border.Vertical);
         ScrollbarBits.PhysicalGuttersOf(_boxes, box, in v, out double gl, out double gr, out double gb);
         ScrollRange range = ScrollRange.Of(_tree, f, in v);
-        ScrollbarGeometry.Place(bars, v.Direction == DirectionKind.Rtl, ScrollbarBits.Width(in v), ScrollbarBits.Height(in v), v.CustomScrollbar, x, y, w, h, gl, gr, gb, in range, out ScrollbarAxis vertical, out ScrollbarAxis horizontal);
+        ScrollbarGeometry.Place(bars, ScrollbarBits.AtLeft(in v), ScrollbarBits.Width(in v), ScrollbarBits.Height(in v), v.CustomScrollbar, x, y, w, h, gl, gr, gb, in range, out ScrollbarAxis vertical, out ScrollbarAxis horizontal);
         BarColors(in v, out PaintColor track, out PaintColor thumb);
         if ((bars & ScrollbarBits.Vertical) != 0)
         {
@@ -104,7 +104,7 @@ public sealed partial class Painter
         if ((bars & (ScrollbarBits.Vertical | ScrollbarBits.Horizontal)) == (ScrollbarBits.Vertical | ScrollbarBits.Horizontal))
         {
             double t = vertical.Thickness;
-            double cx = v.Direction == DirectionKind.Rtl ? horizontal.X - t : horizontal.X + horizontal.Length;
+            double cx = ScrollbarBits.AtLeft(in v) ? horizontal.X - t : horizontal.X + horizontal.Length;
             PaintColor corner = v.CustomScrollbar is { } custom ? ToColor(custom.Corner, PaintColor.Black) : track;
             _list.FillRect(Id2(f, PartScrollbar, BarCorner), new RectF(C(cx), C(horizontal.Y), C(t), C(horizontal.Thickness)), corner);
         }

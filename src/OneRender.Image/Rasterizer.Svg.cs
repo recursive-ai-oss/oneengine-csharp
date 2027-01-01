@@ -833,41 +833,11 @@ internal static class SvgMarkup
     {
         width = height = 0;
         ratioOnly = false;
-        int open = SvgTag(markup);
-        if (open < 0)
+        if (RootTag(markup) is not { } tag)
         {
             return false;
         }
 
-        int end = -1;
-        char quote = '\0';
-        for (int i = open + 4; i < markup.Length && i < open + 65536; i++)
-        {
-            char c = markup[i];
-            if (quote != '\0')
-            {
-                if (c == quote)
-                {
-                    quote = '\0';
-                }
-            }
-            else if (c is '"' or '\'')
-            {
-                quote = c;
-            }
-            else if (c == '>')
-            {
-                end = i;
-                break;
-            }
-        }
-
-        if (end < 0)
-        {
-            return false;
-        }
-
-        string tag = markup.Substring(open + 4, end - open - 4);
         string? w = Attribute(tag, "width"), h = Attribute(tag, "height"), vb = Attribute(tag, "viewBox");
         bool hasW = TryNumber(w, out double iw) && iw > 0 && !(w!.Contains('%')), hasH = TryNumber(h, out double ih) && ih > 0 && !(h!.Contains('%'));
 
@@ -932,6 +902,57 @@ internal static class SvgMarkup
         }
 
         return true;
+    }
+
+    // Whether the root states a width or a height of zero (not both: that image is not loaded at all).
+    public static (bool Width, bool Height) StatedZero(string markup)
+    {
+        if (RootTag(markup) is not { } tag)
+        {
+            return default;
+        }
+
+        return (TryNumber(Attribute(tag, "width"), out double w) && w == 0, TryNumber(Attribute(tag, "height"), out double h) && h == 0);
+    }
+
+    // The attributes of the root svg start tag (the text after "<svg"), or null when there is none.
+    private static string? RootTag(string markup)
+    {
+        int open = SvgTag(markup);
+        if (open < 0)
+        {
+            return null;
+        }
+
+        int end = -1;
+        char quote = '\0';
+        for (int i = open + 4; i < markup.Length && i < open + 65536; i++)
+        {
+            char c = markup[i];
+            if (quote != '\0')
+            {
+                if (c == quote)
+                {
+                    quote = '\0';
+                }
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c == '>')
+            {
+                end = i;
+                break;
+            }
+        }
+
+        if (end < 0)
+        {
+            return null;
+        }
+
+        return markup.Substring(open + 4, end - open - 4);
     }
 
     private static readonly char[] ViewBoxSeparators = [' ', ',', '\t', '\r', '\n'];
