@@ -138,7 +138,8 @@ internal static class KeyframeCustomProperties
                     continue;
                 }
 
-                if (node.AtRuleKind is AtRuleKind.Layer or AtRuleKind.Supports or AtRuleKind.Media && node.HasBlock && stack.Count < MaxRuleDepth && (node.AtRuleKind != AtRuleKind.Supports || HtmlPage.SupportsHolds(node)))
+                // Conditional Rules 5: a container query does not affect @keyframes and other rules that define names globally.
+                if ((node.AtRuleKind is AtRuleKind.Layer or AtRuleKind.Supports or AtRuleKind.Media or AtRuleKind.Container || node.NameEqualsIgnoreCase("scope")) && node.HasBlock && stack.Count < MaxRuleDepth && (node.AtRuleKind != AtRuleKind.Supports || HtmlPage.SupportsHolds(node)))
                 {
                     stack.Push(node.Rules.GetEnumerator());
                     continue;

@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (spanners in nested columns)
+
+- In a multi-column container inside another, the rows of columns around `column-span: all` boxes end where the outer columns do, and a spanner with no text in it is cut by them.
+- A nested container with `box-decoration-break: clone` or `column-wrap: wrap` rows around a spanner is cut between its rows, and a gap decoration in a continued piece starts below that piece's own padding.
+
 ### Fixed (grids and subgrids across columns and pages)
 
 - A break cuts no more than a gutter between the rows of a grid; rows with nothing in them are cut where the fragmentainer ends, and a subgrid fragments with the rows of the grid that owns them, its own gutter included.

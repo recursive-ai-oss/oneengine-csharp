@@ -406,6 +406,8 @@ internal sealed partial class Fragmenter
             // A flex container with a definite height measures its segments along the break axis in the block sizes the fragments consumed, not in where their
             // items sit: a break that trims a gap moves the items up, and a monolithic item that overflows its fragmentainer makes that
             // fragment longer, yet the segments run on from where the previous fragment's size ended (Break 3 §5.1).
+            // A continued piece with its own border and padding (Break 3 section 5.4) starts its content below them.
+            double head = j > 0 && gv.BoxDecorationBreak == BoxDecorationBreakKind.Clone ? _t.BorderOf(piece).Top + _t.PaddingOf(piece).Top : 0;
             double loF = lo, hiF = hi;
             if (flex)
             {
@@ -484,7 +486,7 @@ internal sealed partial class Fragmenter
                         }
                     }
 
-                    double a = Math.Max(sS, full ? loA : Math.Max(loA, drawn)), b = Math.Min(sE, hiA);
+                    double a = Math.Max(sS, full ? loA + head : Math.Max(loA + head, drawn)), b = Math.Min(sE, hiA);
                     if (!(b > a))
                     {
                         continue;

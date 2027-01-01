@@ -544,8 +544,9 @@ internal sealed partial class Fragmenter
         for (int k = 0; k < _rCount; k++)
         {
             // Multicol 2 section 4.4: with column-wrap the columns beyond one row's worth start a new row below.
-            int inRow = plan.Wrap ? k % plan.PerRow : k;
-            double rowOffset = plan.Wrap ? WrapRowOffset(in rec, k / plan.PerRow, plan.RowGap) : 0;
+            bool wraps = plan.Wrap && (!plan.SplitRows || rec.Uneven > 0);
+            int inRow = wraps ? k % plan.PerRow : k;
+            double rowOffset = wraps ? WrapRowOffset(in rec, k / plan.PerRow, plan.RowGap) : 0;
             int sub = plan.Nested ? k / plan.PerRow : 0;
             if (plan.Nested && plan.Definite && sub >= plan.SubRows)
             {
@@ -555,7 +556,7 @@ internal sealed partial class Fragmenter
             }
 
             double x = plan.Rtl ? plan.ContentLeft + plan.ContentW - plan.ColW - (inRow * plan.Stride) : plan.ContentLeft + (inRow * plan.Stride);
-            double colH = BalancedRowColumn(k / Math.Max(1, plan.PerRow)) ? rec.LastH : plan.Wrap && k < plan.PerRow && rec.FirstH > 0 ? rec.FirstH : rec.H;
+            double colH = BalancedRowColumn(k / Math.Max(1, plan.PerRow)) ? rec.LastH : wraps && k < plan.PerRow && rec.FirstH > 0 ? rec.FirstH : rec.H;
             if (plan.Nested)
             {
                 colH = NestedColumnHeight(in plan, sub);
