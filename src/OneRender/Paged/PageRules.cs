@@ -1276,9 +1276,9 @@ internal sealed class PageRuleSet
             h = _defaults.Height;
         }
 
-        // A PDF page is at least 3 points (4 px) on a side.
-        w = Math.Clamp(w, 4, 14400);
-        h = Math.Clamp(h, 4, 14400);
+        // The smallest page is 1 point (4/3 px) on a side, as the smallest WebDriver asks to print.
+        w = Math.Clamp(w, 4.0 / 3, 14400);
+        h = Math.Clamp(h, 4.0 / 3, 14400);
         double Edge(int k, double fallback)
         {
             if (margin[k] is null)

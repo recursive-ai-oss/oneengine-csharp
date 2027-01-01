@@ -486,7 +486,7 @@ public sealed partial class InteractivePage
         PointerInput inner = input with { X = (input.X - ox) / zoom, Y = (input.Y - oy) / zoom };
         if (input.Action == PointerAction.Down && IsTouch(in input) && !input.NotPrimary)
         {
-            _framePan = new FramePan { Id = EffectivePointerId(in input), DownX = input.X, DownY = input.Y };
+            _framePan = new FramePan { Id = EffectivePointerId(in input), DownX = input.X, DownY = input.Y, FromX = input.X, FromY = input.Y };
         }
 
         // A mouse or a pen gives the frame the focus with its press, a finger with the release that makes a tap. The frame's page takes it after
@@ -652,7 +652,7 @@ public sealed partial class InteractivePage
     {
         public int Id;
         public bool Scrolling;
-        public double DownX, DownY, LastX, LastY;
+        public double DownX, DownY, FromX, FromY, LastX, LastY;
         public bool X, Y;
     }
 
@@ -683,6 +683,14 @@ public sealed partial class InteractivePage
             return InputOutcome.None;
         }
 
+        // A canceled touchmove keeps its own movement from scrolling this document too.
+        if (slot.MoveCanceled)
+        {
+            _framePan.FromX = input.X;
+            _framePan.FromY = input.Y;
+            return InputOutcome.None;
+        }
+
         ref readonly ComputedValues root = ref frame._page.Boxes.Root.Values;
         bool x = (slot.Allowed & (TouchActionKinds.PanLeft | TouchActionKinds.PanRight)) != 0 && Math.Abs(dy) <= 2 * Math.Abs(dx)
             && root.OverscrollX is not (OverscrollKind.Contain or OverscrollKind.None);
@@ -690,8 +698,8 @@ public sealed partial class InteractivePage
             && root.OverscrollY is not (OverscrollKind.Contain or OverscrollKind.None);
         _framePan.X = x;
         _framePan.Y = y;
-        _framePan.LastX = _framePan.DownX;
-        _framePan.LastY = _framePan.DownY;
+        _framePan.LastX = _framePan.FromX;
+        _framePan.LastY = _framePan.FromY;
         InputOutcome outcome = ContinueFramePan(in input);
         if ((outcome & InputOutcome.Scrolled) == 0 && (_framed || !(x || y)))
         {

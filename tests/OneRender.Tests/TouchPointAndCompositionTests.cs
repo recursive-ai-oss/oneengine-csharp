@@ -39,12 +39,12 @@ public class TouchPointAndCompositionTests
         Touch? got = null;
         p.Events.AddEventListener(EventTarget.Window, "touchmove", e => got = ((TouchEvent)e).ChangedTouches[0]);
         p.HandlePointer(T(PointerAction.Down, 7, 50, 60));
-        p.HandlePointer(T(PointerAction.Move, 7, 52, 61, twist: 100));
+        p.HandlePointer(T(PointerAction.Move, 7, 80, 61, twist: 100));
         Assert.NotNull(got);
-        Assert.Equal(52, got!.ClientX);
-        Assert.Equal(52 + 100, got.ScreenX);
+        Assert.Equal(80, got!.ClientX);
+        Assert.Equal(80 + 100, got.ScreenX);
         Assert.Equal(61 + 40, got.ScreenY);
-        Assert.Equal(52, got.PageX);
+        Assert.Equal(80, got.PageX);
         Assert.Equal(10, got.RadiusX);
         Assert.Equal(15, got.RadiusY);
         Assert.Equal(10, got.RotationAngle);

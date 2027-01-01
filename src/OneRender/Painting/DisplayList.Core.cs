@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 
 namespace OneRender.Painting;
@@ -1107,13 +1106,28 @@ public sealed partial class DisplayList
         }
     }
 
+    // The working arrays of damage computation, one set a thread, grown as needed and kept. A shared pool would not do: another thread
+    // can take an array between two frames, and the next frame then allocates one. Lists may be compared from several threads at once,
+    // so they cannot be the lists' own.
+    [ThreadStatic] private static int[]? t_matched, t_tails, t_before;
+
+    private static T[] Scratch<T>(ref T[]? held, int needed)
+    {
+        if (held is null || held.Length < needed)
+        {
+            held = new T[(int)Math.Min(BitOperations.RoundUpToPowerOf2((uint)Math.Max(needed, 16)), (uint)Array.MaxLength)];
+        }
+
+        return held;
+    }
+
     // Of the old positions of the kept items, in new paint order (-1: none), a longest increasing run keeps its places among itself.
     // Every other item has changed places with something: its entry becomes -2 minus the position. Any two items whose order was
     // swapped have at least one of them outside that run, so their common area is damaged.
     private static void KeepLongestInOrder(Span<int> matched)
     {
-        int[] tails = ArrayPool<int>.Shared.Rent(matched.Length);
-        int[] before = ArrayPool<int>.Shared.Rent(matched.Length);
+        int[] tails = Scratch(ref t_tails, matched.Length);
+        int[] before = Scratch(ref t_before, matched.Length);
         int length = 0;
         for (int i = 0; i < matched.Length; i++)
         {
@@ -1156,9 +1170,6 @@ public sealed partial class DisplayList
                 matched[i] = -2 - matched[i];
             }
         }
-
-        ArrayPool<int>.Shared.Return(tails);
-        ArrayPool<int>.Shared.Return(before);
     }
 
     /// <summary>
@@ -1182,7 +1193,7 @@ public sealed partial class DisplayList
         int maxOld = -1;
         bool reordered = false;
         DamageRegion into = next._spreads ? SpreadScratch : damage;
-        int[] matched = ArrayPool<int>.Shared.Rent(next._count);
+        int[] matched = Scratch(ref t_matched, next._count);
         for (int i = 0; i < next._count; i++)
         {
             ref ItemRecord n = ref next._items[i];
@@ -1230,8 +1241,6 @@ public sealed partial class DisplayList
                 }
             }
         }
-
-        ArrayPool<int>.Shared.Return(matched);
 
         for (int j = 0; j < previous._count; j++)
         {

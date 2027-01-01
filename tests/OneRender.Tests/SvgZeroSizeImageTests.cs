@@ -18,6 +18,7 @@ public class SvgZeroSizeImageTests
     [InlineData("width='0' height='20'", "align-self:stretch", 0, 250)]
     [InlineData("width='20' height='0'", "justify-self:stretch", 350, 0)]
     [InlineData("width='0' height='20' viewBox='0 0 50 100'", "", 0, 20)]
+    [InlineData("width='20' height='0' viewBox='0 0 50 100'", "", 20, 40)]
     [InlineData("width='0' height='20' viewBox='0 0 50 100'", "align-self:stretch", 125, 250)]
     [InlineData("width='0' height='20' viewBox='0 0 50 100'", "justify-self:stretch", 350, 700)]
     public void AStatedZeroIsKept(string size, string align, double width, double height)

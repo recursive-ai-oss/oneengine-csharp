@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using OneRender.Interaction;
 using OneRender.Style;
@@ -32,6 +33,65 @@ public class TouchAndWheelTests
         p.HandlePointer(Touch(PointerAction.Up, 50 + dx, 50 + dy + 5, 32));
         return log;
     }
+
+    // A finger goes up the page; the touchmove listener cancels those the test names (counted from 1). Each event says how far the finger
+    // had come, and whether it could be canceled.
+    private static (string Log, double Scrolled) Up(bool cancelStart, Func<int, bool> cancels, params int[] moves)
+    {
+        InteractivePage p = Ix.Page(Tall, 300, 200);
+        var log = new List<string>();
+        int n = 0, at = 0;
+        var active = new EventListenerOptions { NonPassive = true };
+        foreach (string type in new[] { "pointercancel", "pointerup", "touchend", "touchcancel" })
+        {
+            p.Events.AddEventListener(EventTarget.Window, type, e => log.Add(e.Type));
+        }
+
+        p.Events.AddEventListener(EventTarget.Window, "touchstart", e =>
+        {
+            if (cancelStart)
+            {
+                e.PreventDefault();
+            }
+        }, active);
+        p.Events.AddEventListener(EventTarget.Window, "touchmove", e =>
+        {
+            log.Add("move" + at + (e.Cancelable ? "c" : "n"));
+            if (cancels(++n))
+            {
+                e.PreventDefault();
+            }
+        }, active);
+        p.HandlePointer(Touch(PointerAction.Down, 50, 150, 0));
+        foreach (int move in moves)
+        {
+            at = move;
+            p.HandlePointer(Touch(PointerAction.Move, 50, 150 - move, move));
+        }
+
+        p.HandlePointer(Touch(PointerAction.Up, 50, 150 - at, 200));
+        return (string.Join(' ', log), p.Scroll.ViewportY);
+    }
+
+    // Chrome (black box): no touchmove inside the slop, and the one that leaves it is heard first and can be canceled.
+    [Fact]
+    public void TheTouchMoveThatLeavesTheSlopComesBeforeThePan()
+    {
+        Assert.Equal(("move16c pointercancel move30n touchend", 30), Up(false, _ => false, 5, 15, 16, 30));
+        Assert.Equal(("pointerup touchend", 0), Up(false, _ => false, 5, 15));
+    }
+
+    [Fact]
+    public void ACanceledTouchMoveKeepsOnlyItsOwnMovementFromScrolling() =>
+        Assert.Equal(("move20c move40c move60c pointercancel move80n touchend", 40), Up(false, n => n <= 2, 20, 40, 60, 80));
+
+    [Fact]
+    public void APageThatCancelsEveryTouchMoveDoesNotScroll() =>
+        Assert.Equal(("move20c move40c move60c pointerup touchend", 0), Up(false, _ => true, 10, 20, 40, 60));
+
+    [Fact]
+    public void WithTouchStartCanceledEveryTouchMoveIsHeardAndNothingScrolls() =>
+        Assert.Equal(("move2c move20c move40c pointerup touchend", 0), Up(true, _ => false, 2, 20, 40));
 
     [Fact]
     public void AllowedPanCancelsThePointerAndScrollsThePage()

@@ -286,7 +286,16 @@ public sealed class DisplayListPdfWriter : IDisposable
     {
         const double K = 0.75; // points per CSS px
         _shared.Tags.Start();
-        PdfStreamPageBuilder page = _writer.BeginPage(setup.Width * K, setup.Height * K, setup.Rotation is 90 or 180 or 270 ? setup.Rotation : 0);
+        // The PDF writer takes no page under 3 points a side (the PDF 1.7 implementation limit). A smaller one keeps that media box
+        // and shows its own size through the crop box, which is what is displayed and printed (ISO 32000-2 14.11.2).
+        const double MinMedia = 3;
+        double width = setup.Width * K, height = setup.Height * K;
+        PdfStreamPageBuilder page = _writer.BeginPage(Math.Max(width, MinMedia), Math.Max(height, MinMedia), setup.Rotation is 90 or 180 or 270 ? setup.Rotation : 0);
+        if (width < MinMedia || height < MinMedia)
+        {
+            page.SetCropBox(new PdfRectangle(0, 0, width, height));
+        }
+
         _shared.Pages++;
         _shared.SvgWork.NextPage();
         if (layer is not null)
