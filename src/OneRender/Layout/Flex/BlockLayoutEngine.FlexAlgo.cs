@@ -684,7 +684,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         // CSS Sizing 4 §5.1: `aspect-ratio: auto <ratio>` sizes the content box whatever box-sizing says.
-        bool ratioBorderBox = borderBox && !iv.AspectRatioAuto;
+        bool ratioBorderBox = borderBox && !iv.AspectRatioAuto && iv.AspectRatio > 0;
         double crossForRatio = crossS;
         if (ratio > 0 && !replaced)
         {
@@ -817,6 +817,12 @@ public sealed partial class BlockLayoutEngine
                     // A replaced item whose width is auto and whose minimum height gives it a width through its ratio has that width as its
                     // content size suggestion (Flexbox section 4.5, CSS Sizing 4 section 5.1).
                     imin = double.IsNaN(crossS) && ratio > 0 && it.MinC > 0 ? (ratioBorderBox ? ((it.MinC + it.PBCross) * ratio) - it.PBMain : it.MinC * ratio) : rw;
+                    if (!double.IsNaN(mainS) && double.IsNaN(crossForRatio) && HasNaturalSize(k))
+                    {
+                        // The content size of an image is its own, whatever width it states (Flexbox section 4.5).
+                        imin = k.Node.ScaledNaturalWidth;
+                    }
+
                     if (ratio > 0 && !double.IsNaN(crossForRatio) && !(double.IsNaN(crossS) && it.MinC > 0))
                     {
                         // Flexbox §4.5 and §9.8: a definite cross size (the style's, or a stretched item's) held by the minimum and maximum
@@ -1543,4 +1549,8 @@ public sealed partial class BlockLayoutEngine
             it.MaxC = content;
         }
     }
+
+    private static bool HasNaturalSize(Box k) =>
+        k.Values.Frame == FlowFrame.HorizontalTb && !k.Values.HasSizeContainment && !k.Node.NaturalIsDefault && k.Node.ScaledNaturalWidth > 0
+        && k.Node.ScaledNaturalHeight > 0;
 }
