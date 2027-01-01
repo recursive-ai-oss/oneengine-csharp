@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (positioned boxes in columns)
+
+- A fixed box inside a nested multi-column container whose containing block is a filtered inline box split by blocks is placed in that containing block.
+- A fixed box at its static position under a filtered, relatively positioned inline box moves by the inline box's offset once.
+- Balanced columns are as tall as the content with `break-inside: avoid` inside a positioned box.
+
 ### Fixed (grid and flex containers cut by columns and pages)
 
 - Positioned boxes inside a filtered or `will-change: transform` box are cut by columns and pages with it.

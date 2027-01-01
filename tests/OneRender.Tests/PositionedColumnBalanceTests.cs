@@ -35,4 +35,13 @@ public class PositionedColumnBalanceTests
             "body{margin:8px;position:relative}");
         Assert.Equal(flat.Layout.GetBoundingClientRect(Ix.Id(flat, "c")).Y, at);
     }
+
+    [Fact]
+    public void ContentThatCannotBreakInsideAPositionedBoxMakesTheColumnsAsTall()
+    {
+        InteractivePage p = Ix.Page("<div id=m><div style='contain:size;height:100px'></div><div style='position:relative;height:200px'>"
+            + "<div style='position:absolute;width:100%'><div style='height:200px;break-inside:avoid'></div></div></div></div>", 800, 600,
+            "#m{columns:2;width:200px}");
+        Assert.Equal(200, p.Layout.GetBoundingClientRect(Ix.Id(p, "m")).Height);
+    }
 }
