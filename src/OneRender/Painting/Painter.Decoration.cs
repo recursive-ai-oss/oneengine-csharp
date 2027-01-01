@@ -518,16 +518,20 @@ public sealed partial class Painter
             ItemId id = Id2(f, 17, i);
             if ((r.Axis == 0) != r.Turned)
             {
-                RectF rect = SnapRect(_absX[f] + r.Cross - (w / 2), _absY[f] + r.Start, w, r.End - r.Start);
+                RectF rect = SnapRect(_absX[f] + GapEdge((double)r.Cross - (w / 2)), _absY[f] + GapEdge(r.Start), w, GapEdge(r.End) - GapEdge(r.Start));
                 _list.DrawBorder(id, rect, default, none, none, none, line);
             }
             else
             {
-                RectF rect = SnapRect(_absX[f] + r.Start, _absY[f] + r.Cross - (w / 2), r.End - r.Start, w);
+                RectF rect = SnapRect(_absX[f] + GapEdge(r.Start), _absY[f] + GapEdge((double)r.Cross - (w / 2)), GapEdge(r.End) - GapEdge(r.Start), w);
                 _list.DrawBorder(id, rect, default, none, none, line, none);
             }
         }
     }
+
+    // Gap decorations are kept in single precision, whose error must not move an edge that falls on half a pixel away from the edge of
+    // the box beside it: positions are taken to a thousandth of a pixel.
+    private static double GapEdge(double position) => Math.Round(position, 3);
 
     private float SnapWidth(double w) => !(w > 0) ? 0f : C(Math.Max(1.0 / _dpr, Math.Floor((w * _dpr) + 1e-6) / _dpr));
 

@@ -147,7 +147,8 @@ internal sealed partial class Fragmenter
             Length own = _boxes.Make(tree.BoxOf(sub)).Values.RowGap;
             double width = own.Kind == LengthKind.Px ? own.Value : gap;
             double end = start + ((gap + width) / 2);
-            double lost = Math.Clamp(end - (start + gap - cut), 0, Math.Max(0, width));
+            double at = start + gap - cut; // the break; one before the subgrid's own gutter starts is not one in it
+            double lost = at >= end - width - Eps ? Math.Clamp(end - at, 0, Math.Max(0, width)) : 0;
             (_gutterGap, _gutterEnd[0], _gutterCut[0], _gutterN) = (width, end, lost, 1);
             MoveAcrossGutters(tree, sub, true);
             (_gutterGap, _gutterEnd[0], _gutterCut[0], _gutterN) = (gapBefore, endBefore, cutBefore, countBefore);
