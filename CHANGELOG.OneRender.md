@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (keyword cross sizes)
+
+- A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
+- A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
+
 ### Fixed (visited links under animations, private-use characters, vector pictures)
 
 - An `!important` color in a `:visited` rule holds against an animation on a visited link.

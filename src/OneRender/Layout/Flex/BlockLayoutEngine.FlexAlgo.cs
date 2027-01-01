@@ -563,7 +563,18 @@ public sealed partial class BlockLayoutEngine
             // automatic minimum, which Flexbox §4.5 clamps).
             it.Flags |= MinKeywordFlag;
         }
-        it.Flags &= ~CrossStretchFlag;
+        it.Flags &= ~(CrossStretchFlag | LineStretchLimitFlag | ContentLimitFlag);
+        if (row && (iv.MinHeight.Kind == LengthKind.Stretch || iv.MaxHeight.Kind == LengthKind.Stretch) && (fx.Wrap || double.IsNaN(fx.PctH)))
+        {
+            // CSS Sizing 4 §4.2 with Flexbox §9.4: once the line has its size, that is what a stretch minimum or maximum fills.
+            it.Flags |= LineStretchLimitFlag;
+        }
+
+        if (row && replaced && iv.Frame == FlowFrame.HorizontalTb && (IsContentKeyword(iv.MinHeight) || IsContentKeyword(iv.MaxHeight)))
+        {
+            it.Flags |= ContentLimitFlag;
+        }
+
         if ((row ? iv.Height : iv.Width).Kind == LengthKind.Stretch && (it.AutoMask & 12) == 0 && (fx.Wrap || double.IsNaN(crossS)))
         {
             // CSS Sizing 4 §4.2: a stretch cross size fills the item's flex line, as align-self: stretch does with an auto one (observed in
@@ -709,6 +720,24 @@ public sealed partial class BlockLayoutEngine
             double cb = ratioBorderBox ? crossForRatio + it.PBCross : crossForRatio;
             double mb2 = row ? cb * ratio : cb / ratio;
             ratioMain = Math.Max(0, ratioBorderBox ? mb2 - it.PBMain : mb2);
+        }
+
+        if (!row && replaced && iv.Frame == FlowFrame.HorizontalTb && (IsContentKeyword(iv.MinHeight) || IsContentKeyword(iv.MaxHeight)))
+        {
+            // CSS Sizing 3 §5.1: on replaced content a keyword height is the height its width gives, whatever height it states.
+            double usedWidth = double.IsNaN(crossForRatio) ? Clamp(rw, it.MinC, it.MaxC) : crossForRatio;
+            double content = ratio > 0 ? TransferredBlock(usedWidth, ratio, ratioBorderBox, it.PBCross, it.PBMain) : rh;
+            if (IsContentKeyword(iv.MinHeight))
+            {
+                minMain = content;
+                minAuto = false;
+            }
+
+            if (IsContentKeyword(iv.MaxHeight))
+            {
+                maxMain = content;
+                it.MaxM = content;
+            }
         }
 
         it.RatioMain = ratioMain;
@@ -1155,7 +1184,12 @@ public sealed partial class BlockLayoutEngine
             {
                 it.Flags |= NeedCrossTrial;
             }
-            else if (!crossAuto)
+            if ((it.Flags & ContentLimitFlag) != 0)
+            {
+                LimitToContentHeight(ref it);
+            }
+
+            if (!baseline && !crossAuto)
             {
                 it.HypoCross = Clamp(it.CrossStyle, it.MinC, it.MaxC) + it.PBCross;
             }
@@ -1483,5 +1517,30 @@ public sealed partial class BlockLayoutEngine
         }
 
         return mainSize - used;
+    }
+
+    private static double TransferredBlock(double width, double ratio, bool borderBox, double pbInline, double pbBlock) =>
+        Math.Max(0, borderBox ? ((width + pbInline) / ratio) - pbBlock : width / ratio);
+
+    // The keyword min and max heights of a replaced row item, from the width it was flexed to (CSS Sizing 3 §5.1).
+    private void LimitToContentHeight(ref FlexItem it)
+    {
+        Box k = _boxes.Make(it.Box);
+        ref readonly ComputedValues iv = ref k.Values;
+        double natural = NaturalRatioOf(k);
+        bool styled = iv.AspectRatio > 0 && (!iv.AspectRatioAuto || natural <= 0);
+        double ratio = styled ? iv.AspectRatio : natural;
+        double content = ratio > 0
+            ? TransferredBlock(it.Target, ratio, styled && !iv.AspectRatioAuto && iv.BoxSizing == BoxSizingKind.BorderBox, it.PBMain, it.PBCross)
+            : k.Node.ScaledNaturalHeight;
+        if (IsContentKeyword(iv.MinHeight))
+        {
+            it.MinC = content;
+        }
+
+        if (IsContentKeyword(iv.MaxHeight))
+        {
+            it.MaxC = content;
+        }
     }
 }

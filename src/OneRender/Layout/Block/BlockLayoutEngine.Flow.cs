@@ -1575,6 +1575,16 @@ public sealed partial class BlockLayoutEngine
                 maxW = iw;
             }
 
+            if (double.IsNaN(sw) && ratio > 0 && !double.IsNaN(nw))
+            {
+                // The height the box has at its width: a minimum or maximum width moves the natural width, and the content height with it.
+                double held = Math.Max(double.IsNaN(minW) ? 0 : minW, double.IsNaN(maxW) ? nw : Math.Min(maxW, nw));
+                if (held != nw)
+                {
+                    ih = held / ratio;
+                }
+            }
+
             if (IsContentKeyword(v.MinHeight))
             {
                 minH = ih;

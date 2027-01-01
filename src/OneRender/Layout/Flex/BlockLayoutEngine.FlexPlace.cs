@@ -423,6 +423,23 @@ public sealed partial class BlockLayoutEngine
             double lineC = line.Cross;
             bool crossAuto = double.IsNaN(it.CrossStyle) || (it.Flags & CrossStretchFlag) != 0;
             bool autoStart = (it.AutoMask & 4) != 0, autoEnd = (it.AutoMask & 8) != 0;
+            if ((it.Flags & LineStretchLimitFlag) != 0)
+            {
+                ref readonly ComputedValues iv = ref _boxes.Make(it.Box).Values;
+                double room = Math.Max(0, lineC - it.CS - it.CE - it.PBCross);
+                if (iv.MinHeight.Kind == LengthKind.Stretch)
+                {
+                    it.MinC = room;
+                }
+
+                if (iv.MaxHeight.Kind == LengthKind.Stretch)
+                {
+                    it.MaxC = room;
+                }
+
+                it.HypoCross = Clamp(crossAuto ? it.HypoCross - it.PBCross : it.CrossStyle, it.MinC, it.MaxC) + it.PBCross;
+            }
+
             if (it.Align == AlignKind.Stretch && crossAuto && !autoStart && !autoEnd)
             {
                 double inner = Clamp(lineC - it.CS - it.CE - it.PBCross, it.MinC, it.MaxC);
@@ -547,7 +564,7 @@ public sealed partial class BlockLayoutEngine
                 it.X = physMain;
                 it.Y = physCross;
                 it.FinalW = mainBB;
-                it.FinalH = (it.Flags & StretchFlag) != 0 || ((it.Flags & ReplacedFlag) != 0 && (it.Flags & NeedCrossTrial) != 0 && double.IsNaN(it.CrossStyle))
+                it.FinalH = (it.Flags & (StretchFlag | LineStretchLimitFlag | ContentLimitFlag)) != 0 || ((it.Flags & ReplacedFlag) != 0 && (it.Flags & NeedCrossTrial) != 0 && double.IsNaN(it.CrossStyle))
                     ? it.Cross
                     : double.NaN;
             }
