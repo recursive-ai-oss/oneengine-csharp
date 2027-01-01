@@ -353,6 +353,8 @@ public sealed class InteractionState
     /// </summary>
     public IReadOnlyCollection<string>? ActiveViewTransitionTypes { get; init; }
 
+    internal IReadOnlyDictionary<int, IReadOnlyCollection<string>>? ScopedViewTransitionTypes { get; init; }
+
     /// <summary>Points the state at the live style state's own set of current-target indices, which it edits in place. Not touched by <see cref="Set"/> or <see cref="CopyFrom"/>.</summary>
     internal void SetCurrentIndices(HashSet<int>? live) => _targetCurrentLive = live;
 

@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (element-scoped view transitions)
+
+- `:active-view-transition` and `:active-view-transition-type()` match the scope element of an element-scoped view transition while it runs.
+
 ### Fixed (SMIL animation of class)
 
 - An SVG animation of `class` restyles the document as a change of the class would, and leaves the attribute as it is.

@@ -1876,6 +1876,21 @@ internal static class SelectorMatcher
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool LacksOwnName(ref MatchCtx c, Simple s, int el) => c.OwnNames is { } names && (names.OwnNames(el) & s.OwnBit) == 0;
 
+    private static IReadOnlyCollection<string>? ActiveTypesOf(ref MatchCtx c, int el)
+    {
+        if (c.State is not { } state)
+        {
+            return null;
+        }
+
+        if (c.A.Parent[el] is >= 0 and var parent && c.A.Kind[parent] == (byte)NodeKind.Document)
+        {
+            return state.ActiveViewTransitionTypes;
+        }
+
+        return state.ScopedViewTransitionTypes?.GetValueOrDefault(el);
+    }
+
     private static bool MatchType(ref MatchCtx c, Simple s, int el)
     {
         Arena a = c.A;
@@ -2226,11 +2241,12 @@ internal static class SelectorMatcher
             case PseudoKind.TargetAfter:
                 return c.State is { } ta && ta.InTargetOrder(el, after: true);
 
-            // CSS View Transitions 2 section 9: the document element, while a transition is active.
+            // CSS View Transitions 2 section 9: the document element while the document's transition is active, and the scope element of
+            // each active element-scoped one.
             case PseudoKind.ActiveViewTransition:
-                return c.State?.ActiveViewTransitionTypes is not null && c.A.Parent[el] is >= 0 and var top && c.A.Kind[top] == (byte)NodeKind.Document;
+                return ActiveTypesOf(ref c, el) is not null;
             case PseudoKind.ActiveViewTransitionType:
-                return c.State?.ActiveViewTransitionTypes is { } active && c.A.Parent[el] is >= 0 and var parent && c.A.Kind[parent] == (byte)NodeKind.Document && SharesOne(s.Strings!, active);
+                return ActiveTypesOf(ref c, el) is { } active && SharesOne(s.Strings!, active);
 
             case PseudoKind.ScrollbarState:
                 return (c.Scrollbar & s.ScrollbarFlag) != 0;

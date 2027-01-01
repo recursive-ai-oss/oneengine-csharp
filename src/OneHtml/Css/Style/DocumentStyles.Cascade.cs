@@ -191,7 +191,7 @@ public sealed partial class DocumentStyles
         if (!ReferenceEquals(from.RegisteredProperties, to.RegisteredProperties) || !string.Equals(from.DefaultFontFamily, to.DefaultFontFamily, System.StringComparison.Ordinal)
             || from.VisitedPass != to.VisitedPass || !from.DisabledScrollButtons.Equals(to.DisabledScrollButtons) || !from.ScrollPartStates.Equals(to.ScrollPartStates)
             || !from.Environment.Equals(to.Environment)
-            || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes) || FullReason(old, db) != FullRecomputeReason.None
+            || !ReferenceEquals(from.ActiveViewTransitionTypes, to.ActiveViewTransitionTypes) || !ReferenceEquals(from.ScopedViewTransitionTypes, to.ScopedViewTransitionTypes) || FullReason(old, db) != FullRecomputeReason.None
             || old.HasImplicitScopes || db.HasImplicitScopes || !SameRegistrations(old, db) || (_engine.ConditionsReadMedia && !from.Media.Equals(to.Media)))
         {
             return false;
