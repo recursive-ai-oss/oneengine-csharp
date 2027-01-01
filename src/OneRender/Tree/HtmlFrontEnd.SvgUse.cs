@@ -546,7 +546,7 @@ public sealed partial class HtmlFrontEnd
     // document's origin is asked for, and only the host supplies it.
     private string CopySpriteFileTargets(LayoutNode svg, int idx, string markup, bool dark, StringBuilder copies)
     {
-        if (_tree.Resolver is not { } resolver)
+        if (_tree.Lookups is not { } resolver)
         {
             return markup;
         }

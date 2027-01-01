@@ -32,7 +32,25 @@ public static class ResourceAddress
     // it or taking its fragment off.
     internal static bool IsDangling(string written, string? baseAddress)
     {
-        if (!written.Contains('<', StringComparison.Ordinal) || written.AsSpan().IndexOfAny('\t', '\n', '\r') < 0 || written[0] == '#')
+        if (!written.Contains('<', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // A URL parser takes controls and spaces off both ends before it looks at anything.
+        int start = 0, end = written.Length;
+        while (start < end && written[start] <= ' ')
+        {
+            start++;
+        }
+
+        while (end > start && written[end - 1] <= ' ')
+        {
+            end--;
+        }
+
+        ReadOnlySpan<char> address = written.AsSpan(start, end - start);
+        if (address.IndexOfAny('\t', '\n', '\r') < 0 || address[0] == '#')
         {
             return false;
         }
@@ -41,6 +59,11 @@ public static class ResourceAddress
         string? scheme = SchemeOf(written) ?? (baseAddress is null ? null : SchemeOf(baseAddress));
         return scheme is null or "http" or "https" or "ws" or "wss";
     }
+
+    // The same for an attribute value as it stands in markup, where the characters that matter may be references.
+    internal static bool IsDanglingInMarkup(ReadOnlySpan<char> value, string? baseAddress) =>
+        IsDangling(System.Net.WebUtility.HtmlDecode(value.ToString()
+            .Replace("&Tab;", "\t", StringComparison.Ordinal).Replace("&NewLine;", "\n", StringComparison.Ordinal)), baseAddress);
 
     // The scheme a URL parser would read, which drops tabs and line breaks anywhere and controls and spaces in front; null for a relative address.
     private static string? SchemeOf(string address)

@@ -87,8 +87,7 @@ public sealed partial class ImageStore
             return true;
         }
 
-        // The value is as it stands in the markup, where a "<" is a character reference.
-        if (OneRender.ResourceAddress.IsDangling(System.Net.WebUtility.HtmlDecode(value.ToString()), _baseUrl))
+        if (OneRender.ResourceAddress.IsDanglingInMarkup(value, _baseUrl))
         {
             complete = false;
             return true;

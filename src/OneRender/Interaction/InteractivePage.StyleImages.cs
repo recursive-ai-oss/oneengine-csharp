@@ -59,7 +59,7 @@ public sealed partial class InteractivePage
             // An SVG file is read as painting reads it, and a shape's picture as layout does, for its pixels: a host may fetch the
             // two differently (CSS Shapes asks for a shape's with CORS).
             bool supplied = svgReference ? _page.Styled.ReferencedSvg?.Invoke(address) is not null
-                : shape && _page.Styled.Resolver is { } resolver ? resolver.TryGetImageAlpha(address, out _, out _, out _)
+                : shape && _page.Styled.Lookups is { } resolver ? resolver.TryGetImageAlpha(address, out _, out _, out _)
                 : images.TryGetImage(address, stored, out _);
             if (!supplied)
             {
