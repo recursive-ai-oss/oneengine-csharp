@@ -9,7 +9,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Positioned boxes inside a filtered or `will-change: transform` box are cut by columns and pages with it.
 - An absolutely positioned box in a relatively positioned inline box is cut where the flow put it; the inline box's offset moves each piece afterwards.
 - A grid container's top border and padding are cut where the container starts when its first row does not fit there.
-- A row gutter that an item spans is kept at a break; what starts right after it reaches up to the break.
+- A row gutter that an item spans is kept at a break when another starts right after it, which then reaches up to the break.
+- Subgrids of empty boxes lose a cut gutter as empty items do.
 - A column rule that ends at an undecorated row gap which a break cuts runs to the break.
 - In a continued flex line, a gap before an item that ended in an earlier fragment is not decorated.
 

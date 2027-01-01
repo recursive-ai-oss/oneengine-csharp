@@ -183,4 +183,16 @@ public class MulticolBreakEdgeTests
         Assert.Equal(255, img.Pixels[(((50 * img.Width) + 90) * 4) + 2]);
         Assert.Equal(0, img.Pixels[((50 * img.Width) + 90) * 4]);
     }
+
+    [Fact]
+    public void AGridWithNestedSubgridsOfEmptyBoxesLosesTheCutGutterAsAnEmptyOneDoes()
+    {
+        // Grid 2 section 12 with Break 3 section 5.1: the subgrid starts right after the first gutter, which the column end cuts, so
+        // it starts at the top of the second column.
+        InteractivePage p = Ix.Page("<!DOCTYPE html><body style='margin:0'><div style='columns:2;column-fill:auto;column-gap:0;width:200px;height:20px'>"
+            + "<div style='display:grid;grid-template-rows:repeat(3,20px);row-gap:10px;height:80px'><div id=a style='display:grid;grid-template-rows:subgrid;grid-row:2/4'>"
+            + "<div style='display:grid;grid-template-rows:subgrid;grid-row:1/-1'></div></div></div></div>", 800, 600);
+        OneRender.Layout.Rect a = p.Layout.GetBoundingClientRect(Ix.Id(p, "a"));
+        Assert.Equal(0, a.Y, 2);
+    }
 }
