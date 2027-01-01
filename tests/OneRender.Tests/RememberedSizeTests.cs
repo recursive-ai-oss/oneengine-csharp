@@ -65,6 +65,25 @@ public class RememberedSizeTests
     }
 
     [Fact]
+    public void ALayoutWithoutAutoDropsTheRememberedSizeBeforeAFrame()
+    {
+        const string auto = "contain-intrinsic-width:auto 1px;contain-intrinsic-height:auto 1px;width:max-content;";
+        var md = MutableDocument.Parse(Html);
+        InteractivePage page = InteractivePage.Create(md, Options());
+        page.Advance(0);
+        Find(md, "t").SetAttribute("style", auto + "content-visibility:hidden");
+        page.Flush();
+        Assert.Equal(50, page.GetBoundingClientRect(Find(md, "t")).Height);
+
+        Find(md, "t").SetAttribute("style", "width:max-content;content-visibility:hidden");
+        page.Flush();
+        Assert.Equal(0, page.GetBoundingClientRect(Find(md, "t")).Height);
+        Find(md, "t").SetAttribute("style", auto + "content-visibility:hidden");
+        page.Flush();
+        Assert.Equal(1, page.GetBoundingClientRect(Find(md, "t")).Height);
+    }
+
+    [Fact]
     public void TheRememberedSizeIsLogicalAndTurnsWithTheWritingMode()
     {
         var md = MutableDocument.Parse(Html);

@@ -47,4 +47,13 @@ public class BalanceAndLineStartTests
         InteractivePage p = Page("<style>input{margin:0;max-width:50%}#g{display:inline-grid;grid-template-columns:minmax(auto,30px)}</style><div id=g>" + control + "</div>");
         Assert.Equal(30, p.Layout.OffsetWidth(Ix.Id(p, "g")));
     }
+
+    // A 2:1 image filling a 100 px high cell gives its column 200 px.
+    [Fact]
+    public void ACellHeightCarriesThroughAnImageRatioIntoItsColumn()
+    {
+        InteractivePage p = Page("<style>table{width:max-content;border-spacing:0}td{padding:0;height:100px}img{display:block;width:100%;height:100%}</style>"
+            + "<table id=t><td><img width=40 height=20></table>");
+        Assert.Equal(200, p.Layout.OffsetWidth(Ix.Id(p, "t")));
+    }
 }
