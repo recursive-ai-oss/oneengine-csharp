@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `EventHostHooks.TrustedDispatchStarting`: the document's hooks are told of a trusted event before its listeners run, also when its path ends inside a shadow tree.
+
 ### Fixed (`::slotted()::backdrop`)
 
 - `::backdrop` may follow `::slotted()`.
