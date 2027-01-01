@@ -4,6 +4,7 @@ using OneRender.Interaction;
 using OneRender.Painting;
 using RecursiveAI.OneEngine.Layout;
 using OneRender.Style;
+using OneRender.Tree;
 using RecursiveAI.OneHtml;
 
 namespace OneRender.Tests;
@@ -17,7 +18,7 @@ public class ScrollTimelineTests
     private static InteractivePage Page(string css, string body)
     {
         var page = InteractivePage.Create("<!DOCTYPE html>" + Head + css + "</style>" + body,
-            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0 });
+            new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600, AnimationTime = 0, SvgGeometry = new SvgElementGeometry() });
         page.Advance(16);
         return page;
     }
@@ -105,6 +106,20 @@ public class ScrollTimelineTests
     {
         using var page = Page($"#t{{{css}}}", "<div id=t></div>");
         Assert.Equal(expected, Css(page, property));
+    }
+
+    // Scroll-driven Animations 1 section 3: an element an svg draws is a subject by its bounding box.
+    [Theory]
+    [InlineData("<path id=t d='M 50 0 V 100'></path>")]
+    [InlineData("<svg y='0'><rect id=t style='width:10px;height:100px'/></svg>")]
+    public void AnElementAnSvgDrawsIsTheSubjectOfAViewTimeline(string content)
+    {
+        using var page = Page("@keyframes w{from{stroke-width:1px}to{stroke-width:3px}}#t{animation:w linear both;animation-timeline:view()}svg{display:block}",
+            $"<div id=s><div style='height:200px'></div><svg width=100 height=100 stroke=red>{content}</svg><div style='height:400px'></div></div>");
+        Scroll(page, 200);
+        StyledTree styled = page.Page.Styled;
+        int node = styled.SvgMotionNodeOf(page.Page.Document.GetElementById("t").Index);
+        Assert.Equal("2", styled.SvgStateOf(node)?.Animated?["stroke-width"]);
     }
 
     [Fact]

@@ -11,6 +11,12 @@ public sealed partial class HtmlPage : ITimelineGeometry
 {
     private Box TimelineBoxOf(int node) => node < 0 || node >= Styled.Count ? default : Boxes.PrincipalBox(Styled.Make(node));
 
+    // Where an element that an inline svg draws without a box of its own stands: the svg's fragment and the element's bounding box
+    // (SVG 2, getBBox) from that fragment's border box. Given by the page that has the geometry.
+    internal SvgSubjectLookup? SvgSubjects;
+
+    internal delegate bool SvgSubjectLookup(int element, out Fragment svg, out Rect within);
+
     private TimelineWalk Walk => Scroll.TimelineWalk ??= new TimelineWalk();
 
     void ITimelineGeometry.BeginPass() => Walk.Restart();
@@ -212,7 +218,16 @@ public sealed partial class HtmlPage : ITimelineGeometry
         measure = default;
         Box box = TimelineBoxOf(subject);
         Fragment f = box.IsNull ? default : Fragments.FragmentOf(box);
-        if (f.IsNull)
+        double subjectX = 0, subjectY = 0, width, height;
+        if (!f.IsNull)
+        {
+            (width, height) = (f.BorderBox.Width, f.BorderBox.Height);
+        }
+        else if (subject >= 0 && subject < Styled.Count && Styled.Make(subject).SourceIndex is >= 0 and var drawn && SvgSubjects is { } svg && svg(drawn, out f, out Rect within))
+        {
+            (subjectX, subjectY, width, height) = (within.X, within.Y, within.Width, within.Height);
+        }
+        else
         {
             return false;
         }
@@ -227,7 +242,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
         }
 
         // The subject's place in the scroller's content, from the scrollport's corner before any scrolling.
-        double position = along.Horizontal ? step.X : step.Y;
+        double position = along.Horizontal ? step.X + subjectX : step.Y + subjectY;
 
         if (!scroller.IsNull)
         {
@@ -235,7 +250,7 @@ public sealed partial class HtmlPage : ITimelineGeometry
             position -= along.Horizontal ? scroller.Border.Left + left : scroller.Border.Top;
         }
 
-        double size = along.Horizontal ? f.BorderBox.Width : f.BorderBox.Height;
+        double size = along.Horizontal ? width : height;
         if (along.Reversed)
         {
             position = along.Port - position - size;
