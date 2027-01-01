@@ -12,6 +12,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The content size of a replaced flex item is its natural one whatever width or height it states, and a border-box size transfers through a natural ratio by the content box.
 - A flex item with `min-height` or `max-height: stretch` fills its flex line, also in a wrapping container or one with no set height.
 - A replaced element with a keyword `min-height` or `max-height` (`min-content`, `max-content`, `fit-content`) takes the height its width gives, as a flex item and when a minimum or maximum width changes that width.
+### Changed (svg drawings)
+
+- A failed SVG decode is cached, so a drawing that cannot be decoded is not decoded again for every frame.
+- SVG documents that nest SVG pictures may instantiate 2,000 elements, not 20,000.
+
+### Added (zoom and pan of svg documents)
+
+- `InteractivePage.SetSvgViewTransform`, `SvgCurrentScale`, `SvgCurrentTranslateX` and `SvgCurrentTranslateY`: SVG 2 `currentScale` and `currentTranslate` of a document whose root is `svg`.
+
+### Fixed (pictures nested in svg pictures)
+
+- An SVG used as an image draws a small document with pictures nested four deep inside it, up from three; a deeper one still fails as a whole.
 
 ### Fixed (shaped edges and outlines in svg)
 

@@ -73,7 +73,7 @@ internal sealed partial class AnimationController
 
                 _keyframeBlocks += blocks;
                 created = true;
-                inst = new AnimationInstance { Name = name, StartTime = now, Order = _order++, Owner = this, Key = e.Key, CssKeyframes = resolved, KeyframeBlocks = blocks };
+                inst = new AnimationInstance { Name = name, ListIndex = i, StartTime = now, Order = _order++, Owner = this, Key = e.Key, CssKeyframes = resolved, KeyframeBlocks = blocks };
                 inst.CountsTree = CountsTree(resolved);
                 if (inst.CountsTree)
                 {
@@ -394,7 +394,8 @@ internal sealed partial class AnimationController
                 inst.ContextBound |= !frame.IsImplicit && DependsOnContext(name, v.Value);
                 // An added or accumulated value equal to the element's own still changes what it is combined with.
                 // revert-layer and revert-rule roll back the animation's own declaration, which leaves the element's value.
-                if (frame.IsImplicit || IsKeyword(text, "revert-layer") || IsKeyword(text, "revert-rule") || (frameComposite[b] == AnimationComposite.Replace && !v.InvalidAtComputedValueTime && text.Equals(cascade.GetComputedValue(name), StringComparison.Ordinal)))
+                // Above another animation the underlying value is that one's result, so a value written out stays the value written.
+                if (frame.IsImplicit || IsKeyword(text, "revert-layer") || IsKeyword(text, "revert-rule") || (inst.ListIndex == 0 && frameComposite[b] == AnimationComposite.Replace && !v.InvalidAtComputedValueTime && text.Equals(cascade.GetComputedValue(name), StringComparison.Ordinal)))
                 {
                     // The element's own value: read from the base style when sampled.
                     if (PropertyAnimator.IsAnimatable(pid))

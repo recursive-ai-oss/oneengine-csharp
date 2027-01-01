@@ -223,10 +223,22 @@ internal sealed partial class StyleComputer
 
                 return false;
             case PropertyId.MaskOrigin:
-                if (LayerSegments(v, (ComponentValue[] sg, out BackgroundBoxKind bk) => ParseMaskBox(sg, false, out bk), out BackgroundBoxKind[] origins))
+                uint viewBoxes = 0;
+                int layer = 0;
+                if (LayerSegments(v, (ComponentValue[] sg, out BackgroundBoxKind bk) =>
+                    {
+                        if (layer < MaskSpec.MaxLayers && sg.Length == 1 && IsIdentPart(sg[0], out ReadOnlySpan<char> word) && word.Equals("view-box", StringComparison.OrdinalIgnoreCase))
+                        {
+                            viewBoxes |= 1u << layer;
+                        }
+
+                        layer++;
+                        return ParseMaskBox(sg, false, out bk);
+                    }, out BackgroundBoxKind[] origins))
                 {
                     MaskSpec m = _r.Mask.Copy();
                     m.Origins = origins;
+                    m.ViewBoxOrigins = viewBoxes;
                     _r.Mask = m;
                     return true;
                 }
@@ -463,7 +475,7 @@ internal sealed partial class StyleComputer
             case PropertyId.MaskRepeat when d.Mask.Repeats != s.Mask.Repeats: { MaskSpec m = d.Mask.Copy(); m.Repeats = s.Mask.Repeats; d.Mask = m; break; }
             case PropertyId.MaskPosition when d.Mask.PositionsX != s.Mask.PositionsX || d.Mask.PositionsY != s.Mask.PositionsY: { MaskSpec m = d.Mask.Copy(); m.PositionsX = s.Mask.PositionsX; m.PositionsY = s.Mask.PositionsY; d.Mask = m; break; }
             case PropertyId.MaskSize when d.Mask.Sizes != s.Mask.Sizes: { MaskSpec m = d.Mask.Copy(); m.Sizes = s.Mask.Sizes; d.Mask = m; break; }
-            case PropertyId.MaskOrigin when d.Mask.Origins != s.Mask.Origins: { MaskSpec m = d.Mask.Copy(); m.Origins = s.Mask.Origins; d.Mask = m; break; }
+            case PropertyId.MaskOrigin when d.Mask.Origins != s.Mask.Origins: { MaskSpec m = d.Mask.Copy(); m.Origins = s.Mask.Origins; m.ViewBoxOrigins = s.Mask.ViewBoxOrigins; d.Mask = m; break; }
             case PropertyId.MaskClip when d.Mask.Clips != s.Mask.Clips: { MaskSpec m = d.Mask.Copy(); m.Clips = s.Mask.Clips; d.Mask = m; break; }
             case PropertyId.MaskComposite when d.Mask.Composites != s.Mask.Composites: { MaskSpec m = d.Mask.Copy(); m.Composites = s.Mask.Composites; d.Mask = m; break; }
             case PropertyId.MixBlendMode: d.MixBlendMode = s.MixBlendMode; break;

@@ -1,0 +1,22 @@
+using OneRender.Image;
+using OneRender.Layout;
+using Xunit;
+
+namespace OneRender.Tests;
+
+/// <summary>A foreignObject's mask-origin: view-box is its svg's viewport (SVG 2 section 13.5), not its own box.</summary>
+public class MaskForeignViewBoxTests
+{
+    [Fact]
+    public void TheMaskStartsAtTheViewportsCorner()
+    {
+        const string html = "<!DOCTYPE html><style>body{margin:0;background:#fff}svg{display:block}"
+            + "foreignObject{mask-image:linear-gradient(blue,blue);mask-size:100px 100px;mask-repeat:no-repeat;mask-origin:view-box;mask-clip:no-clip;overflow:visible}"
+            + "div{background:green;position:absolute;left:-50px;top:-20px;width:150px;height:150px}</style>"
+            + "<svg width=200 height=200><foreignObject x=50 y=20 width=50 height=100><div></div></foreignObject></svg>";
+        RgbaImage img = HtmlRender.ToImage(html, new HtmlRenderOptions { Width = 200, Height = 200 });
+        Assert.Equal(0, img.Pixels[(((5 * img.Width) + 5) * 4) + 0]);
+        Assert.Equal(255, img.Pixels[(((110 * img.Width) + 110) * 4) + 0]);
+        Assert.Equal(0, img.Pixels[(((95 * img.Width) + 95) * 4) + 0]);
+    }
+}

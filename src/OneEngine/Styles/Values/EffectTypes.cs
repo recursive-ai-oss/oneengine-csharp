@@ -629,6 +629,9 @@ internal sealed class MaskSpec : IEquatable<MaskSpec>
 
     public BackgroundBoxKind[] Clips { get; internal set; } = [BackgroundBoxKind.BorderBox];
 
+    /// <summary>A bit per layer whose <c>mask-origin</c> was written <c>view-box</c>: a CSS box takes it as the border box, a foreignObject does not.</summary>
+    public uint ViewBoxOrigins { get; internal set; }
+
     public MaskCompositeKind[] Composites { get; internal set; } = [MaskCompositeKind.Add];
 
     /// <summary>A copy to modify.</summary>
@@ -670,6 +673,7 @@ internal sealed class MaskSpec : IEquatable<MaskSpec>
         PositionsY.AsSpan().SequenceEqual(other.PositionsY) &&
         Sizes.AsSpan().SequenceEqual(other.Sizes) &&
         Origins.AsSpan().SequenceEqual(other.Origins) &&
+        ViewBoxOrigins == other.ViewBoxOrigins &&
         Clips.AsSpan().SequenceEqual(other.Clips) &&
         Composites.AsSpan().SequenceEqual(other.Composites);
 
