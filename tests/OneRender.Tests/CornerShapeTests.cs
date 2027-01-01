@@ -181,7 +181,55 @@ public class CornerShapeTests
         Is(White, img, 57, 57);
     }
 
+    [Fact]
+    public void AConcaveSuperellipseIsDrawnWithTwoCubics()
+    {
+        // A top-left superellipse(-3) of radius 1000: the middle of the first cubic (control distances 0.665225 and 0.821772, half corner
+        // 0.917004) is at (672.24, 994.21), half a pixel inside the exact superellipse, which is at y = 994.77 there.
+        var path = new PathBuffer();
+        var radii = new CornerRadii(1000, 1000, 0, 0, 0, 0, 0, 0);
+        CornerContour.Append(path, 0, 0, 2000, 2000, in radii, new CornerKs(-3, 1, 1, 1), 0, 0, 0, 0);
+        bool found = false;
+        for (int i = 0; i + 1 < path.Coords.Length; i += 2)
+        {
+            found |= Math.Abs(path.Coords[i] - 672.24) < 0.05 && Math.Abs(path.Coords[i + 1] - 994.21) < 0.05;
+        }
+
+        Assert.True(found);
+    }
+
     // ------------------------------------------------------------------ border-shape
+
+    [Fact]
+    public void TwoBorderShapesAreFilledAlongTheirCurves()
+    {
+        var d = new StyleDeclaration();
+        foreach ((string name, string value) in new[] { ("width", "100px"), ("height", "100px"), ("border", "10px solid #00f"), ("border-shape", "circle(50px) circle(30px)") })
+        {
+            Assert.True(d.TrySet(name, value));
+        }
+
+        var tree = new StyledTree();
+        tree.AddElement(tree.AddRoot("html", new StyleDeclaration()), "div", d);
+        var page = new LivePage(tree, new LivePageOptions(OneRender.Image.FontProviders.CreateDefault()) { ViewportWidth = 200, ViewportHeight = 200 });
+        page.Flush();
+        int curves = 0, lines = 0;
+        for (int i = 0; i < page.Display.Current.Count; i++)
+        {
+            DisplayItem item = page.Display.Current[i];
+            if (item.Kind == ItemKind.FillPath)
+            {
+                foreach (byte verb in item.PathVerbs)
+                {
+                    curves += (PathVerb)verb == PathVerb.Cubic ? 1 : 0;
+                    lines += (PathVerb)verb == PathVerb.Line ? 1 : 0;
+                }
+            }
+        }
+
+        // Two circles of four quarter curves each, and no flattened segment.
+        Assert.Equal((8, 0), (curves, lines));
+    }
 
     [Fact]
     public void ASingleCircleIsStrokedAlongItsPathAndFillsTheBackground()

@@ -87,6 +87,21 @@ public interface IResourceResolver
     bool TryGetNaturalSize(ReplacedKind kind, ReadOnlySpan<char> source, out double width, out double height);
 
     /// <summary>
+    /// Tells a natural size of zero that the content states, such as an SVG image with <c>width="0"</c>, from a size it does not have: <see cref="TryGetNaturalSize"/>
+    /// answers 0 for both. The engine asks only when that method answered 0 for an axis. A class that wraps another resolver must forward it.
+    /// </summary>
+    /// <param name="kind">What kind of element asks.</param>
+    /// <param name="source">The element's source attribute, as in <see cref="TryGetNaturalSize"/>.</param>
+    /// <param name="width">True when the natural width is stated as zero.</param>
+    /// <param name="height">True when the natural height is stated as zero.</param>
+    /// <returns>False when neither axis is a stated zero. The default implementation returns false, so a 0 keeps meaning "no natural size".</returns>
+    bool TryGetZeroNaturalDimensions(ReplacedKind kind, ReadOnlySpan<char> source, out bool width, out bool height)
+    {
+        width = height = false;
+        return false;
+    }
+
+    /// <summary>
     /// The same question as <see cref="Painting.IImageSource.AllowsEmbeddedResource"/>, asked of the resolver, so that a page without an image
     /// source can refuse too. A class that is both is asked once. A class that wraps another resolver must forward it.
     /// </summary>
@@ -293,6 +308,11 @@ public readonly struct StyledNode : IEquatable<StyledNode>
 
     /// <summary>The natural aspect ratio (width over height) of replaced content that has a ratio but no size (an <c>svg</c> with only a <c>viewBox</c>), or 0.</summary>
     public double NaturalRatio => T.NaturalRatioOf(Index);
+
+    // Whether the host says the natural size of zero on that axis is the content's own, not a missing size.
+    internal bool NaturalZeroWidth => (T.NaturalZeroOf(Index) & 1) != 0;
+
+    internal bool NaturalZeroHeight => (T.NaturalZeroOf(Index) & 2) != 0;
 
     // True when the natural size is the HTML default of 300 by 150, which carries no aspect ratio of its own.
     internal bool NaturalIsDefault => T.NaturalIsDefaultOf(Index);

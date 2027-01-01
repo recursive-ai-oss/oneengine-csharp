@@ -304,7 +304,18 @@ public sealed partial class BlockLayoutEngine
             }
         }
 
-        return own >= 0 ? doc.GetNode(own).Host.Index + 2 : element.IsShadowHost ? node.SourceIndex + 2 : tree;
+        if (own >= 0)
+        {
+            return doc.GetNode(own).Host.Index + 2;
+        }
+
+        // A document element that a shadow host slots is styled by that tree's ::slotted() rules: the same rule in its own slot's tree.
+        if (element.AssignedSlot is { IsNull: false } assigned && TreeOf(doc, assigned.Index) is >= 0 and int slotted)
+        {
+            return doc.GetNode(slotted).Host.Index + 2;
+        }
+
+        return element.IsShadowHost ? node.SourceIndex + 2 : tree;
     }
 
     // DeclarationSource.TreeOf's number as the source index of the shadow root, or -1 for the document tree.

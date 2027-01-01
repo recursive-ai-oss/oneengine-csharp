@@ -4,6 +4,33 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (shaped edges and outlines in svg)
+
+- Elements inside an inline `<svg>` show their CSS outline, as a solid line around their box.
+- The two contours of a two-shape `border-shape` are filled along their curves instead of along a flattened copy.
+- Concave `corner-shape` corners sharper than a scoop are drawn with the two cubic curves Chrome uses.
+### Fixed (visited links under animations, private-use characters, vector pictures)
+
+- An `!important` color in a `:visited` rule holds against an animation on a visited link.
+- `.Image` draws the font's missing glyph symbol for a private-use character no named font has (CSS Fonts 4 section 5.4); other missing characters still draw nothing, and PDF output is unchanged.
+- A forgiven selector after a view transition pseudo-element no longer throws, a scroll or view timeline a script holds reads nothing once its element is gone, and vector pictures keep to `MaxDecodedBytes`.
+### Added
+
+- `IResourceResolver.TryGetZeroNaturalDimensions`: a host says that a natural width or height of zero is stated by the content, such as `width="0"` on an SVG image. The default answers false, and a zero then means no natural size as before. `ImageStore` implements it.
+
+### Fixed (zero-size images, subgrid areas, slotted anchors)
+
+- An SVG image with a width or a height of zero keeps that zero instead of taking a default width or the size its `viewBox` would give; when stretched, the `viewBox` still gives the ratio.
+- A named grid area that a subgrid covers only in part names the subgrid's first or last line.
+- `position-anchor` from a `::slotted()` rule finds the anchor name declared in the same shadow tree when several hosts share the style sheet.
+- A scroll container nested in a vertical-rl or sideways-lr box starts its content beside the scrollbar, as a flow root does.
+- A vertical flex container with a reversed main axis gets the scrollbar for what overflows past its start.
+- A right-to-left box in a vertical writing mode draws its vertical scrollbar at the right, where its room is kept.
+- A right-to-left grid that scrolls reaches the padding at the far end of its tracks.
+- A replaced flex item whose basis is content, which a percentage of an indefinite height is, takes its main size from its definite cross size through its ratio.
+- The baseline of an inline flex or grid scroll container is kept within its border box.
+- The computed value of a subgrid track list keeps a fixed `repeat()` as written, and an empty line name list inside `repeat()` is written.
+
 ### Fixed (balanced text, line heights and controls in grids)
 
 - `text-wrap: balance` balances a paragraph whose `::first-line` changes word or letter spacing or the font, counting only the first line with those styles.

@@ -1118,7 +1118,7 @@ internal sealed partial class Rasterizer : IDisposable
             for (int i = 0; i < ids.Length; i++)
             {
                 SnapGlyphOrigin(run.OriginX + xs[i], run.OriginY + ys[i], out float x, out float y);
-                placed[i] = new PlacedGlyph(ids[i], x, y);
+                placed[i] = new PlacedGlyph(DrawnId(in run, i), x, y);
             }
 
             ReadOnlySpan<PlacedGlyph> glyphs = placed.AsSpan(0, ids.Length);
@@ -1208,7 +1208,7 @@ internal sealed partial class Rasterizer : IDisposable
             for (int i = 0; i < ids.Length; i++)
             {
                 SnapGlyphOrigin(run.OriginX + xs[i], run.OriginY + ys[i], out float x, out float y);
-                placed[i] = new PlacedGlyph(ids[i], x, y);
+                placed[i] = new PlacedGlyph(DrawnId(in run, i), x, y);
             }
 
             ReadOnlySpan<PlacedGlyph> glyphs = placed.AsSpan(0, ids.Length);
@@ -1223,7 +1223,7 @@ internal sealed partial class Rasterizer : IDisposable
                 OneFont.FontMetrics fm = face.Metrics;
                 foreach (PlacedGlyph g in glyphs)
                 {
-                    if (g.Id == 0)
+                    if (g.Id < 0)
                     {
                         continue;
                     }
@@ -1311,6 +1311,22 @@ internal sealed partial class Rasterizer : IDisposable
         return true;
     }
 
+    // The glyph to draw for the run's glyph i, or -1 for none. A character no face has keeps its advance and shows nothing, except one
+    // of a private use area: CSS Fonts 4 section 5.4 asks for a missing glyph symbol there, and the face's .notdef is it.
+    private static int DrawnId(in GlyphRunView run, int i)
+    {
+        int id = run.GlyphIds[i];
+        if (id != 0)
+        {
+            return id;
+        }
+
+        ReadOnlySpan<char> text = run.Text;
+        int at = run.Clusters[i];
+        // U+E000 to U+F8FF, and planes 15 and 16 by their high surrogates.
+        return (uint)at < (uint)text.Length && text[at] is (>= '\uE000' and <= '\uF8FF') or (>= '\uDB80' and <= '\uDBFF') ? 0 : -1;
+    }
+
     // Builds the outlines of a run, filling each batch but the last as it is closed; the caller fills the last one and the bold copy.
     private GlyphPaths BuildGlyphs(in GlyphRunView run, FontFace face, float scale, bool svgFont, ReadOnlySpan<PlacedGlyph> glyphs, Brush brush, bool keep, out long pathBytes)
     {
@@ -1328,9 +1344,9 @@ internal sealed partial class Rasterizer : IDisposable
         for (int i = 0; i < glyphs.Length; i++)
         {
             PlacedGlyph g = glyphs[i];
-            if (g.Id == 0)
+            if (g.Id < 0)
             {
-                continue; // .notdef is never drawn: a character no face has keeps its advance and shows nothing, as in the PDF output
+                continue;
             }
 
             if (svgFont && DrawSvgGlyph(in run, face, g.Id, xs[i], ys[i]))
@@ -1484,9 +1500,9 @@ internal sealed partial class Rasterizer : IDisposable
         {
             for (int i = 0; i < ids.Length; i++)
             {
-                if (ids[i] == 0)
+                if (DrawnId(in run, i) < 0)
                 {
-                    continue; // .notdef is never drawn, as in DrawGlyphs
+                    continue;
                 }
 
                 float ox = run.OriginX + xs[i], oy = run.OriginY + ys[i];

@@ -119,6 +119,7 @@ public sealed partial class Painter
     }
 
     private readonly PathBuffer _shHit = new();
+    private readonly PathBuffer _shHitFlat = new();
 
     /// <summary>
     /// Whether a point lies inside the contour of a box's <c>border-shape</c> (CSS Borders 4 section 7): the outer shape, or the outer edge of
@@ -153,9 +154,11 @@ public sealed partial class Painter
                 return true;
             }
 
-            // Every figure counts with the nonzero rule, the way a fill of the contour is drawn.
-            ReadOnlySpan<byte> verbs = _shHit.Verbs;
-            ReadOnlySpan<float> co = _shHit.Coords;
+            // Every figure counts with the nonzero rule, the way a fill of the contour is drawn. A contour along the shape itself keeps its curves.
+            _shHitFlat.Clear();
+            ShapePaths.Flatten(_shHit, _shHitFlat);
+            ReadOnlySpan<byte> verbs = _shHitFlat.Verbs;
+            ReadOnlySpan<float> co = _shHitFlat.Coords;
             int winding = 0, at = 0, start = -1;
             double px = 0, py = 0, sx = 0, sy = 0;
             for (int i = 0; i < verbs.Length; i++)
@@ -187,12 +190,6 @@ public sealed partial class Painter
                         winding += Crossing(px, py, sx, sy, x, y);
                         px = sx;
                         py = sy;
-                        break;
-                    case PathVerb.Quad:
-                        at += 4;
-                        break;
-                    default:
-                        at += 6;
                         break;
                 }
             }
@@ -532,6 +529,25 @@ public sealed partial class Painter
             }
 
             distance = kind == EdgeKind.Content ? -padAvg : 0;
+        }
+
+        if (distance - extra == 0 && dx == 0 && dy == 0 && !(inner is null && kind != EdgeKind.Fill))
+        {
+            int k = 0;
+            ReadOnlySpan<float> co = _shA.Coords;
+            foreach (byte verb in _shA.Verbs)
+            {
+                switch ((PathVerb)verb)
+                {
+                    case PathVerb.Move: dst.MoveTo(co[k], co[k + 1]); k += 2; break;
+                    case PathVerb.Line: dst.LineTo(co[k], co[k + 1]); k += 2; break;
+                    case PathVerb.Quad: dst.QuadTo(co[k], co[k + 1], co[k + 2], co[k + 3]); k += 4; break;
+                    case PathVerb.Cubic: dst.CubicTo(co[k], co[k + 1], co[k + 2], co[k + 3], co[k + 4], co[k + 5]); k += 6; break;
+                    default: dst.Close(); break;
+                }
+            }
+
+            return true;
         }
 
         ShapePaths.Offset(_shB, distance - extra, ShapeMiterLimit, dst, dx, dy);
