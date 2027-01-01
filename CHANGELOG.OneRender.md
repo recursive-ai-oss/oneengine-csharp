@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed (grid heights)
 
+- In a vertical writing mode, a replaced grid item with a percentage maximum size no longer holds its track at its natural size.
 - A grid whose `min-height` is above its `max-height` sizes its flexible rows to the minimum.
 
 ### Fixed (gutters of a vertical root)
