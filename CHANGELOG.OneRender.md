@@ -12,6 +12,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A balanced flex row with `flex-line-count` and a definite height measures the lines of its orthogonal items at one share of that height.
 - A percentage or inset-stretched height of an absolutely positioned box counts while its content width is measured, also where the containing block's height comes from its content; a box aligned away from `stretch` keeps an indefinite height.
 - A percentage width with a preferred aspect ratio and a definite height contributes the width the ratio gives to the box around it.
+### Performance (memory of a document)
+
+- A blank document keeps about 125 KB less: per-document arrays start small and grow as needed, and a node store makes its style table only when a style engine uses it.
+
 ### Fixed (editing a page with query containers)
 
 - Changing an attribute or class of a page made from an HTML string that has a size container no longer throws.

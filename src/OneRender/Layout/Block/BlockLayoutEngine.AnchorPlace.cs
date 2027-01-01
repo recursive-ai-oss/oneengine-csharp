@@ -755,9 +755,9 @@ public sealed partial class BlockLayoutEngine
         return fit && (!keepIfFit || RunOption(e, c, an, option, keepIfFit: true, always: true));
     }
 
-    private int[] _scbStack = new int[64];
-    private double[] _scbDx = new double[64];
-    private double[] _scbDy = new double[64];
+    private int[] _scbStack = new int[8];
+    private double[] _scbDx = new double[8];
+    private double[] _scbDy = new double[8];
     private const int MaxScbFragments = 100_000;
 
     private Insets _rootMargins;

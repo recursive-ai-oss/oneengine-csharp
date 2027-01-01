@@ -82,14 +82,14 @@ public sealed partial class BlockLayoutEngine : IFloatMover
         public bool InitialLetter;
     }
 
-    private FloatRect[] _floats = new FloatRect[64];
+    private FloatRect[] _floats = new FloatRect[8];
     private int _floatCount;
 
     // Indices of the floats that can still affect a float placed from now on (those whose bottom is below the lowest float top).
-    private int[] _live = new int[64];
+    private int[] _live = new int[8];
     private int _liveCount;
 
-    private BfcState[] _bfcs = new BfcState[16];
+    private BfcState[] _bfcs = new BfcState[8];
     private int _bsp;
 
     private PendingFloat[] _deferred = new PendingFloat[8];

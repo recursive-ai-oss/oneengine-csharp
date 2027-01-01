@@ -7,7 +7,7 @@ public sealed partial class BlockLayoutEngine
 {
     private double[] _minContent = [];
     private double[] _maxContent = [];
-    private IntrinsicFrame[] _istack = new IntrinsicFrame[16];
+    private IntrinsicFrame[] _istack = new IntrinsicFrame[8];
     private int _isp;
 
     private struct IntrinsicFrame

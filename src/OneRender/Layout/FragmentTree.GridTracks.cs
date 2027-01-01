@@ -12,7 +12,7 @@ public sealed partial class FragmentTree
 
     private int[] _gtFirst = [];
     private int[] _gtCount = [];
-    private double[] _gt = new double[64];
+    private double[] _gt = new double[8];
     private int _gtTotal;
 
     private void ClearGridTracks()

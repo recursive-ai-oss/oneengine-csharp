@@ -11,9 +11,9 @@ public sealed partial class InteractivePage
     private double _motionNow;
     private TransitionEvent? _transitionEvent;
     private AnimationEvent? _animationEvent;
-    private int[] _patchBoxes = new int[64];
+    private int[] _patchBoxes = new int[8];
     private int _patchCount;
-    private int[] _patchListed = new int[64];
+    private int[] _patchListed = new int[8];
     private int _patchRound;
     private bool _unpainted;
 
@@ -23,7 +23,7 @@ public sealed partial class InteractivePage
     private int _paintCount = 1;
 
     // Boxes the last tick changed where it cannot show, and the visual version they were found so at.
-    private int[] _quietBoxes = new int[16];
+    private int[] _quietBoxes = new int[8];
     private int _quietCount;
     private long _quietVersion;
 
@@ -38,7 +38,7 @@ public sealed partial class InteractivePage
     /// </summary>
     public bool LastAdvanceMovedBoxes { get; private set; }
     private MotionLevel _lastMotion;
-    private PendingMotionEvent[] _eventBatch = new PendingMotionEvent[16];
+    private PendingMotionEvent[] _eventBatch = new PendingMotionEvent[8];
 
     /// <summary>
     /// The page's animation clock: the largest time passed to <see cref="Advance"/> or carried by an input, in the host's milliseconds.

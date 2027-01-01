@@ -21,10 +21,10 @@ public sealed partial class FragmentTree
     /// <summary>For paged output of a horizontal root: the block size of each page's area. A page's column is only as tall as its content, so the root's canvas background, which is cut over the pages end to end, needs the page areas' own heights. Null when the tree isn't paged.</summary>
     internal double[]? PageAreaHeights { get; set; }
 
-    private int[] _mapStack = new int[64];
-    private double[] _mapW = new double[64];
-    private double[] _mapH = new double[64];
-    private byte[] _mapFrame = new byte[64];
+    private int[] _mapStack = new int[8];
+    private double[] _mapW = new double[8];
+    private double[] _mapH = new double[8];
+    private byte[] _mapFrame = new byte[8];
 
     /// <summary>
     /// Turns the descendants of a flow root's fragment from its flow frame into physical coordinates, and the root's own edges and

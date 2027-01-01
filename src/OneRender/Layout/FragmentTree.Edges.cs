@@ -16,9 +16,9 @@ public sealed partial class FragmentTree
 
     private static readonly Rect NoContainingRect = new(0, 0, -1, -1);
 
-    private EdgeData[] _ed = new EdgeData[16];
+    private EdgeData[] _ed = new EdgeData[8];
     private int _edCount;
-    private Rect[] _ov = new Rect[16];
+    private Rect[] _ov = new Rect[8];
     private int _ovCount;
 
     private ref EdgeData SlotOf(int i)
