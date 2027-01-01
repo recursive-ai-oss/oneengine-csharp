@@ -380,7 +380,9 @@ public sealed partial class ImageStore : IImageSource, IImageResolver, IResource
             return false;
         }
 
-        (width, height) = (svg.ZeroWidth, svg.ZeroHeight);
+        // A height of zero beside a stated width and a viewBox does not count: the ratio gives the height, as in Chrome. A size
+        // that is more than a ratio and has a height here, although none was stated, got both from such a width.
+        (width, height) = (svg.ZeroWidth, svg.ZeroHeight && !(svg is { RatioOnly: false, ZeroWidth: false, Height: > 0 }));
         return width || height;
     }
 
