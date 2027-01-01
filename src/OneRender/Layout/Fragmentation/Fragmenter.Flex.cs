@@ -610,7 +610,7 @@ internal sealed partial class Fragmenter
         double grow;
         try
         {
-            if (grid && !lanes && !AnyItemGrows(n2, fs))
+            if (grid && !lanes && !AnyItemGrows(n2, fs, fv.Height.Kind != LengthKind.Auto))
             {
                 return 0;
             }
@@ -1137,7 +1137,7 @@ internal sealed partial class Fragmenter
     }
 
     // Whether some item has content a break pushes down (and none has content too tall to move), so that its row has to grow.
-    private bool AnyItemGrows(int n, double fs)
+    private bool AnyItemGrows(int n, double fs, bool setHeight)
     {
         bool grows = false;
         for (int k = 0; k < n; k++)
@@ -1151,11 +1151,41 @@ internal sealed partial class Fragmenter
             }
 
             // An unbreakable item moves to the next fragmentainer and its row with it, as does a row after a forced break.
-            grows |= _ui[k].CutCount > 0 || _ui[k].Over || (_ui[k].LineTop > _ui[0].LineTop + Eps && ItemBreaksForced(in _ui[k], true));
+            // In a grid of set height, boxes with nothing in them are cut where the fragmentainer ends, gutters and all.
+            grows |= (_ui[k].CutCount > 0 && !(setHeight && HoldsOnlyBoxes(_ui[k].Frag))) || _ui[k].Over || (_ui[k].LineTop > _ui[0].LineTop + Eps && ItemBreaksForced(in _ui[k], true));
         }
 
         _ucN = 0;
         return grows;
+    }
+
+    // No lines and nothing unbreakable below the item: a break has nothing there to move.
+    private bool HoldsOnlyBoxes(int item)
+    {
+        int node = _t.FirstChildOf(item);
+        for (int steps = 0; node >= 0; steps++)
+        {
+            if (steps >= 4096 || (FragmentKind)_t.KindOf(node) != FragmentKind.Box || IsMono(node, _boxes.Make(_t.BoxOf(node))))
+            {
+                return false;
+            }
+
+            int child = _t.FirstChildOf(node);
+            if (child >= 0)
+            {
+                node = child;
+                continue;
+            }
+
+            while (node != item && _t.NextSiblingOf(node) < 0)
+            {
+                node = _t.ParentOf(node);
+            }
+
+            node = node == item ? -1 : _t.NextSiblingOf(node);
+        }
+
+        return true;
     }
 
     private bool AvoidBetween(int lo, int mid, int hi)
