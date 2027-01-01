@@ -9,6 +9,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - An `!important` color in a `:visited` rule holds against an animation on a visited link.
 - `.Image` draws the font's missing glyph symbol for a private-use character no named font has (CSS Fonts 4 section 5.4); other missing characters still draw nothing, and PDF output is unchanged.
 - A forgiven selector after a view transition pseudo-element no longer throws, a scroll or view timeline a script holds reads nothing once its element is gone, and vector pictures keep to `MaxDecodedBytes`.
+### Fixed (memory of a document)
+
+- The rules of the renderer's own default style sheets are gathered and indexed once and shared by every document, and empty rule maps are not made: a blank page keeps about 44 KB less.
+
+### Fixed (opacity over positioned boxes under a clip)
+
+- An overflow clip between an opacity box and the containing block of its absolutely or fixed positioned descendants no longer clips them; they still fade with the box as one group.
+
+### Fixed (element-scoped view transitions)
+
+- `:active-view-transition` and `:active-view-transition-type()` match the scope element of an element-scoped view transition while it runs.
+
+### Fixed (SMIL animation of class)
+
+- An SVG animation of `class` restyles the document as a change of the class would, and leaves the attribute as it is.
 
 ### Fixed (positioned boxes, subgrids, ruby and balanced flex lines)
 

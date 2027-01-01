@@ -281,6 +281,40 @@ public class SvgAnimationTests
     }
 
     [Fact]
+    public void AnAnimatedClassIsStyledAsTheClassAndLeavesTheAttribute()
+    {
+        InteractivePage p = Ix.Page("<style>.a{fill:rgb(0,0,255)} .g{fill:rgb(0,128,0)} .a + rect{stroke:rgb(0,0,255)}</style><svg id=s>"
+            + "<rect id=r class=base width=9 height=9><set attributeName=class to=a /></rect><rect id=next width=9 height=9 />"
+            + "<rect id=v width=9 height=9><animate attributeName=class values='g;;a' dur=3s fill=freeze /></rect></svg>");
+        p.Advance(0);
+        string? Style(string id, string property = "fill") => p.GetResolvedValue(Ix.Id(p, id), property);
+        Assert.Equal("rgb(0, 0, 255)", Style("r"));
+        Assert.Equal("base", Ix.Id(p, "r").GetAttribute("class"));
+        Assert.Equal("rgb(0, 0, 255)", Style("next", "stroke"));
+        Assert.Equal("rgb(0, 128, 0)", Style("v"));
+        p.SetSvgCurrentTime(Ix.Id(p, "s"), 1.5);
+        Assert.Equal("rgb(0, 0, 0)", Style("v"));
+        p.SetSvgCurrentTime(Ix.Id(p, "s"), 4);
+        Assert.Equal("rgb(0, 0, 255)", Style("v"));
+    }
+
+    [Fact]
+    public void AnAnimatedClassStaysThroughEditsAndGoesWithItsAnimation()
+    {
+        MutableDocument md = MutableDocument.Parse(Ix.Head + "<style>.a{fill:rgb(0,0,255)}</style><svg><rect id=r width=9 height=9><set id=t attributeName=class to=a /></rect></svg><p id=p>x</p>");
+        InteractivePage p = InteractivePage.Create(md, new HtmlPageOptions(FontProviders.CreateDefault()));
+        p.Advance(0);
+        string? Fill() => p.GetResolvedValue(p.NodeOf(md.GetElementById("r")), "fill");
+        Assert.Equal("rgb(0, 0, 255)", Fill());
+        md.GetElementById("p").SetAttribute("title", "y");
+        p.Flush();
+        Assert.Equal("rgb(0, 0, 255)", Fill());
+        md.GetElementById("t").Remove();
+        p.Flush();
+        Assert.Equal("rgb(0, 0, 0)", Fill());
+    }
+
+    [Fact]
     public void PropertiesReachTheComputedValueAndWhatInherits()
     {
         InteractivePage p = Page("<g id=g><rect id=r width=10 height=10 /><rect id=own width=10 height=10 fill=red /><animate attributeName=fill from=blue to=blue dur=9s /></g>"

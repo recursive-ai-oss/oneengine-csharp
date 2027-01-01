@@ -112,6 +112,10 @@ public sealed partial class InteractivePage
         {
             SkipViewTransition(transition, ViewTransitionError.InvalidState);
         }
+        else
+        {
+            ApplyViewTransitionContext();
+        }
 
         return transition;
     }
@@ -352,7 +356,7 @@ public sealed partial class InteractivePage
 
     internal void ViewTransitionTypesChanged(ViewTransition transition)
     {
-        if (_transition?.Transition == transition)
+        if (Find(transition) is not null)
         {
             ApplyViewTransitionContext();
         }
@@ -412,6 +416,7 @@ public sealed partial class InteractivePage
         else
         {
             _scoped.Remove(active);
+            ApplyViewTransitionContext();
         }
     }
 
@@ -1154,10 +1159,20 @@ public sealed partial class InteractivePage
     private void ApplyViewTransitionContext()
     {
         // Section 9.3: "none" and names starting with "-ua-" are reserved and match nothing.
-        IReadOnlyCollection<string>? types = _transition is { } active
-            ? [.. ((IEnumerable<string>)active.Transition.Types).Where(t => !t.Equals("none", StringComparison.OrdinalIgnoreCase) && !t.StartsWith("-ua-", StringComparison.OrdinalIgnoreCase))]
-            : null;
-        if (types is null && StyleContext.ActiveViewTransitionTypes is null)
+        static IReadOnlyCollection<string> TypesOf(ActiveTransition active) =>
+            [.. ((IEnumerable<string>)active.Transition.Types).Where(t => !t.Equals("none", StringComparison.OrdinalIgnoreCase) && !t.StartsWith("-ua-", StringComparison.OrdinalIgnoreCase))];
+
+        IReadOnlyCollection<string>? types = _transition is { } document ? TypesOf(document) : null;
+        Dictionary<int, IReadOnlyCollection<string>>? scopes = null;
+        foreach (ActiveTransition active in _scoped)
+        {
+            if (ScopeElement(active) is { IsNull: false } element)
+            {
+                (scopes ??= [])[element.Index] = TypesOf(active);
+            }
+        }
+
+        if (types is null && scopes is null && StyleContext.ActiveViewTransitionTypes is null && StyleContext.ScopedViewTransitionTypes is null)
         {
             return;
         }
@@ -1174,7 +1189,7 @@ public sealed partial class InteractivePage
             return;
         }
 
-        DocumentStyles view = current.WithContext(current.Context with { ActiveViewTransitionTypes = types });
+        DocumentStyles view = current.WithContext(current.Context with { ActiveViewTransitionTypes = types, ScopedViewTransitionTypes = scopes });
         _view = view;
         _live = null;
         ShowStyles(view, false, false, -1, null, default);
