@@ -6,7 +6,7 @@ namespace OneRender.Animation;
 internal sealed partial class AnimationController
 {
     // Named timelines and anonymous ones shared by the animations that name them alike.
-    private readonly Dictionary<(ProgressTimelineKind, int, TimelineAxisKind, Length, Length), ProgressTimeline> _timelines = new();
+    private readonly Dictionary<(ProgressTimelineKind, int, TimelineAxisKind, TimelineAxisKind?, Length, Length), ProgressTimeline> _timelines = new();
     // What a name means to a node, and the last node under a scope that declares it, kept while styles and the tree stay as they are.
     private readonly Dictionary<(int, string), ProgressTimeline?> _lookups = new();
     private readonly Dictionary<(int, string), int> _declarers = new();
@@ -43,11 +43,11 @@ internal sealed partial class AnimationController
     /// <summary>The styled node of an element key, or a negative number.</summary>
     internal int StyledNodeOf(int key) => _tree is null ? -1 : NodeOfKey(key);
 
-    /// <summary>The element key of the scroll container that holds an element's box.</summary>
-    internal int ScrollerKeyOfElement(int key)
+    /// <summary>The element key of the scroll container that holds an element's box and scrolls along the axis.</summary>
+    internal int ScrollerKeyOfElement(int key, TimelineAxisKind axis)
     {
         int node = NodeOfKey(key);
-        return node < 0 ? ProgressTimeline.NoKey : ScrollerKeyOf(node);
+        return node < 0 ? ProgressTimeline.NoKey : ScrollerKeyOf(node, axis);
     }
 
     /// <summary>The animations bound to a progress timeline, or bound to none by their style.</summary>
@@ -286,13 +286,17 @@ internal sealed partial class AnimationController
         {
             case TimelineRefKind.Scroll:
             {
+                // The nearest scroll container is looked for along one physical axis, which is then the one measured; the root and the
+                // element itself are measured in their own writing mode.
+                TimelineAxisKind? physical = named.Scroller == TimelineScrollerKind.Nearest && ReferenceBoxes is ITimelineGeometry g
+                    ? g.PhysicalAxis(node, named.Axis) : null;
                 int key = named.Scroller switch
                 {
                     TimelineScrollerKind.Root => ProgressTimeline.ViewportKey,
                     TimelineScrollerKind.Self => element,
-                    _ => ScrollerKeyOf(node),
+                    _ => ScrollerKeyOf(node, named.Axis),
                 };
-                return SharedTimeline(ProgressTimelineKind.Scroll, key, named.Axis, Length.Auto, Length.Auto);
+                return SharedTimeline(ProgressTimelineKind.Scroll, key, named.Axis, Length.Auto, Length.Auto, physical);
             }
 
             case TimelineRefKind.View:
@@ -304,15 +308,15 @@ internal sealed partial class AnimationController
         }
     }
 
-    private int ScrollerKeyOf(int node)
+    private int ScrollerKeyOf(int node, TimelineAxisKind axis)
     {
-        int scroller = ReferenceBoxes is ITimelineGeometry g ? g.ScrollerOf(node) : -2;
+        int scroller = ReferenceBoxes is ITimelineGeometry g ? g.ScrollerOf(node, axis) : -2;
         return scroller == -1 ? ProgressTimeline.ViewportKey : scroller < 0 ? ProgressTimeline.NoKey : KeyOf(_tree!, scroller);
     }
 
-    private ProgressTimeline SharedTimeline(ProgressTimelineKind kind, int key, TimelineAxisKind axis, Length insetStart, Length insetEnd)
+    private ProgressTimeline SharedTimeline(ProgressTimelineKind kind, int key, TimelineAxisKind axis, Length insetStart, Length insetEnd, TimelineAxisKind? physical = null)
     {
-        var at = (kind, key, axis, insetStart, insetEnd);
+        var at = (kind, key, axis, physical, insetStart, insetEnd);
         if (_timelines.TryGetValue(at, out ProgressTimeline? timeline))
         {
             return timeline;
@@ -328,7 +332,7 @@ internal sealed partial class AnimationController
             return _overCap ??= new ProgressTimeline();
         }
 
-        timeline = new ProgressTimeline { Kind = kind, Key = key, Axis = axis, InsetStart = insetStart, InsetEnd = insetEnd, Seen = _timelinePass };
+        timeline = new ProgressTimeline { Kind = kind, Key = key, Axis = axis, Physical = physical, InsetStart = insetStart, InsetEnd = insetEnd, Seen = _timelinePass };
         _timelines.Add(at, timeline);
         return timeline;
     }

@@ -50,6 +50,52 @@ public class ScrollTimelineTests
         Assert.Equal("100px", Width(page));
     }
 
+    // CSS Overflow 3: a box that clips one axis and scrolls the other is a scroll container for the second only.
+    [Theory]
+    [InlineData("scroll(nearest block)")]
+    [InlineData("scroll(nearest x)")]
+    public void TheNearestScrollerOfAnAxisPassesOverSingleAxisOnesThatClipIt(string timeline)
+    {
+        using var page = Page(
+            ".i{overflow-block:clip;overflow-inline:scroll;height:100px}#o{width:100px}#i{writing-mode:vertical-rl;width:300px}" +
+            $"#t{{writing-mode:horizontal-tb;animation:grow linear;animation-timeline:{timeline}}}",
+            "<div class=i id=o><div class=i id=i><div id=t></div></div></div>");
+        page.ScrollElementTo(page.Page.Document.GetElementById("o"), 100, 0);
+        page.Advance(32);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Fact]
+    public void AViewTimelinePassesOverSingleAxisScrollersThatClipItsAxis()
+    {
+        using var page = Page(
+            "#c{overflow-x:clip;overflow-y:scroll;height:400px}#t{height:100px;animation:grow linear both;animation-timeline:view(x)}" +
+            "#o{overflow-x:scroll;overflow-y:clip;width:100px;height:100px}",
+            "<div id=o><div style='width:500px'><div id=c style='margin-left:200px;width:100px'><div id=t></div></div></div></div>");
+        page.ScrollElementTo(page.Page.Document.GetElementById("o"), 200, 0);
+        page.Advance(32);
+        Assert.Equal("150px", Width(page));
+    }
+
+    [Fact]
+    public void AnAxisNothingScrollsLeavesTheTimelineInactive()
+    {
+        using var page = Page("#s{overflow-x:clip;overflow-y:scroll}#t{animation:grow linear;animation-timeline:scroll(nearest inline)}",
+            "<div id=s><div id=t></div><div style='height:190px'></div></div>");
+        Scroll(page, 50);
+        Assert.Equal("50px", Width(page));
+    }
+
+    // The viewport's axes are those of the writing mode it takes from the body.
+    [Fact]
+    public void TheViewportsBlockAxisFollowsTheBodysWritingMode()
+    {
+        using var page = Page("html{overflow-x:clip;overflow-y:scroll}body{writing-mode:vertical-rl}" +
+            "#t{animation:grow linear;animation-timeline:scroll(nearest block)}",
+            "<div id=t></div><div style='width:10px;height:2000px'></div>");
+        Assert.Equal("50px", Width(page));
+    }
+
     [Fact]
     public void ScrollIsSampledOncePerFrame()
     {
