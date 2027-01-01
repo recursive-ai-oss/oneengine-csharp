@@ -811,7 +811,7 @@ public sealed partial class LayoutQueries
                     return a;
                 }
             }
-            else if ((!sa.IsNull && !root && (sa.Values.Position != PositionKind.Static || sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock))
+            else if ((!sa.IsNull && (sa.Values.Position != PositionKind.Static || !root && (sa.Values.CreatesTransformContext || sa.Values.CreatesFilterContainingBlock)))
                 || FocusRules.IsHtml(a, "body")
                 // SVG 2 section 13.5: a foreignObject is the containing block of everything in it.
                 || IsForeignObject(a)
@@ -1158,14 +1158,20 @@ public sealed partial class LayoutQueries
         }
 
         double zoom = Z(s);
-        int width = Math.Max(client, Round((reach - f.Border.Left - leftGutter) / zoom));
-        if (s.Values.Direction == DirectionKind.Rtl && !_hits.IsScrollContainer(f.Index) && f.ScrollableOverflow.X < f.Border.Left)
+        if (!_hits.IsScrollContainer(f.Index))
         {
-            // CSS Overflow 3 §2.2 and CSSOM View: in a right-to-left scroll container the overflow reaches the start (left) edge, and the
-            // scrollable area extends that far (the negative scroll offsets).
-            width += Round((f.Border.Left - f.ScrollableOverflow.X) / zoom);
+            // CSSOM View §6 and CSS Overflow 3 §2.2: the area reaches past the padding box only away from the scroll origin, so on a box
+            // whose content starts at its right edge it is what lies past the left edge that makes it wider.
+            // Only the writing mode and direction turn it: a reversed flex container that does not scroll keeps the usual side.
+            ScrollRange.Origin(in s.Values, flexContainer: false, out bool flowsLeft, out _);
+            if (flowsLeft)
+            {
+                double near = f.ScrollableOverflow.X < 0 ? f.ScrollableOverflow.X : ChildStart(f, 0, 0);
+                return client + Math.Max(0, Round((f.Border.Left - near) / zoom));
+            }
         }
 
+        int width = Math.Max(client, Round((reach - f.Border.Left - leftGutter) / zoom));
         return width;
     }
 
@@ -1337,6 +1343,27 @@ public sealed partial class LayoutQueries
         }
 
         return reach;
+    }
+
+    // The left edge, in the box's own border-box space, of the border boxes of its box children (through line boxes): ChildReach's other side.
+    private static double ChildStart(Fragment f, double ox, int depth)
+    {
+        double start = double.PositiveInfinity;
+        int seen = 0;
+        for (Fragment c = f.FirstChild; !c.IsNull && seen++ < 100_000; c = c.NextSibling)
+        {
+            Rect r = c.BorderBox;
+            if (c.Kind == FragmentKind.Line && depth < 2)
+            {
+                start = Math.Min(start, ChildStart(c, ox + r.X, depth + 1));
+            }
+            else if (c.Kind == FragmentKind.Box && !IsPoint(c))
+            {
+                start = Math.Min(start, ox + r.X);
+            }
+        }
+
+        return start;
     }
 
     // CSS Overflow 3 §2.2: a border box with no area does not extend the scrollable overflow. As browsers do, a box that is flat in one

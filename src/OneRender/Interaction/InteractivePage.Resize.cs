@@ -32,6 +32,8 @@ public sealed partial class InteractivePage
         public RecursiveAI.OneHtml.Mutation.MutableNode Live; // the element on a live document: a frame between two inputs replaces the snapshot
         public double StartX, StartY;
         public double StartWidth, StartHeight; // border box, CSS px
+        public double LastWidth, LastHeight; // the border box the drag last asked for, the one it started with at first
+        public double AlongX, AcrossX, AlongY, AcrossY; // what one viewport pixel right (Along) or down (Across) is along the box's own axes
         public double ExtraWidth, ExtraHeight; // padding and border: what a content-box size leaves out
         public bool Width, Height;
         public bool BorderBox;
@@ -126,6 +128,13 @@ public sealed partial class InteractivePage
         Insets border = frag.Border, padding = frag.Padding;
         string? style = _mutable is not null ? (_snap!.ToMutable(element).HasAttribute("style") ? _snap.ToMutable(element).GetAttribute("style") : null)
             : (Snapshot.GetNode(element.Index).HasAttribute("style") ? Snapshot.GetNode(element.Index).GetAttribute("style") : null);
+        // The drag is read along the box's own axes, so a turned or scaled box grows the way its handle is pulled (CSS UI 4 §5.1).
+        double alongX = 1, alongY = 0, acrossX = 0, acrossY = 1;
+        if (_hits.MapPoint(f, p.X, p.Y, out double ox, out double oy) && _hits.MapPoint(f, p.X + 1, p.Y, out double rx, out double ry) && _hits.MapPoint(f, p.X, p.Y + 1, out double bx, out double by))
+        {
+            (alongX, alongY, acrossX, acrossY) = (rx - ox, ry - oy, bx - ox, by - oy);
+        }
+
         _resizeDrag = new ResizeDrag
         {
             Active = true,
@@ -137,6 +146,12 @@ public sealed partial class InteractivePage
             StartY = p.Y,
             StartWidth = bb.Width,
             StartHeight = bb.Height,
+            LastWidth = bb.Width,
+            LastHeight = bb.Height,
+            AlongX = alongX,
+            AlongY = alongY,
+            AcrossX = acrossX,
+            AcrossY = acrossY,
             ExtraWidth = border.Horizontal + padding.Horizontal,
             ExtraHeight = border.Vertical + padding.Vertical,
             Width = width,
@@ -169,14 +184,16 @@ public sealed partial class InteractivePage
 
         ResizeDrag d = _resizeDrag;
         double? cw = null, ch = null;
+        double dx = p.X - d.StartX, dy = p.Y - d.StartY;
+        double right = (d.AlongX * dx) + (d.AcrossX * dy), down = (d.AlongY * dx) + (d.AcrossY * dy);
         if (d.Width)
         {
-            cw = Clamp(d.StartWidth + (d.Rtl ? d.StartX - p.X : p.X - d.StartX), d.ExtraWidth, d.BorderBox, d.MinWidth, d.MaxWidth);
+            cw = Resized(d.StartWidth + (d.Rtl ? -right : right), ref d.LastWidth, d.ExtraWidth, d.BorderBox, d.MinWidth, d.MaxWidth);
         }
 
         if (d.Height)
         {
-            ch = Clamp(d.StartHeight + (p.Y - d.StartY), d.ExtraHeight, d.BorderBox, d.MinHeight, d.MaxHeight);
+            ch = Resized(d.StartHeight + down, ref d.LastHeight, d.ExtraHeight, d.BorderBox, d.MinHeight, d.MaxHeight);
         }
 
         string next = MergeDeclarations(d.Style, cw, ch);
@@ -195,7 +212,24 @@ public sealed partial class InteractivePage
 
         InputOutcome o = SetAttribute(target, "style", next, ct);
         _resizeDrag.Style = next;
+        _resizeDrag.LastWidth = d.LastWidth;
+        _resizeDrag.LastHeight = d.LastHeight;
         return o;
+    }
+
+    // The value an axis is set to, or null when the box would stay the size it is: a drag that changes nothing writes nothing, so a
+    // value the page has since put in other units is left as it is.
+    private static double? Resized(double borderSize, ref double last, double extra, bool borderBox, Length min, Length max)
+    {
+        double value = Clamp(borderSize, extra, borderBox, min, max);
+        double border = borderBox ? value : value + extra;
+        if (Math.Abs(border - last) < 0.5)
+        {
+            return null;
+        }
+
+        last = border;
+        return value;
     }
 
     // The value `width` or `height` takes for a border box of the given size: it is never below the handle, and min and max in px cap it.
