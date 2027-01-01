@@ -46,4 +46,25 @@ public class VerticalScrollSizeTests
         var scroller = p.Page.Document.GetElementById("s");
         Assert.Equal((vertical, !vertical), (p.Layout.ClientWidth(scroller) < 100, p.Layout.ClientHeight(scroller) < 100));
     }
+
+    // As in Chrome, only right-to-left horizontal text puts the vertical scrollbar at the left: a vertical box keeps it at the right.
+    [Theory]
+    [InlineData("horizontal-tb", 15)]
+    [InlineData("vertical-lr", 0)]
+    [InlineData("vertical-rl", 0)]
+    public void TheVerticalScrollbarOfARightToLeftBoxIsAtTheLeftInHorizontalTextOnly(string writingMode, double gutter)
+    {
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 };
+        InteractivePage p = InteractivePage.Create($"<!DOCTYPE html><style>body{{margin:0}}</style><div id=s dir=rtl style='writing-mode:{writingMode};overflow:scroll;width:100px;height:100px'><div id=c style='width:100%;height:100%'></div></div>", options);
+        Assert.Equal(gutter, p.Layout.GetBoundingClientRect(p.Page.Document.GetElementById("c")).X);
+    }
+
+    // CSS Overflow 3 section 2.2: the padding at the far end of a right-to-left grid's tracks can be scrolled to.
+    [Fact]
+    public void ARightToLeftGridScrollsToThePaddingPastItsTracks()
+    {
+        var options = new HtmlPageOptions(FontProviders.CreateDefault()) { ViewportWidth = 800, ViewportHeight = 600 };
+        InteractivePage p = InteractivePage.Create("<!DOCTYPE html><div id=s dir=rtl style='display:grid;overflow:hidden;width:100px;padding:10px;grid-template-columns:150px'><div style='height:10px'></div></div>", options);
+        Assert.Equal(170, p.Layout.ScrollWidth(p.Page.Document.GetElementById("s")));
+    }
 }

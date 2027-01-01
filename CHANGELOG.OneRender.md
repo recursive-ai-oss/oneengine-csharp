@@ -15,6 +15,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `position-anchor` from a `::slotted()` rule finds the anchor name declared in the same shadow tree when several hosts share the style sheet.
 - A scroll container nested in a vertical-rl or sideways-lr box starts its content beside the scrollbar, as a flow root does.
 - A vertical flex container with a reversed main axis gets the scrollbar for what overflows past its start.
+- A right-to-left box in a vertical writing mode draws its vertical scrollbar at the right, where its room is kept.
+- A right-to-left grid that scrolls reaches the padding at the far end of its tracks.
 - A replaced flex item whose basis is content, which a percentage of an indefinite height is, takes its main size from its definite cross size through its ratio.
 
 ### Fixed (positioned boxes in grids)

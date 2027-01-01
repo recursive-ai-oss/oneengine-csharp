@@ -112,7 +112,7 @@ public sealed partial class InteractivePage
         Rect abs = _hits.AbsoluteBox(f);
         Insets border = _page.Fragments.Make(f).Border;
         ScrollbarBits.Gutters(in v, bars, out double gl, out double gr, out double gb);
-        ScrollbarGeometry.Place(bars, v.Direction == DirectionKind.Rtl, ScrollbarBits.Width(in v), ScrollbarBits.Height(in v), v.CustomScrollbar, abs.X + border.Left, abs.Y + border.Top, Math.Max(0, abs.Width - border.Horizontal), Math.Max(0, abs.Height - border.Vertical), gl, gr, gb, in range, out vertical, out horizontal);
+        ScrollbarGeometry.Place(bars, ScrollbarBits.AtLeft(in v), ScrollbarBits.Width(in v), ScrollbarBits.Height(in v), v.CustomScrollbar, abs.X + border.Left, abs.Y + border.Top, Math.Max(0, abs.Width - border.Horizontal), Math.Max(0, abs.Height - border.Vertical), gl, gr, gb, in range, out vertical, out horizontal);
     }
 
     // The square where two bars meet. A press there reaches no bar, but it is not content either.
