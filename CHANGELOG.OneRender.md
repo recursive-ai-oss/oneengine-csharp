@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - In a multi-column container inside another, the rows of columns around `column-span: all` boxes end where the outer columns do, and a spanner with no text in it is cut by them.
 - A nested container with `box-decoration-break: clone` or `column-wrap: wrap` rows around a spanner is cut between its rows, and a gap decoration in a continued piece starts below that piece's own padding.
+### Performance (memory of small documents)
+
+- The layout and hit-testing working arrays start small, and the column cutter is made by the first multi-column box: a blank frame holds some 100 KB less.
 
 ### Fixed (grids and subgrids across columns and pages)
 

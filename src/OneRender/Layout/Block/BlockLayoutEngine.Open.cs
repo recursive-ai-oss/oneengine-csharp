@@ -1678,7 +1678,7 @@ public sealed partial class BlockLayoutEngine
         double h = f.IsNull ? 0 : _out.BorderBoxOf(f.Index).Height;
         _out.Truncate(mark);
         MemoTruncate(mark.Count);
-        _frag.DropPlansFrom(mark.Count);
+        _fragMade?.DropPlansFrom(mark.Count);
         _absCount = savedAbs;
         _absW = savedAbsW;
         _absH = savedAbsH;

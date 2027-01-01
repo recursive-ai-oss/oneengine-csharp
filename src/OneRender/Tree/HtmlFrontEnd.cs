@@ -16,7 +16,7 @@ public sealed partial class HtmlFrontEnd
 {
     private readonly StyledTree _tree;
     private readonly OneHtmlSource _source = new();
-    private Frame[] _stack = new Frame[64];
+    private Frame[] _stack = new Frame[8];
     private readonly System.Text.StringBuilder _svgText = new();
     private readonly ReferenceTable _ownRefs = new();
     private GeneratedContent? _gc;

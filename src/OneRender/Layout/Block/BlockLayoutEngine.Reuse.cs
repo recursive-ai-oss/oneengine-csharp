@@ -268,7 +268,7 @@ public sealed partial class BlockLayoutEngine
         _laidOut = null;
         _hardLines = null;
         (_inline as InlineLayoutEngine)?.ReleaseWorkers();
-        _frag.ReleaseTree();
+        _fragMade?.ReleaseTree();
         _lastFragment = default;
     }
 

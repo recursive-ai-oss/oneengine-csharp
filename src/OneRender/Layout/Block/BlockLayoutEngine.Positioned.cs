@@ -1222,7 +1222,7 @@ public sealed partial class BlockLayoutEngine
         }
 
         _tfOverride = a.Tf;
-        int plans = _frag.PlanCount;
+        int plans = (_fragMade?.PlanCount ?? 0);
         double borderTop = heightKnown ? cby + usedTop + mt : !double.IsNaN(top) ? cby + top + (double.IsNaN(mtv) ? 0 : mtv)
             : double.IsNaN(bottom) && !a.StaticBottom ? py + a.StaticTop + (double.IsNaN(mtv) ? 0 : mtv) : double.NaN;
         if (plans > 0 && a.Cb >= 0 && !double.IsNaN(borderTop))
@@ -1232,7 +1232,7 @@ public sealed partial class BlockLayoutEngine
 
         RunIndependent(c, parent, cbw, stretchIndefinite ? double.NaN : cbh, out _);
         _oofBox = -1;
-        if (_frag.PlanCount > plans && plans > 0)
+        if ((_fragMade?.PlanCount ?? 0) > plans && plans > 0)
         {
             _oofPlans.Add(plans);
         }
