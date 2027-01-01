@@ -21,6 +21,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The baseline of an inline flex or grid scroll container is kept within its border box.
 - The computed value of a subgrid track list keeps a fixed `repeat()` as written, and an empty line name list inside `repeat()` is written.
 
+### Fixed (balanced text, line heights and controls in grids)
+
+- `text-wrap: balance` balances a paragraph whose `::first-line` changes word or letter spacing or the font, counting only the first line with those styles.
+- An inline box whose content ends with a forced break no longer makes the next line taller with only its end tag on it.
+- A form control with a percentage `max-width` and no width of its own no longer holds a grid column open with its default width.
+- A replaced element with a percentage height in a table cell of a definite height sizes its column through its aspect ratio.
+- A box laid out without `contain-intrinsic-size: auto` forgets its last remembered size before the next frame.
 ### Fixed (memory of a document)
 
 - The rules of the renderer's own default style sheets are gathered and indexed once and shared by every document, and empty rule maps are not made: a blank page keeps about 44 KB less.

@@ -64,6 +64,12 @@ internal sealed partial class RememberedSizes
     public double Of(Box box, in ComputedValues v, bool width)
     {
         double length = width ? v.ContainIntrinsicWidth : v.ContainIntrinsicHeight;
+        // A box laid out without `auto` drops what it had, before a frame is run, as Chrome 156 does (WPT css-sizing auto-006).
+        if (_sizes.Count != 0 && v.RemembersSize == 0 && !box.Node.IsNull && !box.IsAnonymous)
+        {
+            Forget(box.Node.Tree!.SourceIndexOf(box.Node.Index));
+        }
+
         if (_sizes.Count == 0 || (v.RemembersSize & (width ? 1 : 2)) == 0 || box.Node.IsNull || box.IsAnonymous
             || !TryGet(box.Node.Tree!.SourceIndexOf(box.Node.Index), out Entry e) || !Skips(in v))
         {
