@@ -373,7 +373,11 @@ public sealed partial class InteractivePage
         }
         else if (commandId.Equals("insertHTML", StringComparison.OrdinalIgnoreCase))
         {
-            outcome = HostInsertHtml(value ?? string.Empty, t, cancellationToken);
+            // A text control holds text only: it takes the text of the markup, as in the reference browser.
+            string plain = Active() is null || string.IsNullOrEmpty(value) ? string.Empty : MutableDocument.Parse("<body>" + value).DocumentElement.TextContent;
+            outcome = Active() is null ? HostInsertHtml(value ?? string.Empty, t, cancellationToken)
+                : plain.Length == 0 ? InputOutcome.None
+                : RunEdit(s => s.Insert(_editHost!, plain, "insertText", plain, TextEditor.EditKind.Typing, t), t, cancellationToken);
         }
         else if (commandId.Equals("insertImage", StringComparison.OrdinalIgnoreCase))
         {

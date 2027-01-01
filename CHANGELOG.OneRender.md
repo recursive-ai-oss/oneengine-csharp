@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed (focus and typing)
+
+- A `slot` with no box takes no focus and no tab stop, also when it has a `tabindex`.
+- `insertHTML` in a text field inserts the text of the markup.
+- A number field no longer takes a sign typed right before another sign.
+
 ### Fixed (keyword cross sizes)
 
 - A row flex item with `height: stretch` is measured at the line height it fills, so percentages inside it count in its width.

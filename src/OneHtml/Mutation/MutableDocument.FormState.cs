@@ -693,13 +693,13 @@ public sealed partial class MutableDocument
         return n;
     }
 
-    // A subtree is leaving its parent: the controls in it, and those of a form in it, have their form owner reset.
+    // A subtree is leaving its parent: a control and its form that this separates lose the tie; two that leave together keep it.
     private void ResetParserForms(int removed)
     {
         List<int>? gone = null;
         foreach ((int control, int form) in _parserForms!)
         {
-            if (IsInclusiveAncestor(removed, control) || IsInclusiveAncestor(removed, form))
+            if (IsInclusiveAncestor(removed, control) != IsInclusiveAncestor(removed, form))
             {
                 (gone ??= []).Add(control);
             }
