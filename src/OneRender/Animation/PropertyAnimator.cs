@@ -308,7 +308,7 @@ internal static partial class PropertyAnimator
     {
         switch (id)
         {
-            case PropertyId.Opacity: v.Opacity = Math.Clamp(value, 0, 1); break;
+            case PropertyId.Opacity: v.Opacity = value; break; // clamped once all effects are composited
             case PropertyId.FlexGrow: v.FlexGrow = Math.Max(0, value); break;
             case PropertyId.FlexShrink: v.FlexShrink = Math.Max(0, value); break;
             case PropertyId.FontWeight: v.FontWeight = Math.Clamp(value, 1, 1000); break;
